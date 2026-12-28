@@ -852,7 +852,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			return "Open"
 		}
 		placements := parsePlacement(rec.props)
-		wrapper := ui.Box()
+		wrapper := ui.Box().
+			Disabled(func() bool { return rec.disabled.Get() }).
+			Hidden(func() bool { return rec.hidden.Get() })
 		wrapper.Children(func() {
 			var anchor ui.Element
 			if rec.Type == "PopoverBase" {
@@ -878,7 +880,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return wrapper
 	case "Dialog":
 		a.watchOpenChange(rec)
-		wrapper := ui.Box()
+		wrapper := ui.Box().
+			Disabled(func() bool { return rec.disabled.Get() }).
+			Hidden(func() bool { return rec.hidden.Get() })
 		wrapper.Children(func() {
 			ui.Dialog(rec.open, func(panel ui.Element) {
 				panel = a.panelCommon(rec, panel)
@@ -888,7 +892,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return wrapper
 	case "DialogBase":
 		a.watchOpenChange(rec)
-		wrapper := ui.Box()
+		wrapper := ui.Box().
+			Disabled(func() bool { return rec.disabled.Get() }).
+			Hidden(func() bool { return rec.hidden.Get() })
 		wrapper.Children(func() {
 			ui.DialogBase(rec.open, func(backdrop, panel ui.Element) {
 				if _, ok := rec.props["backdropStyle"]; ok {
