@@ -376,6 +376,37 @@ func (ins *Instance) recordError(err error) {
 // ID returns the instance identifier.
 func (ins *Instance) ID() string { return ins.id }
 
+// InstanceStats is a point-in-time snapshot of an Instance's active Session
+// for host diagnostics and tests. All counts are zero after Close.
+type InstanceStats struct {
+	// Nodes, Styles and Callbacks are the current Session handle-table sizes.
+	Nodes     int
+	Styles    int
+	Callbacks int
+	// PendingOps is the number of buffered-but-uncommitted bridge ops.
+	PendingOps int
+	// DroppedOps counts bridge ops/events discarded after close or failure.
+	DroppedOps uint64
+	// Batches counts committed batches applied or queued by the Session.
+	Batches uint64
+}
+
+// Stats returns a snapshot of the active Session's handles and counters.
+func (ins *Instance) Stats() InstanceStats {
+	sess := ins.active.Load()
+	if sess == nil {
+		return InstanceStats{}
+	}
+	return InstanceStats{
+		Nodes:      sess.NodeCount(),
+		Styles:     sess.StyleCount(),
+		Callbacks:  sess.CallbackCount(),
+		PendingOps: sess.PendingOps(),
+		DroppedOps: sess.DroppedOps(),
+		Batches:    sess.Batches(),
+	}
+}
+
 // Content returns a MyGo *ui.Content suitable for WindowOptions.Content.
 // Call it on the UI thread (or pass it to a window before running).
 func (ins *Instance) Content() *Content {
