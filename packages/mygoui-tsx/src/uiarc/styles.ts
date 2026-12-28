@@ -75,7 +75,89 @@ export function uiarcFocusVisible(t: Tokens): StyleSpec {
   };
 }
 
-/** Tray face shared by segmented toggle groups and toolbars. */
+/** Shared UIArc input shell face (38px text field). */
+export function uiarcInputFace(t: Tokens, reduceMotion = false): StyleSpec {
+  return {
+    w: "fill",
+    minW: 0,
+    h: 38,
+    minH: 38,
+    px: 11,
+    py: 0,
+    radius: 10,
+    borderWidth: 1,
+    borderColor: t.border,
+    bg: t.surface,
+    fg: t.foreground,
+    placeholderColor: t.textMuted,
+    fontSize: TypeScale.sm,
+    cursor: "text",
+    hover: { borderColor: t.borderStrong },
+    focused: { borderColor: t.foreground },
+    disabled: { opacity: 0.5, cursor: "default" },
+    animate: uiarcMotion(reduceMotion),
+  };
+}
+
+/** Shared UIArc popover/drawer panel face. */
+export function uiarcPanelFace(t: Tokens, reduceMotion = false): StyleSpec {
+  return {
+    p: 16,
+    gap: 10,
+    radius: 16,
+    borderWidth: 1,
+    borderColor: t.border,
+    bg: t.surface,
+    fg: t.foreground,
+    shadow: t.shadows.floating,
+    animate: uiarcMotion(reduceMotion),
+  };
+}
+
+/** Shared UIArc option / menu row face. */
+export function uiarcRowFace(t: Tokens, reduceMotion = false): StyleSpec {
+  return {
+    w: "fill",
+    minW: 0,
+    h: 32,
+    minH: 32,
+    px: 9,
+    py: 0,
+    radius: 8,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t.foreground,
+    fontSize: TypeScale.sm,
+    cursor: "pointer",
+    hover: { bg: t.surfaceHover },
+    pressed: { bg: t.surfacePressed },
+    checked: { bg: t.accentSubtle },
+    disabled: { opacity: 0.45, cursor: "default" },
+    animate: uiarcMotion(reduceMotion),
+  };
+}
+
+/** Shared UIArc small ghost icon button face. */
+export function uiarcIconButton(t: Tokens, reduceMotion = false): StyleSpec {
+  return {
+    w: 28,
+    h: 28,
+    minW: 28,
+    minH: 28,
+    px: 0,
+    py: 0,
+    radius: 8,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t.textSecondary,
+    cursor: "pointer",
+    hover: { bg: t.surfaceHover, fg: t.foreground },
+    pressed: { bg: t.surfacePressed },
+    animate: uiarcMotion(reduceMotion),
+  };
+}
+
+/** Shared UIArc tray face shared by segmented toggle groups and toolbars. */
 export function uiarcTrayStyle(t: Tokens, reduceMotion = false): StyleSpec {
   return {
     direction: "horizontal",

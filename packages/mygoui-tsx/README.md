@@ -10,8 +10,8 @@ mygoui（UIArc）风格的 TSX 组件库，按 **Headless 行为层 + UIArc 样�
 | --- | --- | --- | --- |
 | **Theme / Appearance** | `src/theme/`、`src/appearance.ts`、`src/components/theme-provider.tsx` | Oklch/Oklab 调色（12 级中性色、8 个 accent 明暗表、语义 Token）、Typography/Radii/ControlHeights/Spacing/IconSizes/FocusRing/Shadow/Motion Token；`createAppearance` signals；`ThemeProvider` 映射原生 `palette`（焦点环/内置控件同步） | `Palette`、`Tokens`、`Spacing`、`IconSizes`、`FocusRing`、`MotionTokens`、`oklch/alpha/mix/mixOklab`、`createAppearance`、`currentAppearance`、`ThemeProvider` |
 | **基础展示组件** | `src/components/` | UIArc 5 个基础组件（`Badge`、`Separator`、`Kbd`、`Spinner`、`Button`） | `Badge`、`Separator`、`Kbd`、`Spinner`、`Button`（`Button` 现为 `UIArcButton` 的向后兼容别名） |
-| **Headless 行为层** | `src/headless/` | **只负责行为/状态/键盘/焦点/无障碍语义**：受控/非受控 Signal、Enter/Space/方向键/Home·End、roving focus、`role`/`aria-checked=mixed`/label/disabled，尽量不写固定外观；保留 `style`/props 透传与自定义渲染钩子 | 命名 `HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` + `Headless` 聚合对象 |
-| **UIArc 样式层** | `src/uiarc/` | **消费 Headless 行为 + Appearance/Token**：提供 mygoui 风格默认外观、variants/sizes、hover/pressed/focus-visible/disabled/checked 状态样式与弹簧/曲线过渡；内联 SVG 图标不依赖图标字体/网络 | 命名 `UIArcButton`、`UIArcCheckbox`、`UIArcTriStateCheckbox`、`UIArcCheckboxGroup`、`UIArcSwitch`、`UIArcToggle`、`UIArcToggleGroup`、`UIArcRadioGroup`、`UIArcSlider`、`UIArcToolbar`、`UIArcIcon` + `UIArc` 聚合对象（`UIArc.Button` … `UIArc.Icon`）、`UIARC_ICONS`、样式辅助（`uiarcMotion`/`uiarcTrayStyle` 等） |
+| **Headless 行为层** | `src/headless/` | **只负责行为/状态/键盘/焦点/无障碍语义**：受控/非受控 Signal、Enter/Space/方向键/Home·End、roving focus、`role`/`aria-checked=mixed`/label/disabled，尽量不写固定外观；保留 `style`/props 透传与自定义渲染钩子 | 命名 `HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` + 本轮新增 30 个：`HeadlessInput`/`Field`/`Fieldset`/`Form`/`NumberField`/`OTPField`/`PasswordField`、`HeadlessSelect`/`Listbox`/`Combobox`/`Autocomplete`、`HeadlessAccordion`/`Collapsible`/`Tabs`/`NavigationMenu`、`HeadlessDialog`/`AlertDialog`/`Drawer`/`Popover`/`PreviewCard`/`Tooltip`/`Toast`/`Menu`/`ContextMenu`/`Menubar`、`HeadlessAvatar`/`Meter`/`Progress`/`ScrollArea`/`Separator` + `Headless` 聚合对象 |
+| **UIArc 样式层** | `src/uiarc/` | **消费 Headless 行为 + Appearance/Token**：提供 mygoui 风格默认外观、variants/sizes、hover/pressed/focus-visible/disabled/checked 状态样式与弹簧/曲线过渡；内联 SVG 图标不依赖图标字体/网络 | 命名 `UIArcButton`、`UIArcCheckbox`、`UIArcTriStateCheckbox`、`UIArcCheckboxGroup`、`UIArcSwitch`、`UIArcToggle`、`UIArcToggleGroup`、`UIArcRadioGroup`、`UIArcSlider`、`UIArcToolbar`、`UIArcIcon` + 本轮新增 30 个 `UIArc*` 样式组件（与 Headless 同名一一对应）+ `UIArc` 聚合对象（`UIArc.Button` … `UIArc.Separator`）、`UIARC_ICONS`（30 图标）、样式辅助（`uiarcMotion`/`uiarcInputFace`/`uiarcPanelFace`/`uiarcRowFace`/`uiarcIconButton` 等） |
 
 **分层约定**：Headless 组件不硬编码颜色/圆角/阴影，默认只保留布局结构（如方向、gap、`w:"fit"`），外观交给调用方 `style` 或 UIArc 皮肤；UIArc 组件内部组合对应 `Headless*`，不重复实现键盘/焦点/a11y 逻辑。现有 `Button`/`ButtonProps` 导出保持兼容（指向 `UIArcButton`），新增 `UIArc*` 命名导出与 `UIArc` 命名空间避免与 `Headless*` 混淆。
 
@@ -39,9 +39,19 @@ packages/mygoui-tsx/src/
     types.ts utils.ts hooks.ts index.ts
     controls/{button,checkbox,tri-state-checkbox,checkbox-group,switch,toggle,
               toggle-group,radio-group,slider,toolbar}.tsx + index.ts
+    inputs/{input,field,fieldset,form,number-field,otp-field,password-field}.tsx + index.ts
+    pickers/{select,listbox,combobox,autocomplete}.tsx + index.ts
+    disclosure/{accordion,collapsible,tabs,navigation-menu}.tsx + index.ts
+    overlays/{dialog,alert-dialog,drawer,popover,preview-card,tooltip,toast,menu,context-menu,menubar}.tsx + index.ts
+    display/{avatar,meter,progress,scroll-area,separator}.tsx + index.ts
   uiarc/
     icons.tsx styles.ts index.ts        # 内联 SVG 图标、状态/过渡辅助、barrel + UIArc 命名空间
     button.tsx checkbox.tsx switch.tsx toggle.tsx radio-group.tsx slider.tsx toolbar.tsx
+    input.tsx field.tsx fieldset.tsx form.tsx number-field.tsx otp-field.tsx password-field.tsx
+    select.tsx listbox.tsx combobox.tsx autocomplete.tsx accordion.tsx collapsible.tsx tabs.tsx
+    navigation-menu.tsx dialog.tsx alert-dialog.tsx drawer.tsx popover.tsx preview-card.tsx
+    tooltip.tsx toast.tsx menu.tsx context-menu.tsx menubar.tsx avatar.tsx meter.tsx progress.tsx
+    scroll-area.tsx separator.tsx
 ```
 
 约定：
@@ -123,14 +133,24 @@ const t = Palette(false, "Violet");
 
 Headless 层保留 `checked`/`value`/`defaultChecked`/`onChange`、`disabled`、`style`、受控信号写回、`role`/`checked`/`mixed`/`orientation`/`focusGroup` 等行为语义；`HeadlessCheckboxGroup`/`HeadlessSlider` 默认不带固定外观（通过 `renderParent/renderItem` 与 `style/controlStyle/labelStyle/valueStyle` 定制）。
 
-## Controls 与 Gallery
+## Controls、30 个新组件与 Gallery（2026-12-28 扩充）
 
-Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）在 `examples/mygoui-tsx-gallery` 中全部由 UIArc 层组件展示；Gallery 顶栏 5 个 section tabs（Headless 13 组/86 页、UIArc 12 组/121 页含 8 个复用预览 + Foundations、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位）各自切换侧栏数据集，并实现 `windowSize()` 驱动的响应式外壳（640/780/900/1000/1100 断点 + 抽屉侧栏）。对照、差异与验证记录见：
-
+- **新组件**：Inputs & Forms 7（Input/Field/Fieldset/Form/Number Field/OTP Field/Password Field）、Pickers 4（Select/Listbox/Combobox/Autocomplete）、Disclosure & Navigation 4（Accordion/Collapsible/Tabs/Navigation Menu）、Overlays & Menus 10（Dialog/Alert Dialog/Drawer/Popover/Preview Card/Tooltip/Toast/Menu/Context Menu/Menubar）、Display 5（Avatar/Meter/Progress/Scroll Area/Separator）。每个组件都有 Headless + UIArc 两层、`index.d.ts` 类型、Gallery 独立页面与真实交互/键盘/无障碍测试。
+- **滚动条与 Gallery**：主内容/侧栏/代码块/抽屉全部使用原生 `ScrollView keepScrollbars` + 可见滚动条（`ScrollbarStyleSpec` 6px thumb/10px track）；Gallery 根 Column 高度由 `windowSize()` 绑定窗口，修复此前 `h:"fill"` 退化为内容高度导致无法滚动的问题。
+- Gallery 顶栏 5 个 section tabs 各自切换侧栏数据集：Headless 13 组/86 页（**39/86 已实现**：Controls 9 + 本轮 30）、UIArc 12 组/121 页（**35/121 真实预览**：原 8 + 本轮 27 页映射 + Foundations）、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位。对照、差异、限制与测试证据见：
+- [`docs/notes/mygoui-tsx-components-expansion.md`](../../docs/notes/mygoui-tsx-components-expansion.md)（本轮滚动条 + 30 组件 + G29–G31）
 - [`docs/notes/mygoui-tsx-gallery-nav-responsive.md`](../../docs/notes/mygoui-tsx-gallery-nav-responsive.md)（顶部 Tab 联动导航 + 窗口响应式 + G28）
 - [`docs/notes/mygoui-tsx-uiarc-controls-alignment.md`](../../docs/notes/mygoui-tsx-uiarc-controls-alignment.md)（UIArc 双层 + Gallery 外壳/Controls 视觉对齐）
 - [`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md)（Headless 行为逐示例对照）
-- [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（运行时缺口登记，G1–G28）
+- [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（运行时缺口登记，G1–G31）
+
+## 已验证的 mygo-tsx 运行时缺口（增量）
+
+在既有样式/主题/Headless 能力之后，本轮新增并测试了：
+
+- G29：`ScrollView keepScrollbars` / `scrollbar`（`ScrollbarStyleSpec`）与 `nativePalette.scrollbar`；Gallery 窗口高度约束与滚动条视觉；
+- G30：`Input password/multiline/search/maxLength/readOnly/rows` 映射原生 TextInput/TextArea；
+- G31：`Popover/PopoverBase anchorStyle`、`DialogBase backdropStyle`、panel role 覆盖、`CommonProps.onClick`、adapter `applyAuxStyle` 动态非 style 样式编译；新增 EyeOff/Plus/ChevronLeft/ChevronUp/Lock/Info/CheckCircle/AlertTriangle 图标（合计 30 个内联 SVG）。
 
 ## 已验证的 mygo-tsx 运行时缺口（增量）
 
@@ -139,4 +159,4 @@ Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、To
 - `lineHeight`、`letterSpacing`、`fontFeatures`、`fontFamily`、`maxLines`、`wrap`、`cursor`、`placeholderColor` 样式属性（`adapter/mygo/style.go`、`packages/core/index.d.ts`、`adapter_test.go`、`mygoui_runtime_support_test.go::TestRuntimeTypographyAndLayoutStyles`）；
 - `Spacing`/`IconSizes`/`FocusRing` Token 与内联 SVG 图标（22 个，含 X 清空过滤按钮）；Slider 原生绘制轨道厚度对齐 6px；
 - `windowSize()` 原生窗口内容尺寸响应式 signal（`ui.Context.Size()` + `ui.Watch` → `__dispatchEvent`，无 JS 轮询/逐帧）与 `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式属性（`packages/core/src/index.ts`、`reconciler/session.go`、`adapter/mygo/{adapter.go,style.go}`、`runtime/bridge.js`；G28，Gallery 响应式抽屉/布局使用）；
-- 仍延后的项（G12 的 margin 等、G13 reduce-motion 原生接入、G14 嵌套 ThemeScope、G15 任意元素 range/aria 绑定、G16 compiler 嵌入 mygoui-tsx、G22 NoLoop/溢出菜单、G23 Slider 可组合部件、G24 内容过渡、G25 可消费键盘事件/Ref）详见 Gap Register。
+- 仍延后的项（G12 的 margin 等、G13 reduce-motion 原生接入、G14 嵌套 ThemeScope/Context、G15 任意元素 range/aria 绑定、G16 compiler 嵌入 mygoui-tsx、G22 NoLoop/溢出菜单、G23 Slider 可组合部件、G24 内容过渡、G25 可消费键盘事件/Ref/pointer-enter 等）详见 Gap Register。

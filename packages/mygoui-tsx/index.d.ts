@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { EventPayload, Reactive, ShadowSpec, Signal, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, StyleSpec } from "@mygo-tsx/core";
 
 export type Size = "small" | "medium" | "large";
 export type LooseSize = Size | "sm" | "md" | "lg";
@@ -459,6 +459,36 @@ export const Headless: {
   RadioGroup: typeof HeadlessRadioGroup;
   Slider: typeof HeadlessSlider;
   Toolbar: typeof HeadlessToolbar;
+  Input: typeof HeadlessInput;
+  Field: typeof HeadlessField;
+  Fieldset: typeof HeadlessFieldset;
+  Form: typeof HeadlessForm;
+  NumberField: typeof HeadlessNumberField;
+  OTPField: typeof HeadlessOTPField;
+  PasswordField: typeof HeadlessPasswordField;
+  Select: typeof HeadlessSelect;
+  Listbox: typeof HeadlessListbox;
+  Combobox: typeof HeadlessCombobox;
+  Autocomplete: typeof HeadlessAutocomplete;
+  Accordion: typeof HeadlessAccordion;
+  Collapsible: typeof HeadlessCollapsible;
+  Tabs: typeof HeadlessTabs;
+  NavigationMenu: typeof HeadlessNavigationMenu;
+  Dialog: typeof HeadlessDialog;
+  AlertDialog: typeof HeadlessAlertDialog;
+  Drawer: typeof HeadlessDrawer;
+  Popover: typeof HeadlessPopover;
+  PreviewCard: typeof HeadlessPreviewCard;
+  Tooltip: typeof HeadlessTooltip;
+  Toast: typeof HeadlessToast;
+  Menu: typeof HeadlessMenu;
+  ContextMenu: typeof HeadlessContextMenu;
+  Menubar: typeof HeadlessMenubar;
+  Avatar: typeof HeadlessAvatar;
+  Meter: typeof HeadlessMeter;
+  Progress: typeof HeadlessProgress;
+  ScrollArea: typeof HeadlessScrollArea;
+  Separator: typeof HeadlessSeparator;
 };
 
 // ---------------------------------------------------------------------------
@@ -479,6 +509,7 @@ export type UIArcIconName =
   | "PanelLeftClose"
   | "PanelLeftOpen"
   | "Eye"
+  | "EyeOff"
   | "Code"
   | "Bold"
   | "Italic"
@@ -486,6 +517,13 @@ export type UIArcIconName =
   | "List"
   | "LayoutGrid"
   | "Kanban"
+  | "Plus"
+  | "ChevronLeft"
+  | "ChevronUp"
+  | "Lock"
+  | "Info"
+  | "CheckCircle"
+  | "AlertTriangle"
   | "Brand";
 export type UIArcIconSize = keyof typeof IconSizes | number;
 export type UIArcIconTone =
@@ -552,6 +590,36 @@ export const UIArc: {
   Slider: typeof UIArcSlider;
   Toolbar: typeof UIArcToolbar;
   Icon: typeof UIArcIcon;
+  Input: typeof UIArcInput;
+  Field: typeof UIArcField;
+  Fieldset: typeof UIArcFieldset;
+  Form: typeof UIArcForm;
+  NumberField: typeof UIArcNumberField;
+  OTPField: typeof UIArcOTPField;
+  PasswordField: typeof UIArcPasswordField;
+  Select: typeof UIArcSelect;
+  Listbox: typeof UIArcListbox;
+  Combobox: typeof UIArcCombobox;
+  Autocomplete: typeof UIArcAutocomplete;
+  Accordion: typeof UIArcAccordion;
+  Collapsible: typeof UIArcCollapsible;
+  Tabs: typeof UIArcTabs;
+  NavigationMenu: typeof UIArcNavigationMenu;
+  Dialog: typeof UIArcDialog;
+  AlertDialog: typeof UIArcAlertDialog;
+  Drawer: typeof UIArcDrawer;
+  Popover: typeof UIArcPopover;
+  PreviewCard: typeof UIArcPreviewCard;
+  Tooltip: typeof UIArcTooltip;
+  Toast: typeof UIArcToast;
+  Menu: typeof UIArcMenu;
+  ContextMenu: typeof UIArcContextMenu;
+  Menubar: typeof UIArcMenubar;
+  Avatar: typeof UIArcAvatar;
+  Meter: typeof UIArcMeter;
+  Progress: typeof UIArcProgress;
+  ScrollArea: typeof UIArcScrollArea;
+  Separator: typeof UIArcSeparator;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -561,3 +629,704 @@ export function uiarcMarkStyle(t: Tokens, active: boolean, radius: number): Styl
 export function uiarcFocusVisible(t: Tokens): StyleSpec;
 export function uiarcTrayStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcTrayItemStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
+
+
+// ---------------------------------------------------------------------------
+// Headless inputs, pickers, disclosure, overlays and display (v0.6.0 parity)
+
+export type ValueModel<T> = {
+  read: () => T;
+  write: (next: T) => void;
+  sync: (next: T) => void;
+};
+
+export interface HeadlessInputProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  password?: Reactive<boolean>;
+  multiline?: Reactive<boolean>;
+  search?: Reactive<boolean>;
+  maxLength?: Reactive<number>;
+  readOnly?: Reactive<boolean>;
+  rows?: Reactive<number>;
+  onChange?: (value: string) => void;
+  onSubmit?: (value: string) => void;
+  onKeyDown?: (event: EventPayload) => void;
+  onFocusChange?: (event: EventPayload) => void;
+}
+
+export interface HeadlessFieldProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  description?: Reactive<string>;
+  error?: Reactive<string>;
+  validate?: (value: string) => string;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  placeholder?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  controlStyle?: StyleSpec | (() => StyleSpec);
+  errorStyle?: StyleSpec | (() => StyleSpec);
+  onChange?: (value: string) => void;
+  control?: (model: ValueModel<string>) => unknown;
+  children?: unknown;
+}
+
+export interface HeadlessFieldsetProps {
+  legend: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  legendStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessFormProps {
+  label: Reactive<string>;
+  children?: unknown;
+  submitLabel?: Reactive<string>;
+  onSubmit?: () => void;
+  status?: Reactive<string>;
+  statusRole?: "status" | "alert";
+  style?: StyleSpec | (() => StyleSpec);
+  submitStyle?: StyleSpec | (() => StyleSpec);
+  statusStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  submit?: (submit: () => void, label: () => string) => unknown;
+}
+
+export interface HeadlessNumberFieldProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  precision?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  format?: (value: number) => string;
+  onChange?: (value: number) => void;
+}
+
+export interface HeadlessOTPFieldProps {
+  style?: StyleSpec | (() => StyleSpec);
+  slotStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  length?: Reactive<number>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  filter?: (char: string) => boolean;
+  onChange?: (value: string) => void;
+  onComplete?: (value: string) => void;
+}
+
+export interface HeadlessPasswordFieldProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  toggleStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  revealed?: Reactive<boolean>;
+  defaultRevealed?: boolean;
+  toggleLabel?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onRevealedChange?: (revealed: boolean) => void;
+  toggle?: (revealed: () => boolean) => unknown;
+}
+
+export interface SelectTriggerState {
+  value: () => string;
+  open: () => boolean;
+  placeholder: () => string;
+}
+export interface HeadlessSelectProps {
+  options: Reactive<string[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
+  renderTrigger?: (state: SelectTriggerState) => unknown;
+}
+
+export interface HeadlessListboxProps {
+  options: Reactive<string[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  selected?: Reactive<string[]>;
+  defaultSelected?: string[];
+  multiple?: boolean;
+  label?: Reactive<string>;
+  orientation?: "vertical" | "horizontal";
+  style?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onSelectionChange?: (values: string[]) => void;
+}
+
+export interface HeadlessComboboxProps {
+  options: Reactive<string[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onQueryChange?: (query: string) => void;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export interface HeadlessAutocompleteProps {
+  suggestions: Reactive<string[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export interface AccordionItem {
+  value: string;
+  title: string;
+  content?: string;
+  description?: string;
+}
+export interface HeadlessAccordionProps {
+  items: Reactive<AccordionItem[]>;
+  open?: Reactive<string[]>;
+  defaultOpen?: string[];
+  label?: Reactive<string>;
+  multiple?: boolean;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  indicatorStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (open: string[]) => void;
+  renderPanel?: (item: AccordionItem, open: () => boolean) => unknown;
+  renderIndicator?: (open: () => boolean) => unknown;
+}
+
+export interface HeadlessCollapsibleProps {
+  label: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  indicatorStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  renderIndicator?: (open: () => boolean) => unknown;
+}
+
+export interface TabItem {
+  value: string;
+  label: string;
+  content?: string;
+}
+export interface HeadlessTabsProps {
+  tabs: Reactive<TabItem[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  tabStyle?: StyleSpec | (() => StyleSpec);
+  activeTabStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  renderPanel?: (item: TabItem) => unknown;
+}
+
+export interface NavMenuLink {
+  value: string;
+  label: string;
+}
+export interface NavMenuItem {
+  value: string;
+  label: string;
+  content?: string;
+  links?: NavMenuLink[];
+}
+export interface HeadlessNavigationMenuProps {
+  items: Reactive<NavMenuItem[]>;
+  active?: Reactive<string>;
+  defaultValue?: string;
+  openValue?: Reactive<string>;
+  defaultOpenValue?: string;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  indicatorStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  panelTitleStyle?: StyleSpec | (() => StyleSpec);
+  linkStyle?: StyleSpec | (() => StyleSpec);
+  linkLabelStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onOpenChange?: (value: string) => void;
+}
+
+export interface HeadlessDialogProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  label?: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  actions?: unknown;
+}
+
+export interface HeadlessAlertDialogProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  title: Reactive<string>;
+  message?: Reactive<string>;
+  confirmLabel?: Reactive<string>;
+  cancelLabel?: Reactive<string>;
+  destructive?: boolean;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  messageStyle?: StyleSpec | (() => StyleSpec);
+  actionsStyle?: StyleSpec | (() => StyleSpec);
+  cancelStyle?: StyleSpec | (() => StyleSpec);
+  confirmStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export type DrawerSide = "right" | "left" | "bottom";
+export interface HeadlessDrawerProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  side?: DrawerSide;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export interface HeadlessPopoverProps {
+  anchor?: string;
+  label?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  anchorStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  children?: unknown;
+}
+
+export interface HeadlessPreviewCardProps {
+  triggerLabel: Reactive<string>;
+  label?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top";
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  renderTrigger?: (state: { open: () => boolean; toggle: () => void }) => unknown;
+}
+
+export interface HeadlessTooltipProps {
+  text: Reactive<string>;
+  label?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top";
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  renderTrigger?: (state: { open: () => boolean; show: () => void; hide: () => void }) => unknown;
+}
+
+export interface HeadlessToastProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  type?: "info" | "success" | "warning" | "error" | string;
+  timeout?: number;
+  id?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export interface MenuItemDef {
+  label: string;
+  value?: string;
+  separator?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+  danger?: boolean;
+}
+export interface HeadlessMenuProps {
+  items: Reactive<MenuItemDef[]>;
+  label?: Reactive<string>;
+  anchor?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onSelect?: (value: string, item: MenuItemDef) => void;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export type MenuItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((item: MenuItemDef) => StyleSpec | (() => StyleSpec));
+export interface HeadlessContextMenuProps {
+  targetLabel: Reactive<string>;
+  items: Reactive<MenuItemDef[]>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  targetStyle?: StyleSpec | (() => StyleSpec);
+  menuStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: MenuItemStyle;
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+  onSelect?: (value: string, item: MenuItemDef) => void;
+}
+
+export interface MenubarMenu {
+  id?: string;
+  label: string;
+  items: MenuItemDef[];
+}
+export interface HeadlessMenubarProps {
+  label: Reactive<string>;
+  menus: Reactive<MenubarMenu[]>;
+  openMenu?: Reactive<string>;
+  defaultOpenMenu?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  menuStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: MenuItemStyle;
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenMenuChange?: (id: string) => void;
+  onSelect?: (menu: MenubarMenu, value: string, item: MenuItemDef) => void;
+}
+
+export type AvatarStatus = "loading" | "loaded" | "error";
+export interface HeadlessAvatarProps {
+  name: Reactive<string>;
+  src?: Reactive<string>;
+  status?: Reactive<AvatarStatus>;
+  style?: StyleSpec | (() => StyleSpec);
+  imageStyle?: StyleSpec | (() => StyleSpec);
+  initialsStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function avatarInitials(name: string): string;
+
+export interface HeadlessMeterProps {
+  value: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  label?: Reactive<string>;
+  format?: (value: number, ratio: number) => string;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  trackStyle?: StyleSpec | (() => StyleSpec);
+  fillStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessProgressProps {
+  value: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  label?: Reactive<string>;
+  format?: (value: number, ratio: number) => string;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  trackStyle?: StyleSpec | (() => StyleSpec);
+  fillStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessScrollAreaProps {
+  label?: Reactive<string>;
+  children?: unknown;
+  orientation?: "vertical" | "horizontal" | "both";
+  keepScrollbars?: Reactive<boolean>;
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  style?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessSeparatorProps {
+  orientation?: "horizontal" | "vertical";
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export function HeadlessInput(props: HeadlessInputProps): unknown;
+export function HeadlessField(props?: HeadlessFieldProps): unknown;
+export function HeadlessFieldset(props: HeadlessFieldsetProps): unknown;
+export function HeadlessForm(props: HeadlessFormProps): unknown;
+export function HeadlessNumberField(props?: HeadlessNumberFieldProps): unknown;
+export function HeadlessOTPField(props?: HeadlessOTPFieldProps): unknown;
+export function HeadlessPasswordField(props?: HeadlessPasswordFieldProps): unknown;
+export function HeadlessSelect(props: HeadlessSelectProps): unknown;
+export function HeadlessListbox(props: HeadlessListboxProps): unknown;
+export function HeadlessCombobox(props: HeadlessComboboxProps): unknown;
+export function HeadlessAutocomplete(props: HeadlessAutocompleteProps): unknown;
+export function HeadlessAccordion(props: HeadlessAccordionProps): unknown;
+export function HeadlessCollapsible(props: HeadlessCollapsibleProps): unknown;
+export function HeadlessTabs(props: HeadlessTabsProps): unknown;
+export function HeadlessNavigationMenu(props: HeadlessNavigationMenuProps): unknown;
+export function HeadlessDialog(props?: HeadlessDialogProps): unknown;
+export function HeadlessAlertDialog(props: HeadlessAlertDialogProps): unknown;
+export function HeadlessDrawer(props?: HeadlessDrawerProps): unknown;
+export function HeadlessPopover(props?: HeadlessPopoverProps): unknown;
+export function HeadlessPreviewCard(props: HeadlessPreviewCardProps): unknown;
+export function HeadlessTooltip(props: HeadlessTooltipProps): unknown;
+export function HeadlessToast(props?: HeadlessToastProps): unknown;
+export function HeadlessMenu(props: HeadlessMenuProps): unknown;
+export function HeadlessContextMenu(props: HeadlessContextMenuProps): unknown;
+export function HeadlessMenubar(props: HeadlessMenubarProps): unknown;
+export function HeadlessAvatar(props: HeadlessAvatarProps): unknown;
+export function HeadlessMeter(props: HeadlessMeterProps): unknown;
+export function HeadlessProgress(props: HeadlessProgressProps): unknown;
+export function HeadlessScrollArea(props?: HeadlessScrollAreaProps): unknown;
+export function HeadlessSeparator(props?: HeadlessSeparatorProps): unknown;
+
+// UIArc new components
+export interface UIArcInputProps extends HeadlessInputProps {}
+export interface UIArcFieldProps extends HeadlessFieldProps {}
+export interface UIArcFieldsetProps extends HeadlessFieldsetProps {}
+export interface UIArcFormProps extends HeadlessFormProps {}
+export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {}
+export interface UIArcOTPFieldProps extends HeadlessOTPFieldProps {}
+export interface UIArcPasswordFieldProps extends HeadlessPasswordFieldProps {}
+export interface UIArcSelectProps extends HeadlessSelectProps {}
+export interface UIArcListboxProps extends HeadlessListboxProps {}
+export interface UIArcComboboxProps extends HeadlessComboboxProps {}
+export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}
+export interface UIArcAccordionProps extends HeadlessAccordionProps {}
+export interface UIArcCollapsibleProps extends HeadlessCollapsibleProps {}
+export interface UIArcTabsProps extends HeadlessTabsProps {}
+export interface UIArcNavigationMenuProps extends HeadlessNavigationMenuProps {}
+export interface UIArcDialogProps extends HeadlessDialogProps {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcDrawerProps extends HeadlessDrawerProps {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcPopoverProps extends HeadlessPopoverProps {
+  title?: Reactive<string>;
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {}
+export interface UIArcTooltipProps extends HeadlessTooltipProps {}
+export interface UIArcToastProps extends HeadlessToastProps {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcMenuProps extends HeadlessMenuProps {}
+export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
+export interface UIArcMenubarProps extends HeadlessMenubarProps {}
+export interface UIArcAvatarProps extends HeadlessAvatarProps {
+  size?: "small" | "medium" | "large";
+}
+export interface UIArcMeterProps extends HeadlessMeterProps {}
+export interface UIArcProgressProps extends HeadlessProgressProps {}
+export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}
+export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}
+
+export function UIArcInput(props: UIArcInputProps): unknown;
+export function UIArcField(props?: UIArcFieldProps): unknown;
+export function UIArcFieldset(props: UIArcFieldsetProps): unknown;
+export function UIArcForm(props: UIArcFormProps): unknown;
+export function UIArcNumberField(props?: UIArcNumberFieldProps): unknown;
+export function UIArcOTPField(props?: UIArcOTPFieldProps): unknown;
+export function UIArcPasswordField(props?: UIArcPasswordFieldProps): unknown;
+export function UIArcSelect(props: UIArcSelectProps): unknown;
+export function UIArcListbox(props: UIArcListboxProps): unknown;
+export function UIArcCombobox(props: UIArcComboboxProps): unknown;
+export function UIArcAutocomplete(props: UIArcAutocompleteProps): unknown;
+export function UIArcAccordion(props: UIArcAccordionProps): unknown;
+export function UIArcCollapsible(props: UIArcCollapsibleProps): unknown;
+export function UIArcTabs(props: UIArcTabsProps): unknown;
+export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown;
+export function UIArcDialog(props?: UIArcDialogProps): unknown;
+export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown;
+export function UIArcDrawer(props?: UIArcDrawerProps): unknown;
+export function UIArcPopover(props?: UIArcPopoverProps): unknown;
+export function UIArcPreviewCard(props: UIArcPreviewCardProps): unknown;
+export function UIArcTooltip(props: UIArcTooltipProps): unknown;
+export function UIArcToast(props?: UIArcToastProps): unknown;
+export function UIArcMenu(props: UIArcMenuProps): unknown;
+export function UIArcContextMenu(props: UIArcContextMenuProps): unknown;
+export function UIArcMenubar(props: UIArcMenubarProps): unknown;
+export function UIArcAvatar(props: UIArcAvatarProps): unknown;
+export function UIArcMeter(props: UIArcMeterProps): unknown;
+export function UIArcProgress(props: UIArcProgressProps): unknown;
+export function UIArcScrollArea(props?: UIArcScrollAreaProps): unknown;
+export function UIArcSeparator(props?: UIArcSeparatorProps): unknown;
+export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcIconButton(t: Tokens, reduceMotion?: boolean): StyleSpec;
