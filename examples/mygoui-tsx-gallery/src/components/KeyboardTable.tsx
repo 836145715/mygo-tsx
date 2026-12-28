@@ -1,6 +1,7 @@
 import { Box, Column, Row, Text } from "@mygo-tsx/core";
 import { Kbd, Palette } from "mygoui-tsx";
 import type { KeyRow } from "../pages/controls/types";
+import { useViewport } from "../responsive";
 
 function keyTokens(keys: string): Array<{ chip: boolean; text: string }> {
   const out: Array<{ chip: boolean; text: string }> = [];
@@ -17,16 +18,20 @@ function keyTokens(keys: string): Array<{ chip: boolean; text: string }> {
 
 export function KeyboardTable(props: { rows: KeyRow[]; t: () => ReturnType<typeof Palette> }) {
   const { rows, t } = props;
+  const vp = useViewport();
   return (
     <Column
+      label="keyboard-table"
       style={() => ({
         w: "fill",
+        minW: 0,
         radius: 16,
         borderWidth: 1,
         borderColor: t().border,
         bg: t().surface,
         gap: 0,
         p: 0,
+        overflow: "clip",
       })}
     >
       {rows.map((row, i) => (
@@ -39,11 +44,12 @@ export function KeyboardTable(props: { rows: KeyRow[]; t: () => ReturnType<typeo
             label={"key-row-" + i}
             style={() => ({
               w: "fill",
-              direction: "horizontal",
-              align: "center",
-              gap: 16,
-              px: 20,
-              py: 16,
+              minW: 0,
+              direction: vp.isPhone() ? "vertical" : "horizontal",
+              align: vp.isPhone() ? "start" : "center",
+              gap: vp.isPhone() ? 8 : 16,
+              px: vp.isPhone() ? 14 : 20,
+              py: vp.isPhone() ? 12 : 16,
               wrap: true,
             })}
           >
@@ -52,8 +58,9 @@ export function KeyboardTable(props: { rows: KeyRow[]; t: () => ReturnType<typeo
                 direction: "horizontal",
                 align: "center",
                 gap: 6,
-                w: 190,
-                shrink: 0,
+                w: vp.isPhone() ? "fill" : 190,
+                shrink: vp.isPhone() ? 1 : 0,
+                minW: 0,
                 wrap: true,
               })}
             >
@@ -80,6 +87,7 @@ export function KeyboardTable(props: { rows: KeyRow[]; t: () => ReturnType<typeo
             <Text
               style={() => ({
                 grow: 1,
+                minW: 0,
                 fg: t().textSecondary,
                 fontSize: 14,
                 lineHeight: 1.45,

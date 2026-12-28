@@ -83,17 +83,37 @@ func main() {
 	}
 	defer func() { _ = inst.Close() }()
 
+	var win *mygo.Window
+	menuItems := []*mygo.MenuItem{
+		{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+	}
+	if os.Getenv("MYGO_TSX_GALLERY_WINDOW_RESIZE") == "1" {
+		resize := func(width, height int) func(*mygo.MenuItem, *mygo.Window) {
+			return func(_ *mygo.MenuItem, w *mygo.Window) {
+				if w == nil {
+					w = win
+				}
+				if w != nil {
+					w.SetContentSize(width, height)
+				}
+			}
+		}
+		menuItems = append(menuItems,
+			&mygo.MenuItem{Label: "Resize compact", Click: resize(640, 480)},
+			&mygo.MenuItem{Label: "Resize desktop", Click: resize(1040, 720)},
+		)
+	}
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "Gallery", Submenu: []*mygo.MenuItem{
-			{Label: "Quit", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-		}},
+		{Label: "Gallery", Submenu: menuItems},
 	}))
 
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
+		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "mygoui-tsx Gallery",
 			Width:          920,
 			Height:         700,
+			MinWidth:       360,
+			MinHeight:      480,
 			UseContentSize: true,
 			Content:        inst.Content(),
 		})

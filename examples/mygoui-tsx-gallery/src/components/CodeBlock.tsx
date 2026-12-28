@@ -1,5 +1,6 @@
-import { Box, Column, Row, Text } from "@mygo-tsx/core";
+import { Box, Column, Row, Show, Text } from "@mygo-tsx/core";
 import { Badge, Palette, UIArcIcon, type Appearance } from "mygoui-tsx";
+import { useViewport } from "../responsive";
 
 export interface CodeBlockProps {
   app: Appearance;
@@ -12,9 +13,12 @@ export interface CodeBlockProps {
 export function CodeBlock(props: CodeBlockProps) {
   const { app, code, filename, language, caption } = props;
   const t = () => Palette(app.dark.get(), app.accent.get());
+  const vp = useViewport();
+  const phone = () => vp.isPhone();
+  const compact = () => vp.isCompact();
   const lines = (code || "").split("\n");
   return (
-    <Column style={{ w: "fill", gap: 8 }}>
+    <Column label="code-block" style={{ w: "fill", minW: 0, gap: 8 }}>
       {caption ? (
         <Text
           style={() => ({
@@ -41,23 +45,25 @@ export function CodeBlock(props: CodeBlockProps) {
         <Row
           style={() => ({
             w: "fill",
+            minW: 0,
             direction: "horizontal",
             align: "center",
-            gap: 8,
-            px: 14,
-            py: 10,
+            gap: phone() ? 6 : 8,
+            px: phone() ? 10 : 14,
+            py: phone() ? 8 : 10,
             bg: t().surfaceMuted,
             shrink: 0,
           })}
         >
-          <UIArcIcon name="Code" size={15} tone="secondary" />
+          <UIArcIcon name="Code" size={phone() ? 13 : 15} tone="secondary" />
           <Text
             style={() => ({
               fg: t().foreground,
-              fontSize: 12,
+              fontSize: phone() ? 11 : 12,
               fontWeight: 500,
               fontFamily: "monospace",
               noWrap: true,
+              grow: 0,
             })}
           >
             {filename || "example.tsx"}
@@ -65,24 +71,28 @@ export function CodeBlock(props: CodeBlockProps) {
           <Text
             style={() => ({
               fg: t().textMuted,
-              fontSize: 12,
+              fontSize: phone() ? 11 : 12,
               fontWeight: 400,
               noWrap: true,
               grow: 1,
+              minW: 0,
             })}
           >
             {language || "tsx"}
           </Text>
-          <Badge tone="neutral" size="small">
-            UIArc
-          </Badge>
+          <Show when={() => !phone()}>
+            <Badge tone="neutral" size="small">
+              UIArc
+            </Badge>
+          </Show>
         </Row>
         <Box style={() => ({ w: "fill", h: 1, bg: t().borderSubtle, shrink: 0 })} />
         <Column
           style={() => ({
             w: "fill",
-            px: 14,
-            py: 12,
+            minW: 0,
+            px: compact() ? 10 : 14,
+            py: phone() ? 8 : 12,
             gap: 0,
             bg: t().surface,
           })}
@@ -92,17 +102,18 @@ export function CodeBlock(props: CodeBlockProps) {
               key={i}
               style={() => ({
                 w: "fill",
+                minW: 0,
                 direction: "horizontal",
                 align: "start",
-                gap: 12,
+                gap: phone() ? 8 : 12,
               })}
             >
               <Text
                 style={() => ({
-                  w: 22,
+                  w: phone() ? 18 : 22,
                   shrink: 0,
                   fg: t().textMuted,
-                  fontSize: 11.5,
+                  fontSize: phone() ? 10.5 : 11.5,
                   fontFamily: "monospace",
                   lineHeight: 1.55,
                   noWrap: true,
@@ -113,8 +124,9 @@ export function CodeBlock(props: CodeBlockProps) {
               <Text
                 style={() => ({
                   grow: 1,
+                  minW: 0,
                   fg: t().textSecondary,
-                  fontSize: 12.5,
+                  fontSize: phone() ? 11 : 12.5,
                   fontFamily: "monospace",
                   lineHeight: 1.55,
                   noWrap: false,

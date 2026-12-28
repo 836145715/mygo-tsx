@@ -2,6 +2,7 @@ import { Box, ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
 import { Palette, UIArcIcon, mixOklab, type Appearance } from "mygoui-tsx";
 import { CodeBlock } from "./CodeBlock";
+import { pageLayout, useViewport } from "../responsive";
 
 export interface PreviewTabsProps {
   code: string;
@@ -14,6 +15,8 @@ export interface PreviewTabsProps {
 export function PreviewTabs(props: PreviewTabsProps) {
   const { app, activeTab, code, preview, filename } = props;
   const t = () => Palette(app.dark.get(), app.accent.get());
+  const vp = useViewport();
+  const layout = () => pageLayout(vp.width());
 
   const tabStyle = (active: () => boolean) => (): StyleSpec => {
     const tk = t();
@@ -77,16 +80,21 @@ export function PreviewTabs(props: PreviewTabsProps) {
   return (
     <Column style={{ w: "fill", gap: 14 }}>
       <Row
+        role="tablist"
+        label="Preview tabs"
         style={() => ({
           w: "fill",
+          minW: 0,
           direction: "horizontal",
           align: "center",
-          gap: 18,
+          gap: vp.isPhone() ? 10 : 18,
           shrink: 0,
         })}
       >
         <ButtonBase
           label="Preview"
+          role="tab"
+          accessSelected={() => activeTab.get() === "preview"}
           onClick={() => activeTab.set("preview")}
           style={tabStyle(() => activeTab.get() === "preview")}
         >
@@ -94,6 +102,8 @@ export function PreviewTabs(props: PreviewTabsProps) {
         </ButtonBase>
         <ButtonBase
           label="Code"
+          role="tab"
+          accessSelected={() => activeTab.get() === "code"}
           onClick={() => activeTab.set("code")}
           style={tabStyle(() => activeTab.get() === "code")}
         >
@@ -103,15 +113,18 @@ export function PreviewTabs(props: PreviewTabsProps) {
 
       <Show when={() => activeTab.get() === "preview"}>
         <Column
+          label="preview-card"
           style={() => {
             const tk = t();
+            const l = layout();
             return {
               w: "fill",
-              minH: 240,
-              radius: 22,
+              minW: 0,
+              minH: l.cardMinHeight,
+              radius: l.cardRadius,
               borderWidth: 1,
               borderColor: tk.border,
-              p: 28,
+              p: l.cardPadding,
               align: "center",
               justify: "center",
               overflow: "clip",
@@ -120,7 +133,7 @@ export function PreviewTabs(props: PreviewTabsProps) {
             };
           }}
         >
-          <Column style={{ w: "fill", gap: 14 }}>{preview}</Column>
+          <Column style={{ w: "fill", minW: 0, gap: 14 }}>{preview}</Column>
         </Column>
       </Show>
 

@@ -11,6 +11,7 @@ import {
   type BadgeTone,
   type ButtonVariant,
 } from "mygoui-tsx";
+import { pageLayout, useViewport } from "../responsive";
 
 const badgeTones: BadgeTone[] = [
   "neutral",
@@ -54,19 +55,30 @@ export interface FoundationsProps {
 export function FoundationsPage(props: FoundationsProps) {
   const { app, count, loading } = props;
   const t = () => Palette(app.dark.get(), app.accent.get());
-  const heading = () => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: true });
+  const vp = useViewport();
+  const layout = () => pageLayout(vp.width());
+  const heading = () => ({
+    fg: t().foreground,
+    fontSize: vp.isPhone() ? 15 : 16,
+    fontWeight: 500,
+    noWrap: false,
+  });
   const body = () => ({ fg: t().textSecondary, fontSize: 14, lineHeight: 1.5, noWrap: false });
   return (
     <Column
-      style={() => ({
-        w: "fill",
-        maxW: 860,
-        alignSelf: "center",
-        pt: 24,
-        pb: 40,
-        px: 24,
-        gap: 10,
-      })}
+      style={() => {
+        const l = layout();
+        return {
+          w: "fill",
+          minW: 0,
+          maxW: 860,
+          alignSelf: "center",
+          pt: l.pt,
+          pb: l.pb,
+          px: l.px,
+          gap: 10,
+        };
+      }}
     >
       <Column style={{ w: "fill", gap: 8 }}>
         <Row
@@ -75,7 +87,9 @@ export function FoundationsPage(props: FoundationsProps) {
             align: "center",
             gap: 6,
             w: "fill",
+            minW: 0,
             shrink: 0,
+            wrap: true,
           })}
         >
           <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
@@ -94,14 +108,17 @@ export function FoundationsPage(props: FoundationsProps) {
           </Text>
         </Row>
         <Text
-          style={() => ({
-            fg: t().foreground,
-            fontSize: 28,
-            fontWeight: 500,
-            letterSpacing: -0.7,
-            lineHeight: 1.15,
-            noWrap: true,
-          })}
+          style={() => {
+            const l = layout();
+            return {
+              fg: t().foreground,
+              fontSize: l.titleSize - 4,
+              fontWeight: 500,
+              letterSpacing: l.titleTracking + 0.2,
+              lineHeight: 1.15,
+              noWrap: false,
+            };
+          }}
         >
           UIArc Foundations
         </Text>
@@ -111,14 +128,14 @@ export function FoundationsPage(props: FoundationsProps) {
         </Text>
       </Column>
 
-      <Row style={() => ({ gap: 4, align: "center", w: "fill", wrap: true })}>
+      <Row style={() => ({ gap: 4, align: "center", w: "fill", minW: 0, wrap: true })}>
         {tokenSwatches.map((sw) => (
           <Box
             key={sw.key}
             label={"swatch-" + sw.key}
             style={() => ({
-              w: 44,
-              h: 20,
+              w: vp.isPhone() ? 34 : 44,
+              h: vp.isPhone() ? 18 : 20,
               radius: 6,
               bg: sw.pick(t()),
               borderWidth: 1,

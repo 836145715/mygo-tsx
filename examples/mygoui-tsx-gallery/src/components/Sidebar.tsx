@@ -1,39 +1,38 @@
 import { Box, ButtonBase, Column, Input, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
 import { Palette, UIArcIcon, type Appearance } from "mygoui-tsx";
-import { GROUPS, type GroupEntry, type PageEntry } from "../catalog";
+import {
+  FOUNDATIONS_PAGE,
+  type GroupEntry,
+  type PageEntry,
+  type SectionDef,
+  type SectionId,
+} from "../catalog";
+import { sidebarWidthFor, useViewport } from "../responsive";
 
 export interface SidebarProps {
   app: Appearance;
+  section: SectionDef;
   activeGroup: Signal<string>;
   activePage: Signal<string>;
-  onNavigate: (groupId: string, pageId: string) => void;
+  drawer?: boolean;
+  onNavigate: (sectionId: SectionId, groupId: string, pageId: string) => void;
 }
 
-const initiallyOpen = new Set([
-  "controls",
-  "inputs",
-  "pickers",
-  "disclosure",
-  "overlays",
-  "display",
-]);
-
 export function Sidebar(props: SidebarProps) {
-  const { app, activeGroup, activePage, onNavigate } = props;
+  const { app, section, activeGroup, activePage, onNavigate } = props;
   const t = () => Palette(app.dark.get(), app.accent.get());
+  const vp = useViewport();
   const query = signal("");
   const openState: Record<string, Signal<boolean>> = {};
-  for (const group of GROUPS) {
-    openState[group.id] = signal(initiallyOpen.has(group.id));
+  for (const group of section.groups) {
+    openState[group.id] = signal(group.open);
   }
 
   const go = (groupId: string, pageId: string) => {
-    onNavigate(groupId, pageId);
-    if (groupId !== "uiarc") {
-      const op = openState[groupId];
-      if (op) op.set(true);
-    }
+    onNavigate(section.id, groupId, pageId);
+    const op = openState[groupId];
+    if (op) op.set(true);
   };
 
   const normalizedQuery = () => query.get().trim().toLowerCase();
@@ -52,7 +51,7 @@ export function Sidebar(props: SidebarProps) {
   const isOpen = (group: GroupEntry) =>
     normalizedQuery() !== "" || openState[group.id].get();
   const totalVisible = () =>
-    GROUPS.reduce((n, group) => n + visiblePages(group).length, 0);
+    section.groups.reduce((n, group) => n + visiblePages(group).length, 0);
 
   const isActive = (groupId: string, pageId: string) => () =>
     activeGroup.get() === groupId && activePage.get() === pageId;
@@ -63,6 +62,7 @@ export function Sidebar(props: SidebarProps) {
     return {
       w: "fill",
       h: 30,
+      minH: 30,
       px: 10,
       py: 0,
       radius: 8,
@@ -104,8 +104,9 @@ export function Sidebar(props: SidebarProps) {
     <Column
       label="gallery-nav"
       style={() => ({
-        w: 248,
+        w: props.drawer ? "fill" : sidebarWidthFor(vp.width()),
         h: "fill",
+        minH: 0,
         shrink: 0,
         bg: t().background,
       })}
@@ -123,12 +124,13 @@ export function Sidebar(props: SidebarProps) {
       >
         <UIArcIcon name="Search" size={14} tone="muted" />
         <Input
-          label="Filter Headless"
-          placeholder="Filter Headless"
+          label={section.filterPlaceholder}
+          placeholder={section.filterPlaceholder}
           value={() => query.get()}
           onChange={(e: any) => query.set(String(e.value || ""))}
           style={() => ({
             w: "fill",
+            minW: 0,
             grow: 1,
             h: 34,
             minH: 34,
@@ -186,6 +188,7 @@ export function Sidebar(props: SidebarProps) {
         style={() => ({
           w: "fill",
           h: "fill",
+          minH: 0,
           grow: 1,
           px: 10,
           py: 2,
@@ -193,45 +196,37 @@ export function Sidebar(props: SidebarProps) {
         })}
       >
         <Column style={{ w: "fill", gap: 2 }}>
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 12,
-              fontWeight: 500,
-              px: 8,
-              pt: 4,
-              pb: 2,
-              noWrap: true,
-            })}
-          >
-            UIArc
-          </Text>
-          <ButtonBase
-            label="nav-foundations"
-            onClick={() => go("uiarc", "foundations")}
-            style={itemStyle(() => activeGroup.get() === "uiarc")}
-          >
-            <Row style={{ gap: 8, align: "center" }}>
-              <UIArcIcon name="Eye" size={14} tone="inherit" />
-              <Text style={{ fontSize: 14, noWrap: true }}>Foundations</Text>
-            </Row>
-          </ButtonBase>
+          {section.id === "uiarc" ? (
+            <Column style={{ w: "fill", gap: 2, pb: 4 }}>
+              <Text
+                style={() => ({
+                  fg: t().textMuted,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  px: 8,
+                  pt: 4,
+                  pb: 2,
+                  noWrap: true,
+                })}
+              >
+                UIArc
+              </Text>
+              <ButtonBase
+                label="nav-foundations"
+                onClick={() => go("foundations", FOUNDATIONS_PAGE)}
+                style={itemStyle(
+                  () => activeGroup.get() === "foundations" && activePage.get() === FOUNDATIONS_PAGE
+                )}
+              >
+                <Row style={{ gap: 8, align: "center", minW: 0 }}>
+                  <UIArcIcon name="Eye" size={14} tone="inherit" />
+                  <Text style={{ fontSize: 14, noWrap: true }}>Foundations</Text>
+                </Row>
+              </ButtonBase>
+            </Column>
+          ) : null}
 
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 12,
-              fontWeight: 500,
-              px: 8,
-              pt: 10,
-              pb: 2,
-              noWrap: true,
-            })}
-          >
-            Headless
-          </Text>
-
-          {GROUPS.map((group: GroupEntry) => (
+          {section.groups.map((group: GroupEntry) => (
             <Show when={() => groupVisible(group)}>
               <Column style={{ w: "fill", gap: 2, pt: 2 }}>
                 <ButtonBase
@@ -254,6 +249,7 @@ export function Sidebar(props: SidebarProps) {
                       fontSize: 12,
                       fontWeight: 500,
                       grow: 1,
+                      minW: 0,
                       noWrap: true,
                     })}
                   >
@@ -285,14 +281,17 @@ export function Sidebar(props: SidebarProps) {
                           onClick={() => go(group.id, page.id)}
                           style={itemStyle(isActive(group.id, page.id))}
                         >
-                          <Text style={{ fontSize: 14, noWrap: true }}>{page.title}</Text>
-                          {group.implemented ? null : (
+                          <Text style={{ fontSize: 14, noWrap: true, grow: 1, minW: 0 }}>
+                            {page.title}
+                          </Text>
+                          {page.implemented ? null : (
                             <Text
                               style={() => ({
                                 fg: t().textMuted,
                                 fontSize: 10,
                                 fontWeight: 500,
                                 noWrap: true,
+                                shrink: 0,
                               })}
                             >
                               TODO
