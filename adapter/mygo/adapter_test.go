@@ -211,3 +211,36 @@ func TestParseTrackListSupportsStringsNumbersArraysAndObjects(t *testing.T) {
 		t.Fatal("bogus track accepted")
 	}
 }
+
+func TestParseScrollbarStyle(t *testing.T) {
+	st, ok := parseScrollbarStyle(map[string]any{
+		"thumbWidth": float64(6), "trackWidth": float64(10), "minLength": float64(28),
+		"square": true, "flush": true,
+		"thumb": "#ff0000", "hover": "#00ff00", "active": "#0000ff", "track": "#112233",
+	})
+	if !ok || st.ThumbWidth != 6 || st.TrackWidth != 10 || st.MinLength != 28 || !st.Square || !st.Flush {
+		t.Fatalf("parseScrollbarStyle = %+v ok=%v", st, ok)
+	}
+	if st.Thumb.R != 0xff || st.Hover.G != 0xff || st.Active.B != 0xff || st.Track.R != 0x11 {
+		t.Fatalf("scrollbar colors = %+v", st)
+	}
+	if _, ok := parseScrollbarStyle("nope"); ok {
+		t.Fatalf("non-object scrollbar style accepted")
+	}
+	// Dynamic aux style props (anchorStyle/backdropStyle) accept raw specs.
+	a := NewAdapter(Options{})
+	rec := newRecord(1, "PopoverBase", 1)
+	if err := a.applyProp(rec, "anchorStyle", map[string]any{"h": float64(36), "radius": float64(10)}); err != nil {
+		t.Fatalf("anchorStyle: %v", err)
+	}
+	if id := rec.anchorStyleID.Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
+		t.Fatalf("anchorStyle id=%d not compiled", id)
+	}
+	rec2 := newRecord(2, "DialogBase", 1)
+	if err := a.applyProp(rec2, "backdropStyle", map[string]any{"align": "stretch", "justify": "end"}); err != nil {
+		t.Fatalf("backdropStyle: %v", err)
+	}
+	if id := rec2.backdropStyleID.Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
+		t.Fatalf("backdropStyle id=%d not compiled", id)
+	}
+}

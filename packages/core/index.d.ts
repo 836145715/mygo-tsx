@@ -293,6 +293,7 @@ export interface EventPayload<T = any> {
 
 export interface CommonProps {
   style?: StyleSpec | (() => StyleSpec);
+  onClick?: (event: EventPayload) => void;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
@@ -340,7 +341,32 @@ export interface CommonProps {
 export interface BoxProps extends CommonProps {}
 export interface ColumnProps extends CommonProps {}
 export interface RowProps extends CommonProps {}
-export interface ScrollViewProps extends CommonProps {}
+export interface ScrollbarStyleSpec {
+  /** Track (hit area) width in DIPs; 0 uses thumbWidth + 6. */
+  trackWidth?: number;
+  /** Thumb width in DIPs; 0 uses the theme default (6). */
+  thumbWidth?: number;
+  /** Corner radius of the thumb in DIPs. */
+  radius?: number;
+  /** Square thumb corners (VS Code style). */
+  square?: boolean;
+  /** Leave no gap between thumb and track ends. */
+  flush?: boolean;
+  /** Shortest thumb length in DIPs; 0 uses 24. */
+  minLength?: number;
+  /** Colors: semantic token or #rrggbb/#rrggbbaa. */
+  track?: ColorToken;
+  thumb?: ColorToken;
+  hover?: ColorToken;
+  active?: ColorToken;
+}
+
+export interface ScrollViewProps extends CommonProps {
+  /** Keep scroll bars visible at rest while content overflows (native KeepScrollbars). */
+  keepScrollbars?: Reactive<boolean>;
+  /** Optional per-container scroll bar style override. */
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+}
 
 export type TrackSpec =
   | number
@@ -475,6 +501,18 @@ export interface ButtonBaseProps extends CommonProps {
 export interface InputProps extends CommonProps {
   value?: string | Signal<string> | (() => string);
   placeholder?: Reactive<string>;
+  /** Mask the text as bullets (native TextInput.Password). */
+  password?: Reactive<boolean>;
+  /** Multi-line text area instead of a single-line input. */
+  multiline?: Reactive<boolean>;
+  /** Search-field a11y hint (native TextInput.Search). */
+  search?: Reactive<boolean>;
+  /** Maximum number of characters. */
+  maxLength?: Reactive<number>;
+  /** Read-only editor (text visible, not editable). */
+  readOnly?: Reactive<boolean>;
+  /** Initial visible line count for multiline inputs. */
+  rows?: Reactive<number>;
   onChange?: (event: EventPayload & { value?: string }) => void;
   onSubmit?: (event: EventPayload & { value?: string }) => void;
 }
@@ -628,6 +666,8 @@ export interface OverlayOpenProps extends CommonProps {
 export interface PopoverProps extends OverlayOpenProps {
   /** Anchor button text (alias: label). */
   anchor?: string;
+  /** Style spec for the anchor button itself. */
+  anchorStyle?: StyleSpec | (() => StyleSpec);
   placement?: "bottom" | "top" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
@@ -637,7 +677,10 @@ export interface PopoverBaseProps extends PopoverProps {}
 
 export interface DialogProps extends OverlayOpenProps {}
 
-export interface DialogBaseProps extends OverlayOpenProps {}
+export interface DialogBaseProps extends OverlayOpenProps {
+  /** Style for the dismissing backdrop (defaults to plain centered backdrop). */
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+}
 
 export interface MenuItemDef {
   label: string;

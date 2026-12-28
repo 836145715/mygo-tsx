@@ -151,8 +151,12 @@ func emptyBitmap() *ui.Bitmap {
 // styleAttr builds the dynamic style binding for a record. Style IDs are
 // compiled lazily on first use; lookups happen on the UI thread.
 func (a *Adapter) styleAttr(rec *NodeRecord) s.Attr {
+	return a.styleSignalAttr(rec.styleID)
+}
+
+func (a *Adapter) styleSignalAttr(sig *ui.Signal[uint32]) s.Attr {
 	return s.Dynamic(func() s.Attr {
-		id := rec.styleID.Get()
+		id := sig.Get()
 		if id == 0 {
 			return s.Attr{}
 		}
@@ -329,8 +333,14 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 	})
 }
 
-func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) {
-	panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label.Get() })
+func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
+	panel = panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label.Get() })
+	if raw, ok := rec.props["role"]; ok {
+		if role, ok := parseAccessRole(propStringAny(raw)); ok {
+			panel = panel.Role(role)
+		}
+	}
+	return panel
 }
 
 // buildNode is the recursive NodeRecord descriptor renderer. It must run in
@@ -370,6 +380,14 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "ScrollView":
 		el := ui.ScrollView()
 		el = a.click(rec, a.common(rec, el))
+		if propBoolAny(rec.props["keepScrollbars"]) {
+			el = el.KeepScrollbars(true)
+		}
+		if raw, ok := rec.props["scrollbar"]; ok {
+			if style, ok := parseScrollbarStyle(raw); ok {
+				el = el.ScrollbarStyle(style)
+			}
+		}
 		el.Children(children)
 		return el
 	case "ButtonBase":
@@ -386,22 +404,59 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Input":
-		ti := ui.TextInput(rec.value)
-		ti.Placeholder(func() string { return rec.placeholder.Get() })
-		ti.OnChange(func() {
+		reactiveBool := func(key string, fallback bool) func() bool {
+			if _, ok := rec.props[key]; !ok {
+				return func() bool { return fallback }
+			}
+			return func() bool { return propBoolAny(a.propSignal(rec, key).Get()) }
+		}
+		dispatch := func() {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type":   "change",
 				"target": rec.ID,
 				"value":  rec.value.Peek(),
 			})
-		})
-		ti.OnSubmit(func() {
+		}
+		submit := func() {
 			a.dispatchEvent(rec, "submit", map[string]any{
 				"type":   "submit",
 				"target": rec.ID,
 				"value":  rec.value.Peek(),
 			})
-		})
+		}
+		if propBoolAny(rec.props["multiline"]) {
+			ta := ui.TextArea(rec.value)
+			ta.Placeholder(func() string { return rec.placeholder.Get() })
+			if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
+				ta.Lines(int(rows), int(rows))
+			}
+			if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
+				ta.MaxLength(int(maxLen))
+			}
+			if _, ok := rec.props["readOnly"]; ok {
+				ta.ReadOnly(reactiveBool("readOnly", false))
+			}
+			ta.OnChange(dispatch)
+			ta.OnSubmit(submit)
+			el := a.common(rec, ta.Element)
+			return el
+		}
+		ti := ui.TextInput(rec.value)
+		ti.Placeholder(func() string { return rec.placeholder.Get() })
+		if _, ok := rec.props["password"]; ok {
+			ti.Password(reactiveBool("password", false))
+		}
+		if propBoolAny(rec.props["search"]) {
+			ti.Search()
+		}
+		if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
+			ti.MaxLength(int(maxLen))
+		}
+		if _, ok := rec.props["readOnly"]; ok {
+			ti.ReadOnly(reactiveBool("readOnly", false))
+		}
+		ti.OnChange(dispatch)
+		ti.OnSubmit(submit)
 		el := a.common(rec, ti.Element)
 		return el
 	case "ErrorCard":
@@ -799,9 +854,12 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				anchor = ui.Button(anchorText).Label(anchorText)
 			}
 			anchor = anchor.OnClick(func() { rec.open.Set(!rec.open.Peek()) })
+			if _, ok := rec.props["anchorStyle"]; ok {
+				anchor = anchor.Style(a.styleSignalAttr(rec.anchorStyleID))
+			}
 			open := rec.open
 			panelFn := func(panel ui.Element) {
-				a.panelCommon(rec, panel)
+				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
 			}
 			if rec.Type == "PopoverBase" {
@@ -816,7 +874,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		wrapper := ui.Box()
 		wrapper.Children(func() {
 			ui.Dialog(rec.open, func(panel ui.Element) {
-				a.panelCommon(rec, panel)
+				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
 			})
 		})
@@ -826,7 +884,10 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		wrapper := ui.Box()
 		wrapper.Children(func() {
 			ui.DialogBase(rec.open, func(backdrop, panel ui.Element) {
-				a.panelCommon(rec, panel)
+				if _, ok := rec.props["backdropStyle"]; ok {
+					backdrop = backdrop.Style(a.styleSignalAttr(rec.backdropStyleID))
+				}
+				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
 			})
 		})
@@ -1026,6 +1087,50 @@ func (a *Adapter) buildToast(rec *NodeRecord) {
 	}
 	id := c.AddToast(toast)
 	rec.disposers = append(rec.disposers, func() { c.CloseToast(id) })
+}
+
+func parseScrollbarStyle(raw any) (ui.ScrollbarStyle, bool) {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return ui.ScrollbarStyle{}, false
+	}
+	var st ui.ScrollbarStyle
+	if v, ok := propFloatAny(m["trackWidth"]); ok && v > 0 {
+		st.TrackWidth = float32(v)
+	}
+	if v, ok := propFloatAny(m["thumbWidth"]); ok && v > 0 {
+		st.ThumbWidth = float32(v)
+	}
+	if v, ok := propFloatAny(m["minLength"]); ok && v > 0 {
+		st.MinLength = float32(v)
+	}
+	if v, ok := propFloatAny(m["radius"]); ok && v > 0 {
+		st.Radius = float32(v)
+	}
+	if propBoolAny(m["square"]) {
+		st.Square = true
+	}
+	if propBoolAny(m["flush"]) {
+		st.Flush = true
+	}
+	colorField := func(key string, target *s.Color) {
+		raw, ok := m[key]
+		if !ok {
+			return
+		}
+		str := propStringAny(raw)
+		if str == "" {
+			return
+		}
+		if c, err := s.ParseHex(str); err == nil {
+			*target = c
+		}
+	}
+	colorField("track", &st.Track)
+	colorField("thumb", &st.Thumb)
+	colorField("hover", &st.Hover)
+	colorField("active", &st.Active)
+	return st, true
 }
 
 func parsePlacement(props map[string]any) []ui.Placement {

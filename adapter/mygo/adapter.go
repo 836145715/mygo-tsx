@@ -51,31 +51,33 @@ type NodeRecord struct {
 
 	parent uint32
 
-	text        *ui.Signal[string]
-	placeholder *ui.Signal[string]
-	label       *ui.Signal[string]
-	disabled    *ui.Signal[bool]
-	hidden      *ui.Signal[bool]
-	checked     *ui.Signal[bool]
-	mixed       *ui.Signal[bool]
-	accessSel   *ui.Signal[bool]
-	accessExp   *ui.Signal[bool]
-	accessHide  *ui.Signal[bool]
-	open        *ui.Signal[bool]
-	styleID     *ui.Signal[uint32]
-	value       *ui.Signal[string]
-	num         *ui.Signal[float64]
-	size        *ui.Signal[float32]
-	index       *ui.Signal[int]
-	selected    *ui.Signal[string]
-	options     *ui.Signal[[]string]
-	labels      *ui.Signal[[]string]
-	svg         *ui.Signal[*ui.SVG]
-	img         *ui.Signal[ui.ImageSource]
-	theme       *ui.Signal[*ui.Theme]
-	gridCols    *ui.Signal[s.TrackList]
-	gridRows    *ui.Signal[s.TrackList]
-	tableCols   *ui.Signal[[]ui.TableColumn]
+	text            *ui.Signal[string]
+	placeholder     *ui.Signal[string]
+	label           *ui.Signal[string]
+	disabled        *ui.Signal[bool]
+	hidden          *ui.Signal[bool]
+	checked         *ui.Signal[bool]
+	mixed           *ui.Signal[bool]
+	accessSel       *ui.Signal[bool]
+	accessExp       *ui.Signal[bool]
+	accessHide      *ui.Signal[bool]
+	open            *ui.Signal[bool]
+	styleID         *ui.Signal[uint32]
+	anchorStyleID   *ui.Signal[uint32]
+	backdropStyleID *ui.Signal[uint32]
+	value           *ui.Signal[string]
+	num             *ui.Signal[float64]
+	size            *ui.Signal[float32]
+	index           *ui.Signal[int]
+	selected        *ui.Signal[string]
+	options         *ui.Signal[[]string]
+	labels          *ui.Signal[[]string]
+	svg             *ui.Signal[*ui.SVG]
+	img             *ui.Signal[ui.ImageSource]
+	theme           *ui.Signal[*ui.Theme]
+	gridCols        *ui.Signal[s.TrackList]
+	gridRows        *ui.Signal[s.TrackList]
+	tableCols       *ui.Signal[[]ui.TableColumn]
 
 	listItems    *ui.Signal[[]listItem]
 	tableItems   *ui.Signal[[]tableItem]
@@ -137,50 +139,52 @@ func equalIDs(a, b []uint32) bool {
 
 func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 	return &NodeRecord{
-		ID:            id,
-		Type:          typ,
-		Gen:           gen,
-		text:          ui.NewSignal(""),
-		placeholder:   ui.NewSignal(""),
-		label:         ui.NewSignal(""),
-		disabled:      ui.NewSignal(false),
-		hidden:        ui.NewSignal(false),
-		checked:       ui.NewSignal(false),
-		mixed:         ui.NewSignal(false),
-		accessSel:     ui.NewSignal(false),
-		accessExp:     ui.NewSignal(false),
-		accessHide:    ui.NewSignal(false),
-		open:          ui.NewSignal(false),
-		styleID:       ui.NewSignal[uint32](0),
-		value:         ui.NewSignal(""),
-		num:           ui.NewSignal[float64](0),
-		size:          ui.NewSignal[float32](240),
-		index:         ui.NewSignal(0),
-		selected:      ui.NewSignal(""),
-		options:       ui.NewSignalFunc([]string(nil), equalStrings),
-		labels:        ui.NewSignalFunc([]string(nil), equalStrings),
-		svg:           ui.NewSignal[*ui.SVG](nil),
-		img:           ui.NewSignalFunc[ui.ImageSource](nil, nil),
-		theme:         ui.NewSignal[*ui.Theme](nil),
-		gridCols:      ui.NewSignalFunc(s.TrackList{}, nil),
-		gridRows:      ui.NewSignalFunc(s.TrackList{}, nil),
-		tableCols:     ui.NewSignalFunc([]ui.TableColumn(nil), nil),
-		listItems:     ui.NewSignalFunc([]listItem(nil), equalListItems),
-		tableItems:    ui.NewSignalFunc([]tableItem(nil), equalTableItems),
-		tableVersion:  ui.NewSignal(0),
-		treeItems:     ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
-		treeExpanded:  ui.NewSet[string](),
-		sidebarItems:  ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
-		menuItems:     ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
-		canvasCmds:    ui.NewSignalFunc([]canvasOp(nil), equalCanvasOps),
-		canvasVersion: ui.NewSignal[uint64](0),
-		canvasWidth:   ui.NewSignal(128),
-		canvasHeight:  ui.NewSignal(128),
-		children:      ui.NewSignalFunc([]uint32(nil), equalIDs),
-		events:        make(map[string]uint32),
-		props:         make(map[string]any),
-		propSignals:   make(map[string]*ui.Signal[any]),
-		propWatchers:  make(map[string][]func(any)),
+		ID:              id,
+		Type:            typ,
+		Gen:             gen,
+		text:            ui.NewSignal(""),
+		placeholder:     ui.NewSignal(""),
+		label:           ui.NewSignal(""),
+		disabled:        ui.NewSignal(false),
+		hidden:          ui.NewSignal(false),
+		checked:         ui.NewSignal(false),
+		mixed:           ui.NewSignal(false),
+		accessSel:       ui.NewSignal(false),
+		accessExp:       ui.NewSignal(false),
+		accessHide:      ui.NewSignal(false),
+		open:            ui.NewSignal(false),
+		styleID:         ui.NewSignal[uint32](0),
+		anchorStyleID:   ui.NewSignal[uint32](0),
+		backdropStyleID: ui.NewSignal[uint32](0),
+		value:           ui.NewSignal(""),
+		num:             ui.NewSignal[float64](0),
+		size:            ui.NewSignal[float32](240),
+		index:           ui.NewSignal(0),
+		selected:        ui.NewSignal(""),
+		options:         ui.NewSignalFunc([]string(nil), equalStrings),
+		labels:          ui.NewSignalFunc([]string(nil), equalStrings),
+		svg:             ui.NewSignal[*ui.SVG](nil),
+		img:             ui.NewSignalFunc[ui.ImageSource](nil, nil),
+		theme:           ui.NewSignal[*ui.Theme](nil),
+		gridCols:        ui.NewSignalFunc(s.TrackList{}, nil),
+		gridRows:        ui.NewSignalFunc(s.TrackList{}, nil),
+		tableCols:       ui.NewSignalFunc([]ui.TableColumn(nil), nil),
+		listItems:       ui.NewSignalFunc([]listItem(nil), equalListItems),
+		tableItems:      ui.NewSignalFunc([]tableItem(nil), equalTableItems),
+		tableVersion:    ui.NewSignal(0),
+		treeItems:       ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
+		treeExpanded:    ui.NewSet[string](),
+		sidebarItems:    ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
+		menuItems:       ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
+		canvasCmds:      ui.NewSignalFunc([]canvasOp(nil), equalCanvasOps),
+		canvasVersion:   ui.NewSignal[uint64](0),
+		canvasWidth:     ui.NewSignal(128),
+		canvasHeight:    ui.NewSignal(128),
+		children:        ui.NewSignalFunc([]uint32(nil), equalIDs),
+		events:          make(map[string]uint32),
+		props:           make(map[string]any),
+		propSignals:     make(map[string]*ui.Signal[any]),
+		propWatchers:    make(map[string][]func(any)),
 	}
 }
 
@@ -201,6 +205,10 @@ type Adapter struct {
 	rawStyles  map[uint32]map[string]any
 	styles     map[uint32]s.Attr
 	styleCache map[string]s.Attr
+	// auxStyleSeq allocates IDs for dynamic non-style props (anchorStyle,
+	// backdropStyle) that core sends as raw style specs rather than interned
+	// style handles.
+	auxStyleSeq uint32
 
 	rootReady   *ui.Signal[bool]
 	errorText   *ui.Signal[string]
@@ -240,6 +248,7 @@ func NewAdapter(opts Options) *Adapter {
 		rawStyles:   make(map[uint32]map[string]any),
 		styles:      make(map[uint32]s.Attr),
 		styleCache:  make(map[string]s.Attr),
+		auxStyleSeq: 1 << 24,
 		rootReady:   ui.NewSignal(false),
 		errorText:   ui.NewSignal(""),
 		errorDetail: ui.NewSignal(""),
@@ -678,7 +687,7 @@ var allowedProps = map[string]map[string]bool{
 	"Box":           appendKeys(commonProps),
 	"Column":        appendKeys(commonProps),
 	"Row":           appendKeys(commonProps),
-	"ScrollView":    appendKeys(commonProps),
+	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
 	"ButtonBase":    appendKeys(commonProps),
 	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette"),
 	"Text":          appendKeys(commonProps, "text"),
@@ -712,14 +721,14 @@ var allowedProps = map[string]map[string]bool{
 	"Canvas":        appendKeys(commonProps, "commands", "width", "height"),
 	"ShaderBox":     appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
 	"Progress":      appendKeys(commonProps, "value"),
-	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
-	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
+	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
+	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
 	"Dialog":        appendKeys(commonProps, "open"),
-	"DialogBase":    appendKeys(commonProps, "open"),
+	"DialogBase":    appendKeys(commonProps, "open", "backdropStyle"),
 	"Menu":          appendKeys(commonProps, "open", "items", "anchor"),
 	"Toast":         appendKeys(commonProps, "message", "title", "description", "type", "timeout", "id"),
 	"Shortcut":      appendKeys(commonProps, "key", "keyName", "hotkey", "mods"),
-	"Input":         appendKeys(commonProps, "value", "placeholder"),
+	"Input":         appendKeys(commonProps, "value", "placeholder", "password", "multiline", "search", "maxLength", "readOnly", "rows"),
 }
 
 func (a *Adapter) propAllowed(rec *NodeRecord, key string) bool {
@@ -882,6 +891,22 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		}
 		rec.styleID.Set(id)
 		return nil
+	case "anchorStyle":
+		if rec.Type != "Popover" && rec.Type != "PopoverBase" {
+			return fail("anchorStyle is only supported on Popover/PopoverBase")
+		}
+		if err := a.applyAuxStyle(value, rec.anchorStyleID); err != nil {
+			return fail(err.Error())
+		}
+		return nil
+	case "backdropStyle":
+		if rec.Type != "DialogBase" {
+			return fail("backdropStyle is only supported on DialogBase")
+		}
+		if err := a.applyAuxStyle(value, rec.backdropStyleID); err != nil {
+			return fail(err.Error())
+		}
+		return nil
 	case "text":
 		if rec.Type == "Input" {
 			return a.applyProp(rec, "value", value)
@@ -1037,6 +1062,25 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		sig := a.propSignal(rec, key)
 		sig.Set(f)
 		return nil
+	case "password", "multiline", "search", "readOnly":
+		if rec.Type != "Input" {
+			return fail(key + " prop is only supported on Input")
+		}
+		if _, ok := value.(bool); !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		a.propSignal(rec, key).Set(value)
+		return nil
+	case "maxLength":
+		if rec.Type != "Input" {
+			return fail(key + " prop is only supported on Input")
+		}
+		f, ok := propFloatAny(value)
+		if !ok || f < 0 || f != float64(int(f)) {
+			return fail(fmt.Sprintf("expected non-negative integer, got %v", value))
+		}
+		a.propSignal(rec, key).Set(value)
+		return nil
 	case "checked":
 		b, ok := value.(bool)
 		if !ok {
@@ -1184,8 +1228,16 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		}
 		return fail("columns prop is only supported on Grid/Table")
 	case "rows":
+		if rec.Type == "Input" {
+			f, ok := propFloatAny(value)
+			if !ok || f < 1 || f != float64(int(f)) {
+				return fail(fmt.Sprintf("expected positive integer, got %v", value))
+			}
+			a.propSignal(rec, key).Set(value)
+			return nil
+		}
 		if rec.Type != "Grid" {
-			return fail("rows prop is only supported on Grid")
+			return fail("rows prop is only supported on Grid/Input")
 		}
 		tracks, err := parseTrackList(value)
 		if err != nil {
@@ -1331,6 +1383,22 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 			}
 		}
 		return nil
+	case "keepScrollbars":
+		if rec.Type != "ScrollView" {
+			return fail("keepScrollbars is only supported on ScrollView")
+		}
+		if _, ok := value.(bool); !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		return nil
+	case "scrollbar":
+		if rec.Type != "ScrollView" {
+			return fail("scrollbar is only supported on ScrollView")
+		}
+		if _, ok := parseScrollbarStyle(value); !ok {
+			return fail("scrollbar expects an object")
+		}
+		return nil
 	case "rowHeight":
 		if rec.Type != "List" {
 			return fail("rowHeight is only supported on List")
@@ -1373,6 +1441,35 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 	if a.opts.DevMode {
 		return a.renderErr(rec, key, "unknown prop")
 	}
+	return nil
+}
+
+func (a *Adapter) applyAuxStyle(value any, sig *ui.Signal[uint32]) error {
+	if m, ok := value.(map[string]any); ok {
+		attr, err := compileStyleSpec(m)
+		if err != nil {
+			return err
+		}
+		a.auxStyleSeq++
+		id := a.auxStyleSeq
+		a.styles[id] = attr
+		sig.Set(id)
+		return nil
+	}
+	if value == nil {
+		sig.Set(0)
+		return nil
+	}
+	id, err := toHandle(value)
+	if err != nil {
+		return err
+	}
+	if id != 0 {
+		if _, err := a.compileStyleID(id); err != nil {
+			return err
+		}
+	}
+	sig.Set(id)
 	return nil
 }
 

@@ -2,6 +2,7 @@ package mygotsx_test
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 	"time"
 
@@ -217,6 +218,132 @@ export default function App() {
 	overlay, ok = tt.Find("overlay-box")
 	if !ok || overlay.X != 30 || overlay.Y != 20 {
 		t.Fatalf("overlay after resize = %+v ok=%v", overlay, ok)
+	}
+	closeAndDone(t, ins, tt)
+}
+
+// TestRuntimeScrollViewKeepScrollbars covers the G29 ScrollView props added
+// for visible scrollbars: keepScrollbars (native KeepScrollbars) and
+// scrollbar style overrides (thumb/track colors + widths).
+func TestRuntimeScrollViewKeepScrollbars(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	rows := ""
+	for i := 0; i < 30; i++ {
+		rows += "<Text key=\"" + fmt.Sprint(i) + "\" style={{ fg: \"#000000\", h: 24, shrink: 0 }}>row-" + fmt.Sprint(i) + "</Text>"
+	}
+	tsx := `
+import { signal, ScrollView, Column, Text } from "@mygo-tsx/core";
+export default function App() {
+  return <Column style={{ w: "fill", h: "fill", p: 10, bg: "#ffffff" }}>
+    <ScrollView label="scroll-box" keepScrollbars
+      scrollbar={{ thumbWidth: 8, trackWidth: 12, minLength: 28, thumb: "#ff0000", hover: "#ff0000" }}
+      style={{ w: 200, h: 160, bg: "#ffffff", gap: 0 }}>
+      <Column style={{ w: "fill", gap: 0 }}>
+        ` + "`" + rows + "`" + `
+      </Column>
+    </ScrollView>
+  </Column>;
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{})
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("row-0") }, "scrollview mount")
+	box, ok := tt.Find("scroll-box")
+	if !ok {
+		t.Fatalf("scroll-box missing")
+	}
+	// The kept scrollbar paints a visible thumb at rest (red pixels near
+	// the right edge of the scroll container) without hovering.
+	tt.MoveTo(ui.Point{X: 500, Y: 400})
+	tt.Frame()
+	red := 0
+	for x := int(box.X + box.W - 12); x < int(box.X+box.W); x++ {
+		for y := int(box.Y); y < int(box.Y+box.H); y++ {
+			px := tt.Image().RGBAAt(x, y)
+			if px.R == 0xff && px.G == 0 && px.B == 0 {
+				red++
+			}
+		}
+	}
+	if red < 8 {
+		t.Fatalf("kept scrollbar thumb not visible at rest: %d red pixels in right 12px", red)
+	}
+	row0, ok := tt.Find("row-0")
+	if !ok {
+		t.Fatalf("row-0 missing")
+	}
+	// Wheel scrolling moves the rows up inside the viewport.
+	tt.Scroll(ui.Point{X: box.Center().X, Y: box.Center().Y}, 0, 120)
+	tt.Frame()
+	row0After, ok := tt.Find("row-0")
+	if !ok {
+		t.Fatalf("row-0 missing after scroll")
+	}
+	if row0After.Y >= row0.Y-20 {
+		t.Fatalf("wheel did not scroll ScrollView: row-0 y %v -> %v", row0.Y, row0After.Y)
+	}
+	closeAndDone(t, ins, tt)
+}
+
+// TestRuntimeInputModes covers the G30 Input props used by the Inputs & Forms
+// components: multiline TextArea, native password masking, search/readOnly/
+// maxLength and multi-line row count.
+func TestRuntimeInputModes(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	tsx := `
+import { signal, Column, Input, Text } from "@mygo-tsx/core";
+export default function App() {
+  const bio = signal("hello");
+  const secret = signal("");
+  const locked = signal("fixed");
+  const reveal = signal(false);
+  return <Column style={{ w: "fill", h: "fill", p: 10, gap: 8, bg: "#ffffff" }}>
+    <Input label="Bio" multiline rows={4} value={() => bio.get()}
+      onChange={(e: any) => bio.set(String(e.value || ""))}
+      style={{ w: 200, h: 80, bg: "#ffffff" }} />
+    <Input label="Secret" password={() => !reveal.get()} value={() => secret.get()}
+      onChange={(e: any) => secret.set(String(e.value || ""))}
+      style={{ w: 200, h: 30, bg: "#ffffff" }} />
+    <Input label="Locked" readOnly value={() => locked.get()}
+      onChange={(e: any) => locked.set(String(e.value || ""))}
+      style={{ w: 200, h: 30, bg: "#ffffff" }} />
+    <Input label="Search" search maxLength={4} value={() => bio.get()}
+      onChange={(e: any) => bio.set(String(e.value || ""))}
+      style={{ w: 200, h: 30, bg: "#ffffff" }} />
+    <Text>{() => "bio=" + bio.get() + " secret=" + secret.get() + " locked=" + locked.get() + " reveal=" + reveal.get()}</Text>
+  </Column>;
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{})
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("bio=hello secret= locked=fixed reveal=false")
+	}, "input modes mount")
+	for _, name := range []string{"Bio", "Secret", "Locked", "Search"} {
+		if _, ok := tt.AccessByRole(ui.RoleTextField, name); !ok {
+			t.Fatalf("text field %q missing; access=%v", name, tt.AccessAll())
+		}
+	}
+	// Multiline editor accepts text edits.
+	if err := tt.Focus("Bio"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type(" world")
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasText("bio=hello world secret= locked=fixed")
+	}, "multiline typing")
+	// Password field accepts edits while masking them from the rendered text.
+	if err := tt.Focus("Secret"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("s3cret")
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasText("secret=s3cret")
+	}, "password typing")
+	// Read-only editor ignores edits.
+	if err := tt.Focus("Locked"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("x")
+	tt.Frame()
+	if !tt.HasText("locked=fixed") {
+		t.Fatalf("readOnly input changed: %q", tt.Texts())
 	}
 	closeAndDone(t, ins, tt)
 }
