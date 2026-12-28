@@ -4,6 +4,9 @@ import {
   Radii,
   ControlHeights,
   TypeScale,
+  Spacing,
+  IconSizes,
+  FocusRing,
   oklch,
   alpha,
   mix,
@@ -41,6 +44,9 @@ if (ControlHeights.small !== 36 || ControlHeights.medium !== 44 || ControlHeight
   throw new Error("control heights drifted");
 }
 if (TypeScale.xs !== 12 || TypeScale.base !== 16 || TypeScale.xl5 !== 72) throw new Error("type scale drifted");
+if (Spacing.md !== 8 || Spacing.xl !== 16 || Spacing.xl4 !== 32) throw new Error("spacing scale drifted");
+if (IconSizes.sm !== 14 || IconSizes.md !== 16 || IconSizes.xl2 !== 24) throw new Error("icon sizes drifted");
+if (FocusRing.width !== 2 || FocusRing.offset !== 2) throw new Error("focus ring tokens drifted");
 if (Accents.length !== 8) throw new Error("accent list");
 
 // Color math matches CSS / MyGo semantics.
@@ -63,6 +69,9 @@ if (lightViolet.shadows.raised.length !== 2) throw new Error("light raised shado
 if (lightViolet.success !== lightViolet.tones.green) throw new Error("success tone mapping");
 if (lightViolet.danger !== lightViolet.tones.rose) throw new Error("danger tone mapping");
 if (Palette(false, "Violet") !== lightViolet) throw new Error("palette cache identity");
+if (lightViolet.spacing !== Spacing || lightViolet.icons !== IconSizes || lightViolet.focusRing !== FocusRing) {
+  throw new Error("palette spacing/icon/focus ring tokens mismatch");
+}
 
 const pal = nativePalette(lightViolet);
 if (pal.background !== lightViolet.background || pal.focusRingWidth !== 2 || pal.focusRingOffset !== 2) {

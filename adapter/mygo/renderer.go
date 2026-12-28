@@ -690,7 +690,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			if hi > lo {
 				f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
 			}
-			const thTrack = float32(4)
+			const thTrack = float32(6)
 			const thThumb = float32(18)
 			if vertical {
 				x := r.X + r.W/2

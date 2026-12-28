@@ -1,0 +1,148 @@
+// Inline UIArc icon set and wrapper. Paths are small Lucide-compatible
+// 24x24 stroke icons (Lucide is ISC licensed; see NOTICE.md); no external icon
+// font, image file or network request is used.
+
+import { Icon } from "@mygo-tsx/core";
+import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { activeAppearance } from "../appearance";
+import { IconSizes, Palette, type IconSizeTokens, type Tokens } from "../theme";
+import type { ComponentBaseProps } from "../types";
+
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+export const UIARC_ICONS = {
+  Save: svg(
+    '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>'
+  ),
+  Check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  Minus: svg('<path d="M5 12h14"/>'),
+  RotateCcw: svg(
+    '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'
+  ),
+  Search: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+  SlidersHorizontal: svg(
+    '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>'
+  ),
+  Sun: svg(
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+  ),
+  Moon: svg('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
+  ChevronRight: svg('<path d="m9 18 6-6-6-6"/>'),
+  ChevronDown: svg('<path d="m6 9 6 6 6-6"/>'),
+  PanelLeftClose: svg(
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>'
+  ),
+  PanelLeftOpen: svg(
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>'
+  ),
+  Eye: svg(
+    '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>'
+  ),
+  Code: svg(
+    '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'
+  ),
+  Bold: svg(
+    '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>'
+  ),
+  Italic: svg(
+    '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>'
+  ),
+  Underline: svg(
+    '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/>'
+  ),
+  List: svg(
+    '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>'
+  ),
+  LayoutGrid: svg(
+    '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'
+  ),
+  Kanban: svg(
+    '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>'
+  ),
+  Brand: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 24"><rect x="2.2" y="7.8" width="4.2" height="12.4" rx="2.1" transform="rotate(-10 4.3 14)" fill="#5FA8D3"/><rect x="7.1" y="4.2" width="4.2" height="15.4" rx="2.1" transform="rotate(-4 9.2 11.9)" fill="#EE7B8B"/><rect x="11.9" y="2.4" width="4.2" height="17.2" rx="2.1" transform="rotate(2 14 11)" fill="#D4A64A"/><rect x="16.7" y="4.6" width="4.2" height="15.4" rx="2.1" transform="rotate(6 18.8 12.1)" fill="#52B256"/><rect x="21.5" y="7.6" width="4.2" height="11.4" rx="2.1" transform="rotate(11 23.6 13.3)" fill="#8A86C0"/></svg>`,
+} as const;
+
+export type UIArcIconName = keyof typeof UIARC_ICONS;
+export type UIArcIconSize = keyof IconSizeTokens | number;
+export type UIArcIconTone =
+  | "inherit"
+  | "foreground"
+  | "secondary"
+  | "muted"
+  | "accent"
+  | "accentForeground"
+  | "danger"
+  | "success"
+  | "warning"
+  | "inverse";
+
+export interface UIArcIconProps extends ComponentBaseProps {
+  name?: UIArcIconName;
+  /** Explicit SVG markup or reactive getter (takes precedence over name). */
+  svg?: Reactive<string>;
+  size?: UIArcIconSize;
+  tone?: UIArcIconTone;
+  accessHidden?: Reactive<boolean>;
+}
+
+function sizeOf(size: UIArcIconSize | undefined): number {
+  if (typeof size === "number") return size;
+  if (size && size in IconSizes) return IconSizes[size as keyof IconSizeTokens];
+  return IconSizes.md;
+}
+
+function toneColor(t: Tokens, tone: UIArcIconTone): string | undefined {
+  switch (tone) {
+    case "foreground":
+      return t.foreground;
+    case "secondary":
+      return t.textSecondary;
+    case "muted":
+      return t.textMuted;
+    case "accent":
+      return t.accent;
+    case "accentForeground":
+      return t.accentForeground;
+    case "danger":
+      return t.danger;
+    case "success":
+      return t.success;
+    case "warning":
+      return t.warning;
+    case "inverse":
+      return t.background;
+    default:
+      return undefined;
+  }
+}
+
+/** Inline SVG icon (no icon font / network). Decorative unless `label` is set. */
+export function UIArcIcon(props: UIArcIconProps = {}): unknown {
+  const app = activeAppearance;
+  const size = sizeOf(props.size);
+  const baseStyle = (): StyleSpec => {
+    const t = Palette(app.dark.get(), app.accent.get());
+    const fg = toneColor(t, props.tone || "inherit");
+    const visual: StyleSpec = { w: size, h: size, shrink: 0 };
+    return fg ? { ...visual, fg } : visual;
+  };
+  const override = props.style;
+  const style = () => {
+    const b = baseStyle();
+    const o = typeof override === "function" ? override() : override;
+    return o ? { ...b, ...o } : b;
+  };
+  const markup =
+    props.svg !== undefined ? props.svg : UIARC_ICONS[props.name || "Check"];
+  return (
+    <Icon
+      svg={markup}
+      style={style}
+      label={props.label}
+      hidden={props.hidden}
+      accessHidden={props.label === undefined ? true : props.accessHidden}
+      key={props.key}
+    />
+  );
+}

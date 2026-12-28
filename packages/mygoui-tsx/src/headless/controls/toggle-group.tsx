@@ -130,7 +130,6 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
     direction: orientation === "horizontal" ? "horizontal" : "vertical",
     align: orientation === "horizontal" ? "center" : "start",
     gap: 4,
-    animate: { colors: true },
   });
   const rootProps = {
     role: "group",

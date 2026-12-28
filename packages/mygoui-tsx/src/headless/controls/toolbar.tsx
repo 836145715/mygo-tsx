@@ -21,7 +21,6 @@ export function HeadlessToolbar(props: HeadlessToolbarProps = {}): unknown {
     direction: orientation === "vertical" ? "vertical" : "horizontal",
     align: "center",
     gap: 4,
-    animate: { colors: true },
   });
   const common = {
     role: "toolbar",

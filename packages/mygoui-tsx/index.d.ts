@@ -58,14 +58,21 @@ export interface SpinnerProps extends ComponentBaseProps {
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
-export interface ButtonProps extends ComponentBaseProps {
+export interface UIArcButtonProps extends ComponentBaseProps {
   text?: string | number | (() => string | number);
-  children?: string | number | (() => string | number) | unknown[];
+  /** Rich children or plain text. Pass `label` for icon-only/rich children. */
+  children?: unknown;
+  /** Leading icon/slot rendered before the label. */
+  leading?: unknown;
+  /** Trailing icon/slot rendered after the label. */
+  trailing?: unknown;
   variant?: ButtonVariant;
   size?: LooseSize;
   loading?: Reactive<boolean>;
   onClick?: (event: EventPayload) => void;
 }
+
+export type ButtonProps = UIArcButtonProps;
 
 export interface ThemeProviderProps {
   appearance?: Appearance;
@@ -127,6 +134,21 @@ export interface Tokens {
   info: string;
   tones: { teal: string; sky: string; orchid: string; violet: string; rose: string; amber: string; green: string };
   shadows: { resting: ShadowSpec[]; raised: ShadowSpec[]; floating: ShadowSpec[] };
+  spacing: {
+    none: number;
+    xxs: number;
+    xs: number;
+    sm: number;
+    md: number;
+    lg: number;
+    xl: number;
+    xl2: number;
+    xl3: number;
+    xl4: number;
+    xl5: number;
+  };
+  icons: { xs: number; sm: number; md: number; lg: number; xl: number; xl2: number };
+  focusRing: { width: number; offset: number };
   radius: typeof Radii;
   controlHeight: typeof ControlHeights;
   typography: typeof TypeScale;
@@ -144,6 +166,28 @@ export const Radii: {
   readonly badge: number;
 };
 export const ControlHeights: { readonly small: number; readonly medium: number; readonly large: number };
+export const Spacing: {
+  readonly none: number;
+  readonly xxs: number;
+  readonly xs: number;
+  readonly sm: number;
+  readonly md: number;
+  readonly lg: number;
+  readonly xl: number;
+  readonly xl2: number;
+  readonly xl3: number;
+  readonly xl4: number;
+  readonly xl5: number;
+};
+export const IconSizes: {
+  readonly xs: number;
+  readonly sm: number;
+  readonly md: number;
+  readonly lg: number;
+  readonly xl: number;
+  readonly xl2: number;
+};
+export const FocusRing: { readonly width: number; readonly offset: number };
 export const TypeScale: {
   readonly xs: number;
   readonly sm: number;
@@ -416,3 +460,103 @@ export const Headless: {
   Slider: typeof HeadlessSlider;
   Toolbar: typeof HeadlessToolbar;
 };
+
+// ---------------------------------------------------------------------------
+// UIArc styled controls layer (consumes Headless behavior + UIArc tokens)
+
+export type UIArcIconName =
+  | "Save"
+  | "Check"
+  | "Minus"
+  | "RotateCcw"
+  | "Search"
+  | "SlidersHorizontal"
+  | "Sun"
+  | "Moon"
+  | "ChevronRight"
+  | "ChevronDown"
+  | "PanelLeftClose"
+  | "PanelLeftOpen"
+  | "Eye"
+  | "Code"
+  | "Bold"
+  | "Italic"
+  | "Underline"
+  | "List"
+  | "LayoutGrid"
+  | "Kanban"
+  | "Brand";
+export type UIArcIconSize = keyof typeof IconSizes | number;
+export type UIArcIconTone =
+  | "inherit"
+  | "foreground"
+  | "secondary"
+  | "muted"
+  | "accent"
+  | "accentForeground"
+  | "danger"
+  | "success"
+  | "warning"
+  | "inverse";
+export const UIARC_ICONS: Record<UIArcIconName, string>;
+
+export interface UIArcIconProps extends ComponentBaseProps {
+  name?: UIArcIconName;
+  svg?: Reactive<string>;
+  size?: UIArcIconSize;
+  tone?: UIArcIconTone;
+  accessHidden?: Reactive<boolean>;
+}
+export function UIArcIcon(props?: UIArcIconProps): unknown;
+
+export interface UIArcCheckboxProps extends HeadlessCheckboxProps {
+  description?: Reactive<string>;
+  markLabel?: string;
+}
+export interface UIArcTriStateCheckboxProps extends HeadlessTriStateCheckboxProps {
+  description?: Reactive<string>;
+  markLabel?: string;
+}
+export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
+export interface UIArcSwitchProps extends HeadlessSwitchProps {
+  description?: Reactive<string>;
+  trackLabel?: string;
+}
+export interface UIArcToggleProps extends HeadlessToggleProps {}
+export interface UIArcToggleGroupProps extends HeadlessToggleGroupProps {}
+export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}
+export interface UIArcSliderProps extends HeadlessSliderProps {}
+export interface UIArcToolbarProps extends HeadlessToolbarProps {}
+
+export function UIArcButton(props?: UIArcButtonProps): unknown;
+export function UIArcCheckbox(props?: UIArcCheckboxProps): unknown;
+export function UIArcTriStateCheckbox(props?: UIArcTriStateCheckboxProps): unknown;
+export function UIArcCheckboxGroup(props: UIArcCheckboxGroupProps): unknown;
+export function UIArcSwitch(props?: UIArcSwitchProps): unknown;
+export function UIArcToggle(props?: UIArcToggleProps): unknown;
+export function UIArcToggleGroup(props?: UIArcToggleGroupProps): unknown;
+export function UIArcRadioGroup(props?: UIArcRadioGroupProps): unknown;
+export function UIArcSlider(props?: UIArcSliderProps): unknown;
+export function UIArcToolbar(props?: UIArcToolbarProps): unknown;
+
+export const UIArc: {
+  Button: typeof UIArcButton;
+  Checkbox: typeof UIArcCheckbox;
+  TriStateCheckbox: typeof UIArcTriStateCheckbox;
+  CheckboxGroup: typeof UIArcCheckboxGroup;
+  Switch: typeof UIArcSwitch;
+  Toggle: typeof UIArcToggle;
+  ToggleGroup: typeof UIArcToggleGroup;
+  RadioGroup: typeof UIArcRadioGroup;
+  Slider: typeof UIArcSlider;
+  Toolbar: typeof UIArcToolbar;
+  Icon: typeof UIArcIcon;
+};
+
+export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
+export function uiarcIndicatorMotion(reduceMotion?: boolean): Record<string, unknown>;
+export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcMarkStyle(t: Tokens, active: boolean, radius: number): StyleSpec;
+export function uiarcFocusVisible(t: Tokens): StyleSpec;
+export function uiarcTrayStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcTrayItemStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;

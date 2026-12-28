@@ -88,7 +88,6 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
     direction: orientation === "horizontal" ? "horizontal" : "vertical",
     align: orientation === "horizontal" ? "center" : "start",
     gap: 4,
-    animate: { colors: true },
   });
   return (
     <CoreRadioGroup

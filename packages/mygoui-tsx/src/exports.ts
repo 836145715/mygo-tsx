@@ -4,4 +4,5 @@ export { createAppearance, currentAppearance, type Appearance, type AppearanceIn
 export * from "./types";
 export * from "./components/index";
 export * from "./headless/index";
+export * from "./uiarc/index";
 export type { ShadowSpec } from "@mygo-tsx/core";

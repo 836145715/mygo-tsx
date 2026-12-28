@@ -1,7 +1,6 @@
-import { Box, CheckboxBase, Column, Show, Text, signal } from "@mygo-tsx/core";
+import { CheckboxBase, Column, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { MotionTokens, Radii, type Tokens } from "../../theme";
-import { mergeStyle, tokensOf, readReactive, isSignalLike } from "../utils";
+import { mergeStyle, readReactive, isSignalLike } from "../utils";
 
 export interface HeadlessCheckboxOption {
   value: string;
@@ -40,65 +39,15 @@ export interface HeadlessCheckboxGroupProps {
   children?: unknown;
 }
 
-function defaultCheckMark(checked: () => boolean, mixed: () => boolean, t: () => Tokens) {
-  return (
-    <Box
-      style={() => ({
-        w: 18,
-        h: 18,
-        radius: Radii.checkbox,
-        borderWidth: 1,
-        borderColor: checked() || mixed() ? t().accent : t().textMuted,
-        bg: checked() || mixed() ? t().accent : "#00000000",
-        align: "center",
-        justify: "center",
-        shrink: 0,
-        animate: { colors: true },
-      })}
-    >
-      <Show when={() => checked()}>
-        <Text
-          style={() => ({
-            fg: t().accentForeground,
-            fontSize: 12,
-            fontWeight: 700,
-            noWrap: true,
-            enter: { scale: 0.6, opacity: 0 },
-            animate: { duration: MotionTokens.duration.fast, easing: "easeOut", opacity: true, pose: true },
-          })}
-          accessHidden
-        >
-          ✓
-        </Text>
-      </Show>
-      <Show when={() => mixed()}>
-        <Text
-          style={() => ({
-            fg: t().accentForeground,
-            fontSize: 12,
-            fontWeight: 700,
-            noWrap: true,
-            enter: { scale: 0.6, opacity: 0 },
-            animate: { duration: MotionTokens.duration.fast, easing: "easeOut", opacity: true, pose: true },
-          })}
-          accessHidden
-        >
-          −
-        </Text>
-      </Show>
-    </Box>
-  );
-}
-
 /**
  * Checkbox group with a mixed-capable parent checkbox: parent toggles all
  * visible enabled items and reports checked/mixed/unchecked; items remain
- * individually focusable checkboxes.
+ * individually focusable checkboxes. Unstyled by default: pass renderParent /
+ * renderItem and style hooks (the UIArc CheckboxGroup supplies the visuals).
  */
 export function HeadlessCheckboxGroup(
   props: HeadlessCheckboxGroupProps
 ): unknown {
-  const { t } = tokensOf();
   const items = props.items || [];
   const enabledItems = items.filter((it) => !it.disabled);
   const internal = signal<string[]>(
@@ -175,23 +124,15 @@ export function HeadlessCheckboxGroup(
         direction: "horizontal",
         align: "center",
         gap: 9,
-        p: 7,
-        px: 9,
-        radius: 8,
         w: "fit",
         shrink: 0,
-        hover: { bg: t().surfaceHover },
-        animate: { colors: true, pose: true },
       }),
       override
     );
 
   const parentChildren = props.renderParent
     ? props.renderParent(groupState)
-    : [
-        defaultCheckMark(all, mixed, t),
-        <Text style={{ noWrap: true }}>{props.parentLabel || "All"}</Text>,
-      ];
+    : <Text style={{ noWrap: true }}>{props.parentLabel || "All"}</Text>;
 
   const itemNodes = items.map((item) => {
     const checked = () => isChecked(item.value);
@@ -201,10 +142,7 @@ export function HeadlessCheckboxGroup(
     };
     const content = props.renderItem
       ? props.renderItem(item, state)
-      : [
-          defaultCheckMark(checked, () => false, t),
-          <Text style={{ noWrap: true }}>{item.label}</Text>,
-        ];
+      : <Text style={{ noWrap: true }}>{item.label}</Text>;
     return (
       <CheckboxBase
         key={item.value}
@@ -225,7 +163,6 @@ export function HeadlessCheckboxGroup(
       align: "start",
       alignSelf: "start",
       gap: 0,
-      animate: { colors: true },
     }),
     props.style
   );

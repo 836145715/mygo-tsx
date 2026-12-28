@@ -1,7 +1,6 @@
 import { Column, Row, Slider as CoreSlider, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { MotionTokens } from "../../theme";
-import { mergeStyle, strOf, tokensOf, readReactive, isSignalLike } from "../utils";
+import { mergeStyle, strOf, readReactive, isSignalLike } from "../utils";
 
 export interface HeadlessSliderProps {
   style?: StyleSpec | (() => StyleSpec);
@@ -24,9 +23,11 @@ export interface HeadlessSliderProps {
   onChange?: (value: number) => void;
 }
 
-/** Single-thumb headless slider: arrow/Home/End keys, pointer drag, role=slider. */
+/**
+ * Single-thumb headless slider: arrow/Home/End keys, pointer drag, role=slider.
+ * Unstyled layout by default; UIArc Slider supplies the control/label styles.
+ */
 export function HeadlessSlider(props: HeadlessSliderProps = {}): unknown {
-  const { app, t } = tokensOf();
   const min = props.min === undefined ? 0 : Number(props.min);
   const max = props.max === undefined ? 100 : Number(props.max);
   const step = props.step === undefined ? 0 : Math.max(0, Number(props.step));
@@ -60,36 +61,19 @@ export function HeadlessSlider(props: HeadlessSliderProps = {}): unknown {
   const rootStyle = mergeStyle(
     () => ({
       w: "fill",
-      maxW: 360,
       gap: 8,
-      px: 10,
       direction: orientation === "vertical" ? "horizontal" : "vertical",
-      animate: { colors: true },
     }),
     props.style
   );
   const controlStyle = mergeStyle(
-    () => {
-      const tk = t();
-      const reduce = app.reduceMotion.get();
-      return {
-        w: "fill",
-        h: orientation === "vertical" ? 180 : 36,
-        radius: 8,
-        direction: "horizontal",
-        align: "center",
-        justify: "center",
-        px: 0,
-        py: 0,
-        focused: { bg: tk.surfaceHover },
-        animate: {
-          duration: MotionTokens.duration.fast,
-          easing: MotionTokens.ease.standard,
-          colors: true,
-          nonMotion: reduce,
-        },
-      };
-    },
+    () => ({
+      w: "fill",
+      h: orientation === "vertical" ? 180 : 36,
+      direction: "horizontal",
+      align: "center",
+      justify: "center",
+    }),
     props.controlStyle
   );
   const labelRowStyle: StyleSpec = {
@@ -100,13 +84,12 @@ export function HeadlessSlider(props: HeadlessSliderProps = {}): unknown {
     w: "fill",
   };
   const labelNode = showLabel ? (
-    <Text style={mergeStyle(() => ({ fontWeight: 600, noWrap: true }), props.labelStyle)}>
+    <Text style={mergeStyle(() => ({ noWrap: true }), props.labelStyle)}>
       {labelText}
     </Text>
   ) : null;
   const valueNode = showValue ? (
-    <Text style={mergeStyle(() => ({ fg: t().textMuted, noWrap: true }), props.valueStyle)}
-    >
+    <Text style={mergeStyle(() => ({ noWrap: true }), props.valueStyle)}>
       {() => {
         const v = read();
         try {

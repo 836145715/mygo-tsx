@@ -30,6 +30,59 @@ export const Radii = {
   badge: 6,
 } as const;
 
+export interface SpacingTokens {
+  none: number;
+  xxs: number;
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xl2: number;
+  xl3: number;
+  xl4: number;
+  xl5: number;
+}
+
+export interface IconSizeTokens {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xl2: number;
+}
+
+export interface FocusRingTokens {
+  width: number;
+  offset: number;
+}
+
+export const Spacing: SpacingTokens = {
+  none: 0,
+  xxs: 2,
+  xs: 4,
+  sm: 6,
+  md: 8,
+  lg: 12,
+  xl: 16,
+  xl2: 20,
+  xl3: 24,
+  xl4: 32,
+  xl5: 48,
+};
+
+export const IconSizes: IconSizeTokens = {
+  xs: 12,
+  sm: 14,
+  md: 16,
+  lg: 18,
+  xl: 20,
+  xl2: 24,
+};
+
+export const FocusRing: FocusRingTokens = { width: 2, offset: 2 };
+
 export const ControlHeights = {
   small: 36,
   medium: 44,
@@ -186,6 +239,9 @@ export interface Tokens {
   info: string;
   tones: Tones;
   shadows: ShadowTokens;
+  spacing: SpacingTokens;
+  icons: IconSizeTokens;
+  focusRing: FocusRingTokens;
   radius: typeof Radii;
   controlHeight: typeof ControlHeights;
   typography: TypographyTokens;
@@ -463,6 +519,9 @@ function baseTokens(dark: boolean): Tokens {
         info: tones.sky,
         tones,
         shadows,
+        spacing: Spacing,
+        icons: IconSizes,
+        focusRing: FocusRing,
         radius: Radii,
         controlHeight: ControlHeights,
         typography,
@@ -494,6 +553,9 @@ function baseTokens(dark: boolean): Tokens {
         info: tones.sky,
         tones,
         shadows,
+        spacing: Spacing,
+        icons: IconSizes,
+        focusRing: FocusRing,
         radius: Radii,
         controlHeight: ControlHeights,
         typography,
