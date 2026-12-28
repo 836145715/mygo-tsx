@@ -16,8 +16,8 @@
     "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher",
     "build": "npm run build:examples",
     "test:core": "node scripts/test-core.mjs",
-    "typecheck:example": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx",
-    "typecheck:examples": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx examples/workbench/src/ui.tsx examples/custom-widget/src/ui.tsx examples/smoke-window/src/ui.tsx examples/launcher/src/ui.tsx"
+    "typecheck:example": "tsc -p tsconfig.json",
+    "typecheck:examples": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

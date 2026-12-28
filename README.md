@@ -46,6 +46,8 @@ CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 ```
 
 > PowerShell 设置环境变量：`$env:CGO_ENABLED='0'`。示例的 Go 测试会自动调用 `@mygo-tsx/cli` 构建到临时文件并用 `ui.NewTester` 驱动交互，无需提前构建 `dist/`。
+>
+> 仓库根 `tsconfig.json` 固定 `jsx: react-jsx`、`jsxImportSource: @mygo-tsx/core` 并通过 `paths` 映射 `@mygo-tsx/core` / `@mygo-tsx/core/jsx-runtime` 到 `packages/core/*.d.ts`：VS Code TS Server 直接打开示例 TSX 即可正确解析 JSX 类型（无 `TS2875`），`npm run typecheck:examples` / `typecheck:example` 也直接使用该配置（无需命令行参数，无 `node_modules` 时 paths 仍可解析）。
 
 ### 无头测试与验收命令
 
