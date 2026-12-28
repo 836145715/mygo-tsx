@@ -1,0 +1,342 @@
+import assert from "node:assert/strict";
+import {
+  signal,
+  memo,
+  effect,
+  batch,
+  onCleanup,
+  Show,
+  For,
+  Dynamic,
+  Column,
+  Row,
+  Text,
+  Button,
+  Input,
+  __mountComponent,
+  __dispatchEvent,
+  __flushForTests,
+} from "../src/index.ts";
+import { ops, errors, __resetBridge } from "./bridge-stub.mjs";
+
+function reset() {
+  __resetBridge();
+}
+
+// ---------------------------------------------------------------------------
+// Reactive primitives
+
+{
+  reset();
+  const a = signal(1);
+  const b = signal(10);
+  let runs = 0;
+  let seen = 0;
+  effect(() => {
+    runs++;
+    seen = a.get() + b.get();
+  });
+  assert.equal(runs, 1);
+  assert.equal(seen, 11);
+
+  // Updates are batched into one effect run.
+  batch(() => {
+    a.set(2);
+    b.set(20);
+  });
+  __flushForTests();
+  assert.equal(runs, 2);
+  assert.equal(seen, 22);
+
+  a.set(3);
+  __flushForTests();
+  assert.equal(runs, 3);
+  assert.equal(seen, 23);
+  // Setting an equal value does not rerun effects.
+  a.set(3);
+  __flushForTests();
+  assert.equal(runs, 3);
+
+  // update() helper.
+  a.update((n) => n + 10);
+  __flushForTests();
+  assert.equal(a.get(), 13);
+  assert.equal(runs, 4);
+
+  // peek() reads without subscribing.
+  let peekRuns = 0;
+  let peeked = 0;
+  effect(() => {
+    peekRuns++;
+    peeked = b.peek();
+  });
+  b.set(21);
+  __flushForTests();
+  assert.equal(peekRuns, 1);
+  assert.equal(peeked, 20);
+}
+
+{
+  reset();
+  const n = signal(2);
+  let memoRuns = 0;
+  const doubled = memo(() => {
+    memoRuns++;
+    return n.get() * 2;
+  });
+  assert.equal(doubled(), 4);
+  assert.equal(memoRuns, 1);
+
+  let observed = 0;
+  let effectRuns = 0;
+  effect(() => {
+    effectRuns++;
+    observed = doubled();
+  });
+  assert.equal(observed, 4);
+  n.set(5);
+  __flushForTests();
+  assert.equal(doubled(), 10);
+  assert.equal(observed, 10);
+  assert.equal(memoRuns, 2);
+  // Re-reading unchanged memo does not recompute.
+  assert.equal(doubled(), 10);
+  assert.equal(memoRuns, 2);
+  n.set(5);
+  __flushForTests();
+  assert.equal(effectRuns, 2);
+}
+
+{
+  reset();
+  const show = signal(true);
+  let cleanups = 0;
+  effect(() => {
+    if (show.get()) {
+      onCleanup(() => cleanups++);
+    }
+  });
+  show.set(false);
+  __flushForTests();
+  assert.equal(cleanups, 1);
+  show.set(true);
+  __flushForTests();
+  assert.equal(cleanups, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Components: once, getter props, mount/unmount
+
+{
+  reset();
+  const count = signal(0);
+  let renders = 0;
+  function App() {
+    renders++;
+    return Column({
+      children: [
+        Text({ children: ["Count: ", () => count.get()] }),
+        Button({ children: "Increment", onClick: () => count.update((n) => n + 1) }),
+      ],
+    });
+  }
+  const rootId = __mountComponent(App);
+  assert.ok(rootId > 0);
+  assert.equal(renders, 1);
+
+  const creates = ops.filter((o) => o.op === "createNode");
+  assert.equal(creates.length, 4); // wrapper Box + Column + Text + Button
+  assert.ok(creates.some((o) => o.type === "Box"));
+  const textNode = creates.find((o) => o.type === "Text");
+  assert.ok(textNode);
+  assert.equal(textNode.props.text, "Count: 0");
+  assert.ok(ops.some((o) => o.op === "batchCommit"));
+  assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "click"));
+
+  // Updating signal updates only the text prop and does not run App again.
+  ops.length = 0;
+  count.set(1);
+  __flushForTests();
+  assert.equal(renders, 1);
+  const setProps = ops.filter((o) => o.op === "setProp");
+  assert.equal(setProps.length, 1);
+  assert.equal(setProps[0].id, textNode.id);
+  assert.equal(setProps[0].key, "text");
+  assert.equal(setProps[0].value, "Count: 1");
+  assert.ok(ops.some((o) => o.op === "batchCommit"));
+
+  // Click event dispatches through __mygo_dispatch(cbId, payloadJson).
+  ops.length = 0;
+  const addEvent = ops.find((o) => o.op === "addEvent"); // already cleared; find cb id from callback event?
+}
+
+// Button click event delivery with a fresh mount so the cbId is available.
+{
+  reset();
+  const count = signal(0);
+  let renders = 0;
+  function App() {
+    renders++;
+    return Button({ children: () => "Clicks:" + count.get(), onClick: () => count.update((n) => n + 1) });
+  }
+  __mountComponent(App);
+  const addEvent = ops.find((o) => o.op === "addEvent");
+  assert.ok(addEvent && addEvent.event === "click");
+  ops.length = 0;
+  __dispatchEvent(addEvent.cbId, JSON.stringify({ type: "click", target: addEvent.id }));
+  __flushForTests();
+  assert.equal(count.get(), 1);
+  assert.equal(renders, 1);
+  const set = ops.find((o) => o.op === "setProp");
+  assert.ok(set && set.key === "text" && set.value === "Clicks:1");
+
+  // Callback exceptions are captured and reported, not thrown.
+  reset();
+  function Boom() {
+    return Button({ children: "Boom", onClick: () => { throw new Error("callback boom"); } });
+  }
+  __mountComponent(Boom);
+  const ev = ops.find((o) => o.op === "addEvent");
+  ops.length = 0;
+  __dispatchEvent(ev.cbId, "{}");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /callback boom/);
+}
+
+// ---------------------------------------------------------------------------
+// Show: conditional branch insert/remove, cleanup
+
+{
+  reset();
+  const on = signal(false);
+  let cleanups = 0;
+  function Branch() {
+    onCleanup(() => cleanups++);
+    return Text({ children: "shown" });
+  }
+  function App() {
+    return Column({
+      children: [
+        Show({
+          when: () => on.get(),
+          fallback: Text({ children: "hidden" }),
+          children: { kind: "component", component: Branch, props: {} },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const createdTypes = () =>
+    ops
+      .filter((o) => o.op === "createNode" && o.type === "Text")
+      .map((o) => o.props.text);
+  assert.deepEqual(createdTypes(), ["hidden"]);
+
+  ops.length = 0;
+  on.set(true);
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "createNode" && o.props.text === "shown"));
+  assert.ok(ops.some((o) => o.op === "insertChild"));
+  assert.ok(ops.some((o) => o.op === "removeChild"));
+
+  ops.length = 0;
+  on.set(false);
+  __flushForTests();
+  assert.equal(cleanups, 1);
+  assert.ok(ops.some((o) => o.op === "removeChild"));
+  assert.ok(ops.some((o) => o.op === "insertChild"));
+  // Toggling the same boolean value does not rerun/recreate.
+  ops.length = 0;
+  on.set(false);
+  __flushForTests();
+  assert.equal(ops.length, 0);
+}
+
+// ---------------------------------------------------------------------------
+// For: keyed reuse, move, remove + cleanup
+
+{
+  reset();
+  const items = signal(["a", "b", "c"]);
+  let renders = 0;
+  let cleanups = 0;
+  function App() {
+    return Column({
+      children: [
+        For({
+          each: () => items.get(),
+          key: (item) => item,
+          children: (item) => {
+            renders++;
+            onCleanup(() => cleanups++);
+            return Text({ children: "row-" + item });
+          },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const textCreates = () =>
+    ops.filter((o) => o.op === "createNode" && o.type === "Text").map((o) => o.props.text);
+  assert.deepEqual(textCreates(), ["row-a", "row-b", "row-c"]);
+  assert.equal(renders, 3);
+
+  // Reorder reuses rows (no new renders/cleanups) and moves children.
+  ops.length = 0;
+  items.set(["c", "a", "b"]);
+  __flushForTests();
+  assert.equal(renders, 3);
+  assert.equal(cleanups, 0);
+  assert.equal(ops.filter((o) => o.op === "removeChild").length, 0);
+  assert.ok(ops.some((o) => o.op === "insertChild"));
+
+  // Remove one row: its cleanup runs, other rows remain.
+  ops.length = 0;
+  items.set(["c", "a"]);
+  __flushForTests();
+  assert.equal(renders, 3);
+  assert.equal(cleanups, 1);
+  assert.equal(ops.filter((o) => o.op === "removeChild").length, 1);
+  assert.equal(ops.filter((o) => o.op === "createNode").length, 0);
+
+  // Removing the remaining rows disposes them (one earlier + two now).
+  ops.length = 0;
+  items.set(["c", "a", "b"]);
+  __flushForTests();
+  assert.equal(renders, 4);
+  items.set(["c"]);
+  __flushForTests();
+  assert.equal(cleanups, 3);
+}
+
+// ---------------------------------------------------------------------------
+// Input value getter / event and editor basics
+
+{
+  reset();
+  const name = signal("");
+  function App() {
+    return Input({
+      value: () => name.get(),
+      placeholder: "Your name",
+      onChange: (e) => name.set(e.value || ""),
+    });
+  }
+  __mountComponent(App);
+  const inputNode = ops.find((o) => o.op === "createNode" && o.type === "Input");
+  assert.ok(inputNode);
+  assert.equal(inputNode.props.placeholder, "Your name");
+  assert.equal(inputNode.props.value, "");
+  const changeEvent = ops.find((o) => o.op === "addEvent" && o.event === "change");
+  assert.ok(changeEvent);
+  ops.length = 0;
+  __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "Ada" }));
+  __flushForTests();
+  assert.equal(name.get(), "Ada");
+  // Input value prop is updated back to the same value (a no-op set skipped by
+  // the per-prop mirror).
+  const set = ops.find((o) => o.op === "setProp");
+  assert.ok(set && set.key === "value" && set.value === "Ada");
+}
+
+console.log("core tests passed");

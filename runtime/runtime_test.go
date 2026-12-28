@@ -126,6 +126,32 @@ export function visible() { return typeof globalThis["__host_test"]; }
 	}
 }
 
+func TestBuiltinCoreVirtualModules(t *testing.T) {
+	c := runtime.NewCompiler()
+	mod := compileTestModule(t, c, `
+import { signal, Text } from "@mygo-tsx/core";
+import { jsx } from "@mygo-tsx/core/jsx-runtime";
+export function run() {
+  const s = signal(4);
+  s.update((n) => n + 1);
+  const desc = jsx(Text, { children: "hi" });
+  return s.get() + ":" + (desc && desc.kind ? desc.kind : "");
+}
+`, nil)
+	script := runtime.NewScript(c, runtime.SessionOptions{})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer script.Close()
+	res, err := script.Call(context.Background(), "run")
+	if err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	if res != "5:component" {
+		t.Fatalf("run = %#v, want 5:component", res)
+	}
+}
+
 func TestErrorMapping(t *testing.T) {
 	c := runtime.NewCompiler()
 	mod := compileTestModule(t, c, `

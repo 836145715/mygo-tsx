@@ -1,11 +1,18 @@
 {
   "name": "mygo-tsx",
   "private": true,
-  "version": "0.0.0",
-  "description": "Phase 0 dependency draft for the @mygo-tsx/core and @mygo-tsx/cli workspace packages",
+  "version": "0.1.0",
+  "description": "Go native TSX dynamic UI runtime and toolchain built on MyGo and moejs",
   "workspaces": [
     "packages/*"
   ],
+  "scripts": {
+    "build:core": "node scripts/build-core.mjs",
+    "build:example": "node packages/cli/bin/mygo-tsx.mjs build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js",
+    "build": "npm run build:example",
+    "test:core": "node scripts/test-core.mjs",
+    "typecheck:example": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx"
+  },
   "devDependencies": {
     "esbuild": "0.28.2",
     "typescript": "7.1.2"

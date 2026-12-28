@@ -18,6 +18,17 @@ import (
 //go:embed bridge.js
 var bridgeSource []byte
 
+// Generated ESM bundles of @mygo-tsx/core (packages/core) embedded as
+// built-in virtual modules so modules importing "@mygo-tsx/core" (or
+// "@mygo-tsx/core/jsx-runtime") can be linked without disk node_modules.
+// Regenerate with `npm run build:core` and copy packages/core/dist/*.js here.
+//
+//go:embed core_virtual.js
+var coreSource []byte
+
+//go:embed jsx_runtime_virtual.js
+var jsxRuntimeSource []byte
+
 // Module is an immutable compiled (and linked) JavaScript module graph. It
 // wraps a moejs.Module without exposing moejs types to callers, and can be
 // loaded by any number of independent Script sessions concurrently.
@@ -105,12 +116,29 @@ func (c *Compiler) Compile(ctx context.Context, name string, src []byte, virtual
 	}
 	var list []virtualEntry
 	seen := map[string]bool{}
-	// Built-in bridge is always available under __mygo_bridge.
+	// Built-in virtual modules: __mygo_bridge, @mygo-tsx/core and its
+	// jsx-runtime. Explicit virtuals may override core/jsx-runtime.
+	builtins := map[string][]byte{
+		"@mygo-tsx/core":             coreSource,
+		"@mygo-tsx/core/jsx-runtime": jsxRuntimeSource,
+	}
 	for spec, v := range virtuals {
 		if spec == "" || spec == "__mygo_bridge" {
 			continue
 		}
 		if seen[spec] {
+			continue
+		}
+		seen[spec] = true
+		vh := contentKey(spec+".js", v)
+		m, cerr := c.compileLocked(ctx, spec+".js", vh, v)
+		if cerr != nil {
+			return nil, cerr
+		}
+		list = append(list, virtualEntry{spec: spec, hash: vh, mod: m})
+	}
+	for spec, v := range builtins {
+		if seen[spec] || len(v) == 0 {
 			continue
 		}
 		seen[spec] = true

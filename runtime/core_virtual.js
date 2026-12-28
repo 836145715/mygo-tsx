@@ -1,0 +1,945 @@
+// packages/core/src/index.ts
+import {
+  registerStyles as bridgeRegisterStyles,
+  createNode as bridgeCreateNode,
+  createText as bridgeCreateText,
+  setProp as bridgeSetProp,
+  insertChild as bridgeInsertChild,
+  removeChild as bridgeRemoveChild,
+  addEvent as bridgeAddEvent,
+  batchCommit as bridgeBatchCommit,
+  reportError as bridgeReportError
+} from "__mygo_bridge";
+var __mygo_tsx_meta__ = {
+  protocolVersion: 1,
+  minEngineVersion: "0.1.0"
+};
+var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
+function reportError(err) {
+  let message = "unknown error";
+  let stack = "";
+  try {
+    if (err && typeof err === "object") {
+      message = err.message !== void 0 ? String(err.message) : String(err);
+      stack = err.stack ? String(err.stack) : "";
+    } else {
+      message = String(err);
+    }
+  } catch (_) {
+  }
+  try {
+    bridgeReportError(message, stack);
+  } catch (_) {
+  }
+}
+var Owner = class {
+  disposed = false;
+  cleanups = [];
+  children = /* @__PURE__ */ new Set();
+  parent = null;
+  constructor(parent) {
+    if (parent) {
+      this.parent = parent;
+      parent.children.add(this);
+    }
+  }
+  addCleanup(fn) {
+    if (this.disposed) {
+      try {
+        fn();
+      } catch (err) {
+        reportError(err);
+      }
+      return;
+    }
+    this.cleanups.push(fn);
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.parent) {
+      this.parent.children.delete(this);
+      this.parent = null;
+    }
+    for (let i = this.cleanups.length - 1; i >= 0; i--) {
+      try {
+        this.cleanups[i]();
+      } catch (err) {
+        reportError(err);
+      }
+    }
+    this.cleanups.length = 0;
+    for (const child of Array.from(this.children)) {
+      child.dispose();
+    }
+    this.children.clear();
+  }
+};
+var currentOwner = null;
+var rootOwner = new Owner();
+function onCleanup(fn) {
+  if (typeof fn !== "function") return;
+  (currentOwner || rootOwner).addCleanup(fn);
+}
+var SignalImpl = class {
+  value;
+  subs = /* @__PURE__ */ new Set();
+  equals;
+  constructor(value, equals) {
+    this.value = value;
+    this.equals = equals || Object.is;
+  }
+  get() {
+    if (currentComputation) {
+      currentComputation.deps.add(this);
+      this.subs.add(currentComputation);
+    }
+    return this.value;
+  }
+  peek() {
+    return this.value;
+  }
+  set(v) {
+    if (this.equals(this.value, v)) return;
+    this.value = v;
+    this.notifySubscribers();
+  }
+  update(fn) {
+    this.set(fn(this.value));
+  }
+  notifySubscribers() {
+    for (const sub of Array.from(this.subs)) {
+      sub.schedule();
+    }
+    scheduleFlush();
+  }
+  /** Internal write used by memos. */
+  writeMemo(v) {
+    if (this.equals(this.value, v)) return;
+    this.value = v;
+    this.notifySubscribers();
+  }
+};
+function signal(initial, opts) {
+  return new SignalImpl(initial, opts && opts.equals);
+}
+var currentComputation = null;
+var dirty = /* @__PURE__ */ new Set();
+var microtaskQueued = false;
+var batchDepth = 0;
+var Effect = class {
+  deps = /* @__PURE__ */ new Set();
+  owner;
+  runOwner = null;
+  disposed = false;
+  queued = false;
+  fn;
+  constructor(fn, owner) {
+    this.fn = fn;
+    this.owner = owner;
+    owner.addCleanup(() => this.dispose());
+  }
+  schedule() {
+    if (this.disposed || this.queued) return;
+    this.queued = true;
+    dirty.add(this);
+    if (batchDepth === 0) scheduleFlush();
+  }
+  run() {
+    if (this.disposed || this.owner.disposed) return;
+    if (this.runOwner) this.runOwner.dispose();
+    this.runOwner = new Owner(this.owner);
+    for (const dep of this.deps) dep.subs.delete(this);
+    this.deps.clear();
+    const prevComp = currentComputation;
+    const prevOwner = currentOwner;
+    currentComputation = this;
+    currentOwner = this.runOwner;
+    try {
+      this.fn();
+    } catch (err) {
+      reportError(err);
+    } finally {
+      currentComputation = prevComp;
+      currentOwner = prevOwner;
+    }
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    dirty.delete(this);
+    for (const dep of this.deps) dep.subs.delete(this);
+    this.deps.clear();
+    if (this.runOwner) {
+      this.runOwner.dispose();
+      this.runOwner = null;
+    }
+  }
+};
+function effect(fn) {
+  const eff = new Effect(fn, currentOwner || rootOwner);
+  eff.run();
+}
+function createOwnedEffect(owner, fn) {
+  const prevOwner = currentOwner;
+  currentOwner = owner;
+  try {
+    const eff = new Effect(fn, owner);
+    eff.run();
+    return eff;
+  } finally {
+    currentOwner = prevOwner;
+  }
+}
+function memo(fn) {
+  const sig = new SignalImpl(void 0);
+  let initialized = false;
+  const eff = new Effect(() => {
+    const v = fn();
+    if (!initialized) {
+      initialized = true;
+      sig.value = v;
+    } else {
+      sig.writeMemo(v);
+    }
+  }, currentOwner || rootOwner);
+  eff.run();
+  return () => sig.get();
+}
+function batch(fn) {
+  batchDepth++;
+  try {
+    return fn();
+  } finally {
+    batchDepth--;
+    if (batchDepth === 0) scheduleFlush();
+  }
+}
+function scheduleFlush() {
+  if (batchDepth > 0 || microtaskQueued) return;
+  if (dirty.size === 0 && !opsPending) return;
+  microtaskQueued = true;
+  queueMicrotask(runFlush);
+}
+function runFlush() {
+  microtaskQueued = false;
+  let guard = 0;
+  while (dirty.size > 0) {
+    const list = Array.from(dirty);
+    dirty.clear();
+    for (const eff of list) {
+      eff.queued = false;
+      eff.run();
+    }
+    if (++guard > 1e3) {
+      reportError(new Error("reactive update loop detected"));
+      break;
+    }
+  }
+  flushOps();
+}
+var opsPending = false;
+function markOps() {
+  opsPending = true;
+}
+function opCreateNode(type, props) {
+  markOps();
+  return Number(bridgeCreateNode(type, props === void 0 ? {} : props));
+}
+function opCreateText(initial) {
+  markOps();
+  return Number(bridgeCreateText(initial));
+}
+function opSetProp(id, key, value) {
+  markOps();
+  bridgeSetProp(id, key, value);
+}
+function opInsertChild(parent, child, anchor) {
+  markOps();
+  bridgeInsertChild(parent, child, anchor === void 0 || anchor === 0 ? void 0 : anchor);
+}
+function opRemoveChild(parent, child) {
+  markOps();
+  bridgeRemoveChild(parent, child);
+}
+function opAddEvent(id, event, cbId) {
+  markOps();
+  bridgeAddEvent(id, event, cbId);
+}
+function flushOps() {
+  if (!opsPending) return;
+  opsPending = false;
+  try {
+    bridgeBatchCommit();
+  } catch (err) {
+    reportError(err);
+  }
+}
+var styleCache = /* @__PURE__ */ new Map();
+var nextStyleId = 1;
+function stableStringify(v) {
+  if (v === null || typeof v !== "object") {
+    if (typeof v === "number" && !isFinite(v)) return "null";
+    return JSON.stringify(v);
+  }
+  if (Array.isArray(v)) {
+    return "[" + v.map((x) => stableStringify(x)).join(",") + "]";
+  }
+  const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+}
+function internStyle(spec) {
+  if (!spec || typeof spec !== "object") return 0;
+  const key = stableStringify(spec);
+  const existing = styleCache.get(key);
+  if (existing !== void 0) return existing;
+  const id = nextStyleId++;
+  styleCache.set(key, id);
+  markOps();
+  bridgeRegisterStyles({ [String(id)]: spec });
+  return id;
+}
+function toTextProp(value) {
+  if (typeof value === "function") {
+    return () => {
+      const v = value();
+      return v === void 0 || v === null ? "" : String(v);
+    };
+  }
+  if (Array.isArray(value)) {
+    const parts = value.map(toTextProp);
+    if (parts.every((p) => typeof p === "string")) return parts.join("");
+    return () => parts.map((p) => typeof p === "function" ? p() : p).join("");
+  }
+  if (value === null || value === void 0 || typeof value === "boolean") return "";
+  if (typeof value === "object") return "";
+  return String(value);
+}
+function jsx(type, props, key) {
+  if (type === Fragment) {
+    return { kind: "fragment", children: props ? props.children : null, key };
+  }
+  if (typeof type === "function") {
+    return { kind: "component", component: type, props: props || {}, key };
+  }
+  if (typeof type === "string") {
+    return { kind: "host", type, props: props || {}, key };
+  }
+  throw new Error("mygo-tsx: invalid JSX element type: " + String(type));
+}
+var jsxs = jsx;
+var jsxDEV = jsx;
+function host(type, props) {
+  return { kind: "host", type, props: props || {} };
+}
+function Box(props = {}) {
+  return host("Box", props);
+}
+function Column(props = {}) {
+  return host("Column", props);
+}
+function Row(props = {}) {
+  return host("Row", props);
+}
+function ScrollView(props = {}) {
+  return host("ScrollView", props);
+}
+function Text(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Text", p);
+}
+function Button(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Button", p);
+}
+function Input(props = {}) {
+  const p = { ...props };
+  if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
+    const sig = p.value;
+    p.value = () => sig.get();
+  }
+  delete p.children;
+  return host("Input", p);
+}
+function Show(props = {}) {
+  return {
+    kind: "show",
+    when: props.when,
+    children: props.children,
+    fallback: props.fallback !== void 0 ? props.fallback : props.otherwise
+  };
+}
+function For(props = {}) {
+  return {
+    kind: "for",
+    each: props.each,
+    key: props.key,
+    render: props.children !== void 0 ? props.children : props.render
+  };
+}
+function Dynamic(props = {}) {
+  return {
+    kind: "dynamic",
+    component: props.component,
+    props: props.props !== void 0 ? props.props : props
+  };
+}
+function FragmentComponent(props = {}) {
+  return { kind: "fragment", children: props.children };
+}
+var HostNode = class {
+  id;
+  type;
+  entries = [];
+  synced = [];
+  mirror = {};
+  disposed = false;
+  callbackIds = [];
+  constructor(type, initialProps, createText) {
+    this.type = type;
+    this.mirror = { ...initialProps };
+    if (createText) {
+      this.id = opCreateText(String(initialProps.text ?? ""));
+    } else {
+      this.id = opCreateNode(type, initialProps);
+    }
+  }
+  setProp(key, value) {
+    if (this.disposed) return;
+    if (Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
+      return;
+    }
+    this.mirror[key] = value;
+    opSetProp(this.id, key, value);
+  }
+  syncChildren() {
+    if (this.disposed) return;
+    const desired = [];
+    for (const entry of this.entries) {
+      entry.collectNodes(desired);
+    }
+    const seen = /* @__PURE__ */ new Set();
+    const unique = [];
+    for (const id of desired) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        unique.push(id);
+      }
+    }
+    syncNodeChildren(this.id, this.synced, unique);
+    this.synced = unique;
+  }
+};
+function syncNodeChildren(parentID, prev, desired) {
+  const desiredSet = new Set(desired);
+  const current = prev.slice();
+  for (const id of prev) {
+    if (!desiredSet.has(id)) {
+      opRemoveChild(parentID, id);
+      const idx = current.indexOf(id);
+      if (idx >= 0) current.splice(idx, 1);
+    }
+  }
+  for (let i = 0; i < desired.length; i++) {
+    const target = desired[i];
+    const idx = current.indexOf(target);
+    if (idx === i) continue;
+    if (idx >= 0) {
+      const anchor = i < current.length ? current[i] : 0;
+      opInsertChild(parentID, target, anchor || void 0);
+      current.splice(idx, 1);
+      current.splice(i, 0, target);
+    } else {
+      const anchor = i < current.length ? current[i] : 0;
+      opInsertChild(parentID, target, anchor || void 0);
+      current.splice(i, 0, target);
+    }
+  }
+  for (const id of current) {
+    if (!desiredSet.has(id)) {
+      opRemoveChild(parentID, id);
+    }
+  }
+}
+var HostNodeEntry = class {
+  owner;
+  host;
+  disposed = false;
+  constructor(owner, host2) {
+    this.owner = owner;
+    this.host = host2;
+  }
+  collectNodes(out) {
+    if (this.disposed || this.host.disposed) return;
+    out.push(this.host.id);
+  }
+  disposeTree() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.host.disposed = true;
+    const entries = this.host.entries;
+    this.host.entries = [];
+    this.host.synced = [];
+    for (const entry of entries) {
+      entry.disposeTree();
+    }
+    this.owner.dispose();
+  }
+};
+var CompositeEntry = class {
+  owner;
+  parentHost;
+  children = [];
+  disposed = false;
+  constructor(owner, parentHost) {
+    this.owner = owner;
+    this.parentHost = parentHost;
+  }
+  collectNodes(out) {
+    if (this.disposed) return;
+    for (const entry of this.children) {
+      entry.collectNodes(out);
+    }
+  }
+  disposeTree() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const children = this.children;
+    this.children = [];
+    for (const entry of children) entry.disposeTree();
+    this.owner.dispose();
+  }
+};
+var ShowEntry = class {
+  owner;
+  parentHost;
+  branch = [];
+  disposed = false;
+  constructor(owner, parentHost) {
+    this.owner = owner;
+    this.parentHost = parentHost;
+  }
+  collectNodes(out) {
+    if (this.disposed) return;
+    for (const entry of this.branch) entry.collectNodes(out);
+  }
+  disposeTree() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const branch = this.branch;
+    this.branch = [];
+    for (const entry of branch) entry.disposeTree();
+    this.owner.dispose();
+  }
+};
+var ForEntry = class {
+  owner;
+  parentHost;
+  rows = [];
+  disposed = false;
+  constructor(owner, parentHost) {
+    this.owner = owner;
+    this.parentHost = parentHost;
+  }
+  collectNodes(out) {
+    if (this.disposed) return;
+    for (const row of this.rows) {
+      for (const entry of row.entries) entry.collectNodes(out);
+    }
+  }
+  disposeTree() {
+    if (this.disposed) return;
+    this.disposed = true;
+    const rows = this.rows;
+    this.rows = [];
+    for (const row of rows) {
+      for (const entry of row.entries) entry.disposeTree();
+      row.owner.dispose();
+    }
+    this.owner.dispose();
+  }
+};
+function normalizeDescriptor(desc) {
+  if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
+  if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
+  if (typeof desc === "function") return { kind: "text", value: desc };
+  if (Array.isArray(desc)) return { kind: "fragment", children: desc };
+  if (typeof desc === "object") {
+    if (desc.kind) return desc;
+    return { kind: "text", value: String(desc) };
+  }
+  return null;
+}
+function mountChildrenInto(value, out, parentHost) {
+  if (value === null || value === void 0 || typeof value === "boolean") return;
+  if (Array.isArray(value)) {
+    for (const item of value) mountChildrenInto(item, out, parentHost);
+    return;
+  }
+  const norm = normalizeDescriptor(value);
+  if (!norm) return;
+  const entry = mountDescriptor(norm, parentHost);
+  if (entry) out.push(entry);
+}
+function mountDescriptor(desc, parentHost) {
+  const norm = normalizeDescriptor(desc);
+  if (!norm) return null;
+  const owner = new Owner(currentOwner || rootOwner);
+  const prevOwner = currentOwner;
+  currentOwner = owner;
+  try {
+    switch (norm.kind) {
+      case "host":
+        return mountHostEntry(norm, parentHost, owner);
+      case "text":
+        return mountTextEntry(norm, parentHost, owner);
+      case "fragment": {
+        const entry = new CompositeEntry(owner, parentHost);
+        mountChildrenInto(norm.children, entry.children, parentHost);
+        return entry;
+      }
+      case "component": {
+        const entry = new CompositeEntry(owner, parentHost);
+        let rendered = null;
+        try {
+          rendered = norm.component(norm.props || {});
+        } catch (err) {
+          reportError(err);
+        }
+        mountChildrenInto(rendered, entry.children, parentHost);
+        return entry;
+      }
+      case "show":
+        return mountShowEntry(norm, parentHost, owner);
+      case "for":
+        return mountForEntry(norm, parentHost, owner);
+      case "dynamic":
+        return mountDynamicEntry(norm, parentHost, owner);
+      default:
+        return null;
+    }
+  } finally {
+    currentOwner = prevOwner;
+  }
+}
+var nextCallbackId = 1;
+var callbacks = /* @__PURE__ */ new Map();
+function mountHostEntry(desc, parentHost, owner) {
+  const type = desc.type;
+  const props = desc.props || {};
+  const childrenValue = props.children;
+  const initial = {};
+  const dynamicProps = [];
+  const events = [];
+  let dynamicStyle = null;
+  for (const key of Object.keys(props)) {
+    if (key === "children") continue;
+    const val = props[key];
+    if (key === "style") {
+      if (typeof val === "function") {
+        let id = 0;
+        try {
+          id = internStyle(val());
+        } catch (err) {
+          reportError(err);
+        }
+        if (id) initial.style = id;
+        dynamicStyle = val;
+      } else if (val && typeof val === "object") {
+        const id = internStyle(val);
+        if (id) initial.style = id;
+      }
+      continue;
+    }
+    if (/^on[A-Z]/.test(key) && typeof val === "function") {
+      events.push([key.slice(2).toLowerCase(), val]);
+      continue;
+    }
+    if (key === "text" && typeof val === "function") {
+      const getter = val;
+      const wrapped = () => {
+        const v = getter();
+        return v === void 0 || v === null ? "" : String(v);
+      };
+      let sv = "";
+      try {
+        sv = wrapped();
+      } catch (err) {
+        reportError(err);
+      }
+      initial.text = sv;
+      dynamicProps.push(["text", wrapped]);
+      continue;
+    }
+    if (typeof val === "function") {
+      let v;
+      try {
+        v = val();
+      } catch (err) {
+        reportError(err);
+      }
+      if (v !== void 0) initial[key] = v;
+      dynamicProps.push([key, val]);
+      continue;
+    }
+    if (val === void 0) continue;
+    initial[key] = val;
+  }
+  const node = new HostNode(type, initial, false);
+  for (const [event, fn] of events) {
+    const cbId = nextCallbackId++;
+    callbacks.set(cbId, (payload) => {
+      if (!callbacks.has(cbId)) return;
+      try {
+        fn(payload);
+      } catch (err) {
+        reportError(err);
+      }
+    });
+    node.callbackIds.push(cbId);
+    owner.addCleanup(() => {
+      callbacks.delete(cbId);
+    });
+    opAddEvent(node.id, event, cbId);
+  }
+  if (dynamicStyle) {
+    createOwnedEffect(owner, () => {
+      const spec = dynamicStyle();
+      const id = internStyle(spec);
+      if (id) node.setProp("style", id);
+    });
+  }
+  for (const [key, getter] of dynamicProps) {
+    createOwnedEffect(owner, () => {
+      let v = getter();
+      if (v === void 0) return;
+      if (key === "text") v = v === null ? "" : String(v);
+      node.setProp(key, v);
+    });
+  }
+  if (type !== "Text" && type !== "Button" && childrenValue !== void 0) {
+    mountChildrenInto(childrenValue, node.entries, node);
+    node.syncChildren();
+  }
+  return new HostNodeEntry(owner, node);
+}
+function mountTextEntry(desc, parentHost, owner) {
+  const value = desc.value;
+  const isGetter = typeof value === "function";
+  let initial = "";
+  if (isGetter) {
+    try {
+      const v = value();
+      initial = v === void 0 || v === null ? "" : String(v);
+    } catch (err) {
+      reportError(err);
+    }
+  } else {
+    initial = value === void 0 || value === null ? "" : String(value);
+  }
+  const node = new HostNode("Text", { text: initial }, true);
+  if (isGetter) {
+    createOwnedEffect(owner, () => {
+      const v = value();
+      node.setProp("text", v === void 0 || v === null ? "" : String(v));
+    });
+  }
+  return new HostNodeEntry(owner, node);
+}
+function mountShowEntry(desc, parentHost, owner) {
+  const entry = new ShowEntry(owner, parentHost);
+  const when = desc.when;
+  let initialized = false;
+  let last = false;
+  createOwnedEffect(owner, () => {
+    let on = false;
+    if (typeof when === "function") {
+      on = Boolean(when());
+    } else if (when && typeof when === "object" && typeof when.get === "function") {
+      on = Boolean(when.get());
+    } else {
+      on = Boolean(when);
+    }
+    if (initialized && on === last) return;
+    initialized = true;
+    last = on;
+    const old = entry.branch;
+    entry.branch = [];
+    const prevOwner = currentOwner;
+    currentOwner = owner;
+    try {
+      mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
+    } finally {
+      currentOwner = prevOwner;
+    }
+    parentHost.syncChildren();
+    for (const item of old) item.disposeTree();
+  });
+  return entry;
+}
+function mountForEntry(desc, parentHost, owner) {
+  const entry = new ForEntry(owner, parentHost);
+  const each = desc.each;
+  const keyFn = desc.key;
+  const render = desc.render;
+  createOwnedEffect(owner, () => {
+    let items;
+    if (typeof each === "function") {
+      items = each();
+    } else if (each && typeof each === "object" && typeof each.get === "function") {
+      items = each.get();
+    } else {
+      items = each;
+    }
+    if (!Array.isArray(items)) {
+      items = items === null || items === void 0 ? [] : Array.from(items);
+    }
+    const oldMap = /* @__PURE__ */ new Map();
+    for (const row of entry.rows) oldMap.set(row.key, row);
+    const nextRows = [];
+    const toDispose = [];
+    const seenKeys = /* @__PURE__ */ new Set();
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      let key = keyFn ? keyFn(item, i) : i;
+      if (seenKeys.has(key)) {
+        reportError(new Error("For: duplicate key " + String(key)));
+        key = /* @__PURE__ */ Symbol("duplicate-key");
+      }
+      seenKeys.add(key);
+      const existing = oldMap.get(key);
+      if (existing && Object.is(existing.item, item)) {
+        oldMap.delete(key);
+        nextRows.push(existing);
+        continue;
+      }
+      if (existing) {
+        oldMap.delete(key);
+        toDispose.push(existing);
+      }
+      const rowOwner = new Owner(owner);
+      const prevOwner = currentOwner;
+      currentOwner = rowOwner;
+      let rendered = null;
+      try {
+        rendered = typeof render === "function" ? render(item, i) : null;
+      } catch (err) {
+        reportError(err);
+      }
+      const rowEntries = [];
+      try {
+        mountChildrenInto(rendered, rowEntries, parentHost);
+      } catch (err) {
+        reportError(err);
+      }
+      currentOwner = prevOwner;
+      nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
+    }
+    for (const row of Array.from(oldMap.values())) toDispose.push(row);
+    entry.rows = nextRows;
+    parentHost.syncChildren();
+    for (const row of toDispose) {
+      for (const e of row.entries) e.disposeTree();
+      row.owner.dispose();
+    }
+  });
+  return entry;
+}
+function mountDynamicEntry(desc, parentHost, owner) {
+  const entry = new CompositeEntry(owner, parentHost);
+  const prevOwner = currentOwner;
+  currentOwner = owner;
+  try {
+    let rendered = null;
+    try {
+      if (typeof desc.component === "function") {
+        rendered = desc.component(desc.props || {});
+      } else {
+        rendered = desc.component;
+      }
+    } catch (err) {
+      reportError(err);
+    }
+    mountChildrenInto(rendered, entry.children, parentHost);
+  } finally {
+    currentOwner = prevOwner;
+  }
+  return entry;
+}
+function __mountComponent(app, props) {
+  let host2 = null;
+  const topOwner = new Owner(rootOwner);
+  const prevOwner = currentOwner;
+  currentOwner = topOwner;
+  try {
+    host2 = new HostNode("Box", {}, false);
+    const desc = { kind: "component", component: app, props: props || {} };
+    const child = mountDescriptor(desc, host2);
+    if (child) host2.entries.push(child);
+    host2.syncChildren();
+    return host2.id;
+  } catch (err) {
+    reportError(err);
+    if (host2) return host2.id;
+    return 0;
+  } finally {
+    currentOwner = prevOwner;
+    flushOps();
+  }
+}
+function __dispatchEvent(cbId, payloadJson) {
+  try {
+    const fn = callbacks.get(Number(cbId));
+    if (!fn) return;
+    let payload = null;
+    try {
+      payload = JSON.parse(String(payloadJson));
+    } catch (_) {
+      payload = {};
+    }
+    fn(payload);
+  } catch (err) {
+    reportError(err);
+  }
+}
+function __flushForTests() {
+  while (dirty.size > 0) {
+    const list = Array.from(dirty);
+    dirty.clear();
+    for (const eff of list) {
+      eff.queued = false;
+      eff.run();
+    }
+  }
+  flushOps();
+}
+export {
+  Box,
+  Button,
+  Column,
+  Dynamic,
+  For,
+  Fragment,
+  FragmentComponent,
+  Input,
+  Row,
+  ScrollView,
+  Show,
+  Text,
+  __dispatchEvent,
+  __flushForTests,
+  __mountComponent,
+  __mygo_tsx_meta__,
+  batch,
+  effect,
+  jsx,
+  jsxDEV,
+  jsxs,
+  memo,
+  onCleanup,
+  signal
+};

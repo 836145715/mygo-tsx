@@ -1,6 +1,6 @@
 node_modules/
 dist/
-bin/
+/bin/
 *.exe
 *.test
 .DS_Store

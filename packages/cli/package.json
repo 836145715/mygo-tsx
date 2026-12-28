@@ -1,0 +1,15 @@
+{
+  "name": "@mygo-tsx/cli",
+  "version": "0.1.0",
+  "description": "mygo-tsx TSX build CLI (esbuild -> single-file ESM with protocol metadata)",
+  "type": "module",
+  "bin": {
+    "mygo-tsx": "./bin/mygo-tsx.mjs"
+  },
+  "exports": {
+    ".": "./src/cli.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2"
+  }
+}
