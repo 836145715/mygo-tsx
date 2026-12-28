@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.1（初稿） |
+| 版本 | v0.3（Phase 3 已实施） |
 | 日期 | 2026-12-28 |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) |
 
@@ -133,6 +133,13 @@
 - 签名归档包可校验通过 / 拒绝篡改产物。
 - 发布 v0.3（或按语义化版本确定）并整理迁移说明。
 
+> Phase 3 完成记录（2026-12-28）：P3-1 ~ P3-5 已完成并发布 v0.3.0（协议 v1 不变，`minEngineVersion` 默认 `0.3.0`，见 [`CHANGELOG.md`](../CHANGELOG.md)）。完成项、测试命令/结果、退出标准逐条核对、性能/内存影响、未验证边界与遗留问题见 [`docs/notes/phase3-validation.md`](./notes/phase3-validation.md)。Phase 3 落地摘要：
+> - P3-1 声明式动画：`enter`/`exit`/`animate`/`matchId` → MyGo `ui.Animate`/`s.Enter`/`s.Exit`/`Transition.Match`（`ui.NewTester` 无头推进/Settle/清理/match 过渡验证；`examples/visuals` 真窗口 opt-in）。
+> - P3-2 图形逃生舱：`Svg`/`Canvas`（离屏缓存与清理）/`ShaderBox`（白名单预设 + 安全 Uniforms + 受信任自定义源码开关）。
+> - P3-3 归档与签名：`.mygopkg` + Ed25519（`archive` 包、`mygopkg` CLI、`ModuleSource.Archive`/`TrustedKeys`、`FromArchiveBytes`/`FromPackageFile`），篡改/缺签名/不受信任公钥拒绝加载。
+> - P3-4 开发者体验：错误叠层诊断上下文、`Instance.Diagnostics()`、`Instance.Stats()` 扩展、完整 `.d.ts`/AI 规范更新。
+> - P3-5 稳定化：MyGo/moejs 仍锁定 `v1.0.0-beta.17` / `v0.1.1`（上游无更新稳定版，证据见验证记录）；P2-11 原生控制流特化再次评估后继续延后（收益未证明、风险高）；Windows 真实窗口回归（smoke-window + visuals）通过；macOS 真实窗口帧率/内存数据仍受无显示 CI 限制，仅无头回归通过。
+
 ---
 
 ## 质量门禁与日常工程流程
@@ -146,6 +153,8 @@
    - 涉及并发时运行 `go test -race`
 4. **依赖升级单独提交**：升级 MyGo / moejs 必须通过完整 adapter 集成测试，并在 CHANGELOG 说明。
 5. **文档同步**：每个 Phase 完成后更新 README 状态与架构 / 路线图中的偏差。
+
+> Phase 3 依赖评估（2026-12-28）：`go list -m -versions` / `go list -m -u` / `git ls-remote --tags` 显示 MyGo 最新为 `v1.0.0-beta.17`（仍 beta，无更新版本可升），moejs 最新稳定为 `v0.1.1`、`v0.2.0` 仅 alpha 预发布；按不追 alpha/beta 原则保持锁定 `v1.0.0-beta.17` / `v0.1.1`，esbuild `0.28.2` 与 TypeScript `7.1.2` 亦无稳定升级需求。结论与命令记录见 [`docs/notes/phase3-validation.md`](./notes/phase3-validation.md) 与 [`docs/notes/dependencies.md`](./notes/dependencies.md)。
 
 ## 里程碑总览
 

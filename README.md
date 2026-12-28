@@ -16,21 +16,28 @@
 
 ## 当前状态
 
-**Phase 0（技术验证）、Phase 1（最小闭环 MVP）与 Phase 2（复杂工作台与扩展生态）已完成**：
+当前版本 **v0.3.0**（协议 v1，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。
+
+**Phase 0（技术验证）、Phase 1（最小闭环 MVP）、Phase 2（复杂工作台与扩展生态）与 Phase 3（视觉增强、开发者体验与分发）已完成**：
 
 ```text
-TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeRecord 渲染器 → MyGo 原生渲染 → 交互更新 → Reload / Close 回收
+TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeRecord 渲染器（含动画/图形映射）→ MyGo 原生渲染 → 交互更新 → Reload / Close 回收
+签名归档包 .mygopkg → Ed25519 校验/信任公钥 → ModuleSource.Archive → 同一加载链路
 ```
 
 - **Phase 2 组件与叠加**：`Grid`、`Split`、`Tabs`/`TabsBase`、`Sidebar`、`List`、`Table`、`Tree`、`Select`/`ComboboxBase`、`Toggle`/`Checkbox`/`Switch`、`Icon`、`Image`、`Badge`、`Divider`、`Progress`、`Popover`/`PopoverBase`、`Dialog`/`DialogBase`、`Menu`、`Toast`、`Shortcut`、`ButtonBase`、`ThemeProvider`，以及全部 props/样式类型（见 [`docs/AI_COMPONENT_SPEC.md`](./docs/AI_COMPONENT_SPEC.md) 与 [`packages/core/index.d.ts`](./packages/core/index.d.ts)）。
+- **Phase 3 声明式动画**：`enter`/`exit`（MyGo `s.Enter`/`s.Exit`）、`animate`（`duration`+`easing` 曲线或 `spring` 预设/物理参数，映射 `ui.Animate(&ui.Transition{...})`/`ui.SpringOptions`）、`matchId` 共享元素过渡（`ui.Transition.Match` + `position`/`size`/`fly`）；JS 只声明目标/过渡意图，插值全在原生层完成，无 JS rAF。支持 `style` 内或组件顶层属性。
+- **Phase 3 图形逃生舱**：`Svg`（`ui.ParseSVG` + `ui.Image`）、`Canvas`（紧凑绘图命令数组 + 离屏 `ui.NewCanvas` 缓存/尺寸与命令上限/清理）、`ShaderBox`（白名单预设 `shimmer`/`wave`/`meshGradient`/`blur` + 安全 Uniforms + Go 注入 `Time`/限帧；自定义 Kage 源码仅 `TrustCustomShaders` 显式受信任模式）。
+- **Phase 3 签名归档分发**：`.mygopkg` ZIP（`manifest.json` + `ui.js` + 可选 `resources/` + `signature.json`）、Ed25519 签名/校验（`archive` 包 + `mygopkg` CLI + `ModuleSource.Archive`/`TrustedKeys` + `FromArchiveBytes`/`FromPackageFile`）；篡改/缺签名/不受信任公钥在 JS 执行前拒绝，错误码 `archive`。
+- **Phase 3 开发者体验**：原生错误叠层展示错误类别、节点/组件路径/属性、编译位置、超时/内存摘要与截断 JS 栈（保留原总结/消息/重新加载与可访问名称）；`Instance.Diagnostics()` 状态/错误码/统计快照；`Instance.Stats()` 增加 `AppliedOps`/`Builds`/`Cleanups`/`Reloads`/`CanvasDraws`/`LiveCanvases`。
 - **扩展机制**：`RegisterWidget` 完整生命周期（响应式 props、`Emit` 事件、`OnDispose`、多 Engine 隔离、TSX `widget("Name")`）；`RegisterModule` 按 Session 绑定 + `HostSession.OnCleanup`；`Engine.NewStream()` 高频数据面通道（`streamId`/`sourceId` 整数句柄，Go 直推控件，不经过 moejs）。
 - **热重载**：`Instance.Reload(ctx, src)` 重建 Session 与视图（旧 Handle 立即失效、旧资源清理、可继续交互）；`mygo-tsx dev` 文件监听 + 重建 + manifest / `--on-reload` 回调通知。
 - **错误与诊断**：原生 ErrorBoundary 错误卡片（错误摘要 + 重新加载按钮，实例错误不影响其他实例）；DevMode 严格校验未知组件/属性/Token（错误含组件路径与节点上下文），Release 合理降级。
 - **可选编译器**：`compiler/` 子包用 esbuild Go API 在内存中编译 TSX（`TransformTSX` / `LoadTSX`），内置虚拟 `@mygo-tsx/core`，返回结构化 `CompileError` 诊断；核心包不依赖 esbuild。
-- **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）、`examples/smoke-window`（真实窗口 + automation 端到端 smoke：GPU 截图/真实输入/中文 IME/Reload/Close/错误卡）、`examples/launcher`（最小启动器 / 插件宿主 dogfooding：双实例隔离、RegisterModule 宿主能力、Popover 详情、RegisterWidget + stream 直通、Reload 与无头/真实窗口/指标测试）。
+- **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）、`examples/smoke-window`（真实窗口 + automation 端到端 smoke：GPU 截图/真实输入/中文 IME/Reload/Close/错误卡）、`examples/launcher`（最小启动器 / 插件宿主 dogfooding）、`examples/visuals`（Phase 3：声明式动画 + Svg + 离屏 Canvas + ShaderBox 预设，无头测试 + 真实窗口 opt-in smoke）。
 - **CI**：GitHub Actions `ci.yml` 在 `windows-latest` 与 `macos-latest` 上执行 npm ci、core 构建同步检查、core 单测、示例 typecheck/build、gofmt、go vet 与 `CGO_ENABLED=0 go test ./...`（真实窗口测试默认 opt-in skip）。
-- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 完成项、测试命令、退出标准核对、未验证边界与性能基线见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Windows 实机真实窗口 smoke（含 GPU、系统中文 IME、Reload/Close/错误卡）见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)；Launcher dogfooding（API 发现/修复、完整 Session 内存、更新延迟 p95 与 Reload/Load-Close 长稳）见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)。
-- **未实现（Phase 3）**：声明式动画 `enter/exit/animate/matchId`、`Svg`/`Canvas`/`ShaderBox`、签名归档包等；样式始终是原生语义 props + Token，不提供 CSS 字符串或工具类语法。
+- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Phase 3 完成项、测试命令、退出标准核对、性能/安全边界与遗留问题见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md)；Windows 实机真实窗口 smoke 见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)（Phase 3 visuals 真实窗口验证记录见 Phase 3 验证文档）；Launcher dogfooding 见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)。
+- **依赖锁定**：MyGo 仍为 `v1.0.0-beta.17`（当前最新 tag）、moejs `v0.1.1`（`v0.2.0` 只有 alpha，未升级）、esbuild `0.28.2`、TypeScript `7.1.2`；依据见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md) 与 [`docs/notes/dependencies.md`](./docs/notes/dependencies.md)。样式始终是原生语义 props + Token，不提供 CSS 字符串或工具类语法。
 
 ## 快速开始
 
@@ -39,7 +46,7 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 ```sh
 npm install                        # 安装 esbuild 0.28.2、typescript 7.1.2（node_modules 不提交）
 npm run build:core                 # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块源码
-npm run build:examples             # 构建 counter / workbench / custom-widget / smoke-window / launcher 的 TSX 产物
+npm run build:examples             # 构建 counter / workbench / custom-widget / smoke-window / launcher / visuals 的 TSX 产物
 npm run typecheck:examples         # 所有示例 TSX 类型检查
 CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 ./bin/counter.exe                  # 需要图形显示环境；无头验证见下
@@ -68,6 +75,15 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindow -cou
 npm run build:launcher
 MYGO_TSX_LAUNCHER_WINDOW=1 go test ./examples/launcher -run TestRealWindowLauncher -count=1 -v -timeout 180s
 MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics -count=1 -v -timeout 180s
+
+# Phase 3 visuals 示例（动画 / Svg / Canvas / ShaderBox；真实窗口 opt-in）
+npm run build:visuals
+MYGO_TSX_VISUALS_WINDOW=1 go test ./examples/visuals -run TestRealWindowVisuals -count=1 -v -timeout 120s
+
+# 归档包工具（.mygopkg，Ed25519 签名/校验）
+go run ./cmd/mygopkg keygen --private private.pem --public public.pem
+go run ./cmd/mygopkg pack --module examples/visuals/dist/ui.js --out visuals.mygopkg --module-id visuals --key private.pem
+go run ./cmd/mygopkg verify --package visuals.mygopkg --key public.pem
 ```
 
 ## 使用方式（Go 宿主）
@@ -79,8 +95,9 @@ if err != nil { /* ... */ }
 engine := mygotsx.NewEngine(mygotsx.EngineOptions{
     MaxMemoryBytes:  32 << 20,       // 单实例 JS 内存上限；0=默认 32 MiB，负值=不限
     ExecTimeout:     2 * time.Second, // 单次同步任务（load/mount/事件回调）超时
-    DevMode:         false,          // true: 未知组件/属性/Token 返回含组件路径的 RenderError
+    DevMode:         false,          // true: 未知组件/属性/Token/动画与图形配置返回含组件路径的 RenderError
     DisableEval:     false,
+    TrustCustomShaders: false,       // 默认仅允许 ShaderBox 白名单预设；true 才允许自定义 Kage 源码
 })
 inst, err := engine.Load(ctx, src, mygotsx.MountOptions{
     ID:    "counter",
@@ -100,8 +117,34 @@ mygo.NewWindow(mygo.WindowOptions{
 - 容器内嵌入：在 MyGo view 构建上下文（`ui.Current()` 有效）调用 `inst.Render()`，返回 `ui.Element` 包装器；`inst.Render()` 首次调用会捕获当前 `ui.Context` 作为 UI 线程调度入口（`Context.Post`）。
 - `inst.Close()`：立即失效 Handle、终止并等待 JS eventloop、异步 `Post` UI 清理；`inst.Done()` / `inst.Wait(ctx)` 等待清理完成（Tester 中调用 `Frame()` 后完成）。禁止在 JS 回调中调用 `Close()`。
 - `inst.Reload(ctx, newSrc)`：默认整棵重建（新 Session/根视图，旧 Handle 立即失效，旧 Session 清理先于新批次投递；旧视图被安全替换后新视图可继续交互）。编译/元信息错误时保留旧 Session 与 UI；运行期错误卡片上的“重新加载”按钮会重载最近一次成功加载的源码。
-- `inst.Err()` 返回结构化错误；运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片，其他实例不受影响。
-- `inst.Stats()` 返回当前 Session 的 handles/计数快照（`Nodes`/`Styles`/`Callbacks`/`PendingOps`/`DroppedOps`/`Batches`；Close 后归零），供宿主诊断与长稳测试使用。
+- `inst.Err()` 返回结构化错误；运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片（含错误类别/组件路径/属性/编译位置/栈摘要等诊断上下文），其他实例不受影响。
+- `inst.Stats()` 返回当前 Session 的 handles/计数快照（`Nodes`/`Styles`/`Callbacks`/`PendingOps`/`DroppedOps`/`Batches` 及 Phase 3 新增的 `AppliedOps`/`Builds`/`Cleanups`/`Reloads`/`CanvasDraws`/`LiveCanvases`；Close 后归零），供宿主诊断与长稳测试使用。
+- `inst.Diagnostics()` 返回一致的状态/错误/统计快照（`ID`/`State`/`ErrCode`/`Error`/`Stats`），适合日志与 AI 修复循环。
+
+### 签名归档包（`.mygopkg`）
+
+```go
+import (
+    "crypto/ed25519"
+    mygotsx "mygotsx"
+    "mygotsx/archive"
+)
+
+// 打包/签名（构建工具侧；私钥不进入归档）
+pkg, err := archive.Create(archive.CreateMeta{
+    ModuleID: "demo.plugin", Name: "Demo", Version: "1.0.0", MinEngineVersion: "0.3.0",
+}, jsBytes, map[string][]byte{"icons/a.svg": svgBytes})
+err = pkg.Sign(privateKey) // ed25519.PrivateKey
+err = pkg.WriteFile("demo.mygopkg")
+
+// 宿主加载：信任公钥由宿主显式提供
+src, err := mygotsx.FromPackageFile("demo.mygopkg", trustedPublicKeys...)
+// 或 ModuleSource{Name:"demo.mygopkg", Archive: data, TrustedKeys: trustedPublicKeys}
+inst, err := engine.Load(ctx, src, mygotsx.MountOptions{})
+```
+
+- 归档为 ZIP：`manifest.json`（版本/兼容字段、`ui.js` 与资源的 SHA-256/大小）、`ui.js`、可选 `resources/...`、`signature.json`。签名覆盖带域分隔符的 `manifest.json` 字节，清单绑定模块与所有资源哈希；篡改清单/产物/资源、缺失签名、不受信任/空公钥集合、非法路径/额外文件都会在 JS 执行前返回结构化 `archive` 错误（`protocol.CodeOf(err) == "archive"`）。
+- 不存私钥；信任策略完全由宿主公钥集合决定。`mygopkg` CLI：`pack` / `verify` / `keygen`（私钥仅 `pack` 读取，支持 PKCS#8/PKIX PEM 或 base64/hex 原始 Ed25519 密钥）。`Instance.Reload` 会重新校验同一归档来源，拒绝篡改并保留旧 Session。
 
 ### 扩展注册表：Widget / Module / Stream
 
@@ -194,7 +237,9 @@ export default function App() {
 - 组件函数只在挂载时执行一次；属性 getter（`{() => count.get()}`、`value={() => ...}`、`style={() => ...}`）自动订阅并只发对应 `setProp`；`Signal` 对象也会自动转成 getter。
 - 受控组件：`Input(value)`、`Select(value)`、`Toggle/Checkbox/Switch(checked)`、`Tabs(selected)`、`Sidebar/List/Table/Tree(selected)`、`Split(size)`、`Popover/Dialog/Menu(open)` 在原生交互后触发 `onChange(e)`，JS 更新 signal 后回流到原生。
 - 样式：逻辑像素与语义 Token；交互态 `hover/pressed/focused/disabled` 内仅常量样式；静态样式内容哈希去重。
-- 布局组件：`Box/Column/Row/ScrollView/Grid/Split/Tabs/Sidebar`；数据组件：`List/Table/Tree`；表单元件：`Input/Select/ComboboxBase/Toggle/Checkbox/Switch`；视觉/反馈：`Icon/Image/Badge/Divider/Progress/Toast/Shortcut`；叠加：`Popover/PopoverBase/Dialog/DialogBase/Menu`；无样式原语：`ButtonBase/TabsBase/ComboboxBase/PopoverBase/DialogBase`；主题：`ThemeProvider`。
+- 声明式动画：`enter`/`exit`/`animate`（曲线或 spring）/`matchId`，既可在 `style` 内也可作为顶层属性；JS 不跑逐帧回调，过渡插值在 MyGo 原生引擎完成；`matchId` 配合 `position`/`size`/`fly` 跨分支共享元素动画。
+- 图形逃生舱：`Svg`（SVG 标记原生渲染）、`Canvas`（紧凑命令数组 + 离屏缓存，命令/尺寸有界）、`ShaderBox`（`shimmer`/`wave`/`meshGradient`/`blur` 预设 + 安全 Uniforms；自定义 Kage 源码需宿主显式 `TrustCustomShaders`）。
+- 布局组件：`Box/Column/Row/ScrollView/Grid/Split/Tabs/Sidebar`；数据组件：`List/Table/Tree`；表单元件：`Input/Select/ComboboxBase/Toggle/Checkbox/Switch`；视觉/反馈：`Icon/Image/Svg/Canvas/ShaderBox/Badge/Divider/Progress/Toast/Shortcut`；叠加：`Popover/PopoverBase/Dialog/DialogBase/Menu`；无样式原语：`ButtonBase/TabsBase/ComboboxBase/PopoverBase/DialogBase`；主题：`ThemeProvider`。
 
 ## CLI 与热重载
 
@@ -210,7 +255,7 @@ node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
 - `build` 产物源码首行写入静态协议元信息 magic comment：
 
 ```text
-/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */
 ```
 
   `protocol.ValidateSource` 在任何 Compile/Link/Load 之前校验；`ModuleSource.Meta` 可作 sidecar（冲突报 `ProtocolError`）；产物同时导出 `__mygo_tsx_meta__` 仅作诊断。
@@ -236,20 +281,23 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 
 ## Go 包结构
 
-- `protocol/` — 协议常量、Op/Meta、静态元信息解析校验、结构化错误（含 `RenderError.Path`）
+- `protocol/` — 协议常量、Op/Meta、静态元信息解析校验、结构化错误（含 `RenderError.Path`、`CodeArchive`）
 - `runtime/` — moejs 封装：编译/link 缓存、虚拟模块 Resolver（`__mygo_bridge`、内嵌 `@mygo-tsx/core`、宿主注册模块）、独占 eventloop、内存/超时/中断、错误映射
 - `reconciler/` — Session、Handle 表、指令校验、op 缓冲 + `batchCommit`、锚点插入/子树移除、事件表与异步派发、`Close`/`Done`/`Wait`、`InitialProps`
-- `adapter/mygo/` — 唯一依赖 MyGo 的渲染适配层：NodeRecord 描述符、全部 Phase 2 组件映射、`s.Dynamic` 样式、`ui.For`/`DynamicOn`/`ui.OnCleanup`、ErrorBoundary 卡片、Widget 响应式上下文/流/事件、主题映射
+- `adapter/mygo/` — 唯一依赖 MyGo 的渲染适配层：NodeRecord 描述符、全部 Phase 2/3 组件映射、`s.Dynamic` 样式、`ui.For`/`DynamicOn`/`ui.OnCleanup`、错误卡片与诊断上下文、动画（`ui.Animate`/`s.Enter`/`s.Exit`/`Match`）、`Svg`/`Canvas` 离屏缓存/`ShaderBox` 预设、Widget 响应式上下文/流/事件、主题映射
 - `registry/` — Engine 级 Widget/Module 注册表 + `Stream` 数据面通道（多 Engine 隔离）
+- `archive/` — `.mygopkg` 归档格式、Ed25519 签名/校验、安全限制与 `mygopkg` CLI 实现
+- `cmd/mygopkg/` — `mygopkg pack|verify|keygen` 小工具入口
 - `compiler/` — 可选子包：esbuild Go API 内存 TSX 编译（`TransformTSX` / `LoadTSX`）
-- `mygotsx.go` — 公开 API：`Engine`/`EngineOptions`、`RegisterWidget`/`RegisterModule`/`NewStream`、`Load`、`ModuleSource`、`MountOptions.Props`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`）
-- `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、全部组件、类型声明）
+- `mygotsx.go` — 公开 API：`Engine`/`EngineOptions`、`RegisterWidget`/`RegisterModule`/`NewStream`、`Load`、`ModuleSource`（含 `Archive`/`TrustedKeys`、`FromArchiveBytes`/`FromPackageFile`）、`MountOptions.Props`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`/`Stats`/`Diagnostics`）
+- `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、全部组件、动画/图形 props、类型声明）
 - `packages/cli` — `@mygo-tsx/cli`（`build` / `dev`）
 - `examples/counter` — Phase 1 MVP 示例
 - `examples/workbench` — Phase 2 工作台 demo（Sidebar/Tabs/List/Dialog/自定义控件）
 - `examples/custom-widget` — 自定义控件 + stream 数据面 + MyGo terminal 插件挂接示例（含无头测试）
 - `examples/smoke-window` — 真实 MyGo 窗口 + automation 插件端到端 smoke（GPU 截图、真实输入、系统中文 IME、Reload/Close/错误卡；测试 opt-in）
 - `examples/launcher` — 启动器 / 插件宿主 dogfooding（双实例、RegisterModule、Popover 详情、RegisterWidget + stream、无头/真实窗口/性能长稳测试）
+- `examples/visuals` — Phase 3 动画 + Svg + Canvas + ShaderBox 示例（无头测试 + `TestRealWindowVisuals` opt-in）
 - `scripts/` — `build-core.mjs`（同步 `runtime/*_virtual.js`）、`test-core.mjs`
 - `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 生成并 `go:embed` 的虚拟模块源码（随仓库提交）
 
@@ -259,15 +307,17 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - [架构设计说明书（SAD）](./docs/02-architecture.md)
 - [实施路线图与验收计划](./docs/03-roadmap.md)
 - [AI 组件规范](./docs/AI_COMPONENT_SPEC.md)
+- [变更日志（CHANGELOG）](./CHANGELOG.md)
 - [Phase 0 依赖锁定](./docs/notes/dependencies.md)
 - [MyGo API 核对](./docs/notes/mygo-api-check.md)
 - [Phase 0 技术验证记录](./docs/notes/phase0-validation.md)
 - [P1-5a 渲染器 spike 实测](./docs/notes/p1-5a-renderer-spike.md)
 - [Phase 1 验证记录与性能基线](./docs/notes/phase1-validation.md)
 - [Phase 2 验证记录与性能/未验证边界](./docs/notes/phase2-validation.md)
+- [Phase 3 验证记录：动画/图形/归档/开发者体验/发布](./docs/notes/phase3-validation.md)
 - [真实窗口 Smoke 验证记录（Windows 实机）](./docs/notes/real-window-smoke.md)
 - [Launcher Dogfooding、性能与长稳记录](./docs/notes/dogfooding.md)
-- 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md) · [smoke-window](./examples/smoke-window/README.md) · [launcher](./examples/launcher/README.md)
+- 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md) · [smoke-window](./examples/smoke-window/README.md) · [launcher](./examples/launcher/README.md) · [visuals](./examples/visuals/README.md)
 
 ## 已知边界
 
@@ -275,7 +325,10 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - MyGo 的全局 `Shortcut` 在同一窗口只触发最后注册的匹配快捷键：多个 Instance 同时注册相同 `Shortcut` 会互相遮蔽（launcher 改用原生 `List` 聚焦后的 Up/Down 键盘导航规避，详见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)）。
 - `examples/custom-widget` 的 **自定义控件 + stream 直通** 已由无头测试验证；`plugins/terminal` 依赖运行期加载 `libghostty-vt` 的原生库，当前环境未验证终端运行期（仅在 `MYGO_TSX_TEST_TERMINAL=1` 且原生库可用时运行可选测试；`main.go` 的 `terminal.New`/`terminal.View` 已通过编译与 API 对接）。未安装原生库时 `Terminal` 控件显示内联错误卡片。
 - `Image` 只接受 `data:` URL 或原始 SVG 标记（不读取本地文件路径；大图需宿主自行缩放/解码后通过自定义控件提供）。
-- `Sidebar` 的 `icon` 与 `Icon`/`Image` 的 SVG 在 UI 线程同步解析；`Table` 的列定义在挂载时确定（更新 items/selection 实时生效）。
-- `Dynamic` 仍为最小静态实现；`Show`/`For`/`Dynamic` 未做 MyGo 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化（P2-11 评估后留待 Phase 3，理由见 Phase 2 验证记录）。
-- 样式子集：逻辑像素 + 语义 Token + 已列原生 props；不支持任意 CSS 字符串、CSS class / 工具类写法、渐变/阴影等。
-- Phase 3 功能（声明式动画、Canvas/Svg/ShaderBox、签名归档）未实现。
+- `Sidebar` 的 `icon` 与 `Icon`/`Image`/`Svg` 的 SVG 在 UI 线程同步解析；`Table` 的列定义在挂载时确定（更新 items/selection 实时生效）。
+- `Dynamic` 仍为最小静态实现；P2-11（`Show`/`For`/`Dynamic` 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化）在 Phase 3 再次评估后继续延后：现有更新往返/帧成本远低于 NFR-P3，且特化会重做 NodeRecord 生命周期/keyed 行复用/事件与清理语义，收益未证明、风险高（见 Phase 2/3 验证记录）。
+- 动画能力以 MyGo 声明式 `Transition`（`ui.Animate`/`s.Enter`/`s.Exit`/`Match`）与 `SpringOptions` 为准：支持样式/姿势/位置/尺寸/进出场/共享元素动画和 reduced-motion；未暴露逐帧 JS 回调、时间轴/关键帧编排 API（`ui.Timeline`/`ui.Keyframes`）或 `Draggable` 手势，避免 JS 逐帧驱动。`matchId` 仅在共享元素同时出现在同一帧（例如 `Show` 分支切换）时生效，元素必须有相等的 `matchId` 与 `Transition`（`animate`/`matchId` 会生成）。动画在 `ui.NewTester` 无头验证含帧推进/Settle/清理；真实窗口帧率未做自动化基准，仅 `examples/visuals` 真窗口 GPU 截图/交互 smoke 通过。
+- 图形逃生舱：`Canvas` 命令上限 1024 条/8 层 clip/路径 64 KiB/文本 4 KiB，画布尺寸 1..2048 且面积 ≤ 4M 像素（防内存/绘制炸弹）；离屏 `ui.Canvas` 按节点缓存并在卸载/Close 释放。`Svg` 只解析标记字符串，不读取外部文件/网络。`ShaderBox` 默认只允许四个白名单预设与安全 Uniforms 白名单，Go 注入 `Time` 并限帧 ≤60fps、尊重 reduced-motion；`blur` 在非 GPU/无头环境退化为 `tint` 填充；自定义 Kage `shader` 仅在 `EngineOptions.TrustCustomShaders=true` 时编译且源码 ≤16 KiB（仍建议只对受信任作者开放，避免 GPU TDR）。没有暴露 `ui.OnFrame` 帧循环、`DrawInstances` 或源码级自定义 shader 的默认通道。
+- 归档包：`.mygopkg` 使用 ZIP + `manifest.json`（`formatVersion=1`）+ 固定 `ui.js` + 可选 `resources/` + `signature.json`；Ed25519 只验证宿主显式传入的公钥集合，不内嵌信任库/证书链/吊销；归档不存私钥；校验在 JS 执行前完成，篡改/缺签名/不受信任公钥/非法路径/额外文件均拒绝（错误码 `archive`）。`archive` 包只提供单文件模块 + 资源，不提供依赖图/多入口。
+- 依赖版本保持锁定：MyGo `v1.0.0-beta.17`（当前最新 tag，仍为 beta）、moejs `v0.1.1`（`v0.2.0` 仅有 alpha）、esbuild `0.28.2`、TypeScript `7.1.2`；未盲目追 beta/alpha，证据见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md)。
+- 样式子集：逻辑像素 + 语义 Token + 已列原生 props（含姿势 `x/y/scale/rotate/blur`、`enter/exit/animate/matchId`）；不支持任意 CSS 字符串、CSS class / 工具类写法、渐变/阴影语法（阴影/渐变可通过 Canvas/ShaderBox/Svg 原生绘制）。

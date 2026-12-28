@@ -39,3 +39,12 @@ npm registry 查询（PowerShell `Invoke-RestMethod`）：`esbuild/latest` 为 `
 - MyGo 根包 `github.com/egoist/mygo` 同时包含 WebView 与原生 UI 能力；本项目只使用 `ui`/`style` 原生 UI 路径，不导入 WebView 绑定。
 - `plugins/terminal` 是 MyGo 的可选插件包，运行期加载 Ghostty `libghostty-vt`，不属于 `ui`，也不是核心 runtime 的直接依赖；本次额外验证了 `CGO_ENABLED=0 go build github.com/egoist/mygo/plugins/terminal` 可通过。
 - 上游版本漂移风险仍在：MyGo 为 beta，moejs 为 v0.1.x / alpha 阶段，后续升级必须走 adapter 契约测试与单独提交。
+
+## Phase 3 复核（2026-12-28）
+
+执行 `go list -m -versions github.com/egoist/mygo`、`go list -m -u github.com/egoist/mygo github.com/MoeForge/moejs` 与 `git ls-remote --tags`：
+
+- MyGo：最新 tag/版本仍为 `v1.0.0-beta.17`（没有更新的 beta/stable），无升级对象。Phase 3 使用了该版本已公开的 `ui.Animate`/`ui.Transition`/`s.Enter`/`s.Exit`/`Transition.Match`/`ui.Canvas`/`ui/shader` 能力，全部测试通过。
+- moejs：最新稳定仍为 `v0.1.1`；`v0.2.0-alpha.1` ~ `alpha.7` 仅有 alpha 预发布，不满足「证据充分且不追 alpha/beta」的升级条件，继续保持锁定 `v0.1.1`。
+- esbuild `0.28.2` / TypeScript `7.1.2` 无升级。核心包仍不依赖 esbuild。
+- 结论：Phase 3 不做依赖升级；保持 `go.mod` 与 `package.json` 锁定不变，并在 CHANGELOG 说明。

@@ -1,0 +1,113 @@
+# Changelog
+
+All notable changes to mygo-tsx are documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+semantic versioning; the bridge protocol remains v1 across this phase.
+
+## [0.3.0] - 2026-12-28
+
+Phase 3 — visual enhancements, developer experience and distribution.
+
+### Added
+
+- **Declarative animation (P3-1)**
+  - `enter` / `exit` (mapped to MyGo `s.Enter` / `s.Exit`), `animate` with
+    curve (`duration` ms + `easing`: `linear`, `easeIn`, `easeOut`, `easeInOut`,
+    `bounce`, or `[x1,y1,x2,y2]`) or spring (`smooth` / `snappy` / `bouncy`
+    presets or `SpringOptions`-style object), and `matchId` shared-element
+    transitions (mapped to `ui.Transition.Match` with `position`, `size`, `fly`,
+    `scaleContent`).
+  - Accepted inside `style` and as top-level TSX props (merged into the style
+    bundle). JS only declares target intents; interpolation runs in MyGo's
+    native transition engine, never a JS `requestAnimationFrame` loop.
+  - Repeated headless tests with `ui.NewTester` for `Animating`/`Advance`
+    settling, enter/exit cleanup, spring style changes, reduced motion, and
+    `matchId` mid-flight bounds; invalid configs return structured `RenderError`
+    in DevMode.
+- **Graphics escape hatches (P3-2)**
+  - `Svg` component (`ui.ParseSVG` + `ui.Image`, `svg` / `content` / `src`,
+    `fit`).
+  - `Canvas` component with compact pixel drawing commands (`rect`/`fill`,
+    `line`, `circle`, `stroke`, `fillPath`, `text`, nested `clip`), bounded
+    command/depth/size/path/text limits, and an offscreen `ui.Canvas` cache
+    redrawn only when commands or dimensions change; canvas resources are
+    released on unmount/Close.
+  - `ShaderBox` controlled shader surface with whitelisted presets (`shimmer`,
+    `wave`, `meshGradient`, `blur`), validated uniforms (`speed`, `amplitude`,
+    `frequency`, `blur`, `colorA/B/C`, `tint`, `highlight`), Go-injected `Time`
+    and paced frames (`fps` capped at 60, reduced-motion aware); CPU fallback
+    tint for the backdrop `blur` preset. Custom Kage source only compiles when
+    the host explicitly sets `EngineOptions.TrustCustomShaders` (size-bounded).
+  - Pixel/image and cache/cleanup tests; `Instance.Stats` now exposes
+    `CanvasDraws` and `LiveCanvases`.
+- **Signed archive distribution (P3-3)**
+  - New `.mygopkg` ZIP format (`archive/` package) with `manifest.json`
+    (`formatVersion`, `protocolVersion`, `minEngineVersion`, `moduleId`,
+    `name`, `version`, `entry`, module/resource SHA-256 and sizes),
+    `ui.js`, optional `resources/...`, and `signature.json`.
+  - Ed25519 signing/verification with domain-separated manifest signatures;
+    missing signature, tampered manifest/module/resource, unexpected entries,
+    unsafe paths, and untrusted/empty public-key sets are rejected with a
+    structured archive error (protocol code `archive`).
+  - Go API: `Create`, `Package.Sign`, `Write`/`WriteFile`, `Read`/`ReadFile`,
+    `Verify`, `Open`, `RunCLI`; `mygopkg` CLI (`pack`, `verify`, `keygen`, PEM
+    or raw base64/hex keys; private keys are never stored in archives).
+  - `mygotsx.ModuleSource` gains `Archive` + `TrustedKeys`, plus
+    `FromArchiveBytes` / `FromPackageFile`; `Engine.Load` and `Instance.Reload`
+    verify archives and validate manifest vs. module metadata before execution.
+  - Security model documented in package docs and Phase 3 validation notes.
+- **Developer experience (P3-4)**
+  - Native error overlay now shows structured context (error category, node,
+    component path, prop, compile location, timeout/memory details and a
+    bounded JS stack excerpt) while keeping the existing title/message and
+    accessible names.
+  - `Instance.Diagnostics()` public snapshot (`ID`, `State`, `ErrCode`,
+    `Error`, `Stats`).
+  - `InstanceStats` gained `AppliedOps`, `Builds`, `Cleanups`, `Reloads`,
+    `CanvasDraws`, `LiveCanvases`.
+  - Complete TypeScript declarations (`.d.ts`) and updated
+    `docs/AI_COMPONENT_SPEC.md` covering animation, graphics, limits and safety
+    boundaries.
+- **Example and validation (P3-5)**
+  - New `examples/visuals` (animation + `Svg` + cached `Canvas` + `ShaderBox`
+    presets) with headless `ui.NewTester` tests and an opt-in real-window
+    automation smoke test (`MYGO_TSX_VISUALS_WINDOW=1`).
+  - `docs/notes/phase3-validation.md`, updated `README.md`, `docs/03-roadmap.md`
+    and dependency decision notes; re-evaluated P2-11 native `Show`/`For`
+    specialization and kept it deferred.
+
+### Changed
+
+- `protocol.EngineVersion` and the CLI/compiler default `minEngineVersion` are
+  now `0.3.0`; `@mygo-tsx/core` / `@mygo-tsx/cli` / root package version is
+  `0.3.0`. Bridge protocol version is still `1`.
+- `Instance.Stats()` returns the additional counter fields above (additive).
+- Error card keeps `界面渲染错误` / error message text and `重新加载`, with extra
+  detail lines shown below the message in muted 12px text.
+
+### Kept / Not upgraded
+
+- MyGo remains locked to `v1.0.0-beta.17` (latest available tag is still
+  `v1.0.0-beta.17`; no newer beta/stable exists).
+- moejs remains locked to `v0.1.1` (newer `v0.2.0-alpha.*` releases are alpha
+  only and not adopted without a stable release).
+- esbuild `0.28.2`, TypeScript `7.1.2` unchanged; core packages still do not
+  import esbuild (`compiler/` remains an optional isolated subpackage).
+
+### Migration notes (v0.1.0 → v0.3.0)
+
+- Protocol v1 and existing source artifacts with `minEngineVersion` ≤ `0.3.0`
+  (including earlier `0.1.0` fixtures) still load unchanged.
+- Artifacts built by the updated CLI/compiler declare `minEngineVersion:
+  "0.3.0"`, so they require engine v0.3.0+. Rebuild with `npm run build:examples`
+  or `mygo-tsx build` if you used the new animation/graphics props on an older
+  engine (older engines ignore/drop unknown style attributes).
+- All new Go APIs are additive: `Instance.Diagnostics`, `ModuleSource.Archive` /
+  `TrustedKeys`, `EngineOptions.TrustCustomShaders`, `archive` package and the
+  `mygopkg` command. Existing `ModuleSource` usage keeps working.
+- For signed distribution, host trust policy must be supplied explicitly
+  (`TrustedKeys` / `mygopkg verify --key`); archives do not embed trusted keys
+  and unsigned archives are rejected by `Verify` and `Engine.Load`.
+- If you customize `InstanceStats` or parse error card text, note the extra
+  muted detail text lines are additional children, not replacements for the
+  existing summary/message.

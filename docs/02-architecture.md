@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.1（初稿） |
+| 版本 | v0.3（Phase 3 已实施） |
 | 日期 | 2026-12-28 |
-| 状态 | 待评审 |
+| 状态 | 已实施并验证（Phase 3 记录见 notes/phase3-validation.md） |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [03-roadmap.md](./03-roadmap.md) |
 
 ## 1. 架构目标与原则
@@ -280,7 +280,7 @@ type widgetSpec struct {
   - `For each={...}`：按 key 复用节点，最小化 insert/remove。
   - `Dynamic component={...}`：组件类型变化时替换子树。
 - **组件库**：按第 12 节清单实现，统一导出 `.d.ts` 类型与 `.d.ts` 中的样式 / Token 取值约束。
-- **协议元信息**：CLI 产物在源码头部注入可静态扫描的元信息（例如 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */` 或 sidecar/`ModuleSource.Meta`）；模块仍可导出 `__mygo_tsx_meta__ = {...}` 作诊断，但**不作为执行前校验依据**（moejs 的 `Module.Exports()` 只能提前拿到导出名，读取导出值要在模块顶层执行之后）。
+- **协议元信息**：CLI 产物在源码头部注入可静态扫描的元信息（例如 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */` 或 sidecar/`ModuleSource.Meta`）；模块仍可导出 `__mygo_tsx_meta__ = {...}` 作诊断，但**不作为执行前校验依据**（moejs 的 `Module.Exports()` 只能提前拿到导出名，读取导出值要在模块顶层执行之后）。
 - **主题 Token**：JS 侧内置语义名（`bg`、`surface`、`surfaceHover`、`fg`、`muted`、`border`、`accent`、`accentHover`、`accentPressed`、`accentText`、`danger`、`warning`、`success` 等），由 adapter 映射到 `style.Palette` 的真实字段（`Background`、`Surface`、`SurfaceHover`、`SurfacePressed`、`Border`、`Text`、`TextMuted`、`Accent`、`AccentHover`、`AccentPressed`、`AccentText`、`Danger`、`Warning`、`Success`、`Selection`、`Focus`、`Scrollbar`、`BorderStrong`、`Inverse`、`InverseText`、`MenuHighlight`、`MenuHighlightText`）；`ThemeProvider`（第二阶段）映射到 `ui.Themed[V ThemeValue]` / `ui.NewThemeKey[T]()` 局部主题覆盖。
 
 ### 6.7 @mygo-tsx/cli
@@ -300,11 +300,11 @@ type widgetSpec struct {
 
 ### 7.1 版本校验
 
-编译产物在源码头部携带可静态扫描的元信息（例如 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */`，或由 `ModuleSource`/sidecar 附带）：
+编译产物在源码头部携带可静态扫描的元信息（例如 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */`，或由 `ModuleSource`/sidecar 附带）：
 
 ```text
-/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
-export const __mygo_tsx_meta__ = { protocolVersion: 1, minEngineVersion: "0.1.0" }; // 仅诊断
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */
+export const __mygo_tsx_meta__ = { protocolVersion: 1, minEngineVersion: "0.3.0" }; // 仅诊断
 ```
 
 引擎在执行前校验：`protocolVersion` 主版本必须等于引擎支持版本；`minEngineVersion` 不得高于当前引擎版本。不满足即返回 `ProtocolError`，不执行模块代码。不能依赖从 JS 导出对象读取元信息来做执行前校验：moejs `Module.Exports()` 在 `Load` 前只返回导出名列表，读取导出值必须在顶层代码执行之后（Phase 0 `TestMetaNeedsEvaluation` 验证）。因此 CLI 必须把协议元信息放入可在 `Compile/Link/Load` 前扫描的 header/sidecar；导出对象 `__mygo_tsx_meta__` 仅用于运行时诊断。
@@ -441,13 +441,22 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
   - `enter` / `exit` → `s.Enter` / `s.Exit` 配合 `ui.Transition` + `ui.Animate(&ui.Transition{...})`（Style attr）；
   - 数值动画 → `ui.Spring(target func() float32, options ...ui.SpringOptions) *ui.Animated`、`ui.AnimateTo(target func() float32, a ui.Animation) *ui.Animated`、`ui.NewAnimated` / `ui.Keyframes` / `ui.Loop`；`ui.Animation{Duration, Ease, Spring, Delay, NonMotion, Oklab}`，预设 `ui.Smooth` / `ui.Snappy` / `ui.Bouncy`；
   - `matchId` → `ui.Transition.Match any`（字段，共享元素身份；建议用自定义类型，配 `Fly` / `ScaleContent` / `Position` / `Size` 等）做共享元素过渡。
-- 以上 `ui.Animated`/`ui.Spring`/`ui.AnimateTo` 必须在 MyGo 窗口 Context 内创建，在 main thread 运行；JS 只负责声明目标状态（signal），由 GPU/引擎完成插值。
+- Phase 3 实现与差异：`ui.Animate(&ui.Transition{...})`、`s.Enter`/`s.Exit`、`Transition.Match`、`SpringOptions` 均已按真实 API 接入（`adapter/mygo/style.go`）；`enter`/`exit`/`animate`/`matchId` 可写在 `style` 或作为组件顶层属性（`@mygo-tsx/core` 合并到样式 bundle）。显式动画只声明过渡意图，JS 不暴露 rAF/逐帧 loop；没有把 `ui.NewAnimated`/`ui.AnimateTo` 作为独立 JS 数值对象暴露（样式目标变化由 MyGo 原生 transition 插值，满足 ARCH D7）。验证记录见 `docs/notes/phase3-validation.md`。
+- 图形逃生舱：`Svg` 映射 `ui.ParseSVG` + `ui.Image`（保留 SVG 自身颜色/尺寸，`fit` 同 Image）；`Canvas` 命令数组在 UI 线程校验为受限 `canvasOp`（命令/深度/路径/文本/画布面积上限），在节点 `Draw` 中按需 `ui.NewCanvas` 绘制并缓存 `Canvas.Bitmap()`，命令或尺寸变化才重绘，卸载/Close 释放。`ShaderBox` 在 adapter 包装 `ui/shader`：`shader.Compile` 一次编译白名单预设（`shimmer`/`wave`/`meshGradient`/`blur`），安全 Uniforms 白名单校验，Go 在 `Draw` 注入 `Time = p.Now()-start` 并以 `p.AnimationFrameRate(<=60)` 请求重绘、`p.ReduceMotion()` 时静态；`blur` 在 `!p.Accelerated()` 时回退 `tint` 填充。自定义 Kage 源码仅当宿主 `EngineOptions.TrustCustomShaders` 时允许且限制 ≤16 KiB。
 
 ### 10.3 图形逃生舱（第三阶段）
 
 - `Svg`：映射到 `ui.ParseSVG(data) (*ui.SVG, error)` + `ui.Image` / `ui.Icon`（或 `ui.SVG` 原生栅格化并缓存纹理）。
 - `Canvas`：映射到 `ui.NewCanvas(w, h int) *ui.Canvas` + `Canvas.Draw(p *ui.Painter, fn func(cp *ui.Painter))` / `Canvas.Bitmap()`，在 `Element.Draw` 中绘制并显示；用于接收紧凑绘图指令数组、离屏缓存，防止动态路径打爆 mask atlas。路径用 `ui.Path` / `ui.ParsePath`。
 - `ShaderBox`：MyGo **没有** `ui.ShaderBox` 控件；实际能力是 `github.com/egoist/mygo/ui/shader` 的 Kage 风格 shader（`shader.Compile` / `shader.MustCompile`，`(*shader.Shader).Draw(p *ui.Painter, r ui.Rect, o shader.Options)`）。产品层 `ShaderBox` 应作为 adapter 包装：默认仅开放白名单预设与安全 Uniforms/Images，自定义 Kage Shader 仅对显式授权的受信任模式开放，避免死循环触发显卡 TDR。
+
+### 10.4 归档包与签名（P3-3 实现）
+
+- `archive/` 包实现 `.mygopkg`（ZIP）：`manifest.json`（`formatVersion=1`、`protocolVersion`、`minEngineVersion`、`moduleId`/`name`/`version`、固定 `entry="ui.js"`、`moduleSha256`/`moduleSize`、排序的 `resources[]` 路径/SHA-256/大小）、`ui.js`、可选 `resources/...`、`signature.json`（`algorithm="ed25519"`、`keyId`、base64 公钥/签名）。签名
+  `ed25519.Sign(priv, "mygo-tsx-package-v1\n" || manifest.json 原始字节)`，使清单及其绑定的全部文件哈希不可篡改；`Verify(trusted...)` 要求签名存在、算法 Ed25519、签名公钥在宿主传入的信任集合中、签名有效、`protocol.Validate`/`ValidateSource` 通过、模块/资源哈希匹配且无缺失/额外资源；`Read` 额外限制 ZIP 条目数/总解压大小/单文件上限并拒绝目录、符号链接、路径穿越/盘符/重复项/未预期文件。
+- `ModuleSource.Archive` + `TrustedKeys` 在 `Engine.Load`/`Instance.Reload` 执行前（编译前）调用 `archive.Open` 校验并从清单提供静态元信息；`FromArchiveBytes`/`FromPackageFile` 为便捷入口。归档不存私钥；信任策略由宿主显式提供公钥集合；错误统一为 `*archive.Error`（`protocol.CodeOf` = `archive`）。
+- `cmd/mygopkg` + `archive.RunCLI` 提供 `pack`（`--module`/`--out`/`--resource key=file`/`--key`）、`verify`（显式 `--key` 公钥）、`keygen`（PKCS#8/PKIX PEM）。无信任库/证书链/吊销机制，属插件市场分发前的格式与密码学基线。
+- 诊断与开发者体验：原生错误卡片保留标题/消息/重新加载按钮，追加结构化上下文（错误类别、节点/路径/属性、编译位置、超时/内存摘要、截断 JS 栈）；`Instance.Diagnostics()` 汇总状态/错误码/`InstanceStats`（含新增的 `AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases`）。
 
 ## 11. 安全模型与容错
 
@@ -680,7 +689,7 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 
 Phase 1 实施与验证记录见 [docs/notes/phase1-validation.md](./notes/phase1-validation.md)；与本文档初稿的实际偏差/补充：
 
-1. **静态元信息最终格式**：`/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */` 位于源码开头，执行前由 `protocol.ValidateSource` 校验；`ModuleSource.Meta` 可作为 sidecar（与 header 冲突报 `ProtocolError`）；导出 `__mygo_tsx_meta__` 仅诊断。
+1. **静态元信息最终格式**：`/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */` 位于源码开头，执行前由 `protocol.ValidateSource` 校验；`ModuleSource.Meta` 可作为 sidecar（与 header 冲突报 `ProtocolError`）；导出 `__mygo_tsx_meta__` 仅诊断。
 2. **协议指令补充**：`Op` 包含 `registerStyles`（§7.3 初稿 union 漏列）；`__mygo_bridge` 额外提供内部 `reportError` 用于 core 异常捕获上报。`insertChild` 对同一父节点已有 child 定义为移动语义，用于 keyed 控制流重排。
 3. **内嵌虚拟模块**：runtime Resolver 同时提供 `__mygo_bridge`、`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime` 与 Engine 注册的宿主模块；core 虚拟源码由 `scripts/build-core.mjs` 从 `packages/core` 同步为 `runtime/*_virtual.js` 并通过 `go:embed` 打包。CLI 产物内联 core，只保留 `__mygo_bridge` import。
 4. **渲染器**：`Instance.Render()` 返回包装元素，内部用 `ui.Show` 延迟构建根 NodeRecord（初始批处理在 UI `Post` 队列中异步应用）并在错误时切换到自定义原生错误卡片；未知组件 Release 降级、DevMode `RenderError`。

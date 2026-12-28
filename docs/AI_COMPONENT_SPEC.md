@@ -1,6 +1,6 @@
-# AI 组件规范（`@mygo-tsx/core` Phase 2）
+# AI 组件规范（`@mygo-tsx/core` Phase 3）
 
-本文档是给代码生成模型与 AI 聊天宿主的精简契约：只列可用组件、语义 Token、受控值约定、自定义扩展方式与禁止事项。完整类型与说明见 [`packages/core/index.d.ts`](../packages/core/index.d.ts)，运行时/协议细节见 [`02-architecture.md`](./02-architecture.md)。
+本文档是给代码生成模型与 AI 聊天宿主的精简契约：只列可用组件、语义 Token、动画/图形逃生舱、受控值约定、自定义扩展方式与禁止事项。完整类型与说明见 [`packages/core/index.d.ts`](../packages/core/index.d.ts)，运行时/协议细节见 [`02-architecture.md`](./02-architecture.md)，归档签名分发见 [`README.md`](../README.md) 与 [`notes/phase3-validation.md`](./notes/phase3-validation.md)。
 
 ## 1. 基本写法
 
@@ -10,6 +10,7 @@
 - 受控组件遵循 `value/checked/selected/open/size + onChange`：原生交互触发 `change` 事件，JS 更新 signal 后属性回流；也可以只传初始值。
 - 控制流：`Show`（`when` + `fallback`）、`For`（`each` + `key` + 函数子节点）、`Dynamic`。
 - 逻辑像素数值（`p={12}`、`radius={8}`），不写 CSS 单位或样式字符串。
+- 声明式动画：在 `style` 或组件顶层写 `enter` / `exit` / `animate` / `matchId`（见第 3 节），JS 只声明目标状态与过渡意图，插值由 MyGo 原生层完成，**不要**写 `requestAnimationFrame` 或逐帧回调。
 
 ```tsx
 import { signal, Column, Row, Text, Button, Input, Show, List, Dialog, Progress } from "@mygo-tsx/core";
@@ -69,6 +70,9 @@ export default function App() {
 | `Toggle` `Checkbox` `Switch` | `checked`（别名 `value`）、`onChange`、`label` | 原生开关/复选框 |
 | `Icon` | `svg: string`（SVG 标记，`ui.ParseSVG`） | `ui.Icon` 继承文字颜色 |
 | `Image` | `src`（`data:` URL 或原始 SVG 标记；不读本地路径）、`fit` | `ui.Image` |
+| `Svg` | `svg`（别名 `content` / `src`）、`fit` | 原生 SVG 渲染（`ui.ParseSVG` + `ui.Image`），保留 SVG 自身颜色 |
+| `Canvas` | `commands: CanvasCommand[]`、`width`、`height`（画布像素，`1..2048`、面积 ≤ 4M） | 离屏 `ui.NewCanvas` 缓存，仅命令/尺寸变化时重绘；`style` 的 `w`/`h` 控制布局尺寸 |
+| `ShaderBox` | `preset: "shimmer" \| "wave" \| "meshGradient" \| "blur"`、`uniforms`（白名单）、`fps?`（≤60）、`radius?` | Go 注入 `Time` 并请求帧；默认只允许白名单预设/Uniforms；`shader` 自定义 Kage 源码仅宿主 `TrustCustomShaders` 时允许 |
 | `Badge` | `text` 或 children | `ui.Badge` |
 | `Divider` | — | `ui.Divider()` |
 | `Progress` | `value: 0..1`（负数表示不确定进度） | `ui.ProgressBar` |
@@ -96,6 +100,14 @@ export default function App() {
 
 对齐：`align` / `justify` 取 `start | center | end | stretch | spaceBetween | spaceAround | spaceEvenly | baseline`；`direction` 取 `horizontal|vertical|row|column`。
 
+姿势与进出场：`x`、`y`、`scale`、`scaleX`、`scaleY`、`rotate`（度）、`rotateX/Y`、`blur`、`collapse: boolean`；`enter` / `exit` 接受常量样式子集（`opacity`、`x/y`、`scale`、`rotate`、`blur`、`collapse`、颜色/圆角/边框等）。
+
+动画：`animate` 支持曲线（`duration` 毫秒 + `easing`: `linear | easeIn | easeOut | easeInOut | ease | bounce | [x1,y1,x2,y2]`）或弹簧（`spring`: `"smooth" | "snappy" | "bouncy"` 或 `{ preset?, duration?, bounce?, mass?, stiffness?, damping?, precision? }`）；可选 `delay`、`colors/opacity/radius/shadow/pose/position/size/width/height/clipInset`、`exitDuration/exitEasing/exitDelay`、`afterExits`、`fly`、`scaleContent`、`flip`、`oklab`、`nonMotion`。`duration` 与 `spring` 只能二选一；`spring` 的 `stiffness/damping` 不能与 `duration/bounce/preset` 混用。`matchId` 用字符串/数字作为共享元素身份（映射 `ui.Transition.Match`），配合 `position`/`size`/`fly` 做跨 `Show` 分支过渡。
+
+`Canvas` 命令为紧凑数组（坐标为画布像素，颜色为 Token/hex）：`["rect"|"fill", x,y,w,h,color,radius?]`、`["line", x0,y0,x1,y1,width,color]`、`["circle", cx,cy,r,color]`、`["stroke", pathData, width, color]`、`["fillPath", pathData, color]`、`["text", text,x,y,color,fontSize?]`、`["clip", x,y,w,h,radius,commands[]]`。上限：1024 条命令、8 层 clip、路径 64 KiB、文本 4 KiB。
+
+`ShaderBox` 安全 Uniforms 白名单：`speed`、`amplitude`、`frequency`、`blur`、`colorA`、`colorB`、`colorC`、`tint`、`highlight`（颜色为 Token/hex）。`blur` 预设的 `blur` 为背景模糊半径（0..64）；CPU/无头渲染时回退为 `tint` 填充。
+
 ## 4. 扩展：自定义控件、宿主模块与数据面
 
 - **自定义控件**：Go 侧 `engine.RegisterWidget("StreamProbe", factory)`；TSX 侧 `const StreamProbe = widget("StreamProbe");` 后作为标签 `<StreamProbe ... />` 使用。
@@ -107,6 +119,7 @@ export default function App() {
 - **宿主模块**：`engine.RegisterModule("host:add", func(sess HostSession) (map[string]HostFunc, error) { ... })`；模块工厂按 Session 调用，`sess.OnCleanup` 注册清理；TSX 直接 `import { add } from "host:add"`（CLI/compiler 将裸说明符留给运行时解析）。可在 `.d.ts`/源码中 `declare module "host:add" { export function add(a: number, b: number): number; }`。返回值/参数只用 JSON 兼容值；线程安全、权限校验由宿主函数负责；禁止在 JS 回调中调用 `Close()`。
 - **运行时编译**：宿主用 `compiler.TransformTSX` / `compiler.LoadTSX` 把 TSX 字符串直接编译加载；编译失败返回 `*protocol.CompileError`（文件/行/列/消息）及 `[]Diagnostic`，可回传模型修复。核心 runtime/reconciler/adapter 不依赖 esbuild。
 - **热重载**：`mygo-tsx dev` 写入 manifest（`{generation, ok, outfile, ...}`）并可用 `--on-reload <command>` 回调（env `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY`）；宿主重读文件调用 `Instance.Reload(ctx, src)`，默认整棵重建（JS 状态重置、旧 Handle 立即失效、旧 UI 清理后挂载新视图）。
+- **签名归档包**：宿主可把 `.mygopkg` 通过 `ModuleSource.Archive` + `TrustedKeys` 或 `mygotsx.FromPackageFile(path, pub...)` 加载；`archive` 包提供 `Create` / `Sign` / `Bytes` / `Verify` / `Open`，`mygopkg` CLI 提供 `pack` / `verify` / `keygen`。归档必须带有效 Ed25519 签名且公钥在宿主信任集合中；篡改、缺签名、不受信任公钥在 JS 执行前被拒绝（结构化错误码 `archive`）。私钥不入包，信任策略由宿主提供。
 
 ## 5. 禁止事项
 
@@ -115,12 +128,12 @@ export default function App() {
 3. **禁止**外部 npm 包 import、Node 内置模块、文件系统/网络访问；没有 `fetch`/`fs`，需要能力就由宿主 `RegisterModule` 提供。
 4. **禁止** `className`、CSS class 名、CSS 字符串样式（如 `"color: red"`、`"12px"`、`"50%"`）或任何工具类/原子类写法；只允许 mygo-tsx 的语义 props 与 Token（逻辑像素数字 + 颜色 Token/hex；Grid tracks 字符串除外）。
 5. **禁止**把函数/闭包/Go 对象作为普通属性值传给原生（会被 JSON 序列化丢弃）；事件只用 `on*` 属性，数据只用 JSON 可序列化值。数据面高频更新只传整数 `streamId`/`sourceId`。
-6. **禁止**在 JS 回调中调用宿主 `Close()`（`Instance.Reload` 也应由宿主调度）；不要在组件函数里逐帧动画或轮询（Phase 3 动画能力尚未实现）。
-7. **禁止**依赖 Phase 3 能力：`Svg`/`Canvas`/`ShaderBox`、`enter`/`exit`/`animate`/`matchId`；样式层不提供 CSS class 或工具类语法。
-8. **禁止**把 `Shortcut` 的按键名写在 JSX `key` 属性上（用 `keyName` / `hotkey`）；不要把 `children` 传给 leaf 组件期望 props（`Text`/`Badge` 支持 children 文本）。
+6. **禁止**在 JS 回调中调用宿主 `Close()`（`Instance.Reload` 也应由宿主调度）；不要写 `requestAnimationFrame`、定时器逐帧驱动样式/坐标或自定义帧循环。动画只用声明式 `enter`/`exit`/`animate`/`matchId`，高频图形绘制用 `Canvas` 命令数组或受控 `ShaderBox` 预设，由原生层插值与重绘。
+7. **图形安全边界**：`Canvas` 命令/尺寸/路径/文本有上限，超限或非法命令在 DevMode 返回 `RenderError`；`ShaderBox` 只接受白名单预设与安全 Uniforms（`fps` 最高 60），**不要**假设自定义 Kage `shader` 可用（宿主未开启 `TrustCustomShaders` 时会被拒绝）；不要试图用图形组件做无界逐帧循环或大画布分配。
+8. **禁止**把 `Shortcut` 的按键名写在 JSX `key` 属性上（用 `keyName` / `hotkey`）；不要把 `children` 传给 leaf 组件期望 props（`Text`/`Badge` 支持 children 文本）。`Svg`/`Canvas`/`ShaderBox` 是叶子组件，不要把 children 当作画布内容。
 9. **禁止**多个实例共享 Session 状态假设；每个 `Instance` 独立，错误隔离，其他实例不受影响。
 10. **禁止**无界循环/大内存分配；执行受 `ExecTimeout` 与 `MemoryLimit` 约束，超限实例进入错误态并显示原生错误卡片。
 
 ## 6. 错误与修复循环
 
-结构化错误统一实现 `protocol.StructuredError`：`CompileError`（`compiler` / 语法）、`ProtocolError`（元信息/版本）、`RuntimeError`、`TimeoutError`、`MemoryLimitError`、`BridgeError`、`RenderError`。`RenderError` 含 `NodeType` / `NodeID` / `Prop` / `Path`（如 `Column > Button`）与消息；DevMode 严格校验未知组件、未知/非法属性、非法 Token；Release 模式未知组件显示占位卡片、非法属性/Token 忽略并尽量降级。AI 宿主可将 `CompileError`/`RenderError` 原样回传模型重试。
+结构化错误统一实现 `protocol.StructuredError`：`CompileError`（`compiler` / 语法）、`ProtocolError`（元信息/版本）、`RuntimeError`、`TimeoutError`、`MemoryLimitError`、`BridgeError`、`RenderError`、`ArchiveError`（`archive` 包，`CodeOf` 返回 `archive`）。`RenderError` 含 `NodeType` / `NodeID` / `Prop` / `Path`（如 `Column > Button`）与消息；DevMode 严格校验未知组件、未知/非法属性、非法 Token、非法动画/图形配置；Release 模式未知组件显示占位卡片、非法属性/Token/图形配置忽略并尽量降级。原生错误叠层保留标题/消息/“重新加载”，并额外显示错误类型、节点/组件路径/属性、编译位置、超时/内存摘要与截断的 JS 调用栈；宿主可用 `Instance.Err()` 获取原始结构化错误，用 `Instance.Diagnostics()` 获取状态/错误码/统计快照。AI 宿主可将 `CompileError`/`RenderError` 原样回传模型重试。
