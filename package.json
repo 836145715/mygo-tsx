@@ -12,11 +12,12 @@
     "build:workbench": "node packages/cli/bin/mygo-tsx.mjs build examples/workbench/src/ui.tsx --outfile examples/workbench/dist/ui.js",
     "build:custom-widget": "node packages/cli/bin/mygo-tsx.mjs build examples/custom-widget/src/ui.tsx --outfile examples/custom-widget/dist/ui.js",
     "build:smoke-window": "node packages/cli/bin/mygo-tsx.mjs build examples/smoke-window/src/ui.tsx --outfile examples/smoke-window/dist/ui.js",
-    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window",
+    "build:launcher": "node packages/cli/bin/mygo-tsx.mjs build examples/launcher/src/ui.tsx --outfile examples/launcher/dist/ui.js",
+    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher",
     "build": "npm run build:examples",
     "test:core": "node scripts/test-core.mjs",
     "typecheck:example": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx",
-    "typecheck:examples": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx examples/workbench/src/ui.tsx examples/custom-widget/src/ui.tsx examples/smoke-window/src/ui.tsx"
+    "typecheck:examples": "tsc --noEmit --jsx react-jsx --jsxImportSource @mygo-tsx/core --moduleResolution bundler --module esnext --target es2022 --skipLibCheck examples/counter/src/ui.tsx examples/workbench/src/ui.tsx examples/custom-widget/src/ui.tsx examples/smoke-window/src/ui.tsx examples/launcher/src/ui.tsx"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
