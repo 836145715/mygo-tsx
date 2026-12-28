@@ -11,6 +11,7 @@ import {
   Dynamic,
   Column,
   Row,
+  Box,
   Text,
   Button,
   Input,
@@ -26,6 +27,9 @@ import {
   Toggle,
   Icon,
   Image,
+  Svg,
+  Canvas,
+  ShaderBox,
   Badge,
   Divider,
   Progress,
@@ -510,6 +514,97 @@ function reset() {
   }
   __mountComponent(Wrapper);
   assert.ok(ops.some((o) => o.op === "createNode" && o.type === "MyHostWidget" && o.props.streamId === 7));
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 descriptors: declarative animation merge + graphics escape hatches
+
+{
+  reset();
+  const style = signal({ w: 40 });
+  function App() {
+    return Column({
+      children: [
+        Box({
+          label: "animated",
+          enter: { opacity: 0, y: 8 },
+          exit: { opacity: 0, y: -4 },
+          animate: { spring: { preset: "snappy", duration: 200, bounce: 0.1 }, colors: true, opacity: true },
+          matchId: "hero-card",
+          style: { w: 120, h: 60, bg: "accent" },
+        }),
+        Box({
+          label: "dynamic-animated",
+          animate: { duration: 150, easing: "easeOut", opacity: true },
+          style: () => style.get(),
+        }),
+        Svg({ svg: "<svg/>", fit: "contain" }),
+        Svg({ content: "<svg/>" }),
+        Canvas({
+          commands: [["rect", 0, 0, 8, 8, "#ff0000"], ["line", 0, 0, 8, 8, 1, "accent"]],
+          width: 16,
+          height: 16,
+        }),
+        ShaderBox({ preset: "wave", uniforms: { speed: 1, colorA: "#ff0000" }, fps: 30, radius: 4 }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const types = new Set(creates.map((o) => o.type));
+  for (const name of ["Svg", "Canvas", "ShaderBox"]) {
+    assert.ok(types.has(name), "missing descriptor for " + name + "; types=" + Array.from(types).join(",") + "; errors=" + JSON.stringify(errors));
+  }
+  const stylesRegistered = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  const animated = creates.find((o) => o.props.label === "animated");
+  assert.ok(animated);
+  // Animation props are compiled into the interned style bundle, not sent as
+  // separate node props.
+  assert.equal(animated.props.enter, undefined);
+  assert.equal(animated.props.exit, undefined);
+  assert.equal(animated.props.animate, undefined);
+  assert.equal(animated.props.matchId, undefined);
+  const animatedStyle = stylesRegistered.find((s) => s.matchId === "hero-card");
+  assert.ok(animatedStyle, "matchId/animate merge missing from style spec");
+  assert.deepEqual(animatedStyle.enter, { opacity: 0, y: 8 });
+  assert.deepEqual(animatedStyle.exit, { opacity: 0, y: -4 });
+  assert.equal(animatedStyle.animate.spring.preset, "snappy");
+  assert.equal(animatedStyle.w, 120);
+
+  const dyn = creates.find((o) => o.props.label === "dynamic-animated");
+  assert.ok(dyn);
+  const dynStyleId = dyn.props.style;
+  const dynStyle = stylesRegistered.find((s) => s.w === 40);
+  assert.ok(dynStyle && dynStyle.animate && dynStyle.animate.duration === 150);
+  // Changing the style getter re-registers a merged style with the animation
+  // intent intact (no JS frame callback / rAF).
+  ops.length = 0;
+  style.set({ w: 90 });
+  __flushForTests();
+  const setProp = ops.find((o) => o.op === "setProp" && o.key === "style");
+  assert.ok(setProp && setProp.id === dyn.id && setProp.value !== dynStyleId);
+  const newStyleReg = ops.find((o) => o.op === "registerStyles");
+  assert.ok(newStyleReg);
+  const newStyle = Object.values(newStyleReg.styles)[0];
+  assert.equal(newStyle.w, 90);
+  assert.equal(newStyle.animate.duration, 150);
+
+  const svgs = creates.filter((o) => o.type === "Svg");
+  assert.equal(svgs.length, 2);
+  assert.equal(svgs[0].props.svg, "<svg/>");
+  // Svg aliases content into svg, so the prop sent to Go is "svg", not "content".
+  assert.equal(svgs[1].props.svg, "<svg/>");
+  assert.equal(svgs[1].props.content, undefined);
+  const canvas = creates.find((o) => o.type === "Canvas");
+  assert.equal(canvas.props.width, 16);
+  assert.equal(canvas.props.height, 16);
+  assert.equal(canvas.props.commands.length, 2);
+  assert.equal(canvas.props.children, undefined);
+  const shader = creates.find((o) => o.type === "ShaderBox");
+  assert.equal(shader.props.preset, "wave");
+  assert.equal(shader.props.fps, 30);
+  assert.equal(shader.props.uniforms.colorA, "#ff0000");
+  assert.equal(shader.props.children, undefined);
 }
 
 console.log("core tests passed");
