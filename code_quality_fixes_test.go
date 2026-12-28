@@ -2,6 +2,7 @@ package mygotsx_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 

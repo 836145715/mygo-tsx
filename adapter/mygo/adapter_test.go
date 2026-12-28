@@ -88,6 +88,43 @@ func TestCompileStyleExtendedProperties(t *testing.T) {
 	}
 }
 
+func TestApplyPropRevisionDropsStaleControlledWrite(t *testing.T) {
+	a := NewAdapter(Options{})
+	rec := newRecord(1, "Input", 1)
+	rec.nativeSeq = 5
+	// A controlled writeback answering an older native edit must be dropped.
+	if err := a.applyPropRev(rec, "value", "stale", 4); err != nil {
+		t.Fatalf("stale applyPropRev: %v", err)
+	}
+	if got := rec.value.Peek(); got != "" {
+		t.Fatalf("stale write applied: value=%q, want empty", got)
+	}
+	if _, exists := rec.props["value"]; exists {
+		t.Fatal("stale write must not update props")
+	}
+	// The authoritative writeback for the latest revision applies.
+	if err := a.applyPropRev(rec, "value", "fresh", 5); err != nil {
+		t.Fatalf("fresh applyPropRev: %v", err)
+	}
+	if got := rec.value.Peek(); got != "fresh" {
+		t.Fatalf("fresh write dropped: value=%q, want fresh", got)
+	}
+	// Revision 0 is an external/initial write and always applies.
+	if err := a.applyProp(rec, "value", "external"); err != nil {
+		t.Fatalf("external applyProp: %v", err)
+	}
+	if got := rec.value.Peek(); got != "external" {
+		t.Fatalf("external write dropped: value=%q, want external", got)
+	}
+	// null resets the controlled prop to its default.
+	if err := a.applyProp(rec, "value", nil); err != nil {
+		t.Fatalf("reset value: %v", err)
+	}
+	if got := rec.value.Peek(); got != "" {
+		t.Fatalf("reset value = %q, want empty", got)
+	}
+}
+
 func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 	a := NewAdapter(Options{})
 	fail := func(msg string) error { return errors.New(msg) }
