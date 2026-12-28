@@ -12,16 +12,24 @@
 - Session 级 Handle 表隔离与内存回收
 - 微内核 + 可插拔注册表
 
+## 文档
+
+- [需求规格说明书（SRS）](./docs/01-requirements.md)
+- [架构设计说明书（SAD）](./docs/02-architecture.md)
+- [实施路线图与验收计划](./docs/03-roadmap.md)
+
 ## 目录规划
 
+- `protocol/` — 桥接协议常量、指令与错误类型
 - `runtime/` — moejs 沙箱运行时封装
 - `reconciler/` — Session 级 Handle 表与 UI 变更指令
-- `adapter/mygo/` — MyGo 1.0 渲染适配
+- `adapter/mygo/` — MyGo 1.0 渲染适配（唯一依赖 MyGo 的 Go 包）
 - `registry/` — 宿主扩展注册表
-- `packages/@mygo-tsx/core` — TSX jsx-runtime、Signal 原语与类型契约
-- `packages/@mygo-tsx/cli` — esbuild 编译与开发期热重载
-- `docs/` — 架构与设计文档
+- `compiler/` — 可选子包：esbuild Go API 内存 TSX 编译
+- `packages/core` — `@mygo-tsx/core`：TSX jsx-runtime、Signal 原语与类型契约
+- `packages/cli` — `@mygo-tsx/cli`：esbuild 编译与开发期热重载
+- `docs/` — 需求、架构与路线图
 
 ## 状态
 
-项目初始化中，架构 RFC v0.1 待落盘到 `docs/ARCHITECTURE.md`。
+架构文档 v0.1 已落盘；下一步进入 Phase 0（技术验证与契约确认）。
