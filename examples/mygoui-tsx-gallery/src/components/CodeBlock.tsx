@@ -1,4 +1,4 @@
-import { Box, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, Column, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
 import { Badge, Palette, UIArcIcon, type Appearance } from "mygoui-tsx";
 import { useViewport } from "../responsive";
 
@@ -87,17 +87,22 @@ export function CodeBlock(props: CodeBlockProps) {
           </Show>
         </Row>
         <Box style={() => ({ w: "fill", h: 1, bg: t().borderSubtle, shrink: 0 })} />
-        <Column
+        <ScrollView
+          label="code-scroll"
+          keepScrollbars
+          scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
           style={() => ({
             w: "fill",
             minW: 0,
+            maxH: phone() ? 220 : 320,
             px: compact() ? 10 : 14,
             py: phone() ? 8 : 12,
             gap: 0,
             bg: t().surface,
           })}
         >
-          {lines.map((line, i) => (
+          <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+            {lines.map((line, i) => (
             <Row
               key={i}
               style={() => ({
@@ -136,7 +141,8 @@ export function CodeBlock(props: CodeBlockProps) {
               </Text>
             </Row>
           ))}
-        </Column>
+          </Column>
+        </ScrollView>
       </Column>
     </Column>
   );

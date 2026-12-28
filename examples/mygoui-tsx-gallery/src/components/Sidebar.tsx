@@ -185,6 +185,9 @@ export function Sidebar(props: SidebarProps) {
       </Row>
 
       <ScrollView
+        label="gallery-nav-scroll"
+        keepScrollbars
+        scrollbar={() => ({ thumbWidth: 6, trackWidth: 10, minLength: 28 })}
         style={() => ({
           w: "fill",
           h: "fill",

@@ -11,6 +11,7 @@ import {
   findPage,
   findSection,
   firstPage,
+  uiarcModuleId,
   type SectionDef,
   type SectionId,
 } from "./catalog";
@@ -19,28 +20,17 @@ import { Sidebar } from "./components/Sidebar";
 import { ControlsPage } from "./components/ControlsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { FoundationsPage } from "./pages/FoundationsPage";
+import { CONTROL_PAGES } from "./pages/controls";
 import { createGallerySignals } from "./signals";
 import { drawerWidthFor, useViewport } from "./responsive";
 
-const IMPLEMENTED = [
-  { section: "headless", group: "controls", page: "button" },
-  { section: "headless", group: "controls", page: "checkbox" },
-  { section: "headless", group: "controls", page: "checkbox-group" },
-  { section: "headless", group: "controls", page: "switch" },
-  { section: "headless", group: "controls", page: "toggle" },
-  { section: "headless", group: "controls", page: "toggle-group" },
-  { section: "headless", group: "controls", page: "radio-group" },
-  { section: "headless", group: "controls", page: "slider" },
-  { section: "headless", group: "controls", page: "toolbar" },
-  { section: "uiarc", group: "controls", page: "button" },
-  { section: "uiarc", group: "controls", page: "checkbox" },
-  { section: "uiarc", group: "controls", page: "checkbox-group" },
-  { section: "uiarc", group: "controls", page: "switch" },
-  { section: "uiarc", group: "controls", page: "toggle" },
-  { section: "uiarc", group: "controls", page: "toggle-group" },
-  { section: "uiarc", group: "controls", page: "radio-group" },
-  { section: "uiarc", group: "inputs", page: "slider" },
-] as const;
+const IMPLEMENTED = SECTIONS.flatMap((section) =>
+  section.groups.flatMap((group) =>
+    group.pages
+      .filter((page) => page.implemented)
+      .map((page) => ({ section: section.id, group: group.id, page: page.id }))
+  )
+);
 
 export default function App() {
   const app = createAppearance({ dark: false, accent: "Violet" });
@@ -109,14 +99,15 @@ export default function App() {
     return Boolean(found && found.page.implemented);
   };
 
-  const controlsPage = (sectionId: string, pageId: string) => {
-    const found = findPage(sectionId, "controls", pageId) ||
-      findPage(sectionId, "inputs", pageId);
+  const controlsPage = (sectionId: string, groupId: string, pageId: string) => {
+    const found = findPage(sectionId, groupId, pageId);
     if (!found) return null;
+    const moduleId = sectionId === "uiarc" ? uiarcModuleId(pageId) : pageId;
+    if (!CONTROL_PAGES[moduleId]) return null;
     return (
       <ControlsPage
-        key={sectionId + ":" + pageId}
-        pageId={pageId}
+        key={sectionId + ":" + groupId + ":" + pageId}
+        pageId={moduleId}
         sectionLabel={found.section.label}
         groupTitle={found.group.title}
         pageTitle={found.page.title}
@@ -169,7 +160,7 @@ export default function App() {
 
   return (
     <ThemeProvider appearance={app}>
-      <Column style={() => ({ w: "fill", h: "fill", minW: 0, minH: 0, bg: t().background })}>
+      <Column style={() => ({ w: "fill", h: vp.height(), minW: 0, minH: 0, bg: t().background })}>
         <TopBar
           app={app}
           activeSection={activeSection}
@@ -195,6 +186,8 @@ export default function App() {
 
           <ScrollView
             label="gallery-main"
+            keepScrollbars
+            scrollbar={() => ({ thumbWidth: 6, trackWidth: 10, minLength: 28 })}
             style={() => ({
               w: "fill",
               h: "fill",
@@ -217,7 +210,7 @@ export default function App() {
                     activePage.get() === item.page
                   }
                 >
-                  {controlsPage(item.section, item.page)}
+                  {controlsPage(item.section, item.group, item.page)}
                 </Show>
               ))}
               <Show when={() => !isFoundations() && !isImplementedCurrent()}>

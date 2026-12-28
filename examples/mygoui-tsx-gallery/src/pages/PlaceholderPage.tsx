@@ -29,16 +29,28 @@ export function PlaceholderPage(props: PlaceholderProps) {
 
   const progress = () => {
     const id = props.sectionId.get();
+    const implementedIn = (sectionId: string) => {
+      const sec = findSection(sectionId);
+      if (!sec) return 0;
+      return sec.groups.reduce(
+        (n, grp) => n + grp.pages.filter((pg) => pg.implemented).length,
+        0
+      );
+    };
     switch (id) {
       case "headless":
         return (
-          "Progress: 9/" +
+          "Progress: " +
+          implementedIn("headless") +
+          "/" +
           TOTAL_HEADLESS +
-          " Headless examples implemented; Controls (9/9) complete, remaining 12 groups are navigation placeholders."
+          " Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus and Display are real, while remaining groups are navigation placeholders."
         );
       case "uiarc":
         return (
-          "Progress: 8/" +
+          "Progress: " +
+          implementedIn("uiarc") +
+          "/" +
           TOTAL_UIARC +
           " UIArc components have real previews wired; the remaining component pages are navigation placeholders."
         );

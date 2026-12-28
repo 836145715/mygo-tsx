@@ -228,6 +228,90 @@ func TestRealWindowGallery(t *testing.T) {
 		}, 8*time.Second)
 	})
 
+	step("new components, scroll, dialog and text input in real window", func() {
+		client.click(t, "tab", "tab-Headless")
+		client.waitTree(t, "Headless navigation restored", func(tr *galleryTree) bool {
+			return tr.find("button", "nav-input") != nil || tr.find("button", "nav-button") != nil
+		}, 8*time.Second)
+		// Wheel-scroll the main gallery region; the page title moves while the
+		// sidebar stays put and the main viewport stays bounded by the window.
+		tr := client.waitTree(t, "initial page title", func(tr *galleryTree) bool {
+			return tr.find("heading", "page-title") != nil || tr.find("text", "page-title") != nil ||
+				tr.findAny("page-title") != nil
+		}, 5*time.Second)
+		main := tr.find("scroll", "gallery-main")
+		title := tr.findAny("page-title")
+		if main == nil || title == nil {
+			t.Fatalf("main scroll or page title missing: %s", tr.labelsSummary())
+		}
+		if main.Bounds.Height > 720 {
+			t.Fatalf("main scroll viewport not constrained: %+v", main.Bounds)
+		}
+		beforeY := title.Bounds.Y
+		client.wheel(t, main.Bounds.X+main.Bounds.Width/2, main.Bounds.Y+main.Bounds.Height/2, 240)
+		client.waitTree(t, "main gallery scrolled", func(tr *galleryTree) bool {
+			nt := tr.findAny("page-title")
+			return nt != nil && nt.Bounds.Y < beforeY-30
+		}, 5*time.Second)
+
+		// Filter sidebar -> Accordion page -> expand a different section.
+		client.click(t, "textField", "Filter Headless")
+		client.typeText(t, "Accordion")
+		client.waitTree(t, "accordion filtered", func(tr *galleryTree) bool {
+			return tr.find("button", "nav-accordion") != nil
+		}, 5*time.Second)
+		client.click(t, "button", "nav-accordion")
+		client.waitTree(t, "accordion page", func(tr *galleryTree) bool {
+			return tr.hasExact("Expand related sections using a shared selection model.")
+		}, 5*time.Second)
+		client.click(t, "button", "Returns")
+		client.waitTree(t, "accordion Returns expanded", func(tr *galleryTree) bool {
+			return tr.hasExact("Send unused items back within 30 days for a full refund.")
+		}, 5*time.Second)
+		client.click(t, "button", "Clear filter")
+		client.waitTree(t, "filter cleared after accordion", func(tr *galleryTree) bool {
+			return tr.find("button", "nav-input") != nil
+		}, 5*time.Second)
+
+		// Dialog page via filter: open modal and dismiss with Escape.
+		client.click(t, "textField", "Filter Headless")
+		client.typeText(t, "Dialog")
+		client.waitTree(t, "dialog filtered", func(tr *galleryTree) bool {
+			return tr.find("button", "nav-dialog") != nil && tr.find("button", "nav-button") == nil
+		}, 5*time.Second)
+		client.click(t, "button", "nav-dialog")
+		client.waitTree(t, "dialog page", func(tr *galleryTree) bool {
+			return tr.hasExact("Open a modal surface with a backdrop and focus management.")
+		}, 5*time.Second)
+		client.click(t, "button", "Open dialog")
+		client.waitTree(t, "dialog modal open", func(tr *galleryTree) bool {
+			return tr.find("dialog", "Rename workspace") != nil
+		}, 5*time.Second)
+		client.key(t, "Escape")
+		client.waitTree(t, "dialog modal Escape close", func(tr *galleryTree) bool {
+			return tr.find("dialog", "Rename workspace") == nil
+		}, 5*time.Second)
+		client.click(t, "button", "Clear filter")
+		client.waitTree(t, "filter cleared after dialog", func(tr *galleryTree) bool {
+			return tr.find("button", "nav-input") != nil
+		}, 5*time.Second)
+
+		// Input page: clear and type real text into the native editor.
+		client.click(t, "button", "nav-input")
+		client.waitTree(t, "input page", func(tr *galleryTree) bool {
+			return tr.hasExact("input: Coastal trails")
+		}, 5*time.Second)
+		client.click(t, "button", "Clear name")
+		client.waitTree(t, "input cleared", func(tr *galleryTree) bool {
+			return tr.hasExact("input: ")
+		}, 5*time.Second)
+		client.click(t, "textField", "Playlist name")
+		client.typeText(t, "Lofi")
+		client.waitTree(t, "input typed", func(tr *galleryTree) bool {
+			return tr.hasExact("input: Lofi")
+		}, 5*time.Second)
+	})
+
 	step("menu Quit exits cleanly", func() {
 		client.menu(t, "Gallery", "Quit")
 		select {
@@ -335,6 +419,15 @@ func (tr *galleryTree) find(role, label string) *galleryNode {
 	return nil
 }
 
+func (tr *galleryTree) findAny(label string) *galleryNode {
+	for i := range tr.Nodes {
+		if tr.Nodes[i].Label == label {
+			return &tr.Nodes[i]
+		}
+	}
+	return nil
+}
+
 func (tr *galleryTree) hasExact(label string) bool {
 	for i := range tr.Nodes {
 		if tr.Nodes[i].Label == label {
@@ -385,6 +478,21 @@ func (c *galleryClient) input(t *testing.T, events ...map[string]any) {
 	if _, err := c.call("input", map[string]any{"window": galleryWin, "events": events}); err != nil {
 		t.Fatalf("input: %v", err)
 	}
+}
+
+func (c *galleryClient) wheel(t *testing.T, x, y, dy float64) {
+	t.Helper()
+	c.input(t, map[string]any{"type": "wheel", "x": x, "y": y, "dy": dy, "precise": true})
+}
+
+func (c *galleryClient) typeText(t *testing.T, text string) {
+	t.Helper()
+	c.input(t, map[string]any{"type": "text", "text": text})
+}
+
+func (c *galleryClient) key(t *testing.T, key string) {
+	t.Helper()
+	c.input(t, map[string]any{"type": "key", "key": key})
 }
 
 func (c *galleryClient) menu(t *testing.T, path ...string) {

@@ -617,17 +617,32 @@ func TestGalleryHeadless(t *testing.T) {
 	saveGalleryPng(t, tt, "gallery-toolbar-light.png")
 
 	// ------------------------------------------------------------------
-	// Placeholder navigation: non-Control pages show clear TODO/progress.
-	if err := tt.Click("nav-input"); err != nil {
-		t.Fatalf("click nav-input: %v", err)
+	// Placeholder navigation: non-implemented pages show clear TODO/progress.
+	if err := tt.Focus("Filter Headless"); err != nil {
+		t.Fatalf("Focus Headless filter for placeholder: %v", err)
+	}
+	tt.Type("Workspace")
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-workspace")
+		return ok
+	}, "Workspace page filtered visible")
+	if err := tt.Click("nav-workspace"); err != nil {
+		t.Fatalf("click nav-workspace: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 9/86 Headless examples implemented; Controls (9/9) complete, remaining 12 groups are navigation placeholders.") &&
-			tt.HasText("Input is listed in the mirrored mygoui Headless navigation.")
-	}, "placeholder Input page")
+		return tt.HasExactText("Progress: 39/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus and Display are real, while remaining groups are navigation placeholders.") &&
+			tt.HasText("Workspace is listed in the mirrored mygoui Headless navigation.")
+	}, "placeholder Workspace page")
 	if !tt.HasText("TODO") {
 		t.Fatalf("placeholder TODO badge missing")
 	}
+	if err := tt.Click("Clear filter"); err != nil {
+		t.Fatalf("Clear filter after placeholder: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-input")
+		return ok
+	}, "Headless filter cleared after placeholder")
 
 	// ------------------------------------------------------------------
 	// UIArc tab: our own 12-group / 121-page navigation dataset replaces
@@ -1106,7 +1121,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-copy-button: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 8/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 35/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
 			tt.HasText("Copy button is listed in the mirrored mygoui UIArc navigation.")
 	}, "UIArc Copy button placeholder")
 	if !tt.HasText("TODO") {
