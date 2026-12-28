@@ -173,12 +173,12 @@ go list -deps ./compiler | Select-String 'esbuild'
 
 ## 8. 提交记录
 
-Phase 2 按 Conventional Commits 分段提交（哈希见 `git log --oneline`）：
+Phase 2 按 Conventional Commits 分段提交：
 
-- `feat(core,adapter): add Phase 2 components, overlays, bases and ThemeProvider`
-- `feat(extensions): full RegisterWidget, Engine streams and custom-widget/workbench examples`
-- `feat(reload): implement Instance.Reload and CLI dev watch/manifest reload`
-- `feat(compiler): add optional in-memory TSX compiler with virtual core`
-- `test,fix,docs: Phase 2 diagnostics, devmode, tests, AI spec, validation notes`
+- `11e4b40` `feat(core,adapter): add Phase 2 components, overlays, bases and theme provider`
+- `a780d31` `feat(compiler): add optional in-memory TSX compiler subpackage`
+- `7cecb55` `feat(cli,examples): add dev watch mode and Phase 2 workbench/custom-widget examples`
+- `b263eef` `test(phase2): cover components, streams, reload, diagnostics and CLI dev`
+- `1277901` `docs: add Phase 2 AI component spec, validation notes and README`
 
-（实际提交哈希以仓库 `git log` 为准；本文档随后续文档提交更新。）
+（本记录随后的文档提交更新了本列表；最终状态以 `git log --oneline` 为准。）
