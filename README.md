@@ -36,8 +36,9 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 - **可选编译器**：`compiler/` 子包用 esbuild Go API 在内存中编译 TSX（`TransformTSX` / `LoadTSX`），内置虚拟 `@mygo-tsx/core`，返回结构化 `CompileError` 诊断；核心包不依赖 esbuild。
 - **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）、`examples/smoke-window`（真实窗口 + automation 端到端 smoke：GPU 截图/真实输入/中文 IME/Reload/Close/错误卡）、`examples/launcher`（最小启动器 / 插件宿主 dogfooding）、`examples/visuals`（Phase 3：声明式动画 + Svg + 离屏 Canvas + ShaderBox 预设，无头测试 + 真实窗口 opt-in smoke）。
 - **CI**：GitHub Actions `ci.yml` 在 `windows-latest` 与 `macos-latest` 上执行 npm ci、core 构建同步检查、core 单测、示例 typecheck/build、gofmt、go vet 与 `CGO_ENABLED=0 go test ./...`（真实窗口测试默认 opt-in skip）。
-- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Phase 3 完成项、测试命令、退出标准核对、性能/安全边界与遗留问题见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md)；Windows 实机真实窗口 smoke 见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)（Phase 3 visuals 真实窗口验证记录见 Phase 3 验证文档）；Launcher dogfooding 见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)；mygoui-tsx 最小垂直切片见 [`docs/notes/mygoui-tsx-slice-validation.md`](./docs/notes/mygoui-tsx-slice-validation.md) 与缺口登记 [`docs/notes/mygoui-tsx-gaps.md`](./docs/notes/mygoui-tsx-gaps.md)。
+- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Phase 3 完成项、测试命令、退出标准核对、性能/安全边界与遗留问题见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md)；Windows 实机真实窗口 smoke 见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)（Phase 3 visuals 真实窗口验证记录见 Phase 3 验证文档）；Launcher dogfooding 见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)；mygoui-tsx 最小垂直切片见 [`docs/notes/mygoui-tsx-slice-validation.md`](./docs/notes/mygoui-tsx-slice-validation.md)，Headless Controls 对照与差异见 [`docs/notes/mygoui-tsx-controls-parity.md`](./docs/notes/mygoui-tsx-controls-parity.md)，缺口登记 [`docs/notes/mygoui-tsx-gaps.md`](./docs/notes/mygoui-tsx-gaps.md)。
 - **mygoui-tsx 最小垂直切片**（新增 workspace 包 `packages/mygoui-tsx`，非官方，受 [Cyenoch/mygoui](https://github.com/Cyenoch/mygoui) 启发，MIT）：移植 UIArc 主题底座（light/dark Appearance、8 accent 色阶、Oklch 中性色、明暗语义 Token、阴影/圆角/字号/动效预设与 `ThemeProvider` + 原生 `palette` 覆盖），实现 5 个基础组件 `Badge`、`Separator`、`Kbd`、`Spinner`、`Button`，并新增 `examples/mygoui-tsx-gallery`（主题/变体/尺寸/状态/动画展示 + 无头像素断言/截图证据 + opt-in 真实窗口 smoke）。切片同时补齐了运行时样式缺口：`shadow`、`fontWeight`、长度关键字 `w/h:"fit"|"fill"|...`、`alignSelf`、`overflow`、`noWrap`、`focusVisible` 状态、原生持续旋转 `Spinner` 组件与 `ThemeProvider.palette`，均有回归测试（详见缺口登记与切片验证文档）。
+- **mygoui Headless 对照 Gallery（Controls 组）**：`examples/mygoui-tsx-gallery` 改造为 13 个 Headless 分组 / 86 个示例的对照 Gallery（左侧导航名称与数量镜像 mygoui v0.6.0，Controls 9/9 可用，其余 12 组 / 77 页为 TODO 占位；页面含 Preview/Code、API reference、Keyboard interactions、Accessibility、Related；原 5 个基础组件保留在 UIArc Foundations 页）。`packages/mygoui-tsx` 新增 `HeadlessButton`/`HeadlessCheckbox`/`HeadlessTriStateCheckbox`/`HeadlessCheckboxGroup`/`HeadlessSwitch`/`HeadlessToggle`/`HeadlessToggleGroup`/`HeadlessRadioGroup`/`HeadlessSlider`/`HeadlessToolbar`；运行时补齐无样式 base 原语（`CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`）、`checked`/`italic` 样式、通用 a11y/状态 props（`role`/`checked`/`mixed`/`accessSelected`/`accessExpanded`/`accessHidden`/`orientation`/`focusGroup`/`focusable`/`group`）、`onKeyDown`/`onPointer`/`onFocusChange` 事件与受控 change 回写，均有 Go/Node 回归测试与逐示例对照记录（[`docs/notes/mygoui-tsx-controls-parity.md`](./docs/notes/mygoui-tsx-controls-parity.md)）。
 - **依赖锁定**：MyGo 仍为 `v1.0.0-beta.17`（当前最新 tag）、moejs `v0.1.1`（`v0.2.0` 只有 alpha，未升级）、esbuild `0.28.2`、TypeScript `7.1.2`；依据见 [`docs/notes/phase3-validation.md`](./docs/notes/phase3-validation.md) 与 [`docs/notes/dependencies.md`](./docs/notes/dependencies.md)。样式始终是原生语义 props + Token（mygoui-tsx 的 Oklch/Oklab 调色在 TS 主题模块计算并输出 hex/hex8），不提供 CSS 字符串或工具类语法。
 
 ## 快速开始
@@ -48,7 +49,7 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 npm install                        # 安装 esbuild 0.28.2、typescript 7.1.2（node_modules 不提交）
 npm run build:core                 # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块源码
 npm run build:examples             # 构建 counter / workbench / custom-widget / smoke-window / launcher / visuals / mygoui-tsx-gallery 的 TSX 产物
-npm run build:gallery              # 单独构建 mygoui-tsx 兼容组件库 Gallery 产物
+npm run build:gallery              # 单独构建 mygoui-tsx 对照 Gallery 产物（Headless Controls + Foundations）
 npm run typecheck:examples         # 所有示例与 packages/mygoui-tsx 源码 TSX 类型检查
 CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 ./bin/counter.exe                  # 需要图形显示环境；无头验证见下
@@ -83,7 +84,7 @@ MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics
 npm run build:visuals
 MYGO_TSX_VISUALS_WINDOW=1 go test ./examples/visuals -run TestRealWindowVisuals -count=1 -v -timeout 120s
 
-# mygoui-tsx 最小垂直切片 Gallery（无头测试默认运行；真实窗口 smoke opt-in；截图写临时目录）
+# mygoui-tsx 对照 Gallery（无头测试默认运行；真实窗口 smoke opt-in；截图写临时目录）
 npm run build:gallery
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
 # Windows PowerShell: $env:MYGO_TSX_GALLERY_WINDOW='1'
@@ -300,7 +301,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `compiler/` — 可选子包：esbuild Go API 内存 TSX 编译（`TransformTSX` / `LoadTSX`）
 - `mygotsx.go` — 公开 API：`Engine`/`EngineOptions`、`RegisterWidget`/`RegisterModule`/`NewStream`、`Load`、`ModuleSource`（含 `Archive`/`TrustedKeys`、`FromArchiveBytes`/`FromPackageFile`）、`MountOptions.Props`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`/`Stats`/`Diagnostics`）
 - `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、全部组件、动画/图形 props、类型声明）
-- `packages/mygoui-tsx` — `mygoui-tsx`（非官方；mygoui UIArc 风格主题底座 + `Badge`/`Separator`/`Kbd`/`Spinner`/`Button`，含 MIT LICENSE/NOTICE 归属声明；`src/index.tsx` + `src/theme.ts` + `index.d.ts`）
+- `packages/mygoui-tsx` — `mygoui-tsx`（非官方；mygoui UIArc 风格主题底座 + `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` + Headless Controls 组件 `Headless*`，含 MIT LICENSE/NOTICE 归属声明；`src/index.tsx` + `src/headless.tsx` + `src/theme.ts` + `index.d.ts`）
 - `packages/cli` — `@mygo-tsx/cli`（`build` / `dev`，支持打包 `mygoui-tsx` workspace TSX 源码）
 - `examples/counter` — Phase 1 MVP 示例
 - `examples/workbench` — Phase 2 工作台 demo（Sidebar/Tabs/List/Dialog/自定义控件）
@@ -308,7 +309,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `examples/smoke-window` — 真实 MyGo 窗口 + automation 插件端到端 smoke（GPU 截图、真实输入、系统中文 IME、Reload/Close/错误卡；测试 opt-in）
 - `examples/launcher` — 启动器 / 插件宿主 dogfooding（双实例、RegisterModule、Popover 详情、RegisterWidget + stream、无头/真实窗口/性能长稳测试）
 - `examples/visuals` — Phase 3 动画 + Svg + Canvas + ShaderBox 示例（无头测试 + `TestRealWindowVisuals` opt-in）
-- `examples/mygoui-tsx-gallery` — mygoui-tsx 最小垂直切片 Gallery（主题切换/8 accent/5 组件/状态与 loading，无头像素断言/截图证据 + `TestRealWindowGallery` opt-in）
+- `examples/mygoui-tsx-gallery` — mygoui Headless 对照 Gallery（13 组导航，Controls 9/9 实现，其余 12 组 TODO 占位；原 UIArc 5 组件展示保留在 Foundations 页；无头交互/无障碍/键盘/像素/主题/清理测试 + `TestRealWindowGallery` opt-in）
 - `scripts/` — `build-core.mjs`（同步 `runtime/*_virtual.js`）、`test-core.mjs`、`test-mygoui.mjs`（mygoui-tsx 主题单测）
 - `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 生成并 `go:embed` 的虚拟模块源码（随仓库提交）
 
@@ -329,6 +330,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - [真实窗口 Smoke 验证记录（Windows 实机）](./docs/notes/real-window-smoke.md)
 - [Launcher Dogfooding、性能与长稳记录](./docs/notes/dogfooding.md)
 - [mygoui-tsx 最小垂直切片验证记录](./docs/notes/mygoui-tsx-slice-validation.md)
+- [mygoui Headless Controls 对照与差异记录](./docs/notes/mygoui-tsx-controls-parity.md)
 - [mygoui-tsx 移植缺口登记（Gap Register）](./docs/notes/mygoui-tsx-gaps.md)
 - 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md) · [smoke-window](./examples/smoke-window/README.md) · [launcher](./examples/launcher/README.md) · [visuals](./examples/visuals/README.md) · [mygoui-tsx-gallery](./examples/mygoui-tsx-gallery/README.md)
 - 组件库包：[`packages/mygoui-tsx`](./packages/mygoui-tsx/README.md)（LICENSE / NOTICE 见包内）

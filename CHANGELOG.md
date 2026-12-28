@@ -14,6 +14,11 @@ semantic versioning; the bridge protocol remains v1 across this phase.
   - `@mygo-tsx/core` / adapter style gaps filled with regression tests: `shadow` BoxShadow (single/layers), `fontWeight`, length keywords (`fill`/`fit`/`auto`/`minContent`/`maxContent`), `alignSelf`, `overflow`, `noWrap`, `focusVisible` state, native continuous-rotation `Spinner` (`ui.Spinner`), and `ThemeProvider.palette` semantic color/focus-ring overrides.
   - `@mygo-tsx/cli` resolves the `mygoui-tsx` workspace TSX package; `npm run test:mygoui`, `npm run build:gallery`; CI runs the new package unit tests.
   - Gap register: `docs/notes/mygoui-tsx-gaps.md`; validation: `docs/notes/mygoui-tsx-slice-validation.md`.
+- **mygoui Headless 对照 Gallery + Controls 组**
+  - `examples/mygoui-tsx-gallery` mirrors the 13 Headless groups / 86 examples of mygoui v0.6.0 navigation; Controls 9/9 implemented (Button, Checkbox, Checkbox Group, Switch, Toggle, Toggle Group, Radio Group, Slider, Toolbar) with Preview/Code, API reference, Keyboard interactions, Accessibility and Related sections; the other 12 groups are TODO placeholders; UIArc foundations page keeps the 5 base components.
+  - `packages/mygoui-tsx` adds `HeadlessButton`, `HeadlessCheckbox`, `HeadlessTriStateCheckbox`, `HeadlessCheckboxGroup`, `HeadlessSwitch`, `HeadlessToggle`, `HeadlessToggleGroup`, `HeadlessRadioGroup`, `HeadlessSlider`, `HeadlessToolbar` and `Headless` namespace with TS/TSX props types.
+  - Runtime additions with tests: headless host primitives `CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`; `checked` state and `italic` style; generic `role`/`checked`/`mixed`/`accessSelected`/`accessExpanded`/`accessHidden`/`orientation`/`focusGroup`/`focusable`/`group` props; `onKeyDown`/`onPointer`/`onFocusChange` event payloads; controlled change mirror invalidation; `Tokens.surfacePressed`.
+  - Docs: `docs/notes/mygoui-tsx-controls-parity.md` per-example parity table/differences; `docs/notes/mygoui-tsx-gaps.md` G17–G25.
 
 ## [0.3.0] - 2026-12-28
 
