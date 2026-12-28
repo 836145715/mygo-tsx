@@ -7,11 +7,14 @@
 package registry
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 
@@ -66,15 +69,29 @@ type HostSession interface {
 
 // ModuleFactory builds host functions for one Session. The returned map keys
 // must be valid JS identifiers; each becomes an export of the virtual module
-// at specifier. Export functions are invoked through a per-Session global
-// object that the virtual module captures and deletes.
+// at specifier. Export functions are invoked through a per-Session random
+// global object that the virtual module captures and deletes at top level;
+// the runtime only installs globals for modules the artifact actually imports.
 type ModuleFactory func(sess HostSession) (map[string]runtime.HostFunc, error)
 
 type moduleEntry struct {
-	factory    ModuleFactory
-	source     []byte
-	globalName string
-	exports    []string
+	factory ModuleFactory
+	source  []byte
+	exports []string
+}
+
+var fallbackGlobalSeq atomic.Uint64
+
+// randomGlobalName returns an unpredictable per-Session global property name
+// for one virtual host module. The generated module captures and deletes it
+// at top level, and the runtime only installs it when the artifact imports the
+// module, so user code cannot discover or retain the capability table.
+func randomGlobalName() string {
+	var b [12]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		return "__mygo_host_" + hex.EncodeToString(b[:])
+	}
+	return fmt.Sprintf("__mygo_host_fallback_%d", fallbackGlobalSeq.Add(1))
 }
 
 // Registry holds one Engine's widgets and modules. It is safe for concurrent
@@ -156,9 +173,8 @@ func (r *Registry) RegisterModule(specifier string, factory ModuleFactory) error
 	}
 	r.nextMod++
 	entry := &moduleEntry{
-		factory:    factory,
-		globalName: fmt.Sprintf("__mygo_host_mod_%d", r.nextMod),
-		source:     []byte(fmt.Sprintf("// mygo-tsx host module %s: source is generated per Load\n", specifier)),
+		factory: factory,
+		source:  []byte(fmt.Sprintf("// mygo-tsx host module %s: source is generated per Load\n", specifier)),
 	}
 	// The compiled virtual module source depends on export names, which are
 	// only known when the factory is called per Session; main source is
@@ -219,17 +235,18 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 			names = append(names, name)
 		}
 		sort.Strings(names)
+		globalName := randomGlobalName()
 		var b strings.Builder
-		fmt.Fprintf(&b, "const host = globalThis[%q];\n", entry.globalName)
+		fmt.Fprintf(&b, "const host = globalThis[%q];\n", globalName)
 		fmt.Fprintf(&b, "if (!host) throw new Error('mygo-tsx host module %s is not installed');\n", spec)
-		fmt.Fprintf(&b, "delete globalThis[%q];\n", entry.globalName)
+		fmt.Fprintf(&b, "delete globalThis[%q];\n", globalName)
 		for _, name := range names {
 			fmt.Fprintf(&b, "export function %s(...args) { return host.%s(...args); }\n", name, name)
 		}
 		src := []byte(b.String())
 		mods = append(mods, runtime.HostModule{
 			Specifier: spec,
-			Global:    entry.globalName,
+			Global:    globalName,
 			Source:    src,
 			Host:      exports,
 		})

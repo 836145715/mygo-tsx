@@ -44,6 +44,11 @@ type Module struct {
 	mod  *moejs.Module
 	name string
 	hash string
+	// required lists every specifier reachable from the entry's static import
+	// graph (including __mygo_bridge and registered host modules). Script only
+	// installs the globals of modules actually imported; an unimported host
+	// module's capability table is never placed on globalThis.
+	required map[string]bool
 }
 
 // Name returns the module name given to Compile.
@@ -165,6 +170,13 @@ func (c *Compiler) Compile(ctx context.Context, name string, src []byte, virtual
 	}
 	bridgeHash := contentKey("__mygo_bridge.js", bridgeSource)
 
+	bySpec := make(map[string]*moejs.Module, len(list)+1)
+	bySpec["__mygo_bridge"] = bridgeMod
+	for _, v := range list {
+		bySpec[v.spec] = v.mod
+	}
+	required := reachableSpecifiers(entry, bySpec)
+
 	linkKey := entryHash
 	for _, v := range list {
 		linkKey += "|" + v.spec + ":" + v.hash
@@ -173,11 +185,6 @@ func (c *Compiler) Compile(ctx context.Context, name string, src []byte, virtual
 
 	linked, ok := c.linked[linkKey]
 	if !ok {
-		bySpec := make(map[string]*moejs.Module, len(list)+1)
-		bySpec["__mygo_bridge"] = bridgeMod
-		for _, v := range list {
-			bySpec[v.spec] = v.mod
-		}
 		resolve := func(_ moejs.Referrer, specifier string) (*moejs.Module, error) {
 			if m, ok := bySpec[specifier]; ok {
 				return m, nil
@@ -191,7 +198,38 @@ func (c *Compiler) Compile(ctx context.Context, name string, src []byte, virtual
 		}
 		c.linked[linkKey] = linked
 	}
-	return &Module{mod: linked, name: name, hash: entryHash}, nil
+	return &Module{mod: linked, name: name, hash: entryHash, required: required}, nil
+}
+
+// reachableSpecifiers walks the static module requests from entry through
+// known virtual modules and returns the set of specifiers the link graph can
+// actually evaluate. It is used to install host globals only for modules the
+// artifact imports.
+func reachableSpecifiers(entry *moejs.Module, bySpec map[string]*moejs.Module) map[string]bool {
+	required := map[string]bool{}
+	seenModules := map[*moejs.Module]bool{}
+	var visit func(m *moejs.Module)
+	visit = func(m *moejs.Module) {
+		if m == nil || seenModules[m] {
+			return
+		}
+		seenModules[m] = true
+		for _, spec := range m.Requests() {
+			required[spec] = true
+			if dep, ok := bySpec[spec]; ok {
+				visit(dep)
+			}
+		}
+	}
+	visit(entry)
+	return required
+}
+
+func (m *Module) requires(specifier string) bool {
+	if m == nil {
+		return false
+	}
+	return m.required[specifier]
 }
 
 func (c *Compiler) compileLocked(ctx context.Context, name, key string, src []byte) (*moejs.Module, error) {

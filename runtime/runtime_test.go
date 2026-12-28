@@ -126,6 +126,86 @@ export function visible() { return typeof globalThis["__host_test"]; }
 	}
 }
 
+func TestUnimportedHostGlobalsAreAbsent(t *testing.T) {
+	c := runtime.NewCompiler()
+	mod := compileTestModule(t, c, `
+const bridgeType = typeof globalThis.__mygo_host;
+const unusedType = typeof globalThis.__unused_host;
+const named = Object.getOwnPropertyNames(globalThis).filter(function(k) {
+  return k.indexOf("__mygo") === 0 || k.indexOf("__unused") === 0 || k.indexOf("__host") === 0;
+});
+export function probe() { return [bridgeType, unusedType, named.length].join(","); }
+`, nil)
+	called := false
+	script := runtime.NewScript(c, runtime.SessionOptions{
+		BridgeHost: map[string]runtime.HostFunc{
+			"createNode": func(args []any) (any, error) { called = true; return nil, nil },
+		},
+		Modules: []runtime.HostModule{{
+			Specifier: "host:unused",
+			Global:    "__unused_host",
+			Source:    []byte(`const h = globalThis["__unused_host"]; delete globalThis["__unused_host"]; export function ping() { return h.ping(); }`),
+			Host: map[string]runtime.HostFunc{
+				"ping": func(args []any) (any, error) { called = true; return "pong", nil },
+			},
+		}},
+	})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer script.Close()
+	res, err := script.Call(context.Background(), "probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != "undefined,undefined,0" {
+		t.Fatalf("probe = %q, want undefined,undefined,0", res)
+	}
+	if called {
+		t.Fatal("unimported host capability was invoked/installed")
+	}
+}
+
+func TestImportedHostGlobalsHiddenDuringEntryEvaluation(t *testing.T) {
+	c := runtime.NewCompiler()
+	hostSrc := []byte(`
+const host = globalThis["__host_hidden"];
+delete globalThis["__host_hidden"];
+export function add(a, b) { return host.add(a, b); }
+`)
+	entry := `
+import { add } from "host:hidden";
+const hostSeenAtTop = typeof globalThis["__host_hidden"];
+export function probe() { return hostSeenAtTop + ":" + add(2, 3); }
+`
+	mod := compileTestModule(t, c, entry, map[string][]byte{"host:hidden": hostSrc})
+	script := runtime.NewScript(c, runtime.SessionOptions{
+		Modules: []runtime.HostModule{{
+			Specifier: "host:hidden",
+			Global:    "__host_hidden",
+			Source:    hostSrc,
+			Host: map[string]runtime.HostFunc{
+				"add": func(args []any) (any, error) {
+					a, _ := args[0].(int64)
+					b, _ := args[1].(int64)
+					return a + b, nil
+				},
+			},
+		}},
+	})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer script.Close()
+	res, err := script.Call(context.Background(), "probe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != "undefined:5" {
+		t.Fatalf("probe = %q, want undefined:5 (host table must be captured/deleted before entry body)", res)
+	}
+}
+
 func TestBuiltinCoreVirtualModules(t *testing.T) {
 	c := runtime.NewCompiler()
 	mod := compileTestModule(t, c, `

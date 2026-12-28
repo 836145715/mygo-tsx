@@ -3,6 +3,10 @@ package compiler_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +116,74 @@ func TestPhase2CompilerTransformLatency(t *testing.T) {
 		}
 	}
 	t.Logf("TransformTSX avg=%v over %d in-memory compiles", time.Since(start)/n, n)
+}
+
+func TestTransformTSXRejectsLocalFileImports(t *testing.T) {
+	dir := t.TempDir()
+	secretPath := filepath.Join(dir, "secret.json")
+	marker := "MYGO_TSX_SECRET_MARKER_8f3a9c"
+	if err := os.WriteFile(secretPath, []byte(`{"token":"`+marker+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tsxPath := filepath.Join(dir, "ui.tsx")
+	specifiers := []string{
+		"../secret.json",
+		"./secret.json",
+		secretPath,
+		filepath.ToSlash(secretPath),
+		"file:///" + filepath.ToSlash(secretPath),
+	}
+	var ce *protocol.CompileError
+	for _, spec := range specifiers {
+		src := "import cfg from " + strconv.Quote(spec) + ";\nexport default function App() { return <Text>{String(cfg)}</Text>; }\n"
+		out, diags, err := compiler.TransformTSX(tsxPath, src)
+		if err == nil {
+			t.Fatalf("import %q unexpectedly compiled (%d bytes, %d diags)", spec, len(out), len(diags))
+		}
+		if out != nil {
+			t.Fatalf("import %q returned output on failure", spec)
+		}
+		if !errors.As(err, &ce) {
+			t.Fatalf("import %q err = %T (%v), want *protocol.CompileError", spec, err, err)
+		}
+		if protocol.CodeOf(err) != protocol.CodeCompile {
+			t.Fatalf("import %q code = %q, want compile", spec, protocol.CodeOf(err))
+		}
+		if !strings.Contains(strings.ToLower(ce.Message), "not allowed") {
+			t.Fatalf("import %q message = %q, want clear not-allowed error", spec, ce.Message)
+		}
+		for _, d := range diags {
+			if strings.Contains(d.Text, marker) {
+				t.Fatalf("import %q leaked file content in diagnostic: %+v", spec, d)
+			}
+		}
+		if strings.Contains(ce.Message, marker) || strings.Contains(fmt.Sprint(diags), marker) {
+			t.Fatalf("import %q leaked secret marker", spec)
+		}
+	}
+	// A cancelable context is honored, and oversized sources are rejected.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := compiler.TransformTSXContext(ctx, tsxPath, simpleTSX)
+	var te *protocol.TimeoutError
+	if !errors.As(err, &te) || protocol.CodeOf(err) != protocol.CodeTimeout {
+		t.Fatalf("canceled ctx err = %T (%v), want TimeoutError", err, err)
+	}
+	_, _, err = compiler.TransformTSX(tsxPath, strings.Repeat(" ", compiler.MaxTransformSourceBytes+1))
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "too large") {
+		t.Fatalf("oversized source err = %T (%v), want CompileError too large", err, err)
+	}
+	// Registered host module specifiers remain external (no disk read) and
+	// resolve at Load time.
+	hostTSX := `import { who } from "host:who";
+export default function App() { return <Text>{who()}</Text>; }`
+	hostOut, _, err := compiler.TransformTSX(tsxPath, hostTSX)
+	if err != nil {
+		t.Fatalf("host import should stay external: %v", err)
+	}
+	if !strings.Contains(string(hostOut), "host:who") {
+		t.Fatalf("compiled output lost external host specifier")
+	}
 }
 
 func TestTransformTSXDiagnosticsStructured(t *testing.T) {

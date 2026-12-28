@@ -24,9 +24,11 @@ type HostFunc func(args []any) (any, error)
 
 // HostModule declares an extra virtual JS module injected into the Resolver
 // for a Session. Source must read its host functions from
-// globalThis[Global] at module top level and delete that global afterwards
-// (the host replaces it with undefined after Load as a second line of
-// defence).
+// globalThis[Global] at module top level and delete that global afterwards.
+// The runtime only installs Global when the linked artifact's static import
+// graph references Specifier, so unimported modules never expose their table
+// on globalThis; imported dependency modules evaluate before the user entry
+// body, which removes the global before any user code runs.
 type HostModule struct {
 	Specifier string
 	Global    string
@@ -230,32 +232,34 @@ func (s *Script) Start(ctx context.Context, mod *Module) error {
 }
 
 func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime) error {
-	if len(s.opts.BridgeHost) > 0 {
+	var installed []string
+	// Install only the capabilities the linked artifact actually imports;
+	// unimported host modules are never exposed on globalThis. Each virtual
+	// module captures and deletes its own global at top level, which runs
+	// before the user entry body (module dependencies evaluate first).
+	if len(s.opts.BridgeHost) > 0 && s.mod.requires("__mygo_bridge") {
 		if err := rt.SetGlobal("__mygo_host", wrapHostFuncs("__mygo_host", s.opts.BridgeHost)); err != nil {
 			return err
 		}
+		installed = append(installed, "__mygo_host")
 	}
 	for _, hm := range s.opts.Modules {
-		if hm.Global == "" {
+		if hm.Global == "" || !s.mod.requires(hm.Specifier) {
 			continue
 		}
 		if err := rt.SetGlobal(hm.Global, wrapHostFuncs(hm.Specifier, hm.Host)); err != nil {
 			return err
 		}
+		installed = append(installed, hm.Global)
 	}
 	if err := rt.Load(s.mod.mod); err != nil {
 		return err
 	}
 	// The bridge / host virtual modules capture and delete their globals at
-	// top level; defensively replace them with undefined after Load so that
-	// user code evaluated later cannot reach the raw host function objects.
-	if len(s.opts.BridgeHost) > 0 {
-		_ = rt.SetGlobal("__mygo_host", moejs.Undefined())
-	}
-	for _, hm := range s.opts.Modules {
-		if hm.Global != "" {
-			_ = rt.SetGlobal(hm.Global, moejs.Undefined())
-		}
+	// top level; defensively replace any still-installed ones with undefined
+	// after Load as a second line of defence.
+	for _, name := range installed {
+		_ = rt.SetGlobal(name, moejs.Undefined())
 	}
 	return nil
 }
