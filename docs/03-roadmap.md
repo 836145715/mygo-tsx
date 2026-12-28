@@ -105,6 +105,8 @@
 - 自定义控件可接收 Go 侧数据流，JS 不参与高频路径。
 - `compiler/` 可把 TSX 字符串直接编译并挂载；核心包不引入 esbuild。
 
+> **Phase 2 后 CI 与 Launcher dogfooding（2026-12-28）**：已新增 Windows + macOS GitHub Actions workflow（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)）并实测双平台绿；新增 [`examples/launcher`](../../examples/launcher/README.md) 最小启动器/插件宿主示例（双实例隔离、`RegisterModule`、`RegisterWidget` + stream 直通、`Reload`、真实窗口 automation smoke 与 opt-in 指标测试）。dogfooding 修复 `<For key>` JSX 传参丢失（`10b1e90`）与自定义控件 `label` prop 覆盖无障碍名（`381b9a1`），新增 `Instance.Stats()` 句柄快照（`5143aa0`）；实测完整 Session 内存、更新延迟 p95 与 100 次 Reload / 50 轮 Load-Close 长稳数据、剩余问题（含 MyGo 多实例全局 `Shortcut` 仅最后注册者生效的边界）见 [`docs/notes/dogfooding.md`](./notes/dogfooding.md)。
+
 > Phase 2 完成记录（2026-12-28）：P2-1 ~ P2-10 已完成，P2-11 评估后留待 Phase 3；退出标准已由 `examples/workbench` 无头交互测试、`TestCLIDevWatchRebuildNotifyManifest` + `Reload` 测试、`examples/custom-widget` stream 测试与 `compiler/` 测试覆盖。完成项、命令证据、退出标准逐条核对、真实终端/GPU/IME 等未验证边界、性能与体积基线和偏差见 [docs/notes/phase2-validation.md](./notes/phase2-validation.md)。
 >
 > **Phase 3 前真实窗口验证（2026-12-28，Windows 10 amd64 桌面实机）**：已通过 `examples/smoke-window` + MyGo `plugins/automation` 在真实 `mygo.App.Run()` 窗口完成 GPU 截图、pointer/wheel/key/text 交互、`Context.Post` 批次、Reload（成功/失败/错误卡重新加载）、两条 Close 路径、真实 OS 中文键入（`SendInput`）与 Microsoft Pinyin 拼音上屏（`ceshi`→`测试`）；启动/空闲资源实测见 [docs/notes/real-window-smoke.md](./notes/real-window-smoke.md)。修复 1 个真实窗口/无障碍问题（错误卡片可访问名称）。macOS/Linux、终端运行期与长稳/深色/高 DPI 等仍留待 Phase 3 跨平台回归（P3-5）。

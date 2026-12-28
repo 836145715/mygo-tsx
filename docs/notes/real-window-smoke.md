@@ -110,6 +110,8 @@ go test ./examples/smoke-window -run TestRealWindow -count=1 -v -timeout 180s
 
 `@mygo-tsx/core` 的 `For` 组件从 `props.key` 读取 key 函数；但 automatic JSX 会把 `<For key={...}>` 的 `key` 作为 `jsx(type, props, key)` 第三参数传入且未合并到 `props`，因此 JSX 写法下 key 函数会丢失（默认按 index 做 key）。核心测试直接调用 `For({...})` 所以此前未暴露；`examples/smoke-window/src/ui.tsx` 为避免在真实窗口验证中引入无关变更，使用 `For({ each, key, children })` 描述符调用。建议后续单独修复 core `jsx`（仅对 `For`/组件合并 key）并补 JSX 编译产物回归测试。
 
+> 后续更新（2026-12-28，`10b1e90` `fix(core): preserve JSX key function on For`）：已修复 `jsx` 对 `For` 合并 `key` 第三参数（显式 `props.key` 优先），补 core JSX 形态回归；`examples/launcher` 直接使用 `<For key={...}>` 并在无头/真实窗口 smoke 验证。相关 dogfooding 记录见 [`dogfooding.md`](./dogfooding.md)。
+
 ## 5. 手工 Checklist（仅能人工确认或本次未自动覆盖）
 
 自动已验证项见第 3 节；以下留给人工/跨环境复核：

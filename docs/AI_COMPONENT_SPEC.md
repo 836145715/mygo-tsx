@@ -83,7 +83,7 @@ export default function App() {
 | `DialogBase` | `open`、`onChange`、children | `ui.DialogBase` 无样式模态 |
 | `Menu` | `label`、`items: {label, value?, separator?, disabled?, checked?, danger?}[]`、`open`、`onChange`、`onSelect(value)` | `ui.PopoverMenuButton` 窗口内菜单（`ui.Menu` 数据） |
 | `Toast` | `id?`、`title`/`message`、`description?`、`type?`、`timeout?`（毫秒，负值常驻）、`onClose?` | `ui.Context.AddToast`，卸载时自动关闭 |
-| `Shortcut` | `keyName` 或 `hotkey`（如 `"ctrl+k"`）、`mods?`、`onTrigger` | `ui.Shortcut`；JSX 的 `key` 是保留属性，**不要**用 `key` 传按键名 |
+| `Shortcut` | `keyName` 或 `hotkey`（如 `"ctrl+k"`）、`mods?`、`onTrigger` | `ui.Shortcut`；JSX 的 `key` 是保留属性，**不要**用 `key` 传按键名；同一窗口多个 Instance 注册相同快捷键时 MyGo 只触发最后注册的匹配项（多插件并排时用受控聚焦控件键盘事件或条件挂载 `Shortcut`） |
 | `ThemeProvider` | `theme: "light" \| "dark" \| "inherit"`、`accent?`、`spacing?` | 映射 `ui.Themed` / `ui.NewThemeKey` / `ThemeKey.With`；`inherit` 回退到外层主题 |
 
 ## 3. 语义 Token 与样式
@@ -101,6 +101,8 @@ export default function App() {
 - **自定义控件**：Go 侧 `engine.RegisterWidget("StreamProbe", factory)`；TSX 侧 `const StreamProbe = widget("StreamProbe");` 后作为标签 `<StreamProbe ... />` 使用。
   - Go `WidgetContext`：`Prop` / `PropSignal` / `OnProp`（响应式属性）、`Emit(event, payload)`（触发 JS 的 `on<Event>`）、`OnDispose`（卸载/关闭清理）、`Stream(id)` / `SubscribeStream(id, fn)`（Go 直推 UI 线程数据）。
   - 属性可以是动态 getter/Signal，更新只走 `setProp`；控件事件用 `Emit` 注册到 JS 的 `onX` 回调。
+  - 控件 props（含 `label`）是控件自己的数据（`PropSignal`），适配器不会再用 `label` 覆盖控件渲染元素的无障碍名称；需要显式无障碍名时在返回的 `ui.Element` 上调用 `.Label(...)`。
+- **`For` key**：JSX `<For each={...} key={(item) => item.key}>...</For>` 与 `For({ each, key, children })` 等价（自 `10b1e90` 修复 JSX `key` 传参丢失）；`For` 按 key 复用行，但 item 引用变化时仍重建该行（见 Phase 1 约定）。
 - **数据面直通**：Go `stream := engine.NewStream()`；`MountOptions.Props: map[string]any{"streamId": float64(stream.ID())}`；TSX 把整数 handle 传给自定义控件（`streamId` / `sourceId` 等）；Go 侧 `stream.Push([]byte)` / `PushString` 到达 `SubscribeStream` 回调，**不经过 moejs**，高频路径不要写 JS 回调。流属于单个 Engine，多 Engine 不互通。
 - **宿主模块**：`engine.RegisterModule("host:add", func(sess HostSession) (map[string]HostFunc, error) { ... })`；模块工厂按 Session 调用，`sess.OnCleanup` 注册清理；TSX 直接 `import { add } from "host:add"`（CLI/compiler 将裸说明符留给运行时解析）。可在 `.d.ts`/源码中 `declare module "host:add" { export function add(a: number, b: number): number; }`。返回值/参数只用 JSON 兼容值；线程安全、权限校验由宿主函数负责；禁止在 JS 回调中调用 `Close()`。
 - **运行时编译**：宿主用 `compiler.TransformTSX` / `compiler.LoadTSX` 把 TSX 字符串直接编译加载；编译失败返回 `*protocol.CompileError`（文件/行/列/消息）及 `[]Diagnostic`，可回传模型修复。核心 runtime/reconciler/adapter 不依赖 esbuild。

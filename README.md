@@ -1,5 +1,7 @@
 # mygo-tsx
 
+[![CI](https://github.com/836145715/mygo-tsx/actions/workflows/ci.yml/badge.svg)](https://github.com/836145715/mygo-tsx/actions/workflows/ci.yml)
+
 基于 MyGo 1.0（纯 Go GPU 自绘 UI）与 moejs（纯 Go JS 沙箱引擎）的跨平台原生 TSX 动态 UI 运行时与开发工具链。
 
 目标：为 Go 桌面应用（类 uTools 启动器、模块化工作台、热更新插件宿主、AI 生成界面）提供无 WebView、零 CGO、支持 TSX 编写与热加载的动态原生界面能力。
@@ -25,8 +27,9 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 - **热重载**：`Instance.Reload(ctx, src)` 重建 Session 与视图（旧 Handle 立即失效、旧资源清理、可继续交互）；`mygo-tsx dev` 文件监听 + 重建 + manifest / `--on-reload` 回调通知。
 - **错误与诊断**：原生 ErrorBoundary 错误卡片（错误摘要 + 重新加载按钮，实例错误不影响其他实例）；DevMode 严格校验未知组件/属性/Token（错误含组件路径与节点上下文），Release 合理降级。
 - **可选编译器**：`compiler/` 子包用 esbuild Go API 在内存中编译 TSX（`TransformTSX` / `LoadTSX`），内置虚拟 `@mygo-tsx/core`，返回结构化 `CompileError` 诊断；核心包不依赖 esbuild。
-- **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）、`examples/smoke-window`（真实窗口 + automation 端到端 smoke：GPU 截图/真实输入/中文 IME/Reload/Close/错误卡）。
-- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 完成项、测试命令、退出标准核对、未验证边界与性能基线见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Windows 实机真实窗口 smoke（含 GPU、系统中文 IME、Reload/Close/错误卡）见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)。
+- **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）、`examples/smoke-window`（真实窗口 + automation 端到端 smoke：GPU 截图/真实输入/中文 IME/Reload/Close/错误卡）、`examples/launcher`（最小启动器 / 插件宿主 dogfooding：双实例隔离、RegisterModule 宿主能力、Popover 详情、RegisterWidget + stream 直通、Reload 与无头/真实窗口/指标测试）。
+- **CI**：GitHub Actions `ci.yml` 在 `windows-latest` 与 `macos-latest` 上执行 npm ci、core 构建同步检查、core 单测、示例 typecheck/build、gofmt、go vet 与 `CGO_ENABLED=0 go test ./...`（真实窗口测试默认 opt-in skip）。
+- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 完成项、测试命令、退出标准核对、未验证边界与性能基线见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)；Windows 实机真实窗口 smoke（含 GPU、系统中文 IME、Reload/Close/错误卡）见 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)；Launcher dogfooding（API 发现/修复、完整 Session 内存、更新延迟 p95 与 Reload/Load-Close 长稳）见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)。
 - **未实现（Phase 3）**：声明式动画 `enter/exit/animate/matchId`、`Svg`/`Canvas`/`ShaderBox`、签名归档包等；样式始终是原生语义 props + Token，不提供 CSS 字符串或工具类语法。
 
 ## 快速开始
@@ -36,7 +39,7 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 ```sh
 npm install                        # 安装 esbuild 0.28.2、typescript 7.1.2（node_modules 不提交）
 npm run build:core                 # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块源码
-npm run build:examples             # 构建 counter / workbench / custom-widget / smoke-window 的 TSX 产物
+npm run build:examples             # 构建 counter / workbench / custom-widget / smoke-window / launcher 的 TSX 产物
 npm run typecheck:examples         # 所有示例 TSX 类型检查
 CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 ./bin/counter.exe                  # 需要图形显示环境；无头验证见下
@@ -58,6 +61,11 @@ npm run build:smoke-window
 CGO_ENABLED=0 go build -o bin/smoke-window ./examples/smoke-window
 # Windows PowerShell: $env:MYGO_TSX_SMOKE_WINDOW='1'
 MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindow -count=1 -v -timeout 180s
+
+# Launcher 示例（真实窗口 smoke 与性能/长稳测量同样 opt-in；无 env 时默认 skip）
+npm run build:launcher
+MYGO_TSX_LAUNCHER_WINDOW=1 go test ./examples/launcher -run TestRealWindowLauncher -count=1 -v -timeout 180s
+MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics -count=1 -v -timeout 180s
 ```
 
 ## 使用方式（Go 宿主）
@@ -91,6 +99,7 @@ mygo.NewWindow(mygo.WindowOptions{
 - `inst.Close()`：立即失效 Handle、终止并等待 JS eventloop、异步 `Post` UI 清理；`inst.Done()` / `inst.Wait(ctx)` 等待清理完成（Tester 中调用 `Frame()` 后完成）。禁止在 JS 回调中调用 `Close()`。
 - `inst.Reload(ctx, newSrc)`：默认整棵重建（新 Session/根视图，旧 Handle 立即失效，旧 Session 清理先于新批次投递；旧视图被安全替换后新视图可继续交互）。编译/元信息错误时保留旧 Session 与 UI；运行期错误卡片上的“重新加载”按钮会重载最近一次成功加载的源码。
 - `inst.Err()` 返回结构化错误；运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片，其他实例不受影响。
+- `inst.Stats()` 返回当前 Session 的 handles/计数快照（`Nodes`/`Styles`/`Callbacks`/`PendingOps`/`DroppedOps`/`Batches`；Close 后归零），供宿主诊断与长稳测试使用。
 
 ### 扩展注册表：Widget / Module / Stream
 
@@ -142,6 +151,7 @@ export default function App(props: any) {
 ```
 
 - 数据面：`stream.Push([]byte)` / `stream.PushString(...)` 可从任意 goroutine 调用；控件通过 `SubscribeStream` 在 UI 线程接收；TSX 只传整数 `streamId`/`sourceId`。
+- 自定义控件的 props（包括 `label`）是控件自己的数据，可用 `ctx.PropSignal("label")` 读取；适配器不会再把 `label` prop 当作无障碍名称覆盖控件返回元素的文本。若控件需要显式无障碍名称，在返回的 `ui.Element` 上调用 `.Label(...)`。
 - 注册表归属 `Engine`：不同 Engine 的 Widget、Module、Stream 互相隔离；未注册模块在 Load 链接期返回 `CompileError`。
 - 权限/线程约定：宿主函数只应做参数校验与权限限制；JS 回调中禁止调用 `Close`/`Reload`；`HostFunc` 返回值/参数必须是 JSON 兼容值。
 
@@ -237,6 +247,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `examples/workbench` — Phase 2 工作台 demo（Sidebar/Tabs/List/Dialog/自定义控件）
 - `examples/custom-widget` — 自定义控件 + stream 数据面 + MyGo terminal 插件挂接示例（含无头测试）
 - `examples/smoke-window` — 真实 MyGo 窗口 + automation 插件端到端 smoke（GPU 截图、真实输入、系统中文 IME、Reload/Close/错误卡；测试 opt-in）
+- `examples/launcher` — 启动器 / 插件宿主 dogfooding（双实例、RegisterModule、Popover 详情、RegisterWidget + stream、无头/真实窗口/性能长稳测试）
 - `scripts/` — `build-core.mjs`（同步 `runtime/*_virtual.js`）、`test-core.mjs`
 - `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 生成并 `go:embed` 的虚拟模块源码（随仓库提交）
 
@@ -253,11 +264,13 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - [Phase 1 验证记录与性能基线](./docs/notes/phase1-validation.md)
 - [Phase 2 验证记录与性能/未验证边界](./docs/notes/phase2-validation.md)
 - [真实窗口 Smoke 验证记录（Windows 实机）](./docs/notes/real-window-smoke.md)
-- 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md) · [smoke-window](./examples/smoke-window/README.md)
+- [Launcher Dogfooding、性能与长稳记录](./docs/notes/dogfooding.md)
+- 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md) · [smoke-window](./examples/smoke-window/README.md) · [launcher](./examples/launcher/README.md)
 
 ## 已知边界
 
-- 真实窗口 / GPU / 系统中文 IME 已在 Windows 10 amd64 桌面实机验证（`examples/smoke-window` 与 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)）；macOS/Linux 仍未在本机验证。真实窗口测试默认 opt-in（`MYGO_TSX_SMOKE_WINDOW=1`），无显示器 CI 中自动 skip；`mygo build` 发布构建会剥离 automation 插件。
+- 真实窗口 / GPU / 系统中文 IME 已在 Windows 10 amd64 桌面实机验证（`examples/smoke-window`、`examples/launcher` 真实窗口 smoke 与 [`docs/notes/real-window-smoke.md`](./docs/notes/real-window-smoke.md)、[`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)）；macOS/Linux 真实窗口仍未在本机验证（GitHub Actions 上 macOS 运行无头测试）。真实窗口测试默认 opt-in（`MYGO_TSX_SMOKE_WINDOW=1` / `MYGO_TSX_LAUNCHER_WINDOW=1`），无显示器 CI 中自动 skip；`mygo build` 发布构建会剥离 automation 插件。
+- MyGo 的全局 `Shortcut` 在同一窗口只触发最后注册的匹配快捷键：多个 Instance 同时注册相同 `Shortcut` 会互相遮蔽（launcher 改用原生 `List` 聚焦后的 Up/Down 键盘导航规避，详见 [`docs/notes/dogfooding.md`](./docs/notes/dogfooding.md)）。
 - `examples/custom-widget` 的 **自定义控件 + stream 直通** 已由无头测试验证；`plugins/terminal` 依赖运行期加载 `libghostty-vt` 的原生库，当前环境未验证终端运行期（仅在 `MYGO_TSX_TEST_TERMINAL=1` 且原生库可用时运行可选测试；`main.go` 的 `terminal.New`/`terminal.View` 已通过编译与 API 对接）。未安装原生库时 `Terminal` 控件显示内联错误卡片。
 - `Image` 只接受 `data:` URL 或原始 SVG 标记（不读取本地文件路径；大图需宿主自行缩放/解码后通过自定义控件提供）。
 - `Sidebar` 的 `icon` 与 `Icon`/`Image` 的 SVG 在 UI 线程同步解析；`Table` 的列定义在挂载时确定（更新 items/selection 实时生效）。
