@@ -27,7 +27,7 @@ TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeR
 - **可选编译器**：`compiler/` 子包用 esbuild Go API 在内存中编译 TSX（`TransformTSX` / `LoadTSX`），内置虚拟 `@mygo-tsx/core`，返回结构化 `CompileError` 诊断；核心包不依赖 esbuild。
 - **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）。
 - **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 完成项、测试命令、退出标准核对、未验证边界与性能基线见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)。
-- **未实现（Phase 3）**：声明式动画 `enter/exit/animate/matchId`、`Svg`/`Canvas`/`ShaderBox`、Tailwind 提取、签名归档包等。
+- **未实现（Phase 3）**：声明式动画 `enter/exit/animate/matchId`、`Svg`/`Canvas`/`ShaderBox`、签名归档包等；样式始终是原生语义 props + Token，不提供 CSS 字符串或工具类语法。
 
 ## 快速开始
 
@@ -254,5 +254,5 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `Image` 只接受 `data:` URL 或原始 SVG 标记（不读取本地文件路径；大图需宿主自行缩放/解码后通过自定义控件提供）。
 - `Sidebar` 的 `icon` 与 `Icon`/`Image` 的 SVG 在 UI 线程同步解析；`Table` 的列定义在挂载时确定（更新 items/selection 实时生效）。
 - `Dynamic` 仍为最小静态实现；`Show`/`For`/`Dynamic` 未做 MyGo 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化（P2-11 评估后留待 Phase 3，理由见 Phase 2 验证记录）。
-- 样式子集：逻辑像素 + 语义 Token + 已列属性；不支持任意 CSS/Tailwind/渐变/阴影等。
-- Phase 3 功能（声明式动画、Canvas/Svg/ShaderBox、Tailwind、签名归档）未实现。
+- 样式子集：逻辑像素 + 语义 Token + 已列原生 props；不支持任意 CSS 字符串、CSS class / 工具类写法、渐变/阴影等。
+- Phase 3 功能（声明式动画、Canvas/Svg/ShaderBox、签名归档）未实现。

@@ -88,6 +88,8 @@ export default function App() {
 
 ## 3. 语义 Token 与样式
 
+**样式声明方式**：只使用 mygo-tsx 的原生语义 props + Token（`style={{ p: 12, gap: 8, bg: "surface", fg: "fg", radius: 6 }}`）。**不要**使用 `className`、CSS class 语法、CSS 字符串样式（如 `style="padding: 12px"`、`"12px"`）或任何工具类/原子类写法；没有浏览器 DOM/CSS 引擎，也没有原子类提取步骤。
+
 样式属性（逻辑像素）：`w h minW minH maxW maxH gap gapX gapY grow shrink p px py pt pr pb pl radius opacity fontSize borderWidth`，以及交互态 `hover pressed focused disabled`（内部只能放常量样式）。
 
 颜色 Token（映射 MyGo `style.Palette`，也接受 `#rrggbb` / hex）：`bg`(`background`)、`surface`、`surfaceHover`、`surfacePressed`、`border`、`borderStrong`、`fg`(`text`)、`muted`(`textMuted`)、`accent`、`accentHover`、`accentPressed`、`accentText`、`danger`、`warning`、`success`、`selection`、`focus`、`scrollbar`、`inverse`、`inverseText`、`menuHighlight`、`menuHighlightText`。
@@ -106,13 +108,13 @@ export default function App() {
 
 ## 5. 禁止事项
 
-1. **禁止** HTML/DOM/CSS 标签或 React API（`div`、`span`、`className`、`style="..."`、`useState`、`useEffect`、`key` 作为业务数据键可以但仅用于列表 key）。
+1. **禁止** HTML/DOM/CSS 标签或 React API（`div`、`span`、`className`、`class` 属性、`style="..."`、`useState`、`useEffect`；`key` 仅用于列表 key，不作为业务属性）。
 2. **禁止**未注册的自定义标签；自定义控件必须 Go `RegisterWidget` 且 TSX 用 `widget("Name")`（大小写敏感）。
 3. **禁止**外部 npm 包 import、Node 内置模块、文件系统/网络访问；没有 `fetch`/`fs`，需要能力就由宿主 `RegisterModule` 提供。
-4. **禁止**写 CSS 字符串单位（`"12px"`、`"50%"`）到数值样式；使用数字/枚举（Grid tracks 字符串除外）。
+4. **禁止** `className`、CSS class 名、CSS 字符串样式（如 `"color: red"`、`"12px"`、`"50%"`）或任何工具类/原子类写法；只允许 mygo-tsx 的语义 props 与 Token（逻辑像素数字 + 颜色 Token/hex；Grid tracks 字符串除外）。
 5. **禁止**把函数/闭包/Go 对象作为普通属性值传给原生（会被 JSON 序列化丢弃）；事件只用 `on*` 属性，数据只用 JSON 可序列化值。数据面高频更新只传整数 `streamId`/`sourceId`。
 6. **禁止**在 JS 回调中调用宿主 `Close()`（`Instance.Reload` 也应由宿主调度）；不要在组件函数里逐帧动画或轮询（Phase 3 动画能力尚未实现）。
-7. **禁止**依赖 Phase 3 能力：`Svg`/`Canvas`/`ShaderBox`、`enter`/`exit`/`animate`/`matchId`、Tailwind 类名。
+7. **禁止**依赖 Phase 3 能力：`Svg`/`Canvas`/`ShaderBox`、`enter`/`exit`/`animate`/`matchId`；样式层不提供 CSS class 或工具类语法。
 8. **禁止**把 `Shortcut` 的按键名写在 JSX `key` 属性上（用 `keyName` / `hotkey`）；不要把 `children` 传给 leaf 组件期望 props（`Text`/`Badge` 支持 children 文本）。
 9. **禁止**多个实例共享 Session 状态假设；每个 `Instance` 独立，错误隔离，其他实例不受影响。
 10. **禁止**无界循环/大内存分配；执行受 `ExecTimeout` 与 `MemoryLimit` 约束，超限实例进入错误态并显示原生错误卡片。

@@ -52,7 +52,7 @@
 - `RegisterWidget` 最小可用：工厂在 view 构建期调用，返回 `func() ui.Element`；支持 `WidgetContext.NodeID/Prop/OnDispose`，Prop 为构建期初始快照；未实现响应式自定义控件更新与 `streamId` 流（Phase 2）。
 - `Reload` 与 `cli dev` 未实现：`Instance.Reload` 返回 `RuntimeError`（Phase `"reload"`，消息明确 Phase 1 不支持）；`mygo-tsx dev` 打印 Phase 2 提示并返回非零。
 - `@mygo-tsx/core` 与 `@mygo-tsx/core/jsx-runtime` 作为内嵌虚拟模块保留在 runtime Resolver 中；其源码由 `scripts/build-core.mjs` 从 `packages/core` 同步到 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js`（`go:embed` 需要，随仓库提交，非 `dist/` 产物）。CLI 产物本身内联 core，运行期只依赖虚拟 `__mygo_bridge`。
-- 样式：实现 `s.Of` 常量 bundle + 内容哈希缓存 + `s.Dynamic` 读取 `styleID` Signal；Token 映射到 `s.Palette` 真实字段；交互态 `s.Hover/Pressed/Focused/Disabled` 仅接受常量属性，嵌套动态/状态返回 `RenderError`。支持属性子集见 README/`packages/core/index.d.ts`，不支持完整 CSS/Tailwind。
+- 样式：实现 `s.Of` 常量 bundle + 内容哈希缓存 + `s.Dynamic` 读取 `styleID` Signal；Token 映射到 `s.Palette` 真实字段；交互态 `s.Hover/Pressed/Focused/Disabled` 仅接受常量属性，嵌套动态/状态返回 `RenderError`。支持原生语义 props 属性子集见 README/`packages/core/index.d.ts`，不支持 CSS class / 工具类语法、CSS 字符串样式或任意 CSS。
 - 时序与关闭：`Close()` 若在 JS 回调/loop goroutine 调用会被检测（goroutine id）并返回 `*protocol.BridgeError`，不置 closed、不死锁；正常 Close 先原子置 closed 并立即清空逻辑 Handle 表，再 `Loop.Terminate()` + `ClearInterrupt` + `ReleaseCallData`，最后 `Dispatcher.Post` UI cleanup（adapter 清表/触发 `ui.Show` 卸载与 `ui.OnCleanup`，关闭 `Done()` channel）。`Wait(ctx)`/`Done()` 依赖 UI dispatcher drain（Tester 中调用 `Frame()`）。
 
 ## 4. 实际测试命令与结果
@@ -150,7 +150,7 @@ CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 2. **`Reload` 与 `cli dev` 未实现**（Phase 2 P2-6 计划）：Phase 1 返回明确错误/提示；错误卡片暂无“重新加载”按钮。
 3. **`Dynamic` 仅最小静态实现**，不响应 component 切换；`Show`/`For` 走 JS 侧子节点列表 + 锚点指令，未做 MyGo 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化（P2-11 评估）。
 4. **自定义控件**：`RegisterWidget` 只支持构建期工厂 + 初始 Props + `OnDispose`；无响应式 Prop 边界更新、无 `streamId`/`sourceId` 高频流（Phase 2 P2-4/P2-5）。
-5. **样式子集**：不支持完整 CSS/Tailwind、复杂 Grid/渐变/阴影/文本换行等；交互态只能包常量样式；逻辑像素数值与语义 Token 已覆盖 MVP。
+5. **样式子集**：不支持 CSS class / 工具类语法、CSS 字符串样式、复杂 Grid/渐变/阴影/文本换行等；样式只用原生语义 props + Token，交互态只能包常量样式；逻辑像素数值与语义 Token 已覆盖 MVP。
 6. **事件面**：原生只触发 `click`/`change`/`submit`；其他事件名可注册但不会由 adapter 产生；键盘高频输入/IME 组合留在原生 `TextInput`，不逐键穿越 JS。
 7. **Bridge 显式 `batchCommit(ops[])` 路径**：支持对象数组协议形式与校验，但 core 运行时走逐个 bridge host 调用 + `batchCommit()` flush（仍同一协议/缓冲）；未做紧凑数组编码。
 8. **`Done()`/`Wait()` 依赖 UI dispatcher**：若实例 Load 后从未 `Render()`/绑定 UI Context，异步 UI cleanup 会一直排队，`Wait` 不会完成（设计约定：UI cleanup 需要 UI 线程存在；文档已说明）。

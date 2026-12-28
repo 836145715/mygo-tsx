@@ -428,6 +428,7 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
 
 ### 10.1 样式
 
+- **样式模型为原生语义 props + Token**：不使用 CSS class 语法或工具类写法，也不接受 CSS 字符串样式；JS 侧只声明语义 props（逻辑像素数值、对齐/方向枚举、颜色 Token/hex），由 adapter 映射到 MyGo `s.Of(attrs...)` / `s.Dynamic(...)` 与 `style` 属性（`s.Palette` 语义 Token、交互态 `s.Hover`/`s.Pressed` 等），没有 CSS 解析器或类名提取步骤。
 - 所有尺寸 / 间距 / 圆角 / 字号使用逻辑像素数字（如 `p={12}`、`radius={8}`）或枚举（`"full"`、`"auto"`），不混用 CSS 字符串单位。
 - 语义 Token 对齐 MyGo `style.Palette`（包 `github.com/egoist/mygo/style`，惯例导入 `s`；`s.Palette` 是 `var Palette Colors`，真实字段见 `docs/notes/mygo-api-check.md`）。JS 语义名 `bg/surface/surfaceHover/fg/muted/border/accent/...` 由 adapter 映射到 `Background/Surface/SurfaceHover/Text/TextMuted/Border/Accent/...`；`Palette` 值跟随窗口 `ui.Theme`，局部主题用 `ui.Themed` / `ui.NewThemeKey`。
 - 交互态直接映射 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled`（`s.Enter` / `s.Exit` 用于进出场）：签名均为 `func(attrs ...s.Attr) s.Attr`，其内部属性必须为常量（不能嵌套动态值/状态）；hover 等状态由引擎解析，切换不触发 JS 回调。
@@ -631,7 +632,7 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 | 信号读写时机违反 MyGo 约定（view body untracked 读 / 构建期写 Signal） | 中 | 属性读取只放在绑定函数 / `s.Dynamic`，写入只在 UI 线程 `Post` 批次；用 `Tester.Untracked()`/`Stats()` 在集成测试中卡住 |
 | 对 MyGo API 理解偏差（文档与实现不一致） | 中 | Phase 0 以本地模块源码与 `ui/doc.go` 为准逐项验证，产出验证记录；MyGo 1.0 文档（`docs/ui/views.md` 等）作为补充，未实测 API 不写入代码契约 |
 | esbuild 子包增大二进制 | 低 | 独立可选子包；核心与 CLI 构建不依赖 |
-| 样式表达力不足 / 想兼容 CSS | 中 | 明确逻辑像素 + Token 边界；样式逃生舱与原生动画；后续再评估 Tailwind 子集 |
+| 样式表达力边界 / 想兼容 CSS | 中 | 明确逻辑像素 + 原生语义 props + Token 边界；不使用 CSS class / 工具类语法；样式逃生舱与原生动画按 MyGo 原语评估 |
 | 过早抽象 / 脱离真实场景 | 中 | 以 `examples/counter` 和启动器真实需求驱动；Phase 2 才做重型组件与扩展 |
 
 ## 16. 版本与兼容策略

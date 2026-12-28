@@ -80,7 +80,6 @@ mygo-tsx 不是业务应用，而是一个**库 + 工具链**：让 Go 桌面应
 | TS-07 | `@mygo-tsx/cli` 提供 `dev` 命令：文件监听 + 重新构建 + 通知宿主热重载 | S |
 | TS-08 | 构建时可将 `@mygo-tsx/core` 内联或作为虚拟模块解析，产物不依赖磁盘 `node_modules` | S |
 | TS-09 | 可选的 Go 子包 `compiler/` 封装 esbuild Go API，提供内存 TSX 编译（`TransformTSX` / `LoadTSX`） | S |
-| TS-10 | 可选 Tailwind 原子类子集编译期提取，复用同一套样式注册协议 | C |
 
 ### 5.3 桥接与协调（BR）
 
@@ -202,7 +201,7 @@ MVP 第一批组件：
 - 不实现启动器、AI 聊天软件、MCP、终端等具体业务功能。
 - 不内置 Node.js 运行时；不提供 npm 依赖解析（TSX 构建时打包，运行时仅支持宿主注入或核心虚拟模块）。
 - MVP 不支持 WebView 渲染路径，不提供浏览器 DOM / CSS 兼容层。
-- MVP 不支持完整 Tailwind 语法，不承诺任意 CSS。
+- 不支持 CSS class 语法、CSS 字符串样式或工具类写法；样式仅使用 mygo-tsx 原生语义 props + Token（映射 MyGo 样式属性），不提供任意 CSS 兼容层。
 - 不提供插件商店 / 分发服务（仅预留签名归档格式）。
 - 不负责 macOS 公证 / 签名流程本身。
 
