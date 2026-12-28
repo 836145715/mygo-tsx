@@ -129,6 +129,13 @@ func TestRealWindowGallery(t *testing.T) {
 		client.waitTree(t, "initial gallery UI", func(tr *galleryTree) bool {
 			return tr.hasExact("mygoui-tsx Gallery") &&
 				tr.hasExact("theme: light / accent: Violet / reduce-motion: off") &&
+				tr.hasExact("saved: no") &&
+				tr.hasExact("nav-group-Controls") &&
+				tr.hasExact("nav-group-Motion")
+		}, 10*time.Second)
+		client.click(t, "button", "nav-foundations")
+		client.waitTree(t, "foundations UI", func(tr *galleryTree) bool {
+			return tr.hasExact("UIArc Foundations") &&
 				tr.hasExact("badge-success") &&
 				tr.hasExact("sep-h") &&
 				tr.hasExact("kbd-ctrl") &&

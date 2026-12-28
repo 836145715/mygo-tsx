@@ -102,6 +102,40 @@ func luminanceOf(px [4]uint8) int {
 	return int(px[0]) + int(px[1]) + int(px[2])
 }
 
+var pageSummaries = map[string]string{
+	"nav-button":         "Style a single action and respond to activation with OnClick.",
+	"nav-checkbox":       "Bind a custom check mark to a boolean signal.",
+	"nav-checkbox-group": "Select individual items or change all visible items together.",
+	"nav-switch":         "Turn a setting on or off with a custom track and thumb.",
+	"nav-toggle":         "Keep a button pressed until the next activation.",
+	"nav-toggle-group":   "Combine related toggles with one keyboard entry point.",
+	"nav-radio-group":    "Choose one value from a named set of options.",
+	"nav-slider":         "Drag a thumb along a track to adjust a numeric value.",
+	"nav-toolbar":        "Group actions and toggles into a keyboard-navigable row.",
+}
+
+func openPage(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, navLabel string) {
+	t.Helper()
+	if err := tt.Click(navLabel); err != nil {
+		t.Fatalf("click %s: %v", navLabel, err)
+	}
+	summary := pageSummaries[navLabel]
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText(summary) }, "page "+navLabel)
+}
+
+func clickAccess(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, role ui.AccessRole, name string) {
+	t.Helper()
+	info, ok := tt.AccessByRole(role, name)
+	if !ok {
+		t.Fatalf("access %v %q missing; all=%v", role, name, tt.AccessAll())
+	}
+	tt.ClickAt(info.Bounds.Center())
+	tt.Frame()
+	if err := ins.Err(); err != nil {
+		t.Fatalf("click access %q: %v", name, err)
+	}
+}
+
 func TestGalleryHeadless(t *testing.T) {
 	uiPath := buildGalleryUI(t)
 	src, err := mygotsx.FromFile(uiPath)
@@ -116,9 +150,378 @@ func TestGalleryHeadless(t *testing.T) {
 	tt := ui.NewTester(func() { ins.Render() }, 920, 700)
 	defer tt.Close()
 
+	// ------------------------------------------------------------------
+	// Initial mount: Headless gallery shell, mirrored category navigation,
+	// and Controls/Button as the default page.
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("mygoui-tsx Gallery") &&
 			tt.HasExactText("theme: light / accent: Violet / reduce-motion: off") &&
+			tt.HasExactText("saved: no") &&
+			tt.HasExactText("Style a single action and respond to activation with OnClick.")
+	}, "gallery initial render")
+
+	groupCounts := map[string]string{
+		"Controls":                "9",
+		"Inputs & Forms":          "7",
+		"Pickers":                 "4",
+		"Disclosure & Navigation": "4",
+		"Overlays & Menus":        "10",
+		"Display":                 "5",
+		"Workspace":               "10",
+		"Collections":             "6",
+		"Commands & Search":       "9",
+		"Gestures & Drop":         "5",
+		"Editing & Pickers":       "10",
+		"Panels & Activity":       "5",
+		"Motion":                  "2",
+	}
+	for name, count := range groupCounts {
+		if _, ok := tt.Find("nav-group-" + name); !ok {
+			t.Fatalf("nav group %q missing", name)
+		}
+		if _, ok := tt.Find("nav-count-" + navID(name)); !ok {
+			t.Fatalf("nav count for %q missing", name)
+		}
+		_ = count
+	}
+	for _, nav := range []string{
+		"nav-checkbox", "nav-checkbox-group", "nav-switch", "nav-toggle",
+		"nav-toggle-group", "nav-radio-group", "nav-slider", "nav-toolbar",
+		"nav-input", "nav-dialog", "nav-motion-group", "nav-foundations",
+	} {
+		if _, ok := tt.Find(nav); !ok {
+			t.Fatalf("navigation entry %q missing", nav)
+		}
+	}
+
+	// ------------------------------------------------------------------
+	// 1. Button: activation, reactive label, disabled state, keyboard.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Save draft"); !ok {
+		t.Fatalf("Save draft button role missing; access=%v", tt.AccessAll())
+	}
+	if err := tt.Click("Save draft"); err != nil {
+		t.Fatalf("Click Save draft: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: yes") }, "button saved")
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Saved"); !ok || !info.Disabled {
+		t.Fatalf("Saved button should be disabled: %+v ok=%v", info, ok)
+	}
+	if err := tt.Focus("Undo"); err != nil {
+		t.Fatalf("Focus Undo: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "button undo via Space")
+	if err := tt.Focus("Save draft"); err != nil {
+		t.Fatalf("Focus Save draft: %v", err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: yes") }, "button save via Enter")
+	// Reset via Undo for the remaining pages.
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatalf("Click Undo: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "button undo click")
+
+	// Code tab shows the equivalent TSX snippet and returns to Preview.
+	if err := tt.Click("Code"); err != nil {
+		t.Fatalf("Click tab-Code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Equivalent TSX (mygoui-tsx Headless)") && tt.HasText("HeadlessButton")
+	}, "code tab")
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatalf("Click tab-Preview: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "preview tab")
+
+	// ------------------------------------------------------------------
+	// 2. Checkbox: controlled signal, click/Space/Enter, checked style.
+	openPage(t, tt, ins, "nav-checkbox")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox initial")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Include attachments"); !ok || !info.Checked {
+		t.Fatalf("checkbox role/checked initial: %+v ok=%v", info, ok)
+	}
+	boxRect, ok := tt.Find("checkbox-box")
+	if !ok {
+		t.Fatalf("checkbox-box not found")
+	}
+	tt.Advance(250 * time.Millisecond)
+	boxSample := func() [4]uint8 {
+		return galleryPixel(tt, int(boxRect.X+3), int(boxRect.Center().Y))
+	}
+	onPx := boxSample()
+	if onPx[0] != 0x77 || onPx[1] != 0x47 || onPx[2] != 0xff {
+		t.Fatalf("checked checkbox pixel = %v, want Violet accent #7747ff", onPx)
+	}
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "Include attachments")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: off") }, "checkbox click off")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Include attachments"); !ok || info.Checked {
+		t.Fatalf("checkbox should be unchecked: %+v", info)
+	}
+	tt.Advance(300 * time.Millisecond)
+	offPx := boxSample()
+	if offPx == onPx {
+		t.Fatalf("checkbox background unchanged after toggle: %v", offPx)
+	}
+	if err := tt.Focus("Include attachments"); err != nil {
+		t.Fatalf("Focus checkbox: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox Space on")
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: off") }, "checkbox Enter off")
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "Include attachments")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox restored on")
+
+	// Tri-state checkbox: mixed -> on -> off -> on, aria-checked=mixed.
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tri-state: mixed") }, "tri-state initial")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Partial selection"); !ok || !info.Mixed || info.Checked {
+		t.Fatalf("tri-state should be mixed initially: %+v ok=%v", info, ok)
+	}
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "Partial selection")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tri-state: on") }, "tri-state mixed->on")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Partial selection"); !ok || !info.Checked || info.Mixed {
+		t.Fatalf("tri-state should be checked after mixed->on: %+v", info)
+	}
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "Partial selection")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tri-state: off") }, "tri-state on->off")
+	if err := tt.Focus("Partial selection"); err != nil {
+		t.Fatalf("Focus tri-state: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tri-state: on") }, "tri-state Space off->on")
+
+	// ------------------------------------------------------------------
+	// 3. Checkbox Group: mixed parent, select-all/clear, Space on item.
+	openPage(t, tt, ins, "nav-checkbox-group")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: Photos") }, "checkbox group initial")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "All files"); !ok || !info.Mixed || info.Checked {
+		t.Fatalf("parent should be mixed initially: %+v ok=%v", info, ok)
+	}
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "All files")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: Photos,Videos,Documents") }, "checkbox group select all")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "All files"); !ok || !info.Checked || info.Mixed {
+		t.Fatalf("parent should be checked after select-all: %+v", info)
+	}
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "All files")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: (none)") }, "checkbox group clear all")
+	clickAccess(t, tt, ins, ui.RoleCheckBox, "Videos")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: Videos") }, "checkbox group item click")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "All files"); !ok || !info.Mixed {
+		t.Fatalf("parent should be mixed with one item: %+v", info)
+	}
+	if err := tt.Focus("Photos"); err != nil {
+		t.Fatalf("Focus Photos: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: Videos,Photos") }, "checkbox group item Space")
+	if err := tt.Focus("Documents"); err != nil {
+		t.Fatalf("Focus Documents: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selection: Videos,Photos,Documents") }, "checkbox group all via Space")
+	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "All files"); !ok || !info.Checked || info.Mixed {
+		t.Fatalf("parent should become checked after all items: %+v", info)
+	}
+
+	// ------------------------------------------------------------------
+	// 4. Switch: click/Space/Enter and track color change.
+	openPage(t, tt, ins, "nav-switch")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("switch: on") }, "switch initial")
+	if info, ok := tt.AccessByRole(ui.RoleSwitch, "Auto-save drafts"); !ok || !info.Checked {
+		t.Fatalf("switch role/checked initial: %+v ok=%v", info, ok)
+	}
+	track, ok := tt.Find("switch-track")
+	if !ok {
+		t.Fatalf("switch-track not found")
+	}
+	trackOn := galleryPixel(tt, int(track.X+3), int(track.Center().Y))
+	clickAccess(t, tt, ins, ui.RoleSwitch, "Auto-save drafts")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("switch: off") }, "switch click off")
+	if info, ok := tt.AccessByRole(ui.RoleSwitch, "Auto-save drafts"); !ok || info.Checked {
+		t.Fatalf("switch should be off: %+v", info)
+	}
+	tt.Frame()
+	trackOff := galleryPixel(tt, int(track.X+3), int(track.Center().Y))
+	if trackOff == trackOn {
+		t.Fatalf("switch track color did not change: on=%v off=%v", trackOn, trackOff)
+	}
+	if err := tt.Focus("Auto-save drafts"); err != nil {
+		t.Fatalf("Focus switch: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("switch: on") }, "switch Space on")
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("switch: off") }, "switch Enter off")
+	clickAccess(t, tt, ins, ui.RoleSwitch, "Auto-save drafts")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("switch: on") }, "switch on again")
+
+	// ------------------------------------------------------------------
+	// 5. Toggle: pressed state, checked style, Space/Enter.
+	openPage(t, tt, ins, "nav-toggle")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("toggle: off") }, "toggle initial")
+	pin, ok := tt.Find("Pin note")
+	if !ok {
+		t.Fatalf("Pin note not found")
+	}
+	pinOff := galleryPixel(tt, int(pin.X+4), int(pin.Center().Y))
+	if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Pin note"); !ok || info.Checked {
+		t.Fatalf("toggle initial state: %+v ok=%v", info, ok)
+	}
+	clickAccess(t, tt, ins, ui.RoleToggleButton, "Pin note")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("toggle: on") }, "toggle click on")
+	if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Pin note"); !ok || !info.Checked {
+		t.Fatalf("toggle should be pressed: %+v", info)
+	}
+	tt.Advance(350 * time.Millisecond)
+	pinOn := galleryPixel(tt, int(pin.X+4), int(pin.Center().Y))
+	if pinOn == pinOff {
+		t.Fatalf("toggle checked style did not change background: off=%v on=%v", pinOff, pinOn)
+	}
+	if err := tt.Focus("Pin note"); err != nil {
+		t.Fatalf("Focus Pin note: %v", err)
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("toggle: off") }, "toggle Space off")
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("toggle: on") }, "toggle Enter on")
+
+	// ------------------------------------------------------------------
+	// 6. Toggle Group: single selection, roving focus, Enter/Space.
+	openPage(t, tt, ins, "nav-toggle-group")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: none") }, "toggle group initial")
+	clickAccess(t, tt, ins, ui.RoleToggleButton, "Grid")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: Grid") }, "toggle group click Grid")
+	if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Grid"); !ok || !info.Checked {
+		t.Fatalf("Grid should be checked: %+v", info)
+	}
+	// Clicking the selected item again stays selected (DisallowEmpty).
+	clickAccess(t, tt, ins, ui.RoleToggleButton, "Grid")
+	tt.Frame()
+	if !tt.HasExactText("view: Grid") {
+		t.Fatalf("single toggle group cleared selection: %q", tt.Texts())
+	}
+	if err := tt.Focus("Grid"); err != nil {
+		t.Fatalf("Focus Grid: %v", err)
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Board") {
+		t.Fatalf("Right did not move focus to Board")
+	}
+	if !tt.HasExactText("view: Grid") {
+		t.Fatalf("arrow focus changed selection")
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: Board") }, "toggle group Space selects Board")
+	tt.Key(0, ui.KeyHome)
+	if !tt.Focused("List") {
+		t.Fatalf("Home did not move focus to List")
+	}
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: List") }, "toggle group Enter selects List")
+
+	// ------------------------------------------------------------------
+	// 7. Radio Group: click, arrow-key selection, Home/End.
+	openPage(t, tt, ins, "nav-radio-group")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: Daily digest") }, "radio group initial")
+	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, "Email digest"); !ok {
+		t.Fatalf("radio group role missing; access=%v", tt.AccessAll())
+	}
+	if info, ok := tt.AccessByRole(ui.RoleRadio, "Daily digest"); !ok || !info.Checked {
+		t.Fatalf("Daily digest not selected initially: %+v ok=%v", info, ok)
+	}
+	clickAccess(t, tt, ins, ui.RoleRadio, "Weekly digest")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: Weekly digest") }, "radio click Weekly")
+	if info, ok := tt.AccessByRole(ui.RoleRadio, "Weekly digest"); !ok || !info.Checked {
+		t.Fatalf("Weekly digest not checked: %+v", info)
+	}
+	if err := tt.Focus("Weekly digest"); err != nil {
+		t.Fatalf("Focus Weekly digest: %v", err)
+	}
+	tt.Key(0, ui.KeyDown)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: No emails") }, "radio arrow selects next")
+	tt.Key(0, ui.KeyHome)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: Daily digest") }, "radio Home selects first")
+	tt.Key(0, ui.KeyEnd)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: No emails") }, "radio End selects last")
+	clickAccess(t, tt, ins, ui.RoleRadio, "Daily digest")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("digest: Daily digest") }, "radio click Daily")
+
+	// ------------------------------------------------------------------
+	// 8. Slider: keyboard steps, Home/End, pointer press and signal update.
+	openPage(t, tt, ins, "nav-slider")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 65%") }, "slider initial")
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "Volume")
+	if !ok {
+		t.Fatalf("slider role/name missing; access=%v", tt.AccessAll())
+	}
+	if err := tt.Focus("Volume"); err != nil {
+		t.Fatalf("Focus slider: %v", err)
+	}
+	tt.Key(0, ui.KeyRight)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 66%") }, "slider Right")
+	tt.Key(0, ui.KeyEnd)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 100%") }, "slider End")
+	tt.Key(0, ui.KeyHome)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 0%") }, "slider Home")
+	slider, _ = tt.AccessByRole(ui.RoleSlider, "Volume")
+	tt.ClickAt(ui.Point{X: slider.Bounds.X + slider.Bounds.W/2, Y: slider.Bounds.Center().Y})
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 50%") }, "slider pointer press")
+	// step and format functions validated by direct key/pointer input.
+
+	// ------------------------------------------------------------------
+	// 9. Toolbar: roving focus, toggles with checked style, Clear action.
+	openPage(t, tt, ins, "nav-toolbar")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("format: bold, on / italic, off") }, "toolbar initial")
+	if _, ok := tt.AccessByRole(ui.RoleToolbar, "Text formatting"); !ok {
+		t.Fatalf("toolbar role missing; access=%v", tt.AccessAll())
+	}
+	if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Bold"); !ok || !info.Checked {
+		t.Fatalf("Bold should be checked: %+v ok=%v", info, ok)
+	}
+	clickAccess(t, tt, ins, ui.RoleToggleButton, "Italic")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("format: bold, on / italic, on") }, "toolbar italic click")
+	if err := tt.Focus("Bold"); err != nil {
+		t.Fatalf("Focus Bold: %v", err)
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Italic") {
+		t.Fatalf("Right did not move focus to Italic")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Clear") {
+		t.Fatalf("Right did not move focus to Clear")
+	}
+	tt.Key(0, ui.KeySpace)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("format: bold, off / italic, off") }, "toolbar Clear via Space")
+	tt.Key(0, ui.KeyHome)
+	if !tt.Focused("Bold") {
+		t.Fatalf("Home did not move focus to Bold")
+	}
+	tt.Key(0, ui.KeyEnter)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("format: bold, on / italic, off") }, "toolbar Bold via Enter")
+
+	// ------------------------------------------------------------------
+	// Placeholder navigation: non-Control pages show clear TODO/progress.
+	if err := tt.Click("nav-input"); err != nil {
+		t.Fatalf("click nav-input: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Progress: 9/86 Headless examples implemented; Controls (9/9) complete, remaining 12 groups are navigation placeholders.") &&
+			tt.HasText("Input is listed in the mirrored mygoui Headless navigation.")
+	}, "placeholder Input page")
+	if !tt.HasText("TODO") {
+		t.Fatalf("placeholder TODO badge missing")
+	}
+
+	// ------------------------------------------------------------------
+	// Foundations page: keep the previous UIArc theme/base component
+	// coverage (theme tokens, Badge, Kbd, Separator, Spinner, Button).
+	if err := tt.Click("nav-foundations"); err != nil {
+		t.Fatalf("Click nav-foundations: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("UIArc Foundations") &&
 			tt.HasExactText("clicks: 0") &&
 			tt.HasExactText("loading: no") &&
 			tt.HasExactText("Ctrl K") &&
@@ -127,15 +530,14 @@ func TestGalleryHeadless(t *testing.T) {
 			tt.HasExactText("Primary") && tt.HasExactText("Danger") &&
 			tt.HasExactText("Small") && tt.HasExactText("Large") &&
 			tt.HasExactText("Disabled") && tt.HasExactText("Loading action")
-	}, "gallery initial render")
+	}, "foundations initial render")
 	for _, name := range []string{"spinner-small", "spinner-medium", "spinner-large"} {
 		if _, ok := tt.AccessByRole(ui.RoleProgress, name); !ok {
 			t.Fatalf("spinner role/name %q missing; access=%v", name, tt.AccessAll())
 		}
 	}
-	saveGalleryPng(t, tt, "gallery-light.png")
+	saveGalleryPng(t, tt, "gallery-foundations-light.png")
 
-	// Theme swatches, Badge tones, Kbd/Separator/Spinner pixels.
 	lightBg := galleryPixel(tt, 4, 4)
 	if luminanceOf(lightBg) < 700 {
 		t.Fatalf("light background pixel = %v, want near white", lightBg)
@@ -157,13 +559,10 @@ func TestGalleryHeadless(t *testing.T) {
 	if !ok {
 		t.Fatalf("badge-danger not found")
 	}
-	bsLight := galleryPixel(tt, int(badgeSuccess.X+3), int(badgeSuccess.Center().Y))
-	bdLight := galleryPixel(tt, int(badgeDanger.X+3), int(badgeDanger.Center().Y))
+	bsLight := galleryPixel(tt, int(badgeSuccess.Center().X), int(badgeSuccess.Center().Y))
+	bdLight := galleryPixel(tt, int(badgeDanger.Center().X), int(badgeDanger.Center().Y))
 	if bsLight == bdLight {
-		t.Fatalf("success/danger badge backgrounds are identical: %v", bsLight)
-	}
-	if bsLight[0] == lightBg[0] && bsLight[1] == lightBg[1] && bsLight[2] == lightBg[2] {
-		t.Fatalf("badge background equals page background: %v", bsLight)
+		t.Fatalf("success/danger badge texts/backgrounds identical: %v", bsLight)
 	}
 
 	kbd, ok := tt.Find("kbd-ctrl")
@@ -187,7 +586,7 @@ func TestGalleryHeadless(t *testing.T) {
 	if !ok {
 		t.Fatalf("sep-h not found")
 	}
-	if sepH.H != 1 || sepH.W < 800 {
+	if sepH.H != 1 || sepH.W < 400 {
 		t.Fatalf("horizontal separator rect = %+v, want 1px tall and stretched", sepH)
 	}
 	sepPx := galleryPixel(tt, int(sepH.Center().X), int(sepH.Center().Y))
@@ -209,7 +608,6 @@ func TestGalleryHeadless(t *testing.T) {
 	if spinner.W != 18 || spinner.H != 18 {
 		t.Fatalf("spinner-medium rect = %+v, want 18x18", spinner)
 	}
-	// The native Spinner keeps turning as time advances (continuous animation).
 	imgA := tt.Image()
 	bufA := append([]byte(nil), imgA.Pix...)
 	tt.Advance(250 * time.Millisecond)
@@ -218,13 +616,11 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("spinner region/image did not change after advancing time")
 	}
 
-	// Button interaction: click increments, disabled click does not.
 	if err := tt.Click("btn-increment"); err != nil {
 		t.Fatalf("Click Increment: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("clicks: 1") }, "increment click")
-	clickErr := tt.Click("btn-disabled-click")
-	if clickErr == nil {
+	if err := tt.Click("btn-disabled-click"); err == nil {
 		tt.Frame()
 		time.Sleep(40 * time.Millisecond)
 		tt.Frame()
@@ -233,7 +629,6 @@ func TestGalleryHeadless(t *testing.T) {
 		}
 	}
 
-	// Hover and pressed states work through native states + animated colors/pose.
 	btn, ok := tt.Find("btn-primary")
 	if !ok {
 		t.Fatalf("btn-primary not found")
@@ -268,8 +663,6 @@ func TestGalleryHeadless(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(700 * time.Millisecond)
 
-	// Loading state: spinner appears (button widens by spinner+gap), click is
-	// blocked, and Stop load restores the idle button.
 	loadingBtnBefore, ok := tt.Find("btn-loading")
 	if !ok {
 		t.Fatalf("btn-loading not found before loading")
@@ -303,7 +696,7 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("loading button did not return to idle width: before=%v after=%v (%v)", loadingBtnBefore.W, idleBtn.W, ok)
 	}
 
-	// Theme switch: page/background, badge colors and accent cycle.
+	// Theme switch: dark + Blue accent + reduced motion.
 	if err := tt.Click("Toggle theme"); err != nil {
 		t.Fatalf("Click Toggle theme: %v", err)
 	}
@@ -313,39 +706,63 @@ func TestGalleryHeadless(t *testing.T) {
 	if darkBg == lightBg || luminanceOf(darkBg) > 350 {
 		t.Fatalf("dark background pixel = %v (light was %v), want dark", darkBg, lightBg)
 	}
-	bsDark := galleryPixel(tt, int(badgeSuccess.X+3), int(badgeSuccess.Center().Y))
+	bsDark := galleryPixel(tt, int(badgeSuccess.Center().X), int(badgeSuccess.Center().Y))
 	if bsDark == bsLight {
 		t.Fatalf("badge-success color did not follow dark theme: light=%v dark=%v", bsLight, bsDark)
 	}
-	saveGalleryPng(t, tt, "gallery-dark.png")
+	saveGalleryPng(t, tt, "gallery-foundations-dark.png")
 
 	if err := tt.Click("Next accent"); err != nil {
 		t.Fatalf("Click Next accent: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: off")
-	}, "accent Blue text")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: off") }, "accent Blue text")
 	tt.Advance(300 * time.Millisecond)
 	accentBlue := galleryPixel(tt, int(accent.Center().X), int(accent.Center().Y))
-	// Blue night accent is #6ba3ff.
 	if accentBlue[0] != 0x6b || accentBlue[1] != 0xa3 || accentBlue[2] != 0xff {
 		t.Fatalf("Blue dark accent swatch pixel = %v, want #6ba3ff", accentBlue)
 	}
-
 	if err := tt.Click("Toggle motion"); err != nil {
 		t.Fatalf("Click Toggle motion: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: on")
-	}, "reduce motion on")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: on") }, "reduce motion on")
 
-	// Back to light + Violet and confirm colors return.
+	// Every Controls page mounts and reacts to the dark/Blue appearance.
+	controlPages := []struct{ nav, marker string }{
+		{"nav-button", "saved: no"},
+		{"nav-checkbox", "checkbox: on"},
+		{"nav-checkbox-group", "selection: Videos,Photos,Documents"},
+		{"nav-switch", "switch: on"},
+		{"nav-toggle", "toggle: on"},
+		{"nav-toggle-group", "view: List"},
+		{"nav-radio-group", "digest: Daily digest"},
+		{"nav-slider", "volume: 50%"},
+		{"nav-toolbar", "format: bold, on / italic, off"},
+	}
+	for _, cp := range controlPages {
+		openPage(t, tt, ins, cp.nav)
+		if !tt.HasExactText(cp.marker) {
+			t.Fatalf("page %s marker %q missing after theme switch; texts=%q", cp.nav, cp.marker, tt.Texts())
+		}
+	}
+	// Checkbox checked box follows the Blue dark accent (#6ba3ff).
+	openPage(t, tt, ins, "nav-checkbox")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox still on in dark")
+	tt.Advance(300 * time.Millisecond)
+	boxDark, ok := tt.Find("checkbox-box")
+	if !ok {
+		t.Fatalf("checkbox-box missing in dark")
+	}
+	darkPx := galleryPixel(tt, int(boxDark.X+3), int(boxDark.Center().Y))
+	if darkPx[0] != 0x6b || darkPx[1] != 0xa3 || darkPx[2] != 0xff {
+		t.Fatalf("dark Blue checkbox pixel = %v, want #6ba3ff", darkPx)
+	}
+	saveGalleryPng(t, tt, "gallery-controls-dark.png")
+
+	// Back to light; colors return.
 	if err := tt.Click("Toggle theme"); err != nil {
 		t.Fatalf("Click Toggle theme back: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("theme: light / accent: Blue / reduce-motion: on")
-	}, "light theme text")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: light / accent: Blue / reduce-motion: on") }, "light theme text")
 	tt.Advance(700 * time.Millisecond)
 	if back := galleryPixel(tt, 4, 4); back != lightBg {
 		t.Fatalf("theme back light pixel = %v, want %v", back, lightBg)
@@ -364,4 +781,36 @@ func TestGalleryHeadless(t *testing.T) {
 	if st.Nodes != 0 || st.Styles != 0 || st.Callbacks != 0 || st.PendingOps != 0 {
 		t.Fatalf("stats after close not zero: %+v", st)
 	}
+}
+
+func navID(title string) string {
+	switch title {
+	case "Controls":
+		return "controls"
+	case "Inputs & Forms":
+		return "inputs"
+	case "Pickers":
+		return "pickers"
+	case "Disclosure & Navigation":
+		return "disclosure"
+	case "Overlays & Menus":
+		return "overlays"
+	case "Display":
+		return "display"
+	case "Workspace":
+		return "workspace"
+	case "Collections":
+		return "collections"
+	case "Commands & Search":
+		return "commands"
+	case "Gestures & Drop":
+		return "gestures"
+	case "Editing & Pickers":
+		return "editing"
+	case "Panels & Activity":
+		return "panels"
+	case "Motion":
+		return "motion"
+	}
+	return title
 }

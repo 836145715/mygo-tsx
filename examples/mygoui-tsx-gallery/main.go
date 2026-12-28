@@ -1,7 +1,9 @@
-// Command mygoui-tsx-gallery is the gallery example for the mygoui-tsx
-// workspace package: it opens a real MyGo window and loads TSX built by
-// @mygo-tsx/cli, showing the UIArc theme foundation and the 5 base components
-// (Badge, Separator, Kbd, Spinner, Button).
+// Command mygoui-tsx-gallery is the mygoui Headless parity gallery: it opens
+// a real MyGo window and loads TSX built by @mygo-tsx/cli, mirroring the 13
+// mygoui Headless groups and 86 examples in the navigation. Controls (9/9) is
+// implemented and the other 12 groups are TODO placeholders; the UIArc
+// Foundations page keeps the 5 base components (Badge, Separator, Kbd,
+// Spinner, Button).
 //
 // Build & run:
 //
