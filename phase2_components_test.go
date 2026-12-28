@@ -753,6 +753,17 @@ export default function App(props: any) {
 	if disposedCount != 0 || lastProp != "v1" {
 		t.Fatalf("disposed=%d lastProp=%q", disposedCount, lastProp)
 	}
+	// The widget's "label" prop is widget data (PropSignal), not an
+	// accessibility override: the rendered Text keeps its accessible name.
+	sawWidgetText := false
+	for _, acc := range tt.AccessAll() {
+		if acc.Role == ui.RoleText && acc.Name == "probe-widget:v1" {
+			sawWidgetText = true
+		}
+	}
+	if !sawWidgetText {
+		t.Fatalf("widget accessible text missing; AccessAll=%+v", tt.AccessAll())
+	}
 	// JS getter prop update reaches the widget through PropSignal and OnProp.
 	clickAndWait(t, tt, ins, "relabel-probe", func() bool { return tt.HasExactText("probe-widget:v2") }, "widget reactive prop update")
 	if lastProp != "v2" || propUpdates < 2 {

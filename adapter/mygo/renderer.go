@@ -178,14 +178,30 @@ func (a *Adapter) gridAttr(rec *NodeRecord) s.Attr {
 }
 
 func (a *Adapter) common(rec *NodeRecord, el ui.Element) ui.Element {
+	return a.applyCommon(rec, el, true)
+}
+
+// widgetCommon applies the shared style/disabled/hidden bindings to a custom
+// widget element WITHOUT treating the widget's "label" prop as an
+// accessibility label. Custom widgets use props such as label via
+// WidgetContext.PropSignal as their own data; the adapter must not overwrite
+// the accessible name of the element the widget rendered (the widget can call
+// Element.Label itself if it wants an explicit accessible name).
+func (a *Adapter) widgetCommon(rec *NodeRecord, el ui.Element) ui.Element {
+	return a.applyCommon(rec, el, false)
+}
+
+func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui.Element {
 	if !el.Valid() {
 		return el
 	}
 	el = el.Style(a.styleAttr(rec)).
 		Disabled(func() bool { return rec.disabled.Get() }).
 		Hidden(func() bool { return rec.hidden.Get() })
-	if _, ok := rec.props["label"]; ok {
-		el = el.Label(func() string { return rec.label.Get() })
+	if withLabel {
+		if _, ok := rec.props["label"]; ok {
+			el = el.Label(func() string { return rec.label.Get() })
+		}
 	}
 	return el
 }
@@ -726,7 +742,7 @@ func (a *Adapter) buildWidget(rec *NodeRecord, children func()) ui.Element {
 	if !el.Valid() {
 		return a.buildInlineError("widget " + rec.Type + " returned invalid element")
 	}
-	el = a.common(rec, el)
+	el = a.widgetCommon(rec, el)
 	if len(rec.children.Peek()) > 0 {
 		el.Children(children)
 	}
