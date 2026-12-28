@@ -353,7 +353,11 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 		Modules:            mods,
 		InitialProps:       opts.Props,
 		DevMode:            ins.engine.opts.DevMode,
-		OnError:            ins.recordError,
+		WindowSize: func() (float64, float64, bool) {
+			w, h, ok := ins.adapter.WindowSize()
+			return float64(w), float64(h), ok
+		},
+		OnError: ins.recordError,
 	})
 	if err != nil {
 		return nil, err
@@ -416,6 +420,11 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 			cur.DispatchEvent(nodeID, event, payload)
 		}
 	})
+	adapter.SetOnWindowSize(func(w, h float32) {
+		if cur := inst.active.Load(); cur != nil {
+			cur.DispatchWindowSize(w, h)
+		}
+	})
 	adapter.SetOnReload(func() {
 		go func() {
 			src, ok := inst.lastSource()
@@ -435,6 +444,9 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	}
 	adapter.SetRoot(rootID)
 	inst.storeLastSource(src, data)
+	// The fresh Session mounted before Render binds a size; replay the
+	// current content size once its windowSize() subscriber exists.
+	adapter.PushWindowSize()
 	return inst, nil
 }
 
@@ -656,6 +668,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 		return err
 	}
 	ins.adapter.SetRoot(rootID)
+	ins.adapter.PushWindowSize()
 	ins.errMu.Lock()
 	ins.err = nil
 	ins.errMu.Unlock()

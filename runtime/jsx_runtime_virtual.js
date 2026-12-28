@@ -8,7 +8,9 @@ import {
   removeChild as bridgeRemoveChild,
   addEvent as bridgeAddEvent,
   batchCommit as bridgeBatchCommit,
-  reportError as bridgeReportError
+  reportError as bridgeReportError,
+  windowSize as bridgeWindowSize,
+  subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
 var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
 function reportError(err) {

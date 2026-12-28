@@ -175,3 +175,48 @@ export default function App() {
 	}
 	closeAndDone(t, ins, tt)
 }
+
+// TestRuntimeWindowSizeAndPosition covers the reactive windowSize() signal
+// bridged from ui.Context.Size (initial size + Tester.Resize) and the
+// position/inset/zIndex style properties used by the responsive gallery shell.
+func TestRuntimeWindowSizeAndPosition(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	tsx := `
+import { windowSize, Column, Box, Text } from "@mygo-tsx/core";
+export default function App() {
+  const size = windowSize();
+  return <Column label="root" style={{ w: "fill", h: "fill", bg: "#ffffff", position: "relative" }}>
+    <Text label="size-label" style={{ fg: "#000000" }}>{() => Math.round(size.get().width) + "x" + Math.round(size.get().height)}</Text>
+    <Text label="narrow-label" style={{ fg: "#000000" }}>{() => size.get().width < 600 ? "narrow" : "wide"}</Text>
+    <Box label="overlay-box" style={() => ({
+      position: "absolute", top: 20, left: 30, w: 40, h: 24, zIndex: 5,
+      bg: "#ff0000",
+    })} />
+  </Column>;
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{})
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("600x420") && tt.HasExactText("wide")
+	}, "window size initial")
+
+	overlay, ok := tt.Find("overlay-box")
+	if !ok {
+		t.Fatalf("overlay-box missing")
+	}
+	if overlay.X != 30 || overlay.Y != 20 || overlay.W != 40 || overlay.H != 24 {
+		t.Fatalf("absolute overlay rect = %+v, want x=30 y=20 40x24", overlay)
+	}
+	if got := tt.Image().RGBAAt(35, 25); got.R != 255 || got.G != 0 || got.B != 0 {
+		t.Fatalf("overlay pixel = %+v, want red", got)
+	}
+
+	tt.Resize(420, 300)
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("420x300") && tt.HasExactText("narrow")
+	}, "window size resize")
+	overlay, ok = tt.Find("overlay-box")
+	if !ok || overlay.X != 30 || overlay.Y != 20 {
+		t.Fatalf("overlay after resize = %+v ok=%v", overlay, ok)
+	}
+	closeAndDone(t, ins, tt)
+}

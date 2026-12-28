@@ -15,6 +15,14 @@ export interface Signal<T> {
 }
 
 export function signal<T>(initial: T, opts?: { equals?: (a: T, b: T) => boolean }): Signal<T>;
+
+export interface WindowSize {
+  width: number;
+  height: number;
+}
+
+/** Reactive size of the hosting MyGo window content in DIPs (ui.Context.Size). */
+export function windowSize(): Signal<WindowSize>;
 export function memo<T>(fn: () => T): () => T;
 export function effect(fn: () => void): void;
 export function batch<T>(fn: () => T): T;
@@ -125,6 +133,13 @@ export interface StyleSpec {
   noWrap?: boolean;
   /** Italic text (mapped to MyGo s.Italic). */
   italic?: boolean | (() => boolean);
+  /** Placement mode (absolute takes the element out of flow for overlays/drawers). */
+  position?: "relative" | "absolute" | "sticky" | (() => "relative" | "absolute" | "sticky");
+  top?: LengthValue | (() => LengthValue);
+  right?: LengthValue | (() => LengthValue);
+  bottom?: LengthValue | (() => LengthValue);
+  left?: LengthValue | (() => LengthValue);
+  zIndex?: number | (() => number);
   /** Alignment of this element within its parent's cross axis. */
   alignSelf?: AlignValue;
   /** Pose translation X in DIPs (painter-side, after layout). */
@@ -193,6 +208,12 @@ export interface ConstantStyleSpec {
   overflow?: OverflowValue;
   noWrap?: boolean;
   italic?: boolean;
+  position?: "relative" | "absolute" | "sticky";
+  top?: LengthValue;
+  right?: LengthValue;
+  bottom?: LengthValue;
+  left?: LengthValue;
+  zIndex?: number;
   alignSelf?: AlignValue;
   x?: number;
   y?: number;

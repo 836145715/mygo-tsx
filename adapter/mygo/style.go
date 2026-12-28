@@ -514,6 +514,22 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 			}
 			attrs = append(attrs, a)
 			continue
+		case "position":
+			str, err := asString(v)
+			if err != nil {
+				return nil, fmt.Errorf("position: %w", err)
+			}
+			switch str {
+			case "relative":
+				attrs = append(attrs, s.Position(s.Relative))
+			case "absolute":
+				attrs = append(attrs, s.Position(s.Absolute))
+			case "sticky":
+				attrs = append(attrs, s.Position(s.Sticky))
+			default:
+				return nil, fmt.Errorf("position: unknown value %q", str)
+			}
+			continue
 		case "direction":
 			str, err := asString(v)
 			if err != nil {
@@ -565,7 +581,8 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 			continue
 		}
 		n, err := asFloat(v) // numeric properties below; length props also
-		if key == "w" || key == "h" || key == "minW" || key == "minH" || key == "maxW" || key == "maxH" {
+		if key == "w" || key == "h" || key == "minW" || key == "minH" || key == "maxW" || key == "maxH" ||
+			key == "top" || key == "right" || key == "bottom" || key == "left" {
 			ln, lerr := asLength(v)
 			if lerr != nil {
 				return nil, fmt.Errorf("%s: %w", key, lerr)
@@ -583,6 +600,14 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 				attrs = append(attrs, s.MaxWidth(ln))
 			case "maxH":
 				attrs = append(attrs, s.MaxHeight(ln))
+			case "top":
+				attrs = append(attrs, s.Top(ln))
+			case "right":
+				attrs = append(attrs, s.Right(ln))
+			case "bottom":
+				attrs = append(attrs, s.Bottom(ln))
+			case "left":
+				attrs = append(attrs, s.Left(ln))
 			}
 			continue
 		}
@@ -634,6 +659,11 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 			attrs = append(attrs, s.MaxLines(int(n)))
 		case "borderWidth":
 			attrs = append(attrs, s.BorderWidth(n))
+		case "zIndex":
+			if float64(n) != math.Trunc(float64(n)) || n < -32768 || n > 32767 {
+				return nil, fmt.Errorf("zIndex expects an integer within -32768..32767, got %v", n)
+			}
+			attrs = append(attrs, s.ZIndex(int(n)))
 		case "x":
 			attrs = append(attrs, s.X(n))
 		case "y":

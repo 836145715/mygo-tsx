@@ -8,7 +8,9 @@ import {
   removeChild as bridgeRemoveChild,
   addEvent as bridgeAddEvent,
   batchCommit as bridgeBatchCommit,
-  reportError as bridgeReportError
+  reportError as bridgeReportError,
+  windowSize as bridgeWindowSize,
+  subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
 var __mygo_tsx_meta__ = {
   protocolVersion: 1,
@@ -781,6 +783,50 @@ function mountDescriptor(desc, parentHost) {
 }
 var nextCallbackId = 1;
 var callbacks = /* @__PURE__ */ new Map();
+var DEFAULT_WINDOW_SIZE = { width: 920, height: 700 };
+var windowSizeSignal = null;
+function parseHostWindowSize(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object") return null;
+    return {
+      width: Number(v.width) || 0,
+      height: Number(v.height) || 0,
+      ready: Boolean(v.ready)
+    };
+  } catch (_) {
+    return null;
+  }
+}
+function windowSize() {
+  if (windowSizeSignal) return windowSizeSignal;
+  const sig = new SignalImpl({ ...DEFAULT_WINDOW_SIZE });
+  windowSizeSignal = sig;
+  try {
+    const initial = parseHostWindowSize(bridgeWindowSize());
+    if (initial && initial.ready && initial.width > 0 && initial.height > 0) {
+      sig.value = { width: initial.width, height: initial.height };
+    }
+  } catch (err) {
+    reportError(err);
+  }
+  const cbId = nextCallbackId++;
+  callbacks.set(cbId, (payload) => {
+    if (!payload || typeof payload !== "object") return;
+    const width = Number(payload.width);
+    const height = Number(payload.height);
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      sig.set({ width, height });
+    }
+  });
+  try {
+    bridgeSubscribeWindowSize(cbId);
+  } catch (err) {
+    reportError(err);
+  }
+  return sig;
+}
 function mountHostEntry(desc, parentHost, owner) {
   const type = desc.type;
   const props = desc.props || {};
@@ -1165,5 +1211,6 @@ export {
   memo,
   onCleanup,
   signal,
-  widget
+  widget,
+  windowSize
 };

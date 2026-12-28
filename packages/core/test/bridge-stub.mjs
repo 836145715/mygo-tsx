@@ -7,6 +7,8 @@ let nextId = 1;
 export function __resetBridge() {
   ops = [];
   errors = [];
+  windowSizeCalls = 0;
+  windowSizeSubscriptions = [];
   nextId = 1;
 }
 
@@ -44,4 +46,13 @@ export function batchCommit() {
 export function reportError(message, stack) {
   errors.push({ message, stack });
   ops.push({ op: "reportError", message, stack });
+}
+export let windowSizeCalls = 0;
+export let windowSizeSubscriptions = [];
+export function windowSize() {
+  windowSizeCalls++;
+  return JSON.stringify({ width: 0, height: 0, ready: false });
+}
+export function subscribeWindowSize(cbId) {
+  windowSizeSubscriptions.push(cbId);
 }

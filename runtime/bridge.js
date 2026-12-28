@@ -40,3 +40,11 @@ export function batchCommit(ops) {
 export function reportError(message, stack) {
   host.reportError(String(message), stack === undefined ? "" : String(stack));
 }
+
+export function windowSize() {
+  return host.windowSize();
+}
+
+export function subscribeWindowSize(cbId) {
+  host.subscribeWindowSize(Number(cbId));
+}

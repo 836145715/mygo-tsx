@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   signal,
+  windowSize,
   memo,
   effect,
   batch,
@@ -54,7 +55,7 @@ import {
   __dispatchEvent,
   __flushForTests,
 } from "../src/index.ts";
-import { ops, errors, __resetBridge } from "./bridge-stub.mjs";
+import { ops, errors, windowSizeCalls, windowSizeSubscriptions, __resetBridge } from "./bridge-stub.mjs";
 
 function reset() {
   __resetBridge();
@@ -159,6 +160,30 @@ function reset() {
   show.set(true);
   __flushForTests();
   assert.equal(cleanups, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Window size signal: cached, defaults until bound, native resize dispatch
+{
+  reset();
+  const size = windowSize();
+  assert.equal(size.get().width, 920);
+  assert.equal(size.get().height, 700);
+  assert.equal(windowSizeCalls, 1);
+  assert.equal(windowSizeSubscriptions.length, 1);
+  assert.equal(windowSize(), size);
+  assert.equal(windowSizeCalls, 1);
+  const cbId = windowSizeSubscriptions[0];
+  __dispatchEvent(cbId, JSON.stringify({ width: 640, height: 480 }));
+  __flushForTests();
+  assert.deepEqual(size.get(), { width: 640, height: 480 });
+  __dispatchEvent(cbId, JSON.stringify({ width: 1280, height: 800 }));
+  __flushForTests();
+  assert.deepEqual(size.get(), { width: 1280, height: 800 });
+  // Invalid payloads are ignored instead of zeroing the layout.
+  __dispatchEvent(cbId, JSON.stringify({ width: 0, height: 0 }));
+  __flushForTests();
+  assert.deepEqual(size.get(), { width: 1280, height: 800 });
 }
 
 // ---------------------------------------------------------------------------

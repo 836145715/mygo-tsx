@@ -42,6 +42,10 @@ type Options struct {
 	Modules            []runtime.HostModule
 	// InitialProps is passed to the module's __mygo_mount(props) hook.
 	InitialProps map[string]any
+	// WindowSize reports the current window content size (DIPs) for the
+	// synchronous windowSize() bridge query; ok is false before a MyGo
+	// Context is bound.
+	WindowSize func() (width, height float64, ok bool)
 
 	// DevMode controls strict protocol validation (reserved for Phase 2
 	// widget/property checks; handle-level validation is always strict).
@@ -90,6 +94,9 @@ type Session struct {
 	uiMu       sync.Mutex
 	uiEvents   map[uint32]map[string]uint32
 	uiChildren map[uint32]map[uint32]bool
+
+	// Callback id registered by the JS windowSize() bridge subscriber.
+	windowCb atomic.Uint32
 
 	errMu sync.Mutex
 	err   error
@@ -267,17 +274,63 @@ func (s *Session) Script() *runtime.Script { return s.script }
 
 func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 	return map[string]runtime.HostFunc{
-		"registerStyles": s.hostRegisterStyles,
-		"createNode":     s.hostCreateNode,
-		"createText":     s.hostCreateText,
-		"setProp":        s.hostSetProp,
-		"insertChild":    s.hostInsertChild,
-		"removeChild":    s.hostRemoveChild,
-		"addEvent":       s.hostAddEvent,
-		"removeEvent":    s.hostRemoveEvent,
-		"batchCommit":    s.hostBatchCommit,
-		"reportError":    s.hostReportError,
+		"registerStyles":      s.hostRegisterStyles,
+		"createNode":          s.hostCreateNode,
+		"createText":          s.hostCreateText,
+		"setProp":             s.hostSetProp,
+		"insertChild":         s.hostInsertChild,
+		"removeChild":         s.hostRemoveChild,
+		"addEvent":            s.hostAddEvent,
+		"removeEvent":         s.hostRemoveEvent,
+		"batchCommit":         s.hostBatchCommit,
+		"reportError":         s.hostReportError,
+		"windowSize":          s.hostWindowSize,
+		"subscribeWindowSize": s.hostSubscribeWindowSize,
 	}
+}
+
+func (s *Session) hostWindowSize(args []any) (any, error) {
+	w, h, ok := float64(0), float64(0), false
+	if s.opts.WindowSize != nil {
+		w, h, ok = s.opts.WindowSize()
+	}
+	data, err := json.Marshal(map[string]any{
+		"width": w, "height": h, "ready": ok,
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func (s *Session) hostSubscribeWindowSize(args []any) (any, error) {
+	if len(args) == 0 {
+		return nil, &protocol.BridgeError{Op: "subscribeWindowSize", Reason: "missing callback id"}
+	}
+	cb, err := argUint32(args, 0)
+	if err != nil || cb == 0 {
+		return nil, &protocol.BridgeError{Op: "subscribeWindowSize", Reason: "invalid callback id"}
+	}
+	s.windowCb.Store(cb)
+	return nil, nil
+}
+
+// DispatchWindowSize posts a window content size update to the JS
+// windowSize() signal. It is safe to call from the UI thread and never blocks.
+func (s *Session) DispatchWindowSize(width, height float32) bool {
+	cb := s.windowCb.Load()
+	if cb == 0 || s.closed.Load() {
+		return false
+	}
+	data, err := json.Marshal(map[string]any{"width": float64(width), "height": float64(height)})
+	if err != nil {
+		return false
+	}
+	script := s.script
+	if script == nil {
+		return false
+	}
+	return script.PostCall("__mygo_dispatch", []any{int64(cb), string(data)}, s.reportError)
 }
 
 func (s *Session) hostReportError(args []any) (any, error) {

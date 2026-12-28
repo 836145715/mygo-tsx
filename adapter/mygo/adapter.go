@@ -212,6 +212,14 @@ type Adapter struct {
 	ctx    *ui.Context
 	queue  []func()
 
+	sizeMu      sync.Mutex
+	winW        float32
+	winH        float32
+	winReady    bool
+	windowBound bool
+
+	onWindowSize func(w, h float32)
+
 	onEvent  func(nodeID uint32, event string, payload map[string]any)
 	onReload func()
 
@@ -305,15 +313,63 @@ func (a *Adapter) Post(fn func()) {
 // FIFO order (each via Context.Post, so Tester.Frame drains them).
 func (a *Adapter) bindContext(ctx *ui.Context) {
 	a.dispMu.Lock()
-	defer a.dispMu.Unlock()
 	a.ctx = ctx
-	if len(a.queue) > 0 {
-		q := a.queue
-		a.queue = nil
-		for _, fn := range q {
-			ctx.Post(fn)
-		}
+	q := a.queue
+	a.queue = nil
+	a.dispMu.Unlock()
+	a.bindWindowSize(ctx)
+	for _, fn := range q {
+		ctx.Post(fn)
 	}
+}
+
+// SetOnWindowSize registers a UI-thread callback invoked with the window's
+// content size (DIPs) once the MyGo Context is bound and whenever it resizes.
+func (a *Adapter) SetOnWindowSize(fn func(w, h float32)) { a.onWindowSize = fn }
+
+// WindowSize returns the latest window content size known to the adapter.
+// It is safe to call from the JS goroutine.
+func (a *Adapter) WindowSize() (w, h float32, ok bool) {
+	a.sizeMu.Lock()
+	defer a.sizeMu.Unlock()
+	return a.winW, a.winH, a.winReady
+}
+
+// PushWindowSize reports the current size again (for example after a reload
+// mounted a fresh Session that has not seen a resize yet).
+func (a *Adapter) PushWindowSize() {
+	a.sizeMu.Lock()
+	w, h, ok := a.winW, a.winH, a.winReady
+	a.sizeMu.Unlock()
+	if ok && a.onWindowSize != nil {
+		a.onWindowSize(w, h)
+	}
+}
+
+func (a *Adapter) setWindowSize(w, h float32) {
+	a.sizeMu.Lock()
+	if a.winReady && a.winW == w && a.winH == h {
+		a.sizeMu.Unlock()
+		return
+	}
+	a.winW, a.winH, a.winReady = w, h, true
+	a.sizeMu.Unlock()
+	if a.onWindowSize != nil {
+		a.onWindowSize(w, h)
+	}
+}
+
+func (a *Adapter) bindWindowSize(ctx *ui.Context) {
+	if ctx == nil || a.windowBound {
+		return
+	}
+	a.windowBound = true
+	size := ctx.Size()
+	cur := size.Peek()
+	a.setWindowSize(cur.Width, cur.Height)
+	ui.Watch(size.Get, func(sz, _ ui.Size) {
+		a.setWindowSize(sz.Width, sz.Height)
+	})
 }
 
 // ShowError displays the native error degradation card. It is safe to call
