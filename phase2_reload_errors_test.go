@@ -221,6 +221,24 @@ export function __mygo_dispatch(cbId) { if (cbId === 1) { throw new Error("boom-
 	if protocol.CodeOf(ins1.Err()) != protocol.CodeRuntime {
 		t.Fatalf("instance1 err code = %q (%v)", protocol.CodeOf(ins1.Err()), ins1.Err())
 	}
+	// The error card's text must stay readable to assistive technology and
+	// the automation tree: no internal label may replace the summary or the
+	// error message.
+	var sawTitle, sawMessage, sawReload bool
+	for _, a := range tt1.AccessAll() {
+		switch {
+		case a.Role == ui.RoleText && a.Name == "界面渲染错误":
+			sawTitle = true
+		case a.Role == ui.RoleText && strings.Contains(a.Name, "boom-in-instance"):
+			sawMessage = true
+		case a.Role == ui.RoleButton && a.Name == "重新加载":
+			sawReload = true
+		}
+	}
+	if !sawTitle || !sawMessage || !sawReload {
+		t.Errorf("error card accessible names: title=%v message=%v reload=%v; all=%+v",
+			sawTitle, sawMessage, sawReload, tt1.AccessAll())
+	}
 
 	// Instance 2 is unaffected by instance 1's error.
 	tt2.Frame()

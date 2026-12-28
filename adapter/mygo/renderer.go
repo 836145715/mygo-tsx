@@ -317,7 +317,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				s.Radius(6),
 			))
 		el.Children(func() {
-			ui.Text(func() string { return rec.text.Get() }).Label("mygo-tsx-error-message")
+			ui.Text(func() string { return rec.text.Get() })
 		})
 		return el
 	case "Grid":
@@ -986,7 +986,7 @@ func (a *Adapter) buildInlineError(msg string) ui.Element {
 			s.Radius(6),
 		))
 	el.Children(func() {
-		ui.Text(msg).Label("mygo-tsx-error-message")
+		ui.Text(msg)
 	})
 	return el
 }
@@ -1001,8 +1001,8 @@ func (a *Adapter) buildErrorCard() {
 			s.Radius(6),
 		))
 	el.Children(func() {
-		ui.Text("界面渲染错误").Label("mygo-tsx-error-title").Style(s.Of(s.TextColor(s.Palette.Danger)))
-		ui.Text(func() string { return a.errorText.Get() }).Label("mygo-tsx-error-message")
+		ui.Text("界面渲染错误").Style(s.Of(s.TextColor(s.Palette.Danger)))
+		ui.Text(func() string { return a.errorText.Get() })
 		if a.onReload != nil {
 			ui.Button("重新加载").Label("重新加载").OnClick(func() {
 				if a.onReload != nil {
