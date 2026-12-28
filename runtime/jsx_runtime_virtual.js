@@ -77,7 +77,11 @@ function jsx(type, props, key) {
     return { kind: "fragment", children: props ? props.children : null, key };
   }
   if (typeof type === "function") {
-    return { kind: "component", component: type, props: props || {}, key };
+    let merged = props || {};
+    if (type === For && key !== void 0 && merged.key === void 0) {
+      merged = { ...merged, key };
+    }
+    return { kind: "component", component: type, props: merged, key };
   }
   if (typeof type === "string") {
     return { kind: "host", type, props: props || {}, key };
@@ -86,6 +90,14 @@ function jsx(type, props, key) {
 }
 var jsxs = jsx;
 var jsxDEV = jsx;
+function For(props = {}) {
+  return {
+    kind: "for",
+    each: props.each,
+    key: props.key,
+    render: props.children !== void 0 ? props.children : props.render
+  };
+}
 export {
   Fragment,
   jsx,

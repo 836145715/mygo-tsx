@@ -403,7 +403,14 @@ export function jsx(type: any, props: any, key?: any): any {
     return { kind: "fragment", children: props ? props.children : null, key };
   }
   if (typeof type === "function") {
-    return { kind: "component", component: type, props: props || {}, key };
+    let merged = props || {};
+    // Automatic JSX passes `key` as the third argument, while For exposes the
+    // key function as a prop. Merge it back for For so `<For key={...}>`
+    // behaves like For({ key: ... }); explicit props.key wins.
+    if (type === For && key !== undefined && merged.key === undefined) {
+      merged = { ...merged, key };
+    }
+    return { kind: "component", component: type, props: merged, key };
   }
   if (typeof type === "string") {
     return { kind: "host", type, props: props || {}, key };

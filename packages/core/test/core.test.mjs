@@ -7,6 +7,7 @@ import {
   onCleanup,
   Show,
   For,
+  jsx,
   Dynamic,
   Column,
   Row,
@@ -333,6 +334,71 @@ function reset() {
   items.set(["c"]);
   __flushForTests();
   assert.equal(cleanups, 3);
+}
+
+// JSX-compiled <For key={fn}> passes key as jsx's third argument; it must
+// still reach For's key function instead of being dropped (index keys).
+{
+  reset();
+  const items = signal(["a", "b", "c"]);
+  let renders = 0;
+  let cleanups = 0;
+  function App() {
+    return jsx(
+      Column,
+      {
+        children: jsx(
+          For,
+          {
+            each: () => items.get(),
+            children: (item) => {
+              renders++;
+              onCleanup(() => cleanups++);
+              return Text({ children: "jsxkey-" + item });
+            },
+          },
+          (item) => item,
+        ),
+      },
+    );
+  }
+  __mountComponent(App);
+  assert.equal(renders, 3);
+  ops.length = 0;
+  items.set(["c", "a", "b"]);
+  __flushForTests();
+  assert.equal(renders, 3);
+  assert.equal(cleanups, 0);
+  assert.equal(ops.filter((o) => o.op === "removeChild").length, 0);
+  assert.ok(ops.some((o) => o.op === "insertChild"));
+  // An explicit props.key still wins over the jsx key argument.
+  reset();
+  const explicit = signal(["p", "q"]);
+  let explicitRenders = 0;
+  function App2() {
+    return jsx(
+      Column,
+      {
+        children: jsx(
+          For,
+          {
+            each: () => explicit.get(),
+            key: (item) => item,
+            children: (item) => {
+              explicitRenders++;
+              return Text({ children: "explicit-" + item });
+            },
+          },
+          () => "ignored-key",
+        ),
+      },
+    );
+  }
+  __mountComponent(App2);
+  explicit.set(["q", "p"]);
+  __flushForTests();
+  assert.equal(explicitRenders, 2);
+  assert.equal(errors.length, 0);
 }
 
 // ---------------------------------------------------------------------------
