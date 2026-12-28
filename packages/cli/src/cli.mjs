@@ -1,6 +1,7 @@
-// @mygo-tsx/cli Phase 1 build command.
+// @mygo-tsx/cli build and dev commands.
 import fs from "node:fs";
 import path from "node:path";
+import { exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -18,22 +19,47 @@ function usage() {
 
 Usage:
   mygo-tsx build [entry] [--outfile <path>] [--module-id <id>]
+  mygo-tsx dev [entry] [--outfile <path>] [--module-id <id>]
+               [--manifest <path>] [--on-reload <command>]
   mygo-tsx --help
 
 Defaults:
   entry    src/ui.tsx
   outfile  dist/ui.js
 
-The output is a single ESM module (jsx automatic, jsxImportSource
-"@mygo-tsx/core") with a static protocol metadata header:
-  /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
-and exports __mygo_mount / __mygo_dispatch / __mygo_tsx_meta__.
-It imports only the virtual __mygo_bridge module resolved by the Go runtime.
+build:
+  The output is a single ESM module (jsx automatic, jsxImportSource
+  "@mygo-tsx/core") with a static protocol metadata header:
+    /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
+  and exports __mygo_mount(props) / __mygo_dispatch / __mygo_tsx_meta__.
+  It imports only the virtual __mygo_bridge module resolved by the Go runtime.
+
+dev:
+  Watches the entry file's directory, rebuilds on changes and writes the
+  artifact. Host notification (documented mechanism for Instance.Reload):
+    --manifest <path>       write/update JSON
+                            {"generation":N,"ok":true,"outfile":...,
+                             "entry":...,"moduleId":...,"builtAt":...}
+                            (or {"generation":N,"ok":false,"error":...} on a
+                            failed rebuild; the last good artifact stays)
+    --on-reload <command>   run a shell command after each successful rebuild
+                            with env MYGO_TSX_RELOAD_FILE (absolute outfile),
+                            MYGO_TSX_RELOAD_GENERATION and
+                            MYGO_TSX_RELOAD_ENTRY.
+  A host can watch the manifest or run a reload callback that re-reads the
+  outfile and calls Instance.Reload(ctx, FromFile(...)).
 `;
 }
 
 function parseArgs(argv) {
-  const args = { entry: null, outfile: null, moduleId: null, help: false };
+  const args = {
+    entry: null,
+    outfile: null,
+    moduleId: null,
+    manifest: null,
+    onReload: null,
+    help: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") args.help = true;
@@ -45,7 +71,13 @@ function parseArgs(argv) {
       args.moduleId = argv[++i];
     } else if (a.startsWith("--module-id=")) {
       args.moduleId = a.slice("--module-id=".length);
-    } else if (a.startsWith("-")) {
+    } else if (a === "--manifest") {
+      args.manifest = argv[++i];
+    } else if (a.startsWith("--manifest=")) args.manifest = a.slice("--manifest=".length);
+    else if (a === "--on-reload") {
+      args.onReload = argv[++i];
+    } else if (a.startsWith("--on-reload=")) args.onReload = a.slice("--on-reload=".length);
+    else if (a.startsWith("-")) {
       throw new Error(`unknown option ${a}`);
     } else if (!args.entry) {
       args.entry = a;
@@ -71,34 +103,53 @@ function makePlugin(entryPath) {
 import * as __core from "@mygo-tsx/core";
 import __App from "mygo-tsx-entry";
 export const __mygo_tsx_meta__ = __core.__mygo_tsx_meta__;
-export function __mygo_mount() { return __core.__mountComponent(__App); }
+export function __mygo_mount(props) { return __core.__mountComponent(__App, props); }
 export function __mygo_dispatch(cbId, payloadJson) { return __core.__dispatchEvent(cbId, payloadJson); }
 export default __App;
 `,
         resolveDir: path.dirname(entryPath),
         loader: "js",
       }));
+      // Host modules registered with Engine.RegisterModule (e.g. "host:add",
+      // "launcher:host") are resolved by the Go runtime's virtual module
+      // resolver at Load time, so leave bare specifiers external. Relative and
+      // absolute imports still bundle from disk.
+      b.onResolve({ filter: /^[^./]/ }, (args) => {
+        if (args.path === "__mygo_bridge") {
+          return { path: args.path, external: true };
+        }
+        if (args.path === "@mygo-tsx/core" || args.path === "@mygo-tsx/core/jsx-runtime") {
+          return null;
+        }
+        return { path: args.path, external: true };
+      });
     },
   };
 }
 
-async function runBuild(argv) {
-  const args = parseArgs(argv);
-  if (args.help) {
-    process.stdout.write(usage());
-    return 0;
+function formatBuildError(err) {
+  if (err && Array.isArray(err.errors)) {
+    return err.errors
+      .map((e) => {
+        const loc = e.location
+          ? `${e.location.file}:${e.location.line}:${e.location.column}: `
+          : "";
+        return `${loc}${e.text}`;
+      })
+      .join("\n");
   }
-  const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
+  return err && err.message ? err.message : String(err);
+}
+
+async function buildOnce({ entry, outfile, moduleId }) {
   if (!fs.existsSync(entry)) {
-    console.error(`mygo-tsx: entry file not found: ${entry}`);
-    return 1;
+    throw new Error(`entry file not found: ${entry}`);
   }
-  const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
   const meta = {
     protocolVersion: PROTOCOL_VERSION,
     minEngineVersion: MIN_ENGINE_VERSION,
   };
-  if (args.moduleId) meta.moduleId = args.moduleId;
+  if (moduleId) meta.moduleId = moduleId;
 
   let result;
   try {
@@ -118,33 +169,224 @@ async function runBuild(argv) {
       charset: "utf8",
     });
   } catch (err) {
-    // esbuild throws with .errors/.warnings when logLevel is silent and
-    // BuildFailure occurs; print readable diagnostics.
-    if (err && Array.isArray(err.errors)) {
-      for (const e of err.errors) {
-        const loc = e.location
-          ? `${e.location.file}:${e.location.line}:${e.location.column}: `
-          : "";
-        console.error(`mygo-tsx: compile error: ${loc}${e.text}`);
-      }
-      return 1;
-    }
-    console.error(`mygo-tsx: build failed: ${err && err.message ? err.message : err}`);
-    return 1;
+    const e = new Error(formatBuildError(err));
+    e.buildErrors = err && err.errors;
+    throw e;
   }
   const out = result.outputFiles && result.outputFiles[0];
-  if (!out) {
-    console.error("mygo-tsx: build produced no output");
-    return 1;
-  }
+  if (!out) throw new Error("build produced no output");
   const header = `/* __MYGO_TSX_META__ ${JSON.stringify(meta)} */\n`;
   const code = header + out.text;
   fs.mkdirSync(path.dirname(outfile), { recursive: true });
   fs.writeFileSync(outfile, code, "utf8");
-  process.stdout.write(
-    `mygo-tsx: built ${path.relative(process.cwd(), outfile)} (${Buffer.byteLength(code)} bytes, protocol ${PROTOCOL_VERSION})\n`
-  );
-  return 0;
+  return { code, bytes: Buffer.byteLength(code) };
+}
+
+async function runBuild(argv) {
+  const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return 0;
+  }
+  const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
+  const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
+  try {
+    const { bytes } = await buildOnce({ entry, outfile, moduleId: args.moduleId });
+    process.stdout.write(
+      `mygo-tsx: built ${path.relative(process.cwd(), outfile)} (${bytes} bytes, protocol ${PROTOCOL_VERSION})\n`
+    );
+    return 0;
+  } catch (err) {
+    console.error(`mygo-tsx: compile error: ${err.message}`);
+    return 1;
+  }
+}
+
+function writeManifest(manifestPath, data) {
+  if (!manifestPath) return;
+  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+  const tmp = `${manifestPath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
+  try {
+    fs.renameSync(tmp, manifestPath);
+  } catch (_) {
+    // Windows rename over an existing file can fail; fall back to a direct
+    // write (readers poll for valid JSON).
+    fs.writeFileSync(manifestPath, JSON.stringify(data, null, 2) + "\n", "utf8");
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch (_) {}
+  }
+}
+
+function runReloadCommand(command, env, outfile) {
+  if (!command) return;
+  const child = exec(command, { env, windowsHide: true }, (err, stdout, stderr) => {
+    if (err) {
+      process.stderr.write(`mygo-tsx: reload command failed: ${err.message}\n`);
+      return;
+    }
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
+  });
+  child.on("error", () => {});
+}
+
+async function runDev(argv) {
+  const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return 0;
+  }
+  const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
+  const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
+  const manifestPath = args.manifest ? path.resolve(process.cwd(), args.manifest) : null;
+  const onReload =
+    args.onReload || process.env.MYGO_TSX_ON_RELOAD || null;
+
+  let generation = 0;
+  let building = false;
+  let pending = false;
+  let timer = null;
+  let closed = false;
+
+  async function rebuild(reason) {
+    if (closed) return;
+    if (building) {
+      pending = true;
+      return;
+    }
+    building = true;
+    try {
+      const { bytes } = await buildOnce({ entry, outfile, moduleId: args.moduleId });
+      generation++;
+      const builtAt = new Date().toISOString();
+      process.stdout.write(
+        `mygo-tsx: dev rebuilt ${path.relative(process.cwd(), outfile)} (generation ${generation}, ${bytes} bytes, ${reason})\n`
+      );
+      if (manifestPath) {
+        writeManifest(manifestPath, {
+          generation,
+          ok: true,
+          outfile,
+          entry,
+          moduleId: args.moduleId || null,
+          protocolVersion: PROTOCOL_VERSION,
+          builtAt,
+        });
+      }
+      const env = {
+        ...process.env,
+        MYGO_TSX_RELOAD_FILE: outfile,
+        MYGO_TSX_RELOAD_GENERATION: String(generation),
+        MYGO_TSX_RELOAD_ENTRY: entry,
+      };
+      if (args.moduleId) env.MYGO_TSX_RELOAD_MODULE_ID = args.moduleId;
+      runReloadCommand(onReload, env, outfile);
+    } catch (err) {
+      process.stderr.write(`mygo-tsx: dev compile error: ${err.message}\n`);
+      if (manifestPath) {
+        writeManifest(manifestPath, {
+          generation,
+          ok: false,
+          outfile,
+          entry,
+          error: err.message,
+          builtAt: new Date().toISOString(),
+        });
+      }
+    } finally {
+      building = false;
+      if (pending) {
+        pending = false;
+        schedule("queued change");
+      }
+    }
+  }
+
+  function schedule(reason) {
+    if (closed) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void rebuild(reason);
+    }, 50);
+  }
+
+  // Watch the entry directory; prefer recursive where supported so imported
+  // local modules trigger a rebuild too. Watchers are installed before the
+  // initial build so a change racing startup is never missed.
+  const watchDir = path.dirname(entry);
+  const outDir = path.dirname(outfile);
+  const watchers = [];
+  const ignored = (full) => {
+    if (!full) return false;
+    const resolved = path.resolve(full);
+    if (resolved === path.resolve(outfile)) return true;
+    if (manifestPath && resolved === path.resolve(manifestPath)) return true;
+    if (resolved.startsWith(outDir + path.sep)) return true;
+    return false;
+  };
+  const onChange = (event, filename) => {
+    if (closed) return;
+    if (filename && typeof filename === "string") {
+      const lower = filename.toLowerCase();
+      if (!/\.(tsx?|jsx?|mjs|cjs|css)$/.test(lower)) return;
+      if (ignored(path.isAbsolute(filename) ? filename : path.join(watchDir, filename))) return;
+    }
+    schedule("file change");
+  };
+  try {
+    watchers.push(fs.watch(watchDir, { recursive: true }, onChange));
+  } catch (_) {
+    watchers.push(fs.watch(watchDir, onChange));
+  }
+  if (fs.existsSync(entry)) {
+    try {
+      watchers.push(fs.watch(entry, onChange));
+    } catch (_) {}
+  }
+  // Lightweight content poll as a cross-platform safety net for editors that
+  // replace files atomically or within the filesystem timestamp granularity.
+  let lastContent = null;
+  try {
+    lastContent = fs.readFileSync(entry, "utf8");
+  } catch (_) {}
+  const poll = setInterval(() => {
+    if (closed) return;
+    try {
+      const cur = fs.readFileSync(entry, "utf8");
+      if (cur !== lastContent) {
+        lastContent = cur;
+        schedule("file change");
+      }
+    } catch (_) {}
+  }, 120);
+  process.stdout.write(`mygo-tsx: dev watching ${path.relative(process.cwd(), entry)}\n`);
+
+  // Initial build.
+  await rebuild("initial");
+  if (closed) return 0;
+
+  return await new Promise((resolve) => {
+    const stop = () => {
+      if (closed) return;
+      closed = true;
+      if (timer) clearTimeout(timer);
+      clearInterval(poll);
+      for (const w of watchers) {
+        try {
+          w.close();
+        } catch (_) {}
+      }
+      resolve(0);
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+    process.on("SIGHUP", stop);
+    // The active fs.watch handles keep the process alive until a signal (or
+    // the parent kills it); no stdin handling is needed.
+  });
 }
 
 export async function main(argv) {
@@ -161,10 +403,7 @@ export async function main(argv) {
     return runBuild(argv.slice(1));
   }
   if (cmd === "dev") {
-    console.error(
-      "mygo-tsx: dev (watch mode) is planned for Phase 2; use `mygo-tsx build` for now."
-    );
-    return 1;
+    return runDev(argv.slice(1));
   }
   console.error(`mygo-tsx: unknown command ${cmd}\n\n${usage()}`);
   return 1;
