@@ -1,5 +1,7 @@
 # mygo-tsx 全仓库代码质量 / 冗余 / Bug / 性能审查报告
 
+> **修复状态（2026-12-29，修复轮次 1）**：High **H-1~H-5**、Medium **M-1/M-2** 与文档/CI 漂移已修复并补回归测试（H-1 launcher `-count=50` 50/50）；逐项方案、测试证据与提交见 [`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)（代码提交 `acd0b47`、`a91b094`、`cfc98e3`、`6c42ead`）。本报告其余 Medium（M-3~M-11）、Low（L-1~L-12）与性能项未在本轮处理，保留原文作为后续 backlog。
+
 - 审查日期：2026-12-28
 - 审查对象：`D:\mygo-tsx` 当前 `main`（`10a1829`，工作区有用户未提交的 `package.json` 修改，本次未纳入审查/提交）
 - 范围：Go 侧 `protocol/ runtime/ reconciler/ adapter/mygo/ registry/ compiler/ archive/ cmd/ mygotsx.go` 及根测试/示例；TS/TSX 侧 `packages/core/ packages/cli/ packages/mygoui-tsx/ examples/* scripts/ 配置/CI`

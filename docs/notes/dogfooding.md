@@ -14,7 +14,7 @@
 
 ### 1.1 GitHub Actions CI
 
-- `.github/workflows/ci.yml`：`push main`、PR、手动触发；matrix `windows-latest` + `macos-latest`，无 secrets，`fail-fast: false`，`permissions: contents: read`。
+- `.github/workflows/ci.yml` **仅 `workflow_dispatch` 手动触发**（不随 `push main`/PR 自动运行），matrix `windows-latest` + `macos-latest`，无 secrets，`fail-fast: false`，`permissions: contents: read`；2026-12-28 之后仓库约定为只本地验证、不触发/不等待 CI，历史自动触发 run 记录仅作追溯。
 - 步骤：`checkout@v4` → `setup-go@v5`（`go-version-file: go.mod` = Go 1.27.3，缓存 `go.sum`）→ `setup-node@v4`（Node 23，npm 缓存 `package-lock.json`）→ `npm ci` → `npm run build:core` 并 `git diff --exit-code runtime/core_virtual.js runtime/jsx_runtime_virtual.js` 验证生成物同步 → `npm run test:core` → `npm run typecheck:examples` → `npm run build:examples` → `gofmt -l .` 检查 → `go vet ./...` → `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s`。
 - 第一次运行 Windows 上 `gofmt` 因 runner checkout 把 `.go` 转成 CRLF 而报未格式化（无代码逻辑问题）；新增 `.gitattributes`（`* text=auto eol=lf`）归一化行尾后重跑，Windows 与 macOS 均通过。
 - 已实际验证的运行：

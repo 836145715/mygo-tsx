@@ -166,7 +166,7 @@ mygo-tsx/
   - 执行超时：直接使用 Runtime 的单次调用用 `Context` + `Runtime.RunContext(ctx, fn)`（`ctx` 到期自动 `Interrupt`）；事件循环运行中（`Start`）用 `Loop.Interrupt(cause)` 唤醒并中断，`Stop()`/`Run` 返回 `*moejs.InterruptedError`，之后必须 `ClearInterrupt`。`Runtime.Interrupt` 在 loop 睡眠时不会唤醒 loop。超时后是否保留实例由错误策略决定（默认 Error 态，建议 Recreate）。
   - 动态代码：`moejs.Options.DisableDynamicCode` 与 `MaxDynamicSource`（默认 1 MiB，负值表示不限）可用。
   - 事件队列与指令数上限：防止 UI 事件风暴打满内存。
-- **权限模型**：moejs 默认只有 JS 标准库 + 宿主安装的全局；`webapi` / `node` 包不安装，没有默认文件系统/网络/进程访问。核心经 `SetGlobal` 注入 `__mygo_host` 并由 `__mygo_bridge` 虚拟模块封装；业务能力通过 `Engine.RegisterModule` 为每个 Session 生成独立全局能力对象 + 虚拟 JS 模块包装，由 Resolver 按 specifier 解析；Resolver 只返回 JS 模块，不暴露 Go 对象给 JS（`NativeFunc` 走全局对象，JS 拿到的仍是函数句柄）。
+- **权限模型**：moejs 默认只有 JS 标准库 + 宿主安装的全局；`webapi` / `node` 包不安装，没有默认文件系统/网络/进程访问。核心经 `SetGlobal` 注入 `__mygo_host` 并由 `__mygo_bridge` 虚拟模块顶层捕获并删除；业务能力通过 `Engine.RegisterModule` 为每个 Session 生成随机全局名 + 虚拟 JS 模块包装，由 Resolver 按 specifier 解析；Resolver 只返回 JS 模块，不暴露 Go 对象给 JS（`NativeFunc` 走全局对象，JS 拿到的仍是函数句柄）。`runtime.Compiler` 计算入口静态 import 图可达的 specifier 集合，`Script` 只为实际引用到的 bridge/宿主模块安装全局：未 import 的模块不会出现在 `globalThis`，已 import 的模块依赖先于用户入口执行并删除各自全局。剩余边界：同一 Engine 的已注册模块 specifier 在链接期仍可被任意模块 import，模块工厂仍会在 Session 创建时按注册表实例化，因此权限最终必须由 `HostFunc` 按 Session/调用方校验。
 - **错误映射**：把 moejs 的 `*moejs.SyntaxError`、`*moejs.ResolveError`、`*moejs.Exception`、`*moejs.InterruptedError`（含 `*moejs.MemoryLimitError`）、`*moejs.InternalError` 映射为本项目结构化错误；`Runtime.StackTrace(exc *moejs.Exception)` 保留 JS 栈。
 
 ### 6.3 reconciler/
@@ -266,7 +266,7 @@ type widgetSpec struct {
 ### 6.5 registry/
 
 - `WidgetFactory`：注册自定义原生控件。MyGo 自定义控件的真实形态是普通 Go 函数/组件，在当前 view 构建上下文（`ui.Current()` 有效，充当当前父元素）中创建并返回 `ui.Element`（例如 `terminal.View(term) ui.Element`），不是实现某个 `ui.View` 接口；因此 `WidgetFactory` 应产出 builder（`func() ui.Element` 或 `func()`），且只能在 MyGo view 构建期被调用。控件可声明接受的 `streamId` 属性，用于数据面直通（例如终端 PTY 输出由 Go 侧直接推给控件，不经过 moejs）。
-- `RegisterModule(specifier, ModuleFactory)`：为每个 Session 生成宿主能力全局对象（`map[string]any`，值为 `moejs.NativeFunc` 等）并 `rt.SetGlobal("__mygo_host", ...)`（或 per-Session 命名的对象）；同时按 `specifier` 提供可被 `moejs.Link` Resolver 解析的虚拟 JS 模块源码，该模块从全局对象导出受控函数。保证每个实例拿到绑定到自身 Session 的函数与生命周期清理；注意同一 Runtime 内其它 JS 也能看到全局对象，权限边界由宿主函数自行校验（或按 Session 随机化/封装访问名）。
+- `RegisterModule(specifier, ModuleFactory)`：为每个 Session 生成宿主能力全局对象（`map[string]any`，值为 `moejs.NativeFunc` 等），按 Session 随机命名的属性仅在该入口模块静态 import 图引用 `specifier` 时通过 `rt.SetGlobal` 安装；同时按 `specifier` 提供可被 `moejs.Link` Resolver 解析的虚拟 JS 模块源码，模块顶层捕获并 `delete` 该全局后导出受控函数。模块依赖在用户入口模块 body 之前求值，因此入口代码运行时全局已删除；未 import 的模块不会安装。保证每个实例拿到绑定到自身 Session 的函数与生命周期清理；同一 Engine 的已注册 specifier 在 Resolver 中对所有模块可见，权限边界仍由宿主函数自行校验。
 - 注册表归属 `Engine`，不同 Engine 相互隔离；`Instance` 只引用所属 Engine 的注册表。
 
 ### 6.6 @mygo-tsx/core（TypeScript）
@@ -313,7 +313,7 @@ export const __mygo_tsx_meta__ = { protocolVersion: 1, minEngineVersion: "0.3.0"
 
 ### 7.2 内置模块 `__mygo_bridge`
 
-`__mygo_bridge` 是宿主编译并缓存的一个虚拟 **JS** 模块，由 `moejs.Link` 的 Resolver 按 specifier `"__mygo_bridge"` 返回；其源码只做薄封装，调用宿主经 `Runtime.SetGlobal("__mygo_host", map[string]any{...})` 安装的 `moejs.NativeFunc` 集合（例如 `const host = globalThis.__mygo_host; export function createNode(...args) { return host.createNode(...args); }`）。Resolver 不能直接返回 Go 函数或 Go 实现的模块；宿主函数均经全局对象注入并按 Session 绑定。
+`__mygo_bridge` 是宿主编译并缓存的一个虚拟 **JS** 模块，由 `moejs.Link` 的 Resolver 按 specifier `"__mygo_bridge"` 返回；其源码只做薄封装，调用宿主经 `Runtime.SetGlobal("__mygo_host", map[string]any{...})` 安装的 `moejs.NativeFunc` 集合（例如 `const host = globalThis.__mygo_host; export function createNode(...args) { return host.createNode(...args); }`）。Resolver 不能直接返回 Go 函数或 Go 实现的模块；宿主函数均经全局对象注入并按 Session 绑定。运行时仅在入口静态 import 图引用 `__mygo_bridge` 时安装 `__mygo_host`；bridge 模块顶层捕获并删除它，早于用户入口 body 执行，Load 后再次清为 undefined 作为防线。
 
 所有实体用 uint32 Handle 标识；JS 只调用以下函数：
 
