@@ -5,7 +5,7 @@
 | 日期 | 2026-12-28 |
 | 参考实现 | `Cyenoch/mygoui` v0.6.0（tag `v0.6.0` → commit `6347157e61fe2103cf151b6b5c0e9bf6e54df377`；MIT） |
 | 对照范围 | Gallery 框架（13 组导航镜像）+ Headless **Controls** 组 9 个示例；其余 12 组 / 77 页仅导航占位 |
-| 交付位置 | `packages/mygoui-tsx/src/headless.tsx`、`packages/mygoui-tsx/index.d.ts`、`examples/mygoui-tsx-gallery/`、`packages/core`、`adapter/mygo` |
+| 交付位置 | `packages/mygoui-tsx/src/{theme,components,headless}/`、`packages/mygoui-tsx/index.d.ts`、`examples/mygoui-tsx-gallery/src/`、`packages/core`、`adapter/mygo` |
 | 关联文档 | [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)、[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`../../packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、[`../../examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md) |
 
 本文记录 mygoui Gallery 中 Headless → Controls 组的 9 个示例（以 Gallery 导航与 `headless.go` 源码为准：Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）在 mygo-tsx 里的 TSX 对照实现、差异、测试证据和 Gallery 的启动/测试方式。参考源码目录：
@@ -16,12 +16,17 @@
 
 ## 1. Gallery 框架与当前进度
 
-`examples/mygoui-tsx-gallery/src/` 已改为数据驱动的对照 Gallery：
+`examples/mygoui-tsx-gallery/src/` 已改为数据驱动的对照 Gallery，并按前端式多文件组织：
 
-- `catalog.ts`：完整的 13 个 Headless 分组与 86 个示例条目（名称、数量与 mygoui Gallery 一致）。`Controls` 标记为实现，其余 12 组 / 77 页为占位。
-- `controls.tsx`：Controls 9 页的元数据（摘要、等价 TSX 代码片段、API reference、Keyboard interactions、Accessibility、Related）与 9 个真实可交互预览。
-- `ui.tsx`：顶部 Appearance（`Toggle theme` / `Next accent` / `Toggle motion` + 状态行）、左侧 13 组导航 + `UIArc → Foundations`（保留原有 5 个基础组件展示）、主区 `Preview` / `Code` 切换、`API reference` / `Keyboard interactions` / `Accessibility` / `Related` 区块；非 Controls 页面显示 `TODO` + 进度占位（`Progress: 9/86 ...`）。
-- 数据驱动：新增一个分组只需在 `catalog.ts` 增加 `GroupEntry` 并把 `implemented` 设为 `true`，再在 `ui.tsx` 挂载对应页面组件；Controls 9 页共用 `ControlsPage` 模板。
+- `ui.tsx`：唯一挂载入口，仅渲染 `<App />`。
+- `App.tsx`：Appearance 状态、导航状态、顶部栏与主区布局、页面切换、Foundations/Controls/Placeholder 分支。
+- `catalog.ts`：纯数据，完整的 13 个 Headless 分组与 86 个示例条目（名称、数量与 mygoui Gallery 一致）。`Controls` 标记为实现，其余 12 组 / 77 页为占位。
+- `signals.ts`：Controls 示例共享 signals 的类型与 `createGallerySignals()`。
+- `components/`：`Sidebar.tsx`（13 组导航 + Foundations）、`ControlsPage.tsx`（页面标题/区块模板）、`PreviewTabs.tsx`（Preview / Code 切换与预览容器）、`ApiTable.tsx`、`KeyboardTable.tsx`、`SectionTitle.tsx` 各自一文件。
+- `pages/controls/<id>.tsx`：9 个示例每页一个文件（`button.tsx`、`checkbox.tsx`、`checkbox-group.tsx`、`switch.tsx`、`toggle.tsx`、`toggle-group.tsx`、`radio-group.tsx`、`slider.tsx`、`toolbar.tsx`），内含各自预览、等价 TSX 代码片段、API reference、Keyboard interactions、Accessibility、Related；`pages/controls/preview-context.ts` 共享预览 Token 辅助，`pages/controls/types.ts` 共享元数据类型，`pages/controls/index.ts` barrel 汇总 `CONTROL_PAGES`。
+- `pages/FoundationsPage.tsx`（原 5 个基础组件 + Token 色板回归页）、`pages/PlaceholderPage.tsx`（`TODO` + 进度占位）。
+- 多文件约定：入口只挂载、页面每示例一文件、通用 UI 归 `components/`、纯导航数据归 `catalog.ts`、共享示例状态归 `signals.ts`；内部一律相对静态 import 并走 barrel，`@mygo-tsx/cli` 的 esbuild 自动把相对 import 的 `.tsx`/`.ts` 打包进单文件 `ui.js`。`packages/mygoui-tsx/src` 同样按 `theme/` + `appearance.ts` + `types.ts` + `utils.ts` + `components/<name>.tsx` + `headless/{types,utils,hooks}.ts` + `headless/controls/<name>.tsx` + `index.ts`/`exports.ts` 拆分（`index.tsx`/`theme.ts` 兼容 re-export）。
+- 数据驱动：新增一个分组只需在 `catalog.ts` 增加 `GroupEntry` 并把 `implemented` 设为 `true`，再添加对应页面模块并挂载到 `App.tsx`/`CONTROL_PAGES`；Controls 9 页共用 `ControlsPage` 模板。
 
 进度：**Controls 9/9 完成**；其余 12 组 77 页仅导航占位（Inputs & Forms 7、Pickers 4、Disclosure & Navigation 4、Overlays & Menus 10、Display 5、Workspace 10、Collections 6、Commands & Search 9、Gestures & Drop 5、Editing & Pickers 10、Panels & Activity 5、Motion 2）。原有 `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` 展示保留在 `UIArc → Foundations` 页，旧像素/交互/主题测试全部迁移保留。
 
@@ -74,8 +79,8 @@ Controls 组需要的能力大部分由 MyGo 1.0 的原生 base（`ButtonBase`/`
 3. **样式新增**（`adapter/mygo/style.go`）：`checked` 状态（`s.Checked`，用于 Toggle/Checkbox/Radio/ToggleGroup/Toolbar item/Box）与 `italic` 属性（`s.Italic`，Toolbar 示例文本）；DevMode 嵌套校验与编译测试在 `adapter_test.go::TestCompileStyleExtendedProperties`。
 4. **通用无障碍/状态 props**（`adapter/mygo/adapter.go`/`renderer.go`）：`role`、`checked`、`mixed`、`accessSelected`、`accessExpanded`、`accessHidden`、`orientation`、`focusGroup`、`focusable`、`group`；映射到 MyGo `Role`/`Checked`/`AccessMixed`/`AccessSelected`/`Expanded`/`AccessHidden`/`Orientation`/`FocusGroup`/`Focusable`/`Group`。`TestHeadlessRuntimeCapabilities` 验证 group/checkbox mixed/switch/togglebutton/radiogroup/slider 角色与 `accessHidden`。
 5. **键盘/指针/焦点事件**（`adapter/mygo/headless_helpers.go`）：`onKeyDown`（`{key, mods, repeat}`，观察型，返回 false 不吞键）、`onPointer`（`{kind, button, x, y, windowX, windowY, clicks, mods}`）、`onFocusChange`（`{value}`）；原语 `TestHeadlessRuntimeCapabilities` 验证 key/pointer/focus 载荷。
-6. **主题 Token 增补**（`packages/mygoui-tsx/src/theme.ts`、`index.d.ts`）：增加 `Tokens.surfacePressed`（light/dark）以对齐 mygoui hover/checked 视觉；控件全部动态读 `Palette`，无硬编码组件色值。
-7. **Headless 组件导出**（`packages/mygoui-tsx/src/headless.tsx`、`index.d.ts`）：`HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` 以及 `Headless` 命名空间对象；支持 TS/TSX props 类型与受控（Signal/`value`+`onChange`）和非受控（`defaultChecked`/`defaultValue`）用法。
+6. **主题 Token 增补**（`packages/mygoui-tsx/src/theme/tokens.ts`、`index.d.ts`）：增加 `Tokens.surfacePressed`（light/dark）以对齐 mygoui hover/checked 视觉；控件全部动态读 `Palette`，无硬编码组件色值。
+7. **Headless 组件导出**（`packages/mygoui-tsx/src/headless/controls/*.tsx` + `headless/hooks.ts`/`utils.ts`/`types.ts`/`index.ts`、`index.d.ts`）：`HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` 以及 `Headless` 命名空间对象；支持 TS/TSX props 类型与受控（Signal/`value`+`onChange`）和非受控（`defaultChecked`/`defaultValue`）用法。
 
 ## 4. 仍存在的差异与平台限制（延后项）
 
@@ -95,8 +100,8 @@ Controls 组需要的能力大部分由 MyGo 1.0 的原生 base（`ButtonBase`/`
 | --- | --- |
 | `npm run test:core` | PASS：`core tests passed`（含新 host 描述符 `CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`） |
 | `npm run test:mygoui` | PASS：`mygoui-tsx theme tests passed` |
-| `npm run typecheck:examples` | PASS：`tsc -p tsconfig.json` 无错误（含 `packages/mygoui-tsx/src/headless.tsx` 与 Gallery） |
-| `npm run build:examples` | PASS：7 个示例构建成功；gallery `dist/ui.js` 134,527 bytes |
+| `npm run typecheck:examples` | PASS：`tsc -p tsconfig.json` 无错误（含 `packages/mygoui-tsx/src/theme/`、`components/`、`headless/` 及拆分后的 Gallery） |
+| `npm run build:examples` | PASS：7 个示例构建成功；gallery `dist/ui.js` 135,740 bytes（多文件相对 import 由 esbuild 打包进单文件） |
 | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | PASS：全部包 `ok` |
 | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | PASS（本地执行，见交付报告） |
 | `go vet ./...` / `gofmt -l .` | PASS：无输出 |

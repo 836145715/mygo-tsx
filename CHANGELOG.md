@@ -20,6 +20,10 @@ semantic versioning; the bridge protocol remains v1 across this phase.
   - Runtime additions with tests: headless host primitives `CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`; `checked` state and `italic` style; generic `role`/`checked`/`mixed`/`accessSelected`/`accessExpanded`/`accessHidden`/`orientation`/`focusGroup`/`focusable`/`group` props; `onKeyDown`/`onPointer`/`onFocusChange` event payloads; controlled change mirror invalidation; `Tokens.surfacePressed`.
   - Docs: `docs/notes/mygoui-tsx-controls-parity.md` per-example parity table/differences; `docs/notes/mygoui-tsx-gaps.md` G17–G25.
 
+### Changed
+
+- **mygoui-tsx / Gallery 前端式多文件拆分**：`packages/mygoui-tsx/src` 拆为 `theme/`（color/tokens）、`appearance.ts`、`types.ts`/`utils.ts`、`components/<name>.tsx`、`headless/controls/<name>.tsx` + shared `hooks.ts`/`utils.ts`/`types.ts`，`index.ts`/`exports.ts` 统一 barrel（`index.tsx`/`theme.ts` 保留兼容）；Gallery `src` 拆为 `ui.tsx`（仅挂载）、`App.tsx`、`catalog.ts`、`signals.ts`、`components/`（Sidebar/ControlsPage/PreviewTabs/ApiTable/KeyboardTable/SectionTitle）、`pages/controls/<id>.tsx`（每示例一文件）、`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx`；CLI/package 入口切到 `src/index.ts`，`tsconfig` include 增加 `src/**/*.ts`；行为保持不变。
+
 ## [0.3.0] - 2026-12-28
 
 Phase 3 — visual enhancements, developer experience and distribution.

@@ -19,6 +19,7 @@
     "examples/**/*.d.ts",
     "packages/core/*.d.ts",
     "packages/mygoui-tsx/*.d.ts",
+    "packages/mygoui-tsx/src/**/*.ts",
     "packages/mygoui-tsx/src/**/*.tsx"
   ],
   "exclude": [

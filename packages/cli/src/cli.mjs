@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 const coreDir = path.resolve(__dirname, "../../core/src");
 const coreIndex = path.join(coreDir, "index.ts");
 const coreJsxRuntime = path.join(coreDir, "jsx-runtime.ts");
-const mygouiIndex = path.resolve(__dirname, "../../mygoui-tsx/src/index.tsx");
+const mygouiIndex = path.resolve(__dirname, "../../mygoui-tsx/src/index.ts");
 
 const PROTOCOL_VERSION = 1;
 const MIN_ENGINE_VERSION = "0.3.0";

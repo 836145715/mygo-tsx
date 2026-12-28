@@ -59,6 +59,14 @@ CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 >
 > 仓库根 `tsconfig.json` 固定 `jsx: react-jsx`、`jsxImportSource: @mygo-tsx/core` 并通过 `paths` 映射 `@mygo-tsx/core` / `@mygo-tsx/core/jsx-runtime` 到 `packages/core/*.d.ts`：VS Code TS Server 直接打开示例 TSX 即可正确解析 JSX 类型（无 `TS2875`），`npm run typecheck:examples` / `typecheck:example` 也直接使用该配置（无需命令行参数，无 `node_modules` 时 paths 仍可解析）。
 
+### 前端式多文件组织约定
+
+`packages/mygoui-tsx` 与 `examples/mygoui-tsx-gallery` 按写前端应用的组件/页面拆分方式组织，避免把组件、页面与示例堆进单个文件：
+
+- **workspace 组件库**（`packages/mygoui-tsx/src/`）：`components/<name>.tsx` 每个展示组件一文件（`badge`/`button`/`kbd`/`separator`/`spinner`/`theme-provider`）；`headless/controls/<name>.tsx` 每个控件一文件（`button`/`checkbox`/`tri-state-checkbox`/`checkbox-group`/`switch`/`toggle`/`toggle-group`/`radio-group`/`slider`/`toolbar`）；共享状态 hook 在 `headless/hooks.ts`、工具在 `utils.ts`、类型在 `types.ts`；主题拆到 `theme/color.ts` + `theme/tokens.ts` + `theme/index.ts`；Appearance 在 `appearance.ts`；统一由 `src/index.ts`（`exports.ts` barrel）re-export，`src/index.tsx`/`src/theme.ts` 保留兼容。
+- **Gallery 示例**（`examples/mygoui-tsx-gallery/src/`）：`ui.tsx` 只做挂载 `<App />`；`App.tsx` 负责 Appearance/布局/页面切换；`catalog.ts` 保持纯导航数据；`signals.ts` 放示例共享 signals；`components/` 放 `Sidebar`/`ControlsPage`/`PreviewTabs`/`ApiTable`/`KeyboardTable` 等通用 UI；`pages/controls/<id>.tsx` 每个 Controls 示例一文件（含自己的预览、代码片段与 API/键盘/无障碍/Related 元数据），由 `pages/controls/index.ts` 汇总为 `CONTROL_PAGES`；`pages/FoundationsPage.tsx` 与 `pages/PlaceholderPage.tsx` 单独成页。
+- **模块约定**：内部一律使用相对静态 import（`../utils`、`./components/Sidebar` 等）并走目录 barrel（`components/index.ts`、`headless/controls/index.ts`、`pages/controls/index.ts`）；`index.d.ts` 继续作为包级类型入口并随导出同步；`@mygo-tsx/cli` 的 esbuild 打包相对 import 的所有 `.ts`/`.tsx` 到单文件 `ui.js`，因此多文件拆分无需额外打包配置，`npm run typecheck:examples` 覆盖全部拆分源码。
+
 ### 无头测试与验收命令
 
 ```sh
@@ -301,7 +309,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `compiler/` — 可选子包：esbuild Go API 内存 TSX 编译（`TransformTSX` / `LoadTSX`）
 - `mygotsx.go` — 公开 API：`Engine`/`EngineOptions`、`RegisterWidget`/`RegisterModule`/`NewStream`、`Load`、`ModuleSource`（含 `Archive`/`TrustedKeys`、`FromArchiveBytes`/`FromPackageFile`）、`MountOptions.Props`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`/`Stats`/`Diagnostics`）
 - `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、全部组件、动画/图形 props、类型声明）
-- `packages/mygoui-tsx` — `mygoui-tsx`（非官方；mygoui UIArc 风格主题底座 + `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` + Headless Controls 组件 `Headless*`，含 MIT LICENSE/NOTICE 归属声明；`src/index.tsx` + `src/headless.tsx` + `src/theme.ts` + `index.d.ts`）
+- `packages/mygoui-tsx` — `mygoui-tsx`（非官方；mygoui UIArc 风格主题底座 + `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` + Headless Controls 组件 `Headless*`，含 MIT LICENSE/NOTICE 归属声明；`src/index.ts` 统一 barrel + `src/components/*.tsx` + `src/headless/controls/*.tsx` + `src/theme/` + `src/appearance.ts` + `index.d.ts`；`src/index.tsx`/`src/theme.ts` 保留兼容 re-export）
 - `packages/cli` — `@mygo-tsx/cli`（`build` / `dev`，支持打包 `mygoui-tsx` workspace TSX 源码）
 - `examples/counter` — Phase 1 MVP 示例
 - `examples/workbench` — Phase 2 工作台 demo（Sidebar/Tabs/List/Dialog/自定义控件）
@@ -309,7 +317,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `examples/smoke-window` — 真实 MyGo 窗口 + automation 插件端到端 smoke（GPU 截图、真实输入、系统中文 IME、Reload/Close/错误卡；测试 opt-in）
 - `examples/launcher` — 启动器 / 插件宿主 dogfooding（双实例、RegisterModule、Popover 详情、RegisterWidget + stream、无头/真实窗口/性能长稳测试）
 - `examples/visuals` — Phase 3 动画 + Svg + Canvas + ShaderBox 示例（无头测试 + `TestRealWindowVisuals` opt-in）
-- `examples/mygoui-tsx-gallery` — mygoui Headless 对照 Gallery（13 组导航，Controls 9/9 实现，其余 12 组 TODO 占位；原 UIArc 5 组件展示保留在 Foundations 页；无头交互/无障碍/键盘/像素/主题/清理测试 + `TestRealWindowGallery` opt-in）
+- `examples/mygoui-tsx-gallery` — mygoui Headless 对照 Gallery（`src/ui.tsx` 仅挂载 + `App.tsx` 布局/导航 + `components/` + `pages/controls/<example>.tsx` 每示例一页 + `catalog.ts` 纯数据；13 组导航，Controls 9/9 实现，其余 12 组 TODO 占位；原 UIArc 5 组件展示保留在 `pages/FoundationsPage.tsx`；无头交互/无障碍/键盘/像素/主题/清理测试 + `TestRealWindowGallery` opt-in）
 - `scripts/` — `build-core.mjs`（同步 `runtime/*_virtual.js`）、`test-core.mjs`、`test-mygoui.mjs`（mygoui-tsx 主题单测）
 - `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 生成并 `go:embed` 的虚拟模块源码（随仓库提交）
 
