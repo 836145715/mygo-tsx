@@ -57,6 +57,10 @@ type NodeRecord struct {
 	disabled    *ui.Signal[bool]
 	hidden      *ui.Signal[bool]
 	checked     *ui.Signal[bool]
+	mixed       *ui.Signal[bool]
+	accessSel   *ui.Signal[bool]
+	accessExp   *ui.Signal[bool]
+	accessHide  *ui.Signal[bool]
 	open        *ui.Signal[bool]
 	styleID     *ui.Signal[uint32]
 	value       *ui.Signal[string]
@@ -142,6 +146,10 @@ func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 		disabled:      ui.NewSignal(false),
 		hidden:        ui.NewSignal(false),
 		checked:       ui.NewSignal(false),
+		mixed:         ui.NewSignal(false),
+		accessSel:     ui.NewSignal(false),
+		accessExp:     ui.NewSignal(false),
+		accessHide:    ui.NewSignal(false),
 		open:          ui.NewSignal(false),
 		styleID:       ui.NewSignal[uint32](0),
 		value:         ui.NewSignal(""),
@@ -577,6 +585,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 	case "Box", "Column", "Row", "ScrollView", "Text", "Button", "Input", "ErrorCard",
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
+		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider",
 		"Svg", "Canvas", "ShaderBox", "Spinner",
 		"Badge", "Divider", "Progress",
 		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
@@ -598,7 +607,11 @@ func keySet(keys ...string) map[string]bool {
 	return m
 }
 
-var commonProps = []string{"style", "label", "disabled", "hidden"}
+var commonProps = []string{
+	"style", "label", "disabled", "hidden",
+	"role", "checked", "mixed", "orientation", "focusGroup", "focusable", "group",
+	"accessSelected", "accessExpanded", "accessHidden",
+}
 
 func appendKeys(base []string, extra ...string) map[string]bool {
 	all := append(append([]string(nil), base...), extra...)
@@ -631,6 +644,12 @@ var allowedProps = map[string]map[string]bool{
 	"Toggle":        appendKeys(commonProps, "checked", "value"),
 	"Checkbox":      appendKeys(commonProps, "checked", "value"),
 	"Switch":        appendKeys(commonProps, "checked", "value"),
+	"CheckboxBase":  appendKeys(commonProps, "checked", "value"),
+	"SwitchBase":    appendKeys(commonProps, "checked", "value"),
+	"ToggleBase":    appendKeys(commonProps, "checked", "value"),
+	"RadioGroup":    appendKeys(commonProps, "value"),
+	"RadioBase":     appendKeys(commonProps, "value"),
+	"Slider":        appendKeys(commonProps, "value", "min", "max", "step"),
 	"Icon":          appendKeys(commonProps, "svg"),
 	"Image":         appendKeys(commonProps, "src", "fit"),
 	"Svg":           appendKeys(commonProps, "svg", "content", "src", "fit"),
@@ -845,6 +864,54 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		}
 		rec.hidden.Set(b)
 		return nil
+	case "role":
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected role string, got %T", value))
+		}
+		if _, ok := parseAccessRole(str); !ok {
+			return fail(fmt.Sprintf("unknown role %q", str))
+		}
+		return nil
+	case "mixed":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.mixed.Set(b)
+		return nil
+	case "accessSelected":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.accessSel.Set(b)
+		return nil
+	case "accessExpanded":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.accessExp.Set(b)
+		return nil
+	case "accessHidden":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.accessHide.Set(b)
+		return nil
+	case "focusable", "group":
+		if _, ok := value.(bool); !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		return nil
+	case "focusGroup":
+		str, ok := value.(string)
+		if !ok || (str != "horizontal" && str != "vertical") {
+			return fail("focusGroup expects horizontal or vertical")
+		}
+		return nil
 	case "value":
 		switch rec.Type {
 		case "Input", "ComboboxBase":
@@ -879,9 +946,41 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 			rec.lastChecked = b
 			rec.checked.Set(b)
 			return nil
+		case "RadioGroup":
+			str, ok := value.(string)
+			if !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+			rec.lastSelected = str
+			rec.value.Set(str)
+			return nil
+		case "RadioBase":
+			if _, ok := value.(string); !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+			return nil
+		case "Slider":
+			f, ok := propFloatAny(value)
+			if !ok {
+				return fail(fmt.Sprintf("expected number, got %T", value))
+			}
+			rec.lastNum = f
+			rec.num.Set(f)
+			return nil
 		default:
 			return fail("value prop is not supported on this component")
 		}
+	case "min", "max", "step":
+		if rec.Type != "Slider" {
+			return fail(key + " prop is only supported on Slider")
+		}
+		f, ok := propFloatAny(value)
+		if !ok {
+			return fail(fmt.Sprintf("expected number, got %T", value))
+		}
+		sig := a.propSignal(rec, key)
+		sig.Set(f)
+		return nil
 	case "checked":
 		b, ok := value.(bool)
 		if !ok {
@@ -1160,13 +1259,19 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 			}
 		}
 		return nil
-	case "orientation", "vertical", "percent":
+	case "orientation":
+		str, ok := value.(string)
+		if !ok || (str != "horizontal" && str != "vertical") {
+			return fail("orientation expects horizontal or vertical")
+		}
+		return nil
+	case "vertical", "percent":
 		if rec.Type != "Split" {
 			return fail(key + " prop is only supported on Split")
 		}
-		if key == "orientation" {
-			if _, ok := value.(string); !ok {
-				return fail(fmt.Sprintf("expected string, got %T", value))
+		if key == "percent" {
+			if _, ok := value.(bool); !ok {
+				return fail(fmt.Sprintf("expected boolean, got %T", value))
 			}
 		}
 		return nil

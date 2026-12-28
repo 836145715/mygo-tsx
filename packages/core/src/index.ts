@@ -522,6 +522,39 @@ export function Switch(props: any = {}): any {
   return host("Switch", p);
 }
 
+// Headless (unstyled, app-composed) bases from MyGo 1.0. They keep children
+// so callers can draw their own checkbox mark, switch track/thumb or radio
+// dot while MyGo owns focus, keys and accessibility.
+export function CheckboxBase(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  return host("CheckboxBase", p);
+}
+
+export function SwitchBase(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  return host("SwitchBase", p);
+}
+
+export function ToggleBase(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  return host("ToggleBase", p);
+}
+
+export function RadioGroup(props: any = {}): any {
+  return host("RadioGroup", { ...props });
+}
+
+export function RadioBase(props: any = {}): any {
+  return host("RadioBase", { ...props });
+}
+
+export function Slider(props: any = {}): any {
+  return host("Slider", { ...props });
+}
+
 export function Icon(props: any = {}): any {
   return host("Icon", { ...props });
 }
@@ -1060,6 +1093,14 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
         fn(payload);
       } catch (err) {
         reportError(err);
+      }
+      if (event === "change") {
+        // Native controls update their own value before reporting a change.
+        // Forget the last JS-written prop mirror so a controlled model can
+        // write the authoritative value back even when it is unchanged.
+        for (const k of ["checked", "value", "selected", "index", "open"]) {
+          delete node.mirror[k];
+        }
       }
     });
     node.callbackIds.push(cbId);

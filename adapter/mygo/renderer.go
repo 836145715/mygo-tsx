@@ -206,6 +206,84 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			el = el.Label(func() string { return rec.label.Get() })
 		}
 	}
+	if raw, ok := rec.props["role"]; ok {
+		if role, ok := parseAccessRole(propStringAny(raw)); ok {
+			el = el.Role(role)
+		}
+	}
+	if raw, ok := rec.props["orientation"]; ok {
+		if o, ok := parseOrientation(propStringAny(raw)); ok {
+			el = el.Orientation(o)
+		}
+	}
+	if raw, ok := rec.props["focusGroup"]; ok {
+		if o, ok := parseOrientation(propStringAny(raw)); ok {
+			el = el.FocusGroup(o)
+		}
+	}
+	if propBoolAny(rec.props["focusable"]) {
+		el = el.Focusable()
+	}
+	if propBoolAny(rec.props["group"]) {
+		el = el.Group()
+	}
+	if _, ok := rec.props["checked"]; ok {
+		switch rec.Type {
+		case "Checkbox", "Toggle", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
+			// The native base binds the checked state itself.
+		default:
+			el = el.Checked(func() bool { return rec.checked.Get() })
+		}
+	}
+	if _, ok := rec.props["mixed"]; ok {
+		el = el.AccessMixed(func() bool { return rec.mixed.Get() })
+	}
+	if _, ok := rec.props["accessExpanded"]; ok {
+		el = el.Expanded(func() bool { return rec.accessExp.Get() })
+	}
+	if _, ok := rec.props["accessSelected"]; ok {
+		el = el.AccessSelected(func() bool { return rec.accessSel.Get() })
+	}
+	if _, ok := rec.props["accessHidden"]; ok {
+		el = el.AccessHidden(func() bool { return rec.accessHide.Get() })
+	}
+	if _, ok := rec.events["keydown"]; ok {
+		el = el.OnKey(func(k ui.KeyEvent) bool {
+			a.dispatchEvent(rec, "keydown", map[string]any{
+				"type":   "keydown",
+				"target": rec.ID,
+				"key":    keyNameOf(k.Key),
+				"mods":   modsList(k.Mods),
+				"repeat": k.Repeat,
+			})
+			return false
+		})
+	}
+	if _, ok := rec.events["pointer"]; ok {
+		el = el.OnPointer(func(ev ui.PointerEvent) {
+			a.dispatchEvent(rec, "pointer", map[string]any{
+				"type":    "pointer",
+				"target":  rec.ID,
+				"kind":    pointerKindName(ev.Kind),
+				"button":  ev.Button,
+				"x":       float64(ev.X),
+				"y":       float64(ev.Y),
+				"windowX": float64(ev.Window.X),
+				"windowY": float64(ev.Window.Y),
+				"clicks":  ev.Clicks,
+				"mods":    modsList(ev.Mods),
+			})
+		})
+	}
+	if _, ok := rec.events["focuschange"]; ok {
+		el = el.OnFocus(func(focused bool) {
+			a.dispatchEvent(rec, "focuschange", map[string]any{
+				"type":   "focuschange",
+				"target": rec.ID,
+				"value":  focused,
+			})
+		})
+	}
 	return el
 }
 
@@ -556,6 +634,98 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			el = ui.Switch(rec.checked, label)
 		}
 		a.watchBoolChange(rec)
+		el = a.common(rec, el)
+		return el
+	case "CheckboxBase", "SwitchBase", "ToggleBase":
+		var el ui.Element
+		switch rec.Type {
+		case "CheckboxBase":
+			el = ui.CheckboxBase(rec.checked)
+		case "SwitchBase":
+			el = ui.SwitchBase(rec.checked)
+		default:
+			el = ui.ToggleBase(rec.checked)
+		}
+		a.watchBoolChange(rec)
+		el = a.common(rec, el)
+		el.Children(children)
+		return el
+	case "RadioGroup":
+		el := ui.RadioGroup(func() { a.buildChildren(rec) })
+		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		el = a.common(rec, el)
+		return el
+	case "RadioBase":
+		group := a.ancestorOf(rec, "RadioGroup")
+		if group == nil {
+			return a.buildInlineError("RadioBase requires an enclosing RadioGroup")
+		}
+		key := propStringAny(rec.props["value"])
+		el := ui.RadioBase(group.value, key)
+		el = a.common(rec, el)
+		el.Children(children)
+		return el
+	case "Slider":
+		var lo, hi float64 = 0, 100
+		loFn := a.floatProp(rec, "min", &lo)
+		hiFn := a.floatProp(rec, "max", &hi)
+		opts := ui.SliderOptions{}
+		if o, ok := parseOrientation(propStringAny(rec.props["orientation"])); ok {
+			opts.Orientation = o
+		}
+		if step, ok := propFloatAny(rec.props["step"]); ok && step > 0 {
+			opts.Step = step
+		}
+		el := ui.SliderBase(rec.num, loFn, hiFn, opts)
+		vertical := opts.Orientation == ui.Vertical
+		el.Draw(func(p *ui.Painter, r ui.Rect) {
+			th := p.Theme()
+			lo, hi := loFn(), hiFn()
+			v := rec.num.Peek()
+			f := float32(0)
+			if hi > lo {
+				f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
+			}
+			const thTrack = float32(4)
+			const thThumb = float32(18)
+			if vertical {
+				x := r.X + r.W/2
+				top := r.Y + thThumb/2
+				bottom := r.Y + r.H - thThumb/2
+				bh := max(bottom-top, 1)
+				p.Fill(ui.Rect{X: x - thTrack/2, Y: top, W: thTrack, H: bh}, th.SurfacePressed, thTrack/2)
+				fillH := bh * f
+				if fillH > 0 {
+					p.Fill(ui.Rect{X: x - thTrack/2, Y: top + bh - fillH, W: thTrack, H: fillH}, th.Accent, thTrack/2)
+				}
+				cy := top + (1-f)*bh
+				p.Fill(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
+				p.Border(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
+			} else {
+				y := r.Y + r.H/2
+				left := r.X + thThumb/2
+				right := r.X + r.W - thThumb/2
+				bw := max(right-left, 1)
+				p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: bw, H: thTrack}, th.SurfacePressed, thTrack/2)
+				fillW := bw * f
+				if fillW > 0 {
+					p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: fillW, H: thTrack}, th.Accent, thTrack/2)
+				}
+				cx := left + f*bw
+				p.Fill(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
+				p.Border(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
+			}
+		})
+		ui.Watch(rec.num.Get, func(_, _ float64) { el.Repaint() })
+		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
 		el = a.common(rec, el)
 		return el
 	case "Icon":

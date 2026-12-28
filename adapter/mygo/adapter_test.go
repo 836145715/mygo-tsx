@@ -15,6 +15,11 @@ func TestCompileStyleExtendedProperties(t *testing.T) {
 		"fontWeight": "semibold",
 		"overflow":   "clip",
 		"noWrap":     true,
+		"italic":     true,
+		"checked": map[string]any{
+			"bg":          "#ff0000",
+			"borderColor": "#00ff00",
+		},
 		"shadow": []any{
 			map[string]any{"y": float64(6), "blur": float64(18), "color": "#00000010"},
 			map[string]any{"y": float64(1), "blur": float64(3), "color": "#000000"},
@@ -48,6 +53,7 @@ func TestCompileStyleExtendedProperties(t *testing.T) {
 		{"shadow": []any{map[string]any{"blur": float64(-1)}}},
 		{"hover": map[string]any{"focusVisible": map[string]any{"bg": "#ffffff"}}},
 		{"focusVisible": map[string]any{"hover": map[string]any{"bg": "#ffffff"}}},
+		{"checked": map[string]any{"checked": map[string]any{"bg": "#ffffff"}}},
 	}
 	for i, sp := range bad {
 		if _, err := compileStyleSpec(sp); err == nil {

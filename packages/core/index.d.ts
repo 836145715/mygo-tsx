@@ -109,6 +109,8 @@ export interface StyleSpec {
   shadow?: ShadowSpec | ShadowSpec[];
   overflow?: OverflowValue;
   noWrap?: boolean;
+  /** Italic text (mapped to MyGo s.Italic). */
+  italic?: boolean | (() => boolean);
   /** Alignment of this element within its parent's cross axis. */
   alignSelf?: AlignValue;
   /** Pose translation X in DIPs (painter-side, after layout). */
@@ -139,6 +141,8 @@ export interface StyleSpec {
   focused?: ConstantStyleSpec;
   /** Style applied only while focus came from the keyboard (:focus-visible). */
   focusVisible?: ConstantStyleSpec;
+  /** Style applied while checked/on (buttons, toggles, checkboxes, radios). */
+  checked?: ConstantStyleSpec;
   disabled?: ConstantStyleSpec;
   /** Starting style when the element mounts (mapped to MyGo s.Enter). */
   enter?: ConstantStyleSpec;
@@ -164,6 +168,7 @@ export interface ConstantStyleSpec {
   shadow?: ShadowSpec | ShadowSpec[];
   overflow?: OverflowValue;
   noWrap?: boolean;
+  italic?: boolean;
   alignSelf?: AlignValue;
   x?: number;
   y?: number;
@@ -246,6 +251,32 @@ export interface CommonProps {
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
+  /** Native accessibility role name (e.g. "group", "toolbar", "checkbox", "radio", "slider"). */
+  role?: string;
+  /** Checked/on state for style `checked` and accessibility state. */
+  checked?: Reactive<boolean>;
+  /** Partial selection; exposes aria-checked="mixed" on checkboxes. */
+  mixed?: Reactive<boolean>;
+  /** ARIA orientation ("horizontal" | "vertical") for a11y and FocusGroup layout hints. */
+  orientation?: "horizontal" | "vertical";
+  /** Roving focus group axis: Tab enters once and arrows move within. */
+  focusGroup?: "horizontal" | "vertical";
+  /** Make a plain element focusable. */
+  focusable?: Reactive<boolean>;
+  /** Marks the element as a style Group() hover/press scope. */
+  group?: boolean;
+  /** Expose aria-selected state (does not apply the native Selected look). */
+  accessSelected?: Reactive<boolean>;
+  /** Expose aria-expanded state. */
+  accessExpanded?: Reactive<boolean>;
+  /** Hide this subtree from assistive technology while it still renders. */
+  accessHidden?: Reactive<boolean>;
+  /** Observe key presses while focused (payload: { key, mods, repeat }). */
+  onKeyDown?: (event: EventPayload) => void;
+  /** Observe pointer press/move/release (payload: { kind, button, x, y, ... }). */
+  onPointer?: (event: EventPayload) => void;
+  /** Observe focus true/false transitions. */
+  onFocusChange?: (event: EventPayload) => void;
   /** Shorthand for style.enter (merged into the style bundle). */
   enter?: ConstantStyleSpec;
   /** Shorthand for style.exit. */
@@ -425,6 +456,32 @@ export interface ToggleProps extends CommonProps {
 
 export interface CheckboxProps extends ToggleProps {}
 export interface SwitchProps extends ToggleProps {}
+
+export interface CheckboxBaseProps extends ToggleProps { children?: unknown; }
+export interface SwitchBaseProps extends ToggleProps { children?: unknown; }
+export interface ToggleBaseProps extends ToggleProps { children?: unknown; }
+
+export interface RadioGroupProps extends CommonProps {
+  /** Currently selected radio key. */
+  value?: Reactive<string>;
+  onChange?: (event: EventPayload<string>) => void;
+  children?: unknown;
+}
+
+export interface RadioBaseProps extends CommonProps {
+  /** Key chosen into the enclosing RadioGroup value. */
+  value: string;
+  children?: unknown;
+}
+
+export interface SliderProps extends CommonProps {
+  value?: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  orientation?: "horizontal" | "vertical";
+  onChange?: (event: EventPayload<number>) => void;
+}
 
 export interface IconProps extends CommonProps {
   /** SVG markup; parsed with ui.ParseSVG. */
@@ -639,6 +696,12 @@ export function ComboboxBase(props?: ComboboxBaseProps): unknown;
 export function Toggle(props?: ToggleProps): unknown;
 export function Checkbox(props?: CheckboxProps): unknown;
 export function Switch(props?: SwitchProps): unknown;
+export function CheckboxBase(props?: CheckboxBaseProps): unknown;
+export function SwitchBase(props?: SwitchBaseProps): unknown;
+export function ToggleBase(props?: ToggleBaseProps): unknown;
+export function RadioGroup(props?: RadioGroupProps): unknown;
+export function RadioBase(props?: RadioBaseProps): unknown;
+export function Slider(props?: SliderProps): unknown;
 export function Icon(props?: IconProps): unknown;
 export function Image(props?: ImageProps): unknown;
 export function Svg(props?: SvgProps): unknown;

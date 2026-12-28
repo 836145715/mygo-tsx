@@ -328,7 +328,7 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 	for _, key := range keys {
 		v := spec[key]
 		switch key {
-		case "hover", "pressed", "focused", "focusVisible", "disabled":
+		case "hover", "pressed", "focused", "focusVisible", "checked", "disabled":
 			if mode == styleModeState {
 				return nil, fmt.Errorf("state style %q cannot be nested", key)
 			}
@@ -350,6 +350,8 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 				states = append(states, s.Focused(bundle))
 			case "focusVisible":
 				states = append(states, s.FocusVisible(bundle))
+			case "checked":
+				states = append(states, s.Checked(bundle))
 			case "disabled":
 				states = append(states, s.Disabled(bundle))
 			}
@@ -420,6 +422,13 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 				return nil, fmt.Errorf("noWrap: %w", err)
 			}
 			attrs = append(attrs, s.NoWrap(b))
+			continue
+		case "italic":
+			b, err := asBool(v)
+			if err != nil {
+				return nil, fmt.Errorf("italic: %w", err)
+			}
+			attrs = append(attrs, s.Italic(b))
 			continue
 		case "fontWeight":
 			w, err := asFontWeight(v)

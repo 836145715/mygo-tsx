@@ -402,6 +402,30 @@ function Switch(props = {}) {
   delete p.children;
   return host("Switch", p);
 }
+function CheckboxBase(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  return host("CheckboxBase", p);
+}
+function SwitchBase(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  return host("SwitchBase", p);
+}
+function ToggleBase(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  return host("ToggleBase", p);
+}
+function RadioGroup(props = {}) {
+  return host("RadioGroup", { ...props });
+}
+function RadioBase(props = {}) {
+  return host("RadioBase", { ...props });
+}
+function Slider(props = {}) {
+  return host("Slider", { ...props });
+}
 function Icon(props = {}) {
   return host("Icon", { ...props });
 }
@@ -855,6 +879,11 @@ function mountHostEntry(desc, parentHost, owner) {
       } catch (err) {
         reportError(err);
       }
+      if (event === "change") {
+        for (const k of ["checked", "value", "selected", "index", "open"]) {
+          delete node.mirror[k];
+        }
+      }
     });
     node.callbackIds.push(cbId);
     owner.addCleanup(() => {
@@ -1081,6 +1110,7 @@ export {
   ButtonBase,
   Canvas,
   Checkbox,
+  CheckboxBase,
   Column,
   ComboboxBase,
   Dialog,
@@ -1099,6 +1129,8 @@ export {
   Popover,
   PopoverBase,
   Progress,
+  RadioBase,
+  RadioGroup,
   Row,
   ScrollView,
   Select,
@@ -1106,10 +1138,12 @@ export {
   Shortcut,
   Show,
   Sidebar,
+  Slider,
   Spinner,
   Split,
   Svg,
   Switch,
+  SwitchBase,
   Table,
   Tabs,
   TabsBase,
@@ -1117,6 +1151,7 @@ export {
   ThemeProvider,
   Toast,
   Toggle,
+  ToggleBase,
   Tree,
   __dispatchEvent,
   __flushForTests,

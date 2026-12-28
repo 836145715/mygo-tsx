@@ -25,6 +25,12 @@ import {
   Tree,
   Select,
   Toggle,
+  ToggleBase,
+  CheckboxBase,
+  SwitchBase,
+  RadioGroup,
+  RadioBase,
+  Slider,
   Icon,
   Image,
   Svg,
@@ -460,6 +466,13 @@ function reset() {
         Tree({ items: [{ key: "r", text: "Root", children: [{ key: "c", text: "Child" }] }], expanded: ["r"] }),
         Select({ options: ["Free", "Pro"], value: "Free" }),
         Toggle({ label: "Bold", checked: count, onChange: () => {} }),
+        ToggleBase({ label: "ToggleBase", checked: count, onChange: () => {}, children: Text({ children: "tb" }) }),
+        CheckboxBase({ label: "CheckboxBase", checked: count, onChange: () => {}, children: Text({ children: "cb" }) }),
+        SwitchBase({ label: "SwitchBase", checked: count, onChange: () => {}, children: Text({ children: "sw" }) }),
+        RadioGroup({ label: "Radios", value: "a", onChange: () => {}, children: [
+          RadioBase({ value: "a", label: "A", children: Text({ children: "A" }) }),
+        ] }),
+        Slider({ label: "Level", value: count, min: 0, max: 10, step: 1, onChange: () => {} }),
         Icon({ svg: "<svg/>" }),
         Image({ src: "data:image/png;base64,AA==", fit: "cover" }),
         Badge({ children: () => "badge-" + count.get() }),
@@ -484,7 +497,8 @@ function reset() {
   const types = new Set(creates.map((o) => o.type));
   for (const name of [
     "Grid", "Split", "Tabs", "Sidebar", "List", "Table", "Tree", "Select",
-    "Toggle", "Icon", "Image", "Badge", "Divider", "Progress", "ButtonBase",
+    "Toggle", "ToggleBase", "CheckboxBase", "SwitchBase", "RadioGroup", "RadioBase", "Slider",
+    "Icon", "Image", "Badge", "Divider", "Progress", "ButtonBase",
     "TabsBase", "ComboboxBase", "Popover", "PopoverBase", "Dialog", "DialogBase",
     "Menu", "Toast", "Shortcut", "ThemeProvider",
   ]) {
@@ -494,6 +508,12 @@ function reset() {
   assert.equal(grid.props.columns, 2);
   const toggle = creates.find((o) => o.type === "Toggle");
   assert.equal(toggle.props.checked, 2); // Signal converted to getter and read
+  const checkboxBase = creates.find((o) => o.type === "CheckboxBase");
+  assert.equal(checkboxBase.props.checked, 2);
+  const slider = creates.find((o) => o.type === "Slider");
+  assert.equal(slider.props.value, 2);
+  const radioBase = creates.find((o) => o.type === "RadioBase");
+  assert.equal(radioBase.props.value, "a");
   const popover = creates.find((o) => o.type === "Popover");
   assert.equal(popover.props.open, false);
   assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "change"));
