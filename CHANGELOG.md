@@ -23,6 +23,7 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 ### Changed
 
 - **mygoui-tsx / Gallery 前端式多文件拆分**：`packages/mygoui-tsx/src` 拆为 `theme/`（color/tokens）、`appearance.ts`、`types.ts`/`utils.ts`、`components/<name>.tsx`、`headless/controls/<name>.tsx` + shared `hooks.ts`/`utils.ts`/`types.ts`，`index.ts`/`exports.ts` 统一 barrel（`index.tsx`/`theme.ts` 保留兼容）；Gallery `src` 拆为 `ui.tsx`（仅挂载）、`App.tsx`、`catalog.ts`、`signals.ts`、`components/`（Sidebar/ControlsPage/PreviewTabs/ApiTable/KeyboardTable/SectionTitle）、`pages/controls/<id>.tsx`（每示例一文件）、`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx`；CLI/package 入口切到 `src/index.ts`，`tsconfig` include 增加 `src/**/*.ts`；行为保持不变。
+- 新增精简交接入口 `docs/notes/CURRENT.md`（定位/版本/结构/本地验证命令/进度/开发约定/文档链接/延后缺口索引/worker 约定），README 添加入口链接并约定后续任务优先阅读该文件。
 
 ## [0.3.0] - 2026-12-28
 
