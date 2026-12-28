@@ -74,6 +74,8 @@
   5. NodeRecord 渲染器 spike（P1-5a）验收通过：递归 `buildNode`、子列表 Signal 的 key 复用/增删/移动、属性绑定、`s.Dynamic` 样式、`ui.OnCleanup`、`ui.TextInput` 值均经 `ui.NewTester` 验证，未匹配项与回退方案已记录。
 - 性能基线记录：首次加载耗时、单次更新桥接延迟、单实例内存（回填 SRS 6.1 指标）。
 
+> Phase 1 完成记录（2026-12-28）：全部 P1-1 ~ P1-11 及退出标准已满足并复跑验证；P1-5a 渲染器 spike 结论见 [docs/notes/p1-5a-renderer-spike.md](./notes/p1-5a-renderer-spike.md)，实施偏差、测试命令/结果与性能基线见 [docs/notes/phase1-validation.md](./notes/phase1-validation.md)。Phase 1 遗留边界：`Reload`/`cli dev`/`Dynamic` 响应式组件切换/自定义控件数据流/真实窗口 GPU-IME 冒烟留待 Phase 2 或人工平台验证。
+
 ---
 
 ## Phase 2 · 复杂工作台与扩展生态

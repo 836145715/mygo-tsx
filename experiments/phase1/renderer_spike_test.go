@@ -457,5 +457,3 @@ func TestSpikeDynamicStyleRerunCount(t *testing.T) {
 		t.Fatalf("dynamic width rect = %+v ok=%v", r, ok)
 	}
 }
-
-

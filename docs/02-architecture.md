@@ -664,4 +664,15 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 6. ~~`s.Of` 样式缓存复用正确性与动态样式去重策略~~ → **验证通过（部分）**：常量 bundle 在 `Of` 时一次解码可共享；动态属性用 `s.Dynamic`/`s.When`/属性函数；真实 Palette 字段为 `Background/Text/TextMuted/...`（非 `bg/fg/muted`）；状态属性仅常量；动态哈希去重待 Phase 1 实现验证。
 7. 新增发现：协议 `__mygo_tsx_meta__` 导出值不能在 `Load` 前读取 → **需修正构建契约**（源码 header/sidecar 静态元信息，见 §7.1）。
 8. 新增发现：`Close()` 的 UI 清理经异步 `Context.Post` 投递，不能在 UI 线程回调内同步等待 → **已修正关闭语义**（见 §8.2）。
-9. 新增待验证假设（Phase 1，P1-5a spike）：NodeRecord 描述符渲染器的递归 `buildNode` 在 MyGo view / `ui.For` 行上下文中可行，子节点列表 Signal 的增删/锚点移动（key=NodeID 复用与销毁）、属性 `func() T` 绑定、`s.Dynamic` 动态样式（重跑 + `styleDiff` 只重算变化属性）、`ui.OnCleanup` 清理时机、`ui.TextInput(*Signal[string])` 值托管与 `OnChange` 均符合预期 → **待实测**；若 `ui.For` 复用/移动/清理行为不匹配，回退到原生 `Show/For/DynamicOn` 特化或 per-widget 绑定（见 §6.4.5 / `03-roadmap.md`）。
+9. 新增待验证假设（Phase 1，P1-5a spike）：NodeRecord 描述符渲染器的递归 `buildNode` 在 MyGo view / `ui.For` 行上下文中可行，子节点列表 Signal 的增删/锚点移动（key=NodeID 复用与销毁）、属性 `func() T` 绑定、`s.Dynamic` 动态样式（重跑 + `styleDiff` 只重算变化属性）、`ui.OnCleanup` 清理时机、`ui.TextInput(*Signal[string])` 值托管与 `OnChange` 均符合预期 → **Phase 1 已验证通过**，结论见 `docs/notes/p1-5a-renderer-spike.md`；回退方案未触发。
+
+### 17.3 Phase 1 实施回填（偏差摘要，2026-12-28）
+
+Phase 1 实施与验证记录见 [docs/notes/phase1-validation.md](./notes/phase1-validation.md)；与本文档初稿的实际偏差/补充：
+
+1. **静态元信息最终格式**：`/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */` 位于源码开头，执行前由 `protocol.ValidateSource` 校验；`ModuleSource.Meta` 可作为 sidecar（与 header 冲突报 `ProtocolError`）；导出 `__mygo_tsx_meta__` 仅诊断。
+2. **协议指令补充**：`Op` 包含 `registerStyles`（§7.3 初稿 union 漏列）；`__mygo_bridge` 额外提供内部 `reportError` 用于 core 异常捕获上报。`insertChild` 对同一父节点已有 child 定义为移动语义，用于 keyed 控制流重排。
+3. **内嵌虚拟模块**：runtime Resolver 同时提供 `__mygo_bridge`、`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime` 与 Engine 注册的宿主模块；core 虚拟源码由 `scripts/build-core.mjs` 从 `packages/core` 同步为 `runtime/*_virtual.js` 并通过 `go:embed` 打包。CLI 产物内联 core，只保留 `__mygo_bridge` import。
+4. **渲染器**：`Instance.Render()` 返回包装元素，内部用 `ui.Show` 延迟构建根 NodeRecord（初始批处理在 UI `Post` 队列中异步应用）并在错误时切换到自定义原生错误卡片；未知组件 Release 降级、DevMode `RenderError`。
+5. **Phase 1 未实现/最小实现**：`Instance.Reload` 返回明确不支持错误；`cli dev` 仅提示 Phase 2；`Dynamic` 为最小静态实现；`RegisterWidget` 仅构建期初始 Props + `OnDispose`；样式为 Phase 1 子集；原生事件映射 `click/change/submit`；真实窗口/GPU/IME 冒烟待人工或平台 CI。详见 Phase 1 验证记录第 6 节。
+6. **性能基线**：首次 Load ~4.0 ms、缓存 Load ~71–80 µs、完整更新往返平均 ~9 µs、空闲 Session Go heap ~20 KB/instance（口径见验证记录）。

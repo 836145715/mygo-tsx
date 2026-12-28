@@ -163,6 +163,8 @@ MVP 第一批组件：
 
 > 注：P2/P3/P4 为首版验证目标，Phase 0/1 用基准测试校准并回填本文档。
 
+> Phase 1 基线（2026-12-28，Windows 开发机，无头 fixture，见 [docs/notes/phase1-validation.md](./notes/phase1-validation.md)）：冷 Load（编译+链接+挂载）约 **4.0 ms**；缓存编译后 Load 约 **71–80 µs**；JS signal 更新 → `batchCommit` 投递约 **3.5 µs**（平均，20 次组均值 p95 约 50 µs）；UI 线程应用批次 + 无头 layout/paint 约 **5.5 µs**（平均），完整往返平均约 **9.0 µs/round**，满足 NFR-P3 p95 < 5 ms；空闲已加载 Session 的 Go heap 增量约 **20 KB/instance**（不含 MyGo 窗口/引擎；NFR-P4 完整 Session 含 UI 节点未作为 Phase 1 硬门槛）。
+
 ### 6.2 兼容性与平台
 
 - 目标平台：Windows（首要）、macOS（首要）、Linux（尽力支持）；移动端不在首版范围。
