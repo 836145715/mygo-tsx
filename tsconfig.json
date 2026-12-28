@@ -10,13 +10,16 @@
     "skipLibCheck": true,
     "paths": {
       "@mygo-tsx/core": ["./packages/core/index.d.ts"],
-      "@mygo-tsx/core/jsx-runtime": ["./packages/core/jsx-runtime.d.ts"]
+      "@mygo-tsx/core/jsx-runtime": ["./packages/core/jsx-runtime.d.ts"],
+      "mygoui-tsx": ["./packages/mygoui-tsx/index.d.ts"]
     }
   },
   "include": [
     "examples/**/*.tsx",
     "examples/**/*.d.ts",
-    "packages/core/*.d.ts"
+    "packages/core/*.d.ts",
+    "packages/mygoui-tsx/*.d.ts",
+    "packages/mygoui-tsx/src/**/*.tsx"
   ],
   "exclude": [
     "node_modules",

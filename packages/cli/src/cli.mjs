@@ -10,6 +10,7 @@ const __dirname = path.dirname(__filename);
 const coreDir = path.resolve(__dirname, "../../core/src");
 const coreIndex = path.join(coreDir, "index.ts");
 const coreJsxRuntime = path.join(coreDir, "jsx-runtime.ts");
+const mygouiIndex = path.resolve(__dirname, "../../mygoui-tsx/src/index.tsx");
 
 const PROTOCOL_VERSION = 1;
 const MIN_ENGINE_VERSION = "0.3.0";
@@ -98,6 +99,7 @@ function makePlugin(entryPath) {
       b.onResolve({ filter: /^@mygo-tsx\/core\/jsx-runtime$/ }, () => ({
         path: coreJsxRuntime,
       }));
+      b.onResolve({ filter: /^mygoui-tsx$/ }, () => ({ path: mygouiIndex }));
       b.onLoad({ filter: /.*/, namespace: "mygo-entry" }, () => ({
         contents: `
 import * as __core from "@mygo-tsx/core";
@@ -118,7 +120,7 @@ export default __App;
         if (args.path === "__mygo_bridge") {
           return { path: args.path, external: true };
         }
-        if (args.path === "@mygo-tsx/core" || args.path === "@mygo-tsx/core/jsx-runtime") {
+        if (args.path === "@mygo-tsx/core" || args.path === "@mygo-tsx/core/jsx-runtime" || args.path === "mygoui-tsx") {
           return null;
         }
         return { path: args.path, external: true };

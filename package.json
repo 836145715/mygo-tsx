@@ -14,9 +14,11 @@
     "build:smoke-window": "node packages/cli/bin/mygo-tsx.mjs build examples/smoke-window/src/ui.tsx --outfile examples/smoke-window/dist/ui.js",
     "build:launcher": "node packages/cli/bin/mygo-tsx.mjs build examples/launcher/src/ui.tsx --outfile examples/launcher/dist/ui.js",
     "build:visuals": "node packages/cli/bin/mygo-tsx.mjs build examples/visuals/src/ui.tsx --outfile examples/visuals/dist/ui.js",
-    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher && npm run build:visuals",
+    "build:gallery": "node packages/cli/bin/mygo-tsx.mjs build examples/mygoui-tsx-gallery/src/ui.tsx --outfile examples/mygoui-tsx-gallery/dist/ui.js",
+    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher && npm run build:visuals && npm run build:gallery",
     "build": "npm run build:examples",
     "test:core": "node scripts/test-core.mjs",
+    "test:mygoui": "node scripts/test-mygoui.mjs",
     "typecheck:example": "tsc -p tsconfig.json",
     "typecheck:examples": "tsc -p tsconfig.json"
   },

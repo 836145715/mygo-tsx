@@ -1,0 +1,15 @@
+{
+  "name": "mygoui-tsx",
+  "version": "0.1.0",
+  "description": "mygoui (UIArc) inspired TSX components and theme tokens for mygo-tsx",
+  "type": "module",
+  "main": "./src/index.tsx",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.tsx"
+    }
+  },
+  "license": "MIT"
+}
