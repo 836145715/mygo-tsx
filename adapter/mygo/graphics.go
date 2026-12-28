@@ -650,7 +650,7 @@ func (a *Adapter) buildCanvas(rec *NodeRecord) ui.Element {
 		if rec.disposed {
 			return
 		}
-		cw, ch := rec.canvasWidth.Peek(), rec.canvasHeight.Peek()
+		cw, ch := rec.canvasWidth().Peek(), rec.canvasHeight().Peek()
 		if cw <= 0 || ch <= 0 {
 			return
 		}
@@ -663,9 +663,9 @@ func (a *Adapter) buildCanvas(rec *NodeRecord) ui.Element {
 			rec.canvasDrawnVer = 0
 			a.canvasLive.Add(1)
 		}
-		ver := rec.canvasVersion.Peek()
+		ver := rec.canvasVersion().Peek()
 		if rec.canvasDrawnVer != ver {
-			ops := rec.canvasCmds.Peek()
+			ops := rec.canvasCmds().Peek()
 			rec.canvas.Draw(p, func(cp *ui.Painter) {
 				drawCanvasOps(cp, ops)
 			})

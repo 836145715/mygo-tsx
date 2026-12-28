@@ -96,7 +96,7 @@ func TestApplyPropRevisionDropsStaleControlledWrite(t *testing.T) {
 	if err := a.applyPropRev(rec, "value", "stale", 4); err != nil {
 		t.Fatalf("stale applyPropRev: %v", err)
 	}
-	if got := rec.value.Peek(); got != "" {
+	if got := rec.value().Peek(); got != "" {
 		t.Fatalf("stale write applied: value=%q, want empty", got)
 	}
 	if _, exists := rec.props["value"]; exists {
@@ -106,21 +106,21 @@ func TestApplyPropRevisionDropsStaleControlledWrite(t *testing.T) {
 	if err := a.applyPropRev(rec, "value", "fresh", 5); err != nil {
 		t.Fatalf("fresh applyPropRev: %v", err)
 	}
-	if got := rec.value.Peek(); got != "fresh" {
+	if got := rec.value().Peek(); got != "fresh" {
 		t.Fatalf("fresh write dropped: value=%q, want fresh", got)
 	}
 	// Revision 0 is an external/initial write and always applies.
 	if err := a.applyProp(rec, "value", "external"); err != nil {
 		t.Fatalf("external applyProp: %v", err)
 	}
-	if got := rec.value.Peek(); got != "external" {
+	if got := rec.value().Peek(); got != "external" {
 		t.Fatalf("external write dropped: value=%q, want external", got)
 	}
 	// null resets the controlled prop to its default.
 	if err := a.applyProp(rec, "value", nil); err != nil {
 		t.Fatalf("reset value: %v", err)
 	}
-	if got := rec.value.Peek(); got != "" {
+	if got := rec.value().Peek(); got != "" {
 		t.Fatalf("reset value = %q, want empty", got)
 	}
 }
@@ -136,8 +136,8 @@ func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 	if err := a.recomputeTheme(rec, fail); err != nil {
 		t.Fatal(err)
 	}
-	if rec.theme.Peek() != nil {
-		t.Fatalf("inherit theme = %v, want nil", rec.theme.Peek())
+	if rec.theme().Peek() != nil {
+		t.Fatalf("inherit theme = %v, want nil", rec.theme().Peek())
 	}
 
 	// Dark theme with accent + spacing override: accent via Theme.WithAccent,
@@ -149,7 +149,7 @@ func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 	if err := a.recomputeTheme(rec2, fail); err != nil {
 		t.Fatal(err)
 	}
-	th := rec2.theme.Peek()
+	th := rec2.theme().Peek()
 	if th == nil || !th.Dark {
 		t.Fatalf("dark derived theme missing: %+v", th)
 	}
@@ -194,7 +194,7 @@ func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 	if err := a.recomputeTheme(rec3, fail); err != nil {
 		t.Fatal(err)
 	}
-	pth := rec3.theme.Peek()
+	pth := rec3.theme().Peek()
 	wantBg, _ := s.ParseHex("#123456")
 	wantText, _ := s.ParseHex("#abcdef")
 	wantBorder, _ := s.ParseHex("#010203")
@@ -270,14 +270,14 @@ func TestParseScrollbarStyle(t *testing.T) {
 	if err := a.applyProp(rec, "anchorStyle", map[string]any{"h": float64(36), "radius": float64(10)}); err != nil {
 		t.Fatalf("anchorStyle: %v", err)
 	}
-	if id := rec.anchorStyleID.Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
+	if id := rec.anchorStyleID().Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
 		t.Fatalf("anchorStyle id=%d not compiled", id)
 	}
 	rec2 := newRecord(2, "DialogBase", 1)
 	if err := a.applyProp(rec2, "backdropStyle", map[string]any{"align": "stretch", "justify": "end"}); err != nil {
 		t.Fatalf("backdropStyle: %v", err)
 	}
-	if id := rec2.backdropStyleID.Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
+	if id := rec2.backdropStyleID().Peek(); id == 0 || func() bool { _, ok := a.styles[id]; return !ok }() {
 		t.Fatalf("backdropStyle id=%d not compiled", id)
 	}
 }

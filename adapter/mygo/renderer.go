@@ -46,6 +46,9 @@ func (w *widgetContext) OnProp(key string, fn func(value any)) {
 	if fn == nil {
 		return
 	}
+	if w.rec.propWatchers == nil {
+		w.rec.propWatchers = make(map[string][]func(any))
+	}
 	w.rec.propWatchers[key] = append(w.rec.propWatchers[key], fn)
 	// Deliver the current value once so widgets can initialise without
 	// reading Prop separately.
@@ -153,7 +156,7 @@ func emptyBitmap() *ui.Bitmap {
 // styleAttr builds the dynamic style binding for a record. Style IDs are
 // compiled lazily on first use; lookups happen on the UI thread.
 func (a *Adapter) styleAttr(rec *NodeRecord) s.Attr {
-	return a.styleSignalAttr(rec.styleID)
+	return a.styleSignalAttr(rec.styleID())
 }
 
 func (a *Adapter) styleSignalAttr(sig *ui.Signal[uint32]) s.Attr {
@@ -171,8 +174,8 @@ func (a *Adapter) styleSignalAttr(sig *ui.Signal[uint32]) s.Attr {
 
 func (a *Adapter) gridAttr(rec *NodeRecord) s.Attr {
 	return s.Dynamic(func() s.Attr {
-		cols := rec.gridCols.Get()
-		rows := rec.gridRows.Get()
+		cols := rec.gridCols().Get()
+		rows := rec.gridRows().Get()
 		attrs := make([]s.Attr, 0, 2)
 		if cols.Len() > 0 {
 			attrs = append(attrs, s.Columns(cols))
@@ -205,11 +208,11 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		return el
 	}
 	el = el.Style(a.styleAttr(rec)).
-		Disabled(func() bool { return rec.disabled.Get() }).
-		Hidden(func() bool { return rec.hidden.Get() })
+		Disabled(func() bool { return rec.disabled().Get() }).
+		Hidden(func() bool { return rec.hidden().Get() })
 	if withLabel {
 		if _, ok := rec.props["label"]; ok {
-			el = el.Label(func() string { return rec.label.Get() })
+			el = el.Label(func() string { return rec.label().Get() })
 		}
 	}
 	if raw, ok := rec.props["role"]; ok {
@@ -238,20 +241,20 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		case "Checkbox", "Toggle", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
 			// The native base binds the checked state itself.
 		default:
-			el = el.Checked(func() bool { return rec.checked.Get() })
+			el = el.Checked(func() bool { return rec.checked().Get() })
 		}
 	}
 	if _, ok := rec.props["mixed"]; ok {
-		el = el.AccessMixed(func() bool { return rec.mixed.Get() })
+		el = el.AccessMixed(func() bool { return rec.mixed().Get() })
 	}
 	if _, ok := rec.props["accessExpanded"]; ok {
-		el = el.Expanded(func() bool { return rec.accessExp.Get() })
+		el = el.Expanded(func() bool { return rec.accessExp().Get() })
 	}
 	if _, ok := rec.props["accessSelected"]; ok {
-		el = el.AccessSelected(func() bool { return rec.accessSel.Get() })
+		el = el.AccessSelected(func() bool { return rec.accessSel().Get() })
 	}
 	if _, ok := rec.props["accessHidden"]; ok {
-		el = el.AccessHidden(func() bool { return rec.accessHide.Get() })
+		el = el.AccessHidden(func() bool { return rec.accessHide().Get() })
 	}
 	if _, ok := rec.events["keydown"]; ok {
 		el = el.OnKey(func(k ui.KeyEvent) bool {
@@ -307,7 +310,7 @@ func (a *Adapter) click(rec *NodeRecord, el ui.Element) ui.Element {
 }
 
 func (a *Adapter) buildChildren(rec *NodeRecord) {
-	ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+	ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
 		child := a.nodes[id]
 		if child == nil || child.disposed {
 			return
@@ -318,7 +321,7 @@ func (a *Adapter) buildChildren(rec *NodeRecord) {
 
 func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 	ui.DynamicOn(func() uint32 {
-		cs := rec.children.Get()
+		cs := rec.children().Get()
 		if idx >= 0 && idx < len(cs) {
 			return cs[idx]
 		}
@@ -336,7 +339,7 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 }
 
 func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
-	panel = panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label.Get() })
+	panel = panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label().Get() })
 	if raw, ok := rec.props["role"]; ok {
 		if role, ok := parseAccessRole(propStringAny(raw)); ok {
 			panel = panel.Role(role)
@@ -398,11 +401,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el.Children(children)
 		return el
 	case "Text":
-		el := ui.Text(func() string { return rec.text.Get() })
+		el := ui.Text(func() string { return rec.text().Get() })
 		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Button":
-		el := ui.Button(func() string { return rec.text.Get() })
+		el := ui.Button(func() string { return rec.text().Get() })
 		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Input":
@@ -413,7 +416,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			return func() bool { return propBoolAny(a.propSignal(rec, key).Get()) }
 		}
 		dispatch := func() {
-			rec.lastSelected = rec.value.Peek()
+			rec.lastSelected = rec.value().Peek()
 			rec.nativeSeq++
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type":      "change",
@@ -426,12 +429,12 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			a.dispatchEvent(rec, "submit", map[string]any{
 				"type":   "submit",
 				"target": rec.ID,
-				"value":  rec.value.Peek(),
+				"value":  rec.value().Peek(),
 			})
 		}
 		if propBoolAny(rec.props["multiline"]) {
-			ta := ui.TextArea(rec.value)
-			ta.Placeholder(func() string { return rec.placeholder.Get() })
+			ta := ui.TextArea(rec.value())
+			ta.Placeholder(func() string { return rec.placeholder().Get() })
 			if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
 				ta.Lines(int(rows), int(rows))
 			}
@@ -446,8 +449,8 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			el := a.common(rec, ta.Element)
 			return el
 		}
-		ti := ui.TextInput(rec.value)
-		ti.Placeholder(func() string { return rec.placeholder.Get() })
+		ti := ui.TextInput(rec.value())
+		ti.Placeholder(func() string { return rec.placeholder().Get() })
 		if _, ok := rec.props["password"]; ok {
 			ti.Password(reactiveBool("password", false))
 		}
@@ -474,7 +477,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				s.Radius(6),
 			))
 		el.Children(func() {
-			ui.Text(func() string { return rec.text.Get() })
+			ui.Text(func() string { return rec.text().Get() })
 		})
 		return el
 	case "Grid":
@@ -491,15 +494,15 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		var split *ui.SplitElement
 		switch {
 		case vertical && percent:
-			split = ui.SplitVerticalPercent(rec.size, first, second)
+			split = ui.SplitVerticalPercent(rec.size(), first, second)
 		case vertical:
-			split = ui.SplitVertical(rec.size, first, second)
+			split = ui.SplitVertical(rec.size(), first, second)
 		case percent:
-			split = ui.SplitPercent(rec.size, first, second)
+			split = ui.SplitPercent(rec.size(), first, second)
 		default:
-			split = ui.Split(rec.size, first, second)
+			split = ui.Split(rec.size(), first, second)
 		}
-		watchNative(rec, a.gen.Load, rec.size, &rec.lastSize, func(v float32, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.size(), &rec.lastSize, func(v float32, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
 			})
@@ -511,18 +514,18 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el := ui.Column()
 		el = a.common(rec, el)
 		el.Children(func() {
-			ui.DynamicOnFunc(func() []string { return rec.labels.Get() }, func(labels []string) {
-				tabs := ui.Tabs(rec.index, labels...)
+			ui.DynamicOnFunc(func() []string { return rec.labels().Get() }, func(labels []string) {
+				tabs := ui.Tabs(rec.index(), labels...)
 				_ = tabs
 			}, equalStrings)
 			ui.Column().Children(func() {
-				ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+				ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
 					child := a.nodes[id]
 					if child == nil || child.disposed {
 						return
 					}
 					panel := ui.Box().Hidden(func() bool {
-						cs := rec.children.Get()
+						cs := rec.children().Get()
 						idx := -1
 						for i, c := range cs {
 							if c == id {
@@ -530,7 +533,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 								break
 							}
 						}
-						return idx != rec.index.Get()
+						return idx != rec.index().Get()
 					})
 					panel.Children(func() { a.buildNode(child) })
 				})
@@ -539,31 +542,31 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "TabsBase":
 		a.watchIndexChange(rec)
-		parts := ui.TabsBase(rec.index)
+		parts := ui.TabsBase(rec.index())
 		parts.List = a.common(rec, parts.List)
 		parts.List = parts.List.Style(s.Of(s.Direction(s.Horizontal), s.Gap(2)))
 		parts.List.Children(func() {
-			ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+			ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
 				child := a.nodes[id]
 				if child == nil || child.disposed {
 					return
 				}
 				tab := parts.Tab()
 				tab.Label(func() string {
-					if l := child.label.Peek(); l != "" {
+					if l := child.label().Peek(); l != "" {
 						return l
 					}
-					return child.text.Peek()
+					return child.text().Peek()
 				})
 				tab.Children(func() { a.buildNode(child) })
 			})
 		})
 		return parts.List
 	case "ComboboxBase":
-		cb := ui.ComboboxBase(rec.value)
-		cb.Input.Placeholder(func() string { return rec.placeholder.Get() })
+		cb := ui.ComboboxBase(rec.value())
+		cb.Input.Placeholder(func() string { return rec.placeholder().Get() })
 		cb.Popup(func(panel ui.Element) {
-			opts := rec.options.Peek()
+			opts := rec.options().Peek()
 			if len(opts) == 0 {
 				cb.Empty(func() {
 					ui.Text("No options").Style(s.Of(s.TextColor(s.Palette.TextMuted)))
@@ -575,7 +578,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				cb.Item(opt).Children(func() { ui.Text(opt) })
 			}
 		})
-		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -583,8 +586,8 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		cb.Input.Element = a.common(rec, cb.Input.Element)
 		return cb.Input.Element
 	case "Select":
-		el := ui.Select(rec.selected, func() []string { return rec.options.Peek() })
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
+		el := ui.Select(rec.selected(), func() []string { return rec.options().Peek() })
+		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -592,7 +595,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el = a.common(rec, el)
 		return el
 	case "Sidebar":
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -602,21 +605,21 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		wrapper := ui.Box()
 		wrapper = a.common(rec, wrapper)
 		wrapper.Children(func() {
-			ui.DynamicOnFunc(func() []sidebarSectionData { return rec.sidebarItems.Get() },
+			ui.DynamicOnFunc(func() []sidebarSectionData { return rec.sidebarItems().Get() },
 				func(secs []sidebarSectionData) {
 					a.buildSidebar(rec, secs)
 				}, equalSidebarSections)
 		})
 		return wrapper
 	case "List":
-		list := ui.List(rec.listItems, func(it listItem) string { return it.Key }, func(it listItem, _ ui.ListRow) {
+		list := ui.List(rec.listItems(), func(it listItem) string { return it.Key }, func(it listItem, _ ui.ListRow) {
 			ui.Column().Style(s.Of(s.Gap(2), s.Padding(4, 8))).Children(func() {
 				ui.Text(it.Text)
 				if it.Detail != "" {
 					ui.Text(it.Detail).Style(s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted)))
 				}
 			})
-		}).Select(rec.selected).
+		}).Select(rec.selected()).
 			RowLabel(func(it listItem) string { return it.Text }).
 			OnActivate(func(it listItem) {
 				a.dispatchEvent(rec, "activate", map[string]any{
@@ -626,7 +629,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		if rh, ok := propFloatAny(rec.props["rowHeight"]); ok && rh > 0 {
 			list.RowHeight(float32(rh))
 		}
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -634,14 +637,14 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		list.Element = a.common(rec, list.Element)
 		return list.Element
 	case "Table":
-		cols := rec.tableCols.Peek()
-		tb := ui.Table(rec.tableItems, func(it tableItem) string { return it.Key }, cols, func(it tableItem, col int) {
+		cols := rec.tableCols().Peek()
+		tb := ui.Table(rec.tableItems(), func(it tableItem) string { return it.Key }, cols, func(it tableItem, col int) {
 			txt := ""
 			if col >= 0 && col < len(it.Cells) {
 				txt = it.Cells[col]
 			}
 			ui.Text(txt).Style(s.NoWrap(true))
-		}).Select(rec.selected).
+		}).Select(rec.selected()).
 			RowLabel(func(it tableItem) string {
 				if len(it.Cells) > 0 {
 					return it.Cells[0]
@@ -653,7 +656,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 					"type": "activate", "target": rec.ID, "value": it.Key,
 				})
 			})
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -661,11 +664,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		tb.Element = a.common(rec, tb.Element)
 		return tb.Element
 	case "Tree":
-		tree := ui.Tree(rec.treeItems, func(t treeItem) string { return t.Key },
+		tree := ui.Tree(rec.treeItems(), func(t treeItem) string { return t.Key },
 			func(t treeItem) []treeItem { return t.Kids },
 			func(t treeItem, _ ui.TreeRow) {
 				ui.Text(t.Text).Style(s.NoWrap(true))
-			}).Select(rec.selected).
+			}).Select(rec.selected()).
 			RowLabel(func(t treeItem) string { return t.Text }).
 			OnActivate(func(t treeItem) {
 				a.dispatchEvent(rec, "activate", map[string]any{
@@ -675,7 +678,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		if rec.treeExpanded.PeekLen() > 0 {
 			tree.Expanded(rec.treeExpanded)
 		}
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -687,11 +690,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		var el ui.Element
 		switch rec.Type {
 		case "Toggle":
-			el = ui.Toggle(rec.checked, label)
+			el = ui.Toggle(rec.checked(), label)
 		case "Checkbox":
-			el = ui.Checkbox(rec.checked, label)
+			el = ui.Checkbox(rec.checked(), label)
 		default:
-			el = ui.Switch(rec.checked, label)
+			el = ui.Switch(rec.checked(), label)
 		}
 		a.watchBoolChange(rec)
 		el = a.common(rec, el)
@@ -700,11 +703,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		var el ui.Element
 		switch rec.Type {
 		case "CheckboxBase":
-			el = ui.CheckboxBase(rec.checked)
+			el = ui.CheckboxBase(rec.checked())
 		case "SwitchBase":
-			el = ui.SwitchBase(rec.checked)
+			el = ui.SwitchBase(rec.checked())
 		default:
-			el = ui.ToggleBase(rec.checked)
+			el = ui.ToggleBase(rec.checked())
 		}
 		a.watchBoolChange(rec)
 		el = a.common(rec, el)
@@ -712,7 +715,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "RadioGroup":
 		el := ui.RadioGroup(func() { a.buildChildren(rec) })
-		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string, seq uint64) {
+		watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -725,7 +728,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			return a.buildInlineError("RadioBase requires an enclosing RadioGroup")
 		}
 		key := propStringAny(rec.props["value"])
-		el := ui.RadioBase(group.value, key)
+		el := ui.RadioBase(group.value(), key)
 		el = a.common(rec, el)
 		el.Children(children)
 		return el
@@ -740,12 +743,12 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		if step, ok := propFloatAny(rec.props["step"]); ok && step > 0 {
 			opts.Step = step
 		}
-		el := ui.SliderBase(rec.num, loFn, hiFn, opts)
+		el := ui.SliderBase(rec.num(), loFn, hiFn, opts)
 		vertical := opts.Orientation == ui.Vertical
 		el.Draw(func(p *ui.Painter, r ui.Rect) {
 			th := p.Theme()
 			lo, hi := loFn(), hiFn()
-			v := rec.num.Peek()
+			v := rec.num().Peek()
 			f := float32(0)
 			if hi > lo {
 				f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
@@ -780,8 +783,8 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				p.Border(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
 			}
 		})
-		ui.Watch(rec.num.Get, func(_, _ float64) { el.Repaint() })
-		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64, seq uint64) {
+		ui.Watch(rec.num().Get, func(_, _ float64) { el.Repaint() })
+		watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -790,7 +793,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "Icon":
 		el := ui.Icon(func() *ui.SVG {
-			if svg := rec.svg.Get(); svg != nil {
+			if svg := rec.svg().Get(); svg != nil {
 				return svg
 			}
 			return emptyIcon()
@@ -799,7 +802,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "Image":
 		img := ui.Image(func() ui.ImageSource {
-			if src := rec.img.Get(); src != nil {
+			if src := rec.img().Get(); src != nil {
 				return src
 			}
 			return emptyBitmap()
@@ -809,7 +812,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "Svg":
 		img := ui.Image(func() ui.ImageSource {
-			if svg := rec.svg.Get(); svg != nil {
+			if svg := rec.svg().Get(); svg != nil {
 				return svg
 			}
 			return emptyIcon()
@@ -822,7 +825,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "ShaderBox":
 		return a.buildShaderBox(rec)
 	case "Badge":
-		el := ui.Badge(func() string { return rec.text.Get() })
+		el := ui.Badge(func() string { return rec.text().Get() })
 		el = a.common(rec, el)
 		return el
 	case "Spinner":
@@ -832,8 +835,8 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el := a.common(rec, ui.Divider())
 		return el
 	case "Progress":
-		el := ui.ProgressBar(func() float64 { return rec.num.Get() })
-		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64, seq uint64) {
+		el := ui.ProgressBar(func() float64 { return rec.num().Get() })
+		watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
 				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
@@ -843,18 +846,18 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "Popover", "PopoverBase":
 		a.watchOpenChange(rec)
 		anchorText := func() string {
-			if v := rec.anchor.Get(); v != "" {
+			if v := rec.anchor().Get(); v != "" {
 				return v
 			}
-			if v := rec.label.Get(); v != "" {
+			if v := rec.label().Get(); v != "" {
 				return v
 			}
 			return "Open"
 		}
 		placements := parsePlacement(rec.props)
 		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled.Get() }).
-			Hidden(func() bool { return rec.hidden.Get() })
+			Disabled(func() bool { return rec.disabled().Get() }).
+			Hidden(func() bool { return rec.hidden().Get() })
 		wrapper.Children(func() {
 			var anchor ui.Element
 			if rec.Type == "PopoverBase" {
@@ -862,11 +865,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			} else {
 				anchor = ui.Button(anchorText).Label(anchorText)
 			}
-			anchor = anchor.OnClick(func() { rec.open.Set(!rec.open.Peek()) })
+			anchor = anchor.OnClick(func() { rec.open().Set(!rec.open().Peek()) })
 			if _, ok := rec.props["anchorStyle"]; ok {
-				anchor = anchor.Style(a.styleSignalAttr(rec.anchorStyleID))
+				anchor = anchor.Style(a.styleSignalAttr(rec.anchorStyleID()))
 			}
-			open := rec.open
+			open := rec.open()
 			panelFn := func(panel ui.Element) {
 				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
@@ -881,10 +884,10 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "Dialog":
 		a.watchOpenChange(rec)
 		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled.Get() }).
-			Hidden(func() bool { return rec.hidden.Get() })
+			Disabled(func() bool { return rec.disabled().Get() }).
+			Hidden(func() bool { return rec.hidden().Get() })
 		wrapper.Children(func() {
-			ui.Dialog(rec.open, func(panel ui.Element) {
+			ui.Dialog(rec.open(), func(panel ui.Element) {
 				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
 			})
@@ -893,12 +896,12 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "DialogBase":
 		a.watchOpenChange(rec)
 		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled.Get() }).
-			Hidden(func() bool { return rec.hidden.Get() })
+			Disabled(func() bool { return rec.disabled().Get() }).
+			Hidden(func() bool { return rec.hidden().Get() })
 		wrapper.Children(func() {
-			ui.DialogBase(rec.open, func(backdrop, panel ui.Element) {
+			ui.DialogBase(rec.open(), func(backdrop, panel ui.Element) {
 				if _, ok := rec.props["backdropStyle"]; ok {
-					backdrop = backdrop.Style(a.styleSignalAttr(rec.backdropStyleID))
+					backdrop = backdrop.Style(a.styleSignalAttr(rec.backdropStyleID()))
 				}
 				panel = a.panelCommon(rec, panel)
 				a.buildChildren(rec)
@@ -908,15 +911,15 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "Menu":
 		a.watchOpenChange(rec)
 		labelFn := func() string {
-			if v := rec.label.Get(); v != "" {
+			if v := rec.label().Get(); v != "" {
 				return v
 			}
-			if v := rec.anchor.Get(); v != "" {
+			if v := rec.anchor().Get(); v != "" {
 				return v
 			}
 			return "Menu"
 		}
-		opts := []ui.PopoverMenuButtonOptions{{Open: rec.open}}
+		opts := []ui.PopoverMenuButtonOptions{{Open: rec.open()}}
 		if placements := parsePlacement(rec.props); len(placements) > 0 {
 			opts[0].Placement = placements[0]
 		}
@@ -925,7 +928,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			ui.Text("▾").Style(s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(10), s.NoShrink(true)))
 		})
 		btn = btn.PopoverMenuButton(func(m *ui.Menu) {
-			for _, item := range rec.menuItems.Peek() {
+			for _, item := range rec.menuItems().Peek() {
 				item := item
 				if item.Separator {
 					m.Separator()
@@ -969,7 +972,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		})
 		return wrapper
 	case "ThemeProvider":
-		el := ui.Themed(func() *ui.Theme { return rec.theme.Get() })
+		el := ui.Themed(func() *ui.Theme { return rec.theme().Get() })
 		el = a.common(rec, el)
 		el.Children(children)
 		return el
@@ -1016,14 +1019,14 @@ func (a *Adapter) buildWidget(rec *NodeRecord, children func()) ui.Element {
 		return a.buildInlineError("widget " + rec.Type + " returned invalid element")
 	}
 	el = a.widgetCommon(rec, el)
-	if len(rec.children.Peek()) > 0 {
+	if len(rec.children().Peek()) > 0 {
 		el.Children(children)
 	}
 	return el
 }
 
 func (a *Adapter) watchBoolChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.checked, &rec.lastChecked, func(v bool, seq uint64) {
+	watchNative(rec, a.gen.Load, rec.checked(), &rec.lastChecked, func(v bool, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
@@ -1031,7 +1034,7 @@ func (a *Adapter) watchBoolChange(rec *NodeRecord) {
 }
 
 func (a *Adapter) watchIndexChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.index, &rec.lastIndex, func(v int, seq uint64) {
+	watchNative(rec, a.gen.Load, rec.index(), &rec.lastIndex, func(v int, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
@@ -1039,7 +1042,7 @@ func (a *Adapter) watchIndexChange(rec *NodeRecord) {
 }
 
 func (a *Adapter) watchOpenChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.open, &rec.lastOpen, func(v bool, seq uint64) {
+	watchNative(rec, a.gen.Load, rec.open(), &rec.lastOpen, func(v bool, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
@@ -1047,7 +1050,7 @@ func (a *Adapter) watchOpenChange(rec *NodeRecord) {
 }
 
 func (a *Adapter) buildSidebar(rec *NodeRecord, secs []sidebarSectionData) {
-	ui.Sidebar(rec.selected, func() {
+	ui.Sidebar(rec.selected(), func() {
 		for _, sec := range secs {
 			sec := sec
 			buildItem := func(it sidebarItemData) {

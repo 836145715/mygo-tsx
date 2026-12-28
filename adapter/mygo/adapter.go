@@ -51,52 +51,55 @@ type NodeRecord struct {
 
 	parent uint32
 
-	text            *ui.Signal[string]
-	placeholder     *ui.Signal[string]
-	label           *ui.Signal[string]
-	anchor          *ui.Signal[string]
-	disabled        *ui.Signal[bool]
-	hidden          *ui.Signal[bool]
-	checked         *ui.Signal[bool]
-	mixed           *ui.Signal[bool]
-	accessSel       *ui.Signal[bool]
-	accessExp       *ui.Signal[bool]
-	accessHide      *ui.Signal[bool]
-	open            *ui.Signal[bool]
-	styleID         *ui.Signal[uint32]
-	anchorStyleID   *ui.Signal[uint32]
-	backdropStyleID *ui.Signal[uint32]
-	value           *ui.Signal[string]
-	num             *ui.Signal[float64]
-	size            *ui.Signal[float32]
-	index           *ui.Signal[int]
-	selected        *ui.Signal[string]
-	options         *ui.Signal[[]string]
-	labels          *ui.Signal[[]string]
-	svg             *ui.Signal[*ui.SVG]
-	img             *ui.Signal[ui.ImageSource]
-	theme           *ui.Signal[*ui.Theme]
-	gridCols        *ui.Signal[s.TrackList]
-	gridRows        *ui.Signal[s.TrackList]
-	tableCols       *ui.Signal[[]ui.TableColumn]
+	// Property signals are allocated lazily on first use: typical nodes only
+	// touch a handful of them, while the record definition declares the full
+	// set of signal-backed props. Access through the xxx() helpers below.
+	textSig            *ui.Signal[string]
+	placeholderSig     *ui.Signal[string]
+	labelSig           *ui.Signal[string]
+	anchorSig          *ui.Signal[string]
+	disabledSig        *ui.Signal[bool]
+	hiddenSig          *ui.Signal[bool]
+	checkedSig         *ui.Signal[bool]
+	mixedSig           *ui.Signal[bool]
+	accessSelSig       *ui.Signal[bool]
+	accessExpSig       *ui.Signal[bool]
+	accessHideSig      *ui.Signal[bool]
+	openSig            *ui.Signal[bool]
+	styleIDSig         *ui.Signal[uint32]
+	anchorStyleIDSig   *ui.Signal[uint32]
+	backdropStyleIDSig *ui.Signal[uint32]
+	valueSig           *ui.Signal[string]
+	numSig             *ui.Signal[float64]
+	sizeSig            *ui.Signal[float32]
+	indexSig           *ui.Signal[int]
+	selectedSig        *ui.Signal[string]
+	optionsSig         *ui.Signal[[]string]
+	labelsSig          *ui.Signal[[]string]
+	svgSig             *ui.Signal[*ui.SVG]
+	imgSig             *ui.Signal[ui.ImageSource]
+	themeSig           *ui.Signal[*ui.Theme]
+	gridColsSig        *ui.Signal[s.TrackList]
+	gridRowsSig        *ui.Signal[s.TrackList]
+	tableColsSig       *ui.Signal[[]ui.TableColumn]
 
-	listItems    *ui.Signal[[]listItem]
-	tableItems   *ui.Signal[[]tableItem]
-	tableVersion *ui.Signal[int]
-	treeItems    *ui.Signal[[]treeItem]
-	treeExpanded *ui.Set[string]
-	sidebarItems *ui.Signal[[]sidebarSectionData]
-	menuItems    *ui.Signal[[]menuItemData]
+	listItemsSig    *ui.Signal[[]listItem]
+	tableItemsSig   *ui.Signal[[]tableItem]
+	tableVersionSig *ui.Signal[int]
+	treeItemsSig    *ui.Signal[[]treeItem]
+	treeExpanded    *ui.Set[string]
+	sidebarItemsSig *ui.Signal[[]sidebarSectionData]
+	menuItemsSig    *ui.Signal[[]menuItemData]
 
-	canvasCmds     *ui.Signal[[]canvasOp]
-	canvasVersion  *ui.Signal[uint64]
-	canvasWidth    *ui.Signal[int]
-	canvasHeight   *ui.Signal[int]
-	canvasElem     ui.Element
-	canvas         *ui.Canvas
-	canvasWVal     int
-	canvasHVal     int
-	canvasDrawnVer uint64
+	canvasCmdsSig    *ui.Signal[[]canvasOp]
+	canvasVersionSig *ui.Signal[uint64]
+	canvasWidthSig   *ui.Signal[int]
+	canvasHeightSig  *ui.Signal[int]
+	canvasElem       ui.Element
+	canvas           *ui.Canvas
+	canvasWVal       int
+	canvasHVal       int
+	canvasDrawnVer   uint64
 
 	shaderPreset   string
 	shaderCompiled *myshader.Shader
@@ -106,9 +109,9 @@ type NodeRecord struct {
 	shaderElem     ui.Element
 	shaderStart    time.Time
 
-	children *ui.Signal[[]uint32]
-	events   map[string]uint32
-	props    map[string]any
+	childrenSig *ui.Signal[[]uint32]
+	events      map[string]uint32
+	props       map[string]any
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals  map[string]*ui.Signal[any]
 	propWatchers map[string][]func(any)
@@ -143,54 +146,285 @@ func equalIDs(a, b []uint32) bool {
 
 func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 	return &NodeRecord{
-		ID:              id,
-		Type:            typ,
-		Gen:             gen,
-		text:            ui.NewSignal(""),
-		placeholder:     ui.NewSignal(""),
-		label:           ui.NewSignal(""),
-		anchor:          ui.NewSignal(""),
-		disabled:        ui.NewSignal(false),
-		hidden:          ui.NewSignal(false),
-		checked:         ui.NewSignal(false),
-		mixed:           ui.NewSignal(false),
-		accessSel:       ui.NewSignal(false),
-		accessExp:       ui.NewSignal(false),
-		accessHide:      ui.NewSignal(false),
-		open:            ui.NewSignal(false),
-		styleID:         ui.NewSignal[uint32](0),
-		anchorStyleID:   ui.NewSignal[uint32](0),
-		backdropStyleID: ui.NewSignal[uint32](0),
-		value:           ui.NewSignal(""),
-		num:             ui.NewSignal[float64](0),
-		size:            ui.NewSignal[float32](240),
-		index:           ui.NewSignal(0),
-		selected:        ui.NewSignal(""),
-		options:         ui.NewSignalFunc([]string(nil), equalStrings),
-		labels:          ui.NewSignalFunc([]string(nil), equalStrings),
-		svg:             ui.NewSignal[*ui.SVG](nil),
-		img:             ui.NewSignalFunc[ui.ImageSource](nil, nil),
-		theme:           ui.NewSignal[*ui.Theme](nil),
-		gridCols:        ui.NewSignalFunc(s.TrackList{}, nil),
-		gridRows:        ui.NewSignalFunc(s.TrackList{}, nil),
-		tableCols:       ui.NewSignalFunc([]ui.TableColumn(nil), nil),
-		listItems:       ui.NewSignalFunc([]listItem(nil), equalListItems),
-		tableItems:      ui.NewSignalFunc([]tableItem(nil), equalTableItems),
-		tableVersion:    ui.NewSignal(0),
-		treeItems:       ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
-		treeExpanded:    ui.NewSet[string](),
-		sidebarItems:    ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
-		menuItems:       ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
-		canvasCmds:      ui.NewSignalFunc([]canvasOp(nil), equalCanvasOps),
-		canvasVersion:   ui.NewSignal[uint64](0),
-		canvasWidth:     ui.NewSignal(128),
-		canvasHeight:    ui.NewSignal(128),
-		children:        ui.NewSignalFunc([]uint32(nil), equalIDs),
-		events:          make(map[string]uint32),
-		props:           make(map[string]any),
-		propSignals:     make(map[string]*ui.Signal[any]),
-		propWatchers:    make(map[string][]func(any)),
+		ID:           id,
+		Type:         typ,
+		Gen:          gen,
+		treeExpanded: ui.NewSet[string](),
+		props:        make(map[string]any),
 	}
+}
+
+func (r *NodeRecord) text() *ui.Signal[string] {
+	if r.textSig == nil {
+		r.textSig = ui.NewSignal("")
+	}
+	return r.textSig
+}
+
+func (r *NodeRecord) placeholder() *ui.Signal[string] {
+	if r.placeholderSig == nil {
+		r.placeholderSig = ui.NewSignal("")
+	}
+	return r.placeholderSig
+}
+
+func (r *NodeRecord) label() *ui.Signal[string] {
+	if r.labelSig == nil {
+		r.labelSig = ui.NewSignal("")
+	}
+	return r.labelSig
+}
+
+func (r *NodeRecord) anchor() *ui.Signal[string] {
+	if r.anchorSig == nil {
+		r.anchorSig = ui.NewSignal("")
+	}
+	return r.anchorSig
+}
+
+func (r *NodeRecord) disabled() *ui.Signal[bool] {
+	if r.disabledSig == nil {
+		r.disabledSig = ui.NewSignal(false)
+	}
+	return r.disabledSig
+}
+
+func (r *NodeRecord) hidden() *ui.Signal[bool] {
+	if r.hiddenSig == nil {
+		r.hiddenSig = ui.NewSignal(false)
+	}
+	return r.hiddenSig
+}
+
+func (r *NodeRecord) checked() *ui.Signal[bool] {
+	if r.checkedSig == nil {
+		r.checkedSig = ui.NewSignal(false)
+	}
+	return r.checkedSig
+}
+
+func (r *NodeRecord) mixed() *ui.Signal[bool] {
+	if r.mixedSig == nil {
+		r.mixedSig = ui.NewSignal(false)
+	}
+	return r.mixedSig
+}
+
+func (r *NodeRecord) accessSel() *ui.Signal[bool] {
+	if r.accessSelSig == nil {
+		r.accessSelSig = ui.NewSignal(false)
+	}
+	return r.accessSelSig
+}
+
+func (r *NodeRecord) accessExp() *ui.Signal[bool] {
+	if r.accessExpSig == nil {
+		r.accessExpSig = ui.NewSignal(false)
+	}
+	return r.accessExpSig
+}
+
+func (r *NodeRecord) accessHide() *ui.Signal[bool] {
+	if r.accessHideSig == nil {
+		r.accessHideSig = ui.NewSignal(false)
+	}
+	return r.accessHideSig
+}
+
+func (r *NodeRecord) open() *ui.Signal[bool] {
+	if r.openSig == nil {
+		r.openSig = ui.NewSignal(false)
+	}
+	return r.openSig
+}
+
+func (r *NodeRecord) styleID() *ui.Signal[uint32] {
+	if r.styleIDSig == nil {
+		r.styleIDSig = ui.NewSignal[uint32](0)
+	}
+	return r.styleIDSig
+}
+
+func (r *NodeRecord) anchorStyleID() *ui.Signal[uint32] {
+	if r.anchorStyleIDSig == nil {
+		r.anchorStyleIDSig = ui.NewSignal[uint32](0)
+	}
+	return r.anchorStyleIDSig
+}
+
+func (r *NodeRecord) backdropStyleID() *ui.Signal[uint32] {
+	if r.backdropStyleIDSig == nil {
+		r.backdropStyleIDSig = ui.NewSignal[uint32](0)
+	}
+	return r.backdropStyleIDSig
+}
+
+func (r *NodeRecord) value() *ui.Signal[string] {
+	if r.valueSig == nil {
+		r.valueSig = ui.NewSignal("")
+	}
+	return r.valueSig
+}
+
+func (r *NodeRecord) num() *ui.Signal[float64] {
+	if r.numSig == nil {
+		r.numSig = ui.NewSignal[float64](0)
+	}
+	return r.numSig
+}
+
+func (r *NodeRecord) size() *ui.Signal[float32] {
+	if r.sizeSig == nil {
+		r.sizeSig = ui.NewSignal[float32](240)
+	}
+	return r.sizeSig
+}
+
+func (r *NodeRecord) index() *ui.Signal[int] {
+	if r.indexSig == nil {
+		r.indexSig = ui.NewSignal(0)
+	}
+	return r.indexSig
+}
+
+func (r *NodeRecord) selected() *ui.Signal[string] {
+	if r.selectedSig == nil {
+		r.selectedSig = ui.NewSignal("")
+	}
+	return r.selectedSig
+}
+
+func (r *NodeRecord) options() *ui.Signal[[]string] {
+	if r.optionsSig == nil {
+		r.optionsSig = ui.NewSignalFunc([]string(nil), equalStrings)
+	}
+	return r.optionsSig
+}
+
+func (r *NodeRecord) labels() *ui.Signal[[]string] {
+	if r.labelsSig == nil {
+		r.labelsSig = ui.NewSignalFunc([]string(nil), equalStrings)
+	}
+	return r.labelsSig
+}
+
+func (r *NodeRecord) svg() *ui.Signal[*ui.SVG] {
+	if r.svgSig == nil {
+		r.svgSig = ui.NewSignal[*ui.SVG](nil)
+	}
+	return r.svgSig
+}
+
+func (r *NodeRecord) img() *ui.Signal[ui.ImageSource] {
+	if r.imgSig == nil {
+		r.imgSig = ui.NewSignalFunc[ui.ImageSource](nil, nil)
+	}
+	return r.imgSig
+}
+
+func (r *NodeRecord) theme() *ui.Signal[*ui.Theme] {
+	if r.themeSig == nil {
+		r.themeSig = ui.NewSignal[*ui.Theme](nil)
+	}
+	return r.themeSig
+}
+
+func (r *NodeRecord) gridCols() *ui.Signal[s.TrackList] {
+	if r.gridColsSig == nil {
+		r.gridColsSig = ui.NewSignalFunc(s.TrackList{}, nil)
+	}
+	return r.gridColsSig
+}
+
+func (r *NodeRecord) gridRows() *ui.Signal[s.TrackList] {
+	if r.gridRowsSig == nil {
+		r.gridRowsSig = ui.NewSignalFunc(s.TrackList{}, nil)
+	}
+	return r.gridRowsSig
+}
+
+func (r *NodeRecord) tableCols() *ui.Signal[[]ui.TableColumn] {
+	if r.tableColsSig == nil {
+		r.tableColsSig = ui.NewSignalFunc([]ui.TableColumn(nil), nil)
+	}
+	return r.tableColsSig
+}
+
+func (r *NodeRecord) listItems() *ui.Signal[[]listItem] {
+	if r.listItemsSig == nil {
+		r.listItemsSig = ui.NewSignalFunc([]listItem(nil), equalListItems)
+	}
+	return r.listItemsSig
+}
+
+func (r *NodeRecord) tableItems() *ui.Signal[[]tableItem] {
+	if r.tableItemsSig == nil {
+		r.tableItemsSig = ui.NewSignalFunc([]tableItem(nil), equalTableItems)
+	}
+	return r.tableItemsSig
+}
+
+func (r *NodeRecord) tableVersion() *ui.Signal[int] {
+	if r.tableVersionSig == nil {
+		r.tableVersionSig = ui.NewSignal(0)
+	}
+	return r.tableVersionSig
+}
+
+func (r *NodeRecord) treeItems() *ui.Signal[[]treeItem] {
+	if r.treeItemsSig == nil {
+		r.treeItemsSig = ui.NewSignalFunc([]treeItem(nil), equalTreeItems)
+	}
+	return r.treeItemsSig
+}
+
+func (r *NodeRecord) sidebarItems() *ui.Signal[[]sidebarSectionData] {
+	if r.sidebarItemsSig == nil {
+		r.sidebarItemsSig = ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections)
+	}
+	return r.sidebarItemsSig
+}
+
+func (r *NodeRecord) menuItems() *ui.Signal[[]menuItemData] {
+	if r.menuItemsSig == nil {
+		r.menuItemsSig = ui.NewSignalFunc([]menuItemData(nil), equalMenuItems)
+	}
+	return r.menuItemsSig
+}
+
+func (r *NodeRecord) canvasCmds() *ui.Signal[[]canvasOp] {
+	if r.canvasCmdsSig == nil {
+		r.canvasCmdsSig = ui.NewSignalFunc([]canvasOp(nil), equalCanvasOps)
+	}
+	return r.canvasCmdsSig
+}
+
+func (r *NodeRecord) canvasVersion() *ui.Signal[uint64] {
+	if r.canvasVersionSig == nil {
+		r.canvasVersionSig = ui.NewSignal[uint64](0)
+	}
+	return r.canvasVersionSig
+}
+
+func (r *NodeRecord) canvasWidth() *ui.Signal[int] {
+	if r.canvasWidthSig == nil {
+		r.canvasWidthSig = ui.NewSignal(128)
+	}
+	return r.canvasWidthSig
+}
+
+func (r *NodeRecord) canvasHeight() *ui.Signal[int] {
+	if r.canvasHeightSig == nil {
+		r.canvasHeightSig = ui.NewSignal(128)
+	}
+	return r.canvasHeightSig
+}
+
+func (r *NodeRecord) children() *ui.Signal[[]uint32] {
+	if r.childrenSig == nil {
+		r.childrenSig = ui.NewSignalFunc([]uint32(nil), equalIDs)
+	}
+	return r.childrenSig
 }
 
 // Adapter implements reconciler.Applier and reconciler.Dispatcher on the UI
@@ -494,8 +728,8 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 				return &protocol.RenderError{NodeType: typ, NodeID: op.ID, Path: typ, Message: "unknown component type"}
 			}
 			rec := newRecord(op.ID, "ErrorCard", gen)
-			rec.text.Set(fmt.Sprintf("未知组件: %s", typ))
-			rec.label.Set("mygo-tsx-error-card")
+			rec.text().Set(fmt.Sprintf("未知组件: %s", typ))
+			rec.label().Set("mygo-tsx-error-card")
 			a.nodes[op.ID] = rec
 			if op.ID == a.rootID.Load() {
 				a.markRootReady()
@@ -523,7 +757,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			return &protocol.RenderError{NodeID: op.ID, Message: "duplicate node record"}
 		}
 		rec := newRecord(op.ID, "Text", a.gen.Load())
-		rec.text.Set(op.Text)
+		rec.text().Set(op.Text)
 		a.nodes[op.ID] = rec
 		if op.ID == a.rootID.Load() {
 			a.markRootReady()
@@ -544,7 +778,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		if child == nil {
 			return &protocol.RenderError{NodeID: op.Child, Message: "unknown child handle"}
 		}
-		cur := append([]uint32(nil), parent.children.Peek()...)
+		cur := append([]uint32(nil), parent.children().Peek()...)
 		filtered := cur[:0]
 		for _, id := range cur {
 			if id != op.Child {
@@ -577,18 +811,18 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		}
 		if oldParent := child.parent; oldParent != 0 && oldParent != op.Parent {
 			if prev := a.nodes[oldParent]; prev != nil {
-				c := append([]uint32(nil), prev.children.Peek()...)
+				c := append([]uint32(nil), prev.children().Peek()...)
 				out := c[:0]
 				for _, id := range c {
 					if id != op.Child {
 						out = append(out, id)
 					}
 				}
-				prev.children.Set(append([]uint32(nil), out...))
+				prev.children().Set(append([]uint32(nil), out...))
 			}
 		}
 		child.parent = op.Parent
-		parent.children.Set(next)
+		parent.children().Set(next)
 		return nil
 	case protocol.OpRemoveChild:
 		parent := a.nodes[op.Parent]
@@ -599,7 +833,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		if child == nil {
 			return &protocol.RenderError{NodeID: op.Child, Message: "unknown child handle"}
 		}
-		cur := append([]uint32(nil), parent.children.Peek()...)
+		cur := append([]uint32(nil), parent.children().Peek()...)
 		next := cur[:0]
 		found := false
 		for _, id := range cur {
@@ -615,13 +849,16 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			}
 			return nil
 		}
-		parent.children.Set(append([]uint32(nil), next...))
+		parent.children().Set(append([]uint32(nil), next...))
 		a.removeRecord(op.Child)
 		return nil
 	case protocol.OpAddEvent:
 		rec := a.nodes[op.ID]
 		if rec == nil {
 			return &protocol.RenderError{NodeID: op.ID, Message: "unknown node handle"}
+		}
+		if rec.events == nil {
+			rec.events = make(map[string]uint32)
 		}
 		rec.events[op.Event] = op.CbID
 		return nil
@@ -815,6 +1052,9 @@ func (a *Adapter) propSignal(rec *NodeRecord, key string) *ui.Signal[any] {
 	if sig, ok := rec.propSignals[key]; ok {
 		return sig
 	}
+	if rec.propSignals == nil {
+		rec.propSignals = make(map[string]*ui.Signal[any])
+	}
 	sig := ui.NewSignalFunc[any](rec.props[key], func(x, y any) bool { return reflect.DeepEqual(x, y) })
 	rec.propSignals[key] = sig
 	return sig
@@ -846,35 +1086,35 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	delete(rec.props, key)
 	switch key {
 	case "style":
-		rec.styleID.Set(0)
+		rec.styleID().Set(0)
 	case "anchorStyle":
-		rec.anchorStyleID.Set(0)
+		rec.anchorStyleID().Set(0)
 	case "backdropStyle":
-		rec.backdropStyleID.Set(0)
+		rec.backdropStyleID().Set(0)
 	case "text":
-		rec.text.Set("")
+		rec.text().Set("")
 	case "label":
-		rec.label.Set("")
+		rec.label().Set("")
 	case "placeholder":
-		rec.placeholder.Set("")
+		rec.placeholder().Set("")
 	case "anchor":
-		rec.anchor.Set("")
+		rec.anchor().Set("")
 	case "disabled":
-		rec.disabled.Set(false)
+		rec.disabled().Set(false)
 	case "hidden":
-		rec.hidden.Set(false)
+		rec.hidden().Set(false)
 	case "checked":
-		rec.checked.Set(false)
+		rec.checked().Set(false)
 	case "open":
-		rec.open.Set(false)
+		rec.open().Set(false)
 	case "mixed":
-		rec.mixed.Set(false)
+		rec.mixed().Set(false)
 	case "accessSelected":
-		rec.accessSel.Set(false)
+		rec.accessSel().Set(false)
 	case "accessExpanded":
-		rec.accessExp.Set(false)
+		rec.accessExp().Set(false)
 	case "accessHidden":
-		rec.accessHide.Set(false)
+		rec.accessHide().Set(false)
 	case "password", "multiline", "search", "readOnly", "keepScrollbars":
 		a.propSignal(rec, key).Set(nil)
 	case "maxLength", "min", "max", "step":
@@ -883,72 +1123,72 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		switch rec.Type {
 		case "Input", "ComboboxBase":
 			rec.lastSelected = ""
-			rec.value.Set("")
+			rec.value().Set("")
 		case "Select":
 			rec.lastSelected = ""
-			rec.selected.Set("")
+			rec.selected().Set("")
 		case "RadioGroup":
 			rec.lastSelected = ""
-			rec.value.Set("")
+			rec.value().Set("")
 		case "Toggle", "Checkbox", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
 			rec.lastChecked = false
-			rec.checked.Set(false)
+			rec.checked().Set(false)
 		case "Slider", "Progress":
 			rec.lastNum = 0
-			rec.num.Set(0)
+			rec.num().Set(0)
 		}
 	case "selected":
 		if rec.Type == "Tabs" || rec.Type == "TabsBase" {
 			rec.lastIndex = 0
-			rec.index.Set(0)
+			rec.index().Set(0)
 		} else {
 			rec.lastSelected = ""
-			rec.selected.Set("")
+			rec.selected().Set("")
 		}
 	case "size":
 		rec.lastSize = 240
-		rec.size.Set(240)
+		rec.size().Set(240)
 	case "options":
-		rec.options.Set(nil)
+		rec.options().Set(nil)
 	case "labels":
-		rec.labels.Set(nil)
+		rec.labels().Set(nil)
 	case "items":
 		switch rec.Type {
 		case "List":
-			rec.listItems.Set(nil)
+			rec.listItems().Set(nil)
 		case "Table":
-			rec.tableItems.Set(nil)
+			rec.tableItems().Set(nil)
 		case "Tree":
-			rec.treeItems.Set(nil)
+			rec.treeItems().Set(nil)
 		case "Sidebar":
-			rec.sidebarItems.Set(nil)
+			rec.sidebarItems().Set(nil)
 		case "Menu":
-			rec.menuItems.Set(nil)
+			rec.menuItems().Set(nil)
 		}
 	case "sections":
-		rec.sidebarItems.Set(nil)
+		rec.sidebarItems().Set(nil)
 	case "expanded":
 		rec.treeExpanded.Replace()
 	case "columns":
 		if rec.Type == "Grid" {
-			rec.gridCols.Set(s.TrackList{})
+			rec.gridCols().Set(s.TrackList{})
 		} else if rec.Type == "Table" {
-			rec.tableCols.Set(nil)
-			rec.tableVersion.Set(rec.tableVersion.Peek() + 1)
+			rec.tableCols().Set(nil)
+			rec.tableVersion().Set(rec.tableVersion().Peek() + 1)
 		}
 	case "rows":
 		if rec.Type == "Input" {
 			a.propSignal(rec, key).Set(nil)
 		} else if rec.Type == "Grid" {
-			rec.gridRows.Set(s.TrackList{})
+			rec.gridRows().Set(s.TrackList{})
 		}
 	case "svg", "content":
-		rec.svg.Set(nil)
+		rec.svg().Set(nil)
 	case "src":
 		if rec.Type == "Svg" {
-			rec.svg.Set(nil)
+			rec.svg().Set(nil)
 		} else {
-			rec.img.Set(nil)
+			rec.img().Set(nil)
 		}
 	}
 	return nil
@@ -985,20 +1225,20 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			if s, ok := value.(string); ok {
 				switch key {
 				case "text":
-					rec.text.Set(s)
+					rec.text().Set(s)
 				case "label":
-					rec.label.Set(s)
+					rec.label().Set(s)
 				case "value":
-					rec.value.Set(s)
+					rec.value().Set(s)
 				}
 			}
 		}
 		if key == "disabled" || key == "hidden" {
 			if b, ok := value.(bool); ok {
 				if key == "disabled" {
-					rec.disabled.Set(b)
+					rec.disabled().Set(b)
 				} else {
-					rec.hidden.Set(b)
+					rec.hidden().Set(b)
 				}
 			}
 		}
@@ -1032,13 +1272,13 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				id = 0
 			}
 		}
-		rec.styleID.Set(id)
+		rec.styleID().Set(id)
 		return nil
 	case "anchorStyle":
 		if rec.Type != "Popover" && rec.Type != "PopoverBase" {
 			return fail("anchorStyle is only supported on Popover/PopoverBase")
 		}
-		if err := a.applyAuxStyle(value, rec.anchorStyleID); err != nil {
+		if err := a.applyAuxStyle(value, rec.anchorStyleID()); err != nil {
 			return fail(err.Error())
 		}
 		return nil
@@ -1046,7 +1286,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if rec.Type != "DialogBase" {
 			return fail("backdropStyle is only supported on DialogBase")
 		}
-		if err := a.applyAuxStyle(value, rec.backdropStyleID); err != nil {
+		if err := a.applyAuxStyle(value, rec.backdropStyleID()); err != nil {
 			return fail(err.Error())
 		}
 		return nil
@@ -1058,35 +1298,35 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if !ok {
 			return fail(fmt.Sprintf("expected string, got %T", value))
 		}
-		rec.text.Set(str)
+		rec.text().Set(str)
 		return nil
 	case "label":
 		str, ok := value.(string)
 		if !ok {
 			return fail(fmt.Sprintf("expected string, got %T", value))
 		}
-		rec.label.Set(str)
+		rec.label().Set(str)
 		return nil
 	case "placeholder":
 		str, ok := value.(string)
 		if !ok {
 			return fail(fmt.Sprintf("expected string, got %T", value))
 		}
-		rec.placeholder.Set(str)
+		rec.placeholder().Set(str)
 		return nil
 	case "disabled":
 		b, ok := value.(bool)
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.disabled.Set(b)
+		rec.disabled().Set(b)
 		return nil
 	case "hidden":
 		b, ok := value.(bool)
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.hidden.Set(b)
+		rec.hidden().Set(b)
 		return nil
 	case "role":
 		str, ok := value.(string)
@@ -1102,28 +1342,28 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.mixed.Set(b)
+		rec.mixed().Set(b)
 		return nil
 	case "accessSelected":
 		b, ok := value.(bool)
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.accessSel.Set(b)
+		rec.accessSel().Set(b)
 		return nil
 	case "accessExpanded":
 		b, ok := value.(bool)
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.accessExp.Set(b)
+		rec.accessExp().Set(b)
 		return nil
 	case "accessHidden":
 		b, ok := value.(bool)
 		if !ok {
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
-		rec.accessHide.Set(b)
+		rec.accessHide().Set(b)
 		return nil
 	case "focusable", "group":
 		if _, ok := value.(bool); !ok {
@@ -1144,7 +1384,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected string, got %T", value))
 			}
 			rec.lastSelected = str
-			rec.value.Set(str)
+			rec.value().Set(str)
 			return nil
 		case "Progress":
 			f, ok := propFloatAny(value)
@@ -1152,7 +1392,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected number, got %T", value))
 			}
 			rec.lastNum = f
-			rec.num.Set(f)
+			rec.num().Set(f)
 			return nil
 		case "Select":
 			str, ok := value.(string)
@@ -1160,7 +1400,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected string, got %T", value))
 			}
 			rec.lastSelected = str
-			rec.selected.Set(str)
+			rec.selected().Set(str)
 			return nil
 		case "Toggle", "Checkbox", "Switch":
 			b, ok := value.(bool)
@@ -1168,7 +1408,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected boolean, got %T", value))
 			}
 			rec.lastChecked = b
-			rec.checked.Set(b)
+			rec.checked().Set(b)
 			return nil
 		case "RadioGroup":
 			str, ok := value.(string)
@@ -1176,7 +1416,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected string, got %T", value))
 			}
 			rec.lastSelected = str
-			rec.value.Set(str)
+			rec.value().Set(str)
 			return nil
 		case "RadioBase":
 			if _, ok := value.(string); !ok {
@@ -1189,7 +1429,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected number, got %T", value))
 			}
 			rec.lastNum = f
-			rec.num.Set(f)
+			rec.num().Set(f)
 			return nil
 		default:
 			return fail("value prop is not supported on this component")
@@ -1230,7 +1470,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
 		rec.lastChecked = b
-		rec.checked.Set(b)
+		rec.checked().Set(b)
 		return nil
 	case "open":
 		b, ok := value.(bool)
@@ -1238,7 +1478,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
 		rec.lastOpen = b
-		rec.open.Set(b)
+		rec.open().Set(b)
 		return nil
 	case "selected":
 		switch rec.Type {
@@ -1249,7 +1489,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			}
 			i := int(f)
 			rec.lastIndex = i
-			rec.index.Set(i)
+			rec.index().Set(i)
 			return nil
 		default:
 			str, ok := value.(string)
@@ -1257,7 +1497,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected string, got %T", value))
 			}
 			rec.lastSelected = str
-			rec.selected.Set(str)
+			rec.selected().Set(str)
 			return nil
 		}
 	case "size":
@@ -1266,19 +1506,19 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected number, got %T", value))
 		}
 		rec.lastSize = float32(f)
-		rec.size.Set(float32(f))
+		rec.size().Set(float32(f))
 		return nil
 	case "options":
 		if err := parseStringSlice(value); err != nil {
 			return fail(err.Error())
 		}
-		rec.options.Set(toStringSlice(value))
+		rec.options().Set(toStringSlice(value))
 		return nil
 	case "labels":
 		if err := parseStringSlice(value); err != nil {
 			return fail(err.Error())
 		}
-		rec.labels.Set(toStringSlice(value))
+		rec.labels().Set(toStringSlice(value))
 		return nil
 	case "items":
 		switch rec.Type {
@@ -1287,35 +1527,35 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.listItems.Set(items)
+			rec.listItems().Set(items)
 			return nil
 		case "Table":
 			items, err := parseTableItems(value)
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.tableItems.Set(items)
+			rec.tableItems().Set(items)
 			return nil
 		case "Tree":
 			items, err := parseTreeItems(value)
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.treeItems.Set(items)
+			rec.treeItems().Set(items)
 			return nil
 		case "Sidebar":
 			secs, err := parseSidebar(value)
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.sidebarItems.Set(secs)
+			rec.sidebarItems().Set(secs)
 			return nil
 		case "Menu":
 			items, err := parseMenuItems(value)
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.menuItems.Set(items)
+			rec.menuItems().Set(items)
 			return nil
 		default:
 			return fail("items prop is not supported on this component")
@@ -1328,7 +1568,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if err != nil {
 			return fail(err.Error())
 		}
-		rec.sidebarItems.Set(secs)
+		rec.sidebarItems().Set(secs)
 		return nil
 	case "expanded":
 		if rec.Type != "Tree" {
@@ -1343,7 +1583,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			if err != nil {
 				return fail(err.Error())
 			}
-			rec.gridCols.Set(tracks)
+			rec.gridCols().Set(tracks)
 			return nil
 		}
 		if rec.Type == "Table" {
@@ -1365,8 +1605,8 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 					RowHeader: col.RowHeader,
 				})
 			}
-			rec.tableCols.Set(uiCols)
-			rec.tableVersion.Set(rec.tableVersion.Peek() + 1)
+			rec.tableCols().Set(uiCols)
+			rec.tableVersion().Set(rec.tableVersion().Peek() + 1)
 			return nil
 		}
 		return fail("columns prop is only supported on Grid/Table")
@@ -1386,7 +1626,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if err != nil {
 			return fail(err.Error())
 		}
-		rec.gridRows.Set(tracks)
+		rec.gridRows().Set(tracks)
 		return nil
 	case "svg", "content":
 		if rec.Type != "Icon" && rec.Type != "Svg" {
@@ -1397,14 +1637,14 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected SVG string, got %T", value))
 		}
 		if strings.TrimSpace(str) == "" {
-			rec.svg.Set(nil)
+			rec.svg().Set(nil)
 			return nil
 		}
 		parsed, err := ui.ParseSVG([]byte(str))
 		if err != nil {
 			return fail("invalid svg: " + err.Error())
 		}
-		rec.svg.Set(parsed)
+		rec.svg().Set(parsed)
 		return nil
 	case "src":
 		if rec.Type == "Svg" {
@@ -1413,14 +1653,14 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				return fail(fmt.Sprintf("expected SVG string, got %T", value))
 			}
 			if strings.TrimSpace(str) == "" {
-				rec.svg.Set(nil)
+				rec.svg().Set(nil)
 				return nil
 			}
 			parsed, err := ui.ParseSVG([]byte(str))
 			if err != nil {
 				return fail("invalid svg: " + err.Error())
 			}
-			rec.svg.Set(parsed)
+			rec.svg().Set(parsed)
 			return nil
 		}
 		if rec.Type != "Image" {
@@ -1430,7 +1670,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if err != nil {
 			return fail(err.Error())
 		}
-		rec.img.Set(src)
+		rec.img().Set(src)
 		return nil
 	case "fit":
 		if rec.Type != "Image" && rec.Type != "Svg" {
@@ -1448,8 +1688,8 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if err != nil {
 			return fail(err.Error())
 		}
-		rec.canvasCmds.Set(ops)
-		rec.canvasVersion.Set(rec.canvasVersion.Peek() + 1)
+		rec.canvasCmds().Set(ops)
+		rec.canvasVersion().Set(rec.canvasVersion().Peek() + 1)
 		if rec.canvasElem.Valid() && !rec.disposed {
 			rec.canvasElem.Repaint()
 		}
@@ -1466,21 +1706,21 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if f != float64(n) || n <= 0 || n > maxCanvasDimension {
 			return fail(fmt.Sprintf("canvas %s must be an integer in 1..%d", key, maxCanvasDimension))
 		}
-		other := rec.canvasHeight.Peek()
+		other := rec.canvasHeight().Peek()
 		if key == "width" {
-			other = rec.canvasHeight.Peek()
+			other = rec.canvasHeight().Peek()
 		} else {
-			other = rec.canvasWidth.Peek()
+			other = rec.canvasWidth().Peek()
 		}
 		if int64(n)*int64(other) > maxCanvasPixels {
 			return fail(fmt.Sprintf("canvas pixel area exceeds %d pixels", maxCanvasPixels))
 		}
 		if key == "width" {
-			rec.canvasWidth.Set(n)
+			rec.canvasWidth().Set(n)
 		} else {
-			rec.canvasHeight.Set(n)
+			rec.canvasHeight().Set(n)
 		}
-		rec.canvasVersion.Set(rec.canvasVersion.Peek() + 1)
+		rec.canvasVersion().Set(rec.canvasVersion().Peek() + 1)
 		if rec.canvasElem.Valid() && !rec.disposed {
 			rec.canvasElem.Repaint()
 		}
@@ -1503,7 +1743,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		if !ok {
 			return fail(fmt.Sprintf("expected string, got %T", value))
 		}
-		rec.anchor.Set(str)
+		rec.anchor().Set(str)
 		return nil
 	case "placement", "align", "offset":
 		if rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Menu" {
@@ -1691,7 +1931,7 @@ func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error
 		}
 		result = t
 	}
-	rec.theme.Set(result)
+	rec.theme().Set(result)
 	return nil
 }
 
@@ -1862,7 +2102,7 @@ func (a *Adapter) removeRecord(id uint32) {
 	if rec == nil {
 		return
 	}
-	for _, ch := range append([]uint32(nil), rec.children.Peek()...) {
+	for _, ch := range append([]uint32(nil), rec.children().Peek()...) {
 		a.removeRecord(ch)
 	}
 	delete(a.nodes, id)
@@ -1887,12 +2127,9 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 		safeCall(rec.disposers[i])
 	}
 	rec.disposers = nil
-	rec.events = make(map[string]uint32)
-	rec.propWatchers = make(map[string][]func(any))
-	for _, sig := range rec.propSignals {
-		_ = sig
-	}
-	rec.propSignals = make(map[string]*ui.Signal[any])
+	rec.events = nil
+	rec.propWatchers = nil
+	rec.propSignals = nil
 }
 
 // Cleanup implements reconciler.Applier: it runs on the UI thread and tears
