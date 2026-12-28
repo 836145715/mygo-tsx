@@ -664,7 +664,16 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 6. ~~`s.Of` 样式缓存复用正确性与动态样式去重策略~~ → **验证通过（部分）**：常量 bundle 在 `Of` 时一次解码可共享；动态属性用 `s.Dynamic`/`s.When`/属性函数；真实 Palette 字段为 `Background/Text/TextMuted/...`（非 `bg/fg/muted`）；状态属性仅常量；动态哈希去重待 Phase 1 实现验证。
 7. 新增发现：协议 `__mygo_tsx_meta__` 导出值不能在 `Load` 前读取 → **需修正构建契约**（源码 header/sidecar 静态元信息，见 §7.1）。
 8. 新增发现：`Close()` 的 UI 清理经异步 `Context.Post` 投递，不能在 UI 线程回调内同步等待 → **已修正关闭语义**（见 §8.2）。
-9. 新增待验证假设（Phase 1，P1-5a spike）：NodeRecord 描述符渲染器的递归 `buildNode` 在 MyGo view / `ui.For` 行上下文中可行，子节点列表 Signal 的增删/锚点移动（key=NodeID 复用与销毁）、属性 `func() T` 绑定、`s.Dynamic` 动态样式（重跑 + `styleDiff` 只重算变化属性）、`ui.OnCleanup` 清理时机、`ui.TextInput(*Signal[string])` 值托管与 `OnChange` 均符合预期 → **Phase 1 已验证通过**，结论见 `docs/notes/p1-5a-renderer-spike.md`；回退方案未触发。
+7. **Phase 2 实施回填（2026-12-28）**：Phase 2 实施与验证记录见 [docs/notes/phase2-validation.md](./notes/phase2-validation.md)；与本文档 Phase 1 版本的偏差/补充：
+   1. 组件映射按真实 MyGo 原语落地（§12）：`Grid`→`ui.Box`+`s.Columns/Rows`（props `columns/rows` 解析 track 列表）；`Split`→`ui.Split*`；`Tabs`→`ui.Tabs` + 隐藏面板（`TabsBase`→`ui.TabsBase`）；`Sidebar`→`ui.Sidebar`+`SidebarSection/Item`；`List/Table/Tree`→对应原生虚拟化控件（数据以 JSON props 传入，Go 侧结构 + keys=string）；`Select`/`ComboboxBase`；`Toggle/Checkbox/Switch`；`Icon`（SVG 字符串解析）；`Image`（仅 data URL/SVG，不读本地路径）；`Badge/Divider/Progress`；`Popover/PopoverBase/Dialog/DialogBase/Menu`（`PopoverMenuButton` 窗口内菜单）/`Toast`（`Context.AddToast`）/`Shortcut`（`keyName`/`hotkey`，避开 JSX 保留的 `key`）；`ButtonBase`；`ThemeProvider`→`ui.Themed` + `ui.NewThemeKey/ThemeKey.With` + `Theme.WithAccent`/`Spacing`。
+   2. 受控值统一通过适配器记录的 `last*` 镜像区分 JS `setProp` 与原生交互：只有原生改动触发 `change` 事件回 JS，不回环；事件 payload 为 `{type,target,value?}`（`activate`/`select`/`trigger`/`close` 同理）。
+   3. `RegisterWidget` 完整化：`WidgetContext` 扩展 `PropString/PropInt/PropSignal/OnProp/Emit/OnDispose/Stream/SubscribeStream`；响应式 props 经每 Key `ui.Signal[any]` 绑定；卸载/关闭调用 `OnDispose`；重名注册/多 Engine 隔离依旧由 Engine 级 Registry 保证；注册控件可覆盖同名内置组件（兼容 Phase 1 `Badge` 测试）。
+   4. 数据面：`Engine.NewStream()` 创建 Engine 私有 `Stream`（`Push/PushString/Subscribe/Close`），TSX 仅传整数 `streamId`/`sourceId`；`SubscribeStream` 经 UI dispatcher 投递到 UI 线程，不经过 moejs。
+   5. 热重载：`Instance.Reload` 默认整棵重建（旧 Session 先关闭并失效 Handle、旧 UI cleanup 先于新 Session 初始批次入队；同 `Adapter` 通过 generation + epoch `DynamicOn` 安全替换根子树）；编译/元信息错误保留旧 Session。`cli dev` 监听入口目录、去抖重建，写 manifest 与 `--on-reload` 回调（env `MYGO_TSX_RELOAD_*`）。
+   6. 错误与 DevMode：ErrorBoundary 仍用 adapter builder 原生卡片（摘要 + 重新加载按钮，按钮重载最近成功源码），未改用 `ui.Errored`；DevMode 校验未知组件、未知/非法属性、非法 Token，`protocol.RenderError` 增加 `Path`（节点已挂载时含 `Column > Button` 路径；初始 `createNode` 阶段为组件类型）；Release 未知组件占位卡片、其余忽略降级。
+   7. `compiler/` 作为同模块可选子包（未拆独立 Go module）：仅子包 import `github.com/evanw/esbuild v0.28.2`；核心/根包/CLI 构建不依赖；`TransformTSX` 实际用 `api.Build`（bundle+JSX automatic+虚拟 core）保证产物符合现有 CLI 包装导出契约，裸说明符（宿主模块）保持 external。
+   8. `Show/For/Dynamic` 仍走 JS 侧子节点列表/锚点协议映射到 NodeRecord；P2-11 原生 `Show/For/DynamicOn` 特化评估后留待 Phase 3（理由见 phase2-validation 第 6 节）。
+8. 新增待验证假设（Phase 1，P1-5a spike）：NodeRecord 描述符渲染器的递归 `buildNode` 在 MyGo view / `ui.For` 行上下文中可行，子节点列表 Signal 的增删/锚点移动（key=NodeID 复用与销毁）、属性 `func() T` 绑定、`s.Dynamic` 动态样式（重跑 + `styleDiff` 只重算变化属性）、`ui.OnCleanup` 清理时机、`ui.TextInput(*Signal[string])` 值托管与 `OnChange` 均符合预期 → **Phase 1 已验证通过**，结论见 `docs/notes/p1-5a-renderer-spike.md`；回退方案未触发。
 
 ### 17.3 Phase 1 实施回填（偏差摘要，2026-12-28）
 

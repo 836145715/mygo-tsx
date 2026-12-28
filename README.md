@@ -14,42 +14,45 @@
 
 ## 当前状态
 
-**Phase 0（技术验证与契约确认）与 Phase 1（最小闭环 MVP）已完成**：
+**Phase 0（技术验证）、Phase 1（最小闭环 MVP）与 Phase 2（复杂工作台与扩展生态）已完成**：
 
-`TSX → @mygo-tsx/cli 编译 → 静态元信息校验 → moejs 沙箱加载 → NodeRecord 渲染器 → MyGo 原生渲染 → 交互更新 → Close 回收`
+```text
+TSX / 编译器子包 → 静态元信息校验 → moejs 沙箱加载 → NodeRecord 渲染器 → MyGo 原生渲染 → 交互更新 → Reload / Close 回收
+```
 
-- 最小示例：`examples/counter`（计数、`Show` 条件显示、输入框 `Input` 值与事件）
-- Go 核心：`protocol/`、`runtime/`、`reconciler/`、`adapter/mygo/`、`registry/`、根包 `mygotsx`
-- TS 工具链：`packages/core`（`@mygo-tsx/core`）与 `packages/cli`（`@mygo-tsx/cli`）
-- Phase 1 验证记录与实测数据：[docs/notes/phase1-validation.md](./docs/notes/phase1-validation.md)
-- P1-5a 渲染器 spike：[docs/notes/p1-5a-renderer-spike.md](./docs/notes/p1-5a-renderer-spike.md)
-- Phase 2/3 功能（复杂组件、热重载 dev 监听、自定义控件完整数据流、签名归档等）未在本阶段实现。
+- **Phase 2 组件与叠加**：`Grid`、`Split`、`Tabs`/`TabsBase`、`Sidebar`、`List`、`Table`、`Tree`、`Select`/`ComboboxBase`、`Toggle`/`Checkbox`/`Switch`、`Icon`、`Image`、`Badge`、`Divider`、`Progress`、`Popover`/`PopoverBase`、`Dialog`/`DialogBase`、`Menu`、`Toast`、`Shortcut`、`ButtonBase`、`ThemeProvider`，以及全部 props/样式类型（见 [`docs/AI_COMPONENT_SPEC.md`](./docs/AI_COMPONENT_SPEC.md) 与 [`packages/core/index.d.ts`](./packages/core/index.d.ts)）。
+- **扩展机制**：`RegisterWidget` 完整生命周期（响应式 props、`Emit` 事件、`OnDispose`、多 Engine 隔离、TSX `widget("Name")`）；`RegisterModule` 按 Session 绑定 + `HostSession.OnCleanup`；`Engine.NewStream()` 高频数据面通道（`streamId`/`sourceId` 整数句柄，Go 直推控件，不经过 moejs）。
+- **热重载**：`Instance.Reload(ctx, src)` 重建 Session 与视图（旧 Handle 立即失效、旧资源清理、可继续交互）；`mygo-tsx dev` 文件监听 + 重建 + manifest / `--on-reload` 回调通知。
+- **错误与诊断**：原生 ErrorBoundary 错误卡片（错误摘要 + 重新加载按钮，实例错误不影响其他实例）；DevMode 严格校验未知组件/属性/Token（错误含组件路径与节点上下文），Release 合理降级。
+- **可选编译器**：`compiler/` 子包用 esbuild Go API 在内存中编译 TSX（`TransformTSX` / `LoadTSX`），内置虚拟 `@mygo-tsx/core`，返回结构化 `CompileError` 诊断；核心包不依赖 esbuild。
+- **示例**：`examples/counter`（MVP）、`examples/workbench`（Sidebar + Tabs + List + Dialog + 自定义控件的工作台 demo）、`examples/custom-widget`（自定义控件 + stream 直通 + MyGo terminal 插件挂接）。
+- **验证记录**：Phase 1 见 [`docs/notes/phase1-validation.md`](./docs/notes/phase1-validation.md)；Phase 2 完成项、测试命令、退出标准核对、未验证边界与性能基线见 [`docs/notes/phase2-validation.md`](./docs/notes/phase2-validation.md)。
+- **未实现（Phase 3）**：声明式动画 `enter/exit/animate/matchId`、`Svg`/`Canvas`/`ShaderBox`、Tailwind 提取、签名归档包等。
 
 ## 快速开始
 
-前置：Go 1.27.3、Node 23 / npm（仅构建 TSX 产物时需要；运行时不需要 Node 或 `node_modules`）。
+前置：Go 1.27.3、Node 23 / npm（仅构建 TSX 产物或运行 CLI 时需要；运行时不需要 Node 或 `node_modules`）。
 
 ```sh
-npm install                      # 安装 esbuild 0.28.2 等构建依赖（node_modules 不提交）
-npm run build:core               # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块源码
-npm run build:example            # @mygo-tsx/cli build -> examples/counter/dist/ui.js
+npm install                        # 安装 esbuild 0.28.2、typescript 7.1.2（node_modules 不提交）
+npm run build:core                 # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块源码
+npm run build:examples             # 构建 counter / workbench / custom-widget 的 TSX 产物
+npm run typecheck:examples         # 所有示例 TSX 类型检查
 CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
-./bin/counter.exe                # 需要图形显示环境；无头验证见下
+./bin/counter.exe                  # 需要图形显示环境；无头验证见下
 ```
 
-> 在 PowerShell 中设置环境变量：`$env:CGO_ENABLED='0'; go build ...`。
-> 也可以在 `examples/counter` 目录下 `npm run build:example` 后直接 `go run ./examples/counter`（默认从 `dist/ui.js` 或 `examples/counter/dist/ui.js` 查找产物，或用 `MYGO_TSX_UI` 指定路径）。
+> PowerShell 设置环境变量：`$env:CGO_ENABLED='0'`。示例的 Go 测试会自动调用 `@mygo-tsx/cli` 构建到临时文件并用 `ui.NewTester` 驱动交互，无需提前构建 `dist/`。
 
 ### 无头测试与验收命令
 
 ```sh
-CGO_ENABLED=0 go test ./... -count=1 -timeout 180s   # 全部 Go 测试（含示例真实 CLI 构建 + ui.NewTester 集成）
-npm run test:core                                    # @mygo-tsx/core 响应式/组件单测（esbuild 打包后 Node 运行）
-CGO_ENABLED=1 go test -race ./... -count=1 -timeout 240s  # 竞态检查（测试用 CGO）
-CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
+CGO_ENABLED=0 go test ./... -count=1 -timeout 300s        # 全部 Go 测试（含示例、compiler、CLI dev）
+npm run test:core                                          # @mygo-tsx/core 响应式/组件单测
+npm run typecheck:examples                                 # 示例 TSX 类型检查
+CGO_ENABLED=1 go test -race ./... -count=1 -timeout 360s   # 竞态检查（测试用 CGO）
+go vet ./... && gofmt -l .
 ```
-
-示例 `examples/counter` 的测试会重新调用 `@mygo-tsx/cli` 构建到临时文件，然后经 `mygotsx` 加载并用 `ui.NewTester` 驱动点击、`Show` 切换、输入与 `Close()`。`npm install` 后即可重复运行。若未安装 `node_modules`，示例测试会给出明确的构建失败信息。
 
 ## 使用方式（Go 宿主）
 
@@ -58,15 +61,18 @@ src, err := mygotsx.FromFile("dist/ui.js")
 if err != nil { /* ... */ }
 
 engine := mygotsx.NewEngine(mygotsx.EngineOptions{
-    MaxMemoryBytes: 32 << 20,       // 单实例 JS 内存上限；0=默认 32 MiB，负值=不限
-    ExecTimeout:    2 * time.Second, // 单次同步任务（load/mount/事件回调）超时
-    DevMode:        false,
+    MaxMemoryBytes:  32 << 20,       // 单实例 JS 内存上限；0=默认 32 MiB，负值=不限
+    ExecTimeout:     2 * time.Second, // 单次同步任务（load/mount/事件回调）超时
+    DevMode:         false,          // true: 未知组件/属性/Token 返回含组件路径的 RenderError
+    DisableEval:     false,
 })
-inst, err := engine.Load(ctx, src, mygotsx.MountOptions{ID: "counter"})
+inst, err := engine.Load(ctx, src, mygotsx.MountOptions{
+    ID:    "counter",
+    Props: map[string]any{"streamId": float64(stream.ID())}, // 传给 __mygo_mount(props) / App(props)
+})
 if err != nil { /* 结构化错误：CompileError / ProtocolError / ... */ }
 defer inst.Close()
 
-// 接入 MyGo：
 mygo.NewWindow(mygo.WindowOptions{
     Title:   "Counter",
     Width:   480,
@@ -75,40 +81,71 @@ mygo.NewWindow(mygo.WindowOptions{
 })
 ```
 
-- 容器内嵌入：在 MyGo view 构建上下文（`ui.Current()` 有效）调用 `inst.Render()`，返回 `ui.Element` 包装器。
-- `inst.Render()` 首次调用会捕获当前 `ui.Context` 作为 UI 线程调度入口（`Context.Post`）；`Engine.Load` 期间产生的初始批次会先排队，绑定后按序投递并在下一帧应用（`ui.NewTester` 中由 `Frame()` drain）。
-- `inst.Close()`：立即失效 Handle、终止并等待 JS eventloop、异步 `Post` UI 清理；`inst.Done()` / `inst.Wait(ctx)` 等待清理完成（Tester 中调用 `Frame()` 后完成）。禁止在 JS 回调中调用 `Close()`，会返回 `*protocol.BridgeError` 而不是死锁。
-- `inst.Err()` 返回最近结构化错误；运行期错误（回调抛错、超时、内存超限）会记录错误并在实例区域显示原生错误降级卡片。
-- `inst.Reload(ctx, src)` 在 Phase 1 返回明确的“不支持”结构化错误（Phase 2 实现）。
+- 容器内嵌入：在 MyGo view 构建上下文（`ui.Current()` 有效）调用 `inst.Render()`，返回 `ui.Element` 包装器；`inst.Render()` 首次调用会捕获当前 `ui.Context` 作为 UI 线程调度入口（`Context.Post`）。
+- `inst.Close()`：立即失效 Handle、终止并等待 JS eventloop、异步 `Post` UI 清理；`inst.Done()` / `inst.Wait(ctx)` 等待清理完成（Tester 中调用 `Frame()` 后完成）。禁止在 JS 回调中调用 `Close()`。
+- `inst.Reload(ctx, newSrc)`：默认整棵重建（新 Session/根视图，旧 Handle 立即失效，旧 Session 清理先于新批次投递；旧视图被安全替换后新视图可继续交互）。编译/元信息错误时保留旧 Session 与 UI；运行期错误卡片上的“重新加载”按钮会重载最近一次成功加载的源码。
+- `inst.Err()` 返回结构化错误；运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片，其他实例不受影响。
 
-### 扩展注册表
+### 扩展注册表：Widget / Module / Stream
 
 ```go
-// 宿主业务模块（按 Session 注入，虚拟 JS 模块，无需磁盘 node_modules）
+// 1) 宿主业务模块（按 Session 绑定虚拟 JS 模块，无需 node_modules）
 err := engine.RegisterModule("host:add", func(sess mygotsx.HostSession) (map[string]mygotsx.HostFunc, error) {
+    sess.OnCleanup(func() { /* Session 关闭或 Reload 时清理 */ })
     return map[string]mygotsx.HostFunc{
         "add": func(args []any) (any, error) { /* 校验参数、返回 Go 值 */ },
     }, nil
 })
 
-// 自定义 MyGo 原生控件（Phase 1 最小可用：构建期工厂 + 初始 Prop + OnDispose）
-err = engine.RegisterWidget("Badge", func(ctx mygotsx.WidgetContext) (func() mygotsx.Element, error) {
-    text, _ := ctx.Prop("text").(string)
-    ctx.OnDispose(func() { /* 释放资源 */ })
-    return func() mygotsx.Element { return ui.Text("badge:" + text) }, nil
+// 2) 数据面流：Go 直接推送，不经过 moejs；流属于单个 Engine
+stream := engine.NewStream() // ID() 为 1,2,... 整数句柄
+
+// 3) 自定义原生控件（响应式 props / Emit 事件 / OnDispose / 流订阅）
+err = engine.RegisterWidget("StreamProbe", func(ctx mygotsx.WidgetContext) (func() mygotsx.Element, error) {
+    label := ctx.PropSignal("label") // *ui.Signal[any]，可绑定到原生属性
+    ctx.OnProp("label", func(v any) { /* UI 线程属性更新 */ })
+    ctx.OnDispose(func() { /* 卸载/Close 清理 */ })
+    count := ui.NewSignal(0)
+    ok := ctx.SubscribeStream(uint32(ctx.PropInt("streamId")), func(data []byte) {
+        count.Update(func(n int) int { return n + 1 }) // 已在 UI 线程
+    })
+    return func() mygotsx.Element {
+        if !ok { return ui.Text("no-stream") }
+        return ui.Text(func() string { return fmt.Sprintf("%v:%d", label.Get(), count.Get()) })
+    }, nil
 })
 ```
 
 TSX 侧：
 
-```ts
-import { add } from "host:add";          // 宿主模块导出的受限函数
-const node = <Badge text="ok" />;         // 使用 Engine 注册的自定义控件
+```tsx
+import { widget, Show, Column, Text, signal } from "@mygo-tsx/core";
+import { add } from "host:add"; // 需宿主 RegisterModule("host:add", ...)
+
+const StreamProbe = widget("StreamProbe"); // 自定义标签：Go RegisterWidget 的名字
+
+export default function App(props: any) {
+  const n = signal(add(20, 22)); // 22→42
+  return (
+    <Column>
+      <Text>{"result: " + n.get()}</Text>
+      <StreamProbe streamId={props.streamId} label="probe" onPing={(e) => console.log(e)} />
+    </Column>
+  );
+}
 ```
 
-注册表归属 `Engine`，不同 Engine 相互隔离（未注册的模块在加载/链接期返回 `CompileError`）。`RegisterWidget` 的初始 Prop 在构建期读取；动态 Prop 更新/流式数据通道属于 Phase 2。
+- 数据面：`stream.Push([]byte)` / `stream.PushString(...)` 可从任意 goroutine 调用；控件通过 `SubscribeStream` 在 UI 线程接收；TSX 只传整数 `streamId`/`sourceId`。
+- 注册表归属 `Engine`：不同 Engine 的 Widget、Module、Stream 互相隔离；未注册模块在 Load 链接期返回 `CompileError`。
+- 权限/线程约定：宿主函数只应做参数校验与权限限制；JS 回调中禁止调用 `Close`/`Reload`；`HostFunc` 返回值/参数必须是 JSON 兼容值。
+
+### 错误与 DevMode
+
+`DevMode: true` 时未知组件、未知/非法属性、非法样式 Token 返回 `*protocol.RenderError`（含 `NodeType`、`NodeID`、`Prop`、`Path` 如 `Column > Button` 与消息）。Release 模式未知组件降级为占位错误卡片、非法属性/样式忽略。所有结构化错误：`CompileError`、`ProtocolError`、`RuntimeError`、`TimeoutError`、`MemoryLimitError`、`BridgeError`、`RenderError`（`protocol.CodeOf(err)` 可分类）。
 
 ## TSX 编写（`@mygo-tsx/core`）
+
+组件、props、语义 Token、受控值、事件、自定义控件/宿主模块约束、禁止事项的精简契约见 [`docs/AI_COMPONENT_SPEC.md`](./docs/AI_COMPONENT_SPEC.md)；完整 TypeScript 类型见 [`packages/core/index.d.ts`](./packages/core/index.d.ts)。
 
 ```tsx
 import { signal, Show, Column, Row, Text, Button, Input } from "@mygo-tsx/core";
@@ -118,89 +155,104 @@ export default function App() {
   const name = signal("");
   return (
     <Column style={{ p: 16, gap: 12, bg: "background" }}>
-      <Text>Count: {() => count.get()}</Text>
+      <Text style={{ fontSize: 20, fg: "fg" }}>mygo-tsx Counter</Text>
       <Row style={{ gap: 8 }}>
-        <Button
-          style={{ bg: "accent", fg: "accentText", p: 8, radius: 6, hover: { bg: "accentHover" } }}
-          onClick={() => count.update((n) => n + 1)}
-        >
+        <Button style={{ bg: "accent", fg: "accentText", p: 8, radius: 6, hover: { bg: "accentHover" } }} onClick={() => count.update((n) => n + 1)}>
           Increment
         </Button>
       </Row>
-      <Show when={() => count.get() > 0} fallback={<Text>还没有点击</Text>}>
-        <Text>计数大于 0（{() => count.get()}）</Text>
+      <Text>Count: {() => count.get()}</Text>
+      <Show when={() => count.get() > 0} fallback={<Text style={{ fg: "muted" }}>还没有点击</Text>}>
+        <Text style={{ fg: "accent" }}>条件显示: 计数大于 0（{() => count.get()}）</Text>
       </Show>
-      <Input
-        value={() => name.get()}
-        onChange={(e) => name.set(e.value || "")}
-        placeholder="输入名字"
-      />
+      <Input value={() => name.get()} onChange={(e) => name.set(e.value || "")} placeholder="输入名字" />
       <Text>Hello, {() => name.get() || "world"}</Text>
     </Column>
   );
 }
 ```
 
-- 响应式原语：`signal(initial)` 返回 `{ get, peek, set, update }`；`memo`、`effect`、`batch`、`onCleanup`。
-- 组件函数只在挂载时执行一次；状态更新通过函数 getter 属性（如 `{() => count.get()}`、`value={() => ...}`、`style={() => ...}`）自动订阅并只发对应 `setProp`；事件 `onClick`/`onChange`/`onSubmit` 注册为 `callbackId`。
-- 控制流：`Show`（`when` + `fallback`/`otherwise`）、`For`（`each` + `key` + 返回元素的函数子节点）、`Dynamic`（Phase 1 最小静态实现）、`Fragment`（`<>...</>` / 数组 / 文本节点）。
-- MVP 组件：`Box`、`Column`、`Row`、`ScrollView`、`Text`、`Button`、`Input`（映射 MyGo `ui.TextInput(*Signal[string])` 原生值托管）。
-- 样式：逻辑像素数值（`w/h/minW/minH/maxW/maxH/gap/p/px/py/pt/pr/pb/pl/radius/opacity/fontSize/borderWidth`）、语义 Token（`bg/surface/surfaceHover/surfacePressed/border/fg/muted/accent/accentHover/accentPressed/accentText/danger/warning/success/selection/focus/scrollbar/borderStrong/inverse/inverseText/menuHighlight/menuHighlightText`，也接受 hex 字符串）、`align/justify/direction` 与交互态 `hover/pressed/focused/disabled`（状态内仅常量属性）。静态样式经内容哈希去重注册；动态样式通过 `style={() => ({...})}` 或 getter 属性更新。
-- `Text`/`Button` 的 children 可为字符串、数字或 getter（如 `Count: {() => count.get()}`），自动合并为响应式 `text` 属性。
-- 类型声明：`packages/core/index.d.ts`、`packages/core/jsx-runtime.d.ts`（`jsxImportSource: "@mygo-tsx/core"`）。
+- 响应式原语：`signal(initial)` → `{ get, peek, set, update }`；`memo`、`effect`、`batch`、`onCleanup`。
+- 组件函数只在挂载时执行一次；属性 getter（`{() => count.get()}`、`value={() => ...}`、`style={() => ...}`）自动订阅并只发对应 `setProp`；`Signal` 对象也会自动转成 getter。
+- 受控组件：`Input(value)`、`Select(value)`、`Toggle/Checkbox/Switch(checked)`、`Tabs(selected)`、`Sidebar/List/Table/Tree(selected)`、`Split(size)`、`Popover/Dialog/Menu(open)` 在原生交互后触发 `onChange(e)`，JS 更新 signal 后回流到原生。
+- 样式：逻辑像素与语义 Token；交互态 `hover/pressed/focused/disabled` 内仅常量样式；静态样式内容哈希去重。
+- 布局组件：`Box/Column/Row/ScrollView/Grid/Split/Tabs/Sidebar`；数据组件：`List/Table/Tree`；表单元件：`Input/Select/ComboboxBase/Toggle/Checkbox/Switch`；视觉/反馈：`Icon/Image/Badge/Divider/Progress/Toast/Shortcut`；叠加：`Popover/PopoverBase/Dialog/DialogBase/Menu`；无样式原语：`ButtonBase/TabsBase/ComboboxBase/PopoverBase/DialogBase`；主题：`ThemeProvider`。
 
-## CLI 与协议元信息格式
+## CLI 与热重载
 
 ```sh
+# 构建单文件 ESM（esbuild 0.28.2，jsx automatic，内联 core，静态协议头）
 node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--module-id <id>]
+
+# 开发监听：文件变化→重建→manifest / --on-reload 回调通知宿主
+node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
+  [--manifest dist/manifest.json] [--on-reload "node scripts/reload.mjs"]
 ```
 
-- 使用 esbuild `0.28.2`，`jsx: automatic`、`jsxImportSource: "@mygo-tsx/core"`，打包为单文件 ESM；核心运行时内联进产物，只保留虚拟模块 `__mygo_bridge` 的 import，运行时不依赖磁盘 `node_modules`。
-- 产物在源码头部注入**静态协议元信息 magic comment**（可重复构建逐字节一致）：
+- `build` 产物源码首行写入静态协议元信息 magic comment：
 
 ```text
 /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
 ```
 
-  - Go 侧 `protocol.ValidateSource` 在 `Compile/Link/Load` **执行前**校验：`protocolVersion` 必须等于引擎协议主版本 `1`；`minEngineVersion` 不得高于引擎版本 `0.1.0`；缺失/非法/不兼容均返回 `*protocol.ProtocolError` 且不执行模块代码。
-  - 也可通过 `ModuleSource.Meta` 提供 sidecar 元信息（源码头缺失时使用；两者同时存在必须一致）。
-  - 产物同时导出 `__mygo_tsx_meta__` 仅供诊断，**不作为执行前校验依据**（moejs 需执行顶层后才能读导出值，Phase 0 已实证）。
-  - 产物导出：`__mygo_mount()`（挂载默认导出组件，返回根 NodeID）、`__mygo_dispatch(cbId, payloadJSON)`（事件派发入口）、`__mygo_tsx_meta__`、默认导出。
+  `protocol.ValidateSource` 在任何 Compile/Link/Load 之前校验；`ModuleSource.Meta` 可作 sidecar（冲突报 `ProtocolError`）；产物同时导出 `__mygo_tsx_meta__` 仅作诊断。
+- 裸说明符（不是相对/绝对路径、也不是 `@mygo-tsx/core*`）保持 external 交给运行时 Resolver，因此 `import { x } from "host:add"` 可由 `Engine.RegisterModule` 提供。
+- `dev` 监听入口所在目录（支持递归时连同导入的本地模块），去抖重建，失败时保留上次成功产物并写 manifest `{ok:false, error}`；成功后更新 `{generation, ok:true, outfile, entry, moduleId, builtAt}` 并执行 `--on-reload <command>`，环境变量为 `MYGO_TSX_RELOAD_FILE`、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`（及 `MYGO_TSX_RELOAD_MODULE_ID`）。宿主重读 outfile 后调用 `Instance.Reload(ctx, FromFile(...))`。最小自动化流程见 `TestCLIDevWatchRebuildNotifyManifest`。
+- 产物导出：`__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_tsx_meta__`、默认导出。
 
-桥接指令（`__mygo_bridge`，协议 v1）：`registerStyles`、`createNode`、`createText`、`setProp`、`insertChild`（支持锚点；已有子节点再次插入即移动）、`removeChild`（递归清理）、`addEvent`、`removeEvent`、`batchCommit`；另含内部 `reportError` 用于 JS 错误捕获上报。所有实体使用 uint32 Handle（NodeID/StyleID/CallbackID），单调递增，Session 关闭后全部失效；非法 Handle/指令返回 `*protocol.BridgeError`。JS 侧微任务合并为一次 `batchCommit`，Session 校验后经 `UIDispatcher.Post` 在 UI 线程按序应用；UI 事件通过 `Loop.RunOnLoop` 异步投递到 JS，不阻塞 UI 线程。
+## 可选运行时编译器（`compiler/`）
+
+```go
+import (
+    mygotsx "mygotsx"
+    "mygotsx/compiler"
+)
+
+js, diags, err := compiler.TransformTSX("ui.tsx", tsxSource) // 内存编译（含静态协议头）
+ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOptions{})
+```
+
+- `TransformTSX` 使用 esbuild Go API（锁定 `v0.28.2`）把 `@mygo-tsx/core` 与 `@mygo-tsx/core/jsx-runtime` 作为内置虚拟模块打包，外部仅保留虚拟 `__mygo_bridge` 与宿主模块说明符；编译错误返回 `[]Diagnostic`（File/Line/Column/Text）与 `*protocol.CompileError`。
+- `LoadTSX` 编译后交给 `Engine.Load`；TSX 字符串 → 编译 → 加载 → 渲染由 `compiler/compiler_test.go` 验证。
+- **核心不依赖 esbuild**：`go list -deps . ./protocol ./runtime ./reconciler ./adapter/mygo ./registry` 不包含 esbuild/compiler；esbuild 仅在导入 `mygotsx/compiler` 时进入二进制。Phase 2 选择同模块 + 独立子包（未拆子模块）的理由与二进制体积增量见 `docs/notes/phase2-validation.md`。
 
 ## Go 包结构
 
-- `protocol/` — 协议常量、Op/Meta、静态元信息解析校验、结构化错误（`CompileError`、`ProtocolError`、`RuntimeError`、`TimeoutError`、`MemoryLimitError`、`BridgeError`、`RenderError`）
-- `runtime/` — moejs 封装：模块编译/链接缓存、虚拟模块 Resolver（`__mygo_bridge`、内嵌 `@mygo-tsx/core` 与 `jsx-runtime`、宿主注册模块）、独占 eventloop goroutine、`SetGlobal` 注入与全局清理、内存上限、任务超时/context 取消/中断、错误映射、`ReleaseCallData`/`ClearInterrupt`
-- `reconciler/` — Session、Handle 表、指令校验、op 缓冲 + `batchCommit` 批次、锚点插入/子树移除、事件表与异步派发、完整 `Close`/`Done`/`Wait`
-- `adapter/mygo/` — 唯一依赖 MyGo 的渲染适配层：NodeRecord 描述符、递归 `buildNode`、keyed `ui.For`、`s.Dynamic` 样式缓存、`ui.OnCleanup`、`Context.Post` 调度、错误降级卡片
-- `registry/` — Engine 级 Widget/Module 注册表（多 Engine 隔离）
-- `mygotsx.go` — 公开 API：`Engine`、`EngineOptions`、`NewEngine`、`RegisterWidget`、`RegisterModule`、`Load`、`ModuleSource`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`）
-- `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、组件、类型声明）
-- `packages/cli` — `@mygo-tsx/cli`（esbuild 打包、协议元信息注入）
-- `examples/counter` — MVP 示例（Go 宿主 + TSX + 无头测试）
-- `scripts/` — `build-core.mjs`（同步 runtime 内嵌虚拟模块源码）、`test-core.mjs`
-- `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 从 `packages/core` 生成并 `go:embed` 的虚拟模块源码（Go 编译所需，非 `dist/` 产物）
+- `protocol/` — 协议常量、Op/Meta、静态元信息解析校验、结构化错误（含 `RenderError.Path`）
+- `runtime/` — moejs 封装：编译/link 缓存、虚拟模块 Resolver（`__mygo_bridge`、内嵌 `@mygo-tsx/core`、宿主注册模块）、独占 eventloop、内存/超时/中断、错误映射
+- `reconciler/` — Session、Handle 表、指令校验、op 缓冲 + `batchCommit`、锚点插入/子树移除、事件表与异步派发、`Close`/`Done`/`Wait`、`InitialProps`
+- `adapter/mygo/` — 唯一依赖 MyGo 的渲染适配层：NodeRecord 描述符、全部 Phase 2 组件映射、`s.Dynamic` 样式、`ui.For`/`DynamicOn`/`ui.OnCleanup`、ErrorBoundary 卡片、Widget 响应式上下文/流/事件、主题映射
+- `registry/` — Engine 级 Widget/Module 注册表 + `Stream` 数据面通道（多 Engine 隔离）
+- `compiler/` — 可选子包：esbuild Go API 内存 TSX 编译（`TransformTSX` / `LoadTSX`）
+- `mygotsx.go` — 公开 API：`Engine`/`EngineOptions`、`RegisterWidget`/`RegisterModule`/`NewStream`、`Load`、`ModuleSource`、`MountOptions.Props`、`Instance`（`Content`/`Render`/`Reload`/`Close`/`Done`/`Wait`/`Err`）
+- `packages/core` — `@mygo-tsx/core`（TSX 运行时、响应式原语、全部组件、类型声明）
+- `packages/cli` — `@mygo-tsx/cli`（`build` / `dev`）
+- `examples/counter` — Phase 1 MVP 示例
+- `examples/workbench` — Phase 2 工作台 demo（Sidebar/Tabs/List/Dialog/自定义控件）
+- `examples/custom-widget` — 自定义控件 + stream 数据面 + MyGo terminal 插件挂接示例（含无头测试）
+- `scripts/` — `build-core.mjs`（同步 `runtime/*_virtual.js`）、`test-core.mjs`
+- `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` — 由 `npm run build:core` 生成并 `go:embed` 的虚拟模块源码（随仓库提交）
 
 ## 文档
 
 - [需求规格说明书（SRS）](./docs/01-requirements.md)
 - [架构设计说明书（SAD）](./docs/02-architecture.md)
 - [实施路线图与验收计划](./docs/03-roadmap.md)
+- [AI 组件规范](./docs/AI_COMPONENT_SPEC.md)
 - [Phase 0 依赖锁定](./docs/notes/dependencies.md)
 - [MyGo API 核对](./docs/notes/mygo-api-check.md)
 - [Phase 0 技术验证记录](./docs/notes/phase0-validation.md)
 - [P1-5a 渲染器 spike 实测](./docs/notes/p1-5a-renderer-spike.md)
 - [Phase 1 验证记录与性能基线](./docs/notes/phase1-validation.md)
-- [示例说明](./examples/counter/README.md)
+- [Phase 2 验证记录与性能/未验证边界](./docs/notes/phase2-validation.md)
+- 示例说明：[counter](./examples/counter/README.md) · [workbench](./examples/workbench/README.md) · [custom-widget](./examples/custom-widget/README.md)
 
-## Phase 1 已知边界与临时妥协
+## 已知边界
 
-- 真实窗口 / GPU / 系统 IME 冒烟未在无显示器环境执行；渲染与交互验证据 `ui.NewTester`（与 Phase 0 边界一致）。
-- `Instance.Reload` 与 `cli dev` 未实现（返回明确不支持 / Phase 2 计划）；错误卡片的“重新加载”按钮在 Phase 1 不显示。
-- `Dynamic` 为最小静态实现（不响应组件切换）；`Show`/`For` 在 JS 侧通过子节点列表 + 锚点指令映射到 NodeRecord 渲染器（原生 `ui.Show`/`ui.For` 特化留到 Phase 2 评估）。
-- 样式仅覆盖上述 Phase 1 子集，不支持任意 CSS/Tailwind；交互态内只能放常量样式。
-- 自定义控件 `RegisterWidget` 为最小可用：仅构建期初始 Props + `OnDispose`，无响应式 Prop 更新或 `streamId` 数据面直通（Phase 2）。
-- `Input` 事件映射 `change` / `submit`；高频键盘/IME preedit 不逐次穿越 JS（原生 `TextInput` 托管值）。其他事件名可注册但原生未触发。
-- 性能基线数字为特定 Windows 开发机上的初值（见 Phase 1 验证记录），非硬性门槛；完整 Session 含 MyGo UI 节点的内存占用未作为严格验收门槛。
+- 真实窗口 / GPU / 系统 IME 冒烟未在无显示器环境执行；渲染与交互验证据 `ui.NewTester`（与 Phase 0/1 边界一致）。
+- `examples/custom-widget` 的 **自定义控件 + stream 直通** 已由无头测试验证；`plugins/terminal` 依赖运行期加载 `libghostty-vt` 的原生库，当前环境未验证终端运行期（仅在 `MYGO_TSX_TEST_TERMINAL=1` 且原生库可用时运行可选测试；`main.go` 的 `terminal.New`/`terminal.View` 已通过编译与 API 对接）。未安装原生库时 `Terminal` 控件显示内联错误卡片。
+- `Image` 只接受 `data:` URL 或原始 SVG 标记（不读取本地文件路径；大图需宿主自行缩放/解码后通过自定义控件提供）。
+- `Sidebar` 的 `icon` 与 `Icon`/`Image` 的 SVG 在 UI 线程同步解析；`Table` 的列定义在挂载时确定（更新 items/selection 实时生效）。
+- `Dynamic` 仍为最小静态实现；`Show`/`For`/`Dynamic` 未做 MyGo 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化（P2-11 评估后留待 Phase 3，理由见 Phase 2 验证记录）。
+- 样式子集：逻辑像素 + 语义 Token + 已列属性；不支持任意 CSS/Tailwind/渐变/阴影等。
+- Phase 3 功能（声明式动画、Canvas/Svg/ShaderBox、Tailwind、签名归档）未实现。

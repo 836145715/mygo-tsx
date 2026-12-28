@@ -105,6 +105,8 @@
 - 自定义控件可接收 Go 侧数据流，JS 不参与高频路径。
 - `compiler/` 可把 TSX 字符串直接编译并挂载；核心包不引入 esbuild。
 
+> Phase 2 完成记录（2026-12-28）：P2-1 ~ P2-10 已完成，P2-11 评估后留待 Phase 3；退出标准已由 `examples/workbench` 无头交互测试、`TestCLIDevWatchRebuildNotifyManifest` + `Reload` 测试、`examples/custom-widget` stream 测试与 `compiler/` 测试覆盖。完成项、命令证据、退出标准逐条核对、真实终端/GPU/IME 等未验证边界、性能与体积基线和偏差见 [docs/notes/phase2-validation.md](./notes/phase2-validation.md)。
+
 ---
 
 ## Phase 3 · 视觉增强、开发者体验与分发

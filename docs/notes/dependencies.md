@@ -12,12 +12,12 @@
 | --- | --- | --- | --- |
 | MyGo | `github.com/egoist/mygo v1.0.0-beta.17` | GitHub `egoist/mygo` | `go get -m -versions` 确认 `v1.0.0-beta.17` 是最新 tag。本地 modcache 原已有 `v1.0.0-beta.13`，本次取 `beta.17`。MyGo `go.mod` 要求 `go 1.27.3`。 |
 | moejs | `github.com/MoeForge/moejs v0.1.1` | GitHub `MoeForge/moejs` | 注意不是 `egoist/moejs`。`moejs v0.1.1` 的 `go.mod` 要求 `go 1.25`，依赖 `github.com/MoeForge/moego v0.1.0-alpha.3`。上游已有 `v0.2.0-alpha.*`，本项目按路线图锁定 `v0.1.1`。 |
-| esbuild | `0.28.2` | `github.com/evanw/esbuild` / npm `esbuild` | Go module 最新版本与 npm registry `esbuild/latest` 均为 `0.28.2`。Phase 0 仅锁定草案，不引入 `compiler/` 实现，也不提交 `node_modules`。 |
+| esbuild | `0.28.2` | `github.com/evanw/esbuild` / npm `esbuild` | Registry 与 Go module 最新版本均为 `0.28.2`。Phase 0 仅锁定草案；Phase 2 起 `go.mod` 将其作为可选子包 `compiler/` 的依赖（`v0.28.2`），核心包 `protocol/runtime/reconciler/adapter/registry` 与根包不 import `compiler`/esbuild。npm 侧 `packages/cli` 仍独立锁定 `0.28.2`。 |
 | TypeScript（草案） | `7.1.2` | npm `typescript` | 仅写入 `package.json` 草案，供 Phase 1 的 `@mygo-tsx/core` 类型检查使用；Phase 0 未安装。 |
 
 ## 本地文件
 
-- `go.mod`：核心模块 `mygotsx`，直接依赖仅 `github.com/egoist/mygo` 与 `github.com/MoeForge/moejs`（及它们的传递依赖）。
+- `go.mod`：核心模块 `mygotsx`，直接依赖 `github.com/egoist/mygo v1.0.0-beta.17`、`github.com/MoeForge/moejs v0.1.1`，以及 Phase 2 可选编译器所需的 `github.com/evanw/esbuild v0.28.2`（仅 `compiler/` 子包 import；`go list -deps` 验证核心包不含 esbuild，二进制增量实测见 `phase2-validation.md`）。
 - `go.sum`：`go mod tidy` 生成。
 - `package.json`：workspaces 与 esbuild / TypeScript 版本草案（`"workspaces": ["packages/*"]`）；没有 `node_modules`、锁文件或构建产物提交。
 - 上游源码位置：`$GOMODCACHE/github.com/egoist/mygo@v1.0.0-beta.17/` 与 `$GOMODCACHE/github.com/!moe!forge/moejs@v0.1.1/`。
