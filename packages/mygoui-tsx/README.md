@@ -15,8 +15,12 @@ mygoui（UIArc）风格的基础 TSX 组件与主题底座，用 [mygo-tsx](../.
   - `Spinner`（`SpinnerWith`：14/18/24 DIP；使用 mygo-tsx 核心新增的原生 `Spinner` 无限旋转）
   - `Button`（`Button`：primary / secondary / ghost / danger，small / medium / large，disabled / loading，hover / pressed / focusVisible 原生状态、按压 scale 与 spring 过渡）
 
-## 使用
+- **Headless 控件（Controls 组 9 个示例 + 辅助）**（`src/headless.tsx`）：
+  - 导出 `HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar`，以及聚合对象 `Headless`。
+  - 基于 mygo-tsx 新增的无样式核心原语（`ButtonBase`/`CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`）对齐 mygoui `headless` 的状态、键盘交互（Enter/Space/方向键/Home/End/Page Up·Down）、roving focus、受控/非受控（Signal / `value`+`onChange` / `defaultValue`）、禁用态、`role`/`aria-checked=mixed`/label 语义，以及 `hover/pressed/focused/focusVisible/checked/disabled` 声明式状态样式与过渡动画（无 JS 逐帧驱动）。
+  - 详情/差异/未对齐项见 [`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md)
 
+## 使用（主题 + 基础组件）
 ```tsx
 import { createAppearance, ThemeProvider, Badge, Separator, Kbd, Spinner, Button } from "mygoui-tsx";
 
@@ -38,6 +42,33 @@ export default function App() {
 
 `@mygo-tsx/cli build` 已能解析 `mygoui-tsx` 裸导入并打包其 TSX 源码；根 `tsconfig.json` 的 `paths` 将类型映射到 `packages/mygoui-tsx/index.d.ts`。完整示例见 [`examples/mygoui-tsx-gallery`](../../examples/mygoui-tsx-gallery/README.md)。
 
+## Headless 控件示例
+
+```tsx
+import { signal, Text } from "@mygo-tsx/core";
+import { HeadlessToggle, HeadlessToggleGroup, HeadlessSlider, Palette } from "mygoui-tsx";
+
+const view = signal("List");
+const pinned = signal(false);
+const volume = signal(65);
+const t = Palette(false, "Violet");
+
+<HeadlessToggle label="Pin note" checked={pinned}
+  style={{ px: 12, py: 7, radius: 8, bg: t.surfaceHover,
+    checked: { bg: t.accentSubtle } }}>
+  <Text>Pin note</Text>
+</HeadlessToggle>
+
+<HeadlessToggleGroup label="Project view" mode="single"
+  items={["List", "Grid", "Board"].map(v => ({ value: v, label: v }))}
+  value={view} />
+
+<HeadlessSlider label="Volume" value={volume} min={0} max={100} step={1}
+  format={(v) => Math.round(v) + "%"} />
+```
+
+Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）均已实现；其余 12 组在 Gallery 中为导航占位，待后续切片逐组扩充。
+
 ## 已验证的 mygo-tsx 运行时缺口
 
-移植过程中新增的运行时能力（阴影、字重、`alignSelf` / `w:"fit"` 等长度关键字、`overflow`、`noWrap`、`focusVisible` 状态、原生无限旋转 `Spinner`、`ThemeProvider.palette` 覆盖）与仍延后的项记录在 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)。
+移植过程中新增的运行时能力（阴影、字重、`alignSelf` / `w:"fit"` 等长度关键字、`overflow`、`noWrap`、`focusVisible`/`checked` 状态、`italic`、原生无限旋转 `Spinner`、`ThemeProvider.palette` 覆盖、Headless 无样式原语、`role`/`checked`/`mixed`/`accessHidden` 等 a11y props、`onKeyDown`/`onPointer`/`onFocusChange` 事件、受控 change 回写）与仍延后的项记录在 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)；Controls 逐示例差异见 [`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md)。

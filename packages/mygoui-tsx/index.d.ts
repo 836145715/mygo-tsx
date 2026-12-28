@@ -97,6 +97,7 @@ export interface Tokens {
   surfaceRaised: string;
   surfaceMuted: string;
   surfaceHover: string;
+  surfacePressed: string;
   borderSubtle: string;
   border: string;
   borderStrong: string;
@@ -187,3 +188,231 @@ export const SeparatorHorizontal: (props?: Omit<SeparatorProps, "orientation">) 
 export const SeparatorVertical: (props?: Omit<SeparatorProps, "orientation">) => unknown;
 export function Spinner(props?: SpinnerProps): unknown;
 export function Button(props?: ButtonProps): unknown;
+
+// ---------------------------------------------------------------------------
+// Headless controls (mygoui/headless parity, Controls group)
+
+export type HeadlessCheckState = "off" | "on" | "mixed";
+
+export interface HeadlessControlState {
+  checked: () => boolean;
+  mixed: () => boolean;
+  disabled: () => boolean;
+}
+
+export interface HeadlessTriStateControlState extends HeadlessControlState {
+  state: () => HeadlessCheckState;
+}
+
+export interface HeadlessButtonProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+  onClick?: (event: EventPayload) => void;
+}
+
+export interface HeadlessCheckboxProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  checked?: Reactive<boolean>;
+  value?: Reactive<boolean>;
+  defaultChecked?: boolean;
+  mixed?: Reactive<boolean>;
+  onChange?: (checked: boolean) => void;
+  children?: unknown;
+}
+
+export interface HeadlessTriStateCheckboxProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  state?: Reactive<HeadlessCheckState>;
+  defaultValue?: HeadlessCheckState;
+  onChange?: (state: HeadlessCheckState) => void;
+  children?: unknown;
+}
+
+export interface HeadlessSwitchProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  checked?: Reactive<boolean>;
+  value?: Reactive<boolean>;
+  defaultChecked?: boolean;
+  onChange?: (checked: boolean) => void;
+  children?: unknown;
+}
+
+export interface HeadlessToggleProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  checked?: Reactive<boolean>;
+  value?: Reactive<boolean>;
+  defaultChecked?: boolean;
+  onChange?: (checked: boolean) => void;
+  children?: unknown;
+}
+
+export interface HeadlessRadioOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface HeadlessRadioRenderState {
+  selected: () => boolean;
+  value: () => string;
+  select: () => void;
+}
+
+export interface HeadlessRadioGroupProps {
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  orientation?: "horizontal" | "vertical";
+  items?: HeadlessRadioOption[];
+  renderItem?: (item: HeadlessRadioOption, state: HeadlessRadioRenderState) => unknown;
+  children?: unknown;
+}
+
+export interface HeadlessToggleOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface HeadlessToggleRenderState {
+  checked: () => boolean;
+  select: () => void;
+}
+
+export interface HeadlessToggleGroupProps {
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  orientation?: "horizontal" | "vertical";
+  mode?: "single" | "multiple";
+  value?: Reactive<string | string[]>;
+  defaultModeValue?: string | string[];
+  defaultValue?: string | string[];
+  allowEmpty?: boolean;
+  onChange?: (value: string | string[]) => void;
+  items?: HeadlessToggleOption[];
+  renderItem?: (item: HeadlessToggleOption, state: HeadlessToggleRenderState) => unknown;
+  children?: unknown;
+}
+
+export interface HeadlessCheckboxOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface HeadlessCheckboxGroupState {
+  all: () => boolean;
+  some: () => boolean;
+  mixed: () => boolean;
+  selected: () => string[];
+  toggleAll: () => void;
+  toggle: (value: string) => void;
+}
+
+export interface HeadlessCheckboxGroupProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  parentLabel?: string;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  items: HeadlessCheckboxOption[];
+  parentStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  indent?: number;
+  value?: Reactive<string[]>;
+  defaultValue?: string[];
+  onChange?: (selected: string[]) => void;
+  renderParent?: (state: HeadlessCheckboxGroupState) => unknown;
+  renderItem?: (
+    item: HeadlessCheckboxOption,
+    state: HeadlessCheckboxGroupState & { checked: () => boolean }
+  ) => unknown;
+  children?: unknown;
+}
+
+export interface HeadlessSliderProps {
+  style?: StyleSpec | (() => StyleSpec);
+  controlStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  orientation?: "horizontal" | "vertical";
+  format?: (value: number) => string;
+  showValue?: boolean;
+  showLabel?: boolean;
+  onChange?: (value: number) => void;
+}
+
+export interface HeadlessToolbarProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  orientation?: "horizontal" | "vertical";
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  noLoop?: boolean;
+  children?: unknown;
+}
+
+export function HeadlessButton(props?: HeadlessButtonProps): unknown;
+export function HeadlessCheckbox(props?: HeadlessCheckboxProps): unknown;
+export function HeadlessTriStateCheckbox(props?: HeadlessTriStateCheckboxProps): unknown;
+export function HeadlessSwitch(props?: HeadlessSwitchProps): unknown;
+export function HeadlessToggle(props?: HeadlessToggleProps): unknown;
+export function HeadlessRadioGroup(props?: HeadlessRadioGroupProps): unknown;
+export function HeadlessToggleGroup(props?: HeadlessToggleGroupProps): unknown;
+export function HeadlessCheckboxGroup(props: HeadlessCheckboxGroupProps): unknown;
+export function HeadlessSlider(props?: HeadlessSliderProps): unknown;
+export function HeadlessToolbar(props?: HeadlessToolbarProps): unknown;
+
+export const Headless: {
+  Button: typeof HeadlessButton;
+  Checkbox: typeof HeadlessCheckbox;
+  TriStateCheckbox: typeof HeadlessTriStateCheckbox;
+  CheckboxGroup: typeof HeadlessCheckboxGroup;
+  Switch: typeof HeadlessSwitch;
+  Toggle: typeof HeadlessToggle;
+  ToggleGroup: typeof HeadlessToggleGroup;
+  RadioGroup: typeof HeadlessRadioGroup;
+  Slider: typeof HeadlessSlider;
+  Toolbar: typeof HeadlessToolbar;
+};

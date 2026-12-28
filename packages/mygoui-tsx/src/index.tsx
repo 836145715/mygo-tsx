@@ -664,3 +664,6 @@ export const SeparatorVertical = (props: Omit<SeparatorProps, "orientation"> = {
 
 // Marker export so unused imports in this file remain explicit for typecheck.
 export type { ShadowSpec };
+
+// Headless controls mirroring mygoui/headless (Controls group first).
+export * from "./headless";

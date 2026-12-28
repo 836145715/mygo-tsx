@@ -12,5 +12,7 @@ License:
 
   MIT License, Copyright (c) 2026 Elia Kuratli
 
-No Go source from mygoui is copied into mygo-tsx; the tokens and component
-visual specifications were re-expressed in TypeScript/TSX for mygo-tsx.
+No Go source from mygoui is copied into mygo-tsx; the tokens, component
+visual specifications and headless control behavior specifications were
+re-expressed in TypeScript/TSX for mygo-tsx (mygoui/headless is MIT,
+Copyright (c) 2026 JGBingZi).

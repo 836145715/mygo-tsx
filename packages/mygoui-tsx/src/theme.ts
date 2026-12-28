@@ -320,6 +320,7 @@ export interface Tokens {
   surfaceRaised: string;
   surfaceMuted: string;
   surfaceHover: string;
+  surfacePressed: string;
   borderSubtle: string;
   border: string;
   borderStrong: string;
@@ -596,6 +597,7 @@ function baseTokens(dark: boolean): Tokens {
         surfaceRaised: gray(0.24),
         surfaceMuted: gray(0.26),
         surfaceHover: gray(0.26),
+        surfacePressed: gray(0.3),
         borderSubtle: gray(0.25),
         border: gray(0.29),
         borderStrong: gray(0.4),
@@ -626,6 +628,7 @@ function baseTokens(dark: boolean): Tokens {
         surfaceRaised: N[0],
         surfaceMuted: N[2],
         surfaceHover: N[2],
+        surfacePressed: N[4],
         borderSubtle: gray(0.965),
         border: gray(0.935),
         borderStrong: gray(0.82),
