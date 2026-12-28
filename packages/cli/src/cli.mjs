@@ -12,7 +12,7 @@ const coreIndex = path.join(coreDir, "index.ts");
 const coreJsxRuntime = path.join(coreDir, "jsx-runtime.ts");
 
 const PROTOCOL_VERSION = 1;
-const MIN_ENGINE_VERSION = "0.1.0";
+const MIN_ENGINE_VERSION = "0.3.0";
 
 function usage() {
   return `mygo-tsx build - compile TSX to a single-file ESM artifact for mygo-tsx
@@ -30,7 +30,7 @@ Defaults:
 build:
   The output is a single ESM module (jsx automatic, jsxImportSource
   "@mygo-tsx/core") with a static protocol metadata header:
-    /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
+    /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */
   and exports __mygo_mount(props) / __mygo_dispatch / __mygo_tsx_meta__.
   It imports only the virtual __mygo_bridge module resolved by the Go runtime.
 
@@ -396,7 +396,7 @@ export async function main(argv) {
     return 0;
   }
   if (cmd === "--version" || cmd === "-v") {
-    process.stdout.write("0.1.0\n");
+    process.stdout.write("0.3.0\n");
     return 0;
   }
   if (cmd === "build") {

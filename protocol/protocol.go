@@ -14,7 +14,7 @@ const ProtocolVersion = 1
 
 // EngineVersion is the semantic version of the mygo-tsx engine used to check
 // a build artifact's minEngineVersion.
-const EngineVersion = "0.1.0"
+const EngineVersion = "0.3.0"
 
 // Limits enforced by the reconciler / bridge.
 const (

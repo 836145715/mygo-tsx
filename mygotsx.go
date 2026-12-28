@@ -5,6 +5,7 @@ package mygotsx
 
 import (
 	"context"
+	"crypto/ed25519"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"mygotsx/adapter/mygo"
+	"mygotsx/archive"
 	"mygotsx/protocol"
 	"mygotsx/reconciler"
 	"mygotsx/registry"
@@ -35,6 +37,11 @@ type EngineOptions struct {
 	// MaxDynamicSource bounds dynamic code source length (0 = moejs 1 MiB
 	// default, negative = unlimited).
 	MaxDynamicSource int
+	// TrustCustomShaders allows TSX ShaderBox to compile arbitrary Kage
+	// source (`shader` prop). Off by default; only enable for explicitly
+	// trusted plugins/authors because a pathological shader can hang the GPU
+	// (TDR). Built-in presets and whitelisted uniforms are always available.
+	TrustCustomShaders bool
 }
 
 // DefaultMemoryLimit is the default per-instance JS memory limit (32 MiB).
@@ -124,6 +131,57 @@ type ModuleSource struct {
 	File string
 	// Meta is optional static metadata (sidecar).
 	Meta *protocol.Meta
+	// Archive optionally holds a signed .mygopkg archive. When set, Load
+	// verifies it against TrustedKeys, extracts ui.js and uses the manifest
+	// metadata before compiling (Source/File are ignored).
+	Archive []byte
+	// TrustedKeys is the host-provided Ed25519 public key trust set used to
+	// verify Archive. An empty set rejects the archive.
+	TrustedKeys []ed25519.PublicKey
+}
+
+// FromArchiveBytes creates a ModuleSource from in-memory signed archive bytes.
+// The archive is verified immediately; Load/Reload verify it again.
+func FromArchiveBytes(data []byte, trustedKeys ...ed25519.PublicKey) (ModuleSource, error) {
+	pkg, err := archive.Open(data, trustedKeys...)
+	if err != nil {
+		return ModuleSource{}, err
+	}
+	meta := &protocol.Meta{
+		ProtocolVersion:  pkg.Manifest.ProtocolVersion,
+		MinEngineVersion: pkg.Manifest.MinEngineVersion,
+		ModuleID:         pkg.Manifest.ModuleID,
+	}
+	name := pkg.Manifest.ModuleID
+	if name == "" {
+		name = archive.EntryName
+	}
+	return ModuleSource{
+		Name:        name,
+		Source:      append([]byte(nil), pkg.Module...),
+		Meta:        meta,
+		Archive:     append([]byte(nil), data...),
+		TrustedKeys: append([]ed25519.PublicKey(nil), trustedKeys...),
+	}, nil
+}
+
+// FromPackageFile reads a .mygopkg archive from path, verifies its signature
+// against trustedKeys and returns a ModuleSource suitable for Engine.Load /
+// Instance.Reload.
+func FromPackageFile(path string, trustedKeys ...ed25519.PublicKey) (ModuleSource, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ModuleSource{}, &protocol.CompileError{File: path, Message: "cannot read package file", Err: err}
+	}
+	src, err := FromArchiveBytes(data, trustedKeys...)
+	if err != nil {
+		return ModuleSource{}, err
+	}
+	if src.Name == archive.EntryName || src.Name == "" {
+		src.Name = filepath.Base(path)
+	}
+	src.File = path
+	return src, nil
 }
 
 // FromBytes returns a ModuleSource from in-memory bytes with the default
@@ -220,20 +278,58 @@ func (ins *Instance) runCleanupsLocked() {
 
 func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, error) {
 	data := src.Source
-	if len(data) == 0 && src.File != "" {
-		b, err := os.ReadFile(src.File)
+	name := src.Name
+	var override *protocol.Meta
+	if len(src.Archive) > 0 {
+		pkg, err := archive.Open(src.Archive, src.TrustedKeys...)
 		if err != nil {
-			return "", nil, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
+			return "", nil, err
 		}
-		data = b
+		data = pkg.Module
+		name = src.Name
+		if name == "" {
+			if pkg.Manifest.ModuleID != "" {
+				name = pkg.Manifest.ModuleID
+			} else {
+				name = archive.EntryName
+			}
+		}
+		archMeta := protocol.Meta{
+			ProtocolVersion:  pkg.Manifest.ProtocolVersion,
+			MinEngineVersion: pkg.Manifest.MinEngineVersion,
+			ModuleID:         pkg.Manifest.ModuleID,
+		}
+		if src.Meta != nil {
+			if src.Meta.ProtocolVersion != 0 && src.Meta.ProtocolVersion != archMeta.ProtocolVersion {
+				return "", nil, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", ExpectedVersion: archMeta.ProtocolVersion, ActualVersion: src.Meta.ProtocolVersion}
+			}
+			if src.Meta.MinEngineVersion != "" && archMeta.MinEngineVersion != "" && src.Meta.MinEngineVersion != archMeta.MinEngineVersion {
+				return "", nil, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", MinEngineVersion: archMeta.MinEngineVersion, EngineVersion: src.Meta.MinEngineVersion}
+			}
+			if archMeta.MinEngineVersion == "" {
+				archMeta.MinEngineVersion = src.Meta.MinEngineVersion
+			}
+			if archMeta.ModuleID == "" {
+				archMeta.ModuleID = src.Meta.ModuleID
+			}
+		}
+		override = &archMeta
+	} else {
+		if len(data) == 0 && src.File != "" {
+			b, err := os.ReadFile(src.File)
+			if err != nil {
+				return "", nil, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
+			}
+			data = b
+		}
+		override = src.Meta
 	}
 	if len(data) == 0 {
 		return "", nil, &protocol.CompileError{File: src.Name, Message: "empty module source"}
 	}
-	if _, err := protocol.ValidateSource(data, src.Meta); err != nil {
+	if _, err := protocol.ValidateSource(data, override); err != nil {
 		return "", nil, err
 	}
-	name := src.Name
 	if name == "" {
 		name = "ui.js"
 	}
@@ -299,9 +395,10 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	}
 
 	adapter := mygo.NewAdapter(mygo.Options{
-		DevMode: e.opts.DevMode,
-		Widgets: e.reg.Widgets(),
-		Streams: e.reg,
+		DevMode:        e.opts.DevMode,
+		Widgets:        e.reg.Widgets(),
+		Streams:        e.reg,
+		TrustedShaders: e.opts.TrustCustomShaders,
 	})
 	inst := &Instance{engine: e, id: id, adapter: adapter, lastOpts: opts}
 	inst.cleanups = append(inst.cleanups, hs.runCleanups)
@@ -346,6 +443,10 @@ func (ins *Instance) storeLastSource(src ModuleSource, data []byte) {
 	if len(data) > 0 {
 		cp.Source = append([]byte(nil), data...)
 	}
+	if len(src.Archive) > 0 {
+		cp.Archive = append([]byte(nil), src.Archive...)
+		cp.TrustedKeys = append([]ed25519.PublicKey(nil), src.TrustedKeys...)
+	}
 	ins.lastSrc = cp
 	ins.hasLastSrc = true
 }
@@ -357,6 +458,10 @@ func (ins *Instance) lastSource() (ModuleSource, bool) {
 	cp := ins.lastSrc
 	if len(cp.Source) > 0 {
 		cp.Source = append([]byte(nil), cp.Source...)
+	}
+	if len(cp.Archive) > 0 {
+		cp.Archive = append([]byte(nil), cp.Archive...)
+		cp.TrustedKeys = append([]ed25519.PublicKey(nil), cp.TrustedKeys...)
 	}
 	return cp, true
 }
@@ -389,6 +494,50 @@ type InstanceStats struct {
 	DroppedOps uint64
 	// Batches counts committed batches applied or queued by the Session.
 	Batches uint64
+	// AppliedOps counts bridge ops applied on the UI thread.
+	AppliedOps uint64
+	// Builds, Cleanups and Reloads are adapter counters for node builds,
+	// OnCleanup callbacks and reload root replacements.
+	Builds   uint64
+	Cleanups uint64
+	Reloads  uint64
+	// CanvasDraws counts offscreen Canvas redraws; LiveCanvases is the number
+	// of offscreen Canvas resources retained by live node records.
+	CanvasDraws  uint64
+	LiveCanvases int
+}
+
+// InstanceDiagnostics is a public point-in-time snapshot for host logging and
+// AI repair loops. Error remains the original structured error (use
+// protocol.CodeOf to classify).
+type InstanceDiagnostics struct {
+	ID      string
+	State   string // "active", "error", "closed" or "idle"
+	ErrCode string
+	Error   error
+	Stats   InstanceStats
+}
+
+// Diagnostics returns a consistent snapshot of the instance's state, last
+// structured error and Session/adapter counters.
+func (ins *Instance) Diagnostics() InstanceDiagnostics {
+	state := "idle"
+	if ins.closed.Load() {
+		state = "closed"
+	} else if ins.active.Load() != nil {
+		state = "active"
+	}
+	err := ins.Err()
+	if err != nil && state != "closed" {
+		state = "error"
+	}
+	return InstanceDiagnostics{
+		ID:      ins.id,
+		State:   state,
+		ErrCode: protocol.CodeOf(err),
+		Error:   err,
+		Stats:   ins.Stats(),
+	}
 }
 
 // Stats returns a snapshot of the active Session's handles and counters.
@@ -398,12 +547,18 @@ func (ins *Instance) Stats() InstanceStats {
 		return InstanceStats{}
 	}
 	return InstanceStats{
-		Nodes:      sess.NodeCount(),
-		Styles:     sess.StyleCount(),
-		Callbacks:  sess.CallbackCount(),
-		PendingOps: sess.PendingOps(),
-		DroppedOps: sess.DroppedOps(),
-		Batches:    sess.Batches(),
+		Nodes:        sess.NodeCount(),
+		Styles:       sess.StyleCount(),
+		Callbacks:    sess.CallbackCount(),
+		PendingOps:   sess.PendingOps(),
+		DroppedOps:   sess.DroppedOps(),
+		Batches:      sess.Batches(),
+		AppliedOps:   sess.AppliedOps(),
+		Builds:       ins.adapter.BuildCount(),
+		Cleanups:     ins.adapter.CleanupCount(),
+		Reloads:      ins.adapter.ReloadCount(),
+		CanvasDraws:  ins.adapter.CanvasDrawCount(),
+		LiveCanvases: int(ins.adapter.LiveCanvases()),
 	}
 }
 

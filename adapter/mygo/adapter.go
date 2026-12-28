@@ -9,9 +9,11 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	myshader "github.com/egoist/mygo/ui/shader"
 
 	"mygotsx/protocol"
 	"mygotsx/registry"
@@ -34,6 +36,10 @@ type Options struct {
 	Widgets map[string]registry.WidgetFactory
 	// Streams resolves Engine-owned data-plane streams for custom widgets.
 	Streams *registry.Registry
+	// TrustedShaders allows ShaderBox shader=<Kage source> in addition to the
+	// built-in whitelisted presets. It is off by default: arbitrary Kage
+	// source is only for explicitly trusted hosts/authors (see docs).
+	TrustedShaders bool
 }
 
 // NodeRecord is the UI-thread descriptor for one NodeID. All fields are
@@ -75,6 +81,24 @@ type NodeRecord struct {
 	sidebarItems *ui.Signal[[]sidebarSectionData]
 	menuItems    *ui.Signal[[]menuItemData]
 
+	canvasCmds     *ui.Signal[[]canvasOp]
+	canvasVersion  *ui.Signal[uint64]
+	canvasWidth    *ui.Signal[int]
+	canvasHeight   *ui.Signal[int]
+	canvasElem     ui.Element
+	canvas         *ui.Canvas
+	canvasWVal     int
+	canvasHVal     int
+	canvasDrawnVer uint64
+
+	shaderPreset   string
+	shaderCompiled *myshader.Shader
+	shaderUniforms map[string]any
+	shaderFPS      float32
+	shaderRadius   float32
+	shaderElem     ui.Element
+	shaderStart    time.Time
+
 	children *ui.Signal[[]uint32]
 	events   map[string]uint32
 	props    map[string]any
@@ -109,42 +133,46 @@ func equalIDs(a, b []uint32) bool {
 
 func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 	return &NodeRecord{
-		ID:           id,
-		Type:         typ,
-		Gen:          gen,
-		text:         ui.NewSignal(""),
-		placeholder:  ui.NewSignal(""),
-		label:        ui.NewSignal(""),
-		disabled:     ui.NewSignal(false),
-		hidden:       ui.NewSignal(false),
-		checked:      ui.NewSignal(false),
-		open:         ui.NewSignal(false),
-		styleID:      ui.NewSignal[uint32](0),
-		value:        ui.NewSignal(""),
-		num:          ui.NewSignal[float64](0),
-		size:         ui.NewSignal[float32](240),
-		index:        ui.NewSignal(0),
-		selected:     ui.NewSignal(""),
-		options:      ui.NewSignalFunc([]string(nil), equalStrings),
-		labels:       ui.NewSignalFunc([]string(nil), equalStrings),
-		svg:          ui.NewSignal[*ui.SVG](nil),
-		img:          ui.NewSignalFunc[ui.ImageSource](nil, nil),
-		theme:        ui.NewSignal[*ui.Theme](nil),
-		gridCols:     ui.NewSignalFunc(s.TrackList{}, nil),
-		gridRows:     ui.NewSignalFunc(s.TrackList{}, nil),
-		tableCols:    ui.NewSignalFunc([]ui.TableColumn(nil), nil),
-		listItems:    ui.NewSignalFunc([]listItem(nil), equalListItems),
-		tableItems:   ui.NewSignalFunc([]tableItem(nil), equalTableItems),
-		tableVersion: ui.NewSignal(0),
-		treeItems:    ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
-		treeExpanded: ui.NewSet[string](),
-		sidebarItems: ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
-		menuItems:    ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
-		children:     ui.NewSignalFunc([]uint32(nil), equalIDs),
-		events:       make(map[string]uint32),
-		props:        make(map[string]any),
-		propSignals:  make(map[string]*ui.Signal[any]),
-		propWatchers: make(map[string][]func(any)),
+		ID:            id,
+		Type:          typ,
+		Gen:           gen,
+		text:          ui.NewSignal(""),
+		placeholder:   ui.NewSignal(""),
+		label:         ui.NewSignal(""),
+		disabled:      ui.NewSignal(false),
+		hidden:        ui.NewSignal(false),
+		checked:       ui.NewSignal(false),
+		open:          ui.NewSignal(false),
+		styleID:       ui.NewSignal[uint32](0),
+		value:         ui.NewSignal(""),
+		num:           ui.NewSignal[float64](0),
+		size:          ui.NewSignal[float32](240),
+		index:         ui.NewSignal(0),
+		selected:      ui.NewSignal(""),
+		options:       ui.NewSignalFunc([]string(nil), equalStrings),
+		labels:        ui.NewSignalFunc([]string(nil), equalStrings),
+		svg:           ui.NewSignal[*ui.SVG](nil),
+		img:           ui.NewSignalFunc[ui.ImageSource](nil, nil),
+		theme:         ui.NewSignal[*ui.Theme](nil),
+		gridCols:      ui.NewSignalFunc(s.TrackList{}, nil),
+		gridRows:      ui.NewSignalFunc(s.TrackList{}, nil),
+		tableCols:     ui.NewSignalFunc([]ui.TableColumn(nil), nil),
+		listItems:     ui.NewSignalFunc([]listItem(nil), equalListItems),
+		tableItems:    ui.NewSignalFunc([]tableItem(nil), equalTableItems),
+		tableVersion:  ui.NewSignal(0),
+		treeItems:     ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
+		treeExpanded:  ui.NewSet[string](),
+		sidebarItems:  ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
+		menuItems:     ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
+		canvasCmds:    ui.NewSignalFunc([]canvasOp(nil), equalCanvasOps),
+		canvasVersion: ui.NewSignal[uint64](0),
+		canvasWidth:   ui.NewSignal(128),
+		canvasHeight:  ui.NewSignal(128),
+		children:      ui.NewSignalFunc([]uint32(nil), equalIDs),
+		events:        make(map[string]uint32),
+		props:         make(map[string]any),
+		propSignals:   make(map[string]*ui.Signal[any]),
+		propWatchers:  make(map[string][]func(any)),
 	}
 }
 
@@ -166,9 +194,10 @@ type Adapter struct {
 	styles     map[uint32]s.Attr
 	styleCache map[string]s.Attr
 
-	rootReady *ui.Signal[bool]
-	errorText *ui.Signal[string]
-	epoch     *ui.Signal[uint64]
+	rootReady   *ui.Signal[bool]
+	errorText   *ui.Signal[string]
+	errorDetail *ui.Signal[string]
+	epoch       *ui.Signal[uint64]
 
 	// Dispatcher binding (safe from any goroutine until context is bound).
 	dispMu sync.Mutex
@@ -181,6 +210,8 @@ type Adapter struct {
 	cleanupCount atomic.Uint64
 	buildCount   atomic.Uint64
 	reloadCount  atomic.Uint64
+	canvasLive   atomic.Int64
+	canvasDraws  atomic.Uint64
 }
 
 // NewAdapter creates an empty adapter. Render(ui) must be called in a MyGo
@@ -188,14 +219,15 @@ type Adapter struct {
 // queued and flushed by BindContext.
 func NewAdapter(opts Options) *Adapter {
 	return &Adapter{
-		opts:       opts,
-		nodes:      make(map[uint32]*NodeRecord),
-		rawStyles:  make(map[uint32]map[string]any),
-		styles:     make(map[uint32]s.Attr),
-		styleCache: make(map[string]s.Attr),
-		rootReady:  ui.NewSignal(false),
-		errorText:  ui.NewSignal(""),
-		epoch:      ui.NewSignal[uint64](1),
+		opts:        opts,
+		nodes:       make(map[uint32]*NodeRecord),
+		rawStyles:   make(map[uint32]map[string]any),
+		styles:      make(map[uint32]s.Attr),
+		styleCache:  make(map[string]s.Attr),
+		rootReady:   ui.NewSignal(false),
+		errorText:   ui.NewSignal(""),
+		errorDetail: ui.NewSignal(""),
+		epoch:       ui.NewSignal[uint64](1),
 	}
 }
 
@@ -233,6 +265,14 @@ func (a *Adapter) BuildCount() uint64 { return a.buildCount.Load() }
 // ReloadCount returns how many times a generation root was created after the
 // first one (useful for tests).
 func (a *Adapter) ReloadCount() uint64 { return a.reloadCount.Load() }
+
+// CanvasDrawCount returns how many times offscreen canvases were drawn (for
+// cache/redraw tests and diagnostics).
+func (a *Adapter) CanvasDrawCount() uint64 { return a.canvasDraws.Load() }
+
+// LiveCanvases returns offscreen canvas resources currently retained by node
+// records (decremented on node removal / Close).
+func (a *Adapter) LiveCanvases() int64 { return a.canvasLive.Load() }
 
 // RootReady reports whether a root record has been created.
 func (a *Adapter) RootReady() bool { return a.rootReady.Peek() }
@@ -275,7 +315,11 @@ func (a *Adapter) ShowError(err error) {
 		return
 	}
 	msg := err.Error()
-	a.Post(func() { a.errorText.Set(msg) })
+	detail := formatErrorDetail(err)
+	a.Post(func() {
+		a.errorText.Set(msg)
+		a.errorDetail.Set(detail)
+	})
 }
 
 // Render builds the adapter's root UI in the current MyGo view context and
@@ -533,6 +577,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 	case "Box", "Column", "Row", "ScrollView", "Text", "Button", "Input", "ErrorCard",
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
+		"Svg", "Canvas", "ShaderBox",
 		"Badge", "Divider", "Progress",
 		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
 		"ButtonBase", "ThemeProvider":
@@ -587,6 +632,9 @@ var allowedProps = map[string]map[string]bool{
 	"Switch":        appendKeys(commonProps, "checked", "value"),
 	"Icon":          appendKeys(commonProps, "svg"),
 	"Image":         appendKeys(commonProps, "src", "fit"),
+	"Svg":           appendKeys(commonProps, "svg", "content", "src", "fit"),
+	"Canvas":        appendKeys(commonProps, "commands", "width", "height"),
+	"ShaderBox":     appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
 	"Progress":      appendKeys(commonProps, "value"),
 	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
 	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
@@ -989,9 +1037,9 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		}
 		rec.gridRows.Set(tracks)
 		return nil
-	case "svg":
-		if rec.Type != "Icon" {
-			return fail("svg prop is only supported on Icon")
+	case "svg", "content":
+		if rec.Type != "Icon" && rec.Type != "Svg" {
+			return fail(key + " prop is only supported on Icon/Svg")
 		}
 		str, ok := value.(string)
 		if !ok {
@@ -1008,8 +1056,24 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		rec.svg.Set(parsed)
 		return nil
 	case "src":
+		if rec.Type == "Svg" {
+			str, ok := value.(string)
+			if !ok {
+				return fail(fmt.Sprintf("expected SVG string, got %T", value))
+			}
+			if strings.TrimSpace(str) == "" {
+				rec.svg.Set(nil)
+				return nil
+			}
+			parsed, err := ui.ParseSVG([]byte(str))
+			if err != nil {
+				return fail("invalid svg: " + err.Error())
+			}
+			rec.svg.Set(parsed)
+			return nil
+		}
 		if rec.Type != "Image" {
-			return fail("src prop is only supported on Image")
+			return fail("src prop is only supported on Image/Svg")
 		}
 		src, err := decodeImageProp(value)
 		if err != nil {
@@ -1018,13 +1082,63 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		rec.img.Set(src)
 		return nil
 	case "fit":
-		if rec.Type != "Image" {
-			return fail("fit prop is only supported on Image")
+		if rec.Type != "Image" && rec.Type != "Svg" {
+			return fail("fit prop is only supported on Image/Svg")
 		}
 		if _, ok := value.(string); !ok {
 			return fail(fmt.Sprintf("expected string, got %T", value))
 		}
 		return nil
+	case "commands":
+		if rec.Type != "Canvas" {
+			return fail("commands prop is only supported on Canvas")
+		}
+		ops, err := parseCanvasCommands(value)
+		if err != nil {
+			return fail(err.Error())
+		}
+		rec.canvasCmds.Set(ops)
+		rec.canvasVersion.Set(rec.canvasVersion.Peek() + 1)
+		if rec.canvasElem.Valid() && !rec.disposed {
+			rec.canvasElem.Repaint()
+		}
+		return nil
+	case "width", "height":
+		if rec.Type != "Canvas" {
+			return fail(key + " prop is only supported on Canvas (use style w/h for layout size)")
+		}
+		f, ok := propFloatAny(value)
+		if !ok {
+			return fail(fmt.Sprintf("expected number, got %T", value))
+		}
+		n := int(f)
+		if f != float64(n) || n <= 0 || n > maxCanvasDimension {
+			return fail(fmt.Sprintf("canvas %s must be an integer in 1..%d", key, maxCanvasDimension))
+		}
+		other := rec.canvasHeight.Peek()
+		if key == "width" {
+			other = rec.canvasHeight.Peek()
+		} else {
+			other = rec.canvasWidth.Peek()
+		}
+		if int64(n)*int64(other) > maxCanvasPixels {
+			return fail(fmt.Sprintf("canvas pixel area exceeds %d pixels", maxCanvasPixels))
+		}
+		if key == "width" {
+			rec.canvasWidth.Set(n)
+		} else {
+			rec.canvasHeight.Set(n)
+		}
+		rec.canvasVersion.Set(rec.canvasVersion.Peek() + 1)
+		if rec.canvasElem.Valid() && !rec.disposed {
+			rec.canvasElem.Repaint()
+		}
+		return nil
+	case "preset", "shader", "uniforms", "fps", "radius":
+		if rec.Type != "ShaderBox" {
+			return fail(key + " prop is only supported on ShaderBox")
+		}
+		return a.applyShaderProp(rec, key, value, fail)
 	case "theme", "accent", "spacing":
 		if rec.Type != "ThemeProvider" {
 			return fail(key + " prop is only supported on ThemeProvider")
@@ -1272,6 +1386,15 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 		return
 	}
 	rec.disposed = true
+	if rec.canvas != nil {
+		rec.canvas = nil
+		rec.canvasWVal, rec.canvasHVal = 0, 0
+		rec.canvasDrawnVer = 0
+		a.canvasLive.Add(-1)
+	}
+	rec.canvasElem = ui.Element{}
+	rec.shaderElem = ui.Element{}
+	rec.shaderCompiled = nil
 	for i := len(rec.disposers) - 1; i >= 0; i-- {
 		safeCall(rec.disposers[i])
 	}
@@ -1300,6 +1423,7 @@ func (a *Adapter) Cleanup() {
 	}
 	a.rootReady.Set(false)
 	a.errorText.Set("")
+	a.errorDetail.Set("")
 	a.nodes = make(map[uint32]*NodeRecord)
 	a.rawStyles = make(map[uint32]map[string]any)
 	a.styles = make(map[uint32]s.Attr)

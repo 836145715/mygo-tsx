@@ -1,4 +1,4 @@
-// Type declarations for @mygo-tsx/core (Phase 2 complete contract).
+// Type declarations for @mygo-tsx/core (Phase 3 complete contract).
 //
 // Components are descriptors executed once on mount; props may be plain values
 // or getters `() => T` (or Signal<T>, converted to a getter automatically)
@@ -89,6 +89,21 @@ export interface StyleSpec {
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
   borderWidth?: number | (() => number);
+  /** Pose translation X in DIPs (painter-side, after layout). */
+  x?: number | (() => number);
+  /** Pose translation Y in DIPs. */
+  y?: number | (() => number);
+  scale?: number | (() => number);
+  scaleX?: number | (() => number);
+  scaleY?: number | (() => number);
+  /** Clockwise rotation in degrees. */
+  rotate?: number | (() => number);
+  rotateX?: number | (() => number);
+  rotateY?: number | (() => number);
+  /** Blur in DIPs (commonly used in enter/exit). */
+  blur?: number | (() => number);
+  /** Collapse room along the parent direction (commonly used in enter/exit). */
+  collapse?: boolean | (() => boolean);
   bg?: ColorToken;
   fg?: ColorToken;
   color?: ColorToken;
@@ -101,6 +116,14 @@ export interface StyleSpec {
   pressed?: ConstantStyleSpec;
   focused?: ConstantStyleSpec;
   disabled?: ConstantStyleSpec;
+  /** Starting style when the element mounts (mapped to MyGo s.Enter). */
+  enter?: ConstantStyleSpec;
+  /** Target style when the element leaves (mapped to MyGo s.Exit). */
+  exit?: ConstantStyleSpec;
+  /** Declarative transition intent (mapped to ui.Animate(&ui.Transition{...})); interpolation runs natively, never in JS rAF. */
+  animate?: AnimationSpec;
+  /** Shared-element identity (mapped to ui.Transition.Match); equal matchId values across branches animate as one element. */
+  matchId?: string | number;
 }
 
 export interface ConstantStyleSpec {
@@ -111,6 +134,69 @@ export interface ConstantStyleSpec {
   borderWidth?: number;
   opacity?: number;
   radius?: number;
+  w?: number;
+  h?: number;
+  x?: number;
+  y?: number;
+  scale?: number;
+  scaleX?: number;
+  scaleY?: number;
+  rotate?: number;
+  rotateX?: number;
+  rotateY?: number;
+  blur?: number;
+  collapse?: boolean;
+}
+
+/** Spring configuration: preset/object with perceptual (duration, bounce) or physical (mass, stiffness, damping) fields. */
+export interface SpringOptionsSpec {
+  preset?: "smooth" | "snappy" | "bouncy";
+  /** Spring period in milliseconds (MyGo duration; not the settle time). */
+  duration?: number;
+  bounce?: number;
+  mass?: number;
+  stiffness?: number;
+  damping?: number;
+  precision?: number;
+}
+
+export type EasingSpec =
+  | "linear"
+  | "easeIn"
+  | "easeOut"
+  | "easeInOut"
+  | "ease"
+  | "bounce"
+  | [number, number, number, number];
+
+/** Declarative animation intent; durations/delays are milliseconds. */
+export interface AnimationSpec {
+  /** Curve duration in ms (use this or spring, not both). */
+  duration?: number;
+  easing?: EasingSpec;
+  /** Spring preset or configuration (smooth/snappy/bouncy). */
+  spring?: "smooth" | "snappy" | "bouncy" | SpringOptionsSpec;
+  delay?: number;
+  nonMotion?: boolean;
+  oklab?: boolean;
+  colors?: boolean;
+  opacity?: boolean;
+  radius?: boolean;
+  shadow?: boolean;
+  pose?: boolean;
+  position?: boolean;
+  size?: boolean;
+  width?: boolean;
+  height?: boolean;
+  clipInset?: boolean;
+  /** Negative exitDuration leaves immediately; negative exitDelay skips delay. */
+  exitDuration?: number;
+  exitEasing?: EasingSpec;
+  exitDelay?: number;
+  afterExits?: boolean;
+  flip?: boolean;
+  fly?: boolean;
+  scaleContent?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +217,14 @@ export interface CommonProps {
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
+  /** Shorthand for style.enter (merged into the style bundle). */
+  enter?: ConstantStyleSpec;
+  /** Shorthand for style.exit. */
+  exit?: ConstantStyleSpec;
+  /** Shorthand for style.animate. */
+  animate?: AnimationSpec;
+  /** Shorthand for style.matchId. */
+  matchId?: string | number;
   key?: string | number;
   children?: unknown;
 }
@@ -314,6 +408,69 @@ export interface ImageProps extends CommonProps {
   fit?: "contain" | "cover" | "fill" | "scale-down" | "natural";
 }
 
+/** Graphics escape hatch: SVG markup rendered natively (ui.ParseSVG + ui.Image). */
+export interface SvgProps extends CommonProps {
+  /** SVG markup (alias: content / src). */
+  svg?: Reactive<string>;
+  content?: Reactive<string>;
+  src?: Reactive<string>;
+  fit?: "contain" | "cover" | "fill" | "scale-down" | "natural";
+}
+
+export type CanvasColor = ColorToken | string;
+
+/** Compact Canvas drawing instruction; all coordinates/sizes are in canvas pixels. */
+export type CanvasCommand =
+  | ["rect" | "fill", number, number, number, number, CanvasColor, number?]
+  | ["line", number, number, number, number, number, CanvasColor]
+  | ["circle", number, number, number, CanvasColor]
+  | ["stroke", string, number, CanvasColor]
+  | ["fillPath", string, CanvasColor]
+  | ["text", string, number, number, CanvasColor, number?]
+  | ["clip", number, number, number, number, number, CanvasCommand[]];
+
+/**
+ * Offscreen cached bitmap drawn by compact commands. width/height are canvas
+ * pixel dimensions (1..2048, area <= 4M pixels); style w/h sizes the element.
+ * The offscreen ui.Canvas is redrawn only when commands or size change.
+ */
+export interface CanvasProps extends CommonProps {
+  commands?: Reactive<CanvasCommand[]>;
+  width?: Reactive<number>;
+  height?: Reactive<number>;
+}
+
+export type ShaderPreset = "shimmer" | "wave" | "meshGradient" | "blur";
+
+/** Whitelisted ShaderBox uniforms; colors accept semantic tokens or hex. */
+export interface ShaderUniforms {
+  speed?: number;
+  amplitude?: number;
+  frequency?: number;
+  blur?: number;
+  colorA?: CanvasColor;
+  colorB?: CanvasColor;
+  colorC?: CanvasColor;
+  tint?: CanvasColor;
+  highlight?: CanvasColor;
+}
+
+/**
+ * Controlled shader surface. Only whitelisted presets + uniforms are allowed
+ * by default; Go injects Time and requests frames (capped fps). Custom Kage
+ * `shader` source requires EngineOptions.TrustCustomShaders on the host.
+ */
+export interface ShaderBoxProps extends CommonProps {
+  preset?: ShaderPreset;
+  /** Custom Kage source; host must enable TrustCustomShaders explicitly. */
+  shader?: string;
+  uniforms?: Reactive<ShaderUniforms>;
+  /** Frame pacing cap (1..60, default 60). */
+  fps?: number;
+  /** Corner radius passed to the shader (0..256). */
+  radius?: number;
+}
+
 export interface BadgeProps extends CommonProps {
   text?: string | number | (() => string | number);
 }
@@ -446,6 +603,9 @@ export function Checkbox(props?: CheckboxProps): unknown;
 export function Switch(props?: SwitchProps): unknown;
 export function Icon(props?: IconProps): unknown;
 export function Image(props?: ImageProps): unknown;
+export function Svg(props?: SvgProps): unknown;
+export function Canvas(props?: CanvasProps): unknown;
+export function ShaderBox(props?: ShaderBoxProps): unknown;
 export function Badge(props?: BadgeProps): unknown;
 export function Divider(props?: DividerProps): unknown;
 export function Progress(props?: ProgressProps): unknown;

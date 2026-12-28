@@ -1,7 +1,7 @@
 {
   "name": "mygo-tsx",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Go native TSX dynamic UI runtime and toolchain built on MyGo and moejs",
   "workspaces": [
     "packages/*"
@@ -13,7 +13,8 @@
     "build:custom-widget": "node packages/cli/bin/mygo-tsx.mjs build examples/custom-widget/src/ui.tsx --outfile examples/custom-widget/dist/ui.js",
     "build:smoke-window": "node packages/cli/bin/mygo-tsx.mjs build examples/smoke-window/src/ui.tsx --outfile examples/smoke-window/dist/ui.js",
     "build:launcher": "node packages/cli/bin/mygo-tsx.mjs build examples/launcher/src/ui.tsx --outfile examples/launcher/dist/ui.js",
-    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher",
+    "build:visuals": "node packages/cli/bin/mygo-tsx.mjs build examples/visuals/src/ui.tsx --outfile examples/visuals/dist/ui.js",
+    "build:examples": "npm run build:example && npm run build:workbench && npm run build:custom-widget && npm run build:smoke-window && npm run build:launcher && npm run build:visuals",
     "build": "npm run build:examples",
     "test:core": "node scripts/test-core.mjs",
     "typecheck:example": "tsc -p tsconfig.json",

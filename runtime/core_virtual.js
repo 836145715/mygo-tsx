@@ -12,7 +12,7 @@ import {
 } from "__mygo_bridge";
 var __mygo_tsx_meta__ = {
   protocolVersion: 1,
-  minEngineVersion: "0.1.0"
+  minEngineVersion: "0.3.0"
 };
 var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
 function reportError(err) {
@@ -408,6 +408,27 @@ function Icon(props = {}) {
 function Image(props = {}) {
   return host("Image", { ...props });
 }
+function Svg(props = {}) {
+  const p = { ...props };
+  if (p.svg === void 0) {
+    if (p.content !== void 0) p.svg = p.content;
+    else if (p.src !== void 0) p.svg = p.src;
+  }
+  delete p.content;
+  delete p.src;
+  delete p.children;
+  return host("Svg", p);
+}
+function Canvas(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("Canvas", p);
+}
+function ShaderBox(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("ShaderBox", p);
+}
 function Badge(props = {}) {
   const p = { ...props };
   if (p.text === void 0) p.text = toTextProp(p.children);
@@ -739,25 +760,44 @@ function mountHostEntry(desc, parentHost, owner) {
   const dynamicProps = [];
   const events = [];
   let dynamicStyle = null;
+  const animSpec = {};
+  for (const k of ["enter", "exit", "animate", "matchId"]) {
+    if (props[k] !== void 0) animSpec[k] = props[k];
+  }
+  const hasAnim = Object.keys(animSpec).length > 0;
+  const mergeAnimStyle = (sp) => {
+    if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+      return hasAnim ? { ...sp, ...animSpec } : sp;
+    }
+    return hasAnim ? { ...animSpec } : sp;
+  };
+  let sawStyle = false;
   for (const key of Object.keys(props)) {
     if (key === "children") continue;
+    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
     let val = props[key];
     if (key !== "style" && val && typeof val === "object" && typeof val.get === "function" && typeof val.set === "function") {
       const sig = val;
       val = () => sig.get();
     }
     if (key === "style") {
+      sawStyle = true;
       if (typeof val === "function") {
+        const getter = val;
+        const wrapped = () => mergeAnimStyle(getter());
         let id = 0;
         try {
-          id = internStyle(val());
+          id = internStyle(wrapped());
         } catch (err) {
           reportError(err);
         }
         if (id) initial.style = id;
-        dynamicStyle = val;
+        dynamicStyle = wrapped;
       } else if (val && typeof val === "object") {
-        const id = internStyle(val);
+        const id = internStyle(mergeAnimStyle(val));
+        if (id) initial.style = id;
+      } else if (hasAnim) {
+        const id = internStyle(mergeAnimStyle(void 0));
         if (id) initial.style = id;
       }
       continue;
@@ -795,6 +835,10 @@ function mountHostEntry(desc, parentHost, owner) {
     }
     if (val === void 0) continue;
     initial[key] = val;
+  }
+  if (!sawStyle && hasAnim) {
+    const id = internStyle(animSpec);
+    if (id) initial.style = id;
   }
   const node = new HostNode(type, initial, false);
   for (const [event, fn] of events) {
@@ -1030,6 +1074,7 @@ export {
   Box,
   Button,
   ButtonBase,
+  Canvas,
   Checkbox,
   Column,
   ComboboxBase,
@@ -1052,10 +1097,12 @@ export {
   Row,
   ScrollView,
   Select,
+  ShaderBox,
   Shortcut,
   Show,
   Sidebar,
   Split,
+  Svg,
   Switch,
   Table,
   Tabs,

@@ -19,7 +19,7 @@ import {
 
 export const __mygo_tsx_meta__ = {
   protocolVersion: 1,
-  minEngineVersion: "0.1.0",
+  minEngineVersion: "0.3.0",
 };
 
 export const Fragment = Symbol.for("mygo-tsx.fragment");
@@ -530,6 +530,33 @@ export function Image(props: any = {}): any {
   return host("Image", { ...props });
 }
 
+// Phase 3 graphics escape hatches. All rendering happens in Go/MyGo: TSX
+// only declares markup/commands/preset names, never runs a frame loop.
+
+export function Svg(props: any = {}): any {
+  const p = { ...props };
+  if (p.svg === undefined) {
+    if (p.content !== undefined) p.svg = p.content;
+    else if (p.src !== undefined) p.svg = p.src;
+  }
+  delete p.content;
+  delete p.src;
+  delete p.children;
+  return host("Svg", p);
+}
+
+export function Canvas(props: any = {}): any {
+  const p = { ...props };
+  delete p.children;
+  return host("Canvas", p);
+}
+
+export function ShaderBox(props: any = {}): any {
+  const p = { ...props };
+  delete p.children;
+  return host("ShaderBox", p);
+}
+
 export function Badge(props: any = {}): any {
   const p = { ...props };
   if (p.text === undefined) p.text = toTextProp(p.children);
@@ -923,9 +950,25 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
   const dynamicProps: Array<[string, () => any]> = [];
   const events: Array<[string, (payload: any) => void]> = [];
   let dynamicStyle: (() => any) | null = null;
+  // Declarative animation props are compiled into the style bundle (Go maps
+  // them to MyGo's Animate/Enter/Exit/Match); they never run frame callbacks
+  // in JS.
+  const animSpec: Record<string, any> = {};
+  for (const k of ["enter", "exit", "animate", "matchId"]) {
+    if (props[k] !== undefined) animSpec[k] = props[k];
+  }
+  const hasAnim = Object.keys(animSpec).length > 0;
+  const mergeAnimStyle = (sp: any): any => {
+    if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+      return hasAnim ? { ...sp, ...animSpec } : sp;
+    }
+    return hasAnim ? { ...animSpec } : sp;
+  };
+  let sawStyle = false;
 
   for (const key of Object.keys(props)) {
     if (key === "children") continue;
+    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
     let val = props[key];
     if (
       key !== "style" &&
@@ -938,17 +981,23 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
       val = () => sig.get();
     }
     if (key === "style") {
+      sawStyle = true;
       if (typeof val === "function") {
+        const getter = val;
+        const wrapped = () => mergeAnimStyle(getter());
         let id = 0;
         try {
-          id = internStyle(val());
+          id = internStyle(wrapped());
         } catch (err) {
           reportError(err);
         }
         if (id) initial.style = id;
-        dynamicStyle = val;
+        dynamicStyle = wrapped;
       } else if (val && typeof val === "object") {
-        const id = internStyle(val);
+        const id = internStyle(mergeAnimStyle(val));
+        if (id) initial.style = id;
+      } else if (hasAnim) {
+        const id = internStyle(mergeAnimStyle(undefined));
         if (id) initial.style = id;
       }
       continue;
@@ -986,6 +1035,10 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
     }
     if (val === undefined) continue;
     initial[key] = val;
+  }
+  if (!sawStyle && hasAnim) {
+    const id = internStyle(animSpec);
+    if (id) initial.style = id;
   }
 
   const node = new HostNode(type, initial, false);

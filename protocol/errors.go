@@ -16,6 +16,7 @@ const (
 	CodeMemoryLimit = "memory_limit"
 	CodeBridge      = "bridge"
 	CodeRender      = "render"
+	CodeArchive     = "archive"
 	CodeClosed      = "closed"
 )
 
