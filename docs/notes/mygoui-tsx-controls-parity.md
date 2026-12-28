@@ -4,9 +4,9 @@
 | --- | --- |
 | 日期 | 2026-12-28 |
 | 参考实现 | `Cyenoch/mygoui` v0.6.0（tag `v0.6.0` → commit `6347157e61fe2103cf151b6b5c0e9bf6e54df377`；MIT） |
-| 对照范围 | Gallery 框架（13 组导航镜像）+ Headless **Controls** 组 9 个示例；其余 12 组 / 77 页仅导航占位 |
-| 交付位置 | `packages/mygoui-tsx/src/{theme,components,headless}/`、`packages/mygoui-tsx/index.d.ts`、`examples/mygoui-tsx-gallery/src/`、`packages/core`、`adapter/mygo` |
-| 关联文档 | [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)、[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`../../packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、[`../../examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md) |
+| 对照范围 | Gallery 框架（13 组导航镜像）+ Headless **Controls** 组 9 个示例（行为层）；其 UIArc 皮肤、Gallery 外壳与页面视觉对齐见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)；其余 12 组 / 77 页仅导航占位 |
+| 交付位置 | `packages/mygoui-tsx/src/{theme,components,headless,uiarc}/`、`packages/mygoui-tsx/index.d.ts`、`examples/mygoui-tsx-gallery/src/`、`packages/core`、`adapter/mygo` |
+| 关联文档 | [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)、[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)、[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`../../packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、[`../../examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md) |
 
 本文记录 mygoui Gallery 中 Headless → Controls 组的 9 个示例（以 Gallery 导航与 `headless.go` 源码为准：Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）在 mygo-tsx 里的 TSX 对照实现、差异、测试证据和 Gallery 的启动/测试方式。参考源码目录：
 
@@ -27,6 +27,7 @@
 - `pages/FoundationsPage.tsx`（原 5 个基础组件 + Token 色板回归页）、`pages/PlaceholderPage.tsx`（`TODO` + 进度占位）。
 - 多文件约定：入口只挂载、页面每示例一文件、通用 UI 归 `components/`、纯导航数据归 `catalog.ts`、共享示例状态归 `signals.ts`；内部一律相对静态 import 并走 barrel，`@mygo-tsx/cli` 的 esbuild 自动把相对 import 的 `.tsx`/`.ts` 打包进单文件 `ui.js`。`packages/mygoui-tsx/src` 同样按 `theme/` + `appearance.ts` + `types.ts` + `utils.ts` + `components/<name>.tsx` + `headless/{types,utils,hooks}.ts` + `headless/controls/<name>.tsx` + `index.ts`/`exports.ts` 拆分（`index.tsx`/`theme.ts` 兼容 re-export）。
 - 数据驱动：新增一个分组只需在 `catalog.ts` 增加 `GroupEntry` 并把 `implemented` 设为 `true`，再添加对应页面模块并挂载到 `App.tsx`/`CONTROL_PAGES`；Controls 9 页共用 `ControlsPage` 模板。
+- **UIArc 双层与外壳对齐（后续切片）**：`headless/controls/*` 现保持纯行为/状态/键盘/焦点/a11y（CheckboxGroup/Slider 默认无固定外观，可 `render*`/`style` 定制）；新增 `packages/mygoui-tsx/src/uiarc/` 样式层（`UIArcButton`/`UIArcCheckbox`/`UIArcTriStateCheckbox`/`UIArcCheckboxGroup`/`UIArcSwitch`/`UIArcToggle`/`UIArcToggleGroup`/`UIArcRadioGroup`/`UIArcSlider`/`UIArcToolbar`/`UIArcIcon` + `UIArc` 命名空间 + `UIARC_ICONS` 内联 SVG），消费 Headless 行为 + Token/Appearance；`Button` 保留为 `UIArcButton` 兼容别名。9 个 Controls 页已改用 `UIArc*` 展示，Gallery 顶栏/侧栏/下划线 tabs/22px 预览卡/代码块/API 表/键盘表/无障碍/Related 与占位页按 mygoui 参考视觉对齐（顶栏 `TopBar.tsx`、代码块 `CodeBlock.tsx`；侧栏真实 Input 过滤 + X 清空/折叠/高亮/footer 状态）。视觉对照、已接受差异与新增 G26/G27 运行时修复见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)。下表保留 Headless 行为层逐示例对照，当前 Gallery 外观以 UIArc 为准。
 
 进度：**Controls 9/9 完成**；其余 12 组 77 页仅导航占位（Inputs & Forms 7、Pickers 4、Disclosure & Navigation 4、Overlays & Menus 10、Display 5、Workspace 10、Collections 6、Commands & Search 9、Gestures & Drop 5、Editing & Pickers 10、Panels & Activity 5、Motion 2）。原有 `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` 展示保留在 `UIArc → Foundations` 页，旧像素/交互/主题测试全部迁移保留。
 
@@ -82,11 +83,17 @@ Controls 组需要的能力大部分由 MyGo 1.0 的原生 base（`ButtonBase`/`
 6. **主题 Token 增补**（`packages/mygoui-tsx/src/theme/tokens.ts`、`index.d.ts`）：增加 `Tokens.surfacePressed`（light/dark）以对齐 mygoui hover/checked 视觉；控件全部动态读 `Palette`，无硬编码组件色值。
 7. **Headless 组件导出**（`packages/mygoui-tsx/src/headless/controls/*.tsx` + `headless/hooks.ts`/`utils.ts`/`types.ts`/`index.ts`、`index.d.ts`）：`HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` 以及 `Headless` 命名空间对象；支持 TS/TSX props 类型与受控（Signal/`value`+`onChange`）和非受控（`defaultChecked`/`defaultValue`）用法。
 
+8. **UIArc 样式层与 Token 增补**（`packages/mygoui-tsx/src/uiarc/*`、`theme/tokens.ts`、`index.d.ts`、`adapter/mygo/{style.go,renderer.go}`）：
+   - `UIArcButton`/`UIArcCheckbox`/`UIArcTriStateCheckbox`/`UIArcCheckboxGroup`/`UIArcSwitch`/`UIArcToggle`/`UIArcToggleGroup`/`UIArcRadioGroup`/`UIArcSlider`/`UIArcToolbar`/`UIArcIcon` 及 `UIArc` 命名空间；`Button` 兼容 alias。
+   - `Spacing`/`IconSizes`/`FocusRing` Token + 22 个内联 SVG 图标；Gallery Controls 9 页切换为 UIArc 展示。
+   - 运行时 G26：`lineHeight`/`letterSpacing`/`fontFeatures`/`fontFamily`/`maxLines`/`wrap`/`cursor`/`placeholderColor` 样式属性（adapter + core 类型 + 测试）；G27：原生 Slider 轨道厚度 4→6px。详见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)。
+
 ## 4. 仍存在的差异与平台限制（延后项）
 
 - **NoLoop**：`HeadlessToggleGroup`/`HeadlessToolbar` 的 `noLoop` prop 目前仅接受不报错，MyGo `FocusGroup` 固定环形移动；Toolbar 溢出菜单、工具分组分隔线未实现（延后 G22）。
 - **Selection model**：mygoui 的 `selection.Model[K]` / `ToggleSignals` / `SyncDisabled` / `CheckState` 没有移植为 TS 模型；TSX 以字符串键数组/单值 + `items`/`renderItem` 表达。`CheckboxGroup` 的 parent 混合状态、ToggleGroup 单选 `DisallowEmpty` 行为已对齐。
-- **Slider 子部件**：mygoui 暴露 `Track()/Indicator()/Thumb()/Label()/Value()` 可自定义；本实现由原生 `SliderBase` + 适配器按主题 Token 绘制，`HeadlessSlider` 提供样式 props 与内置 Label/Value 行，未暴露 Go 式部件对象；Shift+Arrow、OnCommit/dragging 未透出（延后 G23）。
+- **Slider 子部件**：mygoui 暴露 `Track()/Indicator()/Thumb()/Label()/Value()` 可自定义；本实现由原生 `SliderBase` + 适配器按主题 Token 绘制（G27 已将轨道厚度对齐 6px + 18px thumb），`HeadlessSlider`/`UIArcSlider` 提供样式 props 与内置 Label/Value 行，未暴露 Go 式部件对象；Shift+Arrow、OnCommit/dragging 未透出（延后 G23）。
+- **UIArc 皮肤与 Gallery 外壳视觉**：已按参考源码与截图对齐（见新文档），仍接受字体/平台差异、静态顶栏 Search/无 Appearance popover、代码块无语法高亮/复制、light 下 tray 与阶段底同色、额外 state 文案/Checkbox TriState 行、使用 accent 而非 Control.On 保留旧像素断言等；详见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md) §2/§5。
 - **过渡动画**：`ContentTransition`（图标 morph/文本 morph）、`IndicatorMotion`/`PositionMotion` 的完整 MyGo 预设未透出；Controls 示例用 `enter`/`exit` + `animate`（spring 或 duration+easing）近似，并受 JS `reduceMotion` 影响按压/过渡时长；系统 reduced-motion 仍由 MyGo 原生处理（延后 G13/G24）。
 - **键盘/焦点高级 API**：`onKeyDown` 为观察型，JS 不能消费按键或返回 true 阻断原生处理；没有 Ref/命令式 `Focus()`/`SetChanged()`；roving focus/激活全部由原生 base/FocusGroup 承担（延后 G25）。`onPointer` 同样不阻断原生行为。
 - **无障碍覆盖**：通用 props 已覆盖 role/checked/mixed/selected/expanded/hidden/focusable/group/orientation/focusGroup；未暴露 `LabelledBy`/`DescribedBy`/`Range`/`Value`/`Step` 的任意元素绑定（原生控件自带 Range/Value/Step/Label），`Separator` 等仍为视觉组件（可显式 `role="separator"`）。
@@ -108,6 +115,11 @@ Controls 组需要的能力大部分由 MyGo 1.0 的原生 base（`ButtonBase`/`
 | `go test ./examples/mygoui-tsx-gallery -run TestGalleryHeadless -count=1 -v` | PASS：真实 CLI 构建 + `ui.NewTester` 920×700 + `DevMode: true`；覆盖 9 个 Controls 示例交互/键盘/受控信号/无障碍/像素/主题切换、占位页、Foundations 旧回归、清理统计归零 |
 | `MYGO_TSX_GALLERY_WINDOW=1 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s` | PASS（Windows 实机，约 8.4s）：初始 Button 页、导航 Foundations、GPU capture 920×700、点击 Increment/主题/accent/loading、Quit 干净退出 |
 | `go test . -run 'TestHeadlessRuntimeCapabilities|TestStyleCheckedAndItalicCompile' -count=1 -v` | PASS：新原语、事件、a11y、`checked`/`italic` 样式编译与像素 |
+| **UIArc 对齐切片（本次）** `npm run test:core` / `npm run test:mygoui` / `npm run typecheck:examples` / `npm run build:examples` | PASS：core tests passed；theme tests passed（含 Spacing/IconSizes/FocusRing 断言）；tsc 无错误；7 示例构建成功（gallery `ui.js` 177,846 bytes） |
+| `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` / `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` / `go vet ./...` / `gofmt -l .` | PASS：全部包 ok；race 无数据竞争；vet/gofmt 无输出 |
+| `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestGalleryHeadless -count=1 -v` | PASS（约 2.1s）：在既有 9 页/占位/Foundations 覆盖上新增顶栏/tab/品牌/侧栏折叠与真实 Input 过滤、侧栏显隐、高亮像素、Button 图标像素、UIArc 代码块文案与截图证据（`gallery-button-light`、`gallery-code-light`、`gallery-checkbox-light`、`gallery-toggle-group-light`、`gallery-slider-light`、`gallery-toolbar-light/dark` 等） |
+| `MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s` | PASS（Windows 实机，约 2.6s）：初始树含新顶栏/侧栏标签、GPU capture 920×700、Increment/主题/accent、loading、Quit 干净退出 |
+| 新增详情 | 见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md) §4 |
 
 ### Gallery 无头测试覆盖清单（`examples/mygoui-tsx-gallery/gallery_test.go`）
 

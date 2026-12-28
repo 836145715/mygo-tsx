@@ -16,3 +16,11 @@ No Go source from mygoui is copied into mygo-tsx; the tokens, component
 visual specifications and headless control behavior specifications were
 re-expressed in TypeScript/TSX for mygo-tsx (mygoui/headless is MIT,
 Copyright (c) 2026 JGBingZi).
+
+The inline SVG icon paths in packages/mygoui-tsx/src/uiarc/icons.tsx are
+small 24x24 stroke icons compatible with Lucide (https://lucide.dev), which
+is distributed under the ISC License (Copyright (c) for portions of Lucide
+are held by Cole Bemis 2013-2022 as part of Feather (MIT), and Lucide
+Contributors). Only a small subset of path data is re-expressed inline; no
+icon font, external image, network request or third-party runtime package is
+used.
