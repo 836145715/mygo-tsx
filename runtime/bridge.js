@@ -1,0 +1,42 @@
+const host = globalThis.__mygo_host;
+delete globalThis.__mygo_host;
+
+export function registerStyles(styles) {
+  host.registerStyles(JSON.stringify(styles));
+}
+
+export function createNode(type, props) {
+  return host.createNode(String(type), props === undefined ? "" : JSON.stringify(props));
+}
+
+export function createText(initial) {
+  return host.createText(String(initial));
+}
+
+export function setProp(id, key, value) {
+  host.setProp(Number(id), String(key), JSON.stringify(value === undefined ? null : value));
+}
+
+export function insertChild(parent, child, anchor) {
+  host.insertChild(Number(parent), Number(child), anchor === undefined || anchor === null ? 0 : Number(anchor));
+}
+
+export function removeChild(parent, child) {
+  host.removeChild(Number(parent), Number(child));
+}
+
+export function addEvent(id, event, cbId) {
+  host.addEvent(Number(id), String(event), Number(cbId));
+}
+
+export function removeEvent(id, event, cbId) {
+  host.removeEvent(Number(id), String(event), Number(cbId));
+}
+
+export function batchCommit(ops) {
+  host.batchCommit(ops === undefined ? "" : JSON.stringify(ops));
+}
+
+export function reportError(message, stack) {
+  host.reportError(String(message), stack === undefined ? "" : String(stack));
+}

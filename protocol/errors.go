@@ -1,0 +1,280 @@
+package protocol
+
+import (
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Error codes reported by structured errors. They are stable strings suitable
+// for host logs and AI repair loops.
+const (
+	CodeCompile     = "compile"
+	CodeProtocol    = "protocol"
+	CodeRuntime     = "runtime"
+	CodeTimeout     = "timeout"
+	CodeMemoryLimit = "memory_limit"
+	CodeBridge      = "bridge"
+	CodeRender      = "render"
+	CodeClosed      = "closed"
+)
+
+// ErrClosed is returned by Instance operations after Close.
+var ErrClosed = errors.New("mygotsx: instance is closed")
+
+// StructuredError is implemented by every structured error type in this
+// package. Code identifies the category (compile, protocol, runtime, ...).
+type StructuredError interface {
+	error
+	Code() string
+}
+
+// ProtocolError reports a static metadata mismatch, a missing/invalid header
+// or an unsupported protocol/engine version. It is returned before any
+// untrusted module code is executed.
+type ProtocolError struct {
+	Reason           string
+	ExpectedVersion  int
+	ActualVersion    int
+	MinEngineVersion string
+	EngineVersion    string
+	Source           string
+	Err              error
+}
+
+func (e *ProtocolError) Code() string { return CodeProtocol }
+func (e *ProtocolError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	if e.Reason != "" {
+		if e.Err != nil {
+			return "protocol error: " + e.Reason + ": " + e.Err.Error()
+		}
+		return "protocol error: " + e.Reason
+	}
+	return "protocol error"
+}
+func (e *ProtocolError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// CompileError reports a JavaScript/TypeScript syntax or linking error. It
+// maps moejs syntax/resolve errors but never exposes moejs types.
+type CompileError struct {
+	File    string
+	Line    int
+	Column  int
+	Message string
+	Err     error
+}
+
+func (e *CompileError) Code() string { return CodeCompile }
+func (e *CompileError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	loc := ""
+	if e.File != "" {
+		loc = e.File
+		if e.Line > 0 {
+			loc += fmt.Sprintf(":%d", e.Line)
+			if e.Column > 0 {
+				loc += fmt.Sprintf(":%d", e.Column)
+			}
+		}
+		loc += ": "
+	}
+	if e.Message != "" {
+		return "compile error: " + loc + e.Message
+	}
+	if e.Err != nil {
+		return "compile error: " + loc + e.Err.Error()
+	}
+	return "compile error"
+}
+func (e *CompileError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// RuntimeError reports an uncaught JavaScript exception or an error raised
+// by a module's top-level code or event callback.
+type RuntimeError struct {
+	Message string
+	Stack   string
+	Cause   error
+	Phase   string
+}
+
+func (e *RuntimeError) Code() string { return CodeRuntime }
+func (e *RuntimeError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	msg := e.Message
+	if msg == "" && e.Cause != nil {
+		msg = e.Cause.Error()
+	}
+	if msg == "" {
+		msg = "runtime error"
+	}
+	if e.Phase != "" {
+		return "runtime error (" + e.Phase + "): " + msg
+	}
+	return "runtime error: " + msg
+}
+func (e *RuntimeError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
+// TimeoutError reports that a synchronous task exceeded EngineOptions.ExecTimeout
+// (or a load context deadline).
+type TimeoutError struct {
+	Stage    string
+	Duration time.Duration
+	Err      error
+}
+
+func (e *TimeoutError) Code() string { return CodeTimeout }
+func (e *TimeoutError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	stage := e.Stage
+	if stage == "" {
+		stage = "task"
+	}
+	if e.Duration > 0 {
+		return fmt.Sprintf("timeout error (%s): exceeded %s", stage, e.Duration)
+	}
+	return fmt.Sprintf("timeout error (%s)", stage)
+}
+func (e *TimeoutError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// MemoryLimitError reports that JavaScript exceeded the configured memory
+// limit. It mirrors the fields of moejs's memory limit error without exposing
+// its type.
+type MemoryLimitError struct {
+	Limit     int64
+	Allocated int64
+	Live      int64
+	Stack     string
+	Err       error
+}
+
+func (e *MemoryLimitError) Code() string { return CodeMemoryLimit }
+func (e *MemoryLimitError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("memory limit error: limit %d bytes, live %d bytes, allocated %d bytes", e.Limit, e.Live, e.Allocated)
+}
+func (e *MemoryLimitError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// BridgeError reports an invalid handle, malformed operation or bad bridge
+// argument.
+type BridgeError struct {
+	Op     string
+	Handle uint32
+	Reason string
+	Err    error
+}
+
+func (e *BridgeError) Code() string { return CodeBridge }
+func (e *BridgeError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	s := "bridge error"
+	if e.Op != "" {
+		s += " (" + e.Op + ")"
+	}
+	if e.Handle != 0 {
+		s += fmt.Sprintf(" handle=%d", e.Handle)
+	}
+	if e.Reason != "" {
+		s += ": " + e.Reason
+	}
+	if e.Err != nil {
+		s += ": " + e.Err.Error()
+	}
+	return s
+}
+func (e *BridgeError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// RenderError reports a failure in the MyGo renderer or an unsupported
+// widget/property.
+type RenderError struct {
+	NodeType string
+	NodeID   uint32
+	Prop     string
+	Message  string
+	Err      error
+}
+
+func (e *RenderError) Code() string { return CodeRender }
+func (e *RenderError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	s := "render error"
+	if e.NodeType != "" {
+		s += " [" + e.NodeType + "]"
+	}
+	if e.NodeID != 0 {
+		s += fmt.Sprintf(" node=%d", e.NodeID)
+	}
+	if e.Prop != "" {
+		s += " prop=" + e.Prop
+	}
+	if e.Message != "" {
+		s += ": " + e.Message
+	}
+	if e.Err != nil {
+		s += ": " + e.Err.Error()
+	}
+	return s
+}
+func (e *RenderError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// CodeOf returns the structured error code of err (or "" when err is not a
+// StructuredError).
+func CodeOf(err error) string {
+	var se StructuredError
+	if errors.As(err, &se) {
+		return se.Code()
+	}
+	if errors.Is(err, ErrClosed) {
+		return CodeClosed
+	}
+	return ""
+}

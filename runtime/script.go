@@ -1,0 +1,571 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/MoeForge/moejs"
+	"github.com/MoeForge/moejs/eventloop"
+
+	"mygotsx/protocol"
+)
+
+// HostFunc is the Go function shape exposed to JavaScript through a virtual
+// module or the built-in bridge. Arguments arrive converted from JS values to
+// Go values (string, bool, int64, float64, nil, []any, map[string]any); the
+// returned Go value is converted back to JS. It is the runtime package's
+// moejs-free host boundary. Implementations must not panic; panics are
+// recovered and converted to structured errors.
+type HostFunc func(args []any) (any, error)
+
+// HostModule declares an extra virtual JS module injected into the Resolver
+// for a Session. Source must read its host functions from
+// globalThis[Global] at module top level and delete that global afterwards
+// (the host replaces it with undefined after Load as a second line of
+// defence).
+type HostModule struct {
+	Specifier string
+	Global    string
+	Source    []byte
+	Host      map[string]HostFunc
+}
+
+// SessionOptions configures one runtime Script session.
+type SessionOptions struct {
+	// MemoryLimit is the JS heap/retention limit in bytes (0 = unlimited).
+	MemoryLimit int64
+	// ExecTimeout bounds one synchronous task (load/mount/callback). Zero
+	// defaults to 2 seconds.
+	ExecTimeout time.Duration
+	// DisableDynamicCode disables eval/new Function in the JS runtime.
+	DisableDynamicCode bool
+	// MaxDynamicSource bounds dynamic code source length (0 = moejs default
+	// 1 MiB, negative = unlimited).
+	MaxDynamicSource int
+
+	// BridgeHost is the map exposed to the __mygo_bridge virtual module via
+	// globalThis.__mygo_host. The bridge module captures the object and
+	// deletes the global.
+	BridgeHost map[string]HostFunc
+	// Modules are extra virtual host modules (Engine.RegisterModule).
+	Modules []HostModule
+	// OnError receives asynchronous errors (event callbacks, eventloop
+	// errors). It must be safe to call from the JS goroutine.
+	OnError func(error)
+}
+
+func (o *SessionOptions) normalize() {
+	if o.ExecTimeout <= 0 {
+		o.ExecTimeout = 2 * time.Second
+	}
+}
+
+// Script owns one moejs Runtime + eventloop goroutine for one Session. All
+// JS execution happens on the eventloop goroutine started by Start; calls
+// from Go are marshalled onto it via Loop.RunOnLoop with a per-task timeout.
+// Script never exposes moejs types to callers.
+type Script struct {
+	compiler *Compiler
+	opts     SessionOptions
+	mod      *Module
+
+	mu     sync.Mutex
+	loop   *eventloop.Loop
+	rt     *moejs.Runtime
+	failed error
+
+	closed  atomic.Bool
+	started atomic.Bool
+	loopGID atomic.Uint64
+}
+
+// NewScript creates a Script for opts. Call Start to create the runtime and
+// load a module.
+func NewScript(compiler *Compiler, opts SessionOptions) *Script {
+	opts.normalize()
+	if compiler == nil {
+		compiler = NewCompiler()
+	}
+	return &Script{compiler: compiler, opts: opts}
+}
+
+func (s *Script) current() (*eventloop.Loop, *moejs.Runtime, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f := s.failed; f != nil {
+		return nil, nil, f
+	}
+	if s.loop == nil || s.rt == nil {
+		return nil, nil, protocol.ErrClosed
+	}
+	return s.loop, s.rt, nil
+}
+
+func (s *Script) setFailed(err error) {
+	if err == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.failed == nil {
+		s.failed = err
+	}
+	s.mu.Unlock()
+}
+
+// Failed returns the sticky runtime failure (timeout, memory limit, ...), if
+// any.
+func (s *Script) Failed() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failed
+}
+
+// InLoop reports whether the caller is running on this Script's event-loop
+// goroutine (for example inside a JS callback).
+func (s *Script) InLoop() bool {
+	gid := s.loopGID.Load()
+	return gid != 0 && goroutineID() == gid
+}
+
+func wrapHostFuncs(opName string, funcs map[string]HostFunc) map[string]any {
+	out := make(map[string]any, len(funcs))
+	for name, fn := range funcs {
+		fn := fn
+		key := name
+		out[name] = moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (v moejs.Value, err error) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					v = moejs.Undefined()
+					err = panicError(rec, opName+"."+key)
+				}
+			}()
+			goArgs := make([]any, len(args))
+			for i, a := range args {
+				x, terr := r.ToGoStrict(a)
+				if terr != nil {
+					return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: fmt.Sprintf("invalid argument %d", i), Err: terr}
+				}
+				goArgs[i] = x
+			}
+			res, ferr := fn(goArgs)
+			if ferr != nil {
+				return moejs.Undefined(), ferr
+			}
+			if res == nil {
+				return moejs.Undefined(), nil
+			}
+			outVal, cerr := r.FromGo(res)
+			if cerr != nil {
+				return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: "cannot convert result", Err: cerr}
+			}
+			return outVal, nil
+		})
+	}
+	return out
+}
+
+// Start creates the JS runtime and event loop, loads mod and leaves the
+// event loop running on its dedicated goroutine. Module top-level evaluation
+// is bounded by ctx and ExecTimeout. On failure the loop is terminated and
+// cleaned up before Start returns.
+func (s *Script) Start(ctx context.Context, mod *Module) error {
+	if mod == nil || mod.mod == nil {
+		return &protocol.RuntimeError{Message: "nil module"}
+	}
+	if s.closed.Load() {
+		return protocol.ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return &protocol.TimeoutError{Stage: "load", Err: err}
+	}
+	if !s.started.CompareAndSwap(false, true) {
+		return &protocol.RuntimeError{Message: "script already started"}
+	}
+	s.mod = mod
+
+	rt := moejs.NewRuntime(moejs.Options{
+		MemoryLimit:        s.opts.MemoryLimit,
+		DisableDynamicCode: s.opts.DisableDynamicCode,
+		MaxDynamicSource:   s.opts.MaxDynamicSource,
+	})
+	loop, err := eventloop.New(rt, eventloop.Options{
+		OnError: func(loopErr error) {
+			if loopErr == nil {
+				return
+			}
+			mapped := MapError(loopErr, "loop", s.opts.ExecTimeout)
+			s.reportAsyncError(mapped, nil)
+		},
+	})
+	if err != nil {
+		s.closed.Store(true)
+		s.started.Store(false)
+		return MapError(err, "load", s.opts.ExecTimeout)
+	}
+	s.mu.Lock()
+	s.loop = loop
+	s.rt = rt
+	s.mu.Unlock()
+
+	if err := loop.Start(); err != nil {
+		s.closed.Store(true)
+		s.release()
+		return MapError(err, "load", s.opts.ExecTimeout)
+	}
+
+	err = s.runOnLoopSync(ctx, "load", func(rt *moejs.Runtime) error {
+		s.loopGID.Store(goroutineID())
+		return s.setupGlobalsAndLoad(rt)
+	})
+	if err != nil {
+		s.closed.Store(true)
+		s.release()
+		return err
+	}
+	return nil
+}
+
+func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime) error {
+	if len(s.opts.BridgeHost) > 0 {
+		if err := rt.SetGlobal("__mygo_host", wrapHostFuncs("__mygo_host", s.opts.BridgeHost)); err != nil {
+			return err
+		}
+	}
+	for _, hm := range s.opts.Modules {
+		if hm.Global == "" {
+			continue
+		}
+		if err := rt.SetGlobal(hm.Global, wrapHostFuncs(hm.Specifier, hm.Host)); err != nil {
+			return err
+		}
+	}
+	if err := rt.Load(s.mod.mod); err != nil {
+		return err
+	}
+	// The bridge / host virtual modules capture and delete their globals at
+	// top level; defensively replace them with undefined after Load so that
+	// user code evaluated later cannot reach the raw host function objects.
+	if len(s.opts.BridgeHost) > 0 {
+		_ = rt.SetGlobal("__mygo_host", moejs.Undefined())
+	}
+	for _, hm := range s.opts.Modules {
+		if hm.Global != "" {
+			_ = rt.SetGlobal(hm.Global, moejs.Undefined())
+		}
+	}
+	return nil
+}
+
+func isFatal(err error) bool {
+	code := protocol.CodeOf(err)
+	return code == protocol.CodeTimeout || code == protocol.CodeMemoryLimit
+}
+
+// runOnLoopSync posts fn to the event loop goroutine and waits for it with a
+// per-task timeout and context cancellation. A timeout interrupts the JS
+// runtime and marks the Script failed.
+func (s *Script) runOnLoopSync(ctx context.Context, stage string, fn func(*moejs.Runtime) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.closed.Load() {
+		return protocol.ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return &protocol.TimeoutError{Stage: stage, Err: err}
+	}
+	loop, _, err := s.current()
+	if err != nil {
+		return err
+	}
+	timeout := s.opts.ExecTimeout
+	ch := make(chan error, 1)
+	posted := loop.RunOnLoop(func(rt *moejs.Runtime) {
+		var callErr error
+		func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					callErr = panicError(rec, stage)
+				}
+			}()
+			callErr = fn(rt)
+		}()
+		ch <- callErr
+	})
+	if !posted {
+		if err := s.Failed(); err != nil {
+			return err
+		}
+		return protocol.ErrClosed
+	}
+	var timeoutC <-chan time.Time
+	if timeout > 0 {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		timeoutC = timer.C
+	}
+	select {
+	case raw := <-ch:
+		mapped := MapError(raw, stage, timeout)
+		if isFatal(mapped) {
+			s.setFailed(mapped)
+		}
+		if s.closed.Load() && raw != nil {
+			// A Close raced the task; prefer ErrClosed when the task failed
+			// due to termination.
+			if errors.Is(mapped, protocol.ErrClosed) {
+				return protocol.ErrClosed
+			}
+		}
+		return mapped
+	case <-timeoutC:
+		select {
+		case raw := <-ch:
+			// The task finished at the same instant the timer fired.
+			if raw == nil {
+				return nil
+			}
+			mapped := MapError(raw, stage, timeout)
+			if isFatal(mapped) {
+				s.setFailed(mapped)
+			}
+			return mapped
+		default:
+		}
+		cause := &protocol.TimeoutError{Stage: stage, Duration: timeout}
+		loop.Interrupt(cause)
+		select {
+		case <-ch:
+		case <-time.After(500 * time.Millisecond):
+		}
+		s.setFailed(cause)
+		return cause
+	case <-ctx.Done():
+		select {
+		case raw := <-ch:
+			if raw == nil {
+				return nil
+			}
+			mapped := MapError(raw, stage, timeout)
+			if isFatal(mapped) {
+				s.setFailed(mapped)
+			}
+			return mapped
+		default:
+		}
+		loop.Interrupt(ctx.Err())
+		select {
+		case <-ch:
+		case <-time.After(500 * time.Millisecond):
+		}
+		mapped := &protocol.TimeoutError{Stage: stage, Err: ctx.Err()}
+		s.setFailed(mapped)
+		return mapped
+	}
+}
+
+func (s *Script) resolveHook(export string) (moejs.Hook, error) {
+	if export == "" {
+		return moejs.Hook{}, &protocol.RuntimeError{Message: "empty export name"}
+	}
+	if s.mod == nil || s.mod.mod == nil {
+		return moejs.Hook{}, protocol.ErrClosed
+	}
+	h, err := s.mod.mod.Hook(export)
+	if err != nil {
+		return moejs.Hook{}, &protocol.RuntimeError{Message: fmt.Sprintf("export %q is not callable: %v", export, err), Cause: err}
+	}
+	return h, nil
+}
+
+// Call invokes an exported function on the event-loop goroutine and returns
+// its result converted to Go values. It is bounded by ctx and ExecTimeout.
+func (s *Script) Call(ctx context.Context, export string, args ...any) (any, error) {
+	if s.closed.Load() {
+		return nil, protocol.ErrClosed
+	}
+	if f := s.Failed(); f != nil {
+		return nil, f
+	}
+	hook, err := s.resolveHook(export)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	err = s.runOnLoopSync(ctx, "call:"+export, func(rt *moejs.Runtime) error {
+		vals := make([]moejs.Value, len(args))
+		for i, a := range args {
+			v, cerr := rt.FromGo(a)
+			if cerr != nil {
+				return &protocol.BridgeError{Op: "call:" + export, Reason: fmt.Sprintf("invalid argument %d", i), Err: cerr}
+			}
+			vals[i] = v
+		}
+		res, cerr := rt.Call(hook, vals...)
+		if cerr != nil {
+			return cerr
+		}
+		if res.IsUndefined() {
+			out = nil
+			return nil
+		}
+		converted, terr := rt.ToGo(res)
+		if terr != nil {
+			return terr
+		}
+		out = converted
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PostCall queues an exported function call asynchronously (UI -> JS event
+// delivery). It does not block the caller; errors (including callback
+// exceptions and timeouts) are delivered to onErr and SessionOptions.OnError
+// on the event-loop goroutine. It returns false if the Script is closed,
+// failed or terminated.
+func (s *Script) PostCall(export string, args []any, onErr func(error)) bool {
+	if s.closed.Load() || s.Failed() != nil {
+		return false
+	}
+	hook, err := s.resolveHook(export)
+	if err != nil {
+		s.reportAsyncError(err, onErr)
+		return false
+	}
+	loop, _, err := s.current()
+	if err != nil {
+		return false
+	}
+	stage := "event:" + export
+	timeout := s.opts.ExecTimeout
+	posted := loop.RunOnLoop(func(rt *moejs.Runtime) {
+		var taskErr error
+		func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					taskErr = panicError(rec, stage)
+				}
+			}()
+			var running atomic.Bool
+			running.Store(true)
+			var timer *time.Timer
+			if timeout > 0 {
+				timer = time.AfterFunc(timeout, func() {
+					if running.Load() {
+						loop.Interrupt(&protocol.TimeoutError{Stage: stage, Duration: timeout})
+					}
+				})
+			}
+			defer func() {
+				running.Store(false)
+				if timer != nil {
+					timer.Stop()
+				}
+			}()
+			vals := make([]moejs.Value, len(args))
+			for i, a := range args {
+				v, cerr := rt.FromGo(a)
+				if cerr != nil {
+					taskErr = &protocol.BridgeError{Op: stage, Reason: fmt.Sprintf("invalid argument %d", i), Err: cerr}
+					return
+				}
+				vals[i] = v
+			}
+			if _, cerr := rt.Call(hook, vals...); cerr != nil {
+				taskErr = cerr
+				return
+			}
+		}()
+		if taskErr == nil {
+			return
+		}
+		mapped := MapError(taskErr, stage, timeout)
+		if mapped == nil || errors.Is(mapped, protocol.ErrClosed) {
+			return
+		}
+		if isFatal(mapped) {
+			s.setFailed(mapped)
+		}
+		s.reportAsyncError(mapped, onErr)
+	})
+	return posted
+}
+
+func (s *Script) reportAsyncError(err error, extra func(error)) {
+	if err == nil {
+		return
+	}
+	if extra != nil {
+		func() {
+			defer func() { _ = recover() }()
+			extra(err)
+		}()
+	}
+	if s.opts.OnError != nil {
+		func() {
+			defer func() { _ = recover() }()
+			s.opts.OnError(err)
+		}()
+	}
+}
+
+// ClearInterrupt clears a pending JS interrupt on the runtime. It is safe to
+// call concurrently.
+func (s *Script) ClearInterrupt() {
+	s.mu.Lock()
+	rt := s.rt
+	s.mu.Unlock()
+	if rt != nil {
+		rt.ClearInterrupt()
+	}
+}
+
+// ReleaseCallData drops references to host values held by the runtime and
+// starts a new memory budget. In normal use Close calls it after terminating
+// the loop.
+func (s *Script) ReleaseCallData() {
+	s.mu.Lock()
+	rt := s.rt
+	s.mu.Unlock()
+	if rt != nil {
+		rt.ReleaseCallData()
+	}
+}
+
+func (s *Script) release() {
+	s.mu.Lock()
+	loop := s.loop
+	rt := s.rt
+	s.loop = nil
+	s.rt = nil
+	s.mu.Unlock()
+	if loop != nil {
+		loop.Terminate()
+	}
+	if rt != nil {
+		rt.ClearInterrupt()
+		rt.ReleaseCallData()
+	}
+}
+
+// Close terminates the event loop and releases the runtime. It is idempotent.
+// Calling Close from inside a JS callback (on the loop goroutine) is rejected
+// with a *protocol.BridgeError instead of deadlocking.
+func (s *Script) Close() error {
+	if s.InLoop() {
+		return &protocol.BridgeError{Op: "close", Reason: "Close must not be called from a JS callback or the event-loop goroutine"}
+	}
+	if !s.closed.CompareAndSwap(false, true) {
+		return nil
+	}
+	s.release()
+	return nil
+}
