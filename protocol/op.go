@@ -41,6 +41,11 @@ type Op struct {
 	Text  string         `json:"text,omitempty"`
 	Key   string         `json:"key,omitempty"`
 	Value any            `json:"value,omitempty"`
+	// Rev is the optional native-change revision a controlled prop write is
+	// answering (0 = initial or external write). The UI adapter drops stale
+	// controlled writes whose Rev is older than the latest native edit on the
+	// node, so late JS writeback cannot roll back newer native input.
+	Rev uint64 `json:"rev,omitempty"`
 
 	// insertChild / removeChild
 	Parent uint32 `json:"parent,omitempty"`

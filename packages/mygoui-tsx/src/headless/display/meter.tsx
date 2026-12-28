@@ -50,7 +50,7 @@ export function HeadlessMeter(props: HeadlessMeterProps): unknown {
   return (
     <Column
       role="meter"
-      label={label()}
+      label={label}
       orientation="horizontal"
       style={props.style}
       disabled={props.disabled}

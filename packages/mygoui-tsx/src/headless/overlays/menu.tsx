@@ -1,7 +1,7 @@
 import { Menu } from "@mygo-tsx/core";
 import type { EventPayload, MenuItemDef, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { strOf } from "../utils";
+import { readReactive, strOf } from "../utils";
 
 export interface HeadlessMenuProps {
   items: Reactive<MenuItemDef[]>;
@@ -31,16 +31,15 @@ export function HeadlessMenu(props: HeadlessMenuProps): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
-  const anchor = props.anchor !== undefined ? props.anchor : strOf(props.label || "Menu");
+  const anchor = (): string =>
+    props.anchor !== undefined ? String(props.anchor) : strOf(props.label || "Menu");
   const items = (): MenuItemDef[] => {
-    const raw = props.items;
-    const v = typeof raw === "function" ? (raw as any)() : raw;
+    const v = readReactive<MenuItemDef[]>(props.items, []);
     return Array.isArray(v) ? (v as MenuItemDef[]) : [];
   };
   return (
     <Menu
       label={anchor}
-      anchor={anchor}
       open={ctrl.read}
       items={() => items()}
       placement={props.placement}

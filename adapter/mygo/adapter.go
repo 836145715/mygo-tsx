@@ -54,6 +54,7 @@ type NodeRecord struct {
 	text            *ui.Signal[string]
 	placeholder     *ui.Signal[string]
 	label           *ui.Signal[string]
+	anchor          *ui.Signal[string]
 	disabled        *ui.Signal[bool]
 	hidden          *ui.Signal[bool]
 	checked         *ui.Signal[bool]
@@ -116,13 +117,16 @@ type NodeRecord struct {
 
 	// last* mirror the last value known to be either the initial value or a
 	// JS-driven setProp, so native changes can be reported as change events
-	// without echoing JS writes.
+	// without echoing JS writes. nativeSeq counts native user edits for the
+	// node; change payloads carry it and controlled prop writes answer with
+	// the same revision so stale writeback can be dropped.
 	lastChecked  bool
 	lastOpen     bool
 	lastIndex    int
 	lastSelected string
 	lastSize     float32
 	lastNum      float64
+	nativeSeq    uint64
 }
 
 func equalIDs(a, b []uint32) bool {
@@ -145,6 +149,7 @@ func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 		text:            ui.NewSignal(""),
 		placeholder:     ui.NewSignal(""),
 		label:           ui.NewSignal(""),
+		anchor:          ui.NewSignal(""),
 		disabled:        ui.NewSignal(false),
 		hidden:          ui.NewSignal(false),
 		checked:         ui.NewSignal(false),
@@ -529,7 +534,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		if rec == nil {
 			return &protocol.RenderError{NodeID: op.ID, Prop: op.Key, Message: "unknown node handle"}
 		}
-		return a.applyProp(rec, op.Key, op.Value)
+		return a.applyPropRev(rec, op.Key, op.Value, op.Rev)
 	case protocol.OpInsertChild:
 		parent := a.nodes[op.Parent]
 		child := a.nodes[op.Child]
@@ -827,14 +832,152 @@ func (a *Adapter) setPropValue(rec *NodeRecord, key string, value any) {
 	}
 }
 
+// controlledProps are the props whose native user edit can be answered by a
+// controlled JS writeback carrying a native-seq revision.
+var controlledProps = map[string]bool{
+	"value": true, "checked": true, "selected": true, "index": true,
+	"open": true, "size": true,
+}
+
+// resetProp restores one prop to its component default (dynamic getter
+// returned undefined). Signals are updated so already-built controls follow;
+// rec.props drops the entry so builders that read it see the missing prop.
+func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
+	delete(rec.props, key)
+	switch key {
+	case "style":
+		rec.styleID.Set(0)
+	case "anchorStyle":
+		rec.anchorStyleID.Set(0)
+	case "backdropStyle":
+		rec.backdropStyleID.Set(0)
+	case "text":
+		rec.text.Set("")
+	case "label":
+		rec.label.Set("")
+	case "placeholder":
+		rec.placeholder.Set("")
+	case "anchor":
+		rec.anchor.Set("")
+	case "disabled":
+		rec.disabled.Set(false)
+	case "hidden":
+		rec.hidden.Set(false)
+	case "checked":
+		rec.checked.Set(false)
+	case "open":
+		rec.open.Set(false)
+	case "mixed":
+		rec.mixed.Set(false)
+	case "accessSelected":
+		rec.accessSel.Set(false)
+	case "accessExpanded":
+		rec.accessExp.Set(false)
+	case "accessHidden":
+		rec.accessHide.Set(false)
+	case "password", "multiline", "search", "readOnly", "keepScrollbars":
+		a.propSignal(rec, key).Set(nil)
+	case "maxLength", "min", "max", "step":
+		a.propSignal(rec, key).Set(nil)
+	case "value":
+		switch rec.Type {
+		case "Input", "ComboboxBase":
+			rec.lastSelected = ""
+			rec.value.Set("")
+		case "Select":
+			rec.lastSelected = ""
+			rec.selected.Set("")
+		case "RadioGroup":
+			rec.lastSelected = ""
+			rec.value.Set("")
+		case "Toggle", "Checkbox", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
+			rec.lastChecked = false
+			rec.checked.Set(false)
+		case "Slider", "Progress":
+			rec.lastNum = 0
+			rec.num.Set(0)
+		}
+	case "selected":
+		if rec.Type == "Tabs" || rec.Type == "TabsBase" {
+			rec.lastIndex = 0
+			rec.index.Set(0)
+		} else {
+			rec.lastSelected = ""
+			rec.selected.Set("")
+		}
+	case "size":
+		rec.lastSize = 240
+		rec.size.Set(240)
+	case "options":
+		rec.options.Set(nil)
+	case "labels":
+		rec.labels.Set(nil)
+	case "items":
+		switch rec.Type {
+		case "List":
+			rec.listItems.Set(nil)
+		case "Table":
+			rec.tableItems.Set(nil)
+		case "Tree":
+			rec.treeItems.Set(nil)
+		case "Sidebar":
+			rec.sidebarItems.Set(nil)
+		case "Menu":
+			rec.menuItems.Set(nil)
+		}
+	case "sections":
+		rec.sidebarItems.Set(nil)
+	case "expanded":
+		rec.treeExpanded.Replace()
+	case "columns":
+		if rec.Type == "Grid" {
+			rec.gridCols.Set(s.TrackList{})
+		} else if rec.Type == "Table" {
+			rec.tableCols.Set(nil)
+			rec.tableVersion.Set(rec.tableVersion.Peek() + 1)
+		}
+	case "rows":
+		if rec.Type == "Input" {
+			a.propSignal(rec, key).Set(nil)
+		} else if rec.Type == "Grid" {
+			rec.gridRows.Set(s.TrackList{})
+		}
+	case "svg", "content":
+		rec.svg.Set(nil)
+	case "src":
+		if rec.Type == "Svg" {
+			rec.svg.Set(nil)
+		} else {
+			rec.img.Set(nil)
+		}
+	}
+	return nil
+}
+
 // applyProp writes one property into the node record's signals/maps. Unknown
 // props and illegal values fail fast in DevMode and degrade in Release mode.
 func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
+	return a.applyPropRev(rec, key, value, 0)
+}
+
+// applyPropRev applies a property update with an optional native revision.
+// A controlled writeback whose revision is older than the newest native edit
+// on this node is dropped: inside/would otherwise roll the native control
+// back to stale text. Revision 0 means an initial or external JS write.
+func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint64) error {
+	if rev != 0 && controlledProps[key] && rev < rec.nativeSeq {
+		return nil
+	}
 	if !a.propAllowed(rec, key) {
 		if a.opts.DevMode {
 			return a.renderErr(rec, key, "unknown prop")
 		}
 		return nil
+	}
+	if value == nil {
+		// A dynamic getter that returns undefined restores the component
+		// default; the core sends null as the reset marker.
+		return a.resetProp(rec, key)
 	}
 	if a.opts.Widgets[rec.Type] != nil {
 		a.setPropValue(rec, key, value)
@@ -909,7 +1052,7 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 		return nil
 	case "text":
 		if rec.Type == "Input" {
-			return a.applyProp(rec, "value", value)
+			return a.applyPropRev(rec, "value", value, rev)
 		}
 		str, ok := value.(string)
 		if !ok {
@@ -1352,11 +1495,21 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 			return fail(key + " prop is only supported on ThemeProvider")
 		}
 		return a.recomputeTheme(rec, fail)
-	case "anchor", "placement", "align", "offset":
+	case "anchor":
 		if rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Menu" {
 			return fail(key + " prop is only supported on Popover/Menu")
 		}
-		if key == "align" || key == "placement" || key == "anchor" {
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		rec.anchor.Set(str)
+		return nil
+	case "placement", "align", "offset":
+		if rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Menu" {
+			return fail(key + " prop is only supported on Popover/Menu")
+		}
+		if key == "align" || key == "placement" {
 			if _, ok := value.(string); !ok {
 				return fail(fmt.Sprintf("expected string, got %T", value))
 			}

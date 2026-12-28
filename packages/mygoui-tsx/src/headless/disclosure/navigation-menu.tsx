@@ -1,4 +1,4 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../hooks";
 import { readReactive, strOf } from "../utils";
@@ -90,53 +90,58 @@ export function HeadlessNavigationMenu(props: HeadlessNavigationMenuProps): unkn
         focusGroup="horizontal"
         style={props.listStyle}
       >
-        {items().map((item) => (
-          <ButtonBase
-            key={item.value}
-            label={item.label}
-            role="menubutton"
-            checked={() => activeCtrl.read() === item.value}
-            accessExpanded={() => openCtrl.read() === item.value}
-            disabled={props.disabled}
-            style={props.triggerStyle}
-            onClick={() => clickItem(item)}
-          >
-            <Row style={{ direction: "horizontal", align: "center", gap: 5 }}>
-              <Text style={props.labelStyle}>{item.label}</Text>
-              {item.links && item.links.length > 0 ? (
-                <Text style={props.indicatorStyle}>
-                  {() => (openCtrl.read() === item.value ? "▲" : "▼")}
-                </Text>
-              ) : null}
-            </Row>
-          </ButtonBase>
-        ))}
+        <For each={items} key={(item: NavMenuItem) => item.value}>
+          {(item: NavMenuItem) => (
+            <ButtonBase
+              label={item.label}
+              role="menubutton"
+              checked={() => activeCtrl.read() === item.value}
+              accessExpanded={() => openCtrl.read() === item.value}
+              disabled={props.disabled}
+              style={props.triggerStyle}
+              onClick={() => clickItem(item)}
+            >
+              <Row style={{ direction: "horizontal", align: "center", gap: 5 }}>
+                <Text style={props.labelStyle}>{item.label}</Text>
+                {item.links && item.links.length > 0 ? (
+                  <Text style={props.indicatorStyle}>
+                    {() => (openCtrl.read() === item.value ? "▲" : "▼")}
+                  </Text>
+                ) : null}
+              </Row>
+            </ButtonBase>
+          )}
+        </For>
       </Row>
-      {items()
-        .filter((item) => item.links && item.links.length > 0)
-        .map((item) => (
+      <For
+        each={() => items().filter((item) => item.links && item.links.length > 0)}
+        key={(item: NavMenuItem) => item.value}
+      >
+        {(item: NavMenuItem) => (
           <Show when={() => openCtrl.read() === item.value}>
             <Column role="region" label={item.label} style={props.panelStyle}>
               <Text style={props.panelTitleStyle}>{item.label}</Text>
               <Column role="menu" style={{ w: "fill", gap: 2 }}>
-                {(item.links || []).map((link) => (
-                  <ButtonBase
-                    key={link.value}
-                    label={link.label}
-                    role="menuitem"
-                    checked={() => activeCtrl.read() === link.value}
-                    accessSelected={() => activeCtrl.read() === link.value}
-                    style={props.linkStyle}
-                    onClick={() => activate(link.value)}
-                  >
-                    <Text style={props.linkLabelStyle}>{link.label}</Text>
-                  </ButtonBase>
-                ))}
+                <For each={() => item.links || []} key={(link: NavMenuLink) => link.value}>
+                  {(link: NavMenuLink) => (
+                    <ButtonBase
+                      label={link.label}
+                      role="menuitem"
+                      checked={() => activeCtrl.read() === link.value}
+                      accessSelected={() => activeCtrl.read() === link.value}
+                      style={props.linkStyle}
+                      onClick={() => activate(link.value)}
+                    >
+                      <Text style={props.linkLabelStyle}>{link.label}</Text>
+                    </ButtonBase>
+                  )}
+                </For>
               </Column>
               {item.content ? <Text style={props.contentStyle}>{item.content}</Text> : null}
             </Column>
           </Show>
-        ))}
+        )}
+      </For>
       <Text style={props.contentStyle}>
         {() => {
           const activeValue = activeCtrl.read();

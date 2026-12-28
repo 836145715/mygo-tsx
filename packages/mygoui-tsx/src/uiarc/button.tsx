@@ -1,6 +1,7 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { activeAppearance, tokenStyle } from "../appearance";
+import { boolOf } from "../headless/utils";
 import { Palette, Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { mergeStyle, normalizeSize, propText } from "../utils";
@@ -111,7 +112,8 @@ function isTextLikeChild(v: unknown): boolean {
   return (
     typeof v === "string" ||
     typeof v === "number" ||
-    (typeof v === "function" && (v as any).length === 0)
+    (typeof v === "function" && (v as any).length === 0) ||
+    (!!v && typeof v === "object" && typeof (v as any).get === "function")
   );
 }
 
@@ -128,17 +130,8 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
   const richChildren =
     props.children !== undefined && !isTextLikeChild(props.children);
   const text = hasExplicitText || !richChildren ? propText(props, "") : () => "";
-  const loading = (): boolean => {
-    const v = props.loading;
-    if (typeof v === "function") return Boolean((v as any)());
-    return Boolean(v);
-  };
-  const isDisabled = (): boolean => {
-    if (loading()) return true;
-    const d = props.disabled;
-    if (typeof d === "function") return Boolean((d as any)());
-    return Boolean(d);
-  };
+  const loading = (): boolean => boolOf(props.loading);
+  const isDisabled = (): boolean => loading() || boolOf(props.disabled);
   const baseStyle = (): StyleSpec => {
     const t = Palette(app.dark.get(), app.accent.get());
     const reduce = app.reduceMotion.get();

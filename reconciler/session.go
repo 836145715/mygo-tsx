@@ -649,7 +649,14 @@ func (s *Session) hostSetProp(args []any) (any, error) {
 			return nil, &protocol.BridgeError{Op: protocol.OpSetProp, Handle: id, Reason: "invalid value JSON", Err: err}
 		}
 	}
-	op := protocol.Op{Op: protocol.OpSetProp, ID: id, Key: key, Value: value}
+	rev, err := argUint32(args, 3)
+	if err != nil && len(args) > 3 && args[3] != nil {
+		return nil, err
+	}
+	if len(args) <= 3 || args[3] == nil {
+		rev = 0
+	}
+	op := protocol.Op{Op: protocol.OpSetProp, ID: id, Key: key, Value: value, Rev: uint64(rev)}
 	s.handleMu.Lock()
 	err = s.validateAndTrack(op)
 	if err == nil {

@@ -457,13 +457,13 @@ function reset() {
   const changeEvent = ops.find((o) => o.op === "addEvent" && o.event === "change");
   assert.ok(changeEvent);
   ops.length = 0;
-  __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "Ada" }));
+  __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "Ada", nativeSeq: 1 }));
   __flushForTests();
   assert.equal(name.get(), "Ada");
-  // Input value prop is updated back to the same value (a no-op set skipped by
-  // the per-prop mirror).
-  const set = ops.find((o) => o.op === "setProp");
-  assert.ok(set && set.key === "value" && set.value === "Ada");
+  // The controlled model equals the native event value, so the mirror is
+  // updated without echoing a redundant setProp back to the native input.
+  const echo = ops.find((o) => o.op === "setProp" && o.key === "value");
+  assert.equal(echo, undefined);
 }
 
 // ---------------------------------------------------------------------------
@@ -650,6 +650,146 @@ function reset() {
   assert.equal(shader.props.fps, 30);
   assert.equal(shader.props.uniforms.colorA, "#ff0000");
   assert.equal(shader.props.children, undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Controlled input rejection/transform writeback with native revisions
+{
+  reset();
+  const value = signal("keep");
+  function App() {
+    return Input({
+      value: () => value.get(),
+      onChange: () => value.set("keep"),
+    });
+  }
+  __mountComponent(App);
+  const changeEvent = ops.find((o) => o.op === "addEvent" && o.event === "change");
+  assert.ok(changeEvent);
+  ops.length = 0;
+  // Changing the signal to the same old value schedules no effect; the core
+  // must still resync the native control with an explicit writeback.
+  __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "changed", nativeSeq: 1 }));
+  __flushForTests();
+  assert.equal(value.get(), "keep");
+  const back = ops.find((o) => o.op === "setProp" && o.key === "value");
+  assert.ok(back, "rejected controlled change must write back");
+  assert.equal(back.value, "keep");
+  assert.equal(back.rev, 1);
+
+  // A later event carries a higher native revision; the authoritative
+  // writeback answers that revision.
+  ops.length = 0;
+  __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "changed2", nativeSeq: 2 }));
+  __flushForTests();
+  const back2 = ops.find((o) => o.op === "setProp" && o.key === "value");
+  assert.ok(back2 && back2.value === "keep" && back2.rev === 2);
+
+  // Controlled transforms send their transformed value for the same event.
+  reset();
+  const raw = signal("");
+  function Upper() {
+    return Input({
+      value: () => raw.get(),
+      onChange: (e) => raw.set(String(e.value || "").toUpperCase()),
+    });
+  }
+  __mountComponent(Upper);
+  const upperEvent = ops.find((o) => o.op === "addEvent" && o.event === "change");
+  ops.length = 0;
+  __dispatchEvent(upperEvent.cbId, JSON.stringify({ type: "change", target: upperEvent.id, value: "abc", nativeSeq: 1 }));
+  __flushForTests();
+  assert.equal(raw.get(), "ABC");
+  const transformed = ops.find((o) => o.op === "setProp" && o.key === "value");
+  assert.ok(transformed && transformed.value === "ABC" && transformed.rev === 1);
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic getters returning undefined restore defaults; style clears to 0
+{
+  reset();
+  const active = signal(true);
+  function App() {
+    return Column({
+      style: { p: 4, w: () => (active.get() ? 100 : undefined) },
+      children: [
+        Box({
+          label: "target",
+          disabled: () => (active.get() ? true : undefined),
+          style: () => (active.get() ? { w: 40 } : undefined),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const box = ops.find((o) => o.op === "createNode" && o.type === "Box" && o.props.label === "target");
+  assert.ok(box && box.props.disabled === true);
+  assert.ok(box.props.style > 0);
+  ops.length = 0;
+  active.set(false);
+  __flushForTests();
+  const cleared = ops.filter((o) => o.op === "setProp");
+  const disabledReset = cleared.find((o) => o.id === box.id && o.key === "disabled");
+  assert.ok(disabledReset && disabledReset.value === null, "disabled must reset");
+  const styleReset = cleared.find((o) => o.id === box.id && o.key === "style");
+  assert.ok(styleReset && styleReset.value === 0, "style must clear to 0");
+  const styles = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(styles.some((s) => s.p === 4 && !("w" in s)), "omitted getter field drops from style spec");
+}
+
+// ---------------------------------------------------------------------------
+// Text/Button/Badge accept Signal children and reactive text
+{
+  reset();
+  const label = signal("a");
+  function App() {
+    return Column({
+      children: [
+        Text({ children: label }),
+        Button({ children: label }),
+        Badge({ children: label }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  for (const type of ["Text", "Button", "Badge"]) {
+    const node = creates.find((o) => o.type === type);
+    assert.ok(node, "missing " + type);
+    assert.equal(node.props.text, "a");
+  }
+  ops.length = 0;
+  label.set("b");
+  __flushForTests();
+  const updates = ops.filter((o) => o.op === "setProp" && o.key === "text");
+  assert.equal(updates.length, 3);
+  assert.ok(updates.every((o) => o.value === "b"));
+}
+
+// ---------------------------------------------------------------------------
+// StyleSpec field-level getters update reactively
+{
+  reset();
+  const wide = signal(true);
+  function App() {
+    return Column({
+      style: { w: () => (wide.get() ? 123 : 45), gap: () => 7, bg: "accent" },
+      children: [Text({ children: "s" })],
+    });
+  }
+  __mountComponent(App);
+  const node = ops.find((o) => o.op === "createNode" && o.type === "Column");
+  assert.ok(node);
+  assert.ok(node.props.style > 0);
+  const firstStyles = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(firstStyles.some((s) => s.w === 123 && s.gap === 7 && s.bg === "accent"));
+  ops.length = 0;
+  wide.set(false);
+  __flushForTests();
+  const nextReg = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(nextReg.some((s) => s.w === 45 && s.gap === 7 && s.bg === "accent"));
+  const styleUpdate = ops.find((o) => o.op === "setProp" && o.id === node.id && o.key === "style");
+  assert.ok(styleUpdate && styleUpdate.value !== node.props.style);
 }
 
 console.log("core tests passed");

@@ -13,8 +13,13 @@ export function createText(initial) {
   return host.createText(String(initial));
 }
 
-export function setProp(id, key, value) {
-  host.setProp(Number(id), String(key), JSON.stringify(value === undefined ? null : value));
+export function setProp(id, key, value, rev) {
+  host.setProp(
+    Number(id),
+    String(key),
+    JSON.stringify(value === undefined ? null : value),
+    rev === undefined || rev === null ? 0 : Number(rev)
+  );
 }
 
 export function insertChild(parent, child, anchor) {

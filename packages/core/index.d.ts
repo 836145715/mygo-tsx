@@ -292,6 +292,13 @@ export interface EventPayload<T = any> {
 // Common props
 
 export interface CommonProps {
+  /**
+   * Style spec or a getter returning one. Fields inside a plain StyleSpec
+   * object may also be getters (for example `{ h: () => open() ? 40 : 20 }`);
+   * they are evaluated reactively in a single style effect. A field that
+   * evaluates to undefined is omitted (and a style getter returning undefined
+   * clears the style).
+   */
   style?: StyleSpec | (() => StyleSpec);
   onClick?: (event: EventPayload) => void;
   label?: Reactive<string>;
@@ -486,11 +493,11 @@ export interface TreeProps extends CommonProps {
 // Basic and form components
 
 export interface TextProps extends CommonProps {
-  text?: string | number | (() => string | number);
+  text?: string | number | Signal<string | number> | (() => string | number);
 }
 
 export interface ButtonProps extends CommonProps {
-  text?: string | number | (() => string | number);
+  text?: string | number | Signal<string | number> | (() => string | number);
   onClick?: (event: EventPayload) => void;
 }
 
@@ -641,7 +648,7 @@ export interface ShaderBoxProps extends CommonProps {
 }
 
 export interface BadgeProps extends CommonProps {
-  text?: string | number | (() => string | number);
+  text?: string | number | Signal<string | number> | (() => string | number);
 }
 
 /** Native indeterminate progress indicator (MyGo ui.Spinner); continuous rotation lives in Go. */
@@ -665,7 +672,7 @@ export interface OverlayOpenProps extends CommonProps {
 
 export interface PopoverProps extends OverlayOpenProps {
   /** Anchor button text (alias: label). */
-  anchor?: string;
+  anchor?: Reactive<string>;
   /** Style spec for the anchor button itself. */
   anchorStyle?: StyleSpec | (() => StyleSpec);
   placement?: "bottom" | "top" | "left" | "right";
@@ -692,8 +699,8 @@ export interface MenuItemDef {
 }
 
 export interface MenuProps extends OverlayOpenProps {
-  label?: string;
-  anchor?: string;
+  label?: Reactive<string>;
+  anchor?: Reactive<string>;
   items: Reactive<MenuItemDef[]>;
   onSelect?: (event: EventPayload<string>) => void;
   placement?: "bottom" | "top" | "left" | "right";

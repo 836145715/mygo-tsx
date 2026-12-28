@@ -49,7 +49,7 @@ export function HeadlessProgress(props: HeadlessProgressProps): unknown {
   return (
     <Column
       role="progressbar"
-      label={label()}
+      label={label}
       orientation="horizontal"
       style={props.style}
       disabled={props.disabled}

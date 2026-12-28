@@ -1,14 +1,21 @@
 // Shared component helpers (text getters, labels, style merging, sizes).
 
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import type { LooseSize, Size } from "./types";
 
-export type TextSource = string | number | (() => string | number) | TextSource[];
+export type TextSource = string | number | (() => string | number) | Signal<unknown> | TextSource[];
 
 export function toTextGetter(raw: unknown, fallback = ""): () => string {
   if (typeof raw === "function") {
     return () => {
       const v = (raw as () => unknown)();
+      return v === undefined || v === null ? "" : String(v);
+    };
+  }
+  if (raw && typeof raw === "object" && typeof (raw as any).get === "function") {
+    const sig = raw as Signal<unknown>;
+    return () => {
+      const v = sig.get();
       return v === undefined || v === null ? "" : String(v);
     };
   }

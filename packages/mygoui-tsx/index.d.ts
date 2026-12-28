@@ -59,7 +59,7 @@ export interface SpinnerProps extends ComponentBaseProps {
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
 export interface UIArcButtonProps extends ComponentBaseProps {
-  text?: string | number | (() => string | number);
+  text?: string | number | Signal<string | number> | (() => string | number);
   /** Rich children or plain text. Pass `label` for icon-only/rich children. */
   children?: unknown;
   /** Leading icon/slot rendered before the label. */
@@ -1011,7 +1011,7 @@ export interface HeadlessDrawerProps {
 }
 
 export interface HeadlessPopoverProps {
-  anchor?: string;
+  anchor?: Reactive<string>;
   label?: Reactive<string>;
   open?: Reactive<boolean>;
   defaultOpen?: boolean;

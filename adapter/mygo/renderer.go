@@ -108,7 +108,8 @@ func (w *widgetContext) SubscribeStream(id uint32, fn func(data []byte)) bool {
 
 // watchNative reports changes coming from the native control (not from
 // applyProp's JS-driven writes) through the node's registered "change" event.
-func watchNative[T comparable](rec *NodeRecord, gen func() uint64, sig *ui.Signal[T], last *T, on func(T)) {
+// Each real native change bumps rec.nativeSeq and hands that revision to on.
+func watchNative[T comparable](rec *NodeRecord, gen func() uint64, sig *ui.Signal[T], last *T, on func(T, uint64)) {
 	if sig == nil {
 		return
 	}
@@ -121,8 +122,9 @@ func watchNative[T comparable](rec *NodeRecord, gen func() uint64, sig *ui.Signa
 			return
 		}
 		*last = v
+		rec.nativeSeq++
 		if on != nil {
-			on(v)
+			on(v, rec.nativeSeq)
 		}
 	})
 }
@@ -411,10 +413,13 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			return func() bool { return propBoolAny(a.propSignal(rec, key).Get()) }
 		}
 		dispatch := func() {
+			rec.lastSelected = rec.value.Peek()
+			rec.nativeSeq++
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type":   "change",
-				"target": rec.ID,
-				"value":  rec.value.Peek(),
+				"type":      "change",
+				"target":    rec.ID,
+				"value":     rec.lastSelected,
+				"nativeSeq": rec.nativeSeq,
 			})
 		}
 		submit := func() {
@@ -494,9 +499,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		default:
 			split = ui.Split(rec.size, first, second)
 		}
-		watchNative(rec, a.gen.Load, rec.size, &rec.lastSize, func(v float32) {
+		watchNative(rec, a.gen.Load, rec.size, &rec.lastSize, func(v float32, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": float64(v),
+				"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
 			})
 		})
 		split.Element = a.common(rec, split.Element)
@@ -570,26 +575,26 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				cb.Item(opt).Children(func() { ui.Text(opt) })
 			}
 		})
-		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		cb.Input.Element = a.common(rec, cb.Input.Element)
 		return cb.Input.Element
 	case "Select":
 		el := ui.Select(rec.selected, func() []string { return rec.options.Peek() })
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		el = a.common(rec, el)
 		return el
 	case "Sidebar":
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		// Sidebar adds itself to the current context, so wrap in a Box to
@@ -621,9 +626,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		if rh, ok := propFloatAny(rec.props["rowHeight"]); ok && rh > 0 {
 			list.RowHeight(float32(rh))
 		}
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		list.Element = a.common(rec, list.Element)
@@ -648,9 +653,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 					"type": "activate", "target": rec.ID, "value": it.Key,
 				})
 			})
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		tb.Element = a.common(rec, tb.Element)
@@ -670,9 +675,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		if rec.treeExpanded.PeekLen() > 0 {
 			tree.Expanded(rec.treeExpanded)
 		}
-		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		tree.Element = a.common(rec, tree.Element)
@@ -707,9 +712,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "RadioGroup":
 		el := ui.RadioGroup(func() { a.buildChildren(rec) })
-		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string) {
+		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		el = a.common(rec, el)
@@ -776,9 +781,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			}
 		})
 		ui.Watch(rec.num.Get, func(_, _ float64) { el.Repaint() })
-		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64) {
+		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		el = a.common(rec, el)
@@ -828,21 +833,23 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return el
 	case "Progress":
 		el := ui.ProgressBar(func() float64 { return rec.num.Get() })
-		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64) {
+		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64, seq uint64) {
 			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v,
+				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 			})
 		})
 		el = a.common(rec, el)
 		return el
 	case "Popover", "PopoverBase":
 		a.watchOpenChange(rec)
-		anchorText := propStringAny(rec.props["anchor"])
-		if anchorText == "" {
-			anchorText = propStringAny(rec.props["label"])
-		}
-		if anchorText == "" {
-			anchorText = "Open"
+		anchorText := func() string {
+			if v := rec.anchor.Get(); v != "" {
+				return v
+			}
+			if v := rec.label.Get(); v != "" {
+				return v
+			}
+			return "Open"
 		}
 		placements := parsePlacement(rec.props)
 		wrapper := ui.Box()
@@ -894,19 +901,24 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return wrapper
 	case "Menu":
 		a.watchOpenChange(rec)
-		label := propStringAny(rec.props["label"])
-		if label == "" {
-			if v := propStringAny(rec.props["anchor"]); v != "" {
-				label = v
-			} else {
-				label = "Menu"
+		labelFn := func() string {
+			if v := rec.label.Get(); v != "" {
+				return v
 			}
+			if v := rec.anchor.Get(); v != "" {
+				return v
+			}
+			return "Menu"
 		}
 		opts := []ui.PopoverMenuButtonOptions{{Open: rec.open}}
 		if placements := parsePlacement(rec.props); len(placements) > 0 {
 			opts[0].Placement = placements[0]
 		}
-		btn := ui.PopoverMenuButton(label, func(m *ui.Menu) {
+		btn := ui.Button(labelFn).Label(labelFn)
+		btn.Children(func() {
+			ui.Text("▾").Style(s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(10), s.NoShrink(true)))
+		})
+		btn = btn.PopoverMenuButton(func(m *ui.Menu) {
 			for _, item := range rec.menuItems.Peek() {
 				item := item
 				if item.Separator {
@@ -1005,25 +1017,25 @@ func (a *Adapter) buildWidget(rec *NodeRecord, children func()) ui.Element {
 }
 
 func (a *Adapter) watchBoolChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.checked, &rec.lastChecked, func(v bool) {
+	watchNative(rec, a.gen.Load, rec.checked, &rec.lastChecked, func(v bool, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
-			"type": "change", "target": rec.ID, "value": v,
+			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
 }
 
 func (a *Adapter) watchIndexChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.index, &rec.lastIndex, func(v int) {
+	watchNative(rec, a.gen.Load, rec.index, &rec.lastIndex, func(v int, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
-			"type": "change", "target": rec.ID, "value": v,
+			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
 }
 
 func (a *Adapter) watchOpenChange(rec *NodeRecord) {
-	watchNative(rec, a.gen.Load, rec.open, &rec.lastOpen, func(v bool) {
+	watchNative(rec, a.gen.Load, rec.open, &rec.lastOpen, func(v bool, seq uint64) {
 		a.dispatchEvent(rec, "change", map[string]any{
-			"type": "change", "target": rec.ID, "value": v,
+			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
 }

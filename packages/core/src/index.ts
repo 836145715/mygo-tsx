@@ -317,9 +317,9 @@ function opCreateText(initial: string): number {
   return Number(bridgeCreateText(initial));
 }
 
-function opSetProp(id: number, key: string, value: any): void {
+function opSetProp(id: number, key: string, value: any, rev?: number): void {
   markOps();
-  bridgeSetProp(id, key, value);
+  bridgeSetProp(id, key, value, rev);
 }
 
 function opInsertChild(parent: number, child: number, anchor?: number): void {
@@ -365,6 +365,38 @@ function stableStringify(v: any): string {
   return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
 }
 
+function hasStyleFieldGetters(spec: any): boolean {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
+  for (const k of Object.keys(spec)) {
+    if (typeof spec[k] === "function") return true;
+  }
+  return false;
+}
+
+// StyleSpec fields may be getters (for example style={{ h: () => collapsed()
+// ? 20 : 120 }}). Evaluate them inside the owning style effect so every
+// signal read is tracked; undefined fields are omitted from the spec.
+function resolveStyleSpec(spec: any): any {
+  if (!hasStyleFieldGetters(spec)) return spec;
+  const out: Record<string, any> = {};
+  for (const k of Object.keys(spec)) {
+    const raw = spec[k];
+    if (typeof raw === "function") {
+      let v: any;
+      try {
+        v = raw();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v !== undefined) out[k] = v;
+    } else if (raw !== undefined) {
+      out[k] = raw;
+    }
+  }
+  return out;
+}
+
 function internStyle(spec: any): number {
   if (!spec || typeof spec !== "object") return 0;
   const key = stableStringify(spec);
@@ -380,7 +412,23 @@ function internStyle(spec: any): number {
 // ---------------------------------------------------------------------------
 // Text content helper (Text/Button children -> text prop)
 
+function isSignalLike(v: any): boolean {
+  return (
+    !!v &&
+    typeof v === "object" &&
+    typeof v.get === "function" &&
+    typeof v.set === "function"
+  );
+}
+
 function toTextProp(value: any): any {
+  if (isSignalLike(value)) {
+    const sig = value;
+    return () => {
+      const v = sig.get();
+      return v === undefined || v === null ? "" : String(v);
+    };
+  }
   if (typeof value === "function") {
     return () => {
       const v = value();
@@ -716,6 +764,8 @@ interface Entry {
   disposeTree(): void;
 }
 
+const CONTROLLED_KEYS = new Set(["value", "checked", "selected", "index", "open", "size"]);
+
 class HostNode {
   id: number;
   type: string;
@@ -724,6 +774,8 @@ class HostNode {
   mirror: Record<string, any> = {};
   disposed = false;
   callbackIds: number[] = [];
+  // Highest native user-edit revision received in a change event payload.
+  lastNativeSeq = 0;
 
   constructor(type: string, initialProps: Record<string, any>, createText: boolean) {
     this.type = type;
@@ -735,13 +787,13 @@ class HostNode {
     }
   }
 
-  setProp(key: string, value: any): void {
+  setProp(key: string, value: any, force = false, rev = 0): void {
     if (this.disposed) return;
-    if (Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
+    if (!force && Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
       return;
     }
     this.mirror[key] = value;
-    opSetProp(this.id, key, value);
+    opSetProp(this.id, key, value, rev > 0 ? rev : undefined);
   }
 
   syncChildren(): void {
@@ -921,6 +973,10 @@ function normalizeDescriptor(desc: any): any {
   if (desc === null || desc === undefined || typeof desc === "boolean") return null;
   if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
   if (typeof desc === "function") return { kind: "text", value: desc };
+  if (isSignalLike(desc)) {
+    const sig = desc;
+    return { kind: "text", value: () => sig.get() };
+  }
   if (Array.isArray(desc)) return { kind: "fragment", children: desc };
   if (typeof desc === "object") {
     if (desc.kind) return desc;
@@ -1084,16 +1140,26 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
     }
     if (key === "style") {
       sawStyle = true;
-      if (typeof val === "function") {
-        const getter = val;
-        const wrapped = () => mergeAnimStyle(getter());
+      const styleSignal = isSignalLike(val);
+      if (styleSignal || typeof val === "function" || hasStyleFieldGetters(val)) {
+        let getter: () => any;
+        if (styleSignal) {
+          const sig = val;
+          getter = () => sig.get();
+        } else if (typeof val === "function") {
+          getter = val;
+        } else {
+          getter = () => val;
+        }
+        const wrapped = () => mergeAnimStyle(resolveStyleSpec(getter()));
         let id = 0;
         try {
           id = internStyle(wrapped());
         } catch (err) {
           reportError(err);
         }
-        if (id) initial.style = id;
+        // style 0 is a valid initial value (no style / later clear).
+        initial.style = id;
         dynamicStyle = wrapped;
       } else if (val && typeof val === "object") {
         const id = internStyle(mergeAnimStyle(val));
@@ -1145,23 +1211,44 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
 
   const node = new HostNode(type, initial, false);
 
+  // Controlled props read their getter again after a change callback: if the
+  // JS model rejected or transformed the native edit (including writing back
+  // the same old signal value, which schedules no effect), send the
+  // authoritative value immediately. If it equals the native event value, just
+  // update the mirror so the queued effect does not echo a redundant write.
+  const controlledGetters = dynamicProps.filter(([k]) => CONTROLLED_KEYS.has(k));
+  const resyncControlled = (payload: any): void => {
+    const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
+    const eventValue = hasValue ? payload.value : undefined;
+    for (const [key, getter] of controlledGetters) {
+      let v: any;
+      try {
+        v = getter();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v === undefined) v = null;
+      if (hasValue && Object.is(v, eventValue)) {
+        node.mirror[key] = v;
+        continue;
+      }
+      node.setProp(key, v, true, node.lastNativeSeq);
+    }
+  };
+
   for (const [event, fn] of events) {
     const cbId = nextCallbackId++;
     callbacks.set(cbId, (payload) => {
       if (!callbacks.has(cbId)) return;
+      const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
+      if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
       try {
         fn(payload);
       } catch (err) {
         reportError(err);
       }
-      if (event === "change") {
-        // Native controls update their own value before reporting a change.
-        // Forget the last JS-written prop mirror so a controlled model can
-        // write the authoritative value back even when it is unchanged.
-        for (const k of ["checked", "value", "selected", "index", "open"]) {
-          delete node.mirror[k];
-        }
-      }
+      if (event === "change") resyncControlled(payload);
     });
     node.callbackIds.push(cbId);
     owner.addCleanup(() => {
@@ -1172,17 +1259,34 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
 
   if (dynamicStyle) {
     createOwnedEffect(owner, () => {
-      const spec = dynamicStyle!();
+      let spec: any;
+      try {
+        spec = dynamicStyle!();
+      } catch (err) {
+        reportError(err);
+        return;
+      }
       const id = internStyle(spec);
-      if (id) node.setProp("style", id);
+      // Always send the style handle, including 0, so an undefined getter
+      // restores the default (unstyled) state instead of keeping an old style.
+      node.setProp("style", id);
     });
   }
   for (const [key, getter] of dynamicProps) {
     createOwnedEffect(owner, () => {
       let v = getter();
-      if (v === undefined) return;
+      if (v === undefined) {
+        if (key === "text") {
+          v = "";
+        } else {
+          // undefined restores the component default (adapter resets on null).
+          if (!Object.prototype.hasOwnProperty.call(node.mirror, key)) return;
+          v = null;
+        }
+      }
       if (key === "text") v = v === null ? "" : String(v);
-      node.setProp(key, v);
+      const rev = CONTROLLED_KEYS.has(key) ? node.lastNativeSeq : 0;
+      node.setProp(key, v, false, rev);
     });
   }
 

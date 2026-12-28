@@ -252,9 +252,9 @@ function opCreateText(initial) {
   markOps();
   return Number(bridgeCreateText(initial));
 }
-function opSetProp(id, key, value) {
+function opSetProp(id, key, value, rev) {
   markOps();
-  bridgeSetProp(id, key, value);
+  bridgeSetProp(id, key, value, rev);
 }
 function opInsertChild(parent, child, anchor) {
   markOps();
@@ -290,6 +290,33 @@ function stableStringify(v) {
   const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
   return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
 }
+function hasStyleFieldGetters(spec) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
+  for (const k of Object.keys(spec)) {
+    if (typeof spec[k] === "function") return true;
+  }
+  return false;
+}
+function resolveStyleSpec(spec) {
+  if (!hasStyleFieldGetters(spec)) return spec;
+  const out = {};
+  for (const k of Object.keys(spec)) {
+    const raw = spec[k];
+    if (typeof raw === "function") {
+      let v;
+      try {
+        v = raw();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v !== void 0) out[k] = v;
+    } else if (raw !== void 0) {
+      out[k] = raw;
+    }
+  }
+  return out;
+}
 function internStyle(spec) {
   if (!spec || typeof spec !== "object") return 0;
   const key = stableStringify(spec);
@@ -301,7 +328,17 @@ function internStyle(spec) {
   bridgeRegisterStyles({ [String(id)]: spec });
   return id;
 }
+function isSignalLike(v) {
+  return !!v && typeof v === "object" && typeof v.get === "function" && typeof v.set === "function";
+}
 function toTextProp(value) {
+  if (isSignalLike(value)) {
+    const sig = value;
+    return () => {
+      const v = sig.get();
+      return v === void 0 || v === null ? "" : String(v);
+    };
+  }
   if (typeof value === "function") {
     return () => {
       const v = value();
@@ -546,6 +583,7 @@ function Dynamic(props = {}) {
 function FragmentComponent(props = {}) {
   return { kind: "fragment", children: props.children };
 }
+var CONTROLLED_KEYS = /* @__PURE__ */ new Set(["value", "checked", "selected", "index", "open", "size"]);
 var HostNode = class {
   id;
   type;
@@ -554,6 +592,8 @@ var HostNode = class {
   mirror = {};
   disposed = false;
   callbackIds = [];
+  // Highest native user-edit revision received in a change event payload.
+  lastNativeSeq = 0;
   constructor(type, initialProps, createText) {
     this.type = type;
     this.mirror = { ...initialProps };
@@ -563,13 +603,13 @@ var HostNode = class {
       this.id = opCreateNode(type, initialProps);
     }
   }
-  setProp(key, value) {
+  setProp(key, value, force = false, rev = 0) {
     if (this.disposed) return;
-    if (Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
+    if (!force && Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
       return;
     }
     this.mirror[key] = value;
-    opSetProp(this.id, key, value);
+    opSetProp(this.id, key, value, rev > 0 ? rev : void 0);
   }
   syncChildren() {
     if (this.disposed) return;
@@ -722,6 +762,10 @@ function normalizeDescriptor(desc) {
   if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
   if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
   if (typeof desc === "function") return { kind: "text", value: desc };
+  if (isSignalLike(desc)) {
+    const sig = desc;
+    return { kind: "text", value: () => sig.get() };
+  }
   if (Array.isArray(desc)) return { kind: "fragment", children: desc };
   if (typeof desc === "object") {
     if (desc.kind) return desc;
@@ -857,16 +901,25 @@ function mountHostEntry(desc, parentHost, owner) {
     }
     if (key === "style") {
       sawStyle = true;
-      if (typeof val === "function") {
-        const getter = val;
-        const wrapped = () => mergeAnimStyle(getter());
+      const styleSignal = isSignalLike(val);
+      if (styleSignal || typeof val === "function" || hasStyleFieldGetters(val)) {
+        let getter;
+        if (styleSignal) {
+          const sig = val;
+          getter = () => sig.get();
+        } else if (typeof val === "function") {
+          getter = val;
+        } else {
+          getter = () => val;
+        }
+        const wrapped = () => mergeAnimStyle(resolveStyleSpec(getter()));
         let id = 0;
         try {
           id = internStyle(wrapped());
         } catch (err) {
           reportError(err);
         }
-        if (id) initial.style = id;
+        initial.style = id;
         dynamicStyle = wrapped;
       } else if (val && typeof val === "object") {
         const id = internStyle(mergeAnimStyle(val));
@@ -916,20 +969,38 @@ function mountHostEntry(desc, parentHost, owner) {
     if (id) initial.style = id;
   }
   const node = new HostNode(type, initial, false);
+  const controlledGetters = dynamicProps.filter(([k]) => CONTROLLED_KEYS.has(k));
+  const resyncControlled = (payload) => {
+    const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
+    const eventValue = hasValue ? payload.value : void 0;
+    for (const [key, getter] of controlledGetters) {
+      let v;
+      try {
+        v = getter();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v === void 0) v = null;
+      if (hasValue && Object.is(v, eventValue)) {
+        node.mirror[key] = v;
+        continue;
+      }
+      node.setProp(key, v, true, node.lastNativeSeq);
+    }
+  };
   for (const [event, fn] of events) {
     const cbId = nextCallbackId++;
     callbacks.set(cbId, (payload) => {
       if (!callbacks.has(cbId)) return;
+      const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
+      if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
       try {
         fn(payload);
       } catch (err) {
         reportError(err);
       }
-      if (event === "change") {
-        for (const k of ["checked", "value", "selected", "index", "open"]) {
-          delete node.mirror[k];
-        }
-      }
+      if (event === "change") resyncControlled(payload);
     });
     node.callbackIds.push(cbId);
     owner.addCleanup(() => {
@@ -939,17 +1010,31 @@ function mountHostEntry(desc, parentHost, owner) {
   }
   if (dynamicStyle) {
     createOwnedEffect(owner, () => {
-      const spec = dynamicStyle();
+      let spec;
+      try {
+        spec = dynamicStyle();
+      } catch (err) {
+        reportError(err);
+        return;
+      }
       const id = internStyle(spec);
-      if (id) node.setProp("style", id);
+      node.setProp("style", id);
     });
   }
   for (const [key, getter] of dynamicProps) {
     createOwnedEffect(owner, () => {
       let v = getter();
-      if (v === void 0) return;
+      if (v === void 0) {
+        if (key === "text") {
+          v = "";
+        } else {
+          if (!Object.prototype.hasOwnProperty.call(node.mirror, key)) return;
+          v = null;
+        }
+      }
       if (key === "text") v = v === null ? "" : String(v);
-      node.setProp(key, v);
+      const rev = CONTROLLED_KEYS.has(key) ? node.lastNativeSeq : 0;
+      node.setProp(key, v, false, rev);
     });
   }
   if (type !== "Text" && type !== "Button" && childrenValue !== void 0) {

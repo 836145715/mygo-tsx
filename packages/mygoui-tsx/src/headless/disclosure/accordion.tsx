@@ -1,4 +1,4 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../utils";
@@ -71,35 +71,37 @@ export function HeadlessAccordion(props: HeadlessAccordionProps): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      {items().map((item) => (
-        <Column key={item.value} style={{ w: "fill", gap: 0 }}>
-          <ButtonBase
-            label={item.title}
-            role="button"
-            accessExpanded={() => isOpen(item.value)}
-            disabled={props.disabled}
-            style={props.headerStyle}
-            onClick={() => toggle(item.value)}
-          >
-            <Row style={{ w: "fill", direction: "horizontal", align: "center", gap: 8 }}>
-              <Text style={props.titleStyle}>{item.title}</Text>
-              {props.renderIndicator ? props.renderIndicator(() => isOpen(item.value)) : <Text style={props.indicatorStyle}>{() => (isOpen(item.value) ? "-" : "+")}</Text>}
-            </Row>
-          </ButtonBase>
-          <Show when={() => isOpen(item.value)}>
-            <Column role="region" label={item.title} style={props.panelStyle}>
-              {item.description ? (
-                <Text style={props.descriptionStyle}>{item.description}</Text>
-              ) : null}
-              {props.renderPanel ? (
-                props.renderPanel(item, () => isOpen(item.value))
-              ) : (
-                <Text style={props.contentStyle}>{item.content || ""}</Text>
-              )}
-            </Column>
-          </Show>
-        </Column>
-      ))}
+      <For each={items} key={(item: AccordionItem) => item.value}>
+        {(item: AccordionItem) => (
+          <Column style={{ w: "fill", gap: 0 }}>
+            <ButtonBase
+              label={item.title}
+              role="button"
+              accessExpanded={() => isOpen(item.value)}
+              disabled={props.disabled}
+              style={props.headerStyle}
+              onClick={() => toggle(item.value)}
+            >
+              <Row style={{ w: "fill", direction: "horizontal", align: "center", gap: 8 }}>
+                <Text style={props.titleStyle}>{item.title}</Text>
+                {props.renderIndicator ? props.renderIndicator(() => isOpen(item.value)) : <Text style={props.indicatorStyle}>{() => (isOpen(item.value) ? "-" : "+")}</Text>}
+              </Row>
+            </ButtonBase>
+            <Show when={() => isOpen(item.value)}>
+              <Column role="region" label={item.title} style={props.panelStyle}>
+                {item.description ? (
+                  <Text style={props.descriptionStyle}>{item.description}</Text>
+                ) : null}
+                {props.renderPanel ? (
+                  props.renderPanel(item, () => isOpen(item.value))
+                ) : (
+                  <Text style={props.contentStyle}>{item.content || ""}</Text>
+                )}
+              </Column>
+            </Show>
+          </Column>
+        )}
+      </For>
     </Column>
   );
 }

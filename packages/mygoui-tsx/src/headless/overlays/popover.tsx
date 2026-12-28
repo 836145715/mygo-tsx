@@ -4,7 +4,7 @@ import { useOpenControl } from "../hooks";
 import { strOf } from "../utils";
 
 export interface HeadlessPopoverProps {
-  anchor?: string;
+  anchor?: Reactive<string>;
   label?: Reactive<string>;
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
@@ -32,7 +32,17 @@ export function HeadlessPopover(props: HeadlessPopoverProps = {}): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
-  const anchor = props.anchor !== undefined ? props.anchor : strOf(props.label || "Open");
+  const anchor = (): string => {
+    if (props.anchor !== undefined) {
+      const a = props.anchor;
+      if (typeof a === "function") return String(a() ?? "");
+      if (a && typeof a === "object" && typeof (a as any).get === "function") {
+        return String((a as any).get() ?? "");
+      }
+      return String(a ?? "");
+    }
+    return strOf(props.label || "Open");
+  };
   return (
     <PopoverBase
       anchor={anchor}

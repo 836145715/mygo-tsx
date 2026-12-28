@@ -1,4 +1,4 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../hooks";
 import { readReactive, strOf } from "../utils";
@@ -68,39 +68,39 @@ export function HeadlessTabs(props: HeadlessTabsProps): unknown {
         focusGroup="horizontal"
         style={props.listStyle}
       >
-        {tabs().map((tab) => (
-          <ButtonBase
-            key={tab.value}
-            label={tab.label}
-            role="tab"
-            checked={() => active() === tab.value}
-            accessSelected={() => active() === tab.value}
-            disabled={props.disabled}
-            style={() => {
-              const base = typeof props.tabStyle === "function" ? props.tabStyle() : props.tabStyle || {};
-              const on =
-                typeof props.activeTabStyle === "function"
-                  ? props.activeTabStyle()
-                  : props.activeTabStyle || {};
-              return active() === tab.value ? { ...base, ...on } : base;
-            }}
-            onClick={() => select(tab.value)}
-          >
-            <Text style={props.labelStyle}>{tab.label}</Text>
-          </ButtonBase>
-        ))}
+        <For each={tabs} key={(tab: TabItem) => tab.value}>
+          {(tab: TabItem) => (
+            <ButtonBase
+              label={tab.label}
+              role="tab"
+              checked={() => active() === tab.value}
+              accessSelected={() => active() === tab.value}
+              disabled={props.disabled}
+              style={() => {
+                const base = readReactive(props.tabStyle, {}) as StyleSpec;
+                const on = readReactive(props.activeTabStyle, {}) as StyleSpec;
+                return active() === tab.value ? { ...base, ...on } : base;
+              }}
+              onClick={() => select(tab.value)}
+            >
+              <Text style={props.labelStyle}>{tab.label}</Text>
+            </ButtonBase>
+          )}
+        </For>
       </Row>
-      {tabs().map((tab) => (
-        <Show when={() => active() === tab.value}>
-          <Column role="tabpanel" label={tab.label} style={props.panelStyle}>
-            {props.renderPanel ? (
-              props.renderPanel(tab)
-            ) : (
-              <Text style={props.contentStyle}>{tab.content || ""}</Text>
-            )}
-          </Column>
-        </Show>
-      ))}
+      <For each={tabs} key={(tab: TabItem) => tab.value}>
+        {(tab: TabItem) => (
+          <Show when={() => active() === tab.value}>
+            <Column role="tabpanel" label={tab.label} style={props.panelStyle}>
+              {props.renderPanel ? (
+                props.renderPanel(tab)
+              ) : (
+                <Text style={props.contentStyle}>{tab.content || ""}</Text>
+              )}
+            </Column>
+          </Show>
+        )}
+      </For>
     </Column>
   );
 }

@@ -25,8 +25,8 @@ export function createText(initial) {
   ops.push({ op: "createText", id, text: initial });
   return id;
 }
-export function setProp(id, key, value) {
-  ops.push({ op: "setProp", id, key, value });
+export function setProp(id, key, value, rev) {
+  ops.push({ op: "setProp", id, key, value, rev: rev === undefined ? 0 : rev });
 }
 export function insertChild(parent, child, anchor) {
   ops.push({ op: "insertChild", parent, child, anchor: anchor === undefined ? 0 : anchor });

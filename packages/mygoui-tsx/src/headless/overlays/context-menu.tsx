@@ -1,7 +1,7 @@
-import { Box, ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, MenuItemDef, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { strOf } from "../utils";
+import { readReactive, strOf } from "../utils";
 
 export type MenuItemStyle =
   | StyleSpec
@@ -56,7 +56,7 @@ export function HeadlessContextMenu(props: HeadlessContextMenuProps): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
-  const items = () => asItems(typeof props.items === "function" ? (props.items as any)() : props.items);
+  const items = (): MenuItemDef[] => asItems(readReactive<MenuItemDef[]>(props.items, []));
   const close = () => ctrl.sync(false);
   const pick = (item: MenuItemDef) => {
     if (item.disabled) return;
@@ -87,12 +87,13 @@ export function HeadlessContextMenu(props: HeadlessContextMenuProps): unknown {
     return strOf(props.targetLabel);
   };
   return (
-    <Column style={rootStyle} hidden={props.hidden} key={props.key}>
+    <Column style={rootStyle} hidden={props.hidden} disabled={props.disabled} key={props.key}>
       <Box
         label={props.targetLabel}
         role="button"
         focusable
         accessExpanded={ctrl.read}
+        disabled={props.disabled}
         style={props.targetStyle}
         onClick={() => ctrl.sync(true)}
         onKeyDown={(e: EventPayload) => {
@@ -110,31 +111,31 @@ export function HeadlessContextMenu(props: HeadlessContextMenuProps): unknown {
       </Box>
       <Show when={ctrl.read}>
         <Column role="menu" label={label} style={menuStyle}>
-          {items().map((item, index) =>
-            item.separator ? (
-              <Box
-                key={"sep-" + index}
-                role="separator"
-                orientation="horizontal"
-                style={props.separatorStyle || { w: "fill", h: 1, shrink: 0 }}
-              />
-            ) : (
-              <ButtonBase
-                key={"item-" + index}
-                label={item.label}
-                role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
-                checked={item.checked}
-                disabled={item.disabled}
-                style={resolveMenuItemStyle(props.itemStyle, item)}
-                onClick={() => pick(item)}
-              >
-                <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill" }}>
-                  <Text style={{ noWrap: true, grow: 1 }}>{item.label}</Text>
-                  {item.checked ? <Text style={{ noWrap: true }}>✓</Text> : null}
-                </Row>
-              </ButtonBase>
-            )
-          )}
+          <For each={items} key={(item: MenuItemDef, index: number) => (item.separator ? "sep-" + index : item.value === undefined ? item.label : item.value)}>
+            {(item: MenuItemDef) =>
+              item.separator ? (
+                <Box
+                  role="separator"
+                  orientation="horizontal"
+                  style={props.separatorStyle || { w: "fill", h: 1, shrink: 0 }}
+                />
+              ) : (
+                <ButtonBase
+                  label={item.label}
+                  role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
+                  checked={item.checked}
+                  disabled={item.disabled}
+                  style={resolveMenuItemStyle(props.itemStyle, item)}
+                  onClick={() => pick(item)}
+                >
+                  <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill" }}>
+                    <Text style={{ noWrap: true, grow: 1 }}>{item.label}</Text>
+                    {item.checked ? <Text style={{ noWrap: true }}>✓</Text> : null}
+                  </Row>
+                </ButtonBase>
+              )
+            }
+          </For>
         </Column>
       </Show>
     </Column>
