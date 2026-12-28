@@ -76,6 +76,8 @@ func saveGalleryPng(t *testing.T, tt *ui.Tester, name string) int {
 	} else if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("evidence dir: %v", err)
 	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
 	img := tt.Image()
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
@@ -187,17 +189,118 @@ func TestGalleryHeadless(t *testing.T) {
 	for _, nav := range []string{
 		"nav-checkbox", "nav-checkbox-group", "nav-switch", "nav-toggle",
 		"nav-toggle-group", "nav-radio-group", "nav-slider", "nav-toolbar",
-		"nav-input", "nav-dialog", "nav-motion-group", "nav-foundations",
+		"nav-input", "nav-dialog", "nav-foundations",
 	} {
 		if _, ok := tt.Find(nav); !ok {
 			t.Fatalf("navigation entry %q missing", nav)
 		}
 	}
 
-	// ------------------------------------------------------------------
-	// 1. Button: activation, reactive label, disabled state, keyboard.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Save draft"); !ok {
+	// Sidebar shell: collapsible groups, active highlight, and filter.
+	if _, ok := tt.Find("sidebar-divider"); !ok {
+		t.Fatalf("sidebar divider missing")
+	}
+	if _, ok := tt.Find("gallery-topbar"); !ok {
+		t.Fatalf("top bar missing")
+	}
+	if _, ok := tt.Find("tab-UIArc"); !ok {
+		t.Fatalf("UIArc section tab missing")
+	}
+	if _, ok := tt.Find("tab-Headless"); !ok {
+		t.Fatalf("Headless section tab missing")
+	}
+	if _, ok := tt.Find("brand-mark"); !ok {
+		t.Fatalf("brand mark missing")
+	}
+	if _, ok := tt.Find("nav-filter-count"); !ok {
+		t.Fatalf("sidebar filter count missing")
+	}
+	// Controls is open by default, so its first page is visible & highlighted.
+	activeItem, ok := tt.Find("nav-button")
+	if !ok {
+		t.Fatalf("nav-button missing")
+	}
+	activePx := galleryPixel(tt, int(activeItem.X+3), int(activeItem.Center().Y))
+	sidebarBg := galleryPixel(tt, 2, 120)
+	if activePx == sidebarBg {
+		t.Fatalf("active nav item is not highlighted: item=%v sidebar=%v", activePx, sidebarBg)
+	}
+	// Collapse Controls -> pages hide; expand again -> pages return.
+	if err := tt.Click("nav-group-Controls"); err != nil {
+		t.Fatalf("click Controls group: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-button")
+		return !ok
+	}, "Controls collapsed")
+	if err := tt.Click("nav-group-Controls"); err != nil {
+		t.Fatalf("click Controls group again: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-button")
+		return ok
+	}, "Controls expanded")
+	// Collapsed by default: Motion pages stay folded until its header is toggled.
+	if _, ok := tt.Find("nav-motion-group"); ok {
+		t.Fatalf("Motion group should start collapsed")
+	}
+	saveGalleryPng(t, tt, "gallery-button-light.png")
+
+	// Sidebar filter (real Input) narrows pages and auto-expands matching groups.
+	if err := tt.Focus("Filter Headless"); err != nil {
+		t.Fatalf("Focus filter input: %v", err)
+	}
+	tt.Type("Motion")
+	waitGallery(t, tt, ins, func() bool {
+		_, motion := tt.Find("nav-motion-group")
+		_, button := tt.Find("nav-button")
+		return motion && !button
+	}, "sidebar filter Motion")
+	for i := 0; i < 6; i++ {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, motion := tt.Find("nav-motion-group")
+		_, button := tt.Find("nav-button")
+		return !motion && button
+	}, "sidebar filter cleared")
+
+	// Top bar sidebar toggle hides/restores the sidebar shell.
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("click Toggle sidebar: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("sidebar-divider")
+		return !ok
+	}, "sidebar hidden")
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("click Toggle sidebar again: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("sidebar-divider")
+		return ok
+	}, "sidebar shown")
+
+	// Save draft uses the inline SVG Save icon (white floppy glyph on accent).
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Save draft"); !ok {
 		t.Fatalf("Save draft button role missing; access=%v", tt.AccessAll())
+	} else {
+		iconPixels := 0
+		x0 := int(info.Bounds.X) + 12
+		x1 := int(info.Bounds.X) + 40
+		y0 := int(info.Bounds.Center().Y) - 6
+		y1 := int(info.Bounds.Center().Y) + 6
+		for x := x0; x <= x1; x++ {
+			for y := y0; y <= y1; y++ {
+				px := galleryPixel(tt, x, y)
+				if px[0] > 180 && px[1] > 150 && px[2] > 200 {
+					iconPixels++
+				}
+			}
+		}
+		if iconPixels < 4 {
+			t.Fatalf("Save draft leading icon not rendered (%d light pixels in %d..%d x %d..%d)", iconPixels, x0, x1, y0, y1)
+		}
 	}
 	if err := tt.Click("Save draft"); err != nil {
 		t.Fatalf("Click Save draft: %v", err)
@@ -227,8 +330,9 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("Click tab-Code: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Equivalent TSX (mygoui-tsx Headless)") && tt.HasText("HeadlessButton")
+		return tt.HasExactText("Equivalent TSX (mygoui-tsx UIArc)") && tt.HasText("UIArcButton")
 	}, "code tab")
+	saveGalleryPng(t, tt, "gallery-code-light.png")
 	if err := tt.Click("Preview"); err != nil {
 		t.Fatalf("Click tab-Preview: %v", err)
 	}
@@ -238,6 +342,7 @@ func TestGalleryHeadless(t *testing.T) {
 	// 2. Checkbox: controlled signal, click/Space/Enter, checked style.
 	openPage(t, tt, ins, "nav-checkbox")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox initial")
+	saveGalleryPng(t, tt, "gallery-checkbox-light.png")
 	if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Include attachments"); !ok || !info.Checked {
 		t.Fatalf("checkbox role/checked initial: %+v ok=%v", info, ok)
 	}
@@ -247,7 +352,7 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 	tt.Advance(250 * time.Millisecond)
 	boxSample := func() [4]uint8 {
-		return galleryPixel(tt, int(boxRect.X+3), int(boxRect.Center().Y))
+		return galleryPixel(tt, int(boxRect.X+1), int(boxRect.Center().Y))
 	}
 	onPx := boxSample()
 	if onPx[0] != 0x77 || onPx[1] != 0x47 || onPx[2] != 0xff {
@@ -390,6 +495,7 @@ func TestGalleryHeadless(t *testing.T) {
 	// 6. Toggle Group: single selection, roving focus, Enter/Space.
 	openPage(t, tt, ins, "nav-toggle-group")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: none") }, "toggle group initial")
+	saveGalleryPng(t, tt, "gallery-toggle-group-light.png")
 	clickAccess(t, tt, ins, ui.RoleToggleButton, "Grid")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: Grid") }, "toggle group click Grid")
 	if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Grid"); !ok || !info.Checked {
@@ -451,6 +557,7 @@ func TestGalleryHeadless(t *testing.T) {
 	// 8. Slider: keyboard steps, Home/End, pointer press and signal update.
 	openPage(t, tt, ins, "nav-slider")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 65%") }, "slider initial")
+	saveGalleryPng(t, tt, "gallery-slider-light.png")
 	slider, ok := tt.AccessByRole(ui.RoleSlider, "Volume")
 	if !ok {
 		t.Fatalf("slider role/name missing; access=%v", tt.AccessAll())
@@ -500,6 +607,7 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("format: bold, on / italic, off") }, "toolbar Bold via Enter")
+	saveGalleryPng(t, tt, "gallery-toolbar-light.png")
 
 	// ------------------------------------------------------------------
 	// Placeholder navigation: non-Control pages show clear TODO/progress.
@@ -743,6 +851,9 @@ func TestGalleryHeadless(t *testing.T) {
 		if !tt.HasExactText(cp.marker) {
 			t.Fatalf("page %s marker %q missing after theme switch; texts=%q", cp.nav, cp.marker, tt.Texts())
 		}
+		if cp.nav == "nav-toolbar" {
+			saveGalleryPng(t, tt, "gallery-toolbar-dark.png")
+		}
 	}
 	// Checkbox checked box follows the Blue dark accent (#6ba3ff).
 	openPage(t, tt, ins, "nav-checkbox")
@@ -752,7 +863,7 @@ func TestGalleryHeadless(t *testing.T) {
 	if !ok {
 		t.Fatalf("checkbox-box missing in dark")
 	}
-	darkPx := galleryPixel(tt, int(boxDark.X+3), int(boxDark.Center().Y))
+	darkPx := galleryPixel(tt, int(boxDark.X+1), int(boxDark.Center().Y))
 	if darkPx[0] != 0x6b || darkPx[1] != 0xa3 || darkPx[2] != 0xff {
 		t.Fatalf("dark Blue checkbox pixel = %v, want #6ba3ff", darkPx)
 	}

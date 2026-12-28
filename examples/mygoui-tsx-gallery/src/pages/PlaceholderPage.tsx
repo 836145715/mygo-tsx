@@ -15,21 +15,83 @@ export function PlaceholderPage(props: PlaceholderProps) {
   const current = () => findPage(props.activeGroup.get(), props.activePage.get());
   const implementedCount = GROUPS.filter((g) => g.implemented).reduce((n, g) => n + g.pages.length, 0);
   return (
-    <Column style={() => ({ w: "fill", gap: 14, pb: 24 })}>
-      <Column style={() => ({ w: "fill", gap: 4 })}>
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-          {() => {
-            const cur = current();
-            return cur ? "Headless / " + cur.group.title + " / " + cur.page.title : "Headless";
-          }}
-        </Text>
-        <Text style={() => ({ fg: t().foreground, fontSize: 26, fontWeight: 600, noWrap: true })}>
+    <Column
+      style={() => ({
+        w: "fill",
+        maxW: 860,
+        alignSelf: "center",
+        pt: 28,
+        pb: 56,
+        px: 28,
+        gap: 28,
+      })}
+    >
+      <Column style={{ w: "fill", gap: 12 }}>
+        <Row
+          style={() => ({
+            direction: "horizontal",
+            align: "center",
+            gap: 6,
+            w: "fill",
+            shrink: 0,
+          })}
+        >
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
+            Headless
+          </Text>
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
+          <Text
+            style={() => ({
+              fg: t().textMuted,
+              fontSize: 12,
+              fontWeight: 400,
+              noWrap: true,
+            })}
+          >
+            {() => {
+              const cur = current();
+              return cur ? cur.group.title : "";
+            }}
+          </Text>
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
+          <Text
+            style={() => ({
+              fg: t().textSecondary,
+              fontSize: 12,
+              fontWeight: 500,
+              noWrap: true,
+            })}
+          >
+            {() => {
+              const cur = current();
+              return cur ? cur.page.title : "Placeholder";
+            }}
+          </Text>
+        </Row>
+        <Text
+          style={() => ({
+            fg: t().foreground,
+            fontSize: 32,
+            fontWeight: 500,
+            letterSpacing: -0.9,
+            lineHeight: 1.15,
+            noWrap: true,
+          })}
+        >
           {() => {
             const cur = current();
             return cur ? cur.page.title : "Placeholder";
           }}
         </Text>
-        <Text style={() => ({ fg: t().textSecondary, fontSize: 13, noWrap: false })}>
+        <Text
+          style={() => ({
+            fg: t().textSecondary,
+            fontSize: 15,
+            lineHeight: 1.5,
+            maxW: 680,
+            noWrap: false,
+          })}
+        >
           {() => {
             const cur = current();
             if (!cur) return "";
@@ -37,14 +99,15 @@ export function PlaceholderPage(props: PlaceholderProps) {
           }}
         </Text>
       </Column>
+
       <Column
         style={() => ({
           w: "fill",
-          p: 18,
-          gap: 10,
+          p: 20,
+          gap: 12,
           borderWidth: 1,
           borderColor: t().border,
-          radius: 14,
+          radius: 22,
           bg: t().surfaceMuted,
         })}
       >
@@ -52,14 +115,14 @@ export function PlaceholderPage(props: PlaceholderProps) {
           <Badge tone="warning" size="medium">
             TODO
           </Badge>
-          <Text style={() => ({ fg: t().textSecondary, fontSize: 13, noWrap: true })}>
+          <Text style={() => ({ fg: t().textSecondary, fontSize: 14, fontWeight: 500, noWrap: true })}>
             {() => {
               const cur = current();
-              return cur ? cur.group.title + " — placeholder" : "Placeholder";
+              return cur ? cur.group.title + " · placeholder" : "Placeholder";
             }}
           </Text>
         </Row>
-        <Text style={() => ({ fg: t().textSecondary, fontSize: 13, noWrap: false })}>
+        <Text style={() => ({ fg: t().textSecondary, fontSize: 14, lineHeight: 1.5, noWrap: false })}>
           {() =>
             "Progress: " +
             implementedCount +
@@ -71,7 +134,7 @@ export function PlaceholderPage(props: PlaceholderProps) {
           }
         </Text>
         <Separator label="placeholder-sep" />
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: false })}>
+        <Text style={() => ({ fg: t().textMuted, fontSize: 13, lineHeight: 1.5, noWrap: false })}>
           Preview, Code, API reference, Keyboard interactions, Accessibility and Related sections
           will be filled when this group is implemented.
         </Text>

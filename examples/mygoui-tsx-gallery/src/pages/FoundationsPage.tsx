@@ -54,15 +54,55 @@ export interface FoundationsProps {
 export function FoundationsPage(props: FoundationsProps) {
   const { app, count, loading } = props;
   const t = () => Palette(app.dark.get(), app.accent.get());
-  const heading = () => ({ fg: t().foreground, fontSize: 16, fontWeight: 600, noWrap: true });
-  const body = () => ({ fg: t().textSecondary, fontSize: 13, noWrap: false });
+  const heading = () => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: true });
+  const body = () => ({ fg: t().textSecondary, fontSize: 14, lineHeight: 1.5, noWrap: false });
   return (
-    <Column style={() => ({ w: "fill", gap: 12, pb: 24 })}>
-      <Column style={() => ({ w: "fill", gap: 4 })}>
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-          UIArc / Foundations
-        </Text>
-        <Text style={() => ({ fg: t().foreground, fontSize: 26, fontWeight: 600, noWrap: true })}>
+    <Column
+      style={() => ({
+        w: "fill",
+        maxW: 860,
+        alignSelf: "center",
+        pt: 24,
+        pb: 40,
+        px: 24,
+        gap: 10,
+      })}
+    >
+      <Column style={{ w: "fill", gap: 8 }}>
+        <Row
+          style={() => ({
+            direction: "horizontal",
+            align: "center",
+            gap: 6,
+            w: "fill",
+            shrink: 0,
+          })}
+        >
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
+            UIArc
+          </Text>
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
+          <Text
+            style={() => ({
+              fg: t().textSecondary,
+              fontSize: 12,
+              fontWeight: 500,
+              noWrap: true,
+            })}
+          >
+            Foundations
+          </Text>
+        </Row>
+        <Text
+          style={() => ({
+            fg: t().foreground,
+            fontSize: 28,
+            fontWeight: 500,
+            letterSpacing: -0.7,
+            lineHeight: 1.15,
+            noWrap: true,
+          })}
+        >
           UIArc Foundations
         </Text>
         <Text style={body}>
@@ -71,7 +111,7 @@ export function FoundationsPage(props: FoundationsProps) {
         </Text>
       </Column>
 
-      <Row style={() => ({ gap: 4, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 4, align: "center", w: "fill", wrap: true })}>
         {tokenSwatches.map((sw) => (
           <Box
             key={sw.key}
@@ -91,21 +131,21 @@ export function FoundationsPage(props: FoundationsProps) {
       <Separator label="sep-h" />
 
       <Text style={heading}>Badges</Text>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         {badgeTones.slice(0, 5).map((tone) => (
           <Badge key={tone} label={"badge-" + tone} tone={tone} size="medium">
             {tone}
           </Badge>
         ))}
       </Row>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         {badgeTones.slice(5).map((tone) => (
           <Badge key={tone} label={"badge-" + tone} tone={tone} size="medium">
             {tone}
           </Badge>
         ))}
       </Row>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         <Badge label="badge-sm-dot" tone="success" size="small" dot>
           sm dot
         </Badge>
@@ -125,7 +165,7 @@ export function FoundationsPage(props: FoundationsProps) {
 
       <Separator label="sep-h-2" />
 
-      <Row style={() => ({ h: 28, gap: 10, align: "center" })}>
+      <Row style={() => ({ minH: 28, gap: 10, align: "center", wrap: true })}>
         <Text style={heading}>Inline</Text>
         <Kbd label="kbd-ctrl">Ctrl K</Kbd>
         <Kbd label="kbd-subtle" subtle>
@@ -141,14 +181,14 @@ export function FoundationsPage(props: FoundationsProps) {
       <Separator label="sep-h-3" />
 
       <Text style={heading}>Buttons</Text>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         {variants.map((variant) => (
           <Button key={variant} label={"btn-" + variant} variant={variant}>
             {capitalize(variant)}
           </Button>
         ))}
       </Row>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         <Button label="btn-small" variant="secondary" size="small">
           Small
         </Button>
@@ -159,7 +199,7 @@ export function FoundationsPage(props: FoundationsProps) {
           Large
         </Button>
       </Row>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         <Button label="btn-disabled" variant="secondary" disabled>
           Disabled
         </Button>
@@ -175,7 +215,7 @@ export function FoundationsPage(props: FoundationsProps) {
           Loading action
         </Button>
       </Row>
-      <Row style={() => ({ gap: 8, align: "center", w: "fill" })}>
+      <Row style={() => ({ gap: 8, align: "center", w: "fill", wrap: true })}>
         <Button label="btn-start-load" variant="secondary" onClick={() => loading.set(true)}>
           Start load
         </Button>
