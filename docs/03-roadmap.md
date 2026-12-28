@@ -49,7 +49,8 @@
 | P1-2 | protocol | 定义 `ProtocolVersion = 1`、Op 结构、Meta、错误类型；版本校验逻辑 |
 | P1-3 | runtime | moejs 封装：Module 编译缓存、虚拟模块 Resolver、每 Session 事件循环、内存上限、执行超时与中断、错误映射、`context` 取消 |
 | P1-4 | reconciler | Session 与 Handle 表、指令执行、op 缓冲 / `batchCommit`、锚点插入 / 子树移除、事件注册与派发、完整 `Close()` |
-| P1-5 | adapter/mygo | 第一批组件：`Box`、`Column`、`Row`、`Text`、`Button`、`Input`、`ScrollView`；核心样式映射（`s.Of` + `s.Palette` + 交互态）；原生错误降级卡片（最小版） |
+| P1-5 | adapter/mygo | NodeRecord 描述符渲染器（基于 P1-5a 实测结论）：递归 `buildNode`、每控件声明式映射表（builder + prop/event 映射）、属性 `func() T`/`*ui.Signal` 绑定、子节点列表 Signal + keyed `ui.For`、`s.Dynamic`/`s.When` 样式；第一批组件：`Box`、`Column`、`Row`、`Text`、`Button`、`Input`、`ScrollView`；核心样式映射（`s.Of` + `s.Palette` + 交互态）；原生错误降级卡片（最小版） |
+| P1-5a | adapter/mygo | **渲染器 spike（P1-5 前置，`ui.NewTester`）**：验证递归 `buildNode` 在 view / `ui.For` row 上下文执行；子节点列表 Signal 的增删与锚点移动（key=NodeID 的复用/销毁）；属性绑定（文本、`disabled`、样式等）；`s.Dynamic(func() s.Attr)` 动态样式及重跑；`ui.OnCleanup` 清理时机；`ui.TextInput(*Signal[string])` 值托管与 `OnChange`；事件表在节点挂载后增删回调 | 实测记录与确定的 NodeRecord / `buildNode` 形态；不明确 API 名称与回退方案写入 `docs/notes/` |
 | P1-6 | core | `jsx-runtime`（automatic）、`signal` / `memo` / `effect` / `batch`、`Show` / `For`、首批组件、`__mygo_tsx_meta__` |
 | P1-7 | cli | `build` 命令：esbuild 打包 TSX → 单文件 ESM |
 | P1-8 | 公开 API | `Engine` / `EngineOptions` / `Load` / `Instance.View/Reload/Close/Err`；`RegisterWidget` / `RegisterModule` 接口先行可空实现或基础实现 |
@@ -70,6 +71,7 @@
   2. `ui.NewTester` 测试通过；`Close()` 后 Handle 表归零、无 goroutine 泄漏（`-race` 通过）。
   3. 语法错误、协议版本错误、回调抛错、死循环、内存超限均返回结构化错误且不崩溃。
   4. 同一编译产物双实例状态隔离。
+  5. NodeRecord 渲染器 spike（P1-5a）验收通过：递归 `buildNode`、子列表 Signal 的 key 复用/增删/移动、属性绑定、`s.Dynamic` 样式、`ui.OnCleanup`、`ui.TextInput` 值均经 `ui.NewTester` 验证，未匹配项与回退方案已记录。
 - 性能基线记录：首次加载耗时、单次更新桥接延迟、单实例内存（回填 SRS 6.1 指标）。
 
 ---
@@ -92,6 +94,7 @@
 | P2-8 | AI 契约 | `docs/AI_COMPONENT_SPEC.md`（组件数克制、语义 Token）+ 完整 `.d.ts` |
 | P2-9 | 运行时编译（可选） | `compiler/` 子包：esbuild Go API `TransformTSX` / `LoadTSX`，虚拟 `@mygo-tsx/core`；编译错误结构化回传；体积增量测量 |
 | P2-10 | 测试 | 新组件单测与 `ui.NewTester` 集成测试；热重载与扩展测试；性能回归 |
+| P2-11（可选） | 控制流原生特化 | 在 NodeRecord 渲染器稳定后，将 `Show` / `For` / `Dynamic` 映射优化为 MyGo 原生 `ui.Show` / `ui.For` / `ui.DynamicOn`（按实测收益决定） |
 
 ### 退出标准
 

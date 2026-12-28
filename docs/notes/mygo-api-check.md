@@ -68,6 +68,7 @@ MyGo 的线程规则（`mygo.go:72-75`、`ui/doc.go:33-34`、`ui/engine.go:1516-
 
 1. 写入 `Signal` 必须在 UI 主线程；其他 goroutine 要经 `Context.Post` / `Window.Update`。在测试中由 `tt.Frame()` 应用。
 2. 没有通用反射式属性写入器或 `Element.SetProp(key,value)`；`adapter/mygo` 必须按节点类型在构造期把 MyGo `Signal` 绑定到该控件支持的属性上，节点包装器持有这些信号，批次只负责 `Signal.Set` / `Update`。不能对任意 `Element` 事后改任意属性（可通过 `Style` 加动态 attr、`Disabled`/`Hidden`/`Label` 等已有方法补充）。
+   - **补充（架构修订）**：上述结论仅说明 MyGo 没有反射式 `Element.SetProp(key, value)`，**不**意味着 adapter 只能为每个控件手写一套响应式绑定管道。MyGo 1.0 是 retained + signals 架构：属性与样式属性接受值 / `*Signal` / `*Memo` / `func() T` 绑定，每个绑定只跟随它读到的 Signal；`s.Dynamic(func() s.Attr)` / `s.When` 支持动态样式；`ui.Show`、`ui.For`（按 key 复用行）、`ui.DynamicOn`、`ui.Dynamic` 支持结构变化；`ui.OnCleanup` 负责销毁清理；`ReparentTo` / `ReparentBefore` 可移动元素不重建。因此 adapter 可采用通用的 **NodeRecord 描述符渲染器**：Go 侧为每个节点保存属性 Signal、子节点列表 Signal（如 `Signal[[]NodeID]` 或等价结构）与事件表，每控件只保留一张小映射表（builder + prop/event 映射），递归 `buildNode` 在 view / `ui.For` 上下文中渲染；`setProp`/`insertChild`/`removeChild` 只写对应 Signal。详见 `docs/02-architecture.md` §6.4 与 D9；递归 builder、`ui.For` 复用/移动/清理行为与 `s.Dynamic` 配合需在 Phase 1 用 `ui.NewTester` spike 实测。
 3. `NewSignal` 要求 `comparable`；列表/对象状态用 `NewSignalFunc` 或 `Store`。
 4. 组件 body 内读取信号只订阅一次/或被报告为 untracked；`OwnedWrite` 与开发期诊断在 Tester 中可被 `tt.Untracked()`、`OwnedWrites()` 检查。
 

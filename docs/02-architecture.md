@@ -40,7 +40,7 @@ mygo-tsx 在 MyGo 1.0 与 moejs 之上提供「TSX 写原生界面」的能力�
 │    WidgetFactory · ModuleSpec · 宿主能力注入                           │
 ├──────────────────────────────────────────────────────────────────────┤
 │  渲染适配层 adapter/mygo/            （唯一依赖 MyGo 的层）             │
-│    节点工厂 · style.Attr 样式表 · 事件桥 · Context.Post 调度 · 错误卡片  │
+│    节点工厂 · NodeRecord 描述符/递归 buildNode · style.Attr 样式表 · 事件桥 · Context.Post 调度 · 错误卡片  │
 ├──────────────────────────────────────────────────────────────────────┤
 │  桥接协调层 reconciler/              （不依赖 MyGo）                    │
 │    Session · Handle 表 · 指令集 · op 缓冲 · batchCommit · 事件派发      │
@@ -136,6 +136,7 @@ mygo-tsx/
 | D6 | 每个 Session 独占一个 JS goroutine（事件循环），JS→UI 只入队不直写 | moejs Runtime 单 goroutine 模型；避免跨线程竞争与死锁 | 需要批次调度与有序关闭流程 |
 | D7 | 动画 / 交互态 / 高频流全部下沉原生侧 | JS 逐帧回调会卡顿且放大桥接压力 | 需要原生能力覆盖；JS 侧只声明意图 |
 | D8 | 运行时 TSX 编译放在可选子包 `compiler/` | 保持核心二进制精简；AI 宿主可按需引入 | 引入 esbuild 约 +5–8 MB 体积 |
+| D9 | adapter/mygo 采用 **NodeRecord 描述符渲染器**（通用属性 Signal + 子节点列表 Signal + 递归 `buildNode`，每控件仅保留一张声明式映射表） | MyGo 1.0 为 retained + signals 架构：属性/样式属性接受值、`*ui.Signal`、`*ui.Memo` 或 `func() T` 绑定，且每绑定只跟随它读到的 Signal；有 `s.Dynamic`/`s.When`、`ui.Show`/`ui.For`/`ui.Dynamic`/`ui.DynamicOn`、`ui.OnCleanup`、`ReparentTo/ReparentBefore`，无需 per-widget 手写响应式管道 | 递归 `buildNode` 与 `ui.For` 的 key 复用/移动/清理行为、`s.Dynamic` 重跑代价需按 Phase 1 spike 实测；早期统一走子列表 Signal，控制流原生特化推迟到 Phase 2 |
 
 ## 6. 模块设计
 
@@ -181,8 +182,8 @@ type Session struct {
     pending   []protocol.Op
     callbacks map[uint32]callbackRef // 由 JS 侧注册的回调标识
 
-    // 以下归 UI 线程所有
-    nodes     map[NodeID]adapter.Node
+    // 以下归 UI 线程所有（节点表在 adapter 侧为 NodeRecord 描述符，见 6.4）
+    nodes     map[NodeID]*adapter.NodeRecord
     styles    map[StyleID]CompiledStyle
     disposer  []func()
 }
@@ -196,14 +197,69 @@ type Session struct {
 
 ### 6.4 adapter/mygo/
 
-职责：唯一依赖 MyGo 的部分，把抽象节点映射为 MyGo 1.0 原生组件与 `ui.Signal`。
+职责：唯一依赖 MyGo 的部分，把抽象节点映射为 MyGo 1.0 原生组件与 `ui.Signal`。MyGo 1.0 是 **retained + signals** 架构：view 只构建一次；每个属性与样式属性都接受值、`*ui.Signal`、`*ui.Memo` 或 `func() T` 绑定，每个绑定只跟随它读到的 Signal；结构变化由 `ui.Show` / `ui.For` / `ui.Dynamic` / `ui.DynamicOn` 负责，销毁清理由 `ui.OnCleanup` 负责，`ReparentTo` / `ReparentBefore` 可移动元素而不重建。因此 adapter 采用 **NodeRecord 描述符渲染器**：JS 侧只发送通用的节点 / 属性 / 子节点 / 事件指令，Go 侧每个控件只保留一张小的声明式映射表（builder + prop/event 映射），由一个通用的递归 `buildNode` 在 MyGo 的 view / reactive 上下文中把 `NodeRecord` 渲染成原生元素；不再为每个控件手写一套响应式绑定管道。
 
-- **节点工厂**：按 `type` 创建 MyGo 节点包装器；未知类型在 DevMode 报错，Release 模式显示占位错误卡。MyGo 元素必须在 view 构建上下文（`ui.Current()` 有效的当前父元素）中创建，禁止在异步回调或普通 goroutine 中直接构造。
-- **样式编译**：样式包为 `github.com/egoist/mygo/style`（惯例导入为 `s`）。`s.Of(attrs ...s.Attr) s.Attr` 返回 bundle，常量部分解码一次、可缓存共享；动态部分（函数/信号/memo、`s.When`、`s.Dynamic`）逐元素绑定。`s.Palette` 是 `var Palette Colors`，真实字段为 `Background, Surface, SurfaceHover, SurfacePressed, Border, Text, TextMuted, Accent, AccentHover, AccentPressed, AccentText, Danger, Warning, Success, Selection, Focus, Scrollbar, BorderStrong, Inverse, InverseText, MenuHighlight, MenuHighlightText`（没有 `bg/fg/muted` 字段）。交互态 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled / s.Checked / s.Enter / s.Exit` 均为 `func(...Attr) Attr` 且内部只接受常量属性；hover/pressed 状态由引擎解析，不触发 Go 回调。动态样式 ID 按内容哈希去重；整组切换优先用共享 bundle + `s.Dynamic`/`s.When`。
-- **属性写入**：节点包装器在构造期把 `ui.Signal`（或 `func() T`）绑定到该控件支持的属性（文本 `ui.Text[V StringValue]`、`Style` 的数值/长度/颜色泛型、`Element.Disabled/Hidden/Checked/Label/Value/Placeholder`、`TextInput(*Signal[string])` 等）。**不存在通用任意属性写入器**；批次只在 UI 调度线程对这些信号执行 `Set/Update`，由 MyGo 响应式绑定刷新对应属性。对于构造期无法动态绑定的属性，adapter 需按控件类型选择合适方法或进入 DevMode 错误/Release 占位。
-- **事件与 IME**：桥接原生控件事件。MyGo 控件为 `ui.TextInput(*Signal[string])` / `ui.TextArea`（不是 `Input`），文本值由原生控件托管：打字与中文 IME 组合不经过 JS 往返；用户改动通过 `Element.OnChange(func())` 触发（`Signal` 被代码设置时不触发），adapter 将其作为轻量事件异步投递 JS；仅当 JS 显式执行受控重置指令时才写入绑定的值信号。
+#### 6.4.1 NodeRecord 描述符
+
+每个 `NodeID` 在 UI 线程对应一条 `NodeRecord`（仅 UI 线程访问，JS 侧不直接触碰）：
+
+- `type` 与对应的控件映射表条目（builder、可绑定属性是哪些、事件名映射）。
+- **属性 Signal**：按属性 key 持有 `ui.Signal[T]`，覆盖该控件可动态绑定的属性：文本、`disabled` / `hidden`、样式（样式 ID 或 bundle，走样式 Signal）、输入值（`TextInput` / `TextArea` 的 `*Signal[string]`）、`streamId` 等。Signal 的具体类型与集合由映射表声明；构造期无法动态绑定的属性按控件选择合适方法或取常量（见下文）。
+- **子节点列表 Signal**：有序子节点 ID 列表，语义上等价于 `Signal[[]NodeID]`；切片/列表不能用 `==` 比较，实际用 `ui.NewSignalFunc(initial, equal)`（`equal` 可为自定义比较或 `nil` 每次唤醒）或"不可变列表 + 版本号 Signal"实现，具体形态由 Phase 1 spike 实测确定。`insertChild` / `removeChild` 只修改这个列表。
+- **事件表**：事件名 → 当前 `callbackId`（及其原生监听注册信息）。节点挂载前、挂载后都可能收到 `addEvent` / `removeEvent`，记录更新事件表；原生回调派发时再按 `NodeID` 查当前表，避免闭包捕获过期的 callbackId。
+- **清理登记**：节点/行卸载时需要执行的清理动作（与 `ui.OnCleanup`、Session disposer 协作）。
+
+#### 6.4.2 递归 `buildNode(record)`
+
+`buildNode(record)` 必须在 MyGo 允许的 view / reactive 上下文中执行（窗口 view 根、`Children(func(){...})` 回调，或 `ui.For` 的 row 回调等），流程如下：
+
+1. **按 type 查映射表**：调用该控件的 builder（返回 `ui.Element` 或在当前父元素中创建元素）；未知类型在 DevMode 报错，Release 模式显示占位错误卡。
+2. **属性绑定**：映射表声明的动态属性用 `func() T` 或直接传 `*ui.Signal` 绑定，读取对应的 NodeRecord Signal，例如文本 `ui.Text(func() string { return rec.text.Get() })`、布尔属性 `Element.Disabled(func() bool { ... })`、控件值 `ui.TextInput(rec.value)`（`rec.value` 为 `*Signal[string]`）。绑定在构建期创建一次，之后只跟随 Signal 变化刷新对应属性；批次应用时只写这些 Signal，不再逐个控件换算。
+3. **样式**：常量部分由 JS 样式表经 `s.Of(...)` 编译、按内容哈希缓存共享（含 `s.Palette` 与 `s.Hover` / `s.Pressed` 等状态样式）；动态部分通过 `s.Dynamic(func() s.Attr { ... })` 读取样式的 NodeRecord Signal 后返回常量 bundle / 单个属性，或直接用属性函数绑定（如 `s.Width(func() s.Length { ... })`）与 `s.When(cond, attrs...)`。具体样式编译方式见下。
+4. **子节点**：在 builder 的 `Children(func(){ ... })` 中用 `ui.For(rec.children, func(id NodeID) NodeID { return id }, func(id NodeID) { buildNode(lookup(id)) })`（或等价的 keyed 列表原语）递归构建子节点：key 取 `NodeID`，顺序即子节点列表顺序（含锚点插入位置）。列表变化时 key 保留的行复用/移动，新 key 构建，离开的 key 销毁并触发清理；空容器也必须能在不重建自身的情况下接收后续 `insertChild`。`ui.For` 的确切行为与上述写法（含 key 复用、移动、清理）需 Phase 1 spike 实测，不以未验证的签名为准。
+5. **清理**：用 `ui.OnCleanup(...)` 注册节点/行离开或窗口关闭时的清理（解除事件监听、关闭 Widget 流、释放 disposer 等），与 `removeChild` 更新子列表 Signal 后触发的行销毁、以及 §8.2 的 Session 关闭清理衔接。
+
+#### 6.4.3 桥接指令与描述符的关系
+
+协议指令集（§7）保持不变，语义映射到 `NodeRecord`：
+
+- `createNode` / `createText`：UI 线程创建 `NodeRecord`（含初始属性 Signal 与初值）；节点真正出现在 MyGo 元素树中，是在父记录的子列表 Signal 包含它并被 `ui.For` 构建时。
+- `setProp(id, key, value)`：UI 线程把值写入该记录对应属性的 Signal（或样式 Signal / 输入值 Signal）；MyGo 绑定只刷新读到该 Signal 的属性。未知 key 或该控件不支持的绑定按 DevMode / Release 策略处理。
+- `insertChild(parent, child, anchor?)` / `removeChild(parent, child)`：更新父记录的子节点列表 Signal（含锚点顺序）；由 `ui.For` 按 key 复用/移动/销毁/构建，不手写 DOM 式插入逻辑。
+- `addEvent` / `removeEvent`：更新记录的事件表；原生回调通过记录查表得到 `callbackId`，仍经 `Loop.RunOnLoop` 入队到 JS 事件循环（见 §6.3 / §8.2）。
+- `batchCommit`：仍在 UI 线程通过 `UIDispatcher.Post` 一次性按序应用；同一批内同属性/同子列表的多次更新可合并，写入 Signal 后由 MyGo 统一触发绑定刷新与下一帧重排/重绘。
+
+映射表概念示意（非最终签名，Go 类型与组合方式待 Phase 1 实测）：
+
+```go
+// 示意，非最终签名
+type widgetSpec struct {
+    build  func(rec *NodeRecord) ui.Element // 内部通过 Children + ui.For 递归子节点
+    props  map[string]propBinding           // 属性 key -> 绑定/写入方式
+    events map[string]eventBinding          // 事件名 -> 原生回调注册方式
+}
+```
+
+每个控件通常只需注册 builder、支持的属性 key 与对应绑定、事件名与注册方式；只有 MyGo API 无法动态绑定的属性才需要特殊处理（构造期常量、替代方法，或 DevMode 报错 / Release 降级）。文档中未实测的 API 名称与签名不在此固定，统一标注需 Phase 1 验证（见 `03-roadmap.md` 的 P1-5a spike）。
+
+#### 6.4.4 样式、控件与既有章节的衔接
+
+- **样式编译**：样式包为 `github.com/egoist/mygo/style`（惯例导入为 `s`）。`s.Of(attrs ...s.Attr) s.Attr` 返回 bundle，常量部分解码一次、可缓存共享；动态部分（函数/信号/memo、`s.When`、`s.Dynamic`）逐元素绑定。`s.Palette` 是 `var Palette Colors`，真实字段为 `Background, Surface, SurfaceHover, SurfacePressed, Border, Text, TextMuted, Accent, AccentHover, AccentPressed, AccentText, Danger, Warning, Success, Selection, Focus, Scrollbar, BorderStrong, Inverse, InverseText, MenuHighlight, MenuHighlightText`（没有 `bg/fg/muted` 字段）。交互态 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled / s.Checked / s.Enter / s.Exit` 均为 `func(...Attr) Attr` 且**内部只接受常量属性**（不能嵌套动态值、`s.When` 或状态）；hover/pressed 状态由引擎解析，不触发 Go 回调。动态样式 ID 按内容哈希去重；整组切换优先用共享 bundle + `s.Dynamic`/`s.When`，也可用单个属性函数绑定。
+- **`s.Dynamic` 的代价与语义**：`s.Dynamic(func() s.Attr { ... })` 在它读到的 Signal 变化时会**重跑整个样式函数**并重新解码返回的 `Attr`；但 MyGo 的 `styleDiff` 会逐属性比较新旧样式，只对真正变化的属性做重绘 / 重排 / 文本 shaping（见 MyGo `performance.md`）。因此文档约定：`s.Dynamic` 内应返回共享的常量 bundle 或少量属性，变更频繁的属性优先用单属性函数绑定 / `s.When`；NodeRecord 的样式 Signal 作为 `s.Dynamic` 的读取源即可。
+- **`Content()` / `Render()`**：`Content()` 返回 `ui.View(func(){ ins.Render() })` 赋给 `WindowOptions.Content`；`Render()` 在 MyGo view 构建上下文（`ui.Current()` 有效）中调用 `buildNode(rootRecord)` 创建并返回根元素。`buildNode` 只能在 MyGo 允许的 view / `Children` / `For` / `Show` / `Dynamic` 上下文中递归执行，禁止在异步回调或普通 goroutine 中构造元素。
+- **控制流**：`Show` / `For` / `Dynamic` 在 MVP 统一映射为"条件或列表变化 → 修改父记录的子节点列表 Signal → `ui.For` 按 key 复用/销毁/构建"。后续可在 Phase 2 将 `Show` / `For` / `Dynamic` 特化映射到 MyGo 原生 `ui.Show` / `ui.For` / `ui.DynamicOn` 以保留原生语义与性能，这是可选优化而非 MVP 前置。
+- **UI 线程与 `Context.Post`**：批次经 `UIDispatcher.Post`（真实窗口 `ui.Context.Post` / `Window.Update`，无头测试 `ui.NewTester` 捕获、`Frame()` drain）在 UI 线程执行；NodeRecord 的创建、属性 Signal 写入、子列表 Signal 更新与事件表修改都只在 UI 线程。不要假设 `Post` 同步执行，也不要在主线程回调内阻塞等待 `Post` 回调（会死锁）。
+- **异步 Close**：`Close()` 先标记 closed、失效 Handle、丢弃迟到事件/op，终止 JS loop，再经 `UIDispatcher.Post` 在 UI 线程逆序执行 disposer、卸载节点、清空 NodeRecord/样式表；`ui.OnCleanup` 随 `removeChild`/卸载与窗口关闭触发（见 §8.2）。不保证 `Close()` 返回前已清理完成。
+- **事件与 IME**：桥接原生控件事件。MyGo 控件为 `ui.TextInput(*Signal[string])` / `ui.TextArea`（不是 `Input`），文本值由原生控件托管：打字与中文 IME 组合不经过 JS 往返；用户改动通过 `Element.OnChange(func())` 触发（Signal 被代码设置时不触发），adapter 在回调中查事件表把轻量事件经 `callbackId` 异步投递 JS；仅当 JS 显式执行受控重置指令时才写入绑定的值 Signal（NodeRecord 的输入值 Signal），注意会覆盖用户当前输入，由 adapter 策略控制。
 - **错误降级**：MyGo 提供 `ui.Errored(fallback func(err error, reset func()), content func())`，没有名为 `ErrorBoundary` 的控件；adapter 在实例区域用 `ui.Errored` 或自定义 builder 渲染原生错误卡片（错误摘要 + 重新加载按钮），不依赖 JS 仍可工作。
 - **调度**：抽象 `UIDispatcher` 只保留异步 `Post(func())`：真实窗口包装 `ui.Context.Post`（安全从任意 goroutine 调用）或 `mygo.Window.Update`；无头测试用 `ui.NewTester` 捕获 `ui.Current()`，由 `Tester.Frame()` drain `testHost.post` 队列。不要假设 `Post` 同步执行，也不要在主线程回调内阻塞等待 `Post` 回调（会死锁）。
+
+#### 6.4.5 注意事项与待验证点
+
+- **状态样式**：`s.Hover / s.Pressed / ...` 内部属性必须常量，动态部分只能放在外层用 `s.Dynamic` / `s.When` / 属性函数组合。
+- **递归上下文**：`buildNode` 必须能在 MyGo 允许的 view / `ui.For` 上下文中递归执行；在 view body 中直接 `Get` 信号会被记为 untracked 读，在 view 构建期写 Signal 也不符合 MyGo 约定；因此属性读取放在绑定函数 / `s.Dynamic` 内，属性更新由 UI 线程批次在 `Post` 回调中写 Signal。
+- **`ui.For` 行为待实测**：`ui.For(children, key=NodeID, row=buildNode)` 在 `NodeRecord` 场景下的 key 复用、顺序移动、锚点插入、删除后重建、行清理时机与行内元素移动（`ReparentTo/ReparentBefore`）需 Phase 1 spike 用 `ui.NewTester` 验证；实测前按"保留 key 复用/移动、新 key 构建、离开 key 销毁并清理"设计，并为不匹配预留回退到原生 `Show/For/DynamicOn` 特化或 per-widget 绑定管道的空间。
+- **不确定 API 名称**：`widgetSpec`、`NodeRecord`、`eventBinding`、子节点列表 Signal 的具体结构，以及 `ui.For` / `s.Dynamic` / `ui.TextInput` 组合细节，均需 Phase 1 实测后回填；不在文档中编造未核对的 MyGo 签名。
 
 ### 6.5 registry/
 
@@ -272,6 +328,8 @@ export const __mygo_tsx_meta__ = { protocolVersion: 1, minEngineVersion: "0.1.0"
 | `batchCommit` | `(ops: Op[]) => void` | 将本轮缓冲的操作一次性提交到 UI 线程 |
 
 JS 侧运行时在 `jsx-runtime` 内维护 `id → 属性` 的轻量镜像，避免对同一属性重复提交；`batchCommit` 在 `batch` 结束时由 JS 侧合并调用，或由 runtime 在每次 `RunOnLoop` 任务/`Call` 返回时强制 flush（moejs 在同步调用返回前自动清空 promise jobs/微任务，但 Go 无独立 JS 微任务钩子；以“每次任务结束恰好一次”或“操作去重后按序提交”为语义，不依赖宿主拦截微任务）。`__mygo_bridge` 虚拟模块通过 `globalThis.__mygo_host` 调用 Go 函数，因此宿主应在创建 Session 时安装该对象并确保不同 Session 的全局对象隔离。
+
+在 adapter 侧，这些指令作用于 §6.4 的 `NodeRecord` 描述符：`createNode`/`createText` 创建记录，`setProp` 写入对应属性 Signal，`insertChild`/`removeChild` 修改子节点列表 Signal，`addEvent`/`removeEvent` 更新事件表；协议本身无需为每个 MyGo 控件或属性增加专用指令。
 
 ### 7.3 指令格式
 
@@ -373,7 +431,7 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
 - 所有尺寸 / 间距 / 圆角 / 字号使用逻辑像素数字（如 `p={12}`、`radius={8}`）或枚举（`"full"`、`"auto"`），不混用 CSS 字符串单位。
 - 语义 Token 对齐 MyGo `style.Palette`（包 `github.com/egoist/mygo/style`，惯例导入 `s`；`s.Palette` 是 `var Palette Colors`，真实字段见 `docs/notes/mygo-api-check.md`）。JS 语义名 `bg/surface/surfaceHover/fg/muted/border/accent/...` 由 adapter 映射到 `Background/Surface/SurfaceHover/Text/TextMuted/Border/Accent/...`；`Palette` 值跟随窗口 `ui.Theme`，局部主题用 `ui.Themed` / `ui.NewThemeKey`。
 - 交互态直接映射 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled`（`s.Enter` / `s.Exit` 用于进出场）：签名均为 `func(attrs ...s.Attr) s.Attr`，其内部属性必须为常量（不能嵌套动态值/状态）；hover 等状态由引擎解析，切换不触发 JS 回调。
-- 样式由 adapter 缓存编译结果：`s.Of(attrs...)` 返回 `s.Attr`，常量 bundle 解码一次可共享；动态属性用 `s.When` / `s.Dynamic` 或属性函数/信号逐元素绑定；动态样式按内容哈希去重，避免每次更新重建 bundle。
+- 样式由 adapter 缓存编译结果：`s.Of(attrs...)` 返回 `s.Attr`，常量 bundle 解码一次可共享；动态属性用 `s.When` / `s.Dynamic` 或属性函数/信号逐元素绑定；动态样式按内容哈希去重，避免每次更新重建 bundle。在 NodeRecord 渲染器中（§6.4），样式作为节点属性 Signal，由 `s.Dynamic(func() s.Attr {...})` 或单属性函数读取；`s.Dynamic` 重跑时 MyGo `styleDiff` 只重算实际变化的属性。
 
 ### 10.2 动画
 
@@ -569,7 +627,9 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 | 线程模型复杂或批次乱序 | 高 | 明确所有权规则（8.2）；JS 侧单写、UI 侧单写、单向投递；`-race` 与竞态测试 |
 | 中文 IME / 受控输入体验 | 中高 | 输入值托管原生（`ui.TextInput(value *Signal[string])` / `TextArea`）；`OnChange` 异步通知 JS；双平台实测；不强制每次按键 JS 往返 |
 | 高频更新导致批次过大或掉帧 | 中 | JS 侧 batch 合并、同属性覆盖去重；限制单批上限；高频数据直通控件 |
-| 对 MyGo API 理解偏差（文档与实现不一致） | 中 | Phase 0 以本地模块源码与 `ui/doc.go` 为准逐项验证，产出验证记录 |
+| NodeRecord 递归 `buildNode` + `ui.For`/子列表 Signal 行为与预期不符（key 复用、移动、清理时机、`s.Dynamic` 重跑） | 中高 | Phase 1 先用 `ui.NewTester` 做渲染器 spike（递归 `buildNode`、子列表增删/移动、属性绑定、`s.Dynamic` 样式、`ui.OnCleanup`、`ui.TextInput` 值）；不匹配时回退到原生 `Show/For/DynamicOn` 特化或 per-widget 绑定，并记录实测结论 |
+| 信号读写时机违反 MyGo 约定（view body untracked 读 / 构建期写 Signal） | 中 | 属性读取只放在绑定函数 / `s.Dynamic`，写入只在 UI 线程 `Post` 批次；用 `Tester.Untracked()`/`Stats()` 在集成测试中卡住 |
+| 对 MyGo API 理解偏差（文档与实现不一致） | 中 | Phase 0 以本地模块源码与 `ui/doc.go` 为准逐项验证，产出验证记录；MyGo 1.0 文档（`docs/ui/views.md` 等）作为补充，未实测 API 不写入代码契约 |
 | esbuild 子包增大二进制 | 低 | 独立可选子包；核心与 CLI 构建不依赖 |
 | 样式表达力不足 / 想兼容 CSS | 中 | 明确逻辑像素 + Token 边界；样式逃生舱与原生动画；后续再评估 Tailwind 子集 |
 | 过早抽象 / 脱离真实场景 | 中 | 以 `examples/counter` 和启动器真实需求驱动；Phase 2 才做重型组件与扩展 |
@@ -588,7 +648,7 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 
 ### 17.1 参考
 
-- MyGo：`github.com/egoist/mygo`，锁定 `v1.0.0-beta.17`（要求 Go 1.27.3）；API 以源码与 `ui/doc.go` 为准；核对记录见 `docs/notes/mygo-api-check.md`。
+- MyGo：`github.com/egoist/mygo`，锁定 `v1.0.0-beta.17`（要求 Go 1.27.3）；API 以源码与 `ui/doc.go` 为准；核对记录见 `docs/notes/mygo-api-check.md`；retained + signals 模型、动态样式与结构变化参考该版本 `docs/ui/views.md`、`custom-widgets.md`、`styling.md`、`rendering.md`、`performance.md`。
 - moejs：`github.com/MoeForge/moejs`，锁定 `v0.1.1`（纯 Go JS 运行时，要求 Go 1.25；依赖 `github.com/MoeForge/moego v0.1.0-alpha.3`）；eventloop 在子包 `github.com/MoeForge/moejs/eventloop`。
 - esbuild Go API / CLI：`github.com/evanw/esbuild/pkg/api`，锁定草案 `v0.28.2`（npm `esbuild` 同为 `0.28.2`）。
 - TypeScript 草案：`7.1.2`（仅 `package.json` 草案，Phase 0 未安装）。
@@ -597,10 +657,11 @@ TSX 侧重型控件只传 `streamId` / `sourceId` 等整数句柄，终端输出
 ### 17.2 Phase 0 假设验证结果（已回填）
 
 1. ~~MyGo 自定义容器承载外部 `ui.View` 的可行性与线程调度入口~~ → **已修正**：MyGo 没有外部可实现的 `ui.View` 接口；外部组件以 builder `func() ui.Element` 在当前 view 上下文嵌入，整窗用 `ui.View(func()) *ui.Content` 赋给 `mygo.WindowOptions.Content`；跨 goroutine 调度入口为 `ui.Context.Post` / `mygo.Window.Update`；Tester 由 `Frame()` drain。
-2. ~~通过 `ui.Signal` 细粒度更新节点属性 / 文本~~ → **验证通过**：`ui.Signal` 绑定文本/样式/布尔/数值/控件值等属性；无通用属性写入器，需在构造期绑定。
+2. ~~通过 `ui.Signal` 细粒度更新节点属性 / 文本~~ → **验证通过（方案修订）**：`ui.Signal` 绑定文本/样式/布尔/数值/控件值等属性；无通用反射式属性写入器，但 MyGo 1.0 属性均接受值 / `*Signal` / `*Memo` / `func() T` 绑定，结合 `s.Dynamic`/`s.When`、`ui.For`/`ui.OnCleanup` 可采用 NodeRecord 描述符渲染器通用化（见 §6.4 / D9），不再需要每控件手写响应式管道。
 3. ~~`ui.NewTester` 对嵌入实例、输入、点击、Show/For 切换的测试覆盖能力~~ → **验证通过（有边界）**：`ui.NewTester(view func(), w, h)` 可覆盖；不验证真实窗口/GPU/OS 输入法/主线程循环。
 4. ~~moejs 事件循环 `Start/Stop/Interrupt` 与 `MemoryLimit` 在 Windows 上的行为~~ → **验证通过并修正 API**：真实 API 含 `Run/Start/Stop/StopNoWait/Terminate/Interrupt/RunOnLoop/Hold/NewPromise`；超限返回 `*InterruptedError` 内含 `*MemoryLimitError` 且 JS 不可 catch；中断后 `ClearInterrupt`。
 5. ~~moejs 虚拟模块（`moejs.Link` + Resolver）注入 `@mygo-tsx/core` 与 `__mygo_bridge`~~ → **验证通过并修正注入方式**：Resolver 只返回 JS `*Module`；`__mygo_bridge` 作为 JS 虚拟模块包装经 `Runtime.SetGlobal("__mygo_host", ...)` 注入的 `NativeFunc` 全局对象。
 6. ~~`s.Of` 样式缓存复用正确性与动态样式去重策略~~ → **验证通过（部分）**：常量 bundle 在 `Of` 时一次解码可共享；动态属性用 `s.Dynamic`/`s.When`/属性函数；真实 Palette 字段为 `Background/Text/TextMuted/...`（非 `bg/fg/muted`）；状态属性仅常量；动态哈希去重待 Phase 1 实现验证。
 7. 新增发现：协议 `__mygo_tsx_meta__` 导出值不能在 `Load` 前读取 → **需修正构建契约**（源码 header/sidecar 静态元信息，见 §7.1）。
 8. 新增发现：`Close()` 的 UI 清理经异步 `Context.Post` 投递，不能在 UI 线程回调内同步等待 → **已修正关闭语义**（见 §8.2）。
+9. 新增待验证假设（Phase 1，P1-5a spike）：NodeRecord 描述符渲染器的递归 `buildNode` 在 MyGo view / `ui.For` 行上下文中可行，子节点列表 Signal 的增删/锚点移动（key=NodeID 复用与销毁）、属性 `func() T` 绑定、`s.Dynamic` 动态样式（重跑 + `styleDiff` 只重算变化属性）、`ui.OnCleanup` 清理时机、`ui.TextInput(*Signal[string])` 值托管与 `OnChange` 均符合预期 → **待实测**；若 `ui.For` 复用/移动/清理行为不匹配，回退到原生 `Show/For/DynamicOn` 特化或 per-widget 绑定（见 §6.4.5 / `03-roadmap.md`）。
