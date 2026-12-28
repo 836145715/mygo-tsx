@@ -203,6 +203,41 @@ func asFontWeight(v any) (s.Weight, error) {
 	return s.Weight(n), nil
 }
 
+func parseCursorShape(str string) (s.CursorShape, bool) {
+	switch strings.ToLower(str) {
+	case "default", "arrow":
+		return s.CursorDefault, true
+	case "pointer", "hand":
+		return s.CursorPointer, true
+	case "text", "ibeam":
+		return s.CursorText, true
+	case "move":
+		return s.CursorMove, true
+	case "ew-resize", "resizeew":
+		return s.CursorResizeEW, true
+	case "ns-resize", "resizens":
+		return s.CursorResizeNS, true
+	case "nwse-resize", "resizenwse":
+		return s.CursorResizeNWSE, true
+	case "nesw-resize", "resizenesw":
+		return s.CursorResizeNESW, true
+	case "not-allowed", "notallowed":
+		return s.CursorNotAllowed, true
+	case "crosshair":
+		return s.CursorCrosshair, true
+	case "grab":
+		return s.CursorGrab, true
+	case "grabbing":
+		return s.CursorGrabbing, true
+	case "copy":
+		return s.CursorCopy, true
+	case "alias":
+		return s.CursorAlias, true
+	default:
+		return 0, false
+	}
+}
+
 func asOverflow(v any) (s.OverflowMode, error) {
 	str, err := asString(v)
 	if err != nil {
@@ -430,6 +465,41 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 			}
 			attrs = append(attrs, s.Italic(b))
 			continue
+		case "wrap":
+			b, err := asBool(v)
+			if err != nil {
+				return nil, fmt.Errorf("wrap: %w", err)
+			}
+			attrs = append(attrs, s.Wrap(b))
+			continue
+		case "fontFeatures":
+			str, err := asString(v)
+			if err != nil {
+				return nil, fmt.Errorf("fontFeatures: %w", err)
+			}
+			attrs = append(attrs, s.FontFeatures(str))
+			continue
+		case "fontFamily":
+			str, err := asString(v)
+			if err != nil || strings.TrimSpace(str) == "" {
+				if err == nil {
+					err = fmt.Errorf("must not be empty")
+				}
+				return nil, fmt.Errorf("fontFamily: %w", err)
+			}
+			attrs = append(attrs, s.Font(str))
+			continue
+		case "cursor":
+			str, err := asString(v)
+			if err != nil {
+				return nil, fmt.Errorf("cursor: %w", err)
+			}
+			shape, ok := parseCursorShape(str)
+			if !ok {
+				return nil, fmt.Errorf("cursor: unknown value %q", str)
+			}
+			attrs = append(attrs, s.Cursor(shape))
+			continue
 		case "fontWeight":
 			w, err := asFontWeight(v)
 			if err != nil {
@@ -478,6 +548,13 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 				return nil, fmt.Errorf("%s: %w", key, err)
 			}
 			attrs = append(attrs, s.BorderColor(c))
+			continue
+		case "placeholderColor":
+			c, err := resolveColor(v)
+			if err != nil {
+				return nil, fmt.Errorf("placeholderColor: %w", err)
+			}
+			attrs = append(attrs, s.PlaceholderColor(c))
 			continue
 		case "collapse":
 			b, err := asBool(v)
@@ -543,6 +620,18 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 			attrs = append(attrs, s.Opacity(n))
 		case "fontSize":
 			attrs = append(attrs, s.FontSize(n))
+		case "lineHeight":
+			if n < 0 {
+				return nil, fmt.Errorf("lineHeight must not be negative")
+			}
+			attrs = append(attrs, s.LineHeight(n))
+		case "letterSpacing":
+			attrs = append(attrs, s.LetterSpacing(n))
+		case "maxLines":
+			if n < 0 || float64(n) != math.Trunc(float64(n)) {
+				return nil, fmt.Errorf("maxLines expects a non-negative integer, got %v", n)
+			}
+			attrs = append(attrs, s.MaxLines(int(n)))
 		case "borderWidth":
 			attrs = append(attrs, s.BorderWidth(n))
 		case "x":

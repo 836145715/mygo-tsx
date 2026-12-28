@@ -114,3 +114,64 @@ export default function App() {
 
 	closeAndDone(t, ins, tt)
 }
+
+// TestRuntimeTypographyAndLayoutStyles covers the G12 style additions used by
+// the UIArc layer: lineHeight, letterSpacing, fontFeatures, fontFamily,
+// maxLines, wrap and cursor.
+func TestRuntimeTypographyAndLayoutStyles(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	tsx := `
+import { Column, Row, Box, Text, ButtonBase } from "@mygo-tsx/core";
+export default function App() {
+  return <Column style={{ p: 12, gap: 6, w: 320, bg: "#ffffff" }}>
+    <Text label="ls-normal" style={{ w: "fit", fontSize: 16, letterSpacing: 0, noWrap: true }}>Spacing</Text>
+    <Text label="ls-wide" style={{ w: "fit", fontSize: 16, letterSpacing: 4, noWrap: true }}>Spacing</Text>
+    <Text label="lh-tight" style={{ fontSize: 14, lineHeight: 1, maxW: 70 }}>line one line two line three</Text>
+    <Text label="lh-loose" style={{ fontSize: 14, lineHeight: 1.8, maxW: 70 }}>line one line two line three</Text>
+    <Text label="tnum-text" style={{ fontFeatures: "tnum", fontFamily: "monospace", maxLines: 2 }}>1234</Text>
+    <Row label="wrap-row" style={{ wrap: true, w: 120, gap: 4 }}>
+      <Box style={{ w: 70, h: 20, bg: "#eeeeee" }} />
+      <Box style={{ w: 70, h: 20, bg: "#dddddd" }} />
+    </Row>
+    <ButtonBase label="cursor-btn" style={{ cursor: "pointer", w: 80, h: 24, bg: "#eeeeee" }}>
+      <Text>pointer</Text>
+    </ButtonBase>
+  </Column>;
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{})
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("Spacing") && tt.HasExactText("pointer") }, "typography styles mount")
+
+	normal, ok := tt.Find("ls-normal")
+	if !ok {
+		t.Fatalf("ls-normal missing")
+	}
+	wide, ok := tt.Find("ls-wide")
+	if !ok {
+		t.Fatalf("ls-wide missing")
+	}
+	if wide.W <= normal.W+10 {
+		t.Fatalf("letterSpacing did not widen text: normal=%v wide=%v", normal, wide)
+	}
+	tight, ok := tt.Find("lh-tight")
+	if !ok {
+		t.Fatalf("lh-tight missing")
+	}
+	loose, ok := tt.Find("lh-loose")
+	if !ok {
+		t.Fatalf("lh-loose missing")
+	}
+	if loose.H <= tight.H+8 {
+		t.Fatalf("lineHeight did not grow wrapped text: tight=%v loose=%v", tight, loose)
+	}
+	wrapRow, ok := tt.Find("wrap-row")
+	if !ok {
+		t.Fatalf("wrap-row missing")
+	}
+	if wrapRow.H <= 30 {
+		t.Fatalf("wrap row height = %v, want wrapped rows (>30)", wrapRow.H)
+	}
+	if _, ok := tt.Find("tnum-text"); !ok {
+		t.Fatalf("tnum-text missing")
+	}
+	closeAndDone(t, ins, tt)
+}

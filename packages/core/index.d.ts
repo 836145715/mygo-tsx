@@ -104,6 +104,20 @@ export interface StyleSpec {
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
   fontWeight?: FontWeightValue | (() => FontWeightValue);
+  /** Multiplier for line height (1.4 = 1.4x font size; 0 resets to default). */
+  lineHeight?: number | (() => number);
+  /** Tracking in DIPs (negative tightens display headings). */
+  letterSpacing?: number | (() => number);
+  /** OpenType feature tags, e.g. "tnum" for tabular numerals. */
+  fontFeatures?: string;
+  /** Font family name, e.g. "monospace". */
+  fontFamily?: string;
+  /** Maximum rendered text lines (0 = unlimited). */
+  maxLines?: number | (() => number);
+  /** Row wrapping for multi-line layouts. */
+  wrap?: boolean;
+  /** Pointer cursor shape ("pointer", "default", "text", "grab", ...). */
+  cursor?: string | (() => string);
   borderWidth?: number | (() => number);
   /** Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow). */
   shadow?: ShadowSpec | ShadowSpec[];
@@ -133,6 +147,8 @@ export interface StyleSpec {
   color?: ColorToken;
   textColor?: ColorToken;
   borderColor?: ColorToken;
+  /** Placeholder text color for native inputs. */
+  placeholderColor?: ColorToken;
   direction?: "horizontal" | "vertical" | "row" | "column";
   align?: AlignValue;
   justify?: AlignValue;
@@ -159,12 +175,20 @@ export interface ConstantStyleSpec {
   fg?: ColorToken;
   color?: ColorToken;
   borderColor?: ColorToken;
+  placeholderColor?: ColorToken;
   borderWidth?: number;
   opacity?: number;
   radius?: number;
   w?: LengthValue;
   h?: LengthValue;
   fontWeight?: FontWeightValue;
+  lineHeight?: number;
+  letterSpacing?: number;
+  fontFeatures?: string;
+  fontFamily?: string;
+  maxLines?: number;
+  wrap?: boolean;
+  cursor?: string;
   shadow?: ShadowSpec | ShadowSpec[];
   overflow?: OverflowValue;
   noWrap?: boolean;
