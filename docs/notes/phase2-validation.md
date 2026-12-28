@@ -154,7 +154,7 @@ go list -deps ./compiler | Select-String 'esbuild'
 
 ## 7. 未验证边界与妥协项
 
-1. **真实窗口 / GPU / 系统 IME**：无显示器环境仅 `ui.NewTester`（CPU 光栅/内存布局），未验证 `mygo.App.Run()` 真实窗口主循环、GPU 渲染帧率、DPI、系统级中文 IME 组合；与 Phase 0/1 边界一致。
+1. **真实窗口 / GPU / 系统 IME**：无显示器环境仅 `ui.NewTester`（CPU 光栅/内存布局），未验证 `mygo.App.Run()` 真实窗口主循环、GPU 渲染帧率、DPI、系统级中文 IME 组合；与 Phase 0/1 边界一致。**后续更新（2026-12-28）**：已在 Windows 10 amd64 桌面实机通过 `examples/smoke-window` + `plugins/automation` 验证真实窗口主循环、GPU 截图、真实输入、系统中文 IME 上屏、Reload/Close 与错误卡；详见 [`real-window-smoke.md`](./real-window-smoke.md)。macOS/Linux、高 DPI/深色主题与终端运行期仍未验证。
 2. **终端运行期**：`examples/custom-widget/main.go` 已对接真实 `plugins/terminal` API（`terminal.New`/`terminal.View`/`Close`/`Feed`，编译通过），但 Ghostty `libghostty-vt` 原生库未在无头测试中加载/验证；`TestTerminalWidgetRuntimeOptional` 默认 `t.Skip`（需 `MYGO_TSX_TEST_TERMINAL=1` 且原生库可用）。**已验证的是 custom-widget + stream 直通**（`StreamProbe`），**未验证的是终端运行时**。
 3. **`Image` 限制**：仅支持 `data:` URL（PNG/JPEG/GIF/SVG，由 `ui.DecodeImage`/`ParseSVG` 解码）或原始 SVG 标记；不读取本地文件路径/网络，不做大图缩放策略（文档/类型已标明）。
 4. **`Icon` 限制**：`ui.Icon` 按真实 API 接收 `*ui.SVG`，因此 TSX 传 SVG 标记字符串并在 UI 线程解析；动画 pose（`s.Rotate` 等）属于 Phase 3 未暴露。

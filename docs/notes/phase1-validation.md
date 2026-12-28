@@ -146,7 +146,7 @@ CGO_ENABLED=0 go build -o bin/counter.exe ./examples/counter
 
 ## 6. 未解决问题 / 临时妥协
 
-1. **真实窗口 / GPU / 系统 IME 冒烟未执行**（无显示器环境）：`ui.NewTester` 验证了同一 `Context.Post` 队列语义与交互，但没有验证真实 `mygo.App.Run()` 主循环、GPU 绘制、系统焦点/中文 IME；按 Phase 0 边界留作人工/平台冒烟。
+1. **真实窗口 / GPU / 系统 IME 冒烟未执行**（无显示器环境）：`ui.NewTester` 验证了同一 `Context.Post` 队列语义与交互，但没有验证真实 `mygo.App.Run()` 主循环、GPU 绘制、系统焦点/中文 IME；按 Phase 0 边界留作人工/平台冒烟。**后续更新（2026-12-28）**：该缺口已在 Windows 10 amd64 桌面实机由 `examples/smoke-window` 补齐，见 [`real-window-smoke.md`](./real-window-smoke.md)；macOS/Linux 等跨平台仍未验证。
 2. **`Reload` 与 `cli dev` 未实现**（Phase 2 P2-6 计划）：Phase 1 返回明确错误/提示；错误卡片暂无“重新加载”按钮。
 3. **`Dynamic` 仅最小静态实现**，不响应 component 切换；`Show`/`For` 走 JS 侧子节点列表 + 锚点指令，未做 MyGo 原生 `ui.Show`/`ui.For`/`ui.DynamicOn` 特化（P2-11 评估）。
 4. **自定义控件**：`RegisterWidget` 只支持构建期工厂 + 初始 Props + `OnDispose`；无响应式 Prop 边界更新、无 `streamId`/`sourceId` 高频流（Phase 2 P2-4/P2-5）。

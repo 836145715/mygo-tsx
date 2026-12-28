@@ -106,6 +106,8 @@
 - `compiler/` 可把 TSX 字符串直接编译并挂载；核心包不引入 esbuild。
 
 > Phase 2 完成记录（2026-12-28）：P2-1 ~ P2-10 已完成，P2-11 评估后留待 Phase 3；退出标准已由 `examples/workbench` 无头交互测试、`TestCLIDevWatchRebuildNotifyManifest` + `Reload` 测试、`examples/custom-widget` stream 测试与 `compiler/` 测试覆盖。完成项、命令证据、退出标准逐条核对、真实终端/GPU/IME 等未验证边界、性能与体积基线和偏差见 [docs/notes/phase2-validation.md](./notes/phase2-validation.md)。
+>
+> **Phase 3 前真实窗口验证（2026-12-28，Windows 10 amd64 桌面实机）**：已通过 `examples/smoke-window` + MyGo `plugins/automation` 在真实 `mygo.App.Run()` 窗口完成 GPU 截图、pointer/wheel/key/text 交互、`Context.Post` 批次、Reload（成功/失败/错误卡重新加载）、两条 Close 路径、真实 OS 中文键入（`SendInput`）与 Microsoft Pinyin 拼音上屏（`ceshi`→`测试`）；启动/空闲资源实测见 [docs/notes/real-window-smoke.md](./notes/real-window-smoke.md)。修复 1 个真实窗口/无障碍问题（错误卡片可访问名称）。macOS/Linux、终端运行期与长稳/深色/高 DPI 等仍留待 Phase 3 跨平台回归（P3-5）。
 
 ---
 
