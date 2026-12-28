@@ -25,14 +25,14 @@ mygotsx.go / adapter/ / reconciler/ / protocol/ / runtime/ / registry/ / compile
   Go 运行时、MyGo 适配器（样式/组件/事件/无障碍映射）、响应式协调器、协议、沙箱运行时、注册表、可选 esbuild 编译器、.mygopkg 归档
 cmd/mygopkg/             .mygopkg pack|verify|keygen 工具
 packages/core/           @mygo-tsx/core：TSX 运行时、响应式、core host 组件（含 Headless 原语 CheckboxBase/SwitchBase/ToggleBase/RadioGroup/RadioBase/Slider）、类型
-packages/mygoui-tsx/     mygoui-tsx（非官方 MIT 重写）：theme/ Token（含 Spacing/IconSizes/FocusRing）、appearance.ts、components/<name>.tsx（Badge/Button 别名/Kbd/Separator/Spinner/ThemeProvider）、headless/controls/<name>.tsx（10 个 Headless 纯行为组件 + hooks/utils/types）、uiarc/{button,checkbox,switch,toggle,radio-group,slider,toolbar,icons,styles,index}.tsx|ts（11 个 UIArc 样式层组件 + UIArc 命名空间 + 内联 SVG 图标）、index.ts/exports.ts barrel（index.tsx/theme.ts 兼容）、index.d.ts
+packages/mygoui-tsx/     mygoui-tsx（非官方 MIT 重写）：theme/ Token（含 Spacing/IconSizes/FocusRing）、appearance.ts、components/<name>.tsx（Badge/Button 别名/Kbd/Separator/Spinner/ThemeProvider）、headless/{controls,inputs,pickers,disclosure,overlays,display}/<name>.tsx（10 既有 Controls + 30 新增 Headless 纯行为组件 + hooks/utils/types）、uiarc/<name>.tsx + icons/styles/index（11 既有 + 30 新增 UIArc 组件 + UIArc 命名空间 + 30 个内联 SVG 图标）、index.ts/exports.ts barrel（index.tsx/theme.ts 兼容）、index.d.ts
 packages/cli/            @mygo-tsx/cli：build/dev，esbuild 打包 TSX（相对 import 静态内联；解析 mygoui-tsx → src/index.ts）
 examples/                counter / workbench / custom-widget / smoke-window / launcher / visuals / mygoui-tsx-gallery
 scripts/                 build-core（同步 runtime/core_virtual.js）、test-core、test-mygoui
 docs/                    规格/架构/路线图/组件规范/notes 验证与交接文档
 ```
 
-Gallery（`examples/mygoui-tsx-gallery/src/`）按前端式多文件组织：`ui.tsx` 仅挂载 `<App />`；`App.tsx` 负责 Appearance/布局/页签与分区导航；`catalog.ts` 纯导航数据（5 个分区：Headless 13 组/86 页、UIArc 12 组/121 页、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位 1 组/1 页）；`signals.ts` 示例信号；`responsive.ts` 断点/页面布局指标（`windowSize()` 原生信号）；`components/` 放 TopBar/Sidebar/ControlsPage/PreviewTabs/CodeBlock/ApiTable/KeyboardTable/SectionTitle；`pages/controls/<id>.tsx` 每示例一页（UIArc 预览、代码片段与 API/键盘/无障碍/Related 元数据）；`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx` 独立成页。
+Gallery（`examples/mygoui-tsx-gallery/src/`）按前端式多文件组织：`ui.tsx` 仅挂载 `<App />`；`App.tsx` 负责 Appearance/布局/页签与分区导航（根 Column 高度用 `windowSize()` 约束，主区/抽屉侧栏独立滚动）；`catalog.ts` 纯导航数据（5 个分区：Headless 13 组/86 页、UIArc 12 组/121 页、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位 1 组/1 页；`UIARC_MODULE_MAP` 映射 UIArc 页到共享组件页）；`signals.ts` 示例信号；`responsive.ts` 断点/页面布局指标（`windowSize()` 原生信号）；`components/` 放 TopBar/Sidebar/ControlsPage/PreviewTabs/CodeBlock/ApiTable/KeyboardTable/SectionTitle（Sidebar/主区/CodeBlock 使用 `ScrollView keepScrollbars` + 可见滚动条样式）；`pages/controls/<id>.tsx` 每示例一页（39 个 Headless 页 + UIArc 35 页映射，UIArc 预览、代码片段与 API/键盘/无障碍/Related 元数据）；`lab.tsx` 为 30 新组件 lab 测试入口（CLI 构建 + `MountOptions.Props{page}`）；`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx` 独立成页。
 
 ## 4. 本地验证命令（不要跑 CI）
 
@@ -69,6 +69,12 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
   - 响应式：`windowSize()` 原生 `ui.Context.Size()` 桥接（无 JS 轮询/逐帧）；断点 `<640` phone、`<780` 抽屉侧栏（绝对定位遮罩/抽屉）、`<=900` 图标化顶栏动作、`<1000` tabs 堆叠、`>=1100` 248px 侧栏；页面 padding/标题/预览卡/API 表（`<840` 堆叠）/键盘表/代码块自适应；`main.go` 窗口 `MinWidth:360, MinHeight:480`，root 布局 `fill`。
   - 运行时新增 **G28**：`windowSize()` signal + `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式；`mygoui_runtime_support_test.go::TestRuntimeWindowSizeAndPosition`、adapter/core 测试；Gallery 新增 `TestGalleryTabNavigationDatasets`、`TestGalleryResponsiveLayout`（1280×800 / 900×700 / 640×480 / 360×640 + `Tester.Resize`），真实窗口 opt-in smoke 通过菜单 `Resize compact/desktop` 实际 `SetContentSize` 验证缩放与抽屉导航。
   - 细节/差异/遗留见 [`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)。
+- **Gallery 滚动条修复 + 30 个新组件（本次切片）**：
+  - Gallery 滚动体验：根因是根 Column `h:"fill"` 在未约束窗口高度退化为内容高度（`gallery-main` 1740px > 920×700 窗口）导致 ScrollView viewport 等于内容无法滚动；`App.tsx` 根 Column 改用 `windowSize()` 驱动 `h: vp.height()`，主区 `gallery-main`/侧栏 `gallery-nav-scroll`/代码块 `code-scroll`/抽屉 Sidebar 均独立滚动并启用原生 `keepScrollbars`（6px thumb/10px track 可见滚动条不遮挡内容，CodeBlock 为独立 `ScrollView maxH:320/220`）；运行时补 **G29**（`ScrollView keepScrollbars` + `ScrollbarStyleSpec` + `nativePalette.scrollbar`）。
+  - 新组件：**Headless + UIArc 双层新增 30 对组件**（Inputs & Forms 7：Input/Field/Fieldset/Form/Number Field/OTP Field/Password Field；Pickers 4：Select/Listbox/Combobox/Autocomplete；Disclosure & Navigation 4：Accordion/Collapsible/Tabs/Navigation Menu；Overlays & Menus 10：Dialog/Alert Dialog/Drawer/Popover/Preview Card/Tooltip/Toast/Menu/Context Menu/Menubar；Display 5：Avatar/Meter/Progress/Scroll Area/Separator）。每组件独立 `.tsx` + Headless/UIArc 导出 + Gallery 独立页（Preview/Code/API/Keyboard/Accessibility/Related）+ `index.d.ts` 类型；Gallery Headless 已实现 **39/86**，UIArc tab 接入 **35/121** 页面（共享组件页 + 对应 UIArc breadcrumb）。
+  - 运行时补 **G30**（`Input password/multiline/search/maxLength/readOnly/rows` 映射原生 TextInput/TextArea）与 **G31**（`Popover/PopoverBase anchorStyle`、`DialogBase backdropStyle`、`panelCommon role` 覆盖 alertdialog/dialog、`CommonProps.onClick`、adapter `applyAuxStyle` 动态非 style 样式编译）；新增图标 EyeOff/Plus/ChevronLeft/ChevronUp/Lock/Info/CheckCircle/AlertTriangle。
+  - 测试：新增 `TestComponentLabPages`（真实 CLI lab 产物，30 个子测试逐组件交互/键盘/无障碍/视觉像素/Close 清理统计归零；`lab_test.go`）、`TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll`（滚动条像素 + 主区/侧栏/代码/抽屉独立滚动）、`TestGalleryNewComponentPages`（Gallery 新页路由/过滤/Dialog Escape/UIArc 映射）；运行时 `TestRuntimeScrollViewKeepScrollbars`、`TestRuntimeInputModes`、`adapter_test.go::TestParseScrollbarStyle`；既有 Headless/Tab/响应式测试更新占位进度断言后全部通过；`TestRealWindowGallery` opt-in smoke 扩展真实窗口主区 wheel 滚动、Accordion/Dialog/Input 文本输入/抽屉缩放。
+  - 差异/限制/测试证据见 [`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)。
 - **UIArc 双层 + Gallery 外壳/Controls 视觉对齐（上一本次切片）**：
   - `packages/mygoui-tsx/src/uiarc/` 新增 UIArc 样式层：`UIArcButton`/`UIArcCheckbox`/`UIArcTriStateCheckbox`/`UIArcCheckboxGroup`/`UIArcSwitch`/`UIArcToggle`/`UIArcToggleGroup`/`UIArcRadioGroup`/`UIArcSlider`/`UIArcToolbar`/`UIArcIcon`、`UIARC_ICONS` 内联 SVG 图标（22 个，含 X，无图标字体/网络）、`UIArc` 命名空间与样式辅助；消费 Headless 行为 + Token/Appearance；`Button` 保留为 `UIArcButton` 兼容别名；Headless 层清理固定外观（CheckboxGroup/Slider 默认无主题皮肤，保留 render/style 透传）。
   - Token 增补：`Spacing`/`IconSizes`/`FocusRing` 并挂到 `Tokens`；既有 Oklch 调色/明暗 accent/Typography/Radii/Shadows/Control/Motion 复核保留。
@@ -92,6 +98,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - 需求/架构/路线图/组件规范：[`docs/01-requirements.md`](../01-requirements.md)、[`docs/02-architecture.md`](../02-architecture.md)、[`docs/03-roadmap.md`](../03-roadmap.md)、[`docs/AI_COMPONENT_SPEC.md`](../AI_COMPONENT_SPEC.md)
 - 类型入口：[`packages/core/index.d.ts`](../../packages/core/index.d.ts)、[`packages/mygoui-tsx/index.d.ts`](../../packages/mygoui-tsx/index.d.ts)
 - mygoui-tsx 组件/约定：[`packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、Gallery：[`examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md)
+- 本轮滚动条 + 30 新组件对照/测试证据：[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)
 - Controls 对照/差异/证据：[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)
 - UIArc 双层 + Gallery 外壳/Controls 视觉对齐：[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)
 - Gallery 顶部 Tab 联动导航 + 响应式：[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)
@@ -112,6 +119,9 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 | G24 | `IndicatorMotion`/`PositionMotion`/`ContentTransition`（图标 morph 等）以 enter/exit/animate 近似 |
 | G25 | `onKeyDown` 为观察型不可消费；无 Ref/命令式 `Focus()`/`SetChanged()` |
 | G28 | 已修：`windowSize()` 原生 `ui.Context.Size()` 响应式信号 + `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式（详见 Gap Register §1） |
+| G29 | 已修：`ScrollView keepScrollbars` + `ScrollbarStyleSpec` + `nativePalette.scrollbar`；Gallery 根高度绑定窗口、主区/侧栏/代码/抽屉独立滚动并显示原生滚动条 |
+| G30 | 已修：`Input password/multiline/search/maxLength/readOnly/rows` 映射 MyGo TextInput/TextArea（Password Field/多行输入） |
+| G31 | 已修：`anchorStyle`/`backdropStyle`/panel role 覆盖/`CommonProps.onClick`/aux style 编译（Popover/Drawer/AlertDialog/ContextMenu） |
 
 ## 9. Worker 工作约定
 

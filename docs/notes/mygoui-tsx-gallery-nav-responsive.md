@@ -90,15 +90,16 @@ Icons：参考 `icons.go` 为动态 Lucide 图标浏览器（All/Favorites/Recen
 
 - 顶栏品牌文字/`UIArc` Badge 在 phone 以下隐藏但按钮保留 `label="mygoui-tsx Gallery"`；tab `role=tab` + `accessSelected`；Preview/Code 同样使用 `role=tab`/`tablist`。
 - 宽屏不设右侧 Inspector/TOC 栏（参考 `showInspector` 在 `>=1180` 显示）；内容保持 `maxW:860` 居中，多余宽度留白而非拉伸文本行，符合参考 stage 最大宽度设计。
+- **滚动条与独立滚动（2026-12-28 补充，G29）**：根 Column 高度改为 `windowSize()` 驱动 `h: vp.height()`，修复 `h:"fill"` 退化为内容高度导致 `gallery-main`/侧栏 viewport 等于内容无法滚轮滚动的问题；`gallery-main`/`gallery-nav-scroll`/抽屉 Sidebar/`code-scroll` 均 `keepScrollbars` + 6px thumb/10px track（`nativePalette.scrollbar` 随主题），侧栏与主内容、代码块独立滚动，窄窗抽屉内也可滚且滚动条可见；`CodeBlock` 独立 ScrollView（`maxH` 桌面 320 / 手机 220）。测试见 `scroll_test.go::TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll` 与 `TestRealWindowGallery` 新步骤。
 
 ## 3. 差异与未做项
 
-- **UIArc 页面覆盖**：仅 8 个易复用页接入真实预览（Button 等 Controls 8 页 + Slider）；其余 113 页为占位，未逐组实现全部 UIArc 组件页。UIArc 复用页的文案/API 元数据仍为现有 Headless Controls 对照页内容，而非逐页照搬 `pages_*.go` 的 UIArc Summary/API（后续逐组扩充时替换）。
+- **UIArc 页面覆盖**：8 个易复用页接入真实预览（Button 等 Controls 8 页 + Slider）；本轮扩充后另有 27 页映射接入（Inputs & Form 6 + Pickers 4 + Overlays & Menus 9 + Display 3 + Navigation 3 + Controls tabs + Desktop scroll-area），共 **35/121** 页真实预览，其余 86 页仍为占位；新组件页共用 `pages/controls/<id>.tsx` 预览与元数据（`UIARC_MODULE_MAP` 映射，UIArc breadcrumb 显示对应页/组标题），并非逐页照搬 `pages_*.go` 的 UIArc Summary/API。
 - **Blocks/Screens 概览**：参考默认显示 Overview 概览网格/卡片；本切片默认落在第一组第一页（Blocks `Analytics/KPI drilldown`、Screens `Dashboards/Metrics dashboard`），侧栏无 `Overview` 快捷项，均为占位页；未实现 Thumbnail/Screen 画布。
 - **Icons**：仅占位分组，未实现 Lucide 图标浏览器/收藏/最近/集合/绘制/筛选。
 - **侧栏尺寸**：参考使用可拖拽 `SplitPane`（210–320）与 `SplitPane` 面板持久化；这里使用响应式固定宽度（248/232/216）+ 窄屏抽屉，无拖拽调整与宽度持久化。
 - **参考辅助功能未做**：Appearance popover（density/reveal/reveal 预设）、Command palette、预览 viewport/全屏/Reset/缩放、Inspector “On this page”、代码复制/高亮/Toast、侧栏列表滚动渐隐、URL 路由/历史、Appearance 偏好持久化。
-- **窄屏抽屉动画**：使用 `Show` 直接挂载/卸载 + 绝对定位（无遮罩淡入/抽屉滑入动画）；点击外部/导航可关闭，Escape 关闭未实现（缺全局键消费，G25）。
+- **窄屏抽屉动画**：使用 `Show` 直接挂载/卸载 + 绝对定位（无遮罩淡入/抽屉滑入动画）；点击外部/导航可关闭，Escape 关闭未实现（缺全局键消费，G25）；抽屉内导航仍可滚轮/拖动滚动条滚动（`TestGalleryCompactDrawerScroll`）。
 - **测试边界**：`ui.NewTester` 覆盖 1280×800、900×700、640×480、360×640 与 `Tester.Resize` 动态往返；真实窗口 opt-in smoke 通过 `Gallery → Resize compact / Resize desktop` 菜单调用 `Window.SetContentSize(640×480 / 1040×720)` 实际验证窗口缩放与抽屉导航（Windows 桌面实机）。macOS/Linux 真实窗口缩放未在本机验证。
 
 ## 4. 测试与本地验证证据

@@ -153,3 +153,7 @@
 - **G22/G23/G25**：ToggleGroup/Toolbar `NoLoop` 仍忽略、无溢出菜单/分组；Slider 未暴露 `Track/Indicator/Thumb` 可组合部件、`OnCommit`/`dragging`/Shift+Arrow；`onKeyDown` 为观察型不可消费、无 Ref/命令式 `Focus()`/`SetChanged()`。侧栏折叠/过滤/键盘导航为 UIArc Gallery 层自行实现，未引入通用 tree/keyboard 控件。
 - **Gallery 未做的参考外围功能**：Appearance popover（density/reveal/theme transition 预设）、Search command palette、Preview viewport/全屏/Reset、代码块复制/语法高亮/Toast、GitHub 按钮/Tooltip、缩放/Inspector/右侧 TOC、真实 `ThemeScope` 嵌套；其余 12 组仍占位。
 - **图标/品牌**：仅本次所需的 22 个内联 SVG；如需完整图标库可后续新增 `uiarc/icons` 分文件导出，保持无外部字体/网络依赖。
+
+## 6. 滚动条补充（2026-12-28 扩充，G29）
+
+本轮把 Gallery 根 Column 高度改为 `windowSize()` 绑定窗口（修复 `h:"fill"` 退化为内容高度导致 ScrollView 无法滚轮滚动），并在主内容 `gallery-main`、侧栏 `gallery-nav-scroll`、抽屉 Sidebar、代码块 `code-scroll` 启用原生 `ScrollView keepScrollbars` 可见滚动条与 6px thumb/10px track；`CodeBlock` 改为独立 ScrollView（`maxH`）。Controls 9 页与新 30 页页面内容都受益：长 API reference/Keyboard/Accessibility/Related 页面主区独立滚动，侧栏保持固定，代码长块可独立滚动，窄窗抽屉内也可滚动。补充证据：`scroll_test.go::TestGalleryScrollAreas`、`TestGalleryCompactDrawerScroll`、`Mygoui_runtime_support_test.go::TestRuntimeScrollViewKeepScrollbars`、`TestRealWindowGallery` 新步骤；详细见 [`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)。
