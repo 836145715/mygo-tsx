@@ -50,8 +50,10 @@ jobs:
           npm run build:core
           git diff --exit-code runtime/core_virtual.js runtime/jsx_runtime_virtual.js
 
-      - name: Core unit tests
-        run: npm run test:core
+      - name: Core and package unit tests
+        run: |
+          npm run test:core
+          npm run test:mygoui
 
       - name: Typecheck examples
         run: npm run typecheck:examples

@@ -105,10 +105,12 @@ mygo-tsx/
 ├── mygotsx.go                    # 公开 API：Engine / Instance / 选项
 ├── packages/
 │   ├── core/                     # @mygo-tsx/core：jsx-runtime、signal、组件、类型
-│   └── cli/                      # @mygo-tsx/cli：build / dev
+│   ├── cli/                      # @mygo-tsx/cli：build / dev
+│   └── mygoui-tsx/               # mygoui-tsx：UIArc 风格主题底座 + 基础组件（非官方，MIT）
 ├── examples/
 │   ├── counter/                  # MVP 示例（Go 宿主 + TSX）
-│   └── custom-widget/            # 第二阶段示例
+│   ├── custom-widget/            # 第二阶段示例
+│   └── mygoui-tsx-gallery/       # mygoui-tsx 最小垂直切片 Gallery（无头测试 + opt-in 真实窗口）
 ├── docs/
 │   ├── 01-requirements.md
 │   ├── 02-architecture.md
@@ -244,7 +246,7 @@ type widgetSpec struct {
 
 #### 6.4.4 样式、控件与既有章节的衔接
 
-- **样式编译**：样式包为 `github.com/egoist/mygo/style`（惯例导入为 `s`）。`s.Of(attrs ...s.Attr) s.Attr` 返回 bundle，常量部分解码一次、可缓存共享；动态部分（函数/信号/memo、`s.When`、`s.Dynamic`）逐元素绑定。`s.Palette` 是 `var Palette Colors`，真实字段为 `Background, Surface, SurfaceHover, SurfacePressed, Border, Text, TextMuted, Accent, AccentHover, AccentPressed, AccentText, Danger, Warning, Success, Selection, Focus, Scrollbar, BorderStrong, Inverse, InverseText, MenuHighlight, MenuHighlightText`（没有 `bg/fg/muted` 字段）。交互态 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled / s.Checked / s.Enter / s.Exit` 均为 `func(...Attr) Attr` 且**内部只接受常量属性**（不能嵌套动态值、`s.When` 或状态）；hover/pressed 状态由引擎解析，不触发 Go 回调。动态样式 ID 按内容哈希去重；整组切换优先用共享 bundle + `s.Dynamic`/`s.When`，也可用单个属性函数绑定。
+- **样式编译**：样式包为 `github.com/egoist/mygo/style`（惯例导入为 `s`）。`s.Of(attrs ...s.Attr) s.Attr` 返回 bundle，常量部分解码一次、可缓存共享；动态部分（函数/信号/memo、`s.When`、`s.Dynamic`）逐元素绑定。`s.Palette` 是 `var Palette Colors`，真实字段为 `Background, Surface, SurfaceHover, SurfacePressed, Border, Text, TextMuted, Accent, AccentHover, AccentPressed, AccentText, Danger, Warning, Success, Selection, Focus, Scrollbar, BorderStrong, Inverse, InverseText, MenuHighlight, MenuHighlightText`（没有 `bg/fg/muted` 字段）。交互态 `s.Hover / s.Pressed / s.Focused / s.FocusVisible / s.Disabled / s.Checked / s.Enter / s.Exit` 均为 `func(...Attr) Attr` 且**内部只接受常量属性**（不能嵌套动态值、`s.When` 或状态）；hover/pressed 状态由引擎解析，不触发 Go 回调。动态样式 ID 按内容哈希去重；整组切换优先用共享 bundle + `s.Dynamic`/`s.When`，也可用单个属性函数绑定。除基础几何/语义色外，适配器还支持 `shadow`（单/多图层 `s.Shadow(BoxShadow)`）、`fontWeight`、`alignSelf`、`overflow`、`noWrap`、长度关键字 `w/h/min*/max*: "fill"|"fit"|"auto"|"minContent"|"maxContent"` 与交互态 `focusVisible`（mygoui-tsx 切片补齐，见 `docs/notes/mygoui-tsx-gaps.md`）。`ThemeProvider` 支持 `theme` / `accent` / `spacing` / `palette`（语义色 + 焦点环/圆角/字号覆盖，映射 `ui.Theme` 派生副本）。
 - **`s.Dynamic` 的代价与语义**：`s.Dynamic(func() s.Attr { ... })` 在它读到的 Signal 变化时会**重跑整个样式函数**并重新解码返回的 `Attr`；但 MyGo 的 `styleDiff` 会逐属性比较新旧样式，只对真正变化的属性做重绘 / 重排 / 文本 shaping（见 MyGo `performance.md`）。因此文档约定：`s.Dynamic` 内应返回共享的常量 bundle 或少量属性，变更频繁的属性优先用单属性函数绑定 / `s.When`；NodeRecord 的样式 Signal 作为 `s.Dynamic` 的读取源即可。
 - **`Content()` / `Render()`**：`Content()` 返回 `ui.View(func(){ ins.Render() })` 赋给 `WindowOptions.Content`；`Render()` 在 MyGo view 构建上下文（`ui.Current()` 有效）中调用 `buildNode(rootRecord)` 创建并返回根元素。`buildNode` 只能在 MyGo 允许的 view / `Children` / `For` / `Show` / `Dynamic` 上下文中递归执行，禁止在异步回调或普通 goroutine 中构造元素。
 - **控制流**：`Show` / `For` / `Dynamic` 在 MVP 统一映射为"条件或列表变化 → 修改父记录的子节点列表 Signal → `ui.For` 按 key 复用/销毁/构建"。后续可在 Phase 2 将 `Show` / `For` / `Dynamic` 特化映射到 MyGo 原生 `ui.Show` / `ui.For` / `ui.DynamicOn` 以保留原生语义与性能，这是可选优化而非 MVP 前置。

@@ -4,6 +4,17 @@ All notable changes to mygo-tsx are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning; the bridge protocol remains v1 across this phase.
 
+## [Unreleased]
+
+### Added
+
+- **mygoui-tsx vertical slice**
+  - New workspace package `packages/mygoui-tsx` (MIT, unofficial): mygoui/UIArc-inspired light/dark Appearance, Oklch neutral scale, 8 accents, semantic tokens/tones/shadows/motion presets, `ThemeProvider` with native `palette` overrides, and 5 base components (`Badge`, `Separator`, `Kbd`, `Spinner`, `Button`).
+  - New gallery `examples/mygoui-tsx-gallery` with real CLI build, headless `ui.NewTester` pixel/interaction/theme/cleanup tests, temp-dir PNG evidence, and opt-in real-window automation smoke.
+  - `@mygo-tsx/core` / adapter style gaps filled with regression tests: `shadow` BoxShadow (single/layers), `fontWeight`, length keywords (`fill`/`fit`/`auto`/`minContent`/`maxContent`), `alignSelf`, `overflow`, `noWrap`, `focusVisible` state, native continuous-rotation `Spinner` (`ui.Spinner`), and `ThemeProvider.palette` semantic color/focus-ring overrides.
+  - `@mygo-tsx/cli` resolves the `mygoui-tsx` workspace TSX package; `npm run test:mygoui`, `npm run build:gallery`; CI runs the new package unit tests.
+  - Gap register: `docs/notes/mygoui-tsx-gaps.md`; validation: `docs/notes/mygoui-tsx-slice-validation.md`.
+
 ## [0.3.0] - 2026-12-28
 
 Phase 3 — visual enhancements, developer experience and distribution.

@@ -74,6 +74,7 @@ export default function App() {
 | `Canvas` | `commands: CanvasCommand[]`、`width`、`height`（画布像素，`1..2048`、面积 ≤ 4M） | 离屏 `ui.NewCanvas` 缓存，仅命令/尺寸变化时重绘；`style` 的 `w`/`h` 控制布局尺寸 |
 | `ShaderBox` | `preset: "shimmer" \| "wave" \| "meshGradient" \| "blur"`、`uniforms`（白名单）、`fps?`（≤60）、`radius?` | Go 注入 `Time` 并请求帧；默认只允许白名单预设/Uniforms；`shader` 自定义 Kage 源码仅宿主 `TrustCustomShaders` 时允许 |
 | `Badge` | `text` 或 children | `ui.Badge` |
+| `Spinner` | `style` 尺寸（`w/h`）与颜色（`fg`）、`label` | 原生 `ui.Spinner()` 不确定进度指示，持续旋转在 Go 原生层完成（无 JS 帧循环）；无头可用 `tt.Advance` 验证 |
 | `Divider` | — | `ui.Divider()` |
 | `Progress` | `value: 0..1`（负数表示不确定进度） | `ui.ProgressBar` |
 
@@ -88,13 +89,13 @@ export default function App() {
 | `Menu` | `label`、`items: {label, value?, separator?, disabled?, checked?, danger?}[]`、`open`、`onChange`、`onSelect(value)` | `ui.PopoverMenuButton` 窗口内菜单（`ui.Menu` 数据） |
 | `Toast` | `id?`、`title`/`message`、`description?`、`type?`、`timeout?`（毫秒，负值常驻）、`onClose?` | `ui.Context.AddToast`，卸载时自动关闭 |
 | `Shortcut` | `keyName` 或 `hotkey`（如 `"ctrl+k"`）、`mods?`、`onTrigger` | `ui.Shortcut`；JSX 的 `key` 是保留属性，**不要**用 `key` 传按键名；同一窗口多个 Instance 注册相同快捷键时 MyGo 只触发最后注册的匹配项（多插件并排时用受控聚焦控件键盘事件或条件挂载 `Shortcut`） |
-| `ThemeProvider` | `theme: "light" \| "dark" \| "inherit"`、`accent?`、`spacing?` | 映射 `ui.Themed` / `ui.NewThemeKey` / `ThemeKey.With`；`inherit` 回退到外层主题 |
+| `ThemeProvider` | `theme: "light" \| "dark" \| "inherit"`、`accent?`、`spacing?`、`palette?`（语义色 + `focusRingWidth/focusRingOffset/radius/fontSize`） | 映射 `ui.Themed` / `ui.NewThemeKey` / `ThemeKey.With` 与 `ui.Theme` 派生覆盖；`inherit` 回退到外层主题 |
 
 ## 3. 语义 Token 与样式
 
 **样式声明方式**：只使用 mygo-tsx 的原生语义 props + Token（`style={{ p: 12, gap: 8, bg: "surface", fg: "fg", radius: 6 }}`）。**不要**使用 `className`、CSS class 语法、CSS 字符串样式（如 `style="padding: 12px"`、`"12px"`）或任何工具类/原子类写法；没有浏览器 DOM/CSS 引擎，也没有原子类提取步骤。
 
-样式属性（逻辑像素）：`w h minW minH maxW maxH gap gapX gapY grow shrink p px py pt pr pb pl radius opacity fontSize borderWidth`，以及交互态 `hover pressed focused disabled`（内部只能放常量样式）。
+样式属性（逻辑像素）：`w h minW minH maxW maxH gap gapX gapY grow shrink p px py pt pr pb pl radius opacity fontSize fontWeight borderWidth shadow overflow noWrap alignSelf`，以及交互态 `hover pressed focused focusVisible disabled`（内部只能放常量样式）。`w/h/minW/minH/maxW/maxH` 还接受长度关键字 `"fill" | "fit" | "auto" | "minContent" | "maxContent"`；`fontWeight` 接受数字或 `"regular" | "medium" | "semibold" | "bold"` 等；`shadow` 接受 `{ x?, y?, blur?, spread?, color?, inset? }` 或图层数组；`overflow` 取 `"visible" | "clip" | "scroll" | "scrollX" | "scrollBoth" | "clipX" | "clipY"`。
 
 颜色 Token（映射 MyGo `style.Palette`，也接受 `#rrggbb` / hex）：`bg`(`background`)、`surface`、`surfaceHover`、`surfacePressed`、`border`、`borderStrong`、`fg`(`text`)、`muted`(`textMuted`)、`accent`、`accentHover`、`accentPressed`、`accentText`、`danger`、`warning`、`success`、`selection`、`focus`、`scrollbar`、`inverse`、`inverseText`、`menuHighlight`、`menuHighlightText`。
 

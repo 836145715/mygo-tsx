@@ -156,6 +156,15 @@
 
 > Phase 3 依赖评估（2026-12-28）：`go list -m -versions` / `go list -m -u` / `git ls-remote --tags` 显示 MyGo 最新为 `v1.0.0-beta.17`（仍 beta，无更新版本可升），moejs 最新稳定为 `v0.1.1`、`v0.2.0` 仅 alpha 预发布；按不追 alpha/beta 原则保持锁定 `v1.0.0-beta.17` / `v0.1.1`，esbuild `0.28.2` 与 TypeScript `7.1.2` 亦无稳定升级需求。结论与命令记录见 [`docs/notes/phase3-validation.md`](./notes/phase3-validation.md) 与 [`docs/notes/dependencies.md`](./notes/dependencies.md)。
 
+## mygoui-tsx 最小垂直切片（v0.4 前置验证，2026-12-28）
+
+**目标**：用 mygo-tsx 的 TSX 方式重写 `Cyenoch/mygoui`（MIT）UIArc 风格的主题底座与最小基础组件，验证运行时并补齐/登记缺口。
+
+- 已完成：workspace 包 [`packages/mygoui-tsx`](../packages/mygoui-tsx/README.md)（UIArc light/dark Appearance、8 accent、Oklch 中性色、明暗语义 Token、阴影/圆角/字号/动效预设、`ThemeProvider` + 原生 `palette` 覆盖；`Badge` / `Separator` / `Kbd` / `Spinner` / `Button` 5 个组件）；Gallery [`examples/mygoui-tsx-gallery`](../examples/mygoui-tsx-gallery/README.md)（真实 CLI 构建 + 无头 `ui.NewTester` 像素/交互/主题/清理测试 + 截图临时证据 + opt-in 真实窗口 smoke）。
+- 补齐运行时缺口（已带回归测试）：`shadow`、`fontWeight`、长度关键字 `w/h:"fit"|"fill"|...`、`alignSelf`、`overflow`、`noWrap`、`focusVisible` 状态、核心原生 `Spinner`（持续旋转，`ui.Spinner`）、`ThemeProvider.palette` 语义色与焦点环覆盖、CLI 解析 `mygoui-tsx` workspace TSX 包。
+- 延后：通用 JS 声明的 `loop/keyframes` 无限动画、`Appearance.reduceMotion` 接入 MyGo `MotionSystem`、嵌套 `ThemeScope`/JSX Context、通用 role/aria props、`compiler.LoadTSX` 解析 workspace TSX 包，以及 mygoui 其余组件（本切片范围外）。
+- 验证记录与缺口逐条登记见 [`docs/notes/mygoui-tsx-slice-validation.md`](./notes/mygoui-tsx-slice-validation.md) 与 [`docs/notes/mygoui-tsx-gaps.md`](./notes/mygoui-tsx-gaps.md)。
+
 ## 里程碑总览
 
 | 里程碑 | 对应 Phase | 标志 |
