@@ -234,6 +234,14 @@ func compileStyleAttrs(spec map[string]any, allowStates bool) ([]s.Attr, error) 
 			attrs = append(attrs, s.MaxHeight(n))
 		case "gap":
 			attrs = append(attrs, s.Gap(n))
+		case "gapX":
+			attrs = append(attrs, s.GapX(n))
+		case "gapY":
+			attrs = append(attrs, s.GapY(n))
+		case "grow":
+			attrs = append(attrs, s.Grow(n))
+		case "shrink":
+			attrs = append(attrs, s.Shrink(n))
 		case "p":
 			attrs = append(attrs, s.Padding(n))
 		case "px":

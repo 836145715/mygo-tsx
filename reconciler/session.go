@@ -40,6 +40,8 @@ type Options struct {
 	DisableDynamicCode bool
 	MaxDynamicSource   int
 	Modules            []runtime.HostModule
+	// InitialProps is passed to the module's __mygo_mount(props) hook.
+	InitialProps map[string]any
 
 	// DevMode controls strict protocol validation (reserved for Phase 2
 	// widget/property checks; handle-level validation is always strict).
@@ -147,7 +149,13 @@ func (s *Session) Mount(ctx context.Context) (uint32, error) {
 	if s.closed.Load() {
 		return 0, protocol.ErrClosed
 	}
-	res, err := s.script.Call(ctx, "__mygo_mount")
+	var res any
+	var err error
+	if len(s.opts.InitialProps) > 0 {
+		res, err = s.script.Call(ctx, "__mygo_mount", map[string]any(s.opts.InitialProps))
+	} else {
+		res, err = s.script.Call(ctx, "__mygo_mount")
+	}
 	if err != nil {
 		s.reportError(err)
 		return 0, err
@@ -175,6 +183,12 @@ func (s *Session) Err() error {
 // reportError records the first error and notifies Options.OnError.
 func (s *Session) reportError(err error) {
 	if err == nil {
+		return
+	}
+	// Errors produced while/after the Session is being closed (for example a
+	// queued event task interrupted by Terminate) are expected teardown noise,
+	// not instance errors.
+	if s.closed.Load() {
 		return
 	}
 	if !isStructured(err) {

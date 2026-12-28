@@ -1,12 +1,21 @@
 package mygo
 
 import (
+	"image"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygotsx/registry"
 )
 
 // widgetContext implements registry.WidgetContext for a custom widget.
 type widgetContext struct {
+	a   *Adapter
 	rec *NodeRecord
 }
 
@@ -14,96 +23,270 @@ func (w *widgetContext) NodeID() uint32 { return w.rec.ID }
 
 func (w *widgetContext) Prop(key string) any { return w.rec.props[key] }
 
+func (w *widgetContext) PropString(key string) string {
+	return propStringAny(w.rec.props[key])
+}
+
+func (w *widgetContext) PropInt(key string) int {
+	f, ok := propFloatAny(w.rec.props[key])
+	if !ok {
+		return 0
+	}
+	return int(f)
+}
+
+func (w *widgetContext) PropSignal(key string) *ui.Signal[any] {
+	return w.a.propSignal(w.rec, key)
+}
+
+func (w *widgetContext) OnProp(key string, fn func(value any)) {
+	if fn == nil {
+		return
+	}
+	w.rec.propWatchers[key] = append(w.rec.propWatchers[key], fn)
+	// Deliver the current value once so widgets can initialise without
+	// reading Prop separately.
+	if v, ok := w.rec.props[key]; ok {
+		func() {
+			defer func() { _ = recover() }()
+			fn(v)
+		}()
+	}
+}
+
+func (w *widgetContext) Emit(event string, payload map[string]any) {
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	if _, ok := payload["type"]; !ok {
+		payload["type"] = event
+	}
+	if _, ok := payload["target"]; !ok {
+		payload["target"] = w.rec.ID
+	}
+	w.a.dispatchEvent(w.rec, event, payload)
+}
+
 func (w *widgetContext) OnDispose(fn func()) {
 	if fn != nil {
 		w.rec.disposers = append(w.rec.disposers, fn)
 	}
 }
 
+func (w *widgetContext) Stream(id uint32) (*registry.Stream, bool) {
+	if w.a.opts.Streams == nil || id == 0 {
+		return nil, false
+	}
+	return w.a.opts.Streams.LookupStream(id)
+}
+
+func (w *widgetContext) SubscribeStream(id uint32, fn func(data []byte)) bool {
+	stream, ok := w.Stream(id)
+	if !ok || stream == nil || fn == nil {
+		return false
+	}
+	a := w.a
+	rec := w.rec
+	unsub := stream.Subscribe(func(data []byte) {
+		payload := append([]byte(nil), data...)
+		a.Post(func() {
+			if rec.disposed || rec.Gen != a.gen.Load() {
+				return
+			}
+			func() {
+				defer func() { _ = recover() }()
+				fn(payload)
+			}()
+		})
+	})
+	w.OnDispose(unsub)
+	return true
+}
+
+// watchNative reports changes coming from the native control (not from
+// applyProp's JS-driven writes) through the node's registered "change" event.
+func watchNative[T comparable](rec *NodeRecord, gen func() uint64, sig *ui.Signal[T], last *T, on func(T)) {
+	if sig == nil {
+		return
+	}
+	*last = sig.Peek()
+	ui.Watch(sig.Get, func(v, _ T) {
+		if rec.Gen != gen() || rec.disposed {
+			return
+		}
+		if v == *last {
+			return
+		}
+		*last = v
+		if on != nil {
+			on(v)
+		}
+	})
+}
+
+var (
+	emptyIconOnce  sync.Once
+	emptyIconSVG   *ui.SVG
+	emptyImageOnce sync.Once
+	emptyImage     *ui.Bitmap
+)
+
+func emptyIcon() *ui.SVG {
+	emptyIconOnce.Do(func() {
+		emptyIconSVG = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>`))
+	})
+	return emptyIconSVG
+}
+
+func emptyBitmap() *ui.Bitmap {
+	emptyImageOnce.Do(func() {
+		emptyImage = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1)))
+	})
+	return emptyImage
+}
+
+// styleAttr builds the dynamic style binding for a record. Style IDs are
+// compiled lazily on first use; lookups happen on the UI thread.
+func (a *Adapter) styleAttr(rec *NodeRecord) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		id := rec.styleID.Get()
+		if id == 0 {
+			return s.Attr{}
+		}
+		if attr, ok := a.styles[id]; ok {
+			return attr
+		}
+		return s.Attr{}
+	})
+}
+
+func (a *Adapter) gridAttr(rec *NodeRecord) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		cols := rec.gridCols.Get()
+		rows := rec.gridRows.Get()
+		attrs := make([]s.Attr, 0, 2)
+		if cols.Len() > 0 {
+			attrs = append(attrs, s.Columns(cols))
+		} else {
+			attrs = append(attrs, s.Columns(s.Repeat(1, s.Fr(1))))
+		}
+		if rows.Len() > 0 {
+			attrs = append(attrs, s.Rows(rows))
+		}
+		return s.Of(attrs...)
+	})
+}
+
+func (a *Adapter) common(rec *NodeRecord, el ui.Element) ui.Element {
+	if !el.Valid() {
+		return el
+	}
+	el = el.Style(a.styleAttr(rec)).
+		Disabled(func() bool { return rec.disabled.Get() }).
+		Hidden(func() bool { return rec.hidden.Get() })
+	if _, ok := rec.props["label"]; ok {
+		el = el.Label(func() string { return rec.label.Get() })
+	}
+	return el
+}
+
+func (a *Adapter) click(rec *NodeRecord, el ui.Element) ui.Element {
+	// Only bind a native OnClick when the JS side registered a click listener:
+	// in MyGo, clickable children absorb presses before their ancestors, so
+	// always attaching OnClick to every Text/Box would stop clicks reaching a
+	// parent ButtonBase (or a native tab/row).
+	if _, ok := rec.events["click"]; !ok {
+		return el
+	}
+	return el.OnClick(func() {
+		a.dispatchEvent(rec, "click", map[string]any{"type": "click", "target": rec.ID})
+	})
+}
+
+func (a *Adapter) buildChildren(rec *NodeRecord) {
+	ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+		child := a.nodes[id]
+		if child == nil || child.disposed {
+			return
+		}
+		a.buildNode(child)
+	})
+}
+
+func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
+	ui.DynamicOn(func() uint32 {
+		cs := rec.children.Get()
+		if idx >= 0 && idx < len(cs) {
+			return cs[idx]
+		}
+		return 0
+	}, func(id uint32) {
+		if id == 0 {
+			return
+		}
+		child := a.nodes[id]
+		if child == nil || child.disposed {
+			return
+		}
+		a.buildNode(child)
+	})
+}
+
+func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) {
+	panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label.Get() })
+}
+
 // buildNode is the recursive NodeRecord descriptor renderer. It must run in
-// a MyGo view construction context (view root, Children, For row, Show branch
-// or Dynamic).
+// a MyGo view construction context (view root, Children, For row, Show branch,
+// Dynamic or DynamicOn).
 func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	a.buildCount.Add(1)
 	ui.OnCleanup(func() {
-		rec.events = make(map[string]uint32)
-		for _, fn := range rec.disposers {
-			safeCall(fn)
-		}
-		rec.disposers = nil
 		a.cleanupCount.Add(1)
 	})
 
-	styleAttr := func() s.Attr {
-		return s.Dynamic(func() s.Attr {
-			id := rec.styleID.Get()
-			if id == 0 {
-				return s.Attr{}
-			}
-			if attr, ok := a.styles[id]; ok {
-				return attr
-			}
-			return s.Attr{}
-		})
-	}
-	common := func(el ui.Element) ui.Element {
-		el = el.Style(styleAttr()).
-			Disabled(func() bool { return rec.disabled.Get() }).
-			Hidden(func() bool { return rec.hidden.Get() })
-		return el
-	}
-	withLabel := func(el ui.Element) ui.Element {
-		return el.Label(func() string { return rec.label.Get() })
-	}
-	children := func() {
-		ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
-			child := a.nodes[id]
-			if child == nil {
-				return
-			}
-			a.buildNode(child)
-		})
-	}
-	click := func(el ui.Element) ui.Element {
-		return el.OnClick(func() {
-			a.dispatchEvent(rec, "click", map[string]any{"type": "click", "target": rec.ID})
-		})
+	children := func() { a.buildChildren(rec) }
+
+	// A registered custom widget overrides a built-in component of the same
+	// name (keeps Phase 1's Badge registration working and lets hosts wrap or
+	// replace a built-in).
+	if factory := a.opts.Widgets[rec.Type]; factory != nil {
+		return a.buildWidget(rec, children)
 	}
 
 	switch rec.Type {
 	case "Box":
 		el := ui.Box()
-		el = withLabel(common(el))
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
 		el.Children(children)
 		return el
 	case "Column":
 		el := ui.Column()
-		el = withLabel(common(el))
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
 		el.Children(children)
 		return el
 	case "Row":
 		el := ui.Row()
-		el = withLabel(common(el))
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
 		el.Children(children)
 		return el
 	case "ScrollView":
 		el := ui.ScrollView()
-		el = withLabel(common(el))
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
+		el.Children(children)
+		return el
+	case "ButtonBase":
+		el := ui.ButtonBase()
+		el = a.click(rec, a.common(rec, el))
 		el.Children(children)
 		return el
 	case "Text":
 		el := ui.Text(func() string { return rec.text.Get() })
-		el = common(el)
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Button":
 		el := ui.Button(func() string { return rec.text.Get() })
-		el = common(el)
-		el = click(el)
+		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Input":
 		ti := ui.TextInput(rec.value)
@@ -122,7 +305,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 				"value":  rec.value.Peek(),
 			})
 		})
-		el := common(ti.Element)
+		el := a.common(rec, ti.Element)
 		return el
 	case "ErrorCard":
 		el := ui.Column().
@@ -137,36 +320,649 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			ui.Text(func() string { return rec.text.Get() }).Label("mygo-tsx-error-message")
 		})
 		return el
-	default:
-		if factory := a.opts.Widgets[rec.Type]; factory != nil {
-			wc := &widgetContext{rec: rec}
-			builder, err := factory(wc)
-			if err != nil {
-				return a.buildInlineError("widget " + rec.Type + ": " + err.Error())
-			}
-			if builder == nil {
-				return a.buildInlineError("widget " + rec.Type + " returned nil builder")
-			}
-			var el ui.Element
-			func() {
-				defer func() {
-					if r := recover(); r != nil {
-						el = a.buildInlineError("widget " + rec.Type + " panic: " + r2s(r))
-					}
-				}()
-				el = builder()
-			}()
-			if !el.Valid() {
-				return a.buildInlineError("widget " + rec.Type + " returned invalid element")
-			}
-			el = common(el)
-			if len(rec.children.Peek()) > 0 {
-				el.Children(children)
-			}
-			return el
+	case "Grid":
+		el := ui.Box()
+		el = a.click(rec, a.common(rec, el))
+		el = el.Style(a.gridAttr(rec))
+		el.Children(children)
+		return el
+	case "Split":
+		first := func() { a.buildPane(rec, 0) }
+		second := func() { a.buildPane(rec, 1) }
+		vertical := strings.EqualFold(propStringAny(rec.props["orientation"]), "vertical") || propBoolAny(rec.props["vertical"])
+		percent := propBoolAny(rec.props["percent"])
+		var split *ui.SplitElement
+		switch {
+		case vertical && percent:
+			split = ui.SplitVerticalPercent(rec.size, first, second)
+		case vertical:
+			split = ui.SplitVertical(rec.size, first, second)
+		case percent:
+			split = ui.SplitPercent(rec.size, first, second)
+		default:
+			split = ui.Split(rec.size, first, second)
 		}
+		watchNative(rec, a.gen.Load, rec.size, &rec.lastSize, func(v float32) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": float64(v),
+			})
+		})
+		split.Element = a.common(rec, split.Element)
+		return split.Element
+	case "Tabs":
+		a.watchIndexChange(rec)
+		el := ui.Column()
+		el = a.common(rec, el)
+		el.Children(func() {
+			ui.DynamicOnFunc(func() []string { return rec.labels.Get() }, func(labels []string) {
+				tabs := ui.Tabs(rec.index, labels...)
+				_ = tabs
+			}, equalStrings)
+			ui.Column().Children(func() {
+				ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+					child := a.nodes[id]
+					if child == nil || child.disposed {
+						return
+					}
+					panel := ui.Box().Hidden(func() bool {
+						cs := rec.children.Get()
+						idx := -1
+						for i, c := range cs {
+							if c == id {
+								idx = i
+								break
+							}
+						}
+						return idx != rec.index.Get()
+					})
+					panel.Children(func() { a.buildNode(child) })
+				})
+			})
+		})
+		return el
+	case "TabsBase":
+		a.watchIndexChange(rec)
+		parts := ui.TabsBase(rec.index)
+		parts.List = a.common(rec, parts.List)
+		parts.List = parts.List.Style(s.Of(s.Direction(s.Horizontal), s.Gap(2)))
+		parts.List.Children(func() {
+			ui.For(rec.children, func(id uint32) uint32 { return id }, func(id uint32) {
+				child := a.nodes[id]
+				if child == nil || child.disposed {
+					return
+				}
+				tab := parts.Tab()
+				tab.Label(func() string {
+					if l := child.label.Peek(); l != "" {
+						return l
+					}
+					return child.text.Peek()
+				})
+				tab.Children(func() { a.buildNode(child) })
+			})
+		})
+		return parts.List
+	case "ComboboxBase":
+		cb := ui.ComboboxBase(rec.value)
+		cb.Input.Placeholder(func() string { return rec.placeholder.Get() })
+		cb.Popup(func(panel ui.Element) {
+			opts := rec.options.Peek()
+			if len(opts) == 0 {
+				cb.Empty(func() {
+					ui.Text("No options").Style(s.Of(s.TextColor(s.Palette.TextMuted)))
+				})
+				return
+			}
+			for _, opt := range opts {
+				opt := opt
+				cb.Item(opt).Children(func() { ui.Text(opt) })
+			}
+		})
+		watchNative(rec, a.gen.Load, rec.value, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		cb.Input.Element = a.common(rec, cb.Input.Element)
+		return cb.Input.Element
+	case "Select":
+		el := ui.Select(rec.selected, func() []string { return rec.options.Peek() })
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		el = a.common(rec, el)
+		return el
+	case "Sidebar":
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		// Sidebar adds itself to the current context, so wrap in a Box to
+		// return a real element and apply common style to the wrapper.
+		wrapper := ui.Box()
+		wrapper = a.common(rec, wrapper)
+		wrapper.Children(func() {
+			ui.DynamicOnFunc(func() []sidebarSectionData { return rec.sidebarItems.Get() },
+				func(secs []sidebarSectionData) {
+					a.buildSidebar(rec, secs)
+				}, equalSidebarSections)
+		})
+		return wrapper
+	case "List":
+		list := ui.List(rec.listItems, func(it listItem) string { return it.Key }, func(it listItem, _ ui.ListRow) {
+			ui.Column().Style(s.Of(s.Gap(2), s.Padding(4, 8))).Children(func() {
+				ui.Text(it.Text)
+				if it.Detail != "" {
+					ui.Text(it.Detail).Style(s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted)))
+				}
+			})
+		}).Select(rec.selected).
+			RowLabel(func(it listItem) string { return it.Text }).
+			OnActivate(func(it listItem) {
+				a.dispatchEvent(rec, "activate", map[string]any{
+					"type": "activate", "target": rec.ID, "value": it.Key, "text": it.Text,
+				})
+			})
+		if rh, ok := propFloatAny(rec.props["rowHeight"]); ok && rh > 0 {
+			list.RowHeight(float32(rh))
+		}
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		list.Element = a.common(rec, list.Element)
+		return list.Element
+	case "Table":
+		cols := rec.tableCols.Peek()
+		tb := ui.Table(rec.tableItems, func(it tableItem) string { return it.Key }, cols, func(it tableItem, col int) {
+			txt := ""
+			if col >= 0 && col < len(it.Cells) {
+				txt = it.Cells[col]
+			}
+			ui.Text(txt).Style(s.NoWrap(true))
+		}).Select(rec.selected).
+			RowLabel(func(it tableItem) string {
+				if len(it.Cells) > 0 {
+					return it.Cells[0]
+				}
+				return it.Key
+			}).
+			OnActivate(func(it tableItem) {
+				a.dispatchEvent(rec, "activate", map[string]any{
+					"type": "activate", "target": rec.ID, "value": it.Key,
+				})
+			})
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		tb.Element = a.common(rec, tb.Element)
+		return tb.Element
+	case "Tree":
+		tree := ui.Tree(rec.treeItems, func(t treeItem) string { return t.Key },
+			func(t treeItem) []treeItem { return t.Kids },
+			func(t treeItem, _ ui.TreeRow) {
+				ui.Text(t.Text).Style(s.NoWrap(true))
+			}).Select(rec.selected).
+			RowLabel(func(t treeItem) string { return t.Text }).
+			OnActivate(func(t treeItem) {
+				a.dispatchEvent(rec, "activate", map[string]any{
+					"type": "activate", "target": rec.ID, "value": t.Key, "text": t.Text,
+				})
+			})
+		if rec.treeExpanded.PeekLen() > 0 {
+			tree.Expanded(rec.treeExpanded)
+		}
+		watchNative(rec, a.gen.Load, rec.selected, &rec.lastSelected, func(v string) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		tree.Element = a.common(rec, tree.Element)
+		return tree.Element
+	case "Toggle", "Checkbox", "Switch":
+		label := propStringAny(rec.props["label"])
+		var el ui.Element
+		switch rec.Type {
+		case "Toggle":
+			el = ui.Toggle(rec.checked, label)
+		case "Checkbox":
+			el = ui.Checkbox(rec.checked, label)
+		default:
+			el = ui.Switch(rec.checked, label)
+		}
+		a.watchBoolChange(rec)
+		el = a.common(rec, el)
+		return el
+	case "Icon":
+		el := ui.Icon(func() *ui.SVG {
+			if svg := rec.svg.Get(); svg != nil {
+				return svg
+			}
+			return emptyIcon()
+		})
+		el = a.common(rec, el)
+		return el
+	case "Image":
+		img := ui.Image(func() ui.ImageSource {
+			if src := rec.img.Get(); src != nil {
+				return src
+			}
+			return emptyBitmap()
+		})
+		switch propStringAny(rec.props["fit"]) {
+		case "", "contain":
+			img.Fit(ui.Contain)
+		case "cover":
+			img.Fit(ui.Cover)
+		case "fill":
+			img.Fit(ui.FillBox)
+		case "scale-down", "scaleDown":
+			img.Fit(ui.ScaleDown)
+		case "natural", "naturalSize":
+			img.Fit(ui.NaturalSize)
+		}
+		el := a.common(rec, img.Element)
+		return el
+	case "Badge":
+		el := ui.Badge(func() string { return rec.text.Get() })
+		el = a.common(rec, el)
+		return el
+	case "Divider":
+		el := a.common(rec, ui.Divider())
+		return el
+	case "Progress":
+		el := ui.ProgressBar(func() float64 { return rec.num.Get() })
+		watchNative(rec, a.gen.Load, rec.num, &rec.lastNum, func(v float64) {
+			a.dispatchEvent(rec, "change", map[string]any{
+				"type": "change", "target": rec.ID, "value": v,
+			})
+		})
+		el = a.common(rec, el)
+		return el
+	case "Popover", "PopoverBase":
+		a.watchOpenChange(rec)
+		anchorText := propStringAny(rec.props["anchor"])
+		if anchorText == "" {
+			anchorText = propStringAny(rec.props["label"])
+		}
+		if anchorText == "" {
+			anchorText = "Open"
+		}
+		placements := parsePlacement(rec.props)
+		wrapper := ui.Box()
+		wrapper.Children(func() {
+			var anchor ui.Element
+			if rec.Type == "PopoverBase" {
+				anchor = ui.ButtonBase().Label(anchorText).Children(func() { ui.Text(anchorText) })
+			} else {
+				anchor = ui.Button(anchorText).Label(anchorText)
+			}
+			anchor = anchor.OnClick(func() { rec.open.Set(!rec.open.Peek()) })
+			open := rec.open
+			panelFn := func(panel ui.Element) {
+				a.panelCommon(rec, panel)
+				a.buildChildren(rec)
+			}
+			if rec.Type == "PopoverBase" {
+				ui.PopoverBase(anchor, open, panelFn, placements...)
+			} else {
+				ui.Popover(anchor, open, panelFn, placements...)
+			}
+		})
+		return wrapper
+	case "Dialog":
+		a.watchOpenChange(rec)
+		wrapper := ui.Box()
+		wrapper.Children(func() {
+			ui.Dialog(rec.open, func(panel ui.Element) {
+				a.panelCommon(rec, panel)
+				a.buildChildren(rec)
+			})
+		})
+		return wrapper
+	case "DialogBase":
+		a.watchOpenChange(rec)
+		wrapper := ui.Box()
+		wrapper.Children(func() {
+			ui.DialogBase(rec.open, func(backdrop, panel ui.Element) {
+				a.panelCommon(rec, panel)
+				a.buildChildren(rec)
+			})
+		})
+		return wrapper
+	case "Menu":
+		a.watchOpenChange(rec)
+		label := propStringAny(rec.props["label"])
+		if label == "" {
+			if v := propStringAny(rec.props["anchor"]); v != "" {
+				label = v
+			} else {
+				label = "Menu"
+			}
+		}
+		opts := []ui.PopoverMenuButtonOptions{{Open: rec.open}}
+		if placements := parsePlacement(rec.props); len(placements) > 0 {
+			opts[0].Placement = placements[0]
+		}
+		btn := ui.PopoverMenuButton(label, func(m *ui.Menu) {
+			for _, item := range rec.menuItems.Peek() {
+				item := item
+				if item.Separator {
+					m.Separator()
+					continue
+				}
+				mi := m.Item(item.Label)
+				if item.Disabled {
+					mi.Disabled(true)
+				}
+				if item.Checked {
+					mi.Checked(true)
+				}
+				if item.Danger {
+					mi.Danger()
+				}
+				mi.OnClick(func() {
+					a.dispatchEvent(rec, "select", map[string]any{
+						"type": "select", "target": rec.ID, "value": item.Value, "label": item.Label,
+					})
+				})
+			}
+		}, opts...)
+		btn = a.common(rec, btn)
+		return btn
+	case "Toast":
+		wrapper := ui.Box()
+		a.buildToast(rec)
+		return wrapper
+	case "Shortcut":
+		wrapper := ui.Box()
+		key, mods, err := parseShortcut(rec.props)
+		if err != nil {
+			return a.buildInlineError("shortcut: " + err.Error())
+		}
+		wrapper.Children(func() {
+			ui.Shortcut(mods, key, func() {
+				a.dispatchEvent(rec, "trigger", map[string]any{
+					"type": "trigger", "target": rec.ID,
+				})
+			})
+		})
+		return wrapper
+	case "ThemeProvider":
+		el := ui.Themed(func() *ui.Theme { return rec.theme.Get() })
+		el = a.common(rec, el)
+		el.Children(children)
+		return el
+	default:
 		return a.buildInlineError("unknown component " + rec.Type)
 	}
+}
+
+func (a *Adapter) buildWidget(rec *NodeRecord, children func()) ui.Element {
+	factory := a.opts.Widgets[rec.Type]
+	wc := &widgetContext{a: a, rec: rec}
+	builder, err := factory(wc)
+	if err != nil {
+		return a.buildInlineError("widget " + rec.Type + " failed: " + err.Error())
+	}
+	if builder == nil {
+		return a.buildInlineError("widget " + rec.Type + " returned nil builder")
+	}
+	var el ui.Element
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				el = a.buildInlineError("widget " + rec.Type + " panic: " + r2s(r))
+			}
+		}()
+		el = builder()
+	}()
+	if !el.Valid() {
+		return a.buildInlineError("widget " + rec.Type + " returned invalid element")
+	}
+	el = a.common(rec, el)
+	if len(rec.children.Peek()) > 0 {
+		el.Children(children)
+	}
+	return el
+}
+
+func (a *Adapter) watchBoolChange(rec *NodeRecord) {
+	watchNative(rec, a.gen.Load, rec.checked, &rec.lastChecked, func(v bool) {
+		a.dispatchEvent(rec, "change", map[string]any{
+			"type": "change", "target": rec.ID, "value": v,
+		})
+	})
+}
+
+func (a *Adapter) watchIndexChange(rec *NodeRecord) {
+	watchNative(rec, a.gen.Load, rec.index, &rec.lastIndex, func(v int) {
+		a.dispatchEvent(rec, "change", map[string]any{
+			"type": "change", "target": rec.ID, "value": v,
+		})
+	})
+}
+
+func (a *Adapter) watchOpenChange(rec *NodeRecord) {
+	watchNative(rec, a.gen.Load, rec.open, &rec.lastOpen, func(v bool) {
+		a.dispatchEvent(rec, "change", map[string]any{
+			"type": "change", "target": rec.ID, "value": v,
+		})
+	})
+}
+
+func (a *Adapter) buildSidebar(rec *NodeRecord, secs []sidebarSectionData) {
+	ui.Sidebar(rec.selected, func() {
+		for _, sec := range secs {
+			sec := sec
+			buildItem := func(it sidebarItemData) {
+				var icon *ui.SVG
+				if strings.TrimSpace(it.Icon) != "" {
+					if parsed, err := ui.ParseSVG([]byte(it.Icon)); err == nil {
+						icon = parsed
+					}
+				}
+				label := it.Label
+				if label == "" {
+					label = it.ID
+				}
+				item := ui.SidebarItem(it.ID, icon, label)
+				if it.Badge != "" {
+					item.Children(func() { ui.Badge(it.Badge) })
+				}
+			}
+			if sec.Title == "" {
+				for _, it := range sec.Items {
+					buildItem(it)
+				}
+				continue
+			}
+			open := ui.NewSignal(sec.Open)
+			ui.SidebarSection(sec.Title, open, func() {
+				for _, it := range sec.Items {
+					buildItem(it)
+				}
+			})
+		}
+	})
+}
+
+func (a *Adapter) buildToast(rec *NodeRecord) {
+	c := ui.Current()
+	title := propStringAny(rec.props["title"])
+	if title == "" {
+		title = propStringAny(rec.props["message"])
+	}
+	toast := ui.Toast{
+		ID:          propStringAny(rec.props["id"]),
+		Title:       title,
+		Description: propStringAny(rec.props["description"]),
+		Type:        propStringAny(rec.props["type"]),
+	}
+	if ms, ok := propFloatAny(rec.props["timeout"]); ok && ms != 0 {
+		toast.Timeout = time.Duration(ms) * time.Millisecond
+		if ms < 0 {
+			toast.Timeout = -1
+		}
+	}
+	toast.OnClose = func() {
+		a.dispatchEvent(rec, "close", map[string]any{"type": "close", "target": rec.ID})
+	}
+	id := c.AddToast(toast)
+	rec.disposers = append(rec.disposers, func() { c.CloseToast(id) })
+}
+
+func parsePlacement(props map[string]any) []ui.Placement {
+	p := ui.Placement{}
+	switch strings.ToLower(propStringAny(props["placement"])) {
+	case "top":
+		p.Side = ui.SideTop
+	case "right":
+		p.Side = ui.SideRight
+	case "left":
+		p.Side = ui.SideLeft
+	case "bottom", "":
+		p.Side = ui.SideBottom
+	}
+	switch strings.ToLower(propStringAny(props["align"])) {
+	case "center":
+		p.Align = s.Center
+	case "end":
+		p.Align = s.End
+	case "start", "":
+		p.Align = s.Start
+	}
+	if off, ok := propFloatAny(props["offset"]); ok {
+		p.Offset = float32(off)
+	}
+	if _, has := props["placement"]; has {
+		return []ui.Placement{p}
+	}
+	if _, has := props["align"]; has {
+		return []ui.Placement{p}
+	}
+	if _, has := props["offset"]; has {
+		return []ui.Placement{p}
+	}
+	return nil
+}
+
+func parseShortcut(props map[string]any) (ui.Key, ui.Modifiers, error) {
+	keyStr := strings.ToLower(strings.TrimSpace(propStringAny(props["keyName"])))
+	if keyStr == "" {
+		keyStr = strings.ToLower(strings.TrimSpace(propStringAny(props["key"])))
+	}
+	var mods ui.Modifiers
+	var modList []string
+	if hotkey := strings.TrimSpace(propStringAny(props["hotkey"])); hotkey != "" {
+		parts := strings.Split(hotkey, "+")
+		if len(parts) == 0 {
+			return 0, 0, &protocolErrorString{"shortcut requires key"}
+		}
+		keyStr = strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
+		modList = append(modList, parts[:len(parts)-1]...)
+	}
+	if keyStr == "" {
+		return 0, 0, &protocolErrorString{"shortcut requires keyName or hotkey (prop name \"key\" is reserved by JSX)"}
+	}
+	key, err := parseKeyName(keyStr)
+	if err != nil {
+		return 0, 0, err
+	}
+	switch m := props["mods"].(type) {
+	case string:
+		modList = append(modList, strings.Split(m, "+")...)
+	case []any:
+		for _, x := range m {
+			modList = append(modList, propStringAny(x))
+		}
+	case []string:
+		modList = append(modList, m...)
+	}
+	for _, mod := range modList {
+		switch strings.ToLower(strings.TrimSpace(mod)) {
+		case "":
+			continue
+		case "ctrl", "control":
+			mods |= ui.Ctrl
+		case "shift":
+			mods |= ui.Shift
+		case "alt", "option", "opt":
+			mods |= ui.Alt
+		case "super", "meta", "win", "windows":
+			mods |= ui.Super
+		case "cmd", "command":
+			mods |= ui.Cmd
+		default:
+			return 0, 0, &protocolErrorString{"unknown modifier " + mod}
+		}
+	}
+	return key, mods, nil
+}
+
+type protocolErrorString struct{ s string }
+
+func (e *protocolErrorString) Error() string { return e.s }
+
+func parseKeyName(name string) (ui.Key, error) {
+	switch strings.ToLower(name) {
+	case "escape", "esc":
+		return ui.KeyEscape, nil
+	case "enter", "return":
+		return ui.KeyEnter, nil
+	case "space", " ":
+		return ui.KeySpace, nil
+	case "tab":
+		return ui.KeyTab, nil
+	case "backspace":
+		return ui.KeyBackspace, nil
+	case "delete", "del":
+		return ui.KeyDelete, nil
+	case "insert":
+		return ui.KeyInsert, nil
+	case "home":
+		return ui.KeyHome, nil
+	case "end":
+		return ui.KeyEnd, nil
+	case "pageup", "page-up":
+		return ui.KeyPageUp, nil
+	case "pagedown", "page-down":
+		return ui.KeyPageDown, nil
+	case "left", "arrowleft":
+		return ui.KeyLeft, nil
+	case "right", "arrowright":
+		return ui.KeyRight, nil
+	case "up", "arrowup":
+		return ui.KeyUp, nil
+	case "down", "arrowdown":
+		return ui.KeyDown, nil
+	}
+	lower := strings.ToLower(name)
+	letters := map[string]ui.Key{
+		"a": ui.KeyA, "b": ui.KeyB, "c": ui.KeyC, "d": ui.KeyD, "e": ui.KeyE,
+		"f": ui.KeyF, "g": ui.KeyG, "h": ui.KeyH, "i": ui.KeyI, "j": ui.KeyJ,
+		"k": ui.KeyK, "l": ui.KeyL, "m": ui.KeyM, "n": ui.KeyN, "o": ui.KeyO,
+		"p": ui.KeyP, "q": ui.KeyQ, "r": ui.KeyR, "s": ui.KeyS, "t": ui.KeyT,
+		"u": ui.KeyU, "v": ui.KeyV, "w": ui.KeyW, "x": ui.KeyX, "y": ui.KeyY,
+		"z": ui.KeyZ,
+		"0": ui.Key0, "1": ui.Key1, "2": ui.Key2, "3": ui.Key3, "4": ui.Key4,
+		"5": ui.Key5, "6": ui.Key6, "7": ui.Key7, "8": ui.Key8, "9": ui.Key9,
+	}
+	if k, ok := letters[lower]; ok {
+		return k, nil
+	}
+	if strings.HasPrefix(lower, "f") {
+		if n, err := strconv.Atoi(lower[1:]); err == nil && n >= 1 && n <= 12 {
+			return ui.KeyF1 + ui.Key(n-1), nil
+		}
+	}
+	return 0, &protocolErrorString{"unknown key " + name}
 }
 
 func r2s(v any) string {
@@ -208,7 +1004,11 @@ func (a *Adapter) buildErrorCard() {
 		ui.Text("界面渲染错误").Label("mygo-tsx-error-title").Style(s.Of(s.TextColor(s.Palette.Danger)))
 		ui.Text(func() string { return a.errorText.Get() }).Label("mygo-tsx-error-message")
 		if a.onReload != nil {
-			ui.Button("重新加载").OnClick(func() { a.onReload() })
+			ui.Button("重新加载").Label("重新加载").OnClick(func() {
+				if a.onReload != nil {
+					a.onReload()
+				}
+			})
 		}
 	})
 }

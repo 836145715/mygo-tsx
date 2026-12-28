@@ -1,8 +1,12 @@
 package mygo
 
 import (
+	"encoding/base64"
 	"fmt"
+	"net/url"
+	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -28,24 +32,67 @@ func View(fn func()) *Content { return ui.View(fn) }
 type Options struct {
 	DevMode bool
 	Widgets map[string]registry.WidgetFactory
+	// Streams resolves Engine-owned data-plane streams for custom widgets.
+	Streams *registry.Registry
 }
 
 // NodeRecord is the UI-thread descriptor for one NodeID. All fields are
 // MyGo property Signals / lists bound by the recursive buildNode renderer.
 type NodeRecord struct {
-	ID          uint32
-	Type        string
+	ID   uint32
+	Type string
+	Gen  uint64
+
+	parent uint32
+
 	text        *ui.Signal[string]
 	placeholder *ui.Signal[string]
 	label       *ui.Signal[string]
 	disabled    *ui.Signal[bool]
 	hidden      *ui.Signal[bool]
+	checked     *ui.Signal[bool]
+	open        *ui.Signal[bool]
 	styleID     *ui.Signal[uint32]
 	value       *ui.Signal[string]
-	children    *ui.Signal[[]uint32]
-	events      map[string]uint32
-	props       map[string]any
-	disposers   []func()
+	num         *ui.Signal[float64]
+	size        *ui.Signal[float32]
+	index       *ui.Signal[int]
+	selected    *ui.Signal[string]
+	options     *ui.Signal[[]string]
+	labels      *ui.Signal[[]string]
+	svg         *ui.Signal[*ui.SVG]
+	img         *ui.Signal[ui.ImageSource]
+	theme       *ui.Signal[*ui.Theme]
+	gridCols    *ui.Signal[s.TrackList]
+	gridRows    *ui.Signal[s.TrackList]
+	tableCols   *ui.Signal[[]ui.TableColumn]
+
+	listItems    *ui.Signal[[]listItem]
+	tableItems   *ui.Signal[[]tableItem]
+	tableVersion *ui.Signal[int]
+	treeItems    *ui.Signal[[]treeItem]
+	treeExpanded *ui.Set[string]
+	sidebarItems *ui.Signal[[]sidebarSectionData]
+	menuItems    *ui.Signal[[]menuItemData]
+
+	children *ui.Signal[[]uint32]
+	events   map[string]uint32
+	props    map[string]any
+	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
+	propSignals  map[string]*ui.Signal[any]
+	propWatchers map[string][]func(any)
+	disposers    []func()
+	disposed     bool
+
+	// last* mirror the last value known to be either the initial value or a
+	// JS-driven setProp, so native changes can be reported as change events
+	// without echoing JS writes.
+	lastChecked  bool
+	lastOpen     bool
+	lastIndex    int
+	lastSelected string
+	lastSize     float32
+	lastNum      float64
 }
 
 func equalIDs(a, b []uint32) bool {
@@ -60,37 +107,68 @@ func equalIDs(a, b []uint32) bool {
 	return true
 }
 
-func newRecord(id uint32, typ string) *NodeRecord {
+func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 	return &NodeRecord{
-		ID:          id,
-		Type:        typ,
-		text:        ui.NewSignal(""),
-		placeholder: ui.NewSignal(""),
-		label:       ui.NewSignal(""),
-		disabled:    ui.NewSignal(false),
-		hidden:      ui.NewSignal(false),
-		styleID:     ui.NewSignal[uint32](0),
-		value:       ui.NewSignal(""),
-		children:    ui.NewSignalFunc([]uint32(nil), equalIDs),
-		events:      make(map[string]uint32),
-		props:       make(map[string]any),
+		ID:           id,
+		Type:         typ,
+		Gen:          gen,
+		text:         ui.NewSignal(""),
+		placeholder:  ui.NewSignal(""),
+		label:        ui.NewSignal(""),
+		disabled:     ui.NewSignal(false),
+		hidden:       ui.NewSignal(false),
+		checked:      ui.NewSignal(false),
+		open:         ui.NewSignal(false),
+		styleID:      ui.NewSignal[uint32](0),
+		value:        ui.NewSignal(""),
+		num:          ui.NewSignal[float64](0),
+		size:         ui.NewSignal[float32](240),
+		index:        ui.NewSignal(0),
+		selected:     ui.NewSignal(""),
+		options:      ui.NewSignalFunc([]string(nil), equalStrings),
+		labels:       ui.NewSignalFunc([]string(nil), equalStrings),
+		svg:          ui.NewSignal[*ui.SVG](nil),
+		img:          ui.NewSignalFunc[ui.ImageSource](nil, nil),
+		theme:        ui.NewSignal[*ui.Theme](nil),
+		gridCols:     ui.NewSignalFunc(s.TrackList{}, nil),
+		gridRows:     ui.NewSignalFunc(s.TrackList{}, nil),
+		tableCols:    ui.NewSignalFunc([]ui.TableColumn(nil), nil),
+		listItems:    ui.NewSignalFunc([]listItem(nil), equalListItems),
+		tableItems:   ui.NewSignalFunc([]tableItem(nil), equalTableItems),
+		tableVersion: ui.NewSignal(0),
+		treeItems:    ui.NewSignalFunc([]treeItem(nil), equalTreeItems),
+		treeExpanded: ui.NewSet[string](),
+		sidebarItems: ui.NewSignalFunc([]sidebarSectionData(nil), equalSidebarSections),
+		menuItems:    ui.NewSignalFunc([]menuItemData(nil), equalMenuItems),
+		children:     ui.NewSignalFunc([]uint32(nil), equalIDs),
+		events:       make(map[string]uint32),
+		props:        make(map[string]any),
+		propSignals:  make(map[string]*ui.Signal[any]),
+		propWatchers: make(map[string][]func(any)),
 	}
 }
 
 // Adapter implements reconciler.Applier and reconciler.Dispatcher on the UI
-// side. It is owned by the UI thread except for rootID/queue binding which
+// side. It is owned by the UI thread except for rootID/queue/gen binding which
 // are synchronized.
 type Adapter struct {
 	opts Options
 
 	rootID atomic.Uint32
+	gen    atomic.Uint64
+	// sessionToken identifies the current Session for diagnostics/tests.
+	sessionMu    sync.Mutex
+	sessionToken any
+
 	// UI-thread state.
 	nodes      map[uint32]*NodeRecord
+	rawStyles  map[uint32]map[string]any
 	styles     map[uint32]s.Attr
 	styleCache map[string]s.Attr
 
 	rootReady *ui.Signal[bool]
 	errorText *ui.Signal[string]
+	epoch     *ui.Signal[uint64]
 
 	// Dispatcher binding (safe from any goroutine until context is bound).
 	dispMu sync.Mutex
@@ -102,6 +180,7 @@ type Adapter struct {
 
 	cleanupCount atomic.Uint64
 	buildCount   atomic.Uint64
+	reloadCount  atomic.Uint64
 }
 
 // NewAdapter creates an empty adapter. Render(ui) must be called in a MyGo
@@ -111,10 +190,12 @@ func NewAdapter(opts Options) *Adapter {
 	return &Adapter{
 		opts:       opts,
 		nodes:      make(map[uint32]*NodeRecord),
+		rawStyles:  make(map[uint32]map[string]any),
 		styles:     make(map[uint32]s.Attr),
 		styleCache: make(map[string]s.Attr),
 		rootReady:  ui.NewSignal(false),
 		errorText:  ui.NewSignal(""),
+		epoch:      ui.NewSignal[uint64](1),
 	}
 }
 
@@ -122,12 +203,25 @@ func NewAdapter(opts Options) *Adapter {
 // before Render builds the view in practice.
 func (a *Adapter) SetRoot(id uint32) { a.rootID.Store(id) }
 
+// BeginSession starts a new generation for a freshly created Session. Records
+// created afterwards belong to gen; events from older (closed) sessions are
+// ignored. Existing rendered subtree is rebuilt through the epoch signal.
+func (a *Adapter) BeginSession(token any) uint64 {
+	a.sessionMu.Lock()
+	a.sessionToken = token
+	a.sessionMu.Unlock()
+	gen := a.gen.Add(1)
+	// On reload, bump the epoch on the UI thread so the shell rebuilds the
+	// root branch from the new NodeRecord table.
+	return gen
+}
+
 // SetOnEvent wires native UI events to Session.DispatchEvent.
 func (a *Adapter) SetOnEvent(fn func(nodeID uint32, event string, payload map[string]any)) {
 	a.onEvent = fn
 }
 
-// SetOnReload wires the error card's reload button (optional in Phase 1).
+// SetOnReload wires the error card's reload button.
 func (a *Adapter) SetOnReload(fn func()) { a.onReload = fn }
 
 // CleanupCount returns how many node OnCleanup callbacks ran.
@@ -135,6 +229,13 @@ func (a *Adapter) CleanupCount() uint64 { return a.cleanupCount.Load() }
 
 // BuildCount returns how many times buildNode executed.
 func (a *Adapter) BuildCount() uint64 { return a.buildCount.Load() }
+
+// ReloadCount returns how many times a generation root was created after the
+// first one (useful for tests).
+func (a *Adapter) ReloadCount() uint64 { return a.reloadCount.Load() }
+
+// RootReady reports whether a root record has been created.
+func (a *Adapter) RootReady() bool { return a.rootReady.Peek() }
 
 // Post implements reconciler.Dispatcher. Before Render binds a MyGo Context
 // the function is queued; afterwards it is posted via Context.Post (always
@@ -183,16 +284,19 @@ func (a *Adapter) ShowError(err error) {
 func (a *Adapter) Render() Element {
 	ctx := ui.Current()
 	a.bindContext(ctx)
-	rootID := a.rootID.Load()
 	return ui.Box().Children(func() {
 		ui.Show(func() bool { return a.errorText.Get() != "" }, func() {
 			a.buildErrorCard()
 		})
 		ui.Show(func() bool { return a.rootReady.Get() && a.errorText.Get() == "" }, func() {
-			rec := a.nodes[rootID]
-			if rec != nil {
+			ui.DynamicOn(func() uint64 { return a.epoch.Get() }, func(epoch uint64) {
+				rootID := a.rootID.Load()
+				rec := a.nodes[rootID]
+				if rec == nil || rec.Gen != a.gen.Load() {
+					return
+				}
 				a.buildNode(rec)
-			}
+			})
 		})
 	})
 }
@@ -209,26 +313,44 @@ func (a *Adapter) ApplyBatch(ops []protocol.Op) error {
 
 func (a *Adapter) registerStylesOp(op protocol.Op) error {
 	for id, spec := range op.Styles {
-		if _, exists := a.styles[id]; exists {
+		if _, exists := a.rawStyles[id]; exists {
 			return &protocol.RenderError{Prop: "style", NodeID: id, Message: "style ID already registered"}
 		}
-		key := styleCacheKey(spec)
-		attr, ok := a.styleCache[key]
-		if !ok {
-			compiled, err := compileStyleSpec(spec)
-			if err != nil {
-				if re, ok := err.(*protocol.RenderError); ok {
-					re.NodeID = id
-					return re
-				}
-				return err
-			}
-			attr = compiled
-			a.styleCache[key] = attr
+		cp := make(map[string]any, len(spec))
+		for k, v := range spec {
+			cp[k] = v
 		}
-		a.styles[id] = attr
+		a.rawStyles[id] = cp
 	}
 	return nil
+}
+
+// compileStyleID compiles a registered raw style spec with content-hash
+// caching. Compilation is deferred until the style is applied to a node so
+// strict DevMode token errors carry the node's component path.
+func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
+	if id == 0 {
+		return s.Attr{}, nil
+	}
+	if attr, ok := a.styles[id]; ok {
+		return attr, nil
+	}
+	raw, ok := a.rawStyles[id]
+	if !ok {
+		return s.Attr{}, fmt.Errorf("style ID %d is not registered", id)
+	}
+	key := styleCacheKey(raw)
+	if attr, ok := a.styleCache[key]; ok {
+		a.styles[id] = attr
+		return attr, nil
+	}
+	attr, err := compileStyleSpec(raw)
+	if err != nil {
+		return s.Attr{}, err
+	}
+	a.styleCache[key] = attr
+	a.styles[id] = attr
+	return attr, nil
 }
 
 // ApplyOp applies one validated operation on the UI thread.
@@ -244,20 +366,21 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			return &protocol.RenderError{NodeID: op.ID, Message: "duplicate node record"}
 		}
 		typ := op.Type
+		gen := a.gen.Load()
 		if !a.isBuiltin(typ) && a.opts.Widgets[typ] == nil {
 			if a.opts.DevMode {
-				return &protocol.RenderError{NodeType: typ, NodeID: op.ID, Message: "unknown component type"}
+				return &protocol.RenderError{NodeType: typ, NodeID: op.ID, Path: typ, Message: "unknown component type"}
 			}
-			rec := newRecord(op.ID, "ErrorCard")
+			rec := newRecord(op.ID, "ErrorCard", gen)
 			rec.text.Set(fmt.Sprintf("未知组件: %s", typ))
 			rec.label.Set("mygo-tsx-error-card")
 			a.nodes[op.ID] = rec
 			if op.ID == a.rootID.Load() {
-				a.rootReady.Set(true)
+				a.markRootReady()
 			}
 			return nil
 		}
-		rec := newRecord(op.ID, typ)
+		rec := newRecord(op.ID, typ, gen)
 		a.nodes[op.ID] = rec
 		keys := make([]string, 0, len(op.Props))
 		for k := range op.Props {
@@ -270,18 +393,18 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			}
 		}
 		if op.ID == a.rootID.Load() {
-			a.rootReady.Set(true)
+			a.markRootReady()
 		}
 		return nil
 	case protocol.OpCreateText:
 		if _, exists := a.nodes[op.ID]; exists {
 			return &protocol.RenderError{NodeID: op.ID, Message: "duplicate node record"}
 		}
-		rec := newRecord(op.ID, "Text")
+		rec := newRecord(op.ID, "Text", a.gen.Load())
 		rec.text.Set(op.Text)
 		a.nodes[op.ID] = rec
 		if op.ID == a.rootID.Load() {
-			a.rootReady.Set(true)
+			a.markRootReady()
 		}
 		return nil
 	case protocol.OpSetProp:
@@ -300,7 +423,6 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			return &protocol.RenderError{NodeID: op.Child, Message: "unknown child handle"}
 		}
 		cur := append([]uint32(nil), parent.children.Peek()...)
-		// Remove existing occurrence first (move semantics).
 		filtered := cur[:0]
 		for _, id := range cur {
 			if id != op.Child {
@@ -324,11 +446,26 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			}
 			if !found {
 				if a.opts.DevMode {
-					return &protocol.RenderError{NodeID: op.Anchor, Message: "anchor is not a child of parent"}
+					err := a.renderErr(parent, "", "anchor is not a child of parent")
+					err.NodeID = op.Anchor
+					return err
 				}
 				next = append(next, op.Child)
 			}
 		}
+		if oldParent := child.parent; oldParent != 0 && oldParent != op.Parent {
+			if prev := a.nodes[oldParent]; prev != nil {
+				c := append([]uint32(nil), prev.children.Peek()...)
+				out := c[:0]
+				for _, id := range c {
+					if id != op.Child {
+						out = append(out, id)
+					}
+				}
+				prev.children.Set(append([]uint32(nil), out...))
+			}
+		}
+		child.parent = op.Parent
 		parent.children.Set(next)
 		return nil
 	case protocol.OpRemoveChild:
@@ -352,25 +489,12 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		}
 		if !found {
 			if a.opts.DevMode {
-				return &protocol.RenderError{NodeID: op.Child, Message: "child is not a child of parent"}
+				return a.renderErr(parent, "", "child is not a child of parent")
 			}
 			return nil
 		}
 		parent.children.Set(append([]uint32(nil), next...))
-		// Recursively remove records from the adapter table; MyGo rows leave
-		// in the next frame and run OnCleanup.
-		var removeRec func(id uint32)
-		removeRec = func(id uint32) {
-			rec := a.nodes[id]
-			if rec == nil {
-				return
-			}
-			for _, ch := range append([]uint32(nil), rec.children.Peek()...) {
-				removeRec(ch)
-			}
-			delete(a.nodes, id)
-		}
-		removeRec(op.Child)
+		a.removeRecord(op.Child)
 		return nil
 	case protocol.OpAddEvent:
 		rec := a.nodes[op.ID]
@@ -393,12 +517,131 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 	}
 }
 
+func (a *Adapter) markRootReady() {
+	ready := a.rootReady.Peek()
+	if ready {
+		// A new root record while the shell is already showing the old root
+		// (reload): bump the epoch so DynamicOn rebuilds the subtree.
+		a.reloadCount.Add(1)
+	}
+	a.epoch.Set(a.epoch.Peek() + 1)
+	a.rootReady.Set(true)
+}
+
 func (a *Adapter) isBuiltin(typ string) bool {
 	switch typ {
-	case "Box", "Column", "Row", "ScrollView", "Text", "Button", "Input", "ErrorCard":
+	case "Box", "Column", "Row", "ScrollView", "Text", "Button", "Input", "ErrorCard",
+		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
+		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
+		"Badge", "Divider", "Progress",
+		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
+		"ButtonBase", "ThemeProvider":
 		return true
 	}
 	return false
+}
+
+type propRule struct {
+	keys map[string]bool
+}
+
+func keySet(keys ...string) map[string]bool {
+	m := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		m[k] = true
+	}
+	return m
+}
+
+var commonProps = []string{"style", "label", "disabled", "hidden"}
+
+func appendKeys(base []string, extra ...string) map[string]bool {
+	all := append(append([]string(nil), base...), extra...)
+	return keySet(all...)
+}
+
+var allowedProps = map[string]map[string]bool{
+	"Box":           appendKeys(commonProps),
+	"Column":        appendKeys(commonProps),
+	"Row":           appendKeys(commonProps),
+	"ScrollView":    appendKeys(commonProps),
+	"ButtonBase":    appendKeys(commonProps),
+	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing"),
+	"Text":          appendKeys(commonProps, "text"),
+	"Button":        appendKeys(commonProps, "text"),
+	"Badge":         appendKeys(commonProps, "text"),
+	"Divider":       appendKeys(commonProps),
+	"ErrorCard":     appendKeys(commonProps, "text"),
+	"Grid":          appendKeys(commonProps, "columns", "rows"),
+	"Split":         appendKeys(commonProps, "size", "orientation", "vertical", "percent"),
+	"Tabs":          appendKeys(commonProps, "labels", "selected"),
+	"TabsBase":      appendKeys(commonProps, "selected"),
+	"Sidebar":       appendKeys(commonProps, "items", "sections", "selected"),
+	"List":          appendKeys(commonProps, "items", "selected", "rowHeight"),
+	"Table":         appendKeys(commonProps, "items", "columns", "selected"),
+	"Tree":          appendKeys(commonProps, "items", "expanded", "selected"),
+	"Select":        appendKeys(commonProps, "options", "value"),
+	"ComboboxBase":  appendKeys(commonProps, "options", "value", "placeholder"),
+	"Toggle":        appendKeys(commonProps, "checked", "value"),
+	"Checkbox":      appendKeys(commonProps, "checked", "value"),
+	"Switch":        appendKeys(commonProps, "checked", "value"),
+	"Icon":          appendKeys(commonProps, "svg"),
+	"Image":         appendKeys(commonProps, "src", "fit"),
+	"Progress":      appendKeys(commonProps, "value"),
+	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
+	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset"),
+	"Dialog":        appendKeys(commonProps, "open"),
+	"DialogBase":    appendKeys(commonProps, "open"),
+	"Menu":          appendKeys(commonProps, "open", "items", "anchor"),
+	"Toast":         appendKeys(commonProps, "message", "title", "description", "type", "timeout", "id"),
+	"Shortcut":      appendKeys(commonProps, "key", "keyName", "hotkey", "mods"),
+	"Input":         appendKeys(commonProps, "value", "placeholder"),
+}
+
+func (a *Adapter) propAllowed(rec *NodeRecord, key string) bool {
+	if a.opts.Widgets[rec.Type] != nil || rec.Type == "ErrorCard" {
+		return true
+	}
+	allowed, ok := allowedProps[rec.Type]
+	if !ok {
+		return false
+	}
+	return allowed[key]
+}
+
+func (a *Adapter) nodePath(rec *NodeRecord) string {
+	if rec == nil {
+		return ""
+	}
+	parts := make([]string, 0, 4)
+	seen := make(map[uint32]bool)
+	cur := rec
+	for cur != nil && !seen[cur.ID] {
+		seen[cur.ID] = true
+		t := cur.Type
+		if t == "" {
+			t = "?"
+		}
+		parts = append(parts, t)
+		if cur.parent == 0 {
+			break
+		}
+		cur = a.nodes[cur.parent]
+	}
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	return strings.Join(parts, " > ")
+}
+
+func (a *Adapter) renderErr(rec *NodeRecord, prop, msg string) *protocol.RenderError {
+	return &protocol.RenderError{
+		NodeType: rec.Type,
+		NodeID:   rec.ID,
+		Prop:     prop,
+		Path:     a.nodePath(rec),
+		Message:  msg,
+	}
 }
 
 func toHandle(v any) (uint32, error) {
@@ -430,102 +673,641 @@ func toHandle(v any) (uint32, error) {
 	}
 }
 
+func (a *Adapter) propSignal(rec *NodeRecord, key string) *ui.Signal[any] {
+	if sig, ok := rec.propSignals[key]; ok {
+		return sig
+	}
+	sig := ui.NewSignalFunc[any](rec.props[key], func(x, y any) bool { return reflect.DeepEqual(x, y) })
+	rec.propSignals[key] = sig
+	return sig
+}
+
+func (a *Adapter) setPropValue(rec *NodeRecord, key string, value any) {
+	rec.props[key] = value
+	sig := a.propSignal(rec, key)
+	sig.Set(value)
+	for _, fn := range rec.propWatchers[key] {
+		func() {
+			defer func() { _ = recover() }()
+			fn(value)
+		}()
+	}
+}
+
+// applyProp writes one property into the node record's signals/maps. Unknown
+// props and illegal values fail fast in DevMode and degrade in Release mode.
 func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
+	if !a.propAllowed(rec, key) {
+		if a.opts.DevMode {
+			return a.renderErr(rec, key, "unknown prop")
+		}
+		return nil
+	}
 	if a.opts.Widgets[rec.Type] != nil {
-		rec.props[key] = value
+		a.setPropValue(rec, key, value)
+		if key == "text" || key == "label" || key == "value" {
+			if s, ok := value.(string); ok {
+				switch key {
+				case "text":
+					rec.text.Set(s)
+				case "label":
+					rec.label.Set(s)
+				case "value":
+					rec.value.Set(s)
+				}
+			}
+		}
+		if key == "disabled" || key == "hidden" {
+			if b, ok := value.(bool); ok {
+				if key == "disabled" {
+					rec.disabled.Set(b)
+				} else {
+					rec.hidden.Set(b)
+				}
+			}
+		}
+		return nil
 	}
-	if rec.Type == "Input" && key == "text" {
-		key = "value"
+	// Store initial/static props for builders (Split orientation, Table
+	// columns, etc.) as well; dynamic values are also written to signals.
+	rec.props[key] = value
+
+	fail := func(msg string) error {
+		if a.opts.DevMode {
+			return a.renderErr(rec, key, msg)
+		}
+		return nil
 	}
+
 	switch key {
-	case "text":
-		str, err := asString(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.text.Set(str)
-		return nil
-	case "label":
-		str, err := asString(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.label.Set(str)
-		return nil
-	case "placeholder":
-		str, err := asString(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.placeholder.Set(str)
-		return nil
-	case "disabled":
-		b, err := asBool(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.disabled.Set(b)
-		return nil
-	case "hidden":
-		b, err := asBool(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.hidden.Set(b)
-		return nil
-	case "value":
-		if rec.Type != "Input" {
-			if a.opts.Widgets[rec.Type] != nil {
-				rec.props[key] = value
-				return nil
-			}
-			if a.opts.DevMode {
-				return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: "value prop is only supported on Input"}
-			}
-			return nil
-		}
-		str, err := asString(value)
-		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
-		}
-		rec.value.Set(str)
-		return nil
 	case "style":
 		id, err := toHandle(value)
 		if err != nil {
-			return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: err.Error()}
+			if e := fail(err.Error()); e != nil {
+				return e
+			}
+			return nil
 		}
 		if id != 0 {
-			if _, ok := a.styles[id]; !ok {
-				return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: fmt.Sprintf("style ID %d is not registered", id)}
+			if _, err := a.compileStyleID(id); err != nil {
+				if e := fail(err.Error()); e != nil {
+					return e
+				}
+				id = 0
 			}
 		}
 		rec.styleID.Set(id)
 		return nil
-	}
-	if a.opts.Widgets[rec.Type] != nil || rec.Type == "ErrorCard" {
-		rec.props[key] = value
+	case "text":
+		if rec.Type == "Input" {
+			return a.applyProp(rec, "value", value)
+		}
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		rec.text.Set(str)
+		return nil
+	case "label":
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		rec.label.Set(str)
+		return nil
+	case "placeholder":
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		rec.placeholder.Set(str)
+		return nil
+	case "disabled":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.disabled.Set(b)
+		return nil
+	case "hidden":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.hidden.Set(b)
+		return nil
+	case "value":
+		switch rec.Type {
+		case "Input", "ComboboxBase":
+			str, ok := value.(string)
+			if !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+			rec.lastSelected = str
+			rec.value.Set(str)
+			return nil
+		case "Progress":
+			f, ok := propFloatAny(value)
+			if !ok {
+				return fail(fmt.Sprintf("expected number, got %T", value))
+			}
+			rec.lastNum = f
+			rec.num.Set(f)
+			return nil
+		case "Select":
+			str, ok := value.(string)
+			if !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+			rec.lastSelected = str
+			rec.selected.Set(str)
+			return nil
+		case "Toggle", "Checkbox", "Switch":
+			b, ok := value.(bool)
+			if !ok {
+				return fail(fmt.Sprintf("expected boolean, got %T", value))
+			}
+			rec.lastChecked = b
+			rec.checked.Set(b)
+			return nil
+		default:
+			return fail("value prop is not supported on this component")
+		}
+	case "checked":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.lastChecked = b
+		rec.checked.Set(b)
+		return nil
+	case "open":
+		b, ok := value.(bool)
+		if !ok {
+			return fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		rec.lastOpen = b
+		rec.open.Set(b)
+		return nil
+	case "selected":
+		switch rec.Type {
+		case "Tabs", "TabsBase":
+			f, ok := propFloatAny(value)
+			if !ok {
+				return fail(fmt.Sprintf("expected number, got %T", value))
+			}
+			i := int(f)
+			rec.lastIndex = i
+			rec.index.Set(i)
+			return nil
+		default:
+			str, ok := value.(string)
+			if !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+			rec.lastSelected = str
+			rec.selected.Set(str)
+			return nil
+		}
+	case "size":
+		f, ok := propFloatAny(value)
+		if !ok {
+			return fail(fmt.Sprintf("expected number, got %T", value))
+		}
+		rec.lastSize = float32(f)
+		rec.size.Set(float32(f))
+		return nil
+	case "options":
+		if err := parseStringSlice(value); err != nil {
+			return fail(err.Error())
+		}
+		rec.options.Set(toStringSlice(value))
+		return nil
+	case "labels":
+		if err := parseStringSlice(value); err != nil {
+			return fail(err.Error())
+		}
+		rec.labels.Set(toStringSlice(value))
+		return nil
+	case "items":
+		switch rec.Type {
+		case "List":
+			items, err := parseListItems(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.listItems.Set(items)
+			return nil
+		case "Table":
+			items, err := parseTableItems(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.tableItems.Set(items)
+			return nil
+		case "Tree":
+			items, err := parseTreeItems(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.treeItems.Set(items)
+			return nil
+		case "Sidebar":
+			secs, err := parseSidebar(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.sidebarItems.Set(secs)
+			return nil
+		case "Menu":
+			items, err := parseMenuItems(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.menuItems.Set(items)
+			return nil
+		default:
+			return fail("items prop is not supported on this component")
+		}
+	case "sections":
+		if rec.Type != "Sidebar" {
+			return fail("sections prop is only supported on Sidebar")
+		}
+		secs, err := parseSidebar(value)
+		if err != nil {
+			return fail(err.Error())
+		}
+		rec.sidebarItems.Set(secs)
+		return nil
+	case "expanded":
+		if rec.Type != "Tree" {
+			return fail("expanded prop is only supported on Tree")
+		}
+		arr := toStringSlice(value)
+		rec.treeExpanded.Replace(arr...)
+		return nil
+	case "columns":
+		if rec.Type == "Grid" {
+			tracks, err := parseTrackList(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			rec.gridCols.Set(tracks)
+			return nil
+		}
+		if rec.Type == "Table" {
+			cols, err := parseTableColumns(value)
+			if err != nil {
+				return fail(err.Error())
+			}
+			uiCols := make([]ui.TableColumn, 0, len(cols))
+			for _, col := range cols {
+				uiCols = append(uiCols, ui.TableColumn{
+					Title:     col.Title,
+					Width:     col.Width,
+					MinWidth:  col.MinWidth,
+					MaxWidth:  col.MaxWidth,
+					Align:     styleAlign(col.Align),
+					Sortable:  col.Sortable,
+					Fixed:     col.Fixed,
+					Frozen:    col.Frozen,
+					RowHeader: col.RowHeader,
+				})
+			}
+			rec.tableCols.Set(uiCols)
+			rec.tableVersion.Set(rec.tableVersion.Peek() + 1)
+			return nil
+		}
+		return fail("columns prop is only supported on Grid/Table")
+	case "rows":
+		if rec.Type != "Grid" {
+			return fail("rows prop is only supported on Grid")
+		}
+		tracks, err := parseTrackList(value)
+		if err != nil {
+			return fail(err.Error())
+		}
+		rec.gridRows.Set(tracks)
+		return nil
+	case "svg":
+		if rec.Type != "Icon" {
+			return fail("svg prop is only supported on Icon")
+		}
+		str, ok := value.(string)
+		if !ok {
+			return fail(fmt.Sprintf("expected SVG string, got %T", value))
+		}
+		if strings.TrimSpace(str) == "" {
+			rec.svg.Set(nil)
+			return nil
+		}
+		parsed, err := ui.ParseSVG([]byte(str))
+		if err != nil {
+			return fail("invalid svg: " + err.Error())
+		}
+		rec.svg.Set(parsed)
+		return nil
+	case "src":
+		if rec.Type != "Image" {
+			return fail("src prop is only supported on Image")
+		}
+		src, err := decodeImageProp(value)
+		if err != nil {
+			return fail(err.Error())
+		}
+		rec.img.Set(src)
+		return nil
+	case "fit":
+		if rec.Type != "Image" {
+			return fail("fit prop is only supported on Image")
+		}
+		if _, ok := value.(string); !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		return nil
+	case "theme", "accent", "spacing":
+		if rec.Type != "ThemeProvider" {
+			return fail(key + " prop is only supported on ThemeProvider")
+		}
+		return a.recomputeTheme(rec, fail)
+	case "anchor", "placement", "align", "offset":
+		if rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Menu" {
+			return fail(key + " prop is only supported on Popover/Menu")
+		}
+		if key == "align" || key == "placement" || key == "anchor" {
+			if _, ok := value.(string); !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+		}
+		if key == "offset" {
+			if _, ok := propFloatAny(value); !ok {
+				return fail(fmt.Sprintf("expected number, got %T", value))
+			}
+		}
+		return nil
+	case "orientation", "vertical", "percent":
+		if rec.Type != "Split" {
+			return fail(key + " prop is only supported on Split")
+		}
+		if key == "orientation" {
+			if _, ok := value.(string); !ok {
+				return fail(fmt.Sprintf("expected string, got %T", value))
+			}
+		}
+		return nil
+	case "rowHeight":
+		if rec.Type != "List" {
+			return fail("rowHeight is only supported on List")
+		}
+		if _, ok := propFloatAny(value); !ok {
+			return fail(fmt.Sprintf("expected number, got %T", value))
+		}
+		return nil
+	case "key", "keyName", "hotkey", "mods":
+		if rec.Type != "Shortcut" {
+			return fail(key + " prop is only supported on Shortcut")
+		}
+		if key == "mods" {
+			if _, ok := value.([]any); !ok {
+				if _, ok := value.(string); !ok {
+					return fail(fmt.Sprintf("expected string array, got %T", value))
+				}
+			}
+		} else if _, ok := value.(string); !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		return nil
+	case "message", "title", "description", "type", "id":
+		if rec.Type != "Toast" {
+			return fail(key + " prop is only supported on Toast")
+		}
+		if _, ok := value.(string); !ok {
+			return fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		return nil
+	case "timeout":
+		if rec.Type != "Toast" {
+			return fail("timeout prop is only supported on Toast")
+		}
+		if _, ok := propFloatAny(value); !ok {
+			return fail(fmt.Sprintf("expected number, got %T", value))
+		}
 		return nil
 	}
 	if a.opts.DevMode {
-		return &protocol.RenderError{NodeType: rec.Type, NodeID: rec.ID, Prop: key, Message: "unknown prop"}
+		return a.renderErr(rec, key, "unknown prop")
 	}
 	return nil
+}
+
+func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error {
+	mode := propStringAny(rec.props["theme"])
+	var base *ui.Theme
+	switch mode {
+	case "", "inherit":
+		base = nil
+	case "light":
+		base = ui.LightTheme()
+	case "dark":
+		base = ui.DarkTheme()
+	default:
+		return fail(fmt.Sprintf("unknown theme %q (want light, dark or inherit)", mode))
+	}
+	var accent s.Color
+	hasAccent := false
+	if raw, ok := rec.props["accent"]; ok {
+		if str := propStringAny(raw); str != "" {
+			c, err := resolveThemeColor(str, base)
+			if err != nil {
+				return fail("accent: " + err.Error())
+			}
+			accent = c
+			hasAccent = true
+		}
+	}
+	var spacing float64
+	hasSpacing := false
+	if raw, ok := rec.props["spacing"]; ok {
+		if f, ok := propFloatAny(raw); ok {
+			spacing = f
+			hasSpacing = true
+		} else {
+			return fail("spacing expects a number")
+		}
+	}
+	if base == nil && (hasAccent || hasSpacing) {
+		// Inheriting theme cannot be derived without a UI context in the
+		// adapter batch; use the light base for explicit overrides.
+		base = ui.LightTheme()
+	}
+	var result *ui.Theme
+	if base != nil {
+		t := base
+		if hasAccent {
+			t = t.WithAccent(accent)
+		}
+		if hasSpacing {
+			t = spacingThemeKey.With(t, float32(spacing))
+			cp := *t
+			cp.Spacing = float32(spacing)
+			t = &cp
+		}
+		result = t
+	}
+	rec.theme.Set(result)
+	return nil
+}
+
+// spacingThemeKey attaches a ThemeProvider spacing override as an extension
+// token via ui.NewThemeKey / ThemeKey.With, in addition to updating Theme.Spacing.
+var spacingThemeKey = ui.NewThemeKey[float32]()
+
+// LookupThemeSpacing reads the ThemeProvider spacing extension token from a
+// derived theme (useful to components/tests that consume ui.ThemeKey values).
+func LookupThemeSpacing(t *ui.Theme) (float32, bool) {
+	return spacingThemeKey.Lookup(t)
+}
+
+func resolveThemeColor(str string, base *ui.Theme) (s.Color, error) {
+	if strings.HasPrefix(str, "#") || isHexString(str) {
+		return s.ParseHex(str)
+	}
+	if base != nil {
+		switch str {
+		case "background", "bg":
+			return base.Background, nil
+		case "surface":
+			return base.Surface, nil
+		case "surfaceHover":
+			return base.SurfaceHover, nil
+		case "surfacePressed":
+			return base.SurfacePressed, nil
+		case "border":
+			return base.Border, nil
+		case "fg", "text":
+			return base.Text, nil
+		case "muted", "textMuted":
+			return base.TextMuted, nil
+		case "accent":
+			return base.Accent, nil
+		case "accentHover":
+			return base.AccentHover, nil
+		case "accentPressed":
+			return base.AccentPressed, nil
+		case "accentText":
+			return base.AccentText, nil
+		case "danger":
+			return base.Danger, nil
+		case "warning":
+			return base.Warning, nil
+		case "success":
+			return base.Success, nil
+		}
+	}
+	return s.Color{}, fmt.Errorf("unknown color token %q", str)
+}
+
+func decodeImageProp(value any) (ui.ImageSource, error) {
+	str, ok := value.(string)
+	if !ok {
+		return nil, fmt.Errorf("src expects a string (data URL or SVG markup), got %T", value)
+	}
+	str = strings.TrimSpace(str)
+	if str == "" {
+		return nil, nil
+	}
+	if strings.HasPrefix(str, "<svg") || strings.HasPrefix(str, "<?xml") {
+		return ui.ParseSVG([]byte(str))
+	}
+	if strings.HasPrefix(str, "data:") {
+		comma := strings.IndexByte(str, ',')
+		if comma < 0 {
+			return nil, fmt.Errorf("invalid data URL")
+		}
+		meta := str[len("data:"):comma]
+		payload := str[comma+1:]
+		isBase64 := strings.Contains(meta, ";base64")
+		media := strings.SplitN(meta, ";", 2)[0]
+		var data []byte
+		var err error
+		if isBase64 {
+			data, err = base64.StdEncoding.DecodeString(payload)
+		} else {
+			var unescaped string
+			unescaped, err = url.PathUnescape(payload)
+			data = []byte(unescaped)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("invalid data URL payload: %w", err)
+		}
+		if strings.Contains(media, "svg") {
+			return ui.ParseSVG(data)
+		}
+		if media == "" || strings.HasPrefix(media, "image/") {
+			src, derr := ui.DecodeImage(data)
+			if derr != nil {
+				return nil, fmt.Errorf("decode image: %w", derr)
+			}
+			return src, nil
+		}
+		return nil, fmt.Errorf("unsupported data URL media type %q", media)
+	}
+	return nil, fmt.Errorf("unsupported image src (use a data: URL or SVG markup; file paths are not read by the adapter)")
+}
+
+func (a *Adapter) removeRecord(id uint32) {
+	rec := a.nodes[id]
+	if rec == nil {
+		return
+	}
+	for _, ch := range append([]uint32(nil), rec.children.Peek()...) {
+		a.removeRecord(ch)
+	}
+	delete(a.nodes, id)
+	a.disposeRecord(rec)
+}
+
+func (a *Adapter) disposeRecord(rec *NodeRecord) {
+	if rec == nil || rec.disposed {
+		return
+	}
+	rec.disposed = true
+	for i := len(rec.disposers) - 1; i >= 0; i-- {
+		safeCall(rec.disposers[i])
+	}
+	rec.disposers = nil
+	rec.events = make(map[string]uint32)
+	rec.propWatchers = make(map[string][]func(any))
+	for _, sig := range rec.propSignals {
+		_ = sig
+	}
+	rec.propSignals = make(map[string]*ui.Signal[any])
 }
 
 // Cleanup implements reconciler.Applier: it runs on the UI thread and tears
 // down the rendered root (triggering ui.OnCleanup on nodes) and clears all
 // UI-side tables.
 func (a *Adapter) Cleanup() {
+	ids := make([]uint32, 0, len(a.nodes))
+	for id := range a.nodes {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] > ids[j] })
+	for _, id := range ids {
+		if rec := a.nodes[id]; rec != nil {
+			a.disposeRecord(rec)
+		}
+	}
 	a.rootReady.Set(false)
 	a.errorText.Set("")
 	a.nodes = make(map[uint32]*NodeRecord)
+	a.rawStyles = make(map[uint32]map[string]any)
 	a.styles = make(map[uint32]s.Attr)
 	a.styleCache = make(map[string]s.Attr)
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {
-	if rec == nil {
+	if rec == nil || rec.disposed || rec.Gen != a.gen.Load() {
 		return
 	}
 	if _, ok := rec.events[event]; !ok {

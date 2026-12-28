@@ -13,6 +13,32 @@ import {
   Text,
   Button,
   Input,
+  widget,
+  Grid,
+  Split,
+  Tabs,
+  Sidebar,
+  List,
+  Table,
+  Tree,
+  Select,
+  Toggle,
+  Icon,
+  Image,
+  Badge,
+  Divider,
+  Progress,
+  ButtonBase,
+  TabsBase,
+  ComboboxBase,
+  Popover,
+  PopoverBase,
+  Dialog,
+  DialogBase,
+  Menu,
+  Toast,
+  Shortcut,
+  ThemeProvider,
   __mountComponent,
   __dispatchEvent,
   __flushForTests,
@@ -337,6 +363,87 @@ function reset() {
   // the per-prop mirror).
   const set = ops.find((o) => o.op === "setProp");
   assert.ok(set && set.key === "value" && set.value === "Ada");
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 component descriptors
+
+{
+  reset();
+  const open = signal(false);
+  const selected = signal(1);
+  const count = signal(2);
+  function App() {
+    return Column({
+      children: [
+        Grid({ columns: 2, rows: ["auto", "1fr"], children: [Text({ children: "g" })] }),
+        Split({ size: () => 220, orientation: "horizontal", children: [Text({ children: "l" }), Text({ children: "r" })] }),
+        Tabs({
+          labels: ["One", "Two"],
+          selected: () => selected.get(),
+          onChange: (e) => selected.set(Number(e.value)),
+          children: [Text({ children: "p1" }), Text({ children: "p2" })],
+        }),
+        Sidebar({ selected: "inbox", items: [{ id: "inbox", label: "Inbox" }] }),
+        List({ items: [{ key: "a", text: "Alpha" }], selected: "a" }),
+        Table({ columns: [{ title: "Name" }], items: [{ key: "1", cells: ["A"] }] }),
+        Tree({ items: [{ key: "r", text: "Root", children: [{ key: "c", text: "Child" }] }], expanded: ["r"] }),
+        Select({ options: ["Free", "Pro"], value: "Free" }),
+        Toggle({ label: "Bold", checked: count, onChange: () => {} }),
+        Icon({ svg: "<svg/>" }),
+        Image({ src: "data:image/png;base64,AA==", fit: "cover" }),
+        Badge({ children: () => "badge-" + count.get() }),
+        Divider({}),
+        Progress({ value: 0.5 }),
+        ButtonBase({ children: "base" }),
+        TabsBase({ selected: () => selected.get(), children: [Text({ children: "tab" })] }),
+        ComboboxBase({ options: ["A", "B"], value: "A" }),
+        Popover({ anchor: "More", open: () => open.get(), onChange: (e) => open.set(Boolean(e.value)), children: Text({ children: "pop" }) }),
+        PopoverBase({ anchor: "MoreBase", open: open, children: Text({ children: "popbase" }) }),
+        Dialog({ open: open, onChange: () => {}, children: Text({ children: "dlg" }) }),
+        DialogBase({ open: open, children: Text({ children: "dlgbase" }) }),
+        Menu({ label: "Sort", items: [{ label: "Name", value: "name" }], onSelect: () => {} }),
+        Toast({ title: "Saved", timeout: -1 }),
+        Shortcut({ keyName: "k", mods: ["ctrl"], onTrigger: () => {} }),
+        ThemeProvider({ theme: "dark", spacing: 3, children: Text({ children: "themed" }) }),
+      ],
+    });
+  }
+  __mountComponent(App, { streamId: 1 });
+  const creates = ops.filter((o) => o.op === "createNode");
+  const types = new Set(creates.map((o) => o.type));
+  for (const name of [
+    "Grid", "Split", "Tabs", "Sidebar", "List", "Table", "Tree", "Select",
+    "Toggle", "Icon", "Image", "Badge", "Divider", "Progress", "ButtonBase",
+    "TabsBase", "ComboboxBase", "Popover", "PopoverBase", "Dialog", "DialogBase",
+    "Menu", "Toast", "Shortcut", "ThemeProvider",
+  ]) {
+    assert.ok(types.has(name), "missing descriptor for " + name);
+  }
+  const grid = creates.find((o) => o.type === "Grid");
+  assert.equal(grid.props.columns, 2);
+  const toggle = creates.find((o) => o.type === "Toggle");
+  assert.equal(toggle.props.checked, 2); // Signal converted to getter and read
+  const popover = creates.find((o) => o.type === "Popover");
+  assert.equal(popover.props.open, false);
+  assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "change"));
+  assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "select"));
+  assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "trigger"));
+  // Toggle checked Signal getter updates as prop when signal changes.
+  ops.length = 0;
+  count.set(5);
+  __flushForTests();
+  const setProps = ops.filter((o) => o.op === "setProp");
+  assert.ok(setProps.some((o) => o.key === "checked" && o.value === 5));
+  assert.ok(setProps.some((o) => o.key === "text" && o.value === "badge-5"));
+  // Custom widget helper emits a host descriptor of the registered name.
+  reset();
+  const MyWidget = widget("MyHostWidget");
+  function Wrapper() {
+    return MyWidget({ streamId: 7, label: "x" });
+  }
+  __mountComponent(Wrapper);
+  assert.ok(ops.some((o) => o.op === "createNode" && o.type === "MyHostWidget" && o.props.streamId === 7));
 }
 
 console.log("core tests passed");

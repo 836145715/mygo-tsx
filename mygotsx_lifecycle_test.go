@@ -110,12 +110,13 @@ func TestReloadAndClosedErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ins.Reload(context.Background(), FromBytes([]byte(lifecycleFixture))); err == nil {
-		t.Fatal("Reload succeeded in Phase 1")
-	} else if protocol.CodeOf(err) != protocol.CodeRuntime {
-		t.Fatalf("Reload error = %T %v", err, err)
-	}
 	tt := ui.NewTester(func() { ins.Render() }, 300, 200)
+	waitText(t, tt, ins, "Go")
+	// Phase 2: Reload rebuilds the Session/view with the new source.
+	if err := ins.Reload(context.Background(), FromBytes([]byte(lifecycleFixture))); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	tt.Frame()
 	waitText(t, tt, ins, "Go")
 	if err := ins.Close(); err != nil {
 		t.Fatal(err)

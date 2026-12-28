@@ -56,6 +56,9 @@ type (
 	HostSession = registry.HostSession
 	// HostFunc is a Go function exposed to JS via a virtual module.
 	HostFunc = runtime.HostFunc
+	// Stream is an Engine-owned high-frequency data-plane channel for custom
+	// widgets (integer streamId/sourceId handles).
+	Stream = registry.Stream
 )
 
 // Element and Content alias the MyGo UI types so hosts can use them without
@@ -102,6 +105,12 @@ func (e *Engine) RegisterModule(specifier string, factory ModuleFactory) error {
 	return e.reg.RegisterModule(specifier, factory)
 }
 
+// NewStream creates an Engine-owned data-plane stream for custom widgets. The
+// stream's ID is passed to TSX as a streamId/sourceId prop; Go calls Push /
+// PushString on the stream, and widgets subscribed with
+// WidgetContext.SubscribeStream receive bytes on the UI thread without JS.
+func (e *Engine) NewStream() *Stream { return e.reg.NewStream() }
+
 // ModuleSource describes a compiled ES module artifact. Source bytes may be
 // provided directly (FromBytes) or read from a file (FromFile / File). Meta
 // optionally supplies static protocol metadata when the source has no magic
@@ -142,6 +151,10 @@ func FromFile(path string) (ModuleSource, error) {
 type MountOptions struct {
 	// ID is an optional instance identifier for host logs.
 	ID string
+	// Props are initial props passed to the root component via
+	// __mygo_mount(props). They are JSON-serializable values (strings,
+	// numbers, booleans, arrays, objects).
+	Props map[string]any
 }
 
 // Instance is one loaded module mounted into a UI area. It owns an isolated
@@ -150,11 +163,106 @@ type Instance struct {
 	engine  *Engine
 	id      string
 	adapter *mygo.Adapter
-	session *reconciler.Session
+
+	lifecycleMu sync.Mutex
+	session     *reconciler.Session
+	active      atomic.Pointer[reconciler.Session]
+	lastOpts    MountOptions
+	lastSrc     ModuleSource
+	hasLastSrc  bool
+	cleanups    []func()
 
 	closed atomic.Bool
 	errMu  sync.Mutex
 	err    error
+}
+
+type hostSession struct {
+	id  string
+	mu  sync.Mutex
+	fns []func()
+}
+
+func (h *hostSession) ID() string { return h.id }
+
+func (h *hostSession) OnCleanup(fn func()) {
+	if fn == nil {
+		return
+	}
+	h.mu.Lock()
+	h.fns = append(h.fns, fn)
+	h.mu.Unlock()
+}
+
+func (h *hostSession) runCleanups() {
+	h.mu.Lock()
+	fns := h.fns
+	h.fns = nil
+	h.mu.Unlock()
+	for i := len(fns) - 1; i >= 0; i-- {
+		func() {
+			defer func() { _ = recover() }()
+			fns[i]()
+		}()
+	}
+}
+
+func (ins *Instance) runCleanupsLocked() {
+	fns := ins.cleanups
+	ins.cleanups = nil
+	for i := len(fns) - 1; i >= 0; i-- {
+		func() {
+			defer func() { _ = recover() }()
+			fns[i]()
+		}()
+	}
+}
+
+func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, error) {
+	data := src.Source
+	if len(data) == 0 && src.File != "" {
+		b, err := os.ReadFile(src.File)
+		if err != nil {
+			return "", nil, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
+		}
+		data = b
+	}
+	if len(data) == 0 {
+		return "", nil, &protocol.CompileError{File: src.Name, Message: "empty module source"}
+	}
+	if _, err := protocol.ValidateSource(data, src.Meta); err != nil {
+		return "", nil, err
+	}
+	name := src.Name
+	if name == "" {
+		name = "ui.js"
+	}
+	return name, data, nil
+}
+
+func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, dev bool, opts MountOptions) (*reconciler.Session, error) {
+	memLimit := ins.engine.opts.MaxMemoryBytes
+	if memLimit < 0 {
+		memLimit = 0
+	}
+	sess, err := reconciler.NewSession(ctx, reconciler.Options{
+		Compiler:           ins.engine.compiler,
+		Module:             mod,
+		Dispatcher:         ins.adapter,
+		Applier:            ins.adapter,
+		MemoryLimit:        memLimit,
+		ExecTimeout:        ins.engine.opts.ExecTimeout,
+		DisableDynamicCode: ins.engine.opts.DisableEval,
+		MaxDynamicSource:   ins.engine.opts.MaxDynamicSource,
+		Modules:            mods,
+		InitialProps:       opts.Props,
+		DevMode:            ins.engine.opts.DevMode,
+		OnError:            ins.recordError,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sess, nil
 }
 
 // Load validates static metadata (before any module code executes),
@@ -170,85 +278,91 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	if err := ctx.Err(); err != nil {
 		return nil, &protocol.TimeoutError{Stage: "load", Err: err}
 	}
-	data := src.Source
-	if len(data) == 0 && src.File != "" {
-		b, err := os.ReadFile(src.File)
-		if err != nil {
-			return nil, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
-		}
-		data = b
-	}
-	if len(data) == 0 {
-		return nil, &protocol.CompileError{File: src.Name, Message: "empty module source"}
-	}
-	// Pre-execution static metadata validation.
-	if _, err := protocol.ValidateSource(data, src.Meta); err != nil {
+	name, data, err := (&Instance{engine: e}).readAndValidateSource(src)
+	if err != nil {
 		return nil, err
-	}
-	name := src.Name
-	if name == "" {
-		name = "ui.js"
 	}
 	id := opts.ID
 	if id == "" {
 		id = fmt.Sprintf("instance-%d", e.nextID.Add(1))
 	}
-	mods, virtuals, err := e.reg.BuildHostModules(hostSession{id: id})
+	hs := &hostSession{id: id}
+	mods, virtuals, err := e.reg.BuildHostModules(hs)
 	if err != nil {
+		hs.runCleanups()
 		return nil, &protocol.RuntimeError{Message: err.Error(), Phase: "module"}
 	}
 	mod, err := e.compiler.Compile(ctx, name, data, virtuals)
 	if err != nil {
+		hs.runCleanups()
 		return nil, err
 	}
 
 	adapter := mygo.NewAdapter(mygo.Options{
 		DevMode: e.opts.DevMode,
 		Widgets: e.reg.Widgets(),
+		Streams: e.reg,
 	})
-	inst := &Instance{engine: e, id: id, adapter: adapter}
+	inst := &Instance{engine: e, id: id, adapter: adapter, lastOpts: opts}
+	inst.cleanups = append(inst.cleanups, hs.runCleanups)
 
-	memLimit := e.opts.MaxMemoryBytes
-	if memLimit < 0 {
-		memLimit = 0
-	}
-	sess, err := reconciler.NewSession(ctx, reconciler.Options{
-		Compiler:           e.compiler,
-		Module:             mod,
-		Dispatcher:         adapter,
-		Applier:            adapter,
-		MemoryLimit:        memLimit,
-		ExecTimeout:        e.opts.ExecTimeout,
-		DisableDynamicCode: e.opts.DisableEval,
-		MaxDynamicSource:   e.opts.MaxDynamicSource,
-		Modules:            mods,
-		DevMode:            e.opts.DevMode,
-		OnError:            inst.recordError,
-	})
+	sess, err := inst.newSession(ctx, mod, mods, hs, e.opts.DevMode, opts)
 	if err != nil {
+		inst.runCleanupsLocked()
 		return nil, err
 	}
+	adapter.BeginSession(sess)
 	inst.session = sess
+	inst.active.Store(sess)
 	adapter.SetOnEvent(func(nodeID uint32, event string, payload map[string]any) {
-		sess.DispatchEvent(nodeID, event, payload)
+		if cur := inst.active.Load(); cur != nil {
+			cur.DispatchEvent(nodeID, event, payload)
+		}
 	})
-	adapter.SetOnReload(nil)
+	adapter.SetOnReload(func() {
+		go func() {
+			src, ok := inst.lastSource()
+			if !ok {
+				return
+			}
+			_ = inst.Reload(context.Background(), src)
+		}()
+	})
 
 	rootID, err := sess.Mount(ctx)
 	if err != nil {
 		_ = sess.Close()
+		inst.active.Store(nil)
+		inst.runCleanupsLocked()
 		return nil, err
 	}
 	adapter.SetRoot(rootID)
+	inst.storeLastSource(src, data)
 	return inst, nil
 }
 
-type hostSession struct{ id string }
+func (ins *Instance) storeLastSource(src ModuleSource, data []byte) {
+	cp := ModuleSource{Name: src.Name, File: src.File, Meta: src.Meta}
+	if len(data) > 0 {
+		cp.Source = append([]byte(nil), data...)
+	}
+	ins.lastSrc = cp
+	ins.hasLastSrc = true
+}
 
-func (h hostSession) ID() string { return h.id }
+func (ins *Instance) lastSource() (ModuleSource, bool) {
+	if !ins.hasLastSrc {
+		return ModuleSource{}, false
+	}
+	cp := ins.lastSrc
+	if len(cp.Source) > 0 {
+		cp.Source = append([]byte(nil), cp.Source...)
+	}
+	return cp, true
+}
 
 func (ins *Instance) recordError(err error) {
-	if err == nil {
+	if err == nil || ins.closed.Load() {
 		return
 	}
 	ins.errMu.Lock()
@@ -279,13 +393,88 @@ func (ins *Instance) Render() Element {
 	return ins.adapter.Render()
 }
 
-// Reload is reserved for Phase 2 (Session rebuild + view replacement). In
-// Phase 1 it returns a clear structured unsupported error.
+// Reload replaces the running Session and root view on the UI thread with a
+// fresh Session built from src. The default state strategy is a full rebuild:
+// JS state, handles and native nodes of the old Session are discarded and the
+// new module starts from its initial state. Static metadata/compile errors
+// leave the old Session intact and are returned without changing the UI.
+// Once the swap starts, the old Session's handles are invalidated immediately
+// (its loop is terminated) and its UI cleanup is posted before the new
+// Session's initial batch, so the old Handle IDs can never address new nodes.
+//
+// Reload is serialized with Load/Close on the Instance and must not be called
+// from a JS callback (returns *protocol.BridgeError).
 func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ins.lifecycleMu.Lock()
+	defer ins.lifecycleMu.Unlock()
 	if ins.closed.Load() {
 		return protocol.ErrClosed
 	}
-	return &protocol.RuntimeError{Message: "Reload is not supported in Phase 1", Phase: "reload"}
+	if cur := ins.active.Load(); cur != nil {
+		if sc := cur.Script(); sc != nil && sc.InLoop() {
+			return &protocol.BridgeError{Op: "reload", Reason: "Reload must not be called from a JS callback"}
+		}
+	}
+	// Validate/compile before disturbing the current Session.
+	name, data, err := ins.readAndValidateSource(src)
+	if err != nil {
+		return err
+	}
+	hs := &hostSession{id: ins.id}
+	mods, virtuals, err := ins.engine.reg.BuildHostModules(hs)
+	if err != nil {
+		hs.runCleanups()
+		return &protocol.RuntimeError{Message: err.Error(), Phase: "module"}
+	}
+	mod, err := ins.engine.compiler.Compile(ctx, name, data, virtuals)
+	if err != nil {
+		hs.runCleanups()
+		return err
+	}
+
+	// Stop the old Session first: Close invalidates its logical handles,
+	// terminates its event loop and posts adapter cleanup to the UI queue.
+	old := ins.session
+	ins.active.Store(nil)
+	if old != nil {
+		if err := old.Close(); err != nil {
+			if ce, ok := err.(*protocol.BridgeError); ok {
+				hs.runCleanups()
+				ins.active.Store(old)
+				return ce
+			}
+		}
+	}
+	ins.runCleanupsLocked()
+
+	sess, err := ins.newSession(ctx, mod, mods, hs, ins.engine.opts.DevMode, ins.lastOpts)
+	if err != nil {
+		hs.runCleanups()
+		ins.session = nil
+		ins.recordError(err)
+		return err
+	}
+	ins.session = sess
+	ins.cleanups = append(ins.cleanups, hs.runCleanups)
+	ins.adapter.BeginSession(sess)
+	ins.active.Store(sess)
+
+	rootID, err := sess.Mount(ctx)
+	if err != nil {
+		_ = sess.Close()
+		ins.active.Store(nil)
+		ins.recordError(err)
+		return err
+	}
+	ins.adapter.SetRoot(rootID)
+	ins.errMu.Lock()
+	ins.err = nil
+	ins.errMu.Unlock()
+	ins.storeLastSource(src, data)
+	return nil
 }
 
 // Err returns the most recent structured error recorded for this instance.
@@ -296,8 +485,8 @@ func (ins *Instance) Err() error {
 	if err != nil {
 		return err
 	}
-	if ins.session != nil {
-		return ins.session.Err()
+	if sess := ins.active.Load(); sess != nil {
+		return sess.Err()
 	}
 	return nil
 }
@@ -308,14 +497,22 @@ func (ins *Instance) Err() error {
 // is rejected with a structured BridgeError without deadlocking or closing
 // the instance.
 func (ins *Instance) Close() error {
+	ins.lifecycleMu.Lock()
+	defer ins.lifecycleMu.Unlock()
+	if ins.closed.Load() {
+		return nil
+	}
 	if ins.session == nil {
 		ins.closed.Store(true)
+		ins.runCleanupsLocked()
 		return nil
 	}
 	if err := ins.session.Close(); err != nil {
 		return err
 	}
 	ins.closed.Store(true)
+	ins.active.Store(nil)
+	ins.runCleanupsLocked()
 	return nil
 }
 

@@ -23,12 +23,30 @@ import (
 type Element = ui.Element
 
 // WidgetContext is passed to a WidgetFactory when its element is built in a
-// MyGo view context. OnDispose registers cleanup that runs when the node
-// leaves the tree.
+// MyGo view context. Prop returns the current property value (initial props
+// from createNode plus later setProp updates). PropSignal returns a stable
+// MyGo *ui.Signal[any] that can be bound directly inside the widget element
+// (for example ui.Text(func() string { ... })); the signal is written on the
+// UI thread whenever the JS side updates the prop. OnProp registers a
+// callback invoked on the UI thread for prop updates (and once immediately
+// with the current value). Emit sends an event back to the JS node's on* event
+// handler (for example onChange); no JS object is exposed to Go. OnDispose
+// registers cleanup that runs when the node leaves the tree or the instance
+// closes. Stream and SubscribeStream resolve Engine-owned integer stream
+// handles passed as props (streamId / sourceId) for the high-frequency data
+// plane; stream payloads are delivered on the UI thread and never pass through
+// moejs.
 type WidgetContext interface {
 	NodeID() uint32
 	Prop(key string) any
+	PropString(key string) string
+	PropInt(key string) int
+	PropSignal(key string) *ui.Signal[any]
+	OnProp(key string, fn func(value any))
+	Emit(event string, payload map[string]any)
 	OnDispose(fn func())
+	Stream(id uint32) (*Stream, bool)
+	SubscribeStream(id uint32, fn func(data []byte)) bool
 }
 
 // WidgetFactory builds a custom native widget. It is called during view
@@ -38,8 +56,12 @@ type WidgetContext interface {
 type WidgetFactory func(ctx WidgetContext) (func() Element, error)
 
 // HostSession is the minimal per-Session identity passed to ModuleFactory.
+// OnCleanup registers cleanup that runs when the Instance closes or reloads
+// (the old Session's module bindings are torn down before a new Session is
+// installed).
 type HostSession interface {
 	ID() string
+	OnCleanup(fn func())
 }
 
 // ModuleFactory builds host functions for one Session. The returned map keys
@@ -58,10 +80,12 @@ type moduleEntry struct {
 // Registry holds one Engine's widgets and modules. It is safe for concurrent
 // registration and lookup.
 type Registry struct {
-	mu      sync.RWMutex
-	widgets map[string]WidgetFactory
-	modules map[string]*moduleEntry
-	nextMod int
+	mu       sync.RWMutex
+	widgets  map[string]WidgetFactory
+	modules  map[string]*moduleEntry
+	nextMod  int
+	streams  map[uint32]*Stream
+	nextStrm uint32
 }
 
 // New returns an empty Registry.
@@ -69,7 +93,30 @@ func New() *Registry {
 	return &Registry{
 		widgets: make(map[string]WidgetFactory),
 		modules: make(map[string]*moduleEntry),
+		streams: make(map[uint32]*Stream),
 	}
+}
+
+// NewStream creates a new Engine-owned data-plane stream and returns it.
+func (r *Registry) NewStream() *Stream {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nextStrm++
+	if r.nextStrm == 0 {
+		r.nextStrm = 1
+	}
+	s := newStream(r.nextStrm)
+	r.streams[s.id] = s
+	return s
+}
+
+// LookupStream returns the stream with integer handle id, if any. It never
+// exposes another Engine's streams because each Engine owns its own Registry.
+func (r *Registry) LookupStream(id uint32) (*Stream, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	s, ok := r.streams[id]
+	return s, ok
 }
 
 var jsIdent = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)

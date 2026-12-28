@@ -29,6 +29,14 @@ var coreSource []byte
 //go:embed jsx_runtime_virtual.js
 var jsxRuntimeSource []byte
 
+// CoreVirtualSource returns the embedded ESM bundle of @mygo-tsx/core used
+// as a built-in virtual module. The optional compiler subpackage uses it to
+// bundle TSX in memory without disk node_modules.
+func CoreVirtualSource() []byte { return append([]byte(nil), coreSource...) }
+
+// JSXRuntimeVirtualSource returns the embedded automatic JSX runtime bundle.
+func JSXRuntimeVirtualSource() []byte { return append([]byte(nil), jsxRuntimeSource...) }
+
 // Module is an immutable compiled (and linked) JavaScript module graph. It
 // wraps a moejs.Module without exposing moejs types to callers, and can be
 // loaded by any number of independent Script sessions concurrently.

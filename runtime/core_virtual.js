@@ -329,6 +329,12 @@ function jsx(type, props, key) {
 }
 var jsxs = jsx;
 var jsxDEV = jsx;
+function widget(type) {
+  const name = String(type);
+  return function customWidget(props = {}) {
+    return host(name, { ...props });
+  };
+}
 function host(type, props) {
   return { kind: "host", type, props: props || {} };
 }
@@ -343,6 +349,99 @@ function Row(props = {}) {
 }
 function ScrollView(props = {}) {
   return host("ScrollView", props);
+}
+function Grid(props = {}) {
+  return host("Grid", { ...props });
+}
+function Split(props = {}) {
+  return host("Split", { ...props });
+}
+function Tabs(props = {}) {
+  return host("Tabs", { ...props });
+}
+function TabsBase(props = {}) {
+  return host("TabsBase", { ...props });
+}
+function Sidebar(props = {}) {
+  return host("Sidebar", { ...props });
+}
+function List(props = {}) {
+  return host("List", { ...props });
+}
+function Table(props = {}) {
+  return host("Table", { ...props });
+}
+function Tree(props = {}) {
+  return host("Tree", { ...props });
+}
+function Select(props = {}) {
+  return host("Select", { ...props });
+}
+function ComboboxBase(props = {}) {
+  return host("ComboboxBase", { ...props });
+}
+function Toggle(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  delete p.children;
+  return host("Toggle", p);
+}
+function Checkbox(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  delete p.children;
+  return host("Checkbox", p);
+}
+function Switch(props = {}) {
+  const p = { ...props };
+  if (p.checked === void 0 && p.value !== void 0) p.checked = p.value;
+  delete p.children;
+  return host("Switch", p);
+}
+function Icon(props = {}) {
+  return host("Icon", { ...props });
+}
+function Image(props = {}) {
+  return host("Image", { ...props });
+}
+function Badge(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Badge", p);
+}
+function Divider(props = {}) {
+  return host("Divider", { ...props });
+}
+function Progress(props = {}) {
+  return host("Progress", { ...props });
+}
+function ButtonBase(props = {}) {
+  return host("ButtonBase", { ...props });
+}
+function PopoverBase(props = {}) {
+  return host("PopoverBase", { ...props });
+}
+function DialogBase(props = {}) {
+  return host("DialogBase", { ...props });
+}
+function Popover(props = {}) {
+  return host("Popover", { ...props });
+}
+function Dialog(props = {}) {
+  return host("Dialog", { ...props });
+}
+function Menu(props = {}) {
+  return host("Menu", { ...props });
+}
+function Toast(props = {}) {
+  return host("Toast", { ...props });
+}
+function Shortcut(props = {}) {
+  return host("Shortcut", { ...props });
+}
+function ThemeProvider(props = {}) {
+  return host("ThemeProvider", { ...props });
 }
 function Text(props = {}) {
   const p = { ...props };
@@ -638,7 +737,11 @@ function mountHostEntry(desc, parentHost, owner) {
   let dynamicStyle = null;
   for (const key of Object.keys(props)) {
     if (key === "children") continue;
-    const val = props[key];
+    let val = props[key];
+    if (key !== "style" && val && typeof val === "object" && typeof val.get === "function" && typeof val.set === "function") {
+      const sig = val;
+      val = () => sig.get();
+    }
     if (key === "style") {
       if (typeof val === "function") {
         let id = 0;
@@ -872,12 +975,13 @@ function mountDynamicEntry(desc, parentHost, owner) {
 }
 function __mountComponent(app, props) {
   let host2 = null;
+  const mountProps = props && typeof props === "object" ? props : {};
   const topOwner = new Owner(rootOwner);
   const prevOwner = currentOwner;
   currentOwner = topOwner;
   try {
     host2 = new HostNode("Box", {}, false);
-    const desc = { kind: "component", component: app, props: props || {} };
+    const desc = { kind: "component", component: app, props: mountProps };
     const child = mountDescriptor(desc, host2);
     if (child) host2.entries.push(child);
     host2.syncChildren();
@@ -918,18 +1022,45 @@ function __flushForTests() {
   flushOps();
 }
 export {
+  Badge,
   Box,
   Button,
+  ButtonBase,
+  Checkbox,
   Column,
+  ComboboxBase,
+  Dialog,
+  DialogBase,
+  Divider,
   Dynamic,
   For,
   Fragment,
   FragmentComponent,
+  Grid,
+  Icon,
+  Image,
   Input,
+  List,
+  Menu,
+  Popover,
+  PopoverBase,
+  Progress,
   Row,
   ScrollView,
+  Select,
+  Shortcut,
   Show,
+  Sidebar,
+  Split,
+  Switch,
+  Table,
+  Tabs,
+  TabsBase,
   Text,
+  ThemeProvider,
+  Toast,
+  Toggle,
+  Tree,
   __dispatchEvent,
   __flushForTests,
   __mountComponent,
@@ -941,5 +1072,6 @@ export {
   jsxs,
   memo,
   onCleanup,
-  signal
+  signal,
+  widget
 };

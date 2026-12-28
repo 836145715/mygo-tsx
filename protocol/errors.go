@@ -232,6 +232,7 @@ type RenderError struct {
 	NodeType string
 	NodeID   uint32
 	Prop     string
+	Path     string // component path from root to the failing node, e.g. "Column > Row > Button"
 	Message  string
 	Err      error
 }
@@ -250,6 +251,9 @@ func (e *RenderError) Error() string {
 	}
 	if e.Prop != "" {
 		s += " prop=" + e.Prop
+	}
+	if e.Path != "" {
+		s += " at " + e.Path
 	}
 	if e.Message != "" {
 		s += ": " + e.Message

@@ -414,6 +414,20 @@ export function jsx(type: any, props: any, key?: any): any {
 export const jsxs = jsx;
 export const jsxDEV = jsx;
 
+// widget returns a TSX component function for a custom widget registered on
+// the Go Engine with RegisterWidget(name). Use it as:
+//
+//	const StreamProbe = widget("StreamProbe");
+//	<StreamProbe streamId={1} label={...} />
+//
+// so TSX tags do not need a compile-time declaration for each custom widget.
+export function widget(type: string): (props?: any) => any {
+  const name = String(type);
+  return function customWidget(props: any = {}): any {
+    return host(name, { ...props });
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Basic components
 
@@ -435,6 +449,129 @@ export function Row(props: any = {}): any {
 
 export function ScrollView(props: any = {}): any {
   return host("ScrollView", props);
+}
+
+// Phase 2 component descriptors. Each returns a host descriptor; the Go
+// adapter maps it to a real MyGo primitive (see docs/02-architecture.md §12).
+
+export function Grid(props: any = {}): any {
+  return host("Grid", { ...props });
+}
+
+export function Split(props: any = {}): any {
+  return host("Split", { ...props });
+}
+
+export function Tabs(props: any = {}): any {
+  return host("Tabs", { ...props });
+}
+
+export function TabsBase(props: any = {}): any {
+  return host("TabsBase", { ...props });
+}
+
+export function Sidebar(props: any = {}): any {
+  return host("Sidebar", { ...props });
+}
+
+export function List(props: any = {}): any {
+  return host("List", { ...props });
+}
+
+export function Table(props: any = {}): any {
+  return host("Table", { ...props });
+}
+
+export function Tree(props: any = {}): any {
+  return host("Tree", { ...props });
+}
+
+export function Select(props: any = {}): any {
+  return host("Select", { ...props });
+}
+
+export function ComboboxBase(props: any = {}): any {
+  return host("ComboboxBase", { ...props });
+}
+
+export function Toggle(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  delete p.children;
+  return host("Toggle", p);
+}
+
+export function Checkbox(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  delete p.children;
+  return host("Checkbox", p);
+}
+
+export function Switch(props: any = {}): any {
+  const p = { ...props };
+  if (p.checked === undefined && p.value !== undefined) p.checked = p.value;
+  delete p.children;
+  return host("Switch", p);
+}
+
+export function Icon(props: any = {}): any {
+  return host("Icon", { ...props });
+}
+
+export function Image(props: any = {}): any {
+  return host("Image", { ...props });
+}
+
+export function Badge(props: any = {}): any {
+  const p = { ...props };
+  if (p.text === undefined) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Badge", p);
+}
+
+export function Divider(props: any = {}): any {
+  return host("Divider", { ...props });
+}
+
+export function Progress(props: any = {}): any {
+  return host("Progress", { ...props });
+}
+
+export function ButtonBase(props: any = {}): any {
+  return host("ButtonBase", { ...props });
+}
+
+export function PopoverBase(props: any = {}): any {
+  return host("PopoverBase", { ...props });
+}
+
+export function DialogBase(props: any = {}): any {
+  return host("DialogBase", { ...props });
+}
+
+export function Popover(props: any = {}): any {
+  return host("Popover", { ...props });
+}
+
+export function Dialog(props: any = {}): any {
+  return host("Dialog", { ...props });
+}
+
+export function Menu(props: any = {}): any {
+  return host("Menu", { ...props });
+}
+
+export function Toast(props: any = {}): any {
+  return host("Toast", { ...props });
+}
+
+export function Shortcut(props: any = {}): any {
+  return host("Shortcut", { ...props });
+}
+
+export function ThemeProvider(props: any = {}): any {
+  return host("ThemeProvider", { ...props });
 }
 
 export function Text(props: any = {}): any {
@@ -782,7 +919,17 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
 
   for (const key of Object.keys(props)) {
     if (key === "children") continue;
-    const val = props[key];
+    let val = props[key];
+    if (
+      key !== "style" &&
+      val &&
+      typeof val === "object" &&
+      typeof val.get === "function" &&
+      typeof val.set === "function"
+    ) {
+      const sig = val;
+      val = () => sig.get();
+    }
     if (key === "style") {
       if (typeof val === "function") {
         let id = 0;
@@ -1030,12 +1177,14 @@ function mountDynamicEntry(desc: any, parentHost: HostNode, owner: Owner): Entry
 
 export function __mountComponent(app: any, props?: any): number {
   let host: HostNode | null = null;
+  // props may arrive from Go MountOptions.Props as a plain object.
+  const mountProps = props && typeof props === "object" ? props : {};
   const topOwner = new Owner(rootOwner);
   const prevOwner = currentOwner;
   currentOwner = topOwner;
   try {
     host = new HostNode("Box", {}, false);
-    const desc = { kind: "component", component: app, props: props || {} };
+    const desc = { kind: "component", component: app, props: mountProps };
     const child = mountDescriptor(desc, host);
     if (child) host.entries.push(child);
     host.syncChildren();
