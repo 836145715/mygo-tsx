@@ -475,6 +475,7 @@ export type UIArcIconName =
   | "Moon"
   | "ChevronRight"
   | "ChevronDown"
+  | "X"
   | "PanelLeftClose"
   | "PanelLeftOpen"
   | "Eye"

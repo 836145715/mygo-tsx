@@ -254,10 +254,11 @@ func TestGalleryHeadless(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		_, motion := tt.Find("nav-motion-group")
 		_, button := tt.Find("nav-button")
-		return motion && !button
+		_, contextActions := tt.Find("nav-context-actions")
+		return motion && !button && !contextActions
 	}, "sidebar filter Motion")
-	for i := 0; i < 6; i++ {
-		tt.Key(0, ui.KeyBackspace)
+	if err := tt.Click("Clear filter"); err != nil {
+		t.Fatalf("Click Clear filter: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
 		_, motion := tt.Find("nav-motion-group")

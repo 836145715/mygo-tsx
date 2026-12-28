@@ -30,6 +30,7 @@ export const UIARC_ICONS = {
   Moon: svg('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
   ChevronRight: svg('<path d="m9 18 6-6-6-6"/>'),
   ChevronDown: svg('<path d="m6 9 6 6 6-6"/>'),
+  X: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
   PanelLeftClose: svg(
     '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>'
   ),

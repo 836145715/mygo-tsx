@@ -141,6 +141,32 @@ export function Sidebar(props: SidebarProps) {
             cursor: "text",
           })}
         />
+        <Show when={() => query.get() !== ""}>
+          <ButtonBase
+            label="Clear filter"
+            onClick={() => query.set("")}
+            style={() => ({
+              direction: "horizontal",
+              align: "center",
+              justify: "center",
+              w: 22,
+              minW: 22,
+              h: 22,
+              minH: 22,
+              px: 0,
+              py: 0,
+              radius: 6,
+              borderWidth: 0,
+              shrink: 0,
+              bg: "#00000000",
+              cursor: "pointer",
+              hover: { bg: t().surfaceHover },
+              animate: { colors: true },
+            })}
+          >
+            <UIArcIcon name="X" size={12} tone="muted" />
+          </ButtonBase>
+        </Show>
         <Text
           label="nav-filter-count"
           style={() => ({
