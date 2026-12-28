@@ -33,6 +33,8 @@
 - 明确 MyGo 与 moejs 的最小依赖边界，确认 `CGO_ENABLED=0` 可构建。
 - 若关键假设（尤其是 P0-3、P0-5）失败，先调整架构再进入 Phase 1。
 
+> Phase 0 完成记录：结论、基准初值与遗留风险见 [docs/notes/phase0-validation.md](./notes/phase0-validation.md)，依赖锁定见 [docs/notes/dependencies.md](./notes/dependencies.md)，MyGo API 核对见 [docs/notes/mygo-api-check.md](./notes/mygo-api-check.md)。
+
 ---
 
 ## Phase 1 · 最小闭环（MVP）

@@ -17,6 +17,9 @@
 - [需求规格说明书（SRS）](./docs/01-requirements.md)
 - [架构设计说明书（SAD）](./docs/02-architecture.md)
 - [实施路线图与验收计划](./docs/03-roadmap.md)
+- [Phase 0 依赖锁定](./docs/notes/dependencies.md)
+- [MyGo API 核对](./docs/notes/mygo-api-check.md)
+- [Phase 0 技术验证记录](./docs/notes/phase0-validation.md)
 
 ## 目录规划
 
@@ -32,4 +35,4 @@
 
 ## 状态
 
-架构文档 v0.1 已落盘；下一步进入 Phase 0（技术验证与契约确认）。
+Phase 0（技术验证与契约确认）已完成：核心依赖锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2` 草案；最小实验与基准位于 `experiments/phase0/`，结论与遗留风险见 [docs/notes/phase0-validation.md](./docs/notes/phase0-validation.md)；架构文档已按真实 MyGo/moejs API 与线程模型修正。下一步进入 Phase 1（最小闭环）。

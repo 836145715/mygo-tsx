@@ -1,0 +1,13 @@
+{
+  "name": "mygo-tsx",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Phase 0 dependency draft for the @mygo-tsx/core and @mygo-tsx/cli workspace packages",
+  "workspaces": [
+    "packages/*"
+  ],
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
