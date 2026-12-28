@@ -32,7 +32,7 @@ scripts/                 build-core（同步 runtime/core_virtual.js）、test-c
 docs/                    规格/架构/路线图/组件规范/notes 验证与交接文档
 ```
 
-Gallery（`examples/mygoui-tsx-gallery/src/`）按前端式多文件组织：`ui.tsx` 仅挂载 `<App />`；`App.tsx` 负责 Appearance/布局/页面切换；`catalog.ts` 纯导航数据（13 组 / 86 页）；`signals.ts` 示例信号；`components/` 放 TopBar/Sidebar/ControlsPage/PreviewTabs/CodeBlock/ApiTable/KeyboardTable/SectionTitle；`pages/controls/<id>.tsx` 每示例一页（UIArc 预览、代码片段与 API/键盘/无障碍/Related 元数据）；`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx` 独立成页。
+Gallery（`examples/mygoui-tsx-gallery/src/`）按前端式多文件组织：`ui.tsx` 仅挂载 `<App />`；`App.tsx` 负责 Appearance/布局/页签与分区导航；`catalog.ts` 纯导航数据（5 个分区：Headless 13 组/86 页、UIArc 12 组/121 页、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位 1 组/1 页）；`signals.ts` 示例信号；`responsive.ts` 断点/页面布局指标（`windowSize()` 原生信号）；`components/` 放 TopBar/Sidebar/ControlsPage/PreviewTabs/CodeBlock/ApiTable/KeyboardTable/SectionTitle；`pages/controls/<id>.tsx` 每示例一页（UIArc 预览、代码片段与 API/键盘/无障碍/Related 元数据）；`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx` 独立成页。
 
 ## 4. 本地验证命令（不要跑 CI）
 
@@ -48,7 +48,7 @@ go vet ./... && gofmt -l .         # 期望无输出
 # PowerShell: $env:CGO_ENABLED='0' / $env:CGO_ENABLED='1'
 CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
 CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
-CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestGalleryHeadless -count=1 -v
+CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
 
 # 真实窗口 opt-in smoke（有桌面环境时）
 MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s
@@ -64,13 +64,18 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
   - 导航镜像 13 个 Headless 分组 / 86 个示例（名称与数量对齐 mygoui v0.6.0）。
   - **Controls 组 9/9 完成**：Button、Checkbox（含 TriState）、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar；页面有 Preview/Code、API reference、Keyboard interactions、Accessibility、Related。
   - 其余 **12 组 / 77 页为导航占位**（TODO + `Progress: 9/86`），后续按组扩充。
-- **UIArc 双层 + Gallery 外壳/Controls 视觉对齐（本次切片）**：
+- **Gallery 顶部 Tab ↔ 左侧导航联动 + 窗口缩放响应式（本次切片）**：
+  - 顶栏 5 个真实 section tabs（`Headless` / `UIArc` / `Blocks` / `Screens` / `Icons`，`role=tab`，`<1000` 堆叠第二行）；每个 tab 独立侧栏数据集：Headless **13 组/86 页**（Controls 9/9 已实现）、UIArc **12 组/121 页**（8 个易复用 Controls 页接入真实预览 + Foundations 固定入口，其余 TODO）、Blocks **5 组/22 页**、Screens **7 组/12 页**、Icons 占位；切换 tab 更换侧栏、计数/过滤占位符、高亮并保留各分区上次选中页。
+  - 响应式：`windowSize()` 原生 `ui.Context.Size()` 桥接（无 JS 轮询/逐帧）；断点 `<640` phone、`<780` 抽屉侧栏（绝对定位遮罩/抽屉）、`<=900` 图标化顶栏动作、`<1000` tabs 堆叠、`>=1100` 248px 侧栏；页面 padding/标题/预览卡/API 表（`<840` 堆叠）/键盘表/代码块自适应；`main.go` 窗口 `MinWidth:360, MinHeight:480`，root 布局 `fill`。
+  - 运行时新增 **G28**：`windowSize()` signal + `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式；`mygoui_runtime_support_test.go::TestRuntimeWindowSizeAndPosition`、adapter/core 测试；Gallery 新增 `TestGalleryTabNavigationDatasets`、`TestGalleryResponsiveLayout`（1280×800 / 900×700 / 640×480 / 360×640 + `Tester.Resize`），真实窗口 opt-in smoke 通过菜单 `Resize compact/desktop` 实际 `SetContentSize` 验证缩放与抽屉导航。
+  - 细节/差异/遗留见 [`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)。
+- **UIArc 双层 + Gallery 外壳/Controls 视觉对齐（上一本次切片）**：
   - `packages/mygoui-tsx/src/uiarc/` 新增 UIArc 样式层：`UIArcButton`/`UIArcCheckbox`/`UIArcTriStateCheckbox`/`UIArcCheckboxGroup`/`UIArcSwitch`/`UIArcToggle`/`UIArcToggleGroup`/`UIArcRadioGroup`/`UIArcSlider`/`UIArcToolbar`/`UIArcIcon`、`UIARC_ICONS` 内联 SVG 图标（22 个，含 X，无图标字体/网络）、`UIArc` 命名空间与样式辅助；消费 Headless 行为 + Token/Appearance；`Button` 保留为 `UIArcButton` 兼容别名；Headless 层清理固定外观（CheckboxGroup/Slider 默认无主题皮肤，保留 render/style 透传）。
   - Token 增补：`Spacing`/`IconSizes`/`FocusRing` 并挂到 `Tokens`；既有 Oklch 调色/明暗 accent/Typography/Radii/Shadows/Control/Motion 复核保留。
   - Gallery 外壳对齐 mygoui `internal/gallery/chrome.go`：52px 顶栏（品牌 SVG 标记/`UIArc` Badge、Headless/UIArc tabs、Search 触发外观、Sidebar 切换、Sun/Moon 主题图标 + Next accent/Toggle motion 紧凑按钮）、248px 侧栏（真实 Input `Filter Headless` 过滤 + 数量 + 非空时 `Clear filter` X 按钮、可折叠分组与计数、当前页高亮、TODO、底部状态/版本）、22px 圆角预览卡、下划线 Preview/Code tabs、带行号代码块、mono pill API 表、Kbd 键帽键盘表、要点式无障碍/Related；Controls 9 页全部改用 `UIArc*` 组件展示并对齐参考视觉（Save/Check/Undo 等 inline SVG 图标）。
   - 运行时再补 **G26**（`lineHeight`/`letterSpacing`/`fontFeatures`/`fontFamily`/`maxLines`/`wrap`/`cursor`/`placeholderColor`）与 **G27**（Slider 轨道厚度 6px）；G12 常见排版子集修复，余 `margin` 等延后。
   - 对照/截图差异/测试证据/遗留见 [`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)。
-- 运行时已补：`shadow`/`fontWeight`/长度关键字/`alignSelf`/`overflow`/`noWrap`/`focusVisible`/`checked`/`italic`、原生 `Spinner`、`ThemeProvider.palette`、Headless 原语（CheckboxBase/SwitchBase/ToggleBase/RadioGroup/RadioBase/Slider）、通用 a11y/状态 props（role/checked/mixed/accessSelected/accessExpanded/accessHidden/orientation/focusGroup/focusable/group）、`onKeyDown`/`onPointer`/`onFocusChange`、受控 change mirror 回写、排版/字体/光标/占位色/换行样式（G26）与 Slider 6px 轨道（G27）。
+- 运行时已补：`shadow`/`fontWeight`/长度关键字/`alignSelf`/`overflow`/`noWrap`/`position`/`top`/`right`/`bottom`/`left`/`zIndex`、`focusVisible`/`checked`/`italic`、原生 `Spinner`、`ThemeProvider.palette`、原生 `windowSize()` 窗口尺寸 signal、Headless 原语（CheckboxBase/SwitchBase/ToggleBase/RadioGroup/RadioBase/Slider）、通用 a11y/状态 props（role/checked/mixed/accessSelected/accessExpanded/accessHidden/orientation/focusGroup/focusable/group）、`onKeyDown`/`onPointer`/`onFocusChange`、受控 change mirror 回写、排版/字体/光标/占位色/换行样式（G26）与 Slider 6px 轨道（G27）。
 
 ## 6. 开发约定
 
@@ -89,6 +94,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - mygoui-tsx 组件/约定：[`packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、Gallery：[`examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md)
 - Controls 对照/差异/证据：[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)
 - UIArc 双层 + Gallery 外壳/Controls 视觉对齐：[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)
+- Gallery 顶部 Tab 联动导航 + 响应式：[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)
 - Gap Register：[`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)
 - 历史验证记录：[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)
 
@@ -105,6 +111,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 | G23 | Slider 可组合部件（Track/Indicator/Thumb）、OnCommit/dragging、Shift+Arrow LargeStep 未透出 |
 | G24 | `IndicatorMotion`/`PositionMotion`/`ContentTransition`（图标 morph 等）以 enter/exit/animate 近似 |
 | G25 | `onKeyDown` 为观察型不可消费；无 Ref/命令式 `Focus()`/`SetChanged()` |
+| G28 | 已修：`windowSize()` 原生 `ui.Context.Size()` 响应式信号 + `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式（详见 Gap Register §1） |
 
 ## 9. Worker 工作约定
 

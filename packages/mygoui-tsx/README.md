@@ -125,11 +125,12 @@ Headless 层保留 `checked`/`value`/`defaultChecked`/`onChange`、`disabled`、
 
 ## Controls 与 Gallery
 
-Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）在 `examples/mygoui-tsx-gallery` 中全部由 UIArc 层组件展示；其余 12 组在 Gallery 中保持导航占位。对照、差异与验证记录见：
+Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、Toggle Group、Radio Group、Slider、Toolbar）在 `examples/mygoui-tsx-gallery` 中全部由 UIArc 层组件展示；Gallery 顶栏 5 个 section tabs（Headless 13 组/86 页、UIArc 12 组/121 页含 8 个复用预览 + Foundations、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位）各自切换侧栏数据集，并实现 `windowSize()` 驱动的响应式外壳（640/780/900/1000/1100 断点 + 抽屉侧栏）。对照、差异与验证记录见：
 
+- [`docs/notes/mygoui-tsx-gallery-nav-responsive.md`](../../docs/notes/mygoui-tsx-gallery-nav-responsive.md)（顶部 Tab 联动导航 + 窗口响应式 + G28）
 - [`docs/notes/mygoui-tsx-uiarc-controls-alignment.md`](../../docs/notes/mygoui-tsx-uiarc-controls-alignment.md)（UIArc 双层 + Gallery 外壳/Controls 视觉对齐）
 - [`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md)（Headless 行为逐示例对照）
-- [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（运行时缺口登记，G1–G26）
+- [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（运行时缺口登记，G1–G28）
 
 ## 已验证的 mygo-tsx 运行时缺口（增量）
 
@@ -137,4 +138,5 @@ Controls 9 个示例（Button、Checkbox、Checkbox Group、Switch、Toggle、To
 
 - `lineHeight`、`letterSpacing`、`fontFeatures`、`fontFamily`、`maxLines`、`wrap`、`cursor`、`placeholderColor` 样式属性（`adapter/mygo/style.go`、`packages/core/index.d.ts`、`adapter_test.go`、`mygoui_runtime_support_test.go::TestRuntimeTypographyAndLayoutStyles`）；
 - `Spacing`/`IconSizes`/`FocusRing` Token 与内联 SVG 图标（22 个，含 X 清空过滤按钮）；Slider 原生绘制轨道厚度对齐 6px；
+- `windowSize()` 原生窗口内容尺寸响应式 signal（`ui.Context.Size()` + `ui.Watch` → `__dispatchEvent`，无 JS 轮询/逐帧）与 `position`/`top`/`right`/`bottom`/`left`/`zIndex` 样式属性（`packages/core/src/index.ts`、`reconciler/session.go`、`adapter/mygo/{adapter.go,style.go}`、`runtime/bridge.js`；G28，Gallery 响应式抽屉/布局使用）；
 - 仍延后的项（G12 的 margin 等、G13 reduce-motion 原生接入、G14 嵌套 ThemeScope、G15 任意元素 range/aria 绑定、G16 compiler 嵌入 mygoui-tsx、G22 NoLoop/溢出菜单、G23 Slider 可组合部件、G24 内容过渡、G25 可消费键盘事件/Ref）详见 Gap Register。

@@ -50,6 +50,7 @@ func TestRealWindowGallery(t *testing.T) {
 		"MYGO_TSX_UI", uiPath,
 		"MYGO_AUTOMATION", sockPath,
 		"MYGO_TSX_GALLERY_TIMEOUT_MS", "60000",
+		"MYGO_TSX_GALLERY_WINDOW_RESIZE", "1",
 	)
 	cmd.Stdout = logs
 	cmd.Stderr = logs
@@ -131,7 +132,18 @@ func TestRealWindowGallery(t *testing.T) {
 				tr.hasExact("theme: light / accent: Violet / reduce-motion: off") &&
 				tr.hasExact("saved: no") &&
 				tr.hasExact("nav-group-Controls") &&
-				tr.hasExact("nav-group-Motion")
+				tr.hasExact("nav-group-Motion") &&
+				tr.find("tab", "tab-Headless") != nil &&
+				tr.find("tab", "tab-UIArc") != nil &&
+				tr.find("tab", "tab-Blocks") != nil &&
+				tr.find("tab", "tab-Screens") != nil &&
+				tr.find("tab", "tab-Icons") != nil
+		}, 10*time.Second)
+		client.click(t, "tab", "tab-UIArc")
+		client.waitTree(t, "UIArc navigation dataset", func(tr *galleryTree) bool {
+			return tr.hasExact("nav-group-Charts") &&
+				tr.hasExact("nav-group-Inputs & Form") &&
+				tr.hasExact("nav-foundations")
 		}, 10*time.Second)
 		client.click(t, "button", "nav-foundations")
 		client.waitTree(t, "foundations UI", func(tr *galleryTree) bool {
@@ -184,6 +196,36 @@ func TestRealWindowGallery(t *testing.T) {
 		client.waitTree(t, "loading yes", func(tr *galleryTree) bool { return tr.hasExact("loading: yes") }, 5*time.Second)
 		client.click(t, "button", "btn-stop-load")
 		client.waitTree(t, "loading no", func(tr *galleryTree) bool { return tr.hasExact("loading: no") }, 5*time.Second)
+	})
+
+	step("real window resize compact -> drawer nav -> desktop", func() {
+		client.menu(t, "Gallery", "Resize compact")
+		client.waitTree(t, "compact responsive layout at 640x480", func(tr *galleryTree) bool {
+			return tr.hasExact("UIArc Foundations") &&
+				tr.hasExact("gallery-mobile-tabs") &&
+				tr.find("group", "gallery-nav") == nil &&
+				tr.find("group", "sidebar-divider") == nil &&
+				tr.find("scroll", "gallery-main") != nil
+		}, 8*time.Second)
+		client.click(t, "button", "Toggle sidebar")
+		client.waitTree(t, "compact sidebar drawer", func(tr *galleryTree) bool {
+			return tr.find("group", "sidebar-drawer") != nil &&
+				tr.hasExact("nav-group-Controls") &&
+				tr.hasExact("nav-checkbox")
+		}, 5*time.Second)
+		client.click(t, "button", "nav-checkbox")
+		client.waitTree(t, "compact drawer navigation", func(tr *galleryTree) bool {
+			return tr.hasExact("checkbox: on") &&
+				tr.find("group", "sidebar-drawer") == nil &&
+				tr.find("group", "gallery-nav") == nil
+		}, 5*time.Second)
+		client.menu(t, "Gallery", "Resize desktop")
+		client.waitTree(t, "wide desktop layout at 1040x720", func(tr *galleryTree) bool {
+			return tr.hasExact("checkbox: on") &&
+				tr.find("group", "gallery-nav") != nil &&
+				tr.find("group", "sidebar-divider") != nil &&
+				tr.find("group", "gallery-mobile-tabs") == nil
+		}, 8*time.Second)
 	})
 
 	step("menu Quit exits cleanly", func() {

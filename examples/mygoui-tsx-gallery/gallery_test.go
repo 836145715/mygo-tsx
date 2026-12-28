@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -189,10 +190,15 @@ func TestGalleryHeadless(t *testing.T) {
 	for _, nav := range []string{
 		"nav-checkbox", "nav-checkbox-group", "nav-switch", "nav-toggle",
 		"nav-toggle-group", "nav-radio-group", "nav-slider", "nav-toolbar",
-		"nav-input", "nav-dialog", "nav-foundations",
+		"nav-input", "nav-dialog",
 	} {
 		if _, ok := tt.Find(nav); !ok {
 			t.Fatalf("navigation entry %q missing", nav)
+		}
+	}
+	for _, tab := range []string{"tab-Headless", "tab-UIArc", "tab-Blocks", "tab-Screens", "tab-Icons"} {
+		if _, ok := tt.Find(tab); !ok {
+			t.Fatalf("section tab %q missing", tab)
 		}
 	}
 
@@ -624,8 +630,15 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 
 	// ------------------------------------------------------------------
-	// Foundations page: keep the previous UIArc theme/base component
-	// coverage (theme tokens, Badge, Kbd, Separator, Spinner, Button).
+	// UIArc tab: our own 12-group / 121-page navigation dataset replaces
+	// the Headless sidebar; Foundations stays available as a pinned entry.
+	if err := tt.Click("tab-UIArc"); err != nil {
+		t.Fatalf("Click tab-UIArc: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, foundations := tt.Find("nav-foundations")
+		return foundations && tt.HasExactText("mygoui-tsx Gallery")
+	}, "UIArc navigation dataset")
 	if err := tt.Click("nav-foundations"); err != nil {
 		t.Fatalf("Click nav-foundations: %v", err)
 	}
@@ -835,6 +848,15 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: on") }, "reduce motion on")
 
+	// Return to the Headless dataset for the Controls page dark-theme sweep.
+	if err := tt.Click("tab-Headless"); err != nil {
+		t.Fatalf("Click tab-Headless: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-toolbar")
+		return ok
+	}, "Headless navigation dataset restored")
+
 	// Every Controls page mounts and reacts to the dark/Blue appearance.
 	controlPages := []struct{ nav, marker string }{
 		{"nav-button", "saved: no"},
@@ -893,6 +915,612 @@ func TestGalleryHeadless(t *testing.T) {
 	if st.Nodes != 0 || st.Styles != 0 || st.Callbacks != 0 || st.PendingOps != 0 {
 		t.Fatalf("stats after close not zero: %+v", st)
 	}
+}
+
+func loadGallery(t *testing.T, width, height float32) (*mygotsx.Instance, *ui.Tester) {
+	t.Helper()
+	uiPath := buildGalleryUI(t)
+	src, err := mygotsx.FromFile(uiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	ins, err := eng.Load(context.Background(), src, mygotsx.MountOptions{ID: "gallery-test"})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	tt := ui.NewTester(func() { ins.Render() }, width, height)
+	t.Cleanup(func() { tt.Close() })
+	return ins, tt
+}
+
+// groupCountText reads the sidebar count rendered right after a group header
+// label (Texts order: nav-group-<title>, <title>, <count>).
+func groupCountText(t *testing.T, tt *ui.Tester, title string) string {
+	t.Helper()
+	texts := tt.Texts()
+	label := "nav-group-" + title
+	for i, text := range texts {
+		if text != label {
+			continue
+		}
+		for j := i + 1; j < len(texts) && j <= i+5; j++ {
+			candidate := texts[j]
+			if candidate == "" {
+				continue
+			}
+			allDigits := true
+			for _, r := range candidate {
+				if r < '0' || r > '9' {
+					allDigits = false
+					break
+				}
+			}
+			if allDigits {
+				return candidate
+			}
+		}
+	}
+	t.Fatalf("sidebar count for %q not found in %q", title, texts)
+	return ""
+}
+
+func checkGroups(t *testing.T, tt *ui.Tester, counts map[string]string) {
+	t.Helper()
+	for title, want := range counts {
+		if _, ok := tt.Find("nav-group-" + title); !ok {
+			t.Fatalf("nav group %q missing", title)
+		}
+		if got := groupCountText(t, tt, title); got != want {
+			t.Fatalf("nav count for %q = %q, want %q", title, got, want)
+		}
+	}
+}
+
+func assertHorizontallyInside(t *testing.T, tt *ui.Tester, label string, width float32) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("%s missing", label)
+	}
+	if r.X < -0.5 || r.X+r.W > width+0.5 {
+		t.Fatalf("%s overflows horizontally at width %.0f: rect=%+v", label, width, r)
+	}
+}
+
+func TestGalleryTabNavigationDatasets(t *testing.T) {
+	ins, tt := loadGallery(t, 920, 700)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+	}, "initial Headless gallery")
+
+	headlessCounts := map[string]string{
+		"Controls":                "9",
+		"Inputs & Forms":          "7",
+		"Pickers":                 "4",
+		"Disclosure & Navigation": "4",
+		"Overlays & Menus":        "10",
+		"Display":                 "5",
+		"Workspace":               "10",
+		"Collections":             "6",
+		"Commands & Search":       "9",
+		"Gestures & Drop":         "5",
+		"Editing & Pickers":       "10",
+		"Panels & Activity":       "5",
+		"Motion":                  "2",
+	}
+	checkGroups(t, tt, headlessCounts)
+	if _, ok := tt.Find("nav-foundations"); ok {
+		t.Fatalf("Headless dataset must not include UIArc Foundations")
+	}
+	if _, ok := tt.Find("nav-motion-group"); ok {
+		t.Fatalf("Motion group should start collapsed in Headless")
+	}
+
+	// Active tab background highlight (topbar background vs active pill).
+	tt.Advance(300 * time.Millisecond)
+	topbarBg := galleryPixel(tt, 4, 4)
+	headlessTab, ok := tt.Find("tab-Headless")
+	if !ok {
+		t.Fatalf("tab-Headless missing")
+	}
+	activeTabPx := galleryPixel(tt, int(headlessTab.X+2), int(headlessTab.Center().Y))
+	if activeTabPx == topbarBg {
+		t.Fatalf("active tab-Headless is not highlighted: px=%v bg=%v", activeTabPx, topbarBg)
+	}
+
+	// Switch to UIArc: sidebar dataset changes to 12 groups / 121 pages.
+	if err := tt.Click("tab-UIArc"); err != nil {
+		t.Fatalf("Click tab-UIArc: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, charts := tt.Find("nav-group-Charts")
+		_, inputsForm := tt.Find("nav-group-Inputs & Form")
+		_, foundations := tt.Find("nav-foundations")
+		return charts && inputsForm && foundations && tt.HasExactText("saved: no")
+	}, "UIArc dataset and default Button preview")
+	uiarcCounts := map[string]string{
+		"Controls":           "16",
+		"Inputs & Form":      "16",
+		"Pickers":            "6",
+		"Dates & Color":      "7",
+		"Tables & Lists":     "7",
+		"Overlays & Menus":   "14",
+		"Display & Feedback": "18",
+		"Navigation":         "7",
+		"Developer":          "4",
+		"Motion & Media":     "11",
+		"Charts":             "6",
+		"Desktop & Shell":    "9",
+	}
+	checkGroups(t, tt, uiarcCounts)
+	for _, gone := range []string{"Inputs & Forms", "Disclosure & Navigation", "Workspace", "Collections"} {
+		if _, ok := tt.Find("nav-group-" + gone); ok {
+			t.Fatalf("Headless group %q leaked into UIArc dataset", gone)
+		}
+	}
+	if _, ok := tt.Find("nav-calendar"); ok {
+		t.Fatalf("Dates & Color should start collapsed in UIArc")
+	}
+	if err := tt.Focus("Filter components"); err != nil {
+		t.Fatalf("Focus UIArc filter input: %v", err)
+	}
+	tt.Type("Calendar")
+	waitGallery(t, tt, ins, func() bool {
+		_, group := tt.Find("nav-group-Dates & Color")
+		_, cal := tt.Find("nav-calendar")
+		_, button := tt.Find("nav-button")
+		return group && cal && !button
+	}, "UIArc Filter components Calendar")
+	if err := tt.Click("Clear filter"); err != nil {
+		t.Fatalf("Clear UIArc filter: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, cal := tt.Find("nav-calendar")
+		_, button := tt.Find("nav-button")
+		return !cal && button
+	}, "UIArc filter cleared restores collapsed group")
+
+	// Active page in UIArc is Controls/Button with the real mapped preview.
+	if _, ok := tt.Find("nav-button"); !ok {
+		t.Fatalf("UIArc nav-button missing")
+	}
+	tt.Advance(300 * time.Millisecond)
+	uiarcTab, _ := tt.Find("tab-UIArc")
+	uiarcTabPx := galleryPixel(tt, int(uiarcTab.X+2), int(uiarcTab.Center().Y))
+	headlessTabPx := galleryPixel(tt, int(headlessTab.X+2), int(headlessTab.Center().Y))
+	if uiarcTabPx == topbarBg || headlessTabPx != topbarBg {
+		t.Fatalf("tab highlight did not switch: uiarc=%v headless=%v bg=%v", uiarcTabPx, headlessTabPx, topbarBg)
+	}
+
+	// Placeholder page in UIArc names the mirrored section and progress.
+	if err := tt.Click("nav-copy-button"); err != nil {
+		t.Fatalf("Click nav-copy-button: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Progress: 8/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+			tt.HasText("Copy button is listed in the mirrored mygoui UIArc navigation.")
+	}, "UIArc Copy button placeholder")
+	if !tt.HasText("TODO") {
+		t.Fatalf("UIArc placeholder TODO badge missing")
+	}
+
+	// Implemented UIArc page in another group still uses the mapped preview.
+	// Collapse the 16-page Controls group so Inputs & Form comes into view.
+	if err := tt.Click("nav-group-Controls"); err != nil {
+		t.Fatalf("collapse UIArc Controls: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, button := tt.Find("nav-button")
+		_, slider := tt.Find("nav-slider")
+		return !button && slider
+	}, "UIArc Controls collapsed")
+	if err := tt.Click("nav-slider"); err != nil {
+		t.Fatalf("Click UIArc nav-slider: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("volume: 65%") && tt.HasExactText("Slider & Range")
+	}, "UIArc mapped Slider preview")
+
+	// Headless page selection survives section round-trips.
+	if err := tt.Click("tab-Headless"); err != nil {
+		t.Fatalf("Click tab-Headless: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-toolbar")
+		_, charts := tt.Find("nav-group-Charts")
+		return ok && !charts
+	}, "Headless dataset restored")
+	if err := tt.Click("nav-checkbox"); err != nil {
+		t.Fatalf("Click Headless nav-checkbox: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "Headless checkbox page")
+	if err := tt.Click("tab-UIArc"); err != nil {
+		t.Fatalf("Click tab-UIArc again: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Slider & Range") }, "UIArc state preserved")
+	if err := tt.Click("tab-Headless"); err != nil {
+		t.Fatalf("Click tab-Headless again: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-checkbox")
+		return ok && tt.HasExactText("checkbox: on")
+	}, "Headless checkbox state preserved")
+
+	// Blocks dataset.
+	if err := tt.Click("tab-Blocks"); err != nil {
+		t.Fatalf("Click tab-Blocks: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("KPI drilldown is listed in the mirrored mygoui Blocks navigation. This page is a TODO placeholder for a later slice.")
+	}, "Blocks default placeholder")
+	checkGroups(t, tt, map[string]string{
+		"Analytics":          "6",
+		"Commerce & Finance": "3",
+		"Workspace & Team":   "5",
+		"AI & Developer":     "6",
+		"Desktop Chrome":     "2",
+	})
+	if !tt.HasExactText("Progress: 0/22 Blocks implemented; this section is a navigation placeholder for a later slice.") {
+		t.Fatalf("Blocks placeholder progress missing; texts=%q", tt.Texts())
+	}
+	if err := tt.Click("nav-plan-billing"); err != nil {
+		t.Fatalf("Click nav-plan-billing: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Plan & billing is listed in the mirrored mygoui Blocks navigation.")
+	}, "Blocks Plan & billing placeholder")
+
+	// Screens dataset.
+	if err := tt.Click("tab-Screens"); err != nil {
+		t.Fatalf("Click tab-Screens: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Metrics dashboard is listed in the mirrored mygoui Screens navigation. This page is a TODO placeholder for a later slice.")
+	}, "Screens default placeholder")
+	checkGroups(t, tt, map[string]string{
+		"Dashboards":          "2",
+		"Projects":            "3",
+		"Calendars":           "1",
+		"Inbox & Support":     "2",
+		"People & Operations": "1",
+		"Workspace & AI":      "2",
+		"Commerce":            "1",
+	})
+	if !tt.HasExactText("Progress: 0/12 Screens implemented; this section is a navigation placeholder for a later slice.") {
+		t.Fatalf("Screens placeholder progress missing; texts=%q", tt.Texts())
+	}
+
+	// Icons placeholder dataset.
+	if err := tt.Click("tab-Icons"); err != nil {
+		t.Fatalf("Click tab-Icons: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, group := tt.Find("nav-group-Icons")
+		_, browse := tt.Find("nav-browse-icons")
+		return group && browse && tt.HasExactText("Icons tab is a navigation placeholder for the dynamic Lucide icon browser in mygoui.")
+	}, "Icons placeholder")
+	if !tt.HasText("Browse Icons is listed in the mirrored mygoui Icons navigation.") {
+		t.Fatalf("Icons placeholder page text missing")
+	}
+
+	// Brand home returns to Headless Controls/Button.
+	if err := tt.Click("mygoui-tsx Gallery"); err != nil {
+		t.Fatalf("Click brand home: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-toolbar")
+		return ok && tt.HasExactText("saved: no") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
+	}, "brand home returns Headless Button")
+}
+
+func TestGalleryResponsiveLayout(t *testing.T) {
+	ins, tt := loadGallery(t, 1280, 800)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+	}, "responsive gallery initial")
+
+	// --------------------------------------------------------------
+	// Wide desktop: docked 248px sidebar, inline tabs, full text actions.
+	wideNav, ok := tt.Find("gallery-nav")
+	if !ok {
+		t.Fatalf("wide layout: sidebar missing")
+	}
+	if math.Abs(float64(wideNav.W-248)) > 2 {
+		t.Fatalf("wide sidebar width = %v, want 248", wideNav.W)
+	}
+	if _, ok := tt.Find("sidebar-divider"); !ok {
+		t.Fatalf("wide layout: sidebar divider missing")
+	}
+	if _, ok := tt.Find("gallery-mobile-tabs"); ok {
+		t.Fatalf("wide layout: stacked mobile tabs should be absent")
+	}
+	wideTitle, ok := tt.Find("page-title")
+	if !ok {
+		t.Fatalf("wide layout: page-title missing")
+	}
+	wideMain, ok := tt.Find("gallery-main")
+	if !ok {
+		t.Fatalf("wide layout: gallery-main missing")
+	}
+	if wideMain.W < 1000 || wideMain.X+wideMain.W > 1281 {
+		t.Fatalf("wide main rect = %+v, want content area filling remaining width", wideMain)
+	}
+	wideTopbar, ok := tt.Find("gallery-topbar")
+	if !ok || math.Abs(float64(wideTopbar.H-52)) > 1 {
+		t.Fatalf("wide topbar rect = %+v ok=%v, want height 52", wideTopbar, ok)
+	}
+	nextAccent, ok := tt.Find("Next accent")
+	if !ok || nextAccent.W < 70 {
+		t.Fatalf("wide Next accent button = %+v ok=%v, want text button", nextAccent, ok)
+	}
+	if _, ok := tt.Find("Search trigger"); !ok {
+		t.Fatalf("wide Search trigger missing")
+	}
+	if !tt.HasExactText("Ctrl K") {
+		t.Fatalf("wide toolbar should show Ctrl K hint")
+	}
+
+	// --------------------------------------------------------------
+	// Medium 900x700: narrow sidebar 232, stacked tab row, compact icon actions.
+	tt.Resize(900, 700)
+	waitGallery(t, tt, ins, func() bool {
+		nav, ok := tt.Find("gallery-nav")
+		if !ok {
+			return false
+		}
+		accent, accentOk := tt.Find("Next accent")
+		_, tabs := tt.Find("gallery-mobile-tabs")
+		return accentOk && accent.W <= 38 && tabs && math.Abs(float64(nav.W-232)) <= 2
+	}, "medium 900x700 layout")
+	if _, ok := tt.Find("sidebar-divider"); !ok {
+		t.Fatalf("medium layout: docked sidebar missing")
+	}
+	mediumTopbar, _ := tt.Find("gallery-topbar")
+	if mediumTopbar.H < 80 {
+		t.Fatalf("medium stacked topbar height = %v, want >= 80", mediumTopbar.H)
+	}
+	mediumTabs, ok := tt.Find("gallery-mobile-tabs")
+	if !ok {
+		t.Fatalf("medium layout: mobile tabs row missing")
+	}
+	if mediumTabs.Y < 52 {
+		t.Fatalf("medium layout: tab row should sit below main bar, rect=%+v", mediumTabs)
+	}
+	mediumAccent, ok := tt.Find("Next accent")
+	if !ok || mediumAccent.W > 38 {
+		t.Fatalf("medium Next accent button = %+v ok=%v, want compact icon button", mediumAccent, ok)
+	}
+	mediumMain, ok := tt.Find("gallery-main")
+	if !ok || mediumMain.X+mediumMain.W > 901 {
+		t.Fatalf("medium main rect = %+v overflows 900px", mediumMain)
+	}
+	tt.Advance(300 * time.Millisecond)
+	assertHorizontallyInside(t, tt, "page-content", 900)
+	if _, ok := tt.Find("api-header"); !ok {
+		t.Fatalf("medium layout: horizontal API header missing at 900px")
+	}
+	assertHorizontallyInside(t, tt, "api-table", 900)
+	assertHorizontallyInside(t, tt, "keyboard-table", 900)
+	assertHorizontallyInside(t, tt, "preview-card", 900)
+	if err := tt.Click("Code"); err != nil {
+		t.Fatalf("medium Click Code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("code-block")
+		return ok && tt.HasExactText("Equivalent TSX (mygoui-tsx UIArc)")
+	}, "medium Code tab")
+	assertHorizontallyInside(t, tt, "code-block", 900)
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatalf("medium Click Preview: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("preview-card")
+		return ok
+	}, "medium Preview tab")
+
+	// --------------------------------------------------------------
+	// Narrow 640x480: sidebar collapsed (drawer), stacked tabs, stacked API
+	// table, smaller title/preview card, no horizontal overflow, interactions work.
+	tt.Resize(640, 480)
+	waitGallery(t, tt, ins, func() bool {
+		_, nav := tt.Find("gallery-nav")
+		accent, accentOk := tt.Find("Next accent")
+		_, tabs := tt.Find("gallery-mobile-tabs")
+		return !nav && accentOk && accent.W <= 38 && tabs
+	}, "narrow 640x480 layout")
+	if _, ok := tt.Find("sidebar-divider"); ok {
+		t.Fatalf("narrow layout: docked sidebar divider should be hidden")
+	}
+	narrowMain, ok := tt.Find("gallery-main")
+	if !ok || math.Abs(float64(narrowMain.W-640)) > 1 || narrowMain.X > 1 {
+		t.Fatalf("narrow main rect = %+v, want full 640px width", narrowMain)
+	}
+	narrowTopbar, _ := tt.Find("gallery-topbar")
+	if narrowTopbar.H < 80 {
+		t.Fatalf("narrow stacked topbar height = %v, want >= 80", narrowTopbar.H)
+	}
+	if narrowMain.Y+1 < narrowTopbar.Y+narrowTopbar.H {
+		t.Fatalf("narrow topbar overlaps content: topbar=%+v main=%+v", narrowTopbar, narrowMain)
+	}
+	narrowAccent, ok := tt.Find("Next accent")
+	if !ok || narrowAccent.W > 38 {
+		t.Fatalf("narrow Next accent button = %+v ok=%v, want compact icon button", narrowAccent, ok)
+	}
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("narrow Toggle sidebar open: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, drawer := tt.Find("sidebar-drawer")
+		_, nav := tt.Find("gallery-nav")
+		return drawer && nav
+	}, "narrow sidebar drawer open")
+	drawer, ok := tt.Find("sidebar-drawer")
+	if !ok || drawer.X < 0 || drawer.X+drawer.W > 641 || drawer.W > 310 {
+		t.Fatalf("drawer rect = %+v ok=%v, want within 640px and <=310 wide", drawer, ok)
+	}
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("narrow Toggle sidebar close: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, drawer := tt.Find("sidebar-drawer")
+		return !drawer
+	}, "narrow sidebar drawer closed")
+
+	narrowTitle, ok := tt.Find("page-title")
+	if !ok {
+		t.Fatalf("narrow page-title missing")
+	}
+	if narrowTitle.H >= wideTitle.H {
+		t.Fatalf("narrow title height = %v, want smaller than wide title height %v", narrowTitle.H, wideTitle.H)
+	}
+	if _, ok := tt.Find("api-header"); ok {
+		t.Fatalf("narrow layout: API table should stack and hide column header")
+	}
+	assertHorizontallyInside(t, tt, "page-content", 640)
+	assertHorizontallyInside(t, tt, "api-table", 640)
+	assertHorizontallyInside(t, tt, "keyboard-table", 640)
+	assertHorizontallyInside(t, tt, "preview-card", 640)
+	previewCard, _ := tt.Find("preview-card")
+	if previewCard.H > 350 {
+		t.Fatalf("narrow preview card height = %v, want compact card", previewCard.H)
+	}
+	if !tt.HasText("Names the button and follows reactive text.") {
+		t.Fatalf("narrow stacked API description missing")
+	}
+	if err := tt.Click("Code"); err != nil {
+		t.Fatalf("narrow Click Code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("code-block")
+		return ok
+	}, "narrow Code tab")
+	assertHorizontallyInside(t, tt, "code-block", 640)
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatalf("narrow Click Preview: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("preview-card")
+		return ok
+	}, "narrow Preview tab")
+
+	// Key interaction still works in the narrow layout.
+	if err := tt.Click("Save draft"); err != nil {
+		t.Fatalf("narrow Click Save draft: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: yes") }, "narrow Save draft")
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatalf("narrow Click Undo: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "narrow Undo")
+
+	// Navigate through the drawer: page changes and the drawer closes.
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("narrow open drawer for nav: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, drawer := tt.Find("sidebar-drawer")
+		return drawer
+	}, "narrow drawer open for navigation")
+	if err := tt.Click("nav-checkbox"); err != nil {
+		t.Fatalf("narrow drawer nav-checkbox: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, drawer := tt.Find("sidebar-drawer")
+		return !drawer && tt.HasExactText("checkbox: on")
+	}, "narrow drawer navigation closes drawer")
+	assertHorizontallyInside(t, tt, "page-content", 640)
+	assertHorizontallyInside(t, tt, "api-table", 640)
+
+	// --------------------------------------------------------------
+	// Back to wide: sidebar returns and inline tabs are restored.
+	tt.Resize(1280, 800)
+	waitGallery(t, tt, ins, func() bool {
+		nav, ok := tt.Find("gallery-nav")
+		_, tabs := tt.Find("gallery-mobile-tabs")
+		_, drawer := tt.Find("sidebar-drawer")
+		return ok && math.Abs(float64(nav.W-248)) <= 2 && !tabs && !drawer
+	}, "resize back to wide layout")
+
+	// --------------------------------------------------------------
+	// Phone 360x640: icon-only top bar, all 5 tabs fit, stacked tables/code,
+	// and the drawer still reaches navigation.
+	tt.Resize(360, 640)
+	waitGallery(t, tt, ins, func() bool {
+		_, nav := tt.Find("gallery-nav")
+		accent, ok := tt.Find("Next accent")
+		_, tabs := tt.Find("gallery-mobile-tabs")
+		return !nav && ok && accent.W <= 32 && tabs
+	}, "phone 360x640 layout")
+	phoneTopbar, _ := tt.Find("gallery-topbar")
+	if phoneTopbar.W > 360.5 || phoneTopbar.H < 80 {
+		t.Fatalf("phone topbar rect = %+v, want stacked bar within 360px", phoneTopbar)
+	}
+	for _, tab := range []string{"tab-Headless", "tab-UIArc", "tab-Blocks", "tab-Screens", "tab-Icons"} {
+		assertHorizontallyInside(t, tt, tab, 360)
+	}
+	searchTrigger, ok := tt.Find("Search trigger")
+	if !ok || searchTrigger.W > 36 {
+		t.Fatalf("phone Search trigger = %+v ok=%v, want icon-only 34", searchTrigger, ok)
+	}
+	brand, _ := tt.Find("mygoui-tsx Gallery")
+	if brand.W > 70 {
+		t.Fatalf("phone brand button width = %v, want icon-only mark", brand.W)
+	}
+	assertHorizontallyInside(t, tt, "page-content", 360)
+	assertHorizontallyInside(t, tt, "api-table", 360)
+	assertHorizontallyInside(t, tt, "keyboard-table", 360)
+	assertHorizontallyInside(t, tt, "preview-card", 360)
+	if _, ok := tt.Find("api-header"); ok {
+		t.Fatalf("phone layout: API table should be stacked")
+	}
+	if err := tt.Click("Code"); err != nil {
+		t.Fatalf("phone Click Code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("code-block")
+		return ok
+	}, "phone Code tab")
+	assertHorizontallyInside(t, tt, "code-block", 360)
+	if err := tt.Click("Preview"); err != nil {
+		t.Fatalf("phone Click Preview: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("preview-card")
+		return ok
+	}, "phone Preview tab")
+	if err := tt.Click("Toggle sidebar"); err != nil {
+		t.Fatalf("phone Toggle sidebar open: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		drawer, ok := tt.Find("sidebar-drawer")
+		return ok && drawer.X+drawer.W <= 361
+	}, "phone drawer open")
+	if err := tt.Click("nav-checkbox"); err != nil {
+		t.Fatalf("phone drawer nav-checkbox: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, drawer := tt.Find("sidebar-drawer")
+		return !drawer && tt.HasExactText("checkbox: on")
+	}, "phone drawer navigation")
+	assertHorizontallyInside(t, tt, "page-content", 360)
+	assertHorizontallyInside(t, tt, "api-table", 360)
 }
 
 func navID(title string) string {
