@@ -7,6 +7,55 @@ import (
 	s "github.com/egoist/mygo/style"
 )
 
+func TestCompileStyleExtendedProperties(t *testing.T) {
+	spec := map[string]any{
+		"w":          "fit",
+		"h":          "fill",
+		"alignSelf":  "start",
+		"fontWeight": "semibold",
+		"overflow":   "clip",
+		"noWrap":     true,
+		"shadow": []any{
+			map[string]any{"y": float64(6), "blur": float64(18), "color": "#00000010"},
+			map[string]any{"y": float64(1), "blur": float64(3), "color": "#000000"},
+		},
+		"hover": map[string]any{"shadow": map[string]any{"y": float64(2), "blur": float64(4), "color": "#ff0000"}},
+		"focusVisible": map[string]any{
+			"borderColor": "#00ff00",
+			"shadow":      map[string]any{"y": float64(1), "blur": float64(2), "color": "#00ff00"},
+		},
+		"animate": map[string]any{"duration": float64(200), "easing": "easeOut", "colors": true, "shadow": true},
+	}
+	if _, err := compileStyleSpec(spec); err != nil {
+		t.Fatalf("compileStyleSpec extended properties: %v", err)
+	}
+
+	// A single shadow object is accepted too.
+	if _, err := compileStyleSpec(map[string]any{"shadow": map[string]any{"y": float64(1), "color": "#000000"}}); err != nil {
+		t.Fatalf("single shadow: %v", err)
+	}
+	// An empty layer list clears shadow without panicking.
+	if _, err := compileStyleSpec(map[string]any{"shadow": []any{}}); err != nil {
+		t.Fatalf("empty shadow list: %v", err)
+	}
+
+	bad := []map[string]any{
+		{"w": "wat"},
+		{"overflow": "nope"},
+		{"fontWeight": "ultra"},
+		{"fontWeight": float64(0)},
+		{"shadow": map[string]any{"bogus": float64(1)}},
+		{"shadow": []any{map[string]any{"blur": float64(-1)}}},
+		{"hover": map[string]any{"focusVisible": map[string]any{"bg": "#ffffff"}}},
+		{"focusVisible": map[string]any{"hover": map[string]any{"bg": "#ffffff"}}},
+	}
+	for i, sp := range bad {
+		if _, err := compileStyleSpec(sp); err == nil {
+			t.Fatalf("bad extended style case %d accepted: %#v", i, sp)
+		}
+	}
+}
+
 func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 	a := NewAdapter(Options{})
 	fail := func(msg string) error { return errors.New(msg) }
@@ -58,6 +107,49 @@ func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 		return r
 	}(), fail); err == nil {
 		t.Fatal("unknown theme did not fail")
+	}
+
+	// Palette overrides apply semantic color and numeric theme fields.
+	rec3 := newRecord(4, "ThemeProvider", 1)
+	rec3.props["theme"] = "light"
+	rec3.props["palette"] = map[string]any{
+		"background":      "#123456",
+		"text":            "#abcdef",
+		"border":          "#010203",
+		"focus":           "#ff00ff",
+		"focusRingWidth":  float64(3),
+		"focusRingOffset": float64(2),
+		"radius":          float64(8),
+		"fontSize":        float64(15),
+	}
+	if err := a.recomputeTheme(rec3, fail); err != nil {
+		t.Fatal(err)
+	}
+	pth := rec3.theme.Peek()
+	wantBg, _ := s.ParseHex("#123456")
+	wantText, _ := s.ParseHex("#abcdef")
+	wantBorder, _ := s.ParseHex("#010203")
+	wantFocus, _ := s.ParseHex("#ff00ff")
+	if pth == nil || pth.Background != wantBg || pth.Text != wantText || pth.Border != wantBorder || pth.Focus != wantFocus {
+		t.Fatalf("palette colors not applied: %+v", pth)
+	}
+	if pth.FocusRingWidth != 3 || pth.FocusRingOffset != 2 || pth.Radius != 8 || pth.FontSize != 15 {
+		t.Fatalf("palette numeric fields = %v/%v/%v/%v", pth.FocusRingWidth, pth.FocusRingOffset, pth.Radius, pth.FontSize)
+	}
+
+	for _, badPalette := range []any{
+		"not-an-object",
+		map[string]any{"unknownKey": "#ffffff"},
+		map[string]any{"background": float64(1)},
+		map[string]any{"focusRingWidth": "wide"},
+		map[string]any{"background": "#zzzzzz"},
+	} {
+		r := newRecord(5, "ThemeProvider", 1)
+		r.props["theme"] = "light"
+		r.props["palette"] = badPalette
+		if err := a.recomputeTheme(r, fail); err == nil {
+			t.Fatalf("bad palette accepted: %#v", badPalette)
+		}
 	}
 }
 

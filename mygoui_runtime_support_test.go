@@ -1,0 +1,116 @@
+package mygotsx_test
+
+import (
+	"bytes"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	mygotsx "mygotsx"
+)
+
+// TestRuntimeStyleGaps fills the runtime gaps found while porting mygoui's
+// base components: shadows, font weights, alignSelf/length keywords, overflow,
+// focusVisible state, a native continuous Spinner, and ThemeProvider palette
+// overrides.
+func TestRuntimeStyleGaps(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
+	tsx := `
+import { signal, Column, Row, Box, Text, ButtonBase, Spinner, ThemeProvider } from "@mygo-tsx/core";
+export default function App() {
+  const target = signal("none");
+  return <Column style={{ p: 16, gap: 12, w: 320, bg: "#ffffff" }}>
+    <Box label="shadow-box" style={{
+      w: 80, h: 40, bg: "#ffffff",
+      shadow: { x: 0, y: 8, blur: 0, spread: 0, color: "#ff0000" },
+    }}>
+      <Text style={{ fg: "#000000" }}>shadow</Text>
+    </Box>
+    <Box label="fit-box" style={{ w: "fit", h: 20, px: 4, bg: "#eeeeff" }}>
+      <Text>fit-content</Text>
+    </Box>
+    <ButtonBase label="focus-target" onClick={() => target.set("clicked")} style={{
+      w: "fit", h: 32, px: 10, bg: "#ff0000", borderWidth: 0,
+      fontWeight: "semibold", overflow: "clip",
+      focusVisible: { bg: "#00ff00" },
+    }}>
+      <Text style={{ noWrap: true }}>focus me</Text>
+    </ButtonBase>
+    <Row style={{ gap: 8, alignSelf: "start" }}>
+      <Spinner label="busy" style={{ w: 20, h: 20 }} />
+      <Text>{() => "target:" + target.get()}</Text>
+    </Row>
+    <ThemeProvider theme="dark" palette={() => ({
+      background: "#123456", text: "#abcdef", border: "#010203",
+      focus: "#ff00ff", focusRingWidth: 2, focusRingOffset: 2,
+    })}>
+      <Box label="palette-box" style={{ w: 120, h: 36, bg: "background" }} />
+    </ThemeProvider>
+  </Column>;
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{})
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("shadow") && tt.HasExactText("target:none") && tt.HasExactText("fit-content")
+	}, "runtime gaps mount")
+
+	// Shadow renders below the box: sample a pixel inside the offset shadow.
+	r, ok := tt.Find("shadow-box")
+	if !ok {
+		t.Fatalf("shadow-box not found")
+	}
+	sx := int(r.X + r.W/2)
+	sy := int(r.Y + r.H + 4)
+	if got := tt.Image().RGBAAt(sx, sy); got.R != 255 || got.G != 0 || got.B != 0 {
+		t.Fatalf("shadow pixel = %+v, want red at (%d,%d) rect=%+v", got, sx, sy, r)
+	}
+
+	// alignSelf:start keeps Row from stretching across the 320px column.
+	if target, ok := tt.Find("focus-target"); !ok || target.W >= 300 {
+		t.Fatalf("fit/alignSelf button rect = %+v (%v), want fit width < 300", target, ok)
+	}
+
+	// focusVisible state only applies when focus comes from the keyboard.
+	btn, ok := tt.Find("focus-target")
+	if !ok {
+		t.Fatalf("focus-target not found")
+	}
+	red := tt.Image().RGBAAt(int(btn.X+2), int(btn.Center().Y))
+	if red.R != 255 || red.G != 0 {
+		t.Fatalf("button base pixel = %+v, want red", red)
+	}
+	tt.Key(0, ui.KeyTab)
+	waitCond(t, tt, ins, func() bool {
+		px := tt.Image().RGBAAt(int(btn.X+2), int(btn.Center().Y))
+		return px.R == 0 && px.G == 255
+	}, "focusVisible style applies on Tab")
+	if err := tt.Click("focus-target"); err != nil {
+		t.Fatalf("Click focus-target: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("target:clicked") }, "button click after focus")
+
+	// Native Spinner exposes an accessible progress indicator and keeps
+	// animating on the native clock (pixels change after advancing time).
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "busy"); !ok {
+		t.Fatalf("Spinner progress role/name missing; access=%v", tt.AccessAll())
+	}
+	imgA := tt.Image()
+	bufA := make([]byte, len(imgA.Pix))
+	copy(bufA, imgA.Pix)
+	tt.Advance(250 * 1e6)
+	imgB := tt.Image()
+	if bytes.Equal(bufA, imgB.Pix) {
+		t.Fatalf("Spinner image did not change while time advanced")
+	}
+
+	// ThemeProvider palette override drives native semantic tokens.
+	pr, ok := tt.Find("palette-box")
+	if !ok {
+		t.Fatalf("palette-box not found")
+	}
+	if got := tt.Image().RGBAAt(int(pr.Center().X), int(pr.Center().Y)); got.R != 0x12 || got.G != 0x34 || got.B != 0x56 {
+		t.Fatalf("palette background pixel = %+v, want #123456", got)
+	}
+
+	closeAndDone(t, ins, tt)
+}

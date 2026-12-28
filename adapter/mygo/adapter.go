@@ -577,7 +577,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 	case "Box", "Column", "Row", "ScrollView", "Text", "Button", "Input", "ErrorCard",
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
-		"Svg", "Canvas", "ShaderBox",
+		"Svg", "Canvas", "ShaderBox", "Spinner",
 		"Badge", "Divider", "Progress",
 		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
 		"ButtonBase", "ThemeProvider":
@@ -611,10 +611,11 @@ var allowedProps = map[string]map[string]bool{
 	"Row":           appendKeys(commonProps),
 	"ScrollView":    appendKeys(commonProps),
 	"ButtonBase":    appendKeys(commonProps),
-	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing"),
+	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette"),
 	"Text":          appendKeys(commonProps, "text"),
 	"Button":        appendKeys(commonProps, "text"),
 	"Badge":         appendKeys(commonProps, "text"),
+	"Spinner":       appendKeys(commonProps),
 	"Divider":       appendKeys(commonProps),
 	"ErrorCard":     appendKeys(commonProps, "text"),
 	"Grid":          appendKeys(commonProps, "columns", "rows"),
@@ -1139,7 +1140,7 @@ func (a *Adapter) applyProp(rec *NodeRecord, key string, value any) error {
 			return fail(key + " prop is only supported on ShaderBox")
 		}
 		return a.applyShaderProp(rec, key, value, fail)
-	case "theme", "accent", "spacing":
+	case "theme", "accent", "spacing", "palette":
 		if rec.Type != "ThemeProvider" {
 			return fail(key + " prop is only supported on ThemeProvider")
 		}
@@ -1249,7 +1250,11 @@ func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error
 			return fail("spacing expects a number")
 		}
 	}
-	if base == nil && (hasAccent || hasSpacing) {
+	rawPalette, hasPalette := rec.props["palette"]
+	if hasPalette && rawPalette == nil {
+		hasPalette = false
+	}
+	if base == nil && (hasAccent || hasSpacing || hasPalette) {
 		// Inheriting theme cannot be derived without a UI context in the
 		// adapter batch; use the light base for explicit overrides.
 		base = ui.LightTheme()
@@ -1266,9 +1271,81 @@ func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error
 			cp.Spacing = float32(spacing)
 			t = &cp
 		}
+		if hasPalette {
+			cp := *t
+			if err := applyThemePalette(&cp, rawPalette, t); err != nil {
+				return fail("palette: " + err.Error())
+			}
+			t = &cp
+		}
 		result = t
 	}
 	rec.theme.Set(result)
+	return nil
+}
+
+// applyThemePalette overrides semantic ui.Theme fields from the ThemeProvider
+// palette prop. Color values accept hex or token names; focusRingWidth,
+// focusRingOffset, radius and fontSize accept numbers.
+func applyThemePalette(t *ui.Theme, raw any, base *ui.Theme) error {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return fmt.Errorf("expected an object, got %T", raw)
+	}
+	colorFields := map[string]*s.Color{
+		"background":        &t.Background,
+		"surface":           &t.Surface,
+		"surfaceHover":      &t.SurfaceHover,
+		"surfacePressed":    &t.SurfacePressed,
+		"border":            &t.Border,
+		"borderStrong":      &t.BorderStrong,
+		"text":              &t.Text,
+		"textMuted":         &t.TextMuted,
+		"accent":            &t.Accent,
+		"accentHover":       &t.AccentHover,
+		"accentPressed":     &t.AccentPressed,
+		"accentText":        &t.AccentText,
+		"inactiveAccent":    &t.InactiveAccent,
+		"focus":             &t.Focus,
+		"selection":         &t.Selection,
+		"danger":            &t.Danger,
+		"warning":           &t.Warning,
+		"success":           &t.Success,
+		"scrollbar":         &t.Scrollbar,
+		"inverse":           &t.Inverse,
+		"inverseText":       &t.InverseText,
+		"menuHighlight":     &t.MenuHighlight,
+		"menuHighlightText": &t.MenuHighlightText,
+	}
+	numberFields := map[string]*float32{
+		"focusRingWidth":  &t.FocusRingWidth,
+		"focusRingOffset": &t.FocusRingOffset,
+		"radius":          &t.Radius,
+		"fontSize":        &t.FontSize,
+	}
+	for key, value := range m {
+		if target, ok := colorFields[key]; ok {
+			str, ok := value.(string)
+			if !ok {
+				return fmt.Errorf("%s expects a color string, got %T", key, value)
+			}
+			c, err := resolveThemeColor(str, base)
+			if err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			*target = c
+			continue
+		}
+		if target, ok := numberFields[key]; ok {
+			f, ok := propFloatAny(value)
+			if !ok {
+				return fmt.Errorf("%s expects a number, got %T", key, value)
+			}
+			*target = float32(f)
+			continue
+		}
+		return fmt.Errorf("unknown palette key %q", key)
+	}
 	return nil
 }
 

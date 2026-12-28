@@ -435,6 +435,11 @@ function Badge(props = {}) {
   delete p.children;
   return host("Badge", p);
 }
+function Spinner(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("Spinner", p);
+}
 function Divider(props = {}) {
   return host("Divider", { ...props });
 }
@@ -1101,6 +1106,7 @@ export {
   Shortcut,
   Show,
   Sidebar,
+  Spinner,
   Split,
   Svg,
   Switch,

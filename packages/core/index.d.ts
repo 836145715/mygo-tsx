@@ -66,13 +66,28 @@ export type AlignValue =
   | "spaceEvenly"
   | "baseline";
 
+export type LengthValue = number | "fill" | "fit" | "auto" | "minContent" | "maxContent";
+
+export type FontWeightValue = number | "thin" | "light" | "regular" | "normal" | "medium" | "semibold" | "semi-bold" | "bold" | "black";
+
+export type OverflowValue = "visible" | "clip" | "scroll" | "scrollX" | "scrollBoth" | "clipX" | "clipY";
+
+export interface ShadowSpec {
+  x?: number;
+  y?: number;
+  blur?: number;
+  spread?: number;
+  color?: ColorToken;
+  inset?: boolean;
+}
+
 export interface StyleSpec {
-  w?: number | (() => number);
-  h?: number | (() => number);
-  minW?: number | (() => number);
-  minH?: number | (() => number);
-  maxW?: number | (() => number);
-  maxH?: number | (() => number);
+  w?: LengthValue | (() => LengthValue);
+  h?: LengthValue | (() => LengthValue);
+  minW?: LengthValue | (() => LengthValue);
+  minH?: LengthValue | (() => LengthValue);
+  maxW?: LengthValue | (() => LengthValue);
+  maxH?: LengthValue | (() => LengthValue);
   gap?: number | (() => number);
   gapX?: number | (() => number);
   gapY?: number | (() => number);
@@ -88,7 +103,14 @@ export interface StyleSpec {
   radius?: number | (() => number);
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
+  fontWeight?: FontWeightValue | (() => FontWeightValue);
   borderWidth?: number | (() => number);
+  /** Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow). */
+  shadow?: ShadowSpec | ShadowSpec[];
+  overflow?: OverflowValue;
+  noWrap?: boolean;
+  /** Alignment of this element within its parent's cross axis. */
+  alignSelf?: AlignValue;
   /** Pose translation X in DIPs (painter-side, after layout). */
   x?: number | (() => number);
   /** Pose translation Y in DIPs. */
@@ -115,6 +137,8 @@ export interface StyleSpec {
   hover?: ConstantStyleSpec;
   pressed?: ConstantStyleSpec;
   focused?: ConstantStyleSpec;
+  /** Style applied only while focus came from the keyboard (:focus-visible). */
+  focusVisible?: ConstantStyleSpec;
   disabled?: ConstantStyleSpec;
   /** Starting style when the element mounts (mapped to MyGo s.Enter). */
   enter?: ConstantStyleSpec;
@@ -134,8 +158,13 @@ export interface ConstantStyleSpec {
   borderWidth?: number;
   opacity?: number;
   radius?: number;
-  w?: number;
-  h?: number;
+  w?: LengthValue;
+  h?: LengthValue;
+  fontWeight?: FontWeightValue;
+  shadow?: ShadowSpec | ShadowSpec[];
+  overflow?: OverflowValue;
+  noWrap?: boolean;
+  alignSelf?: AlignValue;
   x?: number;
   y?: number;
   scale?: number;
@@ -475,6 +504,9 @@ export interface BadgeProps extends CommonProps {
   text?: string | number | (() => string | number);
 }
 
+/** Native indeterminate progress indicator (MyGo ui.Spinner); continuous rotation lives in Go. */
+export interface SpinnerProps extends CommonProps {}
+
 export interface DividerProps extends CommonProps {}
 
 export interface ProgressProps extends CommonProps {
@@ -552,6 +584,12 @@ export interface ThemeProviderProps extends CommonProps {
   accent?: Reactive<string>;
   /** Spacing override attached via ui.NewThemeKey/ThemeKey.With and Theme.Spacing. */
   spacing?: Reactive<number>;
+  /**
+   * Semantic palette override for native controls (hex/token colors for
+   * background, surface, border, text, focus, danger..., plus numeric
+   * focusRingWidth, focusRingOffset, radius, fontSize).
+   */
+  palette?: Reactive<Record<string, string | number>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -607,6 +645,7 @@ export function Svg(props?: SvgProps): unknown;
 export function Canvas(props?: CanvasProps): unknown;
 export function ShaderBox(props?: ShaderBoxProps): unknown;
 export function Badge(props?: BadgeProps): unknown;
+export function Spinner(props?: SpinnerProps): unknown;
 export function Divider(props?: DividerProps): unknown;
 export function Progress(props?: ProgressProps): unknown;
 

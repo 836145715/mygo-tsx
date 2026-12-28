@@ -595,6 +595,9 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el := ui.Badge(func() string { return rec.text.Get() })
 		el = a.common(rec, el)
 		return el
+	case "Spinner":
+		el := a.common(rec, ui.Spinner())
+		return el
 	case "Divider":
 		el := a.common(rec, ui.Divider())
 		return el

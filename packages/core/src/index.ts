@@ -564,6 +564,15 @@ export function Badge(props: any = {}): any {
   return host("Badge", p);
 }
 
+// Spinner maps to MyGo's native ui.Spinner(): an indeterminate progress
+// indicator that keeps turning natively (continuous animation lives in Go,
+// never in a JS frame loop). Size it with style w/h; color with style fg.
+export function Spinner(props: any = {}): any {
+  const p = { ...props };
+  delete p.children;
+  return host("Spinner", p);
+}
+
 export function Divider(props: any = {}): any {
   return host("Divider", { ...props });
 }
