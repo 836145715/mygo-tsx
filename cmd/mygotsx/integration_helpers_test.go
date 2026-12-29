@@ -281,6 +281,26 @@ func closeArtifact(t *testing.T, ins *mygotsx.Instance, tt *ui.Tester) {
 	tt.Close()
 }
 
+func repoRootDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, "packages", "core", "src", "index.ts")); err == nil {
+				return dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatalf("repository root not found from %q", dir)
+		}
+		dir = parent
+	}
+}
+
 func waitText(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, substr, what string) {
 	t.Helper()
 	testwait.Wait(t, tt, ins, 5*time.Second, func() bool {
