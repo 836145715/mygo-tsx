@@ -60,6 +60,34 @@ export function opAddEvent(id: number, event: string, cbId: number): void {
   queueOp({ op: "addEvent", id, event, cbId });
 }
 
+export interface OpsCheckpoint {
+  /** Buffered op length at checkpoint (-1 when no buffer existed). */
+  length: number;
+  pending: boolean;
+}
+
+/** Capture the current buffered-op position so a failed reconcile can drop its ops. */
+export function checkpointOps(): OpsCheckpoint {
+  return {
+    length: bufferedOps === null ? -1 : bufferedOps.length,
+    pending: opsPending,
+  };
+}
+
+/** Drop ops queued since checkpoint (used to avoid orphan nodes on failure). */
+export function dropOpsSince(checkpoint: OpsCheckpoint | null): void {
+  if (!checkpoint) return;
+  if (checkpoint.length < 0) {
+    bufferedOps = null;
+    opsPending = checkpoint.pending;
+    return;
+  }
+  if (bufferedOps === null) bufferedOps = [];
+  if (bufferedOps.length > checkpoint.length) bufferedOps.length = checkpoint.length;
+  opsPending = checkpoint.pending;
+  if (checkpoint.length === 0 && !checkpoint.pending) bufferedOps = null;
+}
+
 export function flushOps(): void {
   if (!opsPending) return;
   opsPending = false;

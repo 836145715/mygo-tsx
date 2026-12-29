@@ -8,6 +8,7 @@
 // store resets on HMR, Reload, or never (default). Provider scopes let a
 // subtree supply named stores to descendants through useStore().
 import * as bridge from "__mygo_bridge";
+import { reportError } from "./errors";
 import { signal, type Signal } from "./reactive";
 
 export type StoreResetOn = "hmr" | "reload" | "never";
@@ -45,11 +46,14 @@ interface StoreRecord<T = any> {
   sig: Signal<T>;
   listeners: Set<(value: T) => void>;
   syncedJSON: string;
+  /** Cached public handle so createStore(key) returns one stable object. */
+  handle: Store<T> | null;
 }
 
 const registry = new Map<string, StoreRecord>();
 let syncSuspended = false;
 let dirtyKeys = new Set<string>();
+let pendingDeletes = new Set<string>();
 let txnSnapshot: Map<string, any> | null = null;
 
 interface StoreBridgeContext {
@@ -107,6 +111,7 @@ function entryJSON(rec: StoreRecord): string {
 
 function syncRecord(rec: StoreRecord): void {
   if (syncSuspended) {
+    pendingDeletes.delete(rec.key);
     dirtyKeys.add(rec.key);
     return;
   }
@@ -120,6 +125,36 @@ function syncRecord(rec: StoreRecord): void {
   } catch (_) {
     // host sync is best effort in unit tests without a Go store host
   }
+}
+
+function deletePersistedRecord(rec: StoreRecord): void {
+  if (syncSuspended) {
+    pendingDeletes.add(rec.key);
+    dirtyKeys.delete(rec.key);
+    return;
+  }
+  rec.syncedJSON = "";
+  // A delete must win over any queued sync from the same transaction (for
+  // example a resetOn:"hmr" store written during re-evaluation) so the initial
+  // value is not written back to the host as a resurrection.
+  dirtyKeys.delete(rec.key);
+  pendingDeletes.delete(rec.key);
+  try {
+    if (typeof (bridge as any).storeDelete === "function") {
+      (bridge as any).storeDelete(rec.key);
+    }
+  } catch (_) {
+    // host sync is best effort in unit tests without a Go store host
+  }
+}
+
+function resetRecord(rec: StoreRecord): void {
+  const next = initialValue(rec, rec.key);
+  if (!Object.is(rec.sig.peek(), next)) {
+    rec.sig.set(next);
+    notify(rec, next);
+  }
+  deletePersistedRecord(rec);
 }
 
 function notify(rec: StoreRecord, value: any): void {
@@ -175,8 +210,12 @@ function resolveStoredValue(
 
 function makeHandle<T>(rec: StoreRecord<T>): Store<T> {
   return {
-    key: rec.key,
-    version: rec.version,
+    get key() {
+      return rec.key;
+    },
+    get version() {
+      return rec.version;
+    },
     get: () => rec.sig.get(),
     peek: () => rec.sig.peek(),
     set: (value: T | ((prev: T) => T)) => {
@@ -197,12 +236,7 @@ function makeHandle<T>(rec: StoreRecord<T>): Store<T> {
       syncRecord(rec);
     },
     reset: () => {
-      const next = initialValue(rec, rec.key);
-      if (!Object.is(rec.sig.peek(), next)) {
-        rec.sig.set(next);
-        notify(rec, next);
-      }
-      syncRecord(rec);
+      resetRecord(rec);
     },
     subscribe: (fn: (value: T) => void) => {
       if (typeof fn !== "function") return () => {};
@@ -210,6 +244,13 @@ function makeHandle<T>(rec: StoreRecord<T>): Store<T> {
       return () => rec.listeners.delete(fn);
     },
   };
+}
+
+function getOrCreateHandle<T>(rec: StoreRecord<T>): Store<T> {
+  if (rec.handle === null) {
+    rec.handle = makeHandle(rec);
+  }
+  return rec.handle;
 }
 
 function normalizeOptions<T>(options: StoreOptions<T> | undefined, version?: number): {
@@ -268,7 +309,7 @@ export function createStore<T>(
       rec.syncedJSON = resolved.storedJSON;
       syncRecord(rec);
     }
-    return makeHandle(rec as StoreRecord<T>) as Store<T>;
+    return getOrCreateHandle(rec as StoreRecord<T>) as Store<T>;
   }
   const ctx = bridgeContext();
   const snapshot = bridgeSnapshot();
@@ -291,24 +332,25 @@ export function createStore<T>(
     sig: signal(resolved.value),
     listeners: new Set(),
     syncedJSON: resolved.storedJSON,
+    handle: null,
   };
   registry.set(storeKey, rec);
   syncRecord(rec);
-  return makeHandle(rec as StoreRecord<T>) as Store<T>;
+  return getOrCreateHandle(rec as StoreRecord<T>) as Store<T>;
 }
 
 /** Reset one registered store to its initial value; returns false if unknown. */
 export function resetStore(key: string): boolean {
   const rec = registry.get(String(key));
   if (!rec) return false;
-  makeHandle(rec).reset();
+  resetRecord(rec);
   return true;
 }
 
 /** Reset every registered store to its initial value. */
 export function resetAllStores(): void {
   for (const rec of registry.values()) {
-    makeHandle(rec).reset();
+    resetRecord(rec);
   }
 }
 
@@ -320,7 +362,7 @@ export function listStores(): string[] {
 /** @internal Look up a registered store handle by key. */
 export function getRegisteredStore<T = any>(key: string): Store<T> | undefined {
   const rec = registry.get(String(key));
-  return rec ? (makeHandle(rec) as Store<T>) : undefined;
+  return rec ? getOrCreateHandle(rec as StoreRecord<T>) : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -414,6 +456,7 @@ export function beginStoreTransaction(): void {
   }
   syncSuspended = true;
   dirtyKeys.clear();
+  pendingDeletes.clear();
 }
 
 export function abortStoreTransaction(): void {
@@ -421,6 +464,7 @@ export function abortStoreTransaction(): void {
   txnSnapshot = null;
   syncSuspended = false;
   dirtyKeys.clear();
+  pendingDeletes.clear();
   if (!snap) return;
   for (const key of Array.from(registry.keys())) {
     if (!snap.has(key)) registry.delete(key);
@@ -441,22 +485,41 @@ export function abortStoreTransaction(): void {
 export function commitStoreTransaction(resetOnHMR: boolean): void {
   txnSnapshot = null;
   syncSuspended = false;
-  if (resetOnHMR) {
-    for (const rec of registry.values()) {
-      if (rec.resetOn !== "hmr") continue;
-      const next = rec.initial();
-      if (!Object.is(rec.sig.peek(), next)) {
-        rec.sig.set(next);
+  try {
+    if (resetOnHMR) {
+      for (const rec of registry.values()) {
+        if (rec.resetOn !== "hmr") continue;
+        try {
+          const next = rec.initial();
+          if (!Object.is(rec.sig.peek(), next)) {
+            rec.sig.set(next);
+          }
+          notify(rec, next);
+          deletePersistedRecord(rec);
+        } catch (err) {
+          reportDiagnostic(rec.key, "resetOn hmr initializer threw: " + String(err));
+          reportError(err);
+        }
       }
-      notify(rec, next);
-      dirtyKeys.add(rec.key);
     }
-  }
-  const keys = Array.from(dirtyKeys);
-  dirtyKeys.clear();
-  for (const key of keys) {
-    const rec = registry.get(key);
-    if (rec) syncRecord(rec);
+    const deletes = Array.from(pendingDeletes);
+    pendingDeletes.clear();
+    for (const key of deletes) {
+      const rec = registry.get(key);
+      if (rec) deletePersistedRecord(rec);
+    }
+    const keys = Array.from(dirtyKeys);
+    dirtyKeys.clear();
+    for (const key of keys) {
+      if (deletes.indexOf(key) >= 0) continue;
+      const rec = registry.get(key);
+      if (rec) syncRecord(rec);
+    }
+  } finally {
+    txnSnapshot = null;
+    syncSuspended = false;
+    dirtyKeys.clear();
+    pendingDeletes.clear();
   }
 }
 
@@ -490,7 +553,8 @@ export function __mygo_store_apply(key: string, entryJSON: any): void {
   }
   if (!entry || typeof entry !== "object") return;
   if (entry.deleted === true) {
-    resetStore(storeKey);
+    const rec = registry.get(storeKey);
+    if (rec) resetRecord(rec);
     return;
   }
   const rec = registry.get(storeKey);

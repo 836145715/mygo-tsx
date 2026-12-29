@@ -254,6 +254,47 @@ export function createHMRKernel(core: any): any {
     return parts.join(",");
   }
 
+  // stateSignature includes this module's own state-cell reset epoch plus the
+  // epochs of transitive dependencies. Component signatures include it so a
+  // reset state cell (including one in an imported module) rerenders mounted
+  // components that may still bind the previous cell.
+  function stateSignature(rec: ModuleRecord, seen?: Set<string>): string {
+    const visited = seen || new Set<string>();
+    if (visited.has(rec.id)) return "";
+    visited.add(rec.id);
+    const parts: string[] = [];
+    if (rec.stateEpoch > 0) parts.push(rec.id + ":" + rec.stateEpoch);
+    const deps = rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+    for (const depId of deps.slice().sort()) {
+      const dep = modules.get(depId);
+      if (!dep) continue;
+      const sub = stateSignature(dep, visited);
+      if (sub) parts.push(sub);
+    }
+    return parts.join(",");
+  }
+
+  function componentSignature(rec: ModuleRecord, key: string, target: any): string {
+    const components =
+      rec.meta && rec.meta.components && typeof rec.meta.components === "object"
+        ? rec.meta.components
+        : {};
+    const componentHash = components[key] || functionText(target);
+    const stateTag = stateSignature(rec);
+    return (
+      rec.initHash +
+      "|" +
+      componentHash +
+      (stateTag ? "|" + stateTag : "")
+    );
+  }
+
+  function refreshRecordSignatures(rec: ModuleRecord): void {
+    for (const [key, proxy] of rec.proxies.entries()) {
+      proxy.__mygoHmrSignature = componentSignature(rec, key, proxy.__mygoHmrTarget);
+    }
+  }
+
   function evaluateRecord(rec: ModuleRecord): void {
     if (rec.evaluated) return;
     if (rec.evaluating) {
@@ -422,12 +463,7 @@ export function createHMRKernel(core: any): any {
           rec.proxies.set(key, proxy);
         }
         proxy.__mygoHmrTarget = value;
-        const componentHash = components[key] || functionText(value);
-        proxy.__mygoHmrSignature =
-          rec.initHash +
-          "|" +
-          componentHash +
-          (rec.stateEpoch > 0 ? "|state" + rec.stateEpoch : "");
+        proxy.__mygoHmrSignature = componentSignature(rec, key, value);
         values[key] = proxy;
       } else {
         values[key] = value;
@@ -857,13 +893,37 @@ export function createHMRKernel(core: any): any {
         if (!rec) continue;
         evaluateRecord(rec);
       }
+      // Recompute signatures for every module (including accepted importers
+      // that were not re-evaluated) so cross-module state cell resets bump
+      // importer signatures and trigger UI rerenders.
+      for (const rec of modules.values()) {
+        refreshRecordSignatures(rec);
+      }
     }
 
-    // Commit. From here on the transaction is closed; dispose/accept errors are
-    // reported but do not roll back the committed registry/UI update.
+    // Commit. From here on the transaction is closed; dispose/accept errors and
+    // any other post-commit step failure are isolated and reported so a
+    // failure cannot surface as a fake rollback after the registry/UI commit.
     txn = null;
-    for (const rec of removed) modules.delete(rec.id);
-    for (const id of removedIDs) deleteHmrModuleStateCells(id);
+    const postCommitValue = <T>(_label: string, fallback: T, fn: () => T): T => {
+      try {
+        return fn();
+      } catch (err) {
+        reportError(err);
+        return fallback;
+      }
+    };
+    const postCommit = (_label: string, fn: () => void): void => {
+      try {
+        fn();
+      } catch (err) {
+        reportError(err);
+      }
+    };
+    postCommit("remove-modules", () => {
+      for (const rec of removed) modules.delete(rec.id);
+      for (const id of removedIDs) deleteHmrModuleStateCells(id);
+    });
 
     // Dispose old generations of changed/re-evaluated/removed modules.
     const disposedIDs: string[] = [];
@@ -873,44 +933,48 @@ export function createHMRKernel(core: any): any {
       disposedSeen.add(id);
       disposedIDs.push(id);
     };
-    for (const id of changedIDs) {
-      const snap = current.snapshots.get(id) as Snapshot | undefined;
-      const rec = modules.get(id);
-      if (snap && rec) {
-        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
-        pushDisposed(id);
+    postCommit("dispose-old", () => {
+      for (const id of changedIDs) {
+        const snap = current.snapshots.get(id) as Snapshot | undefined;
+        const rec = modules.get(id);
+        if (snap && rec) {
+          callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+          pushDisposed(id);
+        }
       }
-    }
-    for (const id of Array.from(reevalIDs)) {
-      const snap = current.snapshots.get(id) as Snapshot | undefined;
-      const rec = modules.get(id);
-      if (snap && rec) {
-        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
-        pushDisposed(id);
+      for (const id of Array.from(reevalIDs)) {
+        const snap = current.snapshots.get(id) as Snapshot | undefined;
+        const rec = modules.get(id);
+        if (snap && rec) {
+          callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+          pushDisposed(id);
+        }
       }
-    }
-    for (const rec of removed) {
-      callDisposeFor(rec.rawExports, rec.disposeCbs || [], rec.data);
-      pushDisposed(rec.id);
-    }
+      for (const rec of removed) {
+        callDisposeFor(rec.rawExports, rec.disposeCbs || [], rec.data);
+        pushDisposed(rec.id);
+      }
+    });
 
     // Accept callbacks run after old generations are disposed and before
     // component rerenders so callbacks can update reactive state first.
-    for (const note of accepted) {
-      const rec = modules.get(note.moduleId);
-      if (!rec) continue;
-      const ctx = {
-        moduleId: note.moduleId,
-        dependency: note.depId,
-        self: note.self,
-        generation: current.generation,
-        updatedModules: changedIDs.slice(),
-        addedModules: addedIDs.slice(),
-        removedModules: removedIDs.slice(),
-        data: rec.data,
-      };
-      invokeAccept(rec, note, ctx);
-    }
+    postCommit("accept", () => {
+      for (const note of accepted) {
+        const rec = modules.get(note.moduleId);
+        if (!rec) continue;
+        const ctx = {
+          moduleId: note.moduleId,
+          dependency: note.depId,
+          self: note.self,
+          generation: current.generation,
+          updatedModules: changedIDs.slice(),
+          addedModules: addedIDs.slice(),
+          removedModules: removedIDs.slice(),
+          data: rec.data,
+        };
+        invokeAccept(rec, note, ctx);
+      }
+    });
 
     if (commitGeneration) {
       stats.generation = current.generation;
@@ -918,34 +982,42 @@ export function createHMRKernel(core: any): any {
     }
     // Store transaction commit (resets resetOn:"hmr" stores on HMR updates and
     // flushes dirty store values to the Go InstanceStore).
-    commitStoreTransaction(commitGeneration);
+    postCommit("stores", () => commitStoreTransaction(commitGeneration));
     // Apply staged style-site definitions to bound nodes only (no component
     // rerender or node rebuild). Runs before component rerenders so rerendered
     // components also bind the latest definitions.
     let appliedStyleSites: string[] = [];
-    if (current.styleDefs.size > 0) {
-      const defs: Record<string, any> = Object.create(null);
-      for (const [site, spec] of current.styleDefs) defs[site] = spec;
-      appliedStyleSites = applyHmrStyleSites(defs);
-    }
+    postCommit("styles", () => {
+      if (current.styleDefs.size > 0) {
+        const defs: Record<string, any> = Object.create(null);
+        for (const [site, spec] of current.styleDefs) defs[site] = spec;
+        appliedStyleSites = applyHmrStyleSites(defs);
+      }
+    });
     // Prune top-level state cells for modules whose initHash/dependency
     // signature no longer matches their current cells.
-    for (const id of changedIDs.concat(Array.from(reevalIDs))) {
-      const rec = modules.get(id);
-      if (rec) pruneHmrModuleStateCells(id, rec.initHash, depSignature(rec));
-    }
-    const beforeInstances = hmrInstanceCount();
-    const rerendered = rerenderHmrChangedInstances();
-    for (const id of removedIDs) {
-      disposeHmrModuleComponents(id);
-    }
+    postCommit("prune-state", () => {
+      for (const id of changedIDs.concat(Array.from(reevalIDs))) {
+        const rec = modules.get(id);
+        if (rec) pruneHmrModuleStateCells(id, rec.initHash, depSignature(rec));
+      }
+    });
+    const beforeInstances = postCommitValue("instance-count", 0, () => hmrInstanceCount());
+    const rerendered = postCommitValue("rerender", 0, () => rerenderHmrChangedInstances());
+    postCommit("dispose-removed-components", () => {
+      for (const id of removedIDs) {
+        disposeHmrModuleComponents(id);
+      }
+    });
     const preserved = Math.max(0, beforeInstances - rerendered);
-    const renderFailures = hmrFailedInstanceCount();
+    const renderFailures = postCommitValue("failed-instances", 0, () => hmrFailedInstanceCount());
     stats.lastChangedInstances = rerendered;
     stats.lastReevaluated = reevalIDs.size;
     stats.lastAccepted = accepted.length;
     stats.lastAppliedStyles = appliedStyleSites.length;
-    if (appliedStyleSites.length > 0) flushOps();
+    postCommit("flush-styles", () => {
+      if (appliedStyleSites.length > 0) flushOps();
+    });
     if (commitGeneration) {
       const acceptedNames = accepted.map((n) =>
         n.self ? n.moduleId : n.moduleId + "<-" + n.depId
