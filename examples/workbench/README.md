@@ -4,8 +4,9 @@ Phase 2 真实工作台 demo：`Sidebar` + `Tabs` + `List` + `Dialog` + 自定�
 
 ## 运行
 
+嵌入式 TSX 源码在启动时编译，直接运行即可；`MYGO_TSX_UI=/path/to/ui.js` 可改为加载 CLI 预编译产物：
+
 ```sh
-npm run build:workbench
 go run ./examples/workbench
 ```
 

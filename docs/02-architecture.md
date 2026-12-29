@@ -31,8 +31,8 @@ mygo-tsx 在 MyGo 1.0 与 moejs 之上提供“用 TSX 编写原生界面”的�
 | 层 | 组成 | 定位 | 依赖规则 |
 | --- | --- | --- | --- |
 | **Runtime Core** | 根包 `mygotsx`、`protocol/`、`runtime/`、`reconciler/`、`adapter/mygo/`、`registry/`、`packages/core`（`@mygo-tsx/core`） | 最小运行时、桥接协议、Session 协调、MyGo 渲染适配、扩展接口与 TSX 运行时 | 只依赖 Go 标准库、MyGo、moejs；`protocol` / `runtime` / `reconciler` 不导入 MyGo；`adapter/mygo` 与控件工厂接口持有 MyGo 依赖；不导入任何 Official Extensions 或参考库 |
-| **Official Extensions** | `packages/cli`（`@mygo-tsx/cli`）、`compiler/`、`bindinggen/` + `cmd/mygotsx-bindings`、`archive/` + `cmd/mygopkg`、`devbridge/` | 按需引入的工具链与扩展能力：TSX 构建/监听、内存编译、typed service 声明生成、签名归档、构建器无关开发期通知/宿主适配 | 依赖 Runtime Core（`devbridge` 只依赖标准库与公共 API）；被宿主按需导入；不反向进入 Runtime Core 依赖图 |
-| **Examples & Reference Libraries** | `examples/`、`packages/mygoui-tsx` | 参考示例与参考组件库，展示平台用法并驱动缺口发现 | 依赖 Runtime Core（以及需要的 Official Extensions）；独立版本演进，不阻塞 Runtime Core 发布 |
+| **Official Extensions** | `packages/cli`（`@mygo-tsx/cli`）、`compiler/`、`bindinggen/` + `cmd/mygotsx-bindings`、`archive/` + `cmd/mygopkg`、`devbridge/`、`quickstart/` | 按需引入的工具链与扩展能力：TSX 构建/监听、内存编译、typed service 声明生成、签名归档、构建器无关开发期通知/宿主适配、单窗口高层启动入口 | 依赖 Runtime Core（`devbridge` 只依赖标准库与公共 API；`quickstart` 为便利层，依赖 MyGo、Runtime Core 公共 API、`compiler` 与 `devbridge`）；被宿主按需导入；不反向进入 Runtime Core 依赖图 |
+| **Examples & Reference Libraries** | `examples/`、`packages/mygoui-tsx` | 参考示例与参考组件库，展示平台用法并驱动缺口发现 | 依赖 Runtime Core（以及需要的 Official Extensions 与 `quickstart`）；独立版本演进，不阻塞 Runtime Core 发布 |
 
 ### 2.2 依赖方向
 
@@ -144,9 +144,10 @@ mygo-tsx/
 ├── reconciler/                     # Session、Handle 表、指令执行、批次调度、事件派发、Close/Done/Wait
 ├── adapter/mygo/                   # MyGo 渲染适配（NodeRecord 渲染器、样式/动画/图形/事件/错误卡片）
 ├── registry/                       # Widget / Module / Service 注册表与 Stream 数据面（多 Engine 隔离）
-├── compiler/                       # 可选 Go 子包：esbuild Go API 内存编译（TransformTSX / LoadTSX）
+├── compiler/                       # 可选 Go 子包：esbuild Go API 内存编译（TransformTSX / TransformFS / LoadTSX）
 ├── archive/                        # 可选 Go 子包：.mygopkg 归档格式、Ed25519 签名/校验、CLI 实现
 ├── devbridge/                      # 可选 Go 子包：构建器无关开发期通知（Event/Bus/FileWatcher/Host）
+├── quickstart/                     # 可选 Go 子包：高层几行启动入口（RunSource/RunBytes/Run*E/Prepare*/Dev 监听），依赖 MyGo/compiler/devbridge
 ├── bindinggen/                     # typed Go service 的 TypeScript 声明生成库（标准库 go list/parser/types）
 ├── examples/typed-bindings/bindings/  # 参考示例的 typed service 定义（Go struct + 生成声明）
 ├── cmd/
@@ -296,6 +297,7 @@ mygo-tsx/
 
 - `TransformTSX(filename, source) ([]byte, []Diagnostic, error)`：封装 esbuild Go API，在内存中完成 TSX → 单文件 ESM（含静态协议头）；`@mygo-tsx/core` / jsx-runtime 为内置虚拟模块，`__mygo_bridge` 与裸说明符保持 external；不读取本地文件系统（相对/绝对路径与 `file:`/`http:`/`data:` 导入被明确拒绝为 `CompileError`）；源码上限 `MaxTransformSourceBytes`（2 MiB）。
 - `TransformTSXContext(ctx, filename, source)`：`TransformTSX` + `ctx` 取消 + 源码大小限制。
+- `TransformFS(ctx, fsys, entry, packages...)`：从 `fs.FS` 读取 TSX 入口并在内存编译；相对 import 只在传入的 `fsys` 内解析（不读取宿主机任意路径），`@mygo-tsx/core` 内建虚拟模块，`PackageSource` 可为裸说明符（如工作区 `mygoui-tsx`）提供包根 `fs.FS` + 入口；其余裸说明符保持 external 交由运行时，绝对路径/URL scheme 被拒绝；每个文件受 2 MiB 上限约束。
 - `LoadTSX(ctx, engine, filename, source, opts)`：编译后交给 `Engine.Load`；编译失败返回结构化 `*protocol.CompileError` 与 `[]Diagnostic`（File/Line/Column/Text），不改动 Engine 状态。
 - 核心包不导入 esbuild：`go list -deps` 对 Runtime Core 包不包含 esbuild/compiler；需要内存编译的宿主才引入 `compiler/`。
 
@@ -304,6 +306,12 @@ mygo-tsx/
 - `archive/`：`.mygopkg` ZIP 格式（`manifest.json`、`ui.js`、可选 `resources/`、`signature.json`）；Ed25519 签名覆盖 `mygo-tsx-package-v1\n || manifest.json 原始字节`；`Create` / `Sign` / `Bytes` / `Write` / `WriteFile` / `Read` / `ReadFile` / `Verify` / `Open` 与 `cmd/mygopkg` CLI（`pack` / `verify` / `keygen`）；`ModuleSource.Archive` + `TrustedKeys` 在 Load/Reload 执行前校验；不存储私钥、不内嵌信任库/证书链/吊销；错误码 `archive`。
 - `bindinggen/` + `cmd/mygotsx-bindings`：标准库 `go list` + `go/parser` + `go/types` + `go/importer` 扫描同包 struct 方法，生成 ambient `declare module "host:<name>"` `.d.ts`；支持源码标记 `// mygotsx:service host:<name>` 或 `--bind`，支持 `--check` 确定性校验；不支持类型明确报错，不降级为 `any`；运行时反射绑定与生成器共享类型映射规则。详见 [typed-bindings.md](./typed-bindings.md)。
 - `devbridge/`（可选扩展，仅依赖标准库与 Runtime Core 公共 API）：构建器无关的 Dev Bridge 事件 schema v1、`Bus` 回调/订阅、`FileWatcher` manifest 轮询与 `Host.Apply` 适配 `Instance.Reload`；`mygo-tsx dev` 是首个接入方，自定义构建器可直接发布同 schema 事件。详见 [hot-reload.md](./hot-reload.md)。
+
+### 7.10 quickstart/（可选便利层）
+
+- `quickstart/` 是独立可选子包（`mygotsx/quickstart`），把单窗口常见生命周期封装成 `RunSource` / `RunBytes` / `RunFile` / `RunFS` 及其 `*E`（返回错误）与 `Prepare*`（返回 `*quickstart.App`，便于 `ui.NewTester`/自定义宿主），内部按 `NewEngine` → `OnEngine` → `Load` → `OnReady` → 结束清理 → `mygo.App.WhenReady` → `NewWindow(Instance.Content())` → `mygo.App.Run()` 执行。
+- `Options` 覆盖窗口尺寸/标题/Min/Max/`UseContentSize`、`EngineOptions`、`MountOptions`、`OnEngine`、`MountProps`、`OnReady`、`WindowSetup`、`OnClose`、`Dev`（经 `devbridge.FileWatcher`/`Host` 把成功构建事件 Reload 到运行中实例，失败事件保留旧 UI 并回调 `OnResult`/`OnError`）、`Packages`（源码模式裸包 `fs.FS`）、`Context` 与 `OnError`。
+- 源码模式（`RunSource`）复用 `compiler.TransformFS`，示例可 `//go:embed src/*.tsx` 实现 fresh clone 无需预构建即可运行；代价是二进制链接 compiler/esbuild。预编译模式 `RunBytes`/`RunFile`/`RunFS` 直接加载 CLI 产物。`quickstart` 依赖 MyGo、Runtime Core 公共 API、`compiler` 与 `devbridge`，不进入 Runtime Core 依赖图；核心/适配层/协议/运行时/reconciler 的边界保持不变。详见 [quickstart.md](./quickstart.md)。
 
 ## 8. JS ↔ Go 桥接协议 v1
 

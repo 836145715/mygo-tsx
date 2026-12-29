@@ -26,6 +26,7 @@ mygotsx.go / adapter/ / reconciler/ / protocol/ / runtime/ / registry/
 compiler/                 Official Extension：可选 esbuild 内存编译
 archive/                  Official Extension：.mygopkg 归档格式与 Ed25519 校验
 devbridge/                Official Extension：构建器无关 Dev Bridge（Event/Bus/FileWatcher/Host）
+quickstart/               Official Extension（可选便利层）：高层单窗口启动入口（RunSource/RunBytes/RunFile/RunFS/Run*E/Prepare*、Options、Dev manifest 监听）
 cmd/mygopkg/              .mygopkg pack|verify|keygen
 bindinggen/ + cmd/mygotsx-bindings/
                           typed Go service → ambient .d.ts 生成库/命令
@@ -34,6 +35,8 @@ packages/cli/             @mygo-tsx/cli：build/dev（esbuild 打包、监听、
 packages/mygoui-tsx/      可选参考组件库（独立版本；Theme/Appearance、Headless 行为层、UIArc 样式层、归属声明）
 examples/                 counter / workbench / custom-widget / smoke-window / launcher /
                           visuals / dev-state / mygoui-tsx-gallery / typed-bindings（独立演进）
+                          counter/workbench/custom-widget/visuals/dev-state/typed-bindings 使用
+                          //go:embed src/*.tsx + quickstart.RunSource；internal/demo 共享 MYGO_TSX_UI 覆盖
 scripts/                  build-core（同步 runtime/*_virtual.js）、test-core、test-mygoui、
                           verify（统一验证）、check-drift（只读契约/文档链接检查）
 docs/                     对外文档中心 + 规范/指南 + notes（内部记录）
@@ -56,6 +59,8 @@ npm run typecheck:examples
 npm run typecheck:typed-bindings  # 生成 .d.ts 的 skipLibCheck=false 严格校验
 npm run build:examples             # 含 build:dev-state / build:gallery 与 build:typed-bindings
 go vet ./... && gofmt -l .         # 期望无输出
+CGO_ENABLED=0 go build ./examples/...   # fresh clone 无需先 build:examples
+CGO_ENABLED=0 go test ./quickstart ./compiler ./examples/counter ./examples/workbench ./examples/custom-widget ./examples/visuals ./examples/dev-state ./examples/typed-bindings -count=1
 
 # 统一本地验证与只读漂移检查
 npm run verify                     # fast：typecheck（含 typed-bindings 严格门禁）、单测、drift 自测、--check、vet/gofmt、Go 核心包
@@ -89,6 +94,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - **已完成**：Phase 0–4（v0.4.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并与独立验证修复、性能优化轮次 2、简化轮次 3、统一验证/漂移检查/Cookbook；Phase 4 验证记录见 [`phase4-validation.md`](./phase4-validation.md)，本次合并记录见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)，历史记录见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - **当前能力（对外口径）**：
   - 运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档/扩展（Widget/Module/Service/Stream）已支持；
+  - 高层入口 `mygotsx/quickstart`：`RunSource`（嵌入 TSX 源码，启动时由 `compiler.TransformFS` 编译）/ `RunBytes` / `RunFile` / `RunFS` + `*E`/`Prepare*`/`ReloadSource`，`Options` 支持窗口尺寸/`EngineOptions`/`MountOptions`/`OnEngine`/`MountProps`/`OnReady`/`WindowSetup`/`OnClose`/`Dev`（Dev Bridge manifest 监听）/`Packages`/`OnError`；六个示例入口已迁移为约 20–40 行（含注释与 hook，helper 放同包文件）；`compiler` 增补 `TransformFS`（仅读传入 `fs.FS` + 可选 `PackageSource`，含工作区 `mygoui-tsx` 解析）。
   - `Instance.Reload` 当前整 Session 重建：暂存新 Session 后提交换装，源码/归档/元信息/模块/编译/取消/状态/新 Session 创建/Mount 失败均回滚保留旧 Session 与旧 UI；提交后运行期错误进入可恢复错误态；Reload/Close 串行化并支持 `ctx` 取消；错误返回 `*protocol.ReloadError`（含阶段/尝试/世代）；
   - 通用 Dev Bridge（`mygotsx/devbridge`：Event schema v1、Bus、FileWatcher、Host.Apply）已提供；`mygo-tsx dev` 为首个接入方（`schema:1` manifest、`--on-build` 双态回调、`--on-reload` 成功回调）；
   - 开发错误叠加层显示错误类别/组件路径/编译位置/最近成功失败 Reload 世代与尝试（DevMode 详细诊断；Release 降级）；
@@ -103,7 +109,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 - 文档中心：[`docs/README.md`](../README.md)
 - 核心规格：[`01-requirements.md`](../01-requirements.md) · [`02-architecture.md`](../02-architecture.md) · [`03-roadmap.md`](../03-roadmap.md)
-- 入门与概念：[`getting-started.md`](../getting-started.md) · [`concepts.md`](../concepts.md) · [`extensions.md`](../extensions.md) · [`state-and-persistence.md`](../state-and-persistence.md)
+- 入门与概念：[`getting-started.md`](../getting-started.md) · [`quickstart.md`](../quickstart.md) · [`concepts.md`](../concepts.md) · [`extensions.md`](../extensions.md) · [`state-and-persistence.md`](../state-and-persistence.md)
 - 指南：[`hot-reload.md`](../hot-reload.md) · [`development.md`](../development.md) · [`verification.md`](../verification.md) · [`testing-and-performance.md`](../testing-and-performance.md) · [`security.md`](../security.md)
 - Cookbook：[`cookbook/README.md`](../cookbook/README.md)（宿主模块、typed bindings、Widget/Stream、状态共享、热重载、样式主题、测试、错误诊断）
 - 参考与设计：[`AI_COMPONENT_SPEC.md`](../AI_COMPONENT_SPEC.md) · [`typed-bindings.md`](../typed-bindings.md) · [`design-rationale.md`](../design-rationale.md) · [`faq.md`](../faq.md)

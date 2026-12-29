@@ -9,9 +9,9 @@ Phase 3 视觉增强示例：一个真实 MyGo 窗口，UI 由 TSX 编写并动�
 
 ## 构建与运行
 
+嵌入式 TSX 源码在启动时编译；`OnReady` 配置 Visuals 菜单，watchdog 仍由 `MYGO_TSX_VISUALS_TIMEOUT_MS` 控制（默认 60s）。`MYGO_TSX_UI` 可覆盖为 CLI 预编译产物：
+
 ```sh
-npm install
-npm run build:visuals
 CGO_ENABLED=0 go run ./examples/visuals
 ```
 

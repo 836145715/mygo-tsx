@@ -7,6 +7,7 @@
 ## Getting Started
 
 - [快速开始 / 从零接入](./getting-started.md)：Go 宿主 + TSX 页面 + CLI 构建 + `Engine.Load` / `Render` / `Content` + 基础热重载流程。
+- [高层入口 quickstart](./quickstart.md)：`mygotsx/quickstart` 的几行启动入口（嵌入式 TSX 源码或预编译产物）、Options、无窗口测试、Dev manifest 监听与源码/预编译取舍。
 - [README](../README.md)：项目定位、核心特性、快速命令、示例与参考组件库入口、当前状态与限制。
 
 ## Concepts
@@ -26,7 +27,7 @@
 ## Cookbook
 
 - [开发 Cookbook 索引](./cookbook/README.md)：按“我要做什么”组织的短配方（最小可用示例、真实 API/示例入口与当前版本限制）。
-- 配方：[宿主模块](./cookbook/host-modules.md) · [Typed bindings](./cookbook/typed-bindings.md) · [自定义控件与 Stream](./cookbook/custom-widget-streams.md) · [状态共享](./cookbook/state-sharing.md) · [热重载](./cookbook/hot-reload.md) · [样式与主题](./cookbook/styling-theming.md) · [测试](./cookbook/testing.md) · [错误与诊断](./cookbook/errors-diagnostics.md)
+- 配方：[高层入口 quickstart](./cookbook/quickstart-window.md) · [宿主模块](./cookbook/host-modules.md) · [Typed bindings](./cookbook/typed-bindings.md) · [自定义控件与 Stream](./cookbook/custom-widget-streams.md) · [状态共享](./cookbook/state-sharing.md) · [热重载](./cookbook/hot-reload.md) · [样式与主题](./cookbook/styling-theming.md) · [测试](./cookbook/testing.md) · [错误与诊断](./cookbook/errors-diagnostics.md)
 
 ## Architecture
 
