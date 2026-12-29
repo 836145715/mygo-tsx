@@ -43,6 +43,12 @@ export async function runDev(argv) {
     process.stdout.write(usage());
     return 0;
   }
+  if (args.hmr) {
+    process.stderr.write(
+      "mygo-tsx: dev --hmr incremental updates are not implemented yet; use `mygo-tsx build --hmr` and Instance.HotUpdate in Phase 5 M1 (dev HMR transport is planned for M4)\n"
+    );
+    return 1;
+  }
   const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
   const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
   const manifestPath = args.manifest ? path.resolve(process.cwd(), args.manifest) : null;

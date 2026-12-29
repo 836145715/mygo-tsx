@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { parseArgs, usage } from "./args.mjs";
 import { MIN_ENGINE_VERSION, PROTOCOL_VERSION } from "./constants.mjs";
+import { buildHMROnce } from "./hmr-build.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,7 +71,10 @@ function formatBuildError(err) {
   return err && err.message ? err.message : String(err);
 }
 
-export async function buildOnce({ entry, outfile, moduleId }) {
+export async function buildOnce({ entry, outfile, moduleId, hmr }) {
+  if (hmr) {
+    return buildHMROnce({ entry, outfile, moduleId });
+  }
   if (!fs.existsSync(entry)) {
     throw new Error(`entry file not found: ${entry}`);
   }
@@ -120,9 +124,10 @@ export async function runBuild(argv) {
   const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
   const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
   try {
-    const { bytes } = await buildOnce({ entry, outfile, moduleId: args.moduleId });
+    const { bytes } = await buildOnce({ entry, outfile, moduleId: args.moduleId, hmr: args.hmr });
+    const mode = args.hmr ? ", HMR schema 1" : "";
     process.stdout.write(
-      `mygo-tsx: built ${path.relative(process.cwd(), outfile)} (${bytes} bytes, protocol ${PROTOCOL_VERSION})\n`
+      `mygo-tsx: built ${path.relative(process.cwd(), outfile)} (${bytes} bytes, protocol ${PROTOCOL_VERSION}${mode})\n`
     );
     return 0;
   } catch (err) {

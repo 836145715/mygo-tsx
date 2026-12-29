@@ -3,7 +3,7 @@ export function usage() {
   return `mygo-tsx build - compile TSX to a single-file ESM artifact for mygo-tsx
 
 Usage:
-  mygo-tsx build [entry] [--outfile <path>] [--module-id <id>]
+  mygo-tsx build [entry] [--outfile <path>] [--module-id <id>] [--hmr]
   mygo-tsx dev [entry] [--outfile <path>] [--module-id <id>]
                [--manifest <path>] [--on-reload <command>]
                [--on-build <command>]
@@ -14,11 +14,19 @@ Defaults:
   outfile  dist/ui.js
 
 build:
-  The output is a single ESM module (jsx automatic, jsxImportSource
+  The default output is a single ESM module (jsx automatic, jsxImportSource
   "@mygo-tsx/core") with a static protocol metadata header:
     /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
   and exports __mygo_mount(props) / __mygo_dispatch / __mygo_tsx_meta__.
   It imports only the virtual __mygo_bridge module resolved by the Go runtime.
+
+  --hmr (opt-in) emits a Phase 5 HMR bootstrap artifact instead: static header
+  format "mygo-tsx-hmr" with hmrSchema 1/entryId/capabilities plus an embedded
+  module registry (stable relative module IDs, hashes, initHash, component
+  metadata, local deps and CJS-style factories). Load it with Engine.Load and
+  drive same-Session updates with Instance.HotUpdate; default builds and hosts
+  are unchanged. Incremental dev watch updates are planned for a later
+  milestone (dev --hmr is not supported yet).
 
 dev:
   Watches the entry file's directory, rebuilds on changes and writes the
@@ -51,11 +59,13 @@ export function parseArgs(argv) {
     manifest: null,
     onReload: null,
     onBuild: null,
+    hmr: false,
     help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") args.help = true;
+    else if (a === "--hmr") args.hmr = true;
     else if (a === "--outfile" || a === "-o") {
       args.outfile = argv[++i];
       if (!args.outfile) throw new Error("--outfile requires a path");
