@@ -19,8 +19,14 @@
 
 - [UI 热加载与开发工作流](./hot-reload.md)：当前 Reload 语义与限制、失败回滚边界、状态策略、CLI dev 用法、通用 Dev Bridge 概念、Phase 4/5 规划与验证清单。
 - [开发指南](./development.md)：工程结构、多文件编写约定、tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程、调试与脚本。
+- [本地验证入口与漂移检查](./verification.md)：`npm run verify` / `verify:full` 统一验证、`npm run check:drift` 只读契约/生成物/版本/文档计数/相对链接检查与参数说明。
 - [测试与性能](./testing-and-performance.md)：无头 Tester 与真实窗口 smoke 的边界、性能基线摘要与测量口径、预算/回归建议、已知限制。
 - [安全模型](./security.md)：威胁模型、沙箱默认权限、内存/超时、宿主能力暴露与校验、compiler 导入限制、Shader 信任、归档签名与限制。
+
+## Cookbook
+
+- [开发 Cookbook 索引](./cookbook/README.md)：按“我要做什么”组织的短配方（最小可用示例、真实 API/示例入口与当前版本限制）。
+- 配方：[宿主模块](./cookbook/host-modules.md) · [Typed bindings](./cookbook/typed-bindings.md) · [自定义控件与 Stream](./cookbook/custom-widget-streams.md) · [状态共享](./cookbook/state-sharing.md) · [热重载](./cookbook/hot-reload.md) · [样式与主题](./cookbook/styling-theming.md) · [测试](./cookbook/testing.md) · [错误与诊断](./cookbook/errors-diagnostics.md)
 
 ## Architecture
 

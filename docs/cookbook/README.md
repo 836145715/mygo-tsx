@@ -1,0 +1,33 @@
+# 开发 Cookbook
+
+这组短文档按“我要做什么”组织，给出**与当前 v0.3 实现一致**的最小可用配方、真实示例/API 入口和限制说明。它们不是完整规范；完整说明请回到 [文档中心](../README.md)，本地验证入口见 [verification.md](../verification.md)。
+
+约定的阅读方式：先复制“最小可用示例”，再按“限制与注意”核对当前版本没有提供的规划能力（Phase 4/5 内容不会写成已支持）。
+
+## 按场景查找
+
+| 场景 | 配方 | 主要参考 |
+| --- | --- | --- |
+| 向 TSX 暴露受控 Go 函数、做参数/身份校验与清理 | [宿主模块（RegisterModule）](./host-modules.md) | [`examples/launcher`](../../examples/launcher/main.go) |
+| 把普通 Go struct 的同步方法类型化暴露给 TSX | [Typed Go Service Bindings](./typed-bindings.md) | [`docs/typed-bindings.md`](../typed-bindings.md) |
+| 接入自定义原生控件并用 Stream 直推高频数据 | [自定义控件与 Stream](./custom-widget-streams.md) | [`examples/custom-widget`](../../examples/custom-widget/main.go) |
+| 同一 Instance 内共享状态、页面卸载/Reload 行为、跨 Instance 共享 | [状态共享](./state-sharing.md) | [`docs/state-and-persistence.md`](../state-and-persistence.md) |
+| 当前 `Instance.Reload` 与 `mygo-tsx dev` 的开发闭环 | [热重载](./hot-reload.md) | [`docs/hot-reload.md`](../hot-reload.md) |
+| 语义 props/Token、ThemeProvider/Appearance、状态样式与动画 | [样式与主题](./styling-theming.md) | [`docs/AI_COMPONENT_SPEC.md`](../AI_COMPONENT_SPEC.md) |
+| `ui.NewTester` 无头集成测试、真实窗口 smoke 与本地验证 | [测试](./testing.md) | [`examples/counter`](../../examples/counter/counter_test.go) |
+| 结构化错误、DevMode/Release、诊断快照、错误卡片与重载 | [错误与诊断](./errors-diagnostics.md) | [`protocol/errors.go`](../../protocol/errors.go) |
+
+## 相关主文档
+
+- [快速开始](../getting-started.md) · [核心概念](../concepts.md) · [扩展机制](../extensions.md)
+- [热重载与开发工作流](../hot-reload.md) · [状态与持久化](../state-and-persistence.md)
+- [开发指南](../development.md) · [本地验证入口](../verification.md) · [测试与性能](../testing-and-performance.md)
+- [安全模型](../security.md) · [常见问题](../faq.md) · [AI 组件规范](../AI_COMPONENT_SPEC.md)
+
+## 当前版本边界（速记）
+
+- `Reload` 是整 Session 重建：JS signal/模块级变量默认重置；宿主 Go 状态保留，module/service 每 Session 重新创建。
+- 没有内置 Instance store/Provider、路由包、storage 包、DevTools、source map；通用 Dev Bridge 与状态快照/注入在 Phase 4 规划，细粒度状态保持 HMR 在 Phase 5 规划。
+- typed service 仅支持同步调用与 JSON 形状类型；不支持 Promise/`context.Context`/事件订阅。
+- 样式只用原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不使用 Tailwind/CSS class/CSS 字符串。
+- 真实窗口 smoke 与性能指标是 opt-in；不运行/不等待 CI。
