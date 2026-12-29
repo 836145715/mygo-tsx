@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +29,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/examples/internal/demo"
 )
 
 type launcherItem struct {
@@ -259,30 +259,6 @@ func loadLauncherPlugins(engine *mygotsx.Engine, host *launcherHost, src mygotsx
 	return out, nil
 }
 
-func findUI() (string, error) {
-	if p := os.Getenv("MYGO_TSX_UI"); p != "" {
-		return p, nil
-	}
-	candidates := []string{
-		filepath.Join("examples", "launcher", "dist", "ui.js"),
-		filepath.Join("dist", "ui.js"),
-	}
-	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(dir, "dist", "ui.js"),
-			filepath.Join(dir, "examples", "launcher", "dist", "ui.js"),
-		)
-	}
-	for _, c := range candidates {
-		if st, err := os.Stat(c); err == nil && !st.IsDir() {
-			abs, _ := filepath.Abs(c)
-			return abs, nil
-		}
-	}
-	return "", fmt.Errorf("dist/ui.js not found; run `npm run build:launcher` or set MYGO_TSX_UI")
-}
-
 func main() {
 	if d := os.Getenv("MYGO_TSX_LAUNCHER_TIMEOUT_MS"); d != "" {
 		var ms int
@@ -299,7 +275,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := findUI()
+	uiPath, err := demo.FindUI("launcher", "build:launcher")
 	if err != nil {
 		log.Fatal(err)
 	}

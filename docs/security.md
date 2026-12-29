@@ -21,7 +21,7 @@
 | 错误导致宿主崩溃 | reconciler/adapter 捕获 JS 异常与内部 panic（recover）；桥接函数不 panic |
 | 不可信归档 | JS 执行前 Ed25519 校验、清单/资源哈希绑定、ZIP 结构与路径限制 |
 | 图形资源滥用 | Canvas 命令/尺寸/路径/文本上限；ShaderBox 白名单预设/Uniforms；自定义 shader 需显式信任开关 |
-| 编译期文件读取 | `compiler/` 不读取本地文件系统；相对/绝对路径与 `file:`/URL scheme 导入被拒绝 |
+| 编译期文件读取 | `compiler.TransformTSX` 不读取本地文件系统；`TransformFS` 只读取传入的 `fs.FS`；绝对路径与 `file:`/URL scheme 导入被拒绝 |
 
 ## 2. 默认沙箱与权限
 
@@ -82,7 +82,8 @@
   - 相对路径、绝对路径、`file:`、`http:`、`https:`、`data:` 等导入被插件 `OnResolve` 明确拒绝为结构化 `*protocol.CompileError`；
   - 只接受内置虚拟的 `@mygo-tsx/core` / `@mygo-tsx/core/jsx-runtime`，以及留给运行时 Resolver 解析的裸说明符（如 `host:xxx`）；未注册的宿主说明符在 Load 链接期返回 `CompileError`；
   - 不泄漏本地文件内容到编译产物或错误信息。
-- 源码大小上限 `MaxTransformSourceBytes = 2 MiB`；`TransformTSXContext` / `LoadTSX` 尊重 `ctx` 取消。
+- `compiler.TransformFS` / `quickstart.RunSource` 额外支持从调用方提供的 `fs.FS` 解析相对 import 与显式 `PackageSource`（例如工作区 `mygoui-tsx`），仍不访问宿主机任意路径；每个文件读取上限为 `MaxTransformSourceBytes = 2 MiB`，路径越界/绝对路径/scheme/不支持的扩展名返回结构化 `CompileError`。
+- 源码大小上限 `MaxTransformSourceBytes = 2 MiB`；`TransformTSXContext` / `TransformFS` / `LoadTSX` 尊重 `ctx` 取消。
 - 编译失败返回 `[]Diagnostic`（文件/行/列/文本）与 `*protocol.CompileError`，不修改 Engine 状态。
 - CLI 构建期在开发机本地使用 esbuild 解析相对源码文件是预期行为；运行时加载的是单文件产物，不需要本地源文件或 `node_modules`。
 

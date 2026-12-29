@@ -19,38 +19,14 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/plugins/automation"
 
 	mygotsx "mygotsx"
+	"mygotsx/examples/internal/demo"
 )
-
-func findUI() (string, error) {
-	if p := os.Getenv("MYGO_TSX_UI"); p != "" {
-		return p, nil
-	}
-	candidates := []string{
-		filepath.Join("examples", "mygoui-tsx-gallery", "dist", "ui.js"),
-		filepath.Join("dist", "ui.js"),
-	}
-	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(dir, "dist", "ui.js"),
-			filepath.Join(dir, "examples", "mygoui-tsx-gallery", "dist", "ui.js"),
-		)
-	}
-	for _, c := range candidates {
-		if st, err := os.Stat(c); err == nil && !st.IsDir() {
-			abs, _ := filepath.Abs(c)
-			return abs, nil
-		}
-	}
-	return "", fmt.Errorf("dist/ui.js not found; run `npm run build:gallery` or set MYGO_TSX_UI")
-}
 
 func main() {
 	if d := os.Getenv("MYGO_TSX_GALLERY_TIMEOUT_MS"); d != "" {
@@ -68,7 +44,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := findUI()
+	uiPath, err := demo.FindUI("mygoui-tsx-gallery", "build:gallery")
 	if err != nil {
 		log.Fatal(err)
 	}

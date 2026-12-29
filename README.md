@@ -15,17 +15,46 @@
 
 ## 快速开始
 
-前置：Go 1.27.3、Node 23 / npm（仅构建 TSX 产物或运行 CLI 时需要；运行时不需要 Node 或 `node_modules`）。
+前置：Go 1.27.3、Node 23 / npm（仅运行 CLI、仓库测试或预编译 TSX 时需要；嵌入式源码由 Go 侧编译器启动时编译，运行时不需要 Node 或 `node_modules`）。
+
+仓库示例使用 `mygotsx/quickstart` 高层入口（几行 Go + 嵌入式 TSX 源码）：
+
+```go
+package main
+
+import (
+    "embed"
+
+    mygotsx "mygotsx"
+    "mygotsx/quickstart"
+)
+
+//go:embed src/*.tsx
+var source embed.FS
+
+func main() {
+    quickstart.RunSource(source, "src/ui.tsx", quickstart.Options{
+        Title:  "Counter",
+        Width:  480,
+        Height: 420,
+        Mount:  mygotsx.MountOptions{ID: "counter"},
+    })
+}
+```
 
 ```sh
-npm install
-npm run build:core                 # 构建 @mygo-tsx/core 并同步 runtime 内嵌虚拟模块
-npm run build:example              # 构建 examples/counter 的 dist/ui.js
+npm install                        # 运行仓库测试 / CLI 时需要；仅启动示例不需要
+npm run build:core                 # 修改 @mygo-tsx/core 后同步 runtime 内嵌虚拟模块
+go run ./examples/counter          # fresh clone 可直接运行（启动时编译嵌入式 TSX）
+# 或预编译产物后运行：
+npm run build:example              # 生成 examples/counter/dist/ui.js
 CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 ./bin/counter                      # 需要图形显示环境
 ```
 
-最小 Go 宿主：
+`quickstart` 还提供 `RunBytes` / `RunFile` / `RunFS`（预编译产物）、`Run*E`（返回错误）、`Prepare*`（无窗口测试/自定义宿主）、`OnEngine` / `OnReady` / `WindowSetup` / `Dev`（Dev Bridge manifest 监听）等；完整说明见 [`docs/quickstart.md`](./docs/quickstart.md)。
+
+底层 Go 宿主 API（多实例、自定义窗口/菜单或需要手动控制生命周期时）：
 
 ```go
 ctx := context.Background()
@@ -81,7 +110,7 @@ node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --outfile dist/ui.js \
 
 宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知并调用 `Instance.Reload`；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态（非完整 HMR）。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)，示例见 [`examples/dev-state`](./examples/dev-state/README.md)。
 
-更多接入细节见 [`docs/getting-started.md`](./docs/getting-started.md)，全部文档见 [`docs/README.md`](./docs/README.md)。
+更多接入细节见 [`docs/getting-started.md`](./docs/getting-started.md) 与 [`docs/quickstart.md`](./docs/quickstart.md)，全部文档见 [`docs/README.md`](./docs/README.md)。
 
 本地无头验证：
 
@@ -102,10 +131,10 @@ npm run build:examples             # 构建全部参考示例（含 dev-state、
 
 | 分类 | 文档 |
 | --- | --- |
-| Getting Started | [`docs/getting-started.md`](./docs/getting-started.md) |
+| Getting Started | [`docs/getting-started.md`](./docs/getting-started.md) · [`docs/quickstart.md`](./docs/quickstart.md) |
 | Concepts | [`docs/concepts.md`](./docs/concepts.md) · [`docs/extensions.md`](./docs/extensions.md) · [`docs/state-and-persistence.md`](./docs/state-and-persistence.md) |
 | Guides | [`docs/hot-reload.md`](./docs/hot-reload.md) · [`docs/development.md`](./docs/development.md) · [`docs/verification.md`](./docs/verification.md) · [`docs/testing-and-performance.md`](./docs/testing-and-performance.md) · [`docs/security.md`](./docs/security.md) |
-| Cookbook | [`docs/cookbook/README.md`](./docs/cookbook/README.md)（宿主模块、typed bindings、自定义控件与 Stream、状态共享、热重载、样式主题、测试、错误诊断） |
+| Cookbook | [`docs/cookbook/README.md`](./docs/cookbook/README.md)（高层入口 quickstart、宿主模块、typed bindings、自定义控件与 Stream、状态共享、热重载、样式主题、测试、错误诊断） |
 | Architecture | [`docs/01-requirements.md`](./docs/01-requirements.md) · [`docs/02-architecture.md`](./docs/02-architecture.md) · [`docs/03-roadmap.md`](./docs/03-roadmap.md) |
 | Reference | [`docs/AI_COMPONENT_SPEC.md`](./docs/AI_COMPONENT_SPEC.md) · [`docs/typed-bindings.md`](./docs/typed-bindings.md) · [`packages/core/index.d.ts`](./packages/core/index.d.ts) · [`CHANGELOG.md`](./CHANGELOG.md) |
 | Design Notes | [`docs/design-rationale.md`](./docs/design-rationale.md) · [`docs/faq.md`](./docs/faq.md) |

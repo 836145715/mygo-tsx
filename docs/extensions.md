@@ -10,7 +10,7 @@ mygo-tsx 的 Runtime Core 是微内核：宿主通过 `Engine` 注册表按需�
 | Typed Go Service | `Engine.RegisterService(specifier, factory)` | `import { Method } from "host:..."` | 普通 Go struct 方法直接类型化调用（同步或首参 `context.Context` 自动异步 Promise、JSON 形状） |
 | 自定义原生控件 | `Engine.RegisterWidget(name, factory)` | `const W = widget("Name"); <W ... />` | 接入 MyGo 原生控件、自定义绘制/输入/高频数据 |
 | 高频数据面 | `Engine.NewStream()` | 控件接收整数 `streamId`/`sourceId` | 大流量、低延迟推送，不经过 moejs |
-| 内存编译器（可选） | Go 导入 `mygotsx/compiler` | `compiler.TransformTSX` / `LoadTSX` | 运行时把 TSX 字符串编译加载 |
+| 内存编译器（可选） | Go 导入 `mygotsx/compiler` | `compiler.TransformTSX` / `TransformFS` / `LoadTSX` | 运行时把 TSX 字符串或 `fs.FS` 源编译加载 |
 | 签名归档（可选） | `mygotsx/archive` / `mygopkg` CLI | `FromPackageFile` / `ModuleSource.Archive` | 产物完整性与来源校验基线 |
 | 类型绑定生成器（可选） | `go run ./cmd/mygotsx-bindings` | ambient `.d.ts` | 为 typed service 生成声明并与运行时保持一致 |
 | 开发期 Dev Bridge（可选） | `mygotsx/devbridge` | 宿主监听 `Event`/manifest 并 `Host.Apply` | 将任意构建器/脚本的构建结果转换为 `Instance.Reload` |
@@ -222,7 +222,8 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 
 - `TransformTSX(filename, source)` / `TransformTSXContext(ctx, filename, source)`：esbuild Go API 内存打包，`@mygo-tsx/core` 与 jsx-runtime 作为虚拟模块；外部仅保留 `__mygo_bridge` 与宿主模块说明符；返回 `[]byte`、`[]Diagnostic`（File/Line/Column/Text）与错误（首个错误为 `*protocol.CompileError`）。
 - **不读本地文件系统**：相对/绝对路径与 `file:`/`http:`/`data:` 等 scheme 导入被明确拒绝为 `CompileError`；源码上限 `MaxTransformSourceBytes = 2 MiB`；支持 `ctx` 取消。
-- **不影响 Runtime Core**：只有导入 `mygotsx/compiler` 才把 esbuild 纳入二进制；Runtime Core、adapter、registry、CLI 不依赖 esbuild。
+- `TransformFS(ctx, fsys, entry, packages...)`：在传入的 `fs.FS` 内解析 TSX 入口与相对 import（不访问宿主机任意路径），可用 `PackageSource` 打包裸包（如工作区 `mygoui-tsx`）；每文件同样受 2 MiB 上限约束。`mygotsx/quickstart` 的 `RunSource` / `ReloadSource` 基于它实现（见 [quickstart.md](./quickstart.md)）。
+- **不影响 Runtime Core**：只有导入 `mygotsx/compiler`（或 `quickstart`）才把 esbuild 纳入二进制；Runtime Core、adapter、registry、CLI 不依赖 esbuild。
 - `LoadTSX` 编译后交给 `Engine.Load`；编译失败不改变 Engine 状态，结构化诊断可回传生成方重试。
 
 ## 7. 可选签名归档 `archive/`

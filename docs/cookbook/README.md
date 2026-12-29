@@ -8,6 +8,7 @@
 
 | 场景 | 配方 | 主要参考 |
 | --- | --- | --- |
+| 用几行 Go 启动一个嵌入式 TSX 窗口 | [高层入口 quickstart](./quickstart-window.md) | [`docs/quickstart.md`](../quickstart.md) |
 | 向 TSX 暴露受控 Go 函数、做参数/身份校验与清理 | [宿主模块（RegisterModule）](./host-modules.md) | [`examples/launcher`](../../examples/launcher/main.go) |
 | 把普通 Go struct 的同步方法类型化暴露给 TSX | [Typed Go Service Bindings](./typed-bindings.md) | [`docs/typed-bindings.md`](../typed-bindings.md) |
 | 接入自定义原生控件并用 Stream 直推高频数据 | [自定义控件与 Stream](./custom-widget-streams.md) | [`examples/custom-widget`](../../examples/custom-widget/main.go) |
@@ -19,7 +20,7 @@
 
 ## 相关主文档
 
-- [快速开始](../getting-started.md) · [核心概念](../concepts.md) · [扩展机制](../extensions.md)
+- [快速开始](../getting-started.md) · [高层入口 quickstart](../quickstart.md) · [核心概念](../concepts.md) · [扩展机制](../extensions.md)
 - [热重载与开发工作流](../hot-reload.md) · [状态与持久化](../state-and-persistence.md)
 - [开发指南](../development.md) · [本地验证入口](../verification.md) · [测试与性能](../testing-and-performance.md)
 - [安全模型](../security.md) · [常见问题](../faq.md) · [AI 组件规范](../AI_COMPONENT_SPEC.md)

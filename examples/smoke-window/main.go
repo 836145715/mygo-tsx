@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -28,6 +27,7 @@ import (
 	_ "github.com/egoist/mygo/plugins/automation"
 
 	mygotsx "mygotsx"
+	"mygotsx/examples/internal/demo"
 )
 
 const brokenTSX = `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
@@ -114,30 +114,6 @@ func (t *timing) writeReport(path string) {
 	_ = os.WriteFile(path, data, 0o644)
 }
 
-func findUI() (string, error) {
-	if p := os.Getenv("MYGO_TSX_UI"); p != "" {
-		return p, nil
-	}
-	candidates := []string{
-		filepath.Join("examples", "smoke-window", "dist", "ui.js"),
-		filepath.Join("dist", "ui.js"),
-	}
-	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(dir, "dist", "ui.js"),
-			filepath.Join(dir, "examples", "smoke-window", "dist", "ui.js"),
-		)
-	}
-	for _, c := range candidates {
-		if st, err := os.Stat(c); err == nil && !st.IsDir() {
-			abs, _ := filepath.Abs(c)
-			return abs, nil
-		}
-	}
-	return "", fmt.Errorf("dist/ui.js not found; run `npm run build:smoke-window` or set MYGO_TSX_UI (searched: %v)", candidates)
-}
-
 func main() {
 	start := time.Now()
 	tr := &timing{started: start, startedAt: start.Format(time.RFC3339Nano)}
@@ -164,7 +140,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := findUI()
+	uiPath, err := demo.FindUI("smoke-window", "build:smoke-window")
 	if err != nil {
 		log.Fatal(err)
 	}

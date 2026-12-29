@@ -162,6 +162,7 @@ export default function App(props: any) {
 
 1. **`mygo-tsx dev`（首个接入方）**：写 `schema:1` manifest（成功/失败均含完整字段），支持 `--on-build <command>` 在每次构建成功/失败后通知宿主（env 见 5.3），`--on-reload` 仅在成功后执行。宿主可监听 manifest（`FileWatcher`）或通过回调命令转发到 Bus/Host。
 2. **自定义构建器/脚本（无 CLI）**：自行生成 `outfile` 与 manifest（或直接 `Bus.Publish(Event)`），由宿主 watcher → Bus → `Host.Apply` 驱动 Reload；仓库测试 `TestDevBridgeCustomBuilderWithoutCLI` 与 `devbridge/devbridge_test.go` 覆盖成功/失败事件区分、旧 UI 保留与后续恢复。
+3. **`quickstart.Options.Dev`（单窗口便利层）**：传入 `&quickstart.DevOptions{Manifest: "dist/manifest.json", OnResult: ...}` 即由 `mygotsx/quickstart` 创建 `FileWatcher` 与 `Host`，在 `App.Run` 结束时停止 watcher；失败事件经 `OnResult` / `Options.OnError` 暴露，不打断真实窗口。见 [quickstart.md](./quickstart.md)。
 
 ## 5. 当前 CLI `dev` 用法
 

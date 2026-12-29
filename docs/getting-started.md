@@ -1,6 +1,6 @@
 # 快速开始：从零接入 mygo-tsx
 
-本文带你完成一个最小可运行界面：Go 宿主加载 `@mygo-tsx/cli` 构建的 TSX 页面，嵌入 MyGo 窗口，并了解 `Render` / `Content` 与基础热重载用法。完整 API 见 [02-architecture.md](./02-architecture.md) 与 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
+本文带你完成一个最小可运行界面：Go 宿主加载 `@mygo-tsx/cli` 构建的 TSX 页面（或由 `mygotsx/quickstart` 在启动时编译嵌入式 TSX 源码），嵌入 MyGo 窗口，并了解 `Render` / `Content` 与基础热重载用法。高层几行启动入口见 [quickstart.md](./quickstart.md)，完整 API 见 [02-architecture.md](./02-architecture.md) 与 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
 
 ## 1. 前置条件
 
@@ -88,9 +88,38 @@ npm run build:examples       # 构建全部参考示例
 - 裸说明符（如 `host:add`）保留给运行时解析，由宿主 `RegisterModule` / `RegisterService` 提供；
 - 修改 `packages/core/src/` 下的核心运行时代码后，需运行 `npm run build:core` 同步内嵌虚拟模块。
 
-## 4. Go 宿主加载与渲染
+也可以不产出 `dist/ui.js`，直接把 TSX 源码 `//go:embed` 进二进制，启动时由 `mygotsx/quickstart`（复用 `mygotsx/compiler` 的 Go esbuild）编译：这样 fresh clone 可直接 `go run` / `go build`，运行期同样不需要 Node。参考仓库内示例的 `main.go`，或见 [quickstart.md](./quickstart.md)。
 
-最小宿主（与 [`examples/counter/main.go`](../examples/counter/main.go) 同构）：
+## 4. Go 宿主：quickstart 高层入口与底层 API
+
+最常见的单窗口应用只需几行（与 `examples/counter/main.go` 的 quickstart 形态一致，完整说明见 [quickstart.md](./quickstart.md)）：
+
+```go
+package main
+
+import (
+    "embed"
+
+    mygotsx "mygotsx"
+    "mygotsx/quickstart"
+)
+
+//go:embed src/*.tsx
+var source embed.FS
+
+func main() {
+    quickstart.RunSource(source, "src/ui.tsx", quickstart.Options{
+        Title:  "my TSX UI",
+        Width:  480,
+        Height: 420,
+        Mount:  mygotsx.MountOptions{ID: "demo", Props: map[string]any{"name": "demo"}},
+    })
+}
+```
+
+`RunSource` 内部完成编译、`NewEngine`、`Load`、`Close` 清理、`mygo.App.WhenReady`、`NewWindow(Instance.Content())` 与 `mygo.App.Run()`。预编译产物使用 `quickstart.RunBytes` / `RunFile` / `RunFS`；需要 `RegisterWidget` / `RegisterService`、菜单、`EnableDevState`、自定义窗口回调或 Dev Bridge manifest 监听时，通过 `quickstart.Options` 的 `OnEngine` / `OnReady` / `WindowSetup` / `Dev` 等字段配置。需要错误处理或不退出进程时使用 `Run*E`，需要无窗口测试/自定义宿主时使用 `Prepare*` 返回的 `*quickstart.App`。
+
+需要完全控制生命周期（多实例、自定义容器布局、手动 Reload）时使用底层 API。最小宿主（底层写法；仓库中 [`examples/launcher`](../examples/launcher/main.go) / [`examples/smoke-window`](../examples/smoke-window/main.go) 保留这种形态）：
 
 ```go
 package main
@@ -140,18 +169,18 @@ func main() {
 两种嵌入方式：
 
 - **整窗嵌入**：`inst.Content()` 返回 `*ui.Content`（内部包装 `ui.View(func(){ inst.Render() })`），赋给 `mygo.WindowOptions.Content`。
-- **容器嵌入**：在 MyGo view 构建上下文（主线程、`ui.Current()` 有效）中调用 `inst.Render()`，返回 `ui.Element` 并在当前父节点添加子树；不要在异步回调或普通 goroutine 中调用 `Render()`。
+- **容器嵌入**：在 MyGo view 构建上下文（主线程、`ui.Current()` 有效）中调用 `inst.Render()`，返回 `ui.Element` 并在当前父节点添加子元素；不要在异步回调或普通 goroutine 中调用 `Render()`。
 
-运行参考示例：
+运行参考示例（示例嵌入 `src/*.tsx`，启动时编译；无需先构建 `dist/ui.js`）：
 
 ```sh
-npm run build:core
-npm run build:example
+go run ./examples/counter
+# 或预编译二进制：
 CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 ./bin/counter
 ```
 
-如需指定其他产物路径，设置 `MYGO_TSX_UI`；也可在仓库根目录构建后用 `go run ./examples/counter` 运行。
+如需指定其他预编译产物路径，设置 `MYGO_TSX_UI`；CLI 构建命令（`npm run build:example`）仍可用于生成 `dist/ui.js` 供 `RunFile` / `MYGO_TSX_UI` 或生产分发使用。
 
 无头验证（无需显示器）：
 
@@ -227,6 +256,7 @@ inst.EnableDevState(mygotsx.DevStateHooks{
 
 ## 7. 下一步
 
+- 高层 quickstart 入口（源码嵌入 / 预编译 / `Options` / Dev manifest / 无窗口测试）：[quickstart.md](./quickstart.md)；
 - 概念与线程/生命周期模型：[concepts.md](./concepts.md)；
 - 扩展能力（自定义控件、宿主模块、typed service、数据面流、Dev Bridge、状态快照）：[extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)；
 - 组件与样式契约：[AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)；

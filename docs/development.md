@@ -15,6 +15,7 @@ mygo-tsx/
 ├── compiler/                   # 可选 Go 子包：esbuild Go API 内存编译
 ├── archive/                    # 可选 Go 子包：.mygopkg 归档与 Ed25519 校验
 ├── devbridge/                  # 可选 Go 子包：构建器无关 Dev Bridge（事件/Bus/文件监听/Host）
+├── quickstart/                 # 可选 Go 子包：高层几行启动入口（RunSource/RunBytes/Run*E/Prepare*/Dev 监听）
 ├── bindinggen/ + cmd/mygotsx-bindings/  # typed service 的 .d.ts 生成器
 ├── cmd/mygopkg/                # 归档 pack / verify / keygen
 ├── packages/
@@ -22,6 +23,7 @@ mygo-tsx/
 │   ├── cli/                    # @mygo-tsx/cli：build / dev
 │   └── <reference-lib>/        # 可选参考组件库（独立演进）
 ├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / dev-state / typed-bindings 等）
+│   └── internal/demo/          # 示例共享小工具（MYGO_TSX_UI 覆盖、ReloadSource、CLI 产物定位）
 ├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs、verify.mjs、check-drift.mjs（+ 自测）
 └── docs/                       # 对外文档中心 docs/README.md 与内部记录 docs/notes/
 ```
@@ -29,7 +31,9 @@ mygo-tsx/
 - Runtime Core 与可选扩展的依赖规则见 [02-architecture.md](./02-architecture.md)。
 - `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` 由 `scripts/build-core.mjs` 从 `packages/core/src` 生成并 `go:embed`，**修改 core 源码后必须运行 `npm run build:core` 并提交同步结果**。
 - `packages/core` 的包入口是 `src/index.ts` / `src/jsx-runtime.ts`，类型入口是 `index.d.ts` / `jsx-runtime.d.ts`；`packages/cli` 打包时把 `@mygo-tsx/core` 内联进产物。
-- 参考示例的 `dist/` 是构建产物（gitignored），按需由脚本重新生成。
+- 示例默认把 `src/*.tsx` 嵌入 Go 二进制，由 `quickstart.RunSource` / `mygotsx/compiler` 在启动时编译；`examples/counter`、`workbench`、`custom-widget`、`visuals`、`dev-state`、`typed-bindings` 的 `main.go` 只有几行入口，fresh clone 不依赖 `dist/` 即可 `go build ./examples/...` / `go run`。`examples/launcher`、`mygoui-tsx-gallery`、`smoke-window` 因需要多实例/自定义菜单/automation 仍使用底层 API 与 CLI 构建产物。
+- 参考示例的 `dist/` 是构建产物（gitignored），按需由脚本重新生成，仍可通过 `MYGO_TSX_UI` 或 `RunFile` 使用；仓库测试继续用真实 CLI 构建到临时文件。
+- `quickstart/` 是独立的可选便利层（依赖 MyGo、`compiler` 与 `devbridge`），不反向进入 Runtime Core 依赖图；完整用法见 [quickstart.md](./quickstart.md)。
 
 ## 2. 多文件 TSX 编写约定
 
@@ -107,6 +111,8 @@ CGO_ENABLED=0 go test ./bindinggen ./cmd/mygotsx-bindings ./examples/typed-bindi
 # 示例无头测试
 CGO_ENABLED=0 go test ./examples/counter -count=1 -v
 CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
+CGO_ENABLED=0 go test ./quickstart ./compiler -count=1 -v
+CGO_ENABLED=0 go build ./examples/...   # fresh clone 无需先 build:examples 即可编译示例入口  # fresh clone 编译示例入口
 
 # Phase 4 Dev Bridge / Reload 契约 / 状态快照 / 混合长稳指标（opt-in）
 CGO_ENABLED=0 go test ./devbridge -count=1 -v
@@ -118,7 +124,22 @@ MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|T
 
 ## 5. 构建与热重载流程
 
-### 5.1 单次构建
+### 5.1 嵌入式 TSX 源码（示例默认）
+
+```go
+//go:embed src/*.tsx
+var source embed.FS
+
+func main() {
+    quickstart.RunSource(source, "src/ui.tsx", quickstart.Options{Title: "Demo", Width: 480, Height: 420})
+}
+```
+
+- `quickstart.RunSource` 调用 `mygotsx/compiler.TransformFS`：Go esbuild 在启动时编译 TSX；`@mygo-tsx/core` 为内建虚拟模块，相对 import 从传入的 `fs.FS` 读取（不访问任意宿主机路径），裸说明符如 `host:*` 与 `__mygo_bridge` 保持 external 交给运行时；
+- 可选 `Options.Packages`（如 `map[string]fs.FS{"mygoui-tsx": os.DirFS("packages/mygoui-tsx")}`）打包工作区/本地 TSX 包；源码/文件上限 2 MiB；启动时编译无需 Node；
+- 预编译产物（CLI build）或需要可控 production 分发时使用 `RunBytes` / `RunFile` / `RunFS`；`quickstart` 包会链接 compiler（esbuild），对体积敏感时使用底层 `mygotsx` API 或预编译工作流，取舍见 [quickstart.md](./quickstart.md)。
+
+### 5.2 单次构建（CLI 预编译）
 
 ```sh
 node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--module-id <id>]
@@ -129,7 +150,7 @@ node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--mod
 - 产物首行注入静态协议头 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`；
 - 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__`、默认导出，以及可选的开发状态 hook `__mygo_export_dev_state` / `__mygo_restore_dev_state`。
 
-### 5.2 开发监听
+### 5.3 开发监听
 
 ```sh
 node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
@@ -141,11 +162,11 @@ node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
 - 失败保留上次成功产物并写 manifest `{schema:1, generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；
 - 成功写 `{schema:1, generation, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
 - `--on-build` 每次构建尝试都执行（成功/失败）并设置 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_ERROR`（失败）/`_FILE`/`_GENERATION`/`_ENTRY`/`_BUILT_AT`/可选 `_MODULE_ID`；`--on-reload` 仅成功后执行；
-- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或自行读取 manifest/回调）驱动 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md)。
+- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或 `quickstart.Options.Dev` 直接监听 manifest），或自行读取 manifest/回调驱动 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md) 与 [quickstart.md](./quickstart.md)。
 
-### 5.3 运行时内存编译
+### 5.4 运行时内存编译
 
-需要把 TSX 字符串在 Go 进程中编译加载时，导入可选子包 `mygotsx/compiler`（`TransformTSX` / `TransformTSXContext` / `LoadTSX`）；它不读取本地文件系统，源码上限 2 MiB，编译诊断结构化。详见 [extensions.md](./extensions.md) 与 [security.md](./security.md)。
+需要把 TSX 字符串在 Go 进程中编译加载时，导入可选子包 `mygotsx/compiler`（`TransformTSX` / `TransformTSXContext` / `TransformFS` / `LoadTSX`）；`TransformTSX` 不读取本地文件系统（源码上限 2 MiB），`TransformFS` 只在传入的 `fs.FS` 内解析相对模块与可选 `PackageSource`，编译诊断结构化。详见 [extensions.md](./extensions.md)、[quickstart.md](./quickstart.md) 与 [security.md](./security.md)。
 
 ## 6. 调试与脚本
 

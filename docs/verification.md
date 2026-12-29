@@ -26,7 +26,8 @@
 | `bindings-check` | `go run ./cmd/mygotsx-bindings ... --check` | typed-bindings 生成声明门禁（不写入） |
 | `go-vet` | `go vet ./...` | `CGO_ENABLED=0` |
 | `gofmt` | `gofmt -l .` | 期望无输出 |
-| `go-core-tests` | `go test . ./protocol ./runtime ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings -count=1 -timeout 240s` | 核心 Go 包（含公开 API 根包）；不覆盖 `adapter/...`、`compiler`、`archive`、`examples/...`（由 `full` 覆盖） |
+| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | 验证 fresh clone 无需先 `npm run build:examples` 即可编译示例入口（嵌入式 TSX 源码） |
+| `go-core-tests` | `go test . ./protocol ./runtime ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s` | 核心 Go 包（含公开 API 根包）+ `compiler`/`quickstart`；不覆盖 `adapter/...`、`archive`、`examples/...`（由 `full` 覆盖） |
 
 ### 1.2 `full` 步骤
 
@@ -34,7 +35,8 @@
 | --- | --- | --- |
 | `drift` | `node scripts/check-drift.mjs` | 见第 2 节（含虚拟模块同步、绑定声明、版本、文档计数、相对链接） |
 | `typecheck` / `typed-bindings-typecheck` / `core-tests` / `mygoui-tests` / `drift-tests` / `bindings-check` | 同 `fast` | — |
-| `build-examples` | `npm run build:examples` | 构建全部参考示例（含 `dev-state`、Gallery、typed-bindings） |
+| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | 在 `build:examples` 之前验证 fresh clone 示例入口可编译 |
+| `build-examples` | `npm run build:examples` | 构建全部参考示例产物（含 `dev-state`、Gallery、typed-bindings） |
 | `go-vet` / `gofmt` | 同 `fast` | — |
 | `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip） |
 | `gallery-headless` | `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s` | Gallery 无头测试单独显式步骤 |
@@ -87,7 +89,7 @@ node scripts/verify.mjs fast --fail-fast --verbose
 
 ## 4. 已知边界
 
-- `fast` 的 Go 范围有意排除 `adapter/...`、`compiler`、`archive` 与 `examples/...`，这些在 `full` 的 `go test ./...` 中覆盖。
+- `fast` 的 Go 范围有意排除 `adapter/...`、`archive` 与 `examples/...`（但包含 `compiler` 与 `quickstart` 以覆盖 quickstart/TransformFS）；其余在 `full` 的 `go test ./...` 中覆盖。
 - `gallery-headless` 与 `go-test-all` 都会覆盖 Gallery 包，`full` 保留显式 Gallery 步骤以便在摘要中单独看到结果；可用 `--skip=gallery-headless` 避免重复。
 - 版本检查只覆盖当前仓库真实存在的版本定义；文档正文中的版本叙述与 `CHANGELOG.md` 仍由发布流程人工同步。
 - Markdown 检查只校验相对路径目标存在（含大小写），不校验页面内 anchor 标题是否存在，也不检查外部 URL 可达性。
