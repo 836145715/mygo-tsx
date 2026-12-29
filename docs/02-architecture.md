@@ -267,6 +267,7 @@ type widgetSpec struct {
 
 - `WidgetFactory`：注册自定义原生控件。MyGo 自定义控件的真实形态是普通 Go 函数/组件，在当前 view 构建上下文（`ui.Current()` 有效，充当当前父元素）中创建并返回 `ui.Element`（例如 `terminal.View(term) ui.Element`），不是实现某个 `ui.View` 接口；因此 `WidgetFactory` 应产出 builder（`func() ui.Element` 或 `func()`），且只能在 MyGo view 构建期被调用。控件可声明接受的 `streamId` 属性，用于数据面直通（例如终端 PTY 输出由 Go 侧直接推给控件，不经过 moejs）。
 - `RegisterModule(specifier, ModuleFactory)`：为每个 Session 生成宿主能力全局对象（`map[string]any`，值为 `moejs.NativeFunc` 等），按 Session 随机命名的属性仅在该入口模块静态 import 图引用 `specifier` 时通过 `rt.SetGlobal` 安装；同时按 `specifier` 提供可被 `moejs.Link` Resolver 解析的虚拟 JS 模块源码，模块顶层捕获并 `delete` 该全局后导出受控函数。模块依赖在用户入口模块 body 之前求值，因此入口代码运行时全局已删除；未 import 的模块不会安装。保证每个实例拿到绑定到自身 Session 的函数与生命周期清理；同一 Engine 的已注册 specifier 在 Resolver 中对所有模块可见，权限边界仍由宿主函数自行校验。
+- `RegisterService(specifier, ServiceFactory)`：在 `RegisterModule` 之上做 typed Go service 反射绑定：每个 Session 调用一次 factory 得到 struct 指针/值，扫描导出方法并校验 JSON 形状签名（不支持签名在 Load/Reload 报 service/method/原因），包装为 `runtime.HostFunc` 放入同一虚拟模块；`Close()/Dispose()` 生命周期钩子不导出、随 Session `OnCleanup` 自动清理；specifier 与 Module/Service 共用命名空间并拒绝冲突。`cmd/mygotsx-bindings` 静态生成一致的 `.d.ts`（详见 `docs/typed-bindings.md`）。
 - 注册表归属 `Engine`，不同 Engine 相互隔离；`Instance` 只引用所属 Engine 的注册表。
 
 ### 6.6 @mygo-tsx/core（TypeScript）
