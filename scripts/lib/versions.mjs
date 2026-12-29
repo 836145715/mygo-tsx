@@ -94,20 +94,28 @@ export function collectVersionInfo(rootDir = REPO_ROOT) {
   }
 
   try {
+    const cliConstants = readText(rootDir, "packages/cli/src/constants.mjs");
+    const pv = firstMatch(cliConstants, /const\s+PROTOCOL_VERSION\s*=\s*(\d+)/, "CLI PROTOCOL_VERSION");
+    const mv = firstMatch(cliConstants, /const\s+MIN_ENGINE_VERSION\s*=\s*"([^"]+)"/, "CLI MIN_ENGINE_VERSION");
+    add(engine, "packages/cli/src/constants.mjs MIN_ENGINE_VERSION", mv.value ?? "");
+    add(protocol, "packages/cli/src/constants.mjs PROTOCOL_VERSION", pv.value ? Number(pv.value) : "");
+    for (const e of [pv, mv]) if (e.error) notes.push(e.error);
+  } catch (err) {
+    engine.push({ source: "packages/cli/src/constants.mjs", value: "" });
+    notes.push(`packages/cli/src/constants.mjs: ${err.message}`);
+  }
+
+  try {
     const cli = readText(rootDir, "packages/cli/src/cli.mjs");
-    const pv = firstMatch(cli, /const\s+PROTOCOL_VERSION\s*=\s*(\d+)/, "CLI PROTOCOL_VERSION");
-    const mv = firstMatch(cli, /const\s+MIN_ENGINE_VERSION\s*=\s*"([^"]+)"/, "CLI MIN_ENGINE_VERSION");
     const vv = firstMatch(
       cli,
       /cmd\s*===\s*"--version"[\s\S]{0,240}?process\.stdout\.write\("([^"]+)\\n"\)/,
       "CLI --version output"
     );
-    add(engine, "packages/cli/src/cli.mjs MIN_ENGINE_VERSION", mv.value ?? "");
     add(engine, "packages/cli/src/cli.mjs --version", vv.value ?? "");
-    add(protocol, "packages/cli/src/cli.mjs PROTOCOL_VERSION", pv.value ? Number(pv.value) : "");
-    for (const e of [pv, mv, vv]) if (e.error) notes.push(e.error);
+    if (vv.error) notes.push(vv.error);
   } catch (err) {
-    engine.push({ source: "packages/cli/src/cli.mjs", value: "" });
+    engine.push({ source: "packages/cli/src/cli.mjs --version", value: "" });
     notes.push(`packages/cli/src/cli.mjs: ${err.message}`);
   }
 
