@@ -29,3 +29,8 @@ export { defineDevState, __mygo_export_dev_state, __mygo_restore_dev_state } fro
 export type { DevStateProvider } from "./devstate";
 
 export { __mountComponent, __dispatchEvent, __flushForTests } from "./entry";
+
+// Internal Phase 5 HMR bootstrap entry: builds the same-Runtime module registry
+// kernel bound to the core namespace. Hot updates run through Go-compiled
+// classic scripts (no eval/new Function).
+export { createHMRKernel as __createHMRKernel } from "./hmr/kernel";

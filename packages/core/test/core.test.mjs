@@ -59,6 +59,7 @@ import {
   __flushForTests,
 } from "../src/index.ts";
 import { ops, errors, windowSizeCalls, windowSizeSubscriptions, __resetBridge } from "./bridge-stub.mjs";
+import { runHmrTests } from "./hmr.test.mjs";
 
 function reset() {
   __resetBridge();
@@ -856,4 +857,7 @@ function reset() {
   assert.equal(__mygo_export_dev_state(), undefined);
 }
 
+// HMR kernel unit tests live in hmr.test.mjs and run after the base tests so
+// their mounted tree cannot observe/interfere with base reactive assertions.
+runHmrTests();
 console.log("core tests passed");

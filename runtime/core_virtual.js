@@ -995,6 +995,53 @@ function captureStyle(getter, animSpec) {
   return withCapture(() => resolveStyleGetter(getter, animSpec));
 }
 
+// packages/core/src/hmr/registry.ts
+function isHmrProxy(value) {
+  return typeof value === "function" && value.__mygoHmrProxy === true;
+}
+function createHmrProxy(id) {
+  const proxy = function(...args) {
+    proxy.__mygoHmrRenders = (proxy.__mygoHmrRenders || 0) + 1;
+    return proxy.__mygoHmrTarget.apply(this, args);
+  };
+  proxy.__mygoHmrProxy = true;
+  proxy.__mygoHmrId = id;
+  proxy.__mygoHmrTarget = null;
+  proxy.__mygoHmrSignature = "";
+  proxy.__mygoHmrRenders = 0;
+  return proxy;
+}
+function functionText(target) {
+  try {
+    return Function.prototype.toString.call(target);
+  } catch (_) {
+    return String(target);
+  }
+}
+var instances = /* @__PURE__ */ new Set();
+function registerHmrInstance(inst) {
+  instances.add(inst);
+}
+function unregisterHmrInstance(inst) {
+  instances.delete(inst);
+}
+function hasHmrInstance(inst) {
+  return instances.has(inst);
+}
+function hmrInstanceSnapshot() {
+  return Array.from(instances);
+}
+function hmrInstanceCount() {
+  return instances.size;
+}
+function hmrFailedInstanceCount() {
+  let count = 0;
+  for (const inst of instances) {
+    if (inst.failed) count++;
+  }
+  return count;
+}
+
 // packages/core/src/host/mount.ts
 function normalizeDescriptor(desc) {
   if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
@@ -1047,6 +1094,9 @@ function mountDescriptor(desc, parentHost) {
       return entry;
     }
     case "component": {
+      if (isHmrProxy(norm.component)) {
+        return mountHmrComponentEntry(norm, parentHost, parentOwner);
+      }
       const entry = new CompositeEntry(parentOwner, parentHost);
       const prevOwner = getCurrentOwner();
       setCurrentOwner(entry);
@@ -1075,6 +1125,103 @@ function mountDescriptor(desc, parentHost) {
 }
 var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
 var EMPTY_CONTROLLED = [];
+function mountHmrComponentEntry(norm, parentHost, parentOwner) {
+  parentHost.dynamicChildren = true;
+  const entry = new CompositeEntry(parentOwner, parentHost);
+  const proxy = norm.component;
+  const inst = {
+    entry,
+    proxy,
+    props: norm.props || {},
+    signature: proxy.__mygoHmrSignature,
+    renderOwner: null,
+    renders: 0,
+    failed: false
+  };
+  entry.__mygoHmrInst = inst;
+  registerHmrInstance(inst);
+  const originalDisposeTree = entry.disposeTree.bind(entry);
+  entry.disposeTree = function() {
+    unregisterHmrInstance(inst);
+    originalDisposeTree();
+  };
+  renderHmrInstance(inst);
+  return entry;
+}
+function renderHmrInstance(inst) {
+  const entry = inst.entry;
+  const prevOwner = getCurrentOwner();
+  const nextOwner = new Owner(entry);
+  let rendered = null;
+  let failed = false;
+  setCurrentOwner(nextOwner);
+  try {
+    rendered = inst.proxy(inst.props);
+  } catch (err) {
+    failed = true;
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  if (failed) {
+    nextOwner.dispose();
+    inst.signature = inst.proxy.__mygoHmrSignature;
+    return false;
+  }
+  const oldChildren = entry.children;
+  entry.children = [];
+  for (const child of oldChildren) child.disposeTree();
+  if (inst.renderOwner) {
+    inst.renderOwner.dispose();
+    inst.renderOwner = null;
+  }
+  inst.renderOwner = nextOwner;
+  inst.failed = false;
+  inst.renders++;
+  setCurrentOwner(nextOwner);
+  try {
+    mountChildrenInto(rendered, entry.children, entry.parentHost);
+  } catch (err) {
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  inst.signature = inst.proxy.__mygoHmrSignature;
+  return !inst.failed;
+}
+function rerenderHmrChangedInstances() {
+  const list = hmrInstanceSnapshot();
+  let changed = 0;
+  for (const inst of list) {
+    if (!hasHmrInstance(inst)) continue;
+    if (inst.signature !== inst.proxy.__mygoHmrSignature) {
+      renderHmrInstance(inst);
+      inst.entry.parentHost.syncChildren();
+      changed++;
+    }
+  }
+  if (changed > 0) flushOps();
+  return changed;
+}
+function disposeHmrModuleComponents(moduleId) {
+  const prefix = moduleId + "#";
+  const list = hmrInstanceSnapshot();
+  let disposed = 0;
+  const hosts = [];
+  for (const inst of list) {
+    if (!hasHmrInstance(inst)) continue;
+    if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
+    const host2 = inst.entry.parentHost;
+    inst.entry.disposeTree();
+    if (host2 && hosts.indexOf(host2) < 0) hosts.push(host2);
+    disposed++;
+  }
+  for (const host2 of hosts) host2.syncChildren();
+  if (disposed > 0) flushOps();
+  return disposed;
+}
 function resyncControlledProps(node, controlledGetters, payload) {
   if (controlledGetters.length === 0) return;
   const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
@@ -1538,6 +1685,395 @@ function __flushForTests() {
   flushDirtyEffectsForTests();
   flushOps();
 }
+
+// packages/core/src/hmr/kernel.ts
+function createHMRKernel(core) {
+  const modules = /* @__PURE__ */ new Map();
+  const externals = /* @__PURE__ */ Object.create(null);
+  let txn = null;
+  let stats = {
+    generation: 0,
+    updates: 0,
+    rollbacks: 0,
+    disposeErrors: 0,
+    lastChangedInstances: 0
+  };
+  let lastResult = null;
+  const jsxRuntime = {
+    jsx: core.jsx,
+    jsxs: core.jsxs,
+    jsxDEV: core.jsxDEV,
+    Fragment: core.Fragment
+  };
+  function normalizeRelative(fromId, spec) {
+    const parts = fromId.split("/");
+    parts.pop();
+    for (const part of spec.split("/")) {
+      if (part === "" || part === ".") continue;
+      if (part === "..") {
+        if (parts.length > 0) parts.pop();
+      } else {
+        parts.push(part);
+      }
+    }
+    return parts.join("/");
+  }
+  function resolveModuleId(base) {
+    const candidates = [
+      base,
+      base + ".tsx",
+      base + ".ts",
+      base + ".js",
+      base + ".jsx",
+      base + "/index.tsx",
+      base + "/index.ts",
+      base + "/index.js"
+    ];
+    for (const candidate of candidates) {
+      if (modules.has(candidate)) return candidate;
+    }
+    return null;
+  }
+  function evaluateRecord(rec) {
+    if (rec.evaluated) return;
+    if (rec.evaluating) {
+      throw new Error("HMR: circular module dependency involving '" + rec.id + "'");
+    }
+    rec.evaluating = true;
+    rec.evalCount = (rec.evalCount || 0) + 1;
+    const moduleObj = { exports: {} };
+    try {
+      rec.factory.call(void 0, moduleObj, moduleObj.exports, makeRequire(rec.id));
+    } finally {
+      rec.evaluating = false;
+    }
+    rec.evaluated = true;
+    installExports(rec, moduleObj.exports);
+  }
+  function makeRequire(fromId) {
+    return function requireModule(spec) {
+      if (spec === "@mygo-tsx/core") return core;
+      if (spec === "@mygo-tsx/core/jsx-runtime") return jsxRuntime;
+      if (Object.prototype.hasOwnProperty.call(externals, spec)) return externals[spec];
+      if (spec.charAt(0) === ".") {
+        const base = normalizeRelative(fromId, spec);
+        const id = resolveModuleId(base);
+        if (!id) {
+          throw new Error("HMR: unknown module '" + spec + "' imported from '" + fromId + "'");
+        }
+        const rec = modules.get(id);
+        if (!rec.evaluated) evaluateRecord(rec);
+        return rec.facade;
+      }
+      throw new Error("HMR: unknown external module '" + spec + "' imported from '" + fromId + "'");
+    };
+  }
+  function ensureFacade(rec) {
+    if (Object.prototype.hasOwnProperty.call(rec.facade, "__esModule")) return;
+    Object.defineProperty(rec.facade, "__esModule", {
+      enumerable: false,
+      configurable: false,
+      get: function() {
+        return true;
+      }
+    });
+  }
+  function defineFacadeGetter(rec, key) {
+    if (Object.prototype.hasOwnProperty.call(rec.facade, key)) return;
+    Object.defineProperty(rec.facade, key, {
+      enumerable: true,
+      configurable: true,
+      get: function() {
+        return rec.values[key];
+      }
+    });
+  }
+  function installExports(rec, rawExports) {
+    ensureFacade(rec);
+    const components = rec.meta && rec.meta.components && typeof rec.meta.components === "object" ? rec.meta.components : {};
+    const values = /* @__PURE__ */ Object.create(null);
+    const names = rawExports && (typeof rawExports === "object" || typeof rawExports === "function") ? Object.getOwnPropertyNames(rawExports) : [];
+    const present = /* @__PURE__ */ new Set();
+    for (const key of names) {
+      if (key === "__esModule" || key === "__mygoHmrFacade") continue;
+      let value;
+      try {
+        value = rawExports[key];
+      } catch (_) {
+        value = void 0;
+      }
+      present.add(key);
+      const isComponent = Object.prototype.hasOwnProperty.call(components, key);
+      if (typeof value === "function" && isComponent) {
+        let proxy = rec.proxies.get(key);
+        if (!proxy) {
+          proxy = createHmrProxy(rec.id + "#" + key);
+          rec.proxies.set(key, proxy);
+        }
+        proxy.__mygoHmrTarget = value;
+        const componentHash = components[key] || functionText(value);
+        proxy.__mygoHmrSignature = rec.initHash + "|" + componentHash;
+        values[key] = proxy;
+      } else {
+        values[key] = value;
+      }
+      defineFacadeGetter(rec, key);
+    }
+    const oldKeys = Object.keys(rec.facade);
+    for (const key of oldKeys) {
+      if (key === "__esModule" || key === "__mygoHmrFacade") continue;
+      if (!present.has(key)) {
+        delete rec.facade[key];
+      }
+    }
+    for (const key of Array.from(rec.proxies.keys())) {
+      if (!present.has(key)) rec.proxies.delete(key);
+    }
+    rec.rawExports = rawExports;
+    rec.values = values;
+  }
+  function snapshotRecord(rec) {
+    if (!txn || txn.snapshots.has(rec.id)) return;
+    const proxySnap = /* @__PURE__ */ new Map();
+    for (const [key, proxy] of rec.proxies) {
+      proxySnap.set(key, {
+        target: proxy.__mygoHmrTarget,
+        signature: proxy.__mygoHmrSignature,
+        renders: proxy.__mygoHmrRenders
+      });
+    }
+    txn.snapshots.set(rec.id, {
+      hash: rec.hash,
+      initHash: rec.initHash,
+      meta: rec.meta,
+      factory: rec.factory,
+      evaluated: rec.evaluated,
+      rawExports: rec.rawExports,
+      values: rec.values,
+      proxies: new Map(rec.proxies),
+      proxySnap,
+      facadeKeys: Object.keys(rec.facade),
+      evalCount: rec.evalCount
+    });
+  }
+  function begin(generation, info) {
+    if (txn) throw new Error("HMR: overlapping update transaction");
+    const gen = Number(generation) || 0;
+    if (gen > 0 && gen <= stats.generation) {
+      throw new Error(
+        "HMR: update generation " + gen + " must exceed last generation " + stats.generation
+      );
+    }
+    const active = info && Array.isArray(info.active) ? info.active : null;
+    txn = {
+      generation: gen,
+      entry: info && typeof info.entry === "string" ? info.entry : "",
+      allIds: new Set(active || []),
+      snapshots: /* @__PURE__ */ new Map(),
+      added: []
+    };
+  }
+  function module(id, hash, initHash, meta, factory) {
+    if (!txn) throw new Error("HMR: module() called outside an update transaction");
+    const existing = modules.get(id);
+    if (existing && existing.hash === hash) return;
+    let rec;
+    if (existing) {
+      snapshotRecord(existing);
+      existing.hash = hash;
+      existing.initHash = initHash;
+      existing.meta = meta || {};
+      existing.factory = factory;
+      existing.evaluated = false;
+      rec = existing;
+    } else {
+      rec = {
+        id,
+        hash,
+        initHash,
+        meta: meta || {},
+        factory,
+        evaluated: false,
+        evaluating: false,
+        evalCount: 0,
+        rawExports: void 0,
+        values: /* @__PURE__ */ Object.create(null),
+        proxies: /* @__PURE__ */ new Map(),
+        facade: {}
+      };
+      modules.set(id, rec);
+      txn.added.push(rec);
+    }
+    evaluateRecord(rec);
+  }
+  function restoreSnapshot(id, snap) {
+    const rec = modules.get(id);
+    if (!rec) return;
+    rec.hash = snap.hash;
+    rec.initHash = snap.initHash;
+    rec.meta = snap.meta;
+    rec.factory = snap.factory;
+    rec.evaluated = snap.evaluated;
+    rec.evaluating = false;
+    rec.rawExports = snap.rawExports;
+    rec.values = snap.values;
+    rec.proxies = snap.proxies;
+    rec.evalCount = snap.evalCount;
+    const currentKeys = Object.keys(rec.facade);
+    for (const key of currentKeys) {
+      if (key === "__esModule" || key === "__mygoHmrFacade") continue;
+      if (snap.facadeKeys.indexOf(key) < 0) delete rec.facade[key];
+    }
+    for (const key of snap.facadeKeys) {
+      if (key === "__esModule" || key === "__mygoHmrFacade") continue;
+      defineFacadeGetter(rec, key);
+    }
+    for (const [key, info] of snap.proxySnap.entries()) {
+      const proxy = rec.proxies.get(key);
+      if (proxy) {
+        proxy.__mygoHmrTarget = info.target;
+        proxy.__mygoHmrSignature = info.signature;
+        proxy.__mygoHmrRenders = info.renders;
+      }
+    }
+  }
+  function abort() {
+    if (!txn) return;
+    const current = txn;
+    txn = null;
+    stats.rollbacks++;
+    for (const rec of current.added) {
+      if (modules.get(rec.id) === rec) modules.delete(rec.id);
+    }
+    for (const [id, snap] of current.snapshots.entries()) {
+      restoreSnapshot(id, snap);
+    }
+  }
+  function callDispose(rawExports) {
+    if (!rawExports) return;
+    let dispose;
+    try {
+      dispose = rawExports.__hmr_dispose;
+    } catch (_) {
+      dispose = void 0;
+    }
+    if (typeof dispose === "function") {
+      try {
+        dispose();
+      } catch (err) {
+        stats.disposeErrors++;
+        reportError(err);
+      }
+    }
+  }
+  function end() {
+    if (!txn) throw new Error("HMR: end() called without an update transaction");
+    const current = txn;
+    const removed = [];
+    const changedIDs = [];
+    for (const [id, rec] of Array.from(modules.entries())) {
+      if (!current.allIds.has(id)) {
+        removed.push(rec);
+      } else if (current.snapshots.has(id)) {
+        changedIDs.push(id);
+      }
+    }
+    const addedIDs = current.added.map((rec) => rec.id).filter((id) => current.allIds.has(id) && modules.has(id));
+    const removedIDs = removed.map((rec) => rec.id);
+    for (const rec of removed) modules.delete(rec.id);
+    for (const id of changedIDs) {
+      callDispose(current.snapshots.get(id).rawExports);
+    }
+    for (const rec of removed) {
+      callDispose(rec.rawExports);
+    }
+    const commitGeneration = current.generation > 0;
+    txn = null;
+    stats.generation = current.generation;
+    if (commitGeneration) stats.updates++;
+    const beforeInstances = hmrInstanceCount();
+    const rerendered = rerenderHmrChangedInstances();
+    for (const id of removedIDs) {
+      disposeHmrModuleComponents(id);
+    }
+    const preserved = Math.max(0, beforeInstances - rerendered);
+    const renderFailures = hmrFailedInstanceCount();
+    stats.lastChangedInstances = rerendered;
+    lastResult = {
+      generation: stats.generation,
+      entry: current.entry,
+      updated: changedIDs,
+      added: addedIDs,
+      removed: removedIDs,
+      disposed: changedIDs.concat(removedIDs),
+      rerendered,
+      preserved,
+      renderFailures
+    };
+    return lastResult;
+  }
+  function mount(entryId, props) {
+    const rec = modules.get(entryId);
+    if (!rec || !rec.evaluated) {
+      throw new Error("HMR: app module '" + entryId + "' is not loaded");
+    }
+    const app = rec.values.default || rec.values.App;
+    if (typeof app !== "function") {
+      throw new Error("HMR: app module '" + entryId + "' has no default/App component");
+    }
+    return __mountComponent(app, props || {});
+  }
+  function statsJson() {
+    const moduleStats = {};
+    const renders = {};
+    for (const [id, rec] of modules.entries()) {
+      moduleStats[id] = {
+        hash: rec.hash,
+        initHash: rec.initHash,
+        evals: rec.evalCount || 0,
+        deps: rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [],
+        components: rec.meta && rec.meta.components ? rec.meta.components : {},
+        exports: Object.keys(rec.values).sort()
+      };
+      for (const [key, proxy] of rec.proxies.entries()) {
+        renders[id + "#" + key] = proxy.__mygoHmrRenders || 0;
+      }
+    }
+    const instances2 = hmrInstanceSnapshot().map((inst) => ({
+      id: inst.proxy.__mygoHmrId,
+      renders: inst.renders,
+      failed: inst.failed
+    }));
+    return JSON.stringify({
+      generation: stats.generation,
+      updates: stats.updates,
+      rollbacks: stats.rollbacks,
+      disposeErrors: stats.disposeErrors,
+      lastChangedInstances: stats.lastChangedInstances,
+      failedInstances: hmrFailedInstanceCount(),
+      modules: moduleStats,
+      renders,
+      instances: instances2,
+      lastResult
+    });
+  }
+  function probe(name) {
+    return globalThis[String(name)];
+  }
+  function external(spec, ns) {
+    externals[spec] = ns;
+  }
+  return {
+    begin,
+    module,
+    end,
+    abort,
+    external,
+    mount,
+    statsJson,
+    probe
+  };
+}
 export {
   Badge,
   Box,
@@ -1588,6 +2124,7 @@ export {
   Toggle,
   ToggleBase,
   Tree,
+  createHMRKernel as __createHMRKernel,
   __dispatchEvent,
   __flushForTests,
   __mountComponent,

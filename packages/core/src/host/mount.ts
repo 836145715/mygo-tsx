@@ -25,7 +25,16 @@ import {
   unregisterCallback,
   hasCallback,
   opAddEvent,
+  flushOps,
 } from "../bridge-ops";
+import {
+  isHmrProxy,
+  registerHmrInstance,
+  unregisterHmrInstance,
+  hasHmrInstance,
+  hmrInstanceSnapshot,
+  type HmrInstance,
+} from "../hmr/registry";
 import {
   CONTROLLED_KEYS,
   HostNode,
@@ -94,6 +103,9 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
       return entry;
     }
     case "component": {
+      if (isHmrProxy(norm.component)) {
+        return mountHmrComponentEntry(norm, parentHost, parentOwner);
+      }
       const entry = new CompositeEntry(parentOwner, parentHost);
       const prevOwner = getCurrentOwner();
       setCurrentOwner(entry);
@@ -123,6 +135,124 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
 
 const ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
 const EMPTY_CONTROLLED: Array<[string, () => any]> = [];
+
+// ---------------------------------------------------------------------------
+// Phase 5 HMR component instances. A stable proxy component mounts through the
+// same descriptor pipeline but records an HmrInstance whose renderOwner owns
+// the effects/cleanups/host nodes created by the latest render. Only proxies
+// whose kernel signature changed are rerendered on a hot update; unchanged
+// instances are left untouched. Non-HMR components never enter this path.
+
+function mountHmrComponentEntry(norm: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  // A hot rerender may replace this host's direct children, so the parent host
+  // must carry the "children" dynamic marker in its create op before sealing.
+  parentHost.dynamicChildren = true;
+  const entry = new CompositeEntry(parentOwner, parentHost);
+  const proxy = norm.component;
+  const inst: HmrInstance = {
+    entry,
+    proxy,
+    props: norm.props || {},
+    signature: proxy.__mygoHmrSignature,
+    renderOwner: null,
+    renders: 0,
+    failed: false,
+  };
+  (entry as any).__mygoHmrInst = inst;
+  registerHmrInstance(inst);
+  const originalDisposeTree = entry.disposeTree.bind(entry);
+  entry.disposeTree = function () {
+    unregisterHmrInstance(inst);
+    originalDisposeTree();
+  };
+  renderHmrInstance(inst);
+  return entry;
+}
+
+function renderHmrInstance(inst: HmrInstance): boolean {
+  const entry = inst.entry;
+  const prevOwner = getCurrentOwner();
+  const nextOwner = new Owner(entry);
+  let rendered: any = null;
+  let failed = false;
+  setCurrentOwner(nextOwner);
+  try {
+    rendered = inst.proxy(inst.props);
+  } catch (err) {
+    failed = true;
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  if (failed) {
+    // Keep the previous branch/UI intact when the component function throws;
+    // record the attempted signature so unrelated updates do not retry it and
+    // a later signature-changing update can recover.
+    nextOwner.dispose();
+    inst.signature = inst.proxy.__mygoHmrSignature;
+    return false;
+  }
+  const oldChildren = entry.children;
+  entry.children = [];
+  for (const child of oldChildren) child.disposeTree();
+  if (inst.renderOwner) {
+    inst.renderOwner.dispose();
+    inst.renderOwner = null;
+  }
+  inst.renderOwner = nextOwner;
+  inst.failed = false;
+  inst.renders++;
+  setCurrentOwner(nextOwner);
+  try {
+    mountChildrenInto(rendered, entry.children, entry.parentHost);
+  } catch (err) {
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  inst.signature = inst.proxy.__mygoHmrSignature;
+  return !inst.failed;
+}
+
+// rerenderHmrChangedInstances rerenders only mounted HMR proxy instances whose
+// kernel signature changed. Returns how many instances changed.
+export function rerenderHmrChangedInstances(): number {
+  const list = hmrInstanceSnapshot();
+  let changed = 0;
+  for (const inst of list) {
+    if (!hasHmrInstance(inst)) continue;
+    if (inst.signature !== inst.proxy.__mygoHmrSignature) {
+      renderHmrInstance(inst);
+      inst.entry.parentHost.syncChildren();
+      changed++;
+    }
+  }
+  if (changed > 0) flushOps();
+  return changed;
+}
+
+// disposeHmrModuleComponents disposes any still-mounted component instances
+// whose stable proxy belongs to a removed module. Usually an importer rerender
+// already disposes them; this catches orphaned instances safely.
+export function disposeHmrModuleComponents(moduleId: string): number {
+  const prefix = moduleId + "#";
+  const list = hmrInstanceSnapshot();
+  let disposed = 0;
+  const hosts: HostNode[] = [];
+  for (const inst of list) {
+    if (!hasHmrInstance(inst)) continue;
+    if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
+    const host = inst.entry.parentHost;
+    inst.entry.disposeTree();
+    if (host && hosts.indexOf(host) < 0) hosts.push(host);
+    disposed++;
+  }
+  for (const host of hosts) host.syncChildren();
+  if (disposed > 0) flushOps();
+  return disposed;
+}
 
 function resyncControlledProps(
   node: HostNode,
