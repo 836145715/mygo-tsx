@@ -1,0 +1,217 @@
+# 快速开始：从零接入 mygo-tsx
+
+本文带你完成一个最小可运行界面：Go 宿主加载 `@mygo-tsx/cli` 构建的 TSX 页面，嵌入 MyGo 窗口，并了解 `Render` / `Content` 与基础热重载用法。完整 API 见 [02-architecture.md](./02-architecture.md) 与 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
+
+## 1. 前置条件
+
+- Go 1.27.3（跟随 MyGo 要求）；
+- Node 23 / npm（仅构建 TSX 产物或运行 CLI 时需要；运行时不需要 Node 或 `node_modules`）；
+- 平台：Windows / macOS 为首要目标，Linux 尽力支持；需要图形环境才能打开真实窗口。
+
+在仓库根目录安装依赖：
+
+```sh
+npm install
+```
+
+依赖版本由仓库锁定：MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`。
+
+## 2. 写一个 TSX 页面
+
+在 `src/ui.tsx` 中：
+
+```tsx
+import { signal, Show, Column, Row, Text, Button, Input } from "@mygo-tsx/core";
+
+export default function App() {
+  const count = signal(0);
+  const name = signal("");
+  return (
+    <Column style={{ p: 16, gap: 12, bg: "background" }}>
+      <Text style={{ fontSize: 20, fg: "fg" }}>My TSX UI</Text>
+      <Row style={{ gap: 8 }}>
+        <Button
+          style={{ bg: "accent", fg: "accentText", p: 8, radius: 6 }}
+          onClick={() => count.update((n) => n + 1)}
+        >
+          Increment
+        </Button>
+      </Row>
+      <Text>Count: {() => count.get()}</Text>
+      <Show when={() => count.get() > 0}>
+        <Text style={{ fg: "accent" }}>count > 0</Text>
+      </Show>
+      <Input
+        value={() => name.get()}
+        onChange={(e) => name.set(e.value || "")}
+        placeholder="Name"
+      />
+      <Text>Hello, {() => name.get() || "world"}</Text>
+    </Column>
+  );
+}
+```
+
+要点：
+
+- 入口固定为默认导出组件 `App`；`props` 来自 `MountOptions.Props`。
+- 组件函数只在挂载时执行一次；状态用 `signal`，动态属性用函数 getter（如 `() => count.get()`）或 `Signal`。
+- 样式使用原生语义 props + Token + 逻辑像素（`p: 16`、`radius: 6`），不使用 CSS 字符串/class。
+- 受控组件（如 `Input`）在原生交互后收到 `onChange`，更新 signal 后回流原生。
+
+仓库中的可运行参考示例：[`examples/counter`](../examples/counter/README.md)、[`examples/workbench`](../examples/workbench/README.md)、[`examples/typed-bindings`](../examples/typed-bindings/README.md)。最小示例 `examples/counter` 对应的源码在 `examples/counter/src/ui.tsx`。
+
+## 3. 用 CLI 构建单文件 ESM
+
+```sh
+node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
+```
+
+也可以使用仓库脚本构建参考示例：
+
+```sh
+npm run build:core
+npm run build:example        # examples/counter -> examples/counter/dist/ui.js
+npm run build:examples       # 构建全部参考示例
+```
+
+构建产物：
+
+- 单个 ESM 文件（通常 `dist/ui.js`），`@mygo-tsx/core` 已内联，运行期不依赖 `node_modules`；
+- 首行写入静态协议元信息：
+
+```text
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */
+```
+
+- 导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_tsx_meta__` 与默认导出；
+- 裸说明符（如 `host:add`）保留给运行时解析，由宿主 `RegisterModule` / `RegisterService` 提供；
+- 修改 `packages/core/src/` 下的核心运行时代码后，需运行 `npm run build:core` 同步内嵌虚拟模块。
+
+## 4. Go 宿主加载与渲染
+
+最小宿主（与 [`examples/counter/main.go`](../examples/counter/main.go) 同构）：
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+
+    "github.com/egoist/mygo"
+
+    mygotsx "mygotsx"
+)
+
+func main() {
+    src, err := mygotsx.FromFile("dist/ui.js")
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    engine := mygotsx.NewEngine(mygotsx.EngineOptions{
+        // MaxMemoryBytes 默认 32 MiB；ExecTimeout 默认 2s
+        DevMode: true, // 开发期：未知组件/属性/Token 返回含组件路径的 RenderError
+    })
+    inst, err := engine.Load(context.Background(), src, mygotsx.MountOptions{
+        ID:    "demo",
+        Props: map[string]any{"name": "demo"},
+    })
+    if err != nil {
+        log.Fatal(err) // 结构化错误：CompileError / ProtocolError / ...
+    }
+    defer func() { _ = inst.Close() }()
+
+    mygo.App.WhenReady(func() {
+        mygo.NewWindow(mygo.WindowOptions{
+            Title:   "My TSX UI",
+            Width:   480,
+            Height:  420,
+            Content: inst.Content(), // 整窗内容
+        })
+    })
+    if err := mygo.App.Run(); err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+两种嵌入方式：
+
+- **整窗嵌入**：`inst.Content()` 返回 `*ui.Content`（内部包装 `ui.View(func(){ inst.Render() })`），赋给 `mygo.WindowOptions.Content`。
+- **容器嵌入**：在 MyGo view 构建上下文（主线程、`ui.Current()` 有效）中调用 `inst.Render()`，返回 `ui.Element` 并在当前父节点添加子树；不要在异步回调或普通 goroutine 中调用 `Render()`。
+
+运行参考示例：
+
+```sh
+npm run build:core
+npm run build:example
+CGO_ENABLED=0 go build -o bin/counter ./examples/counter
+./bin/counter
+```
+
+(locate `dist/ui.js` via `MYGO_TSX_UI` or run `go run ./examples/counter` from repository root after building.)
+
+无头验证（无需显示器）：
+
+```sh
+CGO_ENABLED=0 go test ./examples/counter -count=1 -v
+```
+
+测试会用真实 CLI 构建到临时文件，并通过 MyGo `ui.NewTester` 驱动点击、`Show` 切换、输入与 `Close`。
+
+## 5. 错误、关闭与诊断
+
+- `inst.Err()` 返回最近一次结构化错误；`protocol.CodeOf(err)` 可分类（`compile` / `protocol` / `runtime` / `timeout` / `memory_limit` / `bridge` / `render` / `archive` / `closed`）。
+- 运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片（摘要 + 诊断上下文 + “重新加载”按钮），其他实例不受影响。
+- `inst.Close()`：立即失效该实例的 Handle、终止 JS 事件循环，并异步投递 UI 清理；在无头 Tester 中调用 `tt.Frame()` 后 `Done()` 完成；宿主可用 `inst.Wait(ctx)` 等待 UI 清理完成。不要在 JS 回调中调用 `Close()`/`Reload()`。
+- `inst.Stats()` / `inst.Diagnostics()`：获取节点/样式/回调计数、批次/应用 op、Builds/Cleanups/Reloads/Canvas 统计与状态/错误码快照。
+
+## 6. 热重载的基本用法
+
+开发期由 CLI 监听文件并重建，宿主在收到通知后调用 `Instance.Reload`：
+
+```sh
+node packages/cli/bin/mygo-tsx.mjs dev examples/counter/src/ui.tsx \
+  --outfile examples/counter/dist/ui.js \
+  --manifest examples/counter/dist/manifest.json \
+  --on-reload "echo rebuilt"
+```
+
+CLI dev：
+
+- 监听入口所在目录（支持递归时包含本地模块），去抖后重建；
+- 构建失败时保留上次成功产物，并向 manifest 写入 `{ "ok": false, "error": "..." }`；
+- 构建成功后写入 `{ "generation": N, "ok": true, "outfile": ..., "entry": ..., "moduleId": ..., "builtAt": ... }`；
+- 每次成功重建后执行 `--on-reload <command>`，并设置环境变量 `MYGO_TSX_RELOAD_FILE`、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`（以及可选的 `MYGO_TSX_RELOAD_MODULE_ID`）。
+
+宿主侧在收到文件变化/回调通知后重读产物并升级：
+
+```go
+func reloadFrom(ctx context.Context, inst *mygotsx.Instance, uiPath string) error {
+    src, err := mygotsx.FromFile(uiPath)
+    if err != nil {
+        return err
+    }
+    return inst.Reload(ctx, src)
+}
+```
+
+当前 `Instance.Reload` 的语义：
+
+- **整 Session 重建**：旧 Handle 立即失效、旧 UI 清理先于新初始批次入队、新视图替换旧视图；
+- **JS 局部状态默认重置**（无细粒度状态保持 HMR）；宿主侧状态保留；
+- **预校验/归档校验/编译错误**返回错误并保留旧 Session 与当前 UI；
+- 进入换装阶段后的运行期失败会让实例进入错误态并显示错误卡片，之后可再次 `Reload` 修复。
+
+通用 Dev Bridge 契约与状态保持 HMR 属 Phase 4/5 规划，当前未实现；完整说明见 [hot-reload.md](./hot-reload.md)。
+
+## 7. 下一步
+
+- 概念与线程/生命周期模型：[concepts.md](./concepts.md)；
+- 扩展能力（自定义控件、宿主模块、typed service、数据面流）：[extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)；
+- 组件与样式契约：[AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)；
+- 开发与验证命令：[development.md](./development.md)、[testing-and-performance.md](./testing-and-performance.md)；
+- 状态与持久化：[state-and-persistence.md](./state-and-persistence.md)；
+- 安全边界：[security.md](./security.md)。

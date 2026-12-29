@@ -1,0 +1,119 @@
+# 常见问题（FAQ）
+
+以下问答基于当前 v0.3 版本（协议 v1）。更完整的背景见 [docs/README.md](./README.md)、[hot-reload.md](./hot-reload.md)、[state-and-persistence.md](./state-and-persistence.md) 与 [security.md](./security.md)。
+
+## 产品与定位
+
+**Q：mygo-tsx 是什么？是某个特定应用的附属吗？**  
+A：mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链，提供原生 TSX 界面开发、运行时 UI 加载与热加载。它不绑定某一种应用形态；桌面工具、可扩展应用、IDE/工作台面板、AI 辅助生成的界面等都只是典型场景。详见 [01-requirements.md](./01-requirements.md)。
+
+**Q：运行时需要 Node.js 或 `node_modules` 吗？**  
+A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听时需要；预编译产物是单文件 ESM，运行时由 Go 侧加载，`@mygo-tsx/core` 已内联，宿主能力由 Go `RegisterModule`/`RegisterService` 提供。
+
+**Q：支持哪些平台？**  
+A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
+
+**Q：v0.3 的主要限制是什么？**  
+A：`Reload` 为整 Session 重建、JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map；typed service 仅同步调用；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
+
+## 接入与加载
+
+**Q：如何把界面嵌入 MyGo 窗口？**  
+A：整窗用 `Instance.Content()` 作为 `mygo.WindowOptions.Content`；容器内嵌入在 MyGo view 构建上下文（`ui.Current()` 有效）调用 `Instance.Render()`。注意 `Render()` 必须在主线程/view 构建期调用。示例见 [getting-started.md](./getting-started.md)。
+
+**Q：支持哪几种模块来源？**  
+A：预编译 ESM：`FromFile` / `FromBytes` / `FromBytesNamed`；内存编译（可选）：`compiler.TransformTSX` / `LoadTSX`；签名归档：`FromPackageFile` / `FromArchiveBytes` 或 `ModuleSource{Archive, TrustedKeys}`。详见 [getting-started.md](./getting-started.md) 与 [extensions.md](./extensions.md)。
+
+**Q：为什么 `import { x } from "host:xxx"` 报 `CompileError`？**  
+A：未在宿主 `RegisterModule` / `RegisterService` 注册该 specifier，或拼写不一致。CLI/compiler 会把裸说明符保留为 external，由运行时 Resolver 在链接期解析；未注册说明符无法解析。Module 与 Service 共用命名空间，冲突注册也会报错。
+
+**Q：同一份 `ui.js` 可以加载多个实例吗？**  
+A：可以。每个 `Instance` 有独立 Session、JS 状态与 Handle 表，互不影响；共享的只有不可变代码/编译缓存。见 [concepts.md](./concepts.md)。
+
+**Q：如何获取错误与诊断信息？**  
+A：`Instance.Err()` 返回结构化错误，`protocol.CodeOf(err)` 分类；`Instance.Diagnostics()` 返回状态/错误码/统计快照；`Instance.Stats()` 返回节点/样式/回调计数与 `AppliedOps`/`Builds`/`Cleanups`/`Reloads`/`CanvasDraws`/`LiveCanvases`。开发期开启 `DevMode: true` 获得更严格校验与组件路径。
+
+## 状态、热重载与持久化
+
+**Q：`Instance.Reload` 会保留界面状态吗？**  
+A：默认不会。当前是整 Session 重建，JS 里的 signal/组件状态/模块变量会重置，原生临时状态（滚动/焦点等）随节点树重建重置；宿主 Go 状态保留，service/module 在新 Session 重建。详见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
+
+**Q：Reload 失败时旧界面还在吗？**  
+A：协议元信息错误、归档校验错误、编译错误及模块/服务构建错误发生在关闭旧 Session 之前，会保留旧 Session 与当前 UI 并返回错误。进入换装阶段后的运行期失败（新 Session 创建/挂载失败）会使界面进入错误态，可再次 `Reload` 恢复；当前不会自动回滚旧视图（Phase 4 规划完善）。
+
+**Q：如何跨 Reload 保留数据？**  
+A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。当前没有自动 JS 状态快照/持久化 API；Phase 4 规划显式粗粒度快照/注入，Phase 5 规划细粒度状态保持 HMR。
+
+**Q：有路由、storage 包、DevTools 或 source map 吗？**  
+A：当前没有。它们分别列在 Phase 5/6 或 Backlog 规划中；文档不会把它们写成已支持。
+
+**Q：`mygo-tsx dev` 如何通知宿主？**  
+A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID`），并更新 `--manifest <path>` 的 JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败 `{ok:false, error}` 且保留上次产物）。宿主监听 manifest 或由回调通知后重读产物并调用 `Instance.Reload`。通用 Dev Bridge 在 Phase 4 规划中。
+
+**Q：开发期如何看到更严格的报错？**  
+A：设置 `EngineOptions{DevMode: true}`。运行期错误会在实例区域显示原生错误卡片（摘要、组件路径/属性/编译位置等诊断、“重新加载”按钮），其他实例不受影响。
+
+## 样式、组件与类型
+
+**Q：可以用 Tailwind、CSS class 或 `style="..."` 吗？**  
+A：不可以。样式模型是原生语义 props + Token（逻辑像素数值 + 颜色 Token/hex + 交互态），直接映射到 MyGo 样式属性；没有 DOM/CSS 引擎或工具类解析。详见 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md) 与 [design-rationale.md](./design-rationale.md)。
+
+**Q：为什么组件和 React 写法不一样？**  
+A：mygo-tsx 是 Solid 风格细粒度响应式，不是 React：组件函数只执行一次，状态用 `signal`，动态属性用函数 getter 或 `Signal`，没有 `useState`/`useEffect`/VDOM，也没有 HTML 标签。完整组件/写法见 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
+
+**Q：`Input` 受控值和中文输入法如何工作？**  
+A：文本输入由 MyGo 原生控件托管，打字与 IME 组合不经过 JS 往返；原生 change 事件异步通知 JS 并携带 revision，JS 写回 signal 后回流原生；旧写回不会覆盖更新的原生输入。快速输入场景请保持 `value` 为 getter/`Signal` 并正确更新 signal。
+
+**Q：如何给宿主模块写 TypeScript 类型？**  
+A：手写 ambient `declare module "host:xxx" { ... }`；或对 typed service 用 `cmd/mygotsx-bindings` 生成 `.d.ts` 并在入口 TSX 加 `/// <reference path="./host-bindings.d.ts" />`。详见 [typed-bindings.md](./typed-bindings.md)。
+
+**Q：自定义控件为什么 `label` 没成为无障碍名称？**  
+A：自定义控件的 `label` prop 是控件自身数据，适配器不会再用它覆盖控件返回元素的无障碍名称；需要在返回的 `ui.Element` 上调用 `.Label(...)`。
+
+**Q：为什么两个实例注册相同 `Shortcut` 只有一个生效？**  
+A：这是 MyGo 当前全局快捷键的限制（同一窗口最后注册的匹配项生效）。可用原生 `List` 等聚焦控件的键盘事件，或条件挂载 `Shortcut` 规避。
+
+## 扩展与后端调用
+
+**Q：怎么调用 Go 方法？**  
+A：简单动态能力用 `RegisterModule` 暴露函数（JSON 参数/返回值、可异步）；普通 Go struct 的同步方法用 `RegisterService` 反射绑定（支持 JSON 形状类型、Go `error` 转 JS 异常、`Close`/`Dispose` 自动清理），并用 `mygotsx-bindings` 生成 `.d.ts`。详见 [extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)。
+
+**Q：为什么 typed service 不支持 Promise / context / 事件订阅？**  
+A：service 方法在 Session JS 事件循环 goroutine 上同步串行执行，不支持抢占或异步完成回调；耗时/推送场景请使用 `RegisterModule`、`Engine.NewStream()` 与自定义控件。异步/Promise 与 `context` 属于后续 Backlog。
+
+**Q：能否让 Go 高频推送数据给界面？**  
+A：使用 `engine.NewStream()` 创建 Engine 级流，TSX 只传整数 `streamId`/`sourceId`，Widget 通过 `SubscribeStream` 在 UI 线程接收；载荷为 `[]byte`，不经过 moejs。也可用宿主模块/服务的普通调用。详见 [extensions.md](./extensions.md)。
+
+**Q：自定义控件如何清理资源？**  
+A：在 `RegisterWidget` 工厂里用 `ctx.OnDispose(fn)` 注册；节点卸载或实例 Close 时调用。宿主模块/服务用 `HostSession.OnCleanup` 与 `Close`/`Dispose` 钩子清理。Engine 级 Stream 需宿主显式 `Close()`。
+
+## 安全、图形与分发
+
+**Q：JS 能读本地文件或访问网络吗？**  
+A：默认不能，沙箱只提供 JS 标准库与宿主显式注册的模块/服务。需要能力时由宿主 `RegisterModule`/`RegisterService` 暴露并自行校验参数/身份；不要依赖“未 import 即不可调用”。详见 [security.md](./security.md)。
+
+**Q：`Image` 能加载本地图片吗？**  
+A：当前只接受 `data:` URL 或原始 SVG 标记，不读取本地路径；大图由宿主解码/缩放后通过自定义控件提供。`Svg` 只解析标记字符串，不读取外部文件/网络。
+
+**Q：ShaderBox 可以使用自定义 shader 吗？**  
+A：默认只允许白名单预设（`shimmer`/`wave`/`meshGradient`/`blur`）与安全 Uniforms；自定义 Kage 源码仅在宿主设置 `EngineOptions.TrustCustomShaders = true` 时允许（≤16 KiB），且存在 GPU 负载风险，只应对可信作者开启。
+
+**Q：`.mygopkg` 归档如何信任与校验？**  
+A：Ed25519 签名覆盖清单及所有资源哈希；宿主显式提供 `TrustedKeys` / 公钥集合，空集合、缺签名、篡改、不受信任公钥、非法路径等会在 JS 执行前被拒绝（错误码 `archive`）。不内嵌信任库/证书链/吊销，私钥不入包。详见 [extensions.md](./extensions.md) 与 [security.md](./security.md)。
+
+## 开发与验证
+
+**Q：本地怎么验证？要跑 CI 吗？**  
+A：按 [development.md](./development.md) 的本地命令运行 `npm run test:core`、`npm run test:mygoui`、`npm run typecheck:examples`、`npm run build:examples`、`gofmt`/`go vet`、`CGO_ENABLED=0 go test ./...` 与 `-race` 即可。GitHub Actions CI 仅 `workflow_dispatch` 手动触发，不随 push/PR 自动运行；不要触发/等待 CI。
+
+**Q：真实窗口测试为什么被 skip？**  
+A：真实窗口/GPU/IME smoke 与指标基准默认 opt-in，需要桌面显示环境并设置对应 `MYGO_TSX_*_WINDOW=1` / `MYGO_TSX_*_METRICS=1`；无头 `go test ./...` 会自动 skip，不影响功能回归。详见 [testing-and-performance.md](./testing-and-performance.md)。
+
+**Q：修改 `packages/core/src` 后示例为什么还是旧行为？**  
+A：运行时内嵌的 `runtime/core_virtual.js` 需要由 `npm run build:core` 从 core 源码同步；修改 core 后先运行该脚本再测试/构建。
+
+**Q：打开示例 TSX 时 VS Code 报 `TS2875` 怎么办？**  
+A：确认使用仓库根 `tsconfig.json`（已设置 `jsx: react-jsx`、`jsxImportSource: @mygo-tsx/core` 与 `paths` 映射到 core 的 `.d.ts`）；宿主模块需要 ambient `.d.ts` 与 `/// <reference path>`。详见 [development.md](./development.md)。
+
+**Q：参考组件库和示例属于核心吗？**  
+A：不属于 Runtime Core。它们是独立演进的参考组件库/示例，用于验证与展示平台能力；其进度与覆盖范围不阻塞平台 Phase 4/5。详见 [03-roadmap.md](./03-roadmap.md) 与根 [README.md](../README.md)。

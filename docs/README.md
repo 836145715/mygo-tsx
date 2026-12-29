@@ -1,0 +1,58 @@
+# mygo-tsx 文档中心
+
+**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.3.0（协议 v1），已支持能力与规划中的 Phase 4/5 在路线图与各指南中明确区分。
+
+> 文档约定：对外正文以通用平台视角描述；`docs/notes/` 是内部开发记录（历史验证、性能/审查记录、缺口登记与任务记录），用于追溯，不构成对外契约。
+
+## Getting Started
+
+- [快速开始 / 从零接入](./getting-started.md)：Go 宿主 + TSX 页面 + CLI 构建 + `Engine.Load` / `Render` / `Content` + 基础热重载流程。
+- [README](../README.md)：项目定位、核心特性、快速命令、示例与参考组件库入口、当前状态与限制。
+
+## Concepts
+
+- [核心概念](./concepts.md)：Engine / Instance / Session、生命周期与 Reload / Close、响应式 signal / memo / effect、NodeRecord 渲染与原生绑定、扩展点概览。
+- [扩展机制](./extensions.md)：`RegisterModule`、`RegisterService` / typed bindings、`RegisterWidget`、Stream 数据面、可选 compiler 与 archive、安全边界与命名约定。
+- [状态与持久化](./state-and-persistence.md)：四层状态模型、Instance 隔离与跨 Instance/宿主共享、Reload / Close 下的状态行为、持久化职责与未来规划。
+
+## Guides
+
+- [UI 热加载与开发工作流](./hot-reload.md)：当前 Reload 语义与限制、失败回滚边界、状态策略、CLI dev 用法、通用 Dev Bridge 概念、Phase 4/5 规划与验证清单。
+- [开发指南](./development.md)：工程结构、多文件编写约定、tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程、调试与脚本。
+- [测试与性能](./testing-and-performance.md)：无头 Tester 与真实窗口 smoke 的边界、性能基线摘要与测量口径、预算/回归建议、已知限制。
+- [安全模型](./security.md)：威胁模型、沙箱默认权限、内存/超时、宿主能力暴露与校验、compiler 导入限制、Shader 信任、归档签名与限制。
+
+## Architecture
+
+- [需求规格说明书（SRS）](./01-requirements.md)：平台定位、目标用户、平台能力需求、非功能指标、约束与验收标准。
+- [架构设计说明书（SAD）](./02-architecture.md)：分层与依赖规则、模块/包地图、线程模型、NodeRecord 渲染器、协议 v1、安全、版本策略与 Phase 0 验证结论。
+- [实施路线图](./03-roadmap.md)：已完成里程碑摘要、Phase 4（热重载开发闭环）、Phase 5（状态保持 HMR 与开发体验）、Backlog 与参考实现附录。
+
+## Reference
+
+- [AI 组件规范（组件与用法精简契约）](./AI_COMPONENT_SPEC.md)：组件清单、样式 Token、动画/图形、受控值、扩展约束与禁止事项。
+- [Typed Go Service Bindings](./typed-bindings.md)：`RegisterService` 用法、类型映射、生成器 `cmd/mygotsx-bindings`、限制与后续。
+- [TypeScript 类型契约](../packages/core/index.d.ts)：`@mygo-tsx/core` 的完整类型声明。
+- [变更日志](../CHANGELOG.md)：版本记录与迁移说明。
+- [参考组件库](../packages/mygoui-tsx/README.md)：可选独立组件库（主题 Token、Headless 行为层、UIArc 样式层）。
+
+## Development
+
+- [开发指南](./development.md)：构建同步、示例构建、类型检查、Go/Node 测试、竞态与 smoke 开关、常见问题排查。
+- [测试与性能](./testing-and-performance.md)：测试分层、命令与性能测量方法。
+- [内部开发记录（notes）](./notes/CURRENT.md)：当前交接入口；历史验证、性能/质量记录、缺口与本次文档重构映射见 [`docs/notes/`](./notes/)。
+
+## Design Notes
+
+- [设计取舍与技术选型](./design-rationale.md)：MyGo + moejs、响应式模型、为何不用 Tailwind、Goja 取舍、无 WebView、Reload 默认重建、typed service 同步调用等。
+- [常见问题（FAQ）](./faq.md)：接入、状态、热重载、样式、类型、安全与平台相关的常见问答。
+
+## 当前能力与规划速览
+
+| 能力 | 当前状态（v0.3） | 规划 |
+| --- | --- | --- |
+| TSX 组件、响应式、控制流、动画、图形 | 已支持 | 更多组件/生态见 Phase 6 |
+| 预编译产物 / 内存编译 / 签名归档 | 已支持 | 密钥/分发增强见 Backlog |
+| Widget / Module / Service / Stream 扩展 | 已支持 | 异步 typed bindings 见 Backlog |
+| `Instance.Reload` 整 Session 重建 + CLI dev | 已支持 | Phase 4 通用 Dev Bridge、完整错误回滚、状态快照/注入 |
+| 细粒度状态保持 HMR、路由、Instance store、storage、DevTools、source map | 未实现 | Phase 5 / Phase 6 |

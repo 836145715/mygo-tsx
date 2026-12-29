@@ -1,0 +1,164 @@
+# 开发指南
+
+本文面向在 mygo-tsx 仓库中开发或接入 TSX 界面的开发者：工程结构、多文件编写约定、类型解析、本地验证、构建/热重载流程与调试方法。当前版本与路线图见 [README.md](../README.md) 与 [03-roadmap.md](./03-roadmap.md)。
+
+## 1. 工程结构
+
+```text
+mygo-tsx/
+├── mygotsx.go                  # Go 公开 API：Engine / Instance / ModuleSource / MountOptions
+├── protocol/                   # 协议常量、Meta、Op、静态元信息校验、结构化错误
+├── runtime/                    # moejs 封装：编译缓存、虚拟模块 Resolver、事件循环、限额、错误映射
+├── reconciler/                 # Session、Handle 表、指令校验与批次、事件派发、Close/Done/Wait
+├── adapter/mygo/               # MyGo 渲染适配：NodeRecord 渲染器、样式/动画/图形/事件/错误卡片
+├── registry/                   # Widget / Module / Service 注册表与 Stream 数据面
+├── compiler/                   # 可选 Go 子包：esbuild Go API 内存编译
+├── archive/                    # 可选 Go 子包：.mygopkg 归档与 Ed25519 校验
+├── bindinggen/ + cmd/mygotsx-bindings/  # typed service 的 .d.ts 生成器
+├── cmd/mygopkg/                # 归档 pack / verify / keygen
+├── packages/
+│   ├── core/                   # @mygo-tsx/core：jsx-runtime、响应式、组件、类型
+│   ├── cli/                    # @mygo-tsx/cli：build / dev
+│   └── <reference-lib>/        # 可选参考组件库（独立演进）
+├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / typed-bindings 等）
+├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs
+└── docs/                       # 对外文档中心 docs/README.md 与内部记录 docs/notes/
+```
+
+- Runtime Core 与可选扩展的依赖规则见 [02-architecture.md](./02-architecture.md)。
+- `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` 由 `scripts/build-core.mjs` 从 `packages/core/src` 生成并 `go:embed`，**修改 core 源码后必须运行 `npm run build:core` 并提交同步结果**。
+- `packages/core` 的包入口是 `src/index.ts` / `src/jsx-runtime.ts`，类型入口是 `index.d.ts` / `jsx-runtime.d.ts`；`packages/cli` 打包时把 `@mygo-tsx/core` 内联进产物。
+- 参考示例的 `dist/` 是构建产物（gitignored），按需由脚本重新生成。
+
+## 2. 多文件 TSX 编写约定
+
+推荐按“组件/页面拆分”的方式组织多文件 TSX，CLI 与 esbuild 会自动打包相对静态 import：
+
+- 每个展示组件/控件/页面独立文件（如 `components/<name>.tsx`、`pages/<id>.tsx`），共享 hooks/工具/类型放独立模块；
+- 内部统一使用**相对静态 import**（例如 `./components/Sidebar`、`../utils`），通过目录 `index.ts` barrel 汇总导出；
+- 公共包入口统一 `src/index.ts`（类型入口同步维护 `.d.ts`）；保留兼容入口时只做 re-export；
+- 构建时 `@mygo-tsx/cli` 的 esbuild 会打包相对 import 的所有 `.ts`/`.tsx` 到单文件 `ui.js`，无需额外打包配置；
+- 参考组件库与较复杂示例均采用这种“前端式”多文件组织，保持单文件可读性；
+- 避免把组件、页面、示例数据与测试堆进单个大文件；类型检查覆盖 `tsconfig.json` include 的 `examples/**/*.tsx`、`packages/core/src/**/*.ts` 与参考组件库源码。
+
+> 命名约定：TSX 中 `key` 仅用于列表 key；`Shortcut` 的按键名使用 `keyName` 或 `hotkey`，不要写 `key`。宿主模块说明符使用裸说明符（如 `host:xxx`），在 CLI/compiler 中保持 external。
+
+## 3. tsconfig 与 VS Code 类型解析（TS2875）
+
+根目录 `tsconfig.json` 固定：
+
+- `jsx: "react-jsx"`、`jsxImportSource: "@mygo-tsx/core"`；
+- `moduleResolution: "Bundler"`、`strict: true`、`noUnusedLocals` / `noUnusedParameters: true`、`noEmit: true`；
+- `paths` 映射：
+  - `@mygo-tsx/core` → `./packages/core/index.d.ts`
+  - `@mygo-tsx/core/jsx-runtime` → `./packages/core/jsx-runtime.d.ts`
+  - 参考组件库包 → 该独立包目录的 `index.d.ts`（映射见根 `tsconfig.json`）
+- `include` 覆盖 `examples/**/*.tsx`、`examples/**/*.d.ts`、`packages/core/*.d.ts`、`packages/core/src/**/*.ts` 与参考组件库源码/类型。
+
+效果：
+
+- VS Code TS Server 直接打开示例 TSX 即可正确解析 JSX 类型，不会出现 `TS2875`（找不到 JSX 类型）错误；`paths` 解析不要求先有 `node_modules`；
+- `npm run typecheck:examples` / `npm run typecheck:example` 使用同一配置，无需额外命令行参数；
+- 宿主模块/服务（如 `host:calculator`）的类型通过 ambient `.d.ts` 提供：在入口 TSX 顶部加 `/// <reference path="./host-bindings.d.ts" />`，并确保 tsconfig include 覆盖该文件；生成命令见 [typed-bindings.md](./typed-bindings.md)；
+- 修改 `packages/core/src` 或参考组件库源码时，类型检查与 `npm run build:core` 同步是必要的本地步骤。
+
+## 4. 本地验证命令
+
+不要运行/等待/触发 GitHub Actions CI（`ci.yml` 仅 `workflow_dispatch` 手动触发）；以下本地验证是日常与提交前的依据。
+
+```sh
+npm install
+npm run build:core                 # 同步 runtime/*_virtual.js（修改 core 后必须执行）
+npm run test:core                  # @mygo-tsx/core 响应式/组件单元测试（Node）
+npm run test:mygoui                # 参考组件库主题 Token 与组件行为单测（Node）
+npm run typecheck:examples         # 示例 + core/mygoui 源码 TSX 类型检查
+npm run build:examples             # 构建全部参考示例（含 typed-bindings 等）
+npm run build:example              # 只构建 examples/counter
+npm run build:typed-bindings       # 只构建 examples/typed-bindings
+
+# 同步漂移检查（Windows PowerShell 可用 git diff 对比）
+npm run build:core
+git diff --exit-code runtime/core_virtual.js runtime/jsx_runtime_virtual.js
+
+# Go 格式/静态检查
+go vet ./...
+gofmt -l .                        # 期望无输出
+
+# 全部无头 Go 测试与竞态检查（PowerShell 用 $env:CGO_ENABLED='0'）
+CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
+CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
+
+# Typed Go service 绑定生成/门禁/示例（不触发 CI）
+go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts
+npm run generate:typed-bindings
+go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check
+CGO_ENABLED=0 go test ./bindinggen ./cmd/mygotsx-bindings ./examples/typed-bindings ./registry -count=1 -v
+
+# 示例无头测试
+CGO_ENABLED=0 go test ./examples/counter -count=1 -v
+CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
+```
+
+真实窗口 smoke 与指标基准默认 opt-in（需要桌面环境或显式环境变量），命令与边界见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
+
+## 5. 构建与热重载流程
+
+### 5.1 单次构建
+
+```sh
+node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--module-id <id>]
+```
+
+- 使用 esbuild（锁定 `0.28.2`）打包 TSX，`jsx: automatic`，`jsxImportSource: "@mygo-tsx/core"`；
+- 内联 `@mygo-tsx/core`；`__mygo_bridge` 与裸说明符保持 external，运行时解析；
+- 产物首行注入静态协议头 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */`；
+- 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__` 与默认导出。
+
+### 5.2 开发监听
+
+```sh
+node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
+  [--module-id <id>] [--manifest dist/manifest.json] [--on-reload "<command>"]
+```
+
+- 监听入口所在目录（支持时递归包含本地模块），去抖重建；
+- 失败保留上次成功产物并写 manifest `{ok:false, error}`；成功写 `{generation, ok:true, outfile, entry, moduleId, builtAt}`；
+- 成功重建后执行 `--on-reload` 命令，环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID`；
+- 宿主重读产物并调用 `Instance.Reload(ctx, src)`；当前为整 Session 重建，失败/回滚语义与 Phase 4/5 规划见 [hot-reload.md](./hot-reload.md)。
+
+### 5.3 运行时内存编译
+
+需要把 TSX 字符串在 Go 进程中编译加载时，导入可选子包 `mygotsx/compiler`（`TransformTSX` / `TransformTSXContext` / `LoadTSX`）；它不读取本地文件系统，源码上限 2 MiB，编译诊断结构化。详见 [extensions.md](./extensions.md) 与 [security.md](./security.md)。
+
+## 6. 调试与脚本
+
+- **DevMode**：`EngineOptions{DevMode: true}` 时未知组件/属性/Token/动画/图形配置返回 `*protocol.RenderError`（含组件路径）；Release 模式合理降级。
+- **错误卡片**：运行期错误会显示在实例区域（摘要、诊断上下文、“重新加载”按钮）；原生错误卡片不依赖 JS 仍可工作。
+- **诊断快照**：`Instance.Diagnostics()`（`ID`/`State`/`ErrCode`/`Error`/`Stats`）与 `Instance.Stats()`（Handle 计数、`AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases` 等）适合日志与回归断言；`protocol.CodeOf(err)` 可分类结构化错误。
+- **参考示例数据文件**：示例支持 `MYGO_TSX_UI=/path/to/ui.js` 加载指定产物；真实窗口示例自带 watchdog/超时环境变量，具体见各示例 README。
+- **脚本**：
+  - `scripts/build-core.mjs`：构建 `@mygo-tsx/core` 并同步 `runtime/core_virtual.js`、`runtime/jsx_runtime_virtual.js`；
+  - `scripts/test-core.mjs` / `scripts/test-mygoui.mjs`：用 esbuild 打包测试并用 Node 执行；
+  - `npm run generate:typed-bindings` / `npm run build:typed-bindings`：typed service 声明与示例产物；
+- **归档工具**：
+
+```sh
+go run ./cmd/mygopkg keygen --private private.pem --public public.pem
+go run ./cmd/mygopkg pack --module examples/visuals/dist/ui.js --out visuals.mygopkg --module-id visuals --key private.pem
+go run ./cmd/mygopkg verify --package visuals.mygopkg --key public.pem
+```
+
+- **提交约定**：小步提交，Conventional Commits（`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:`）；依赖升级单独提交并跑完整契约测试；修改核心源码时同步 `runtime/*_virtual.js`。
+
+## 7. 常见问题排查
+
+| 现象 | 可能原因与处理 |
+| --- | --- |
+| 示例中 JSX 类型报错 / VS Code `TS2875` | 检查是否使用根 `tsconfig.json`（`jsxImportSource` 与 `paths`）；新宿主模块需要 ambient `.d.ts` 与 `/// <reference path>` |
+| `host:xxx` import 编译/加载失败 | 未在宿主 `RegisterModule`/`RegisterService` 注册；或 specifier 拼写不一致；未注册说明符在链接期返回 `CompileError` |
+| 修改 `packages/core/src` 后运行行为未变 | 未运行 `npm run build:core` 同步内嵌虚拟模块 |
+| 自定义控件 `label` 没有作为无障碍名称 | 控件 `label` prop 是控件自身数据；需要显式无障碍名时在返回元素上 `.Label(...)` |
+| 点击/输入后界面未更新 | 检查属性是否为 getter/`Signal`；确认 UI 批次已应用（真实窗口需下一帧；无头 Tester 调用 `Frame()`）；查看 `Instance.Err()` |
+| 热重载后 JS 状态丢失 | 当前 `Reload` 为整 Session 重建，JS 状态默认重置；把跨重载数据放宿主状态/服务或持久化存储，见 [state-and-persistence.md](./state-and-persistence.md) |
+| 多个实例相同快捷键只有部分生效 | 同一窗口相同 `Shortcut` 由 MyGo 最后注册项匹配；改用聚焦控件键盘事件或条件挂载 `Shortcut` |
+| 真实窗口 smoke 被跳过 | 需要设置对应 `MYGO_TSX_*_WINDOW=1` 并在有桌面显示环境运行；默认 `go test ./...` 会自动 skip |
