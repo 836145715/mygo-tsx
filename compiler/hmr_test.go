@@ -247,6 +247,55 @@ func mapByID(b *compiler.HMRBuild) map[string]compiler.HMRModule {
 	return m
 }
 
+func TestTransformFSHMRStateCellInstrumentation(t *testing.T) {
+	src := map[string]string{
+		"ui.tsx": `import { signal, Text } from "@mygo-tsx/core";
+const top = signal(0);
+function helper() { const inner = signal(1); return inner; }
+const arrow = () => signal(2);
+export function Comp() { const local = signal(3); return <Text>{() => String(local.get())}</Text>; }
+export default function App() { return <Text>{() => String(top.get())}</Text>; }
+`,
+	}
+	build, err := compiler.TransformFSHMR(context.Background(), hmrFiles(src), "ui.tsx")
+	if err != nil {
+		t.Fatalf("TransformFSHMR: %v", err)
+	}
+	code := build.Modules[0].Code
+	if strings.Count(code, "__mygo_hmr_state") != 1 || !strings.Contains(code, "__mygo_hmr_state)(0, () =>") {
+		t.Fatalf("top-level signal call was not wrapped as the only state cell:\n%s", code)
+	}
+	if !strings.Contains(code, `require("@mygo-tsx/core")`) {
+		t.Fatalf("instrumented module missing injected core import:\n%s", code)
+	}
+	// Calls inside helper functions, arrow functions and component bodies are
+	// not top-level state cells and must not be wrapped.
+	if strings.Contains(code, "siteId") || strings.Contains(code, "__mygo_hmr_state)(1") || strings.Contains(code, "__mygo_hmr_state)(2") || strings.Contains(code, "__mygo_hmr_state)(3") {
+		t.Fatalf("non-top-level signal call wrapped as state cell:\n%s", code)
+	}
+	// Changing only a component body in a module with a top-level state cell
+	// keeps initHash stable (so the cell is preserved at runtime).
+	src2 := map[string]string{
+		"ui.tsx": `import { signal, Text } from "@mygo-tsx/core";
+const top = signal(0);
+function helper() { const inner = signal(1); return inner; }
+const arrow = () => signal(2);
+export function Comp() { const local = signal(3); return <Text>{() => "v2:" + String(local.get())}</Text>; }
+export default function App() { return <Text>{() => String(top.get())}</Text>; }
+`,
+	}
+	build2, err := compiler.TransformFSHMR(context.Background(), hmrFiles(src2), "ui.tsx")
+	if err != nil {
+		t.Fatalf("TransformFSHMR v2: %v", err)
+	}
+	if build.Modules[0].InitHash != build2.Modules[0].InitHash {
+		t.Fatalf("initHash changed on component-only edit: %q -> %q", build.Modules[0].InitHash, build2.Modules[0].InitHash)
+	}
+	if build.Modules[0].Hash == build2.Modules[0].Hash {
+		t.Fatal("module hash did not change on component-only edit")
+	}
+}
+
 func TestTransformFSHMRErrors(t *testing.T) {
 	ctx := context.Background()
 	// Circular local imports are rejected explicitly in M1.

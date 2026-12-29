@@ -142,7 +142,10 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 		if lerr != nil {
 			return nil, fsCompileError(id, lerr.Error())
 		}
-		res := api.Transform(string(data), api.TransformOptions{
+		srcText := string(data)
+		components, initHash := scanModuleComponents(srcText)
+		instrumented := instrumentHMRStateCells(srcText)
+		res := api.Transform(instrumented, api.TransformOptions{
 			Loader:          transformLoader(loader),
 			Format:          api.FormatCommonJS,
 			JSX:             api.JSXAutomatic,
@@ -158,10 +161,9 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 			return nil, &protocol.CompileError{File: d.File, Line: d.Line, Column: d.Column, Message: d.Text, Err: fmt.Errorf("%s", d.Text)}
 		}
 		code := string(res.Code)
-		components, initHash := scanModuleComponents(string(data))
 		m := &hmrRawModule{
 			id:         id,
-			source:     string(data),
+			source:     srcText,
 			code:       code,
 			hash:       shortContentHash(code),
 			initHash:   initHash,
@@ -188,7 +190,7 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 				}
 				continue
 			}
-			if spec == "@mygo-tsx/core" || spec == "@mygo-tsx/core/jsx-runtime" || spec == "__mygo_bridge" {
+			if spec == "@mygo-tsx/core" || spec == "@mygo-tsx/core/jsx-runtime" || spec == "@mygo-tsx/core/hmr" || spec == "__mygo_bridge" {
 				continue
 			}
 			externals[spec] = true
@@ -405,6 +407,8 @@ func buildHMRBootstrap(build *HMRBuild, _ map[string]string) ([]byte, error) {
 	b.WriteString("export function __mygo_dispatch(cbId, payloadJson) { return __mygo_core.__dispatchEvent(cbId, payloadJson); }\n")
 	b.WriteString("export function __mygo_export_dev_state() { return __mygo_core.__mygo_export_dev_state(); }\n")
 	b.WriteString("export function __mygo_restore_dev_state(state) { return __mygo_core.__mygo_restore_dev_state(state); }\n")
+	b.WriteString("export function __mygo_store_apply(key, entryJson) { return __mygo_core.__mygo_store_apply(key, entryJson); }\n")
+	b.WriteString("export function __mygo_store_reset(key) { return __mygo_core.__mygo_store_reset(key); }\n")
 	b.WriteString("export function __mygo_hmr_stats() { return __mygo_hmr_kernel.statsJson(); }\n")
 	b.WriteString("export function __mygo_hmr_probe(name) { return __mygo_hmr_kernel.probe(name); }\n")
 	return b.Bytes(), nil

@@ -25,6 +25,9 @@ function makePlugin(entryPath) {
       b.onResolve({ filter: /^@mygo-tsx\/core\/jsx-runtime$/ }, () => ({
         path: coreJsxRuntime,
       }));
+      b.onResolve({ filter: /^@mygo-tsx\/core\/hmr$/ }, () => ({
+        path: path.join(coreDir, "hmr", "api.ts"),
+      }));
       b.onResolve({ filter: /^mygoui-tsx$/ }, () => ({ path: mygouiIndex }));
       b.onLoad({ filter: /.*/, namespace: "mygo-entry" }, () => ({
         contents: `
@@ -35,6 +38,8 @@ export function __mygo_mount(props) { return __core.__mountComponent(__App, prop
 export function __mygo_dispatch(cbId, payloadJson) { return __core.__dispatchEvent(cbId, payloadJson); }
 export function __mygo_export_dev_state() { return __core.__mygo_export_dev_state(); }
 export function __mygo_restore_dev_state(state) { return __core.__mygo_restore_dev_state(state); }
+export function __mygo_store_apply(key, entryJson) { return __core.__mygo_store_apply(key, entryJson); }
+export function __mygo_store_reset(key) { return __core.__mygo_store_reset(key); }
 export default __App;
 `,
         resolveDir: path.dirname(entryPath),
@@ -48,7 +53,7 @@ export default __App;
         if (args.path === "__mygo_bridge") {
           return { path: args.path, external: true };
         }
-        if (args.path === "@mygo-tsx/core" || args.path === "@mygo-tsx/core/jsx-runtime" || args.path === "mygoui-tsx") {
+        if (args.path === "@mygo-tsx/core" || args.path === "@mygo-tsx/core/jsx-runtime" || args.path === "@mygo-tsx/core/hmr" || args.path === "mygoui-tsx") {
           return null;
         }
         return { path: args.path, external: true };

@@ -8,6 +8,7 @@ import path from "node:path";
 import { transform } from "esbuild";
 import { MIN_ENGINE_VERSION, PROTOCOL_VERSION } from "./constants.mjs";
 import { scanModuleComponents, shortContentHash } from "./hmr-meta.mjs";
+import { instrumentHMRStateCells } from "./hmr-state.mjs";
 
 const HMR_FORMAT = "mygo-tsx-hmr";
 const HMR_SCHEMA = 1;
@@ -120,6 +121,8 @@ function buildBootstrap(build, moduleId) {
   lines.push("export function __mygo_dispatch(cbId, payloadJson) { return __mygo_core.__dispatchEvent(cbId, payloadJson); }");
   lines.push("export function __mygo_export_dev_state() { return __mygo_core.__mygo_export_dev_state(); }");
   lines.push("export function __mygo_restore_dev_state(state) { return __mygo_core.__mygo_restore_dev_state(state); }");
+  lines.push("export function __mygo_store_apply(key, entryJson) { return __mygo_core.__mygo_store_apply(key, entryJson); }");
+  lines.push("export function __mygo_store_reset(key) { return __mygo_core.__mygo_store_reset(key); }");
   lines.push("export function __mygo_hmr_stats() { return __mygo_hmr_kernel.statsJson(); }");
   lines.push("export function __mygo_hmr_probe(name) { return __mygo_hmr_kernel.probe(name); }");
   return lines.join("\n") + "\n";
@@ -143,7 +146,7 @@ export async function buildHMRFromFiles({ entry, cwd = process.cwd() }) {
     const source = fs.readFileSync(abs, "utf8");
     let code;
     try {
-      const result = await transform(source, {
+      const result = await transform(instrumentHMRStateCells(source), {
         loader,
         format: "cjs",
         jsx: "automatic",
@@ -185,6 +188,7 @@ export async function buildHMRFromFiles({ entry, cwd = process.cwd() }) {
       if (
         spec === "@mygo-tsx/core" ||
         spec === "@mygo-tsx/core/jsx-runtime" ||
+        spec === "@mygo-tsx/core/hmr" ||
         spec === "__mygo_bridge"
       ) {
         continue;

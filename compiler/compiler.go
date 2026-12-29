@@ -283,11 +283,17 @@ func registerCoreVirtuals(build api.PluginBuild) {
 	build.OnResolve(api.OnResolveOptions{Filter: `^@mygo-tsx/core/jsx-runtime$`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 		return api.OnResolveResult{Path: "/mygotsx/jsx-runtime.js", Namespace: coreNamespace}, nil
 	})
+	build.OnResolve(api.OnResolveOptions{Filter: `^@mygo-tsx/core/hmr$`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+		return api.OnResolveResult{Path: "/mygotsx/hmr.js", Namespace: coreNamespace}, nil
+	})
 	build.OnLoad(api.OnLoadOptions{Filter: `.*`, Namespace: coreNamespace}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
 		var contents string
-		if strings.HasSuffix(args.Path, "jsx-runtime.js") {
+		switch {
+		case strings.HasSuffix(args.Path, "jsx-runtime.js"):
 			contents = jsxRuntimeShim
-		} else {
+		case strings.HasSuffix(args.Path, "hmr.js"):
+			contents = `const hot = { accept() { return hot; }, dispose() { return hot; }, decline() { return hot; }, data: {} }; export { hot };`
+		default:
 			contents = coreSource
 		}
 		return api.OnLoadResult{Contents: &contents, Loader: api.LoaderJS}, nil
@@ -426,6 +432,8 @@ export function __mygo_mount(props) { return __core.__mountComponent(__App, prop
 export function __mygo_dispatch(cbId, payloadJson) { return __core.__dispatchEvent(cbId, payloadJson); }
 export function __mygo_export_dev_state() { return __core.__mygo_export_dev_state(); }
 export function __mygo_restore_dev_state(state) { return __core.__mygo_restore_dev_state(state); }
+export function __mygo_store_apply(key, entryJson) { return __core.__mygo_store_apply(key, entryJson); }
+export function __mygo_store_reset(key) { return __core.__mygo_store_reset(key); }
 export default __App;
 `
 	options := api.BuildOptions{
