@@ -104,6 +104,28 @@ func TestRepeatedLoadCloseHandlesAndNoGoroutineLeak(t *testing.T) {
 	}
 }
 
+func TestSharedLastSourceAcrossInstances(t *testing.T) {
+	eng := NewEngine(EngineOptions{ExecTimeout: time.Second})
+	src := FromBytes([]byte(lifecycleFixture))
+	ins1, err := eng.Load(context.Background(), src, MountOptions{ID: "shared-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ins2, err := eng.Load(context.Background(), src, MountOptions{ID: "shared-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ins1.lastSrc.Source) == 0 || len(ins2.lastSrc.Source) == 0 {
+		t.Fatal("last source not retained for reload")
+	}
+	if &ins1.lastSrc.Source[0] != &ins2.lastSrc.Source[0] {
+		t.Fatal("instances from the same Engine artifact should share immutable source bytes")
+	}
+	// Both instances can still close and clean up cleanly.
+	_ = ins1.Close()
+	_ = ins2.Close()
+}
+
 func TestReloadAndClosedErrors(t *testing.T) {
 	eng := NewEngine(EngineOptions{})
 	ins, err := eng.Load(context.Background(), FromBytes([]byte(lifecycleFixture)), MountOptions{})

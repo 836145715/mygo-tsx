@@ -82,6 +82,49 @@ type Engine struct {
 	compiler *runtime.Compiler
 	reg      *registry.Registry
 	nextID   atomic.Uint64
+
+	// Content-addressed share of module source bytes for reload/error-card
+	// retention, bounded by entry count and total bytes. Instances loaded from
+	// the same artifact share one immutable byte slice instead of copying it
+	// per Session.
+	sourceMu    sync.Mutex
+	sourceCache map[string][]byte
+	sourceOrder []string
+	sourceBytes int
+}
+
+const (
+	maxSharedSources     = 16
+	maxSharedSourceBytes = 8 << 20
+)
+
+// sharedSource returns an immutable copy of data shared by content key
+// (compile hash). The returned slice must not be mutated.
+func (e *Engine) sharedSource(key string, data []byte) []byte {
+	if key == "" || len(data) > maxSharedSourceBytes {
+		return append([]byte(nil), data...)
+	}
+	e.sourceMu.Lock()
+	defer e.sourceMu.Unlock()
+	if b, ok := e.sourceCache[key]; ok {
+		return b
+	}
+	for len(e.sourceOrder) > 0 && (len(e.sourceOrder) >= maxSharedSources || e.sourceBytes+len(data) > maxSharedSourceBytes) {
+		oldest := e.sourceOrder[0]
+		e.sourceOrder = e.sourceOrder[1:]
+		if b, ok := e.sourceCache[oldest]; ok {
+			e.sourceBytes -= len(b)
+			delete(e.sourceCache, oldest)
+		}
+	}
+	if e.sourceCache == nil {
+		e.sourceCache = make(map[string][]byte)
+	}
+	cp := append([]byte(nil), data...)
+	e.sourceCache[key] = cp
+	e.sourceOrder = append(e.sourceOrder, key)
+	e.sourceBytes += len(cp)
+	return cp
 }
 
 // NewEngine creates an Engine with defaults applied.
@@ -443,17 +486,17 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 		return nil, err
 	}
 	adapter.SetRoot(rootID)
-	inst.storeLastSource(src, data)
+	inst.storeLastSource(mod.Hash(), src, data)
 	// The fresh Session mounted before Render binds a size; replay the
 	// current content size once its windowSize() subscriber exists.
 	adapter.PushWindowSize()
 	return inst, nil
 }
 
-func (ins *Instance) storeLastSource(src ModuleSource, data []byte) {
+func (ins *Instance) storeLastSource(hash string, src ModuleSource, data []byte) {
 	cp := ModuleSource{Name: src.Name, File: src.File, Meta: src.Meta}
 	if len(data) > 0 {
-		cp.Source = append([]byte(nil), data...)
+		cp.Source = ins.engine.sharedSource(hash, data)
 	}
 	if len(src.Archive) > 0 {
 		cp.Archive = append([]byte(nil), src.Archive...)
@@ -672,7 +715,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	ins.errMu.Lock()
 	ins.err = nil
 	ins.errMu.Unlock()
-	ins.storeLastSource(src, data)
+	ins.storeLastSource(mod.Hash(), src, data)
 	return nil
 }
 
