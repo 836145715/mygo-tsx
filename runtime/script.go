@@ -493,6 +493,64 @@ func (s *Script) HasExport(export string) bool {
 	return err == nil
 }
 
+// RunClassicScript compiles source (a classic script, not an ES module) and
+// executes it in this Script's existing runtime on the event-loop goroutine,
+// returning the completion value converted to Go values. It is the controlled
+// host path used by same-Runtime hot updates (Phase 5 HMR): it does NOT use
+// eval/new Function and therefore works with DisableDynamicCode=true, while
+// still being bounded by ctx and ExecTimeout and sharing the memory limit,
+// host modules and bridge of the loaded Session.
+//
+// Compilation errors are returned as *protocol.CompileError (the Script stays
+// usable). Script exceptions map to *protocol.RuntimeError; timeout/cancel and
+// memory-limit failures are fatal and mark the Script failed, like Call.
+func (s *Script) RunClassicScript(ctx context.Context, name string, source string) (any, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.closed.Load() {
+		return nil, protocol.ErrClosed
+	}
+	if f := s.Failed(); f != nil {
+		return nil, f
+	}
+	stage := "script:" + name
+	if err := ctx.Err(); err != nil {
+		return nil, &protocol.TimeoutError{Stage: stage, Err: err}
+	}
+	compiled, cerr := moejs.CompileScriptWith(name, source, moejs.CompileOptions{Context: ctx})
+	if cerr != nil {
+		if ctx.Err() != nil {
+			return nil, &protocol.TimeoutError{Stage: stage, Err: ctx.Err()}
+		}
+		if errors.Is(cerr, context.Canceled) || errors.Is(cerr, context.DeadlineExceeded) {
+			return nil, &protocol.TimeoutError{Stage: stage, Err: cerr}
+		}
+		return nil, MapError(cerr, stage, 0)
+	}
+	var out any
+	err := s.runOnLoopSync(ctx, stage, func(rt *moejs.Runtime) error {
+		res, rerr := rt.RunScript(compiled)
+		if rerr != nil {
+			return rerr
+		}
+		if res.IsUndefined() {
+			out = nil
+			return nil
+		}
+		converted, terr := rt.ToGo(res)
+		if terr != nil {
+			return terr
+		}
+		out = converted
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Call invokes an exported function on the event-loop goroutine and returns
 // its result converted to Go values. It is bounded by ctx and ExecTimeout.
 func (s *Script) Call(ctx context.Context, export string, args ...any) (any, error) {
