@@ -133,7 +133,7 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 
 ### 2.3 同步执行与线程模型
 
-- Service 方法**同步**在所属 Session 的 JS event-loop goroutine 上执行；同一 Session 内调用串行，天然避免同实例并发调用（但多个 Session 若 factory 返回共享对象则共享状态需宿主自行加锁，推荐每 Session 新建实例）。
+- Service 方法**同步**在所属 Session 的 JS event-loop goroutine 上执行；同一 Session 内调用串行，天然避免同实例并发调用（但多个 Session 若 factory 返回共享对象则共享状态需宿主自行加锁，推荐每 Session 新建实例）。若 factory 对不同 Session 返回同一实例，每个 Session 清理时都会调用其 `Close`/`Dispose`（共 N 次），共享实例需保证清理幂等并自行协调。
 - **不支持**：异步/Promise 返回、`context.Context` 参数/取消、长耗时后台任务、取消正在执行的 Go 方法、事件订阅/回调（`onX`）。本次仅同步调用。
 - 由于方法是同步的，`ExecTimeout` 的 JS 中断无法抢占已进入的 Go 方法；请保持方法快速返回，耗时任务在 Go 侧自行异步化并配合 `Engine.NewStream()` 数据面或 `RegisterModule`/`RegisterWidget`（见示例 `custom-widget`、`launcher`）。不要在 service 方法内调用 `Instance.Close` / `Instance.Reload`（JS 回调线程会得到 `BridgeError` 或死锁风险）。
 - 未来可扩展方向见文末 §6。

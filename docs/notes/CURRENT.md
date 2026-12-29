@@ -51,6 +51,7 @@ npm run build:core                 # 修改 core src 后必须同步 runtime/*_v
 npm run test:core
 npm run test:mygoui
 npm run typecheck:examples
+npm run typecheck:typed-bindings  # 生成 .d.ts 的 skipLibCheck=false 严格校验
 npm run build:examples             # 含 build:gallery 与 build:typed-bindings
 go vet ./... && gofmt -l .         # 期望无输出
 
@@ -72,7 +73,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 ## 5. 当前能力与阶段
 
-- **已完成**：Phase 0–3（v0.3.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并、性能优化轮次 2、简化轮次 3；详见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
+- **已完成**：Phase 0–3（v0.3.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并、性能优化轮次 2、简化轮次 3；详见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - **当前能力（对外口径）**：
   - 运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档/扩展（Widget/Module/Service/Stream）已支持；
   - `Instance.Reload` 当前整 Session 重建（预校验/编译错误保留旧 Session；换装后运行期失败进入错误态，不回滚旧视图）；`mygo-tsx dev` 监听 + manifest + `--on-reload`；
@@ -95,7 +96,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 - 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)
 - 真实窗口/长稳：[`real-window-smoke.md`](./real-window-smoke.md)、[`dogfooding.md`](./dogfooding.md)
-- 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)
+- 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)
 - 参考组件库/示例记录：[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)、[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)、[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)、[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)、[`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)
 - 依赖/API：[`dependencies.md`](./dependencies.md)、[`mygo-api-check.md`](./mygo-api-check.md)、[`p1-5a-renderer-spike.md`](./p1-5a-renderer-spike.md)
 
