@@ -1,0 +1,91 @@
+// Basic layout, text, input and display host descriptors.
+import { host } from "../jsx";
+import { toTextProp } from "../text";
+
+export function Box(props: any = {}): any {
+  return host("Box", props);
+}
+
+export function Column(props: any = {}): any {
+  return host("Column", props);
+}
+
+export function Row(props: any = {}): any {
+  return host("Row", props);
+}
+
+export function ScrollView(props: any = {}): any {
+  return host("ScrollView", props);
+}
+
+// Phase 2 component descriptors. Each returns a host descriptor; the Go
+// adapter maps it to a real MyGo primitive (see docs/02-architecture.md §12).
+
+export function Grid(props: any = {}): any {
+  return host("Grid", { ...props });
+}
+
+export function Split(props: any = {}): any {
+  return host("Split", { ...props });
+}
+
+export function ButtonBase(props: any = {}): any {
+  return host("ButtonBase", { ...props });
+}
+
+export function Icon(props: any = {}): any {
+  return host("Icon", { ...props });
+}
+
+export function Image(props: any = {}): any {
+  return host("Image", { ...props });
+}
+
+export function Badge(props: any = {}): any {
+  const p = { ...props };
+  if (p.text === undefined) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Badge", p);
+}
+
+// Spinner maps to MyGo's native ui.Spinner(): an indeterminate progress
+// indicator that keeps turning natively (continuous animation lives in Go,
+// never in a JS frame loop). Size it with style w/h; color with style fg.
+export function Spinner(props: any = {}): any {
+  const p = { ...props };
+  delete p.children;
+  return host("Spinner", p);
+}
+
+export function Divider(props: any = {}): any {
+  return host("Divider", { ...props });
+}
+
+export function Progress(props: any = {}): any {
+  return host("Progress", { ...props });
+}
+
+export function Text(props: any = {}): any {
+  const p = { ...props };
+  if (p.text === undefined) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Text", p);
+}
+
+export function Button(props: any = {}): any {
+  const p = { ...props };
+  if (p.text === undefined) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Button", p);
+}
+
+export function Input(props: any = {}): any {
+  const p = { ...props };
+  // Support `<Input value={sig} />` where sig is a signal-like object.
+  if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
+    const sig = p.value;
+    p.value = () => sig.get();
+  }
+  delete p.children;
+  return host("Input", p);
+}

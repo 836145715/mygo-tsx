@@ -363,24 +363,24 @@ export function collectVersionInfo(rootDir = ROOT) {
   }
 
   try {
-    const core = readText(rootDir, "packages/core/src/index.ts");
-    const meta = core.match(/export const __mygo_tsx_meta__\s*=\s*\{([\s\S]*?)\};/);
+    const metaSource = readText(rootDir, "packages/core/src/meta.ts");
+    const meta = metaSource.match(/export const __mygo_tsx_meta__\s*=\s*\{([\s\S]*?)\};/);
     if (!meta) {
-      notes.push("cannot parse packages/core/src/index.ts __mygo_tsx_meta__");
-      engine.push({ source: "packages/core/src/index.ts minEngineVersion", value: "" });
-      protocol.push({ source: "packages/core/src/index.ts protocolVersion", value: "" });
+      notes.push("cannot parse packages/core/src/meta.ts __mygo_tsx_meta__");
+      engine.push({ source: "packages/core/src/meta.ts minEngineVersion", value: "" });
+      protocol.push({ source: "packages/core/src/meta.ts protocolVersion", value: "" });
     } else {
       const body = meta[1];
       const pv = body.match(/protocolVersion\s*:\s*(\d+)/);
       const mv = body.match(/minEngineVersion\s*:\s*"([^"]+)"/);
-      add(engine, "packages/core/src/index.ts __mygo_tsx_meta__.minEngineVersion", mv ? mv[1] : "");
-      add(protocol, "packages/core/src/index.ts __mygo_tsx_meta__.protocolVersion", pv ? Number(pv[1]) : "");
+      add(engine, "packages/core/src/meta.ts __mygo_tsx_meta__.minEngineVersion", mv ? mv[1] : "");
+      add(protocol, "packages/core/src/meta.ts __mygo_tsx_meta__.protocolVersion", pv ? Number(pv[1]) : "");
       if (!pv) notes.push("cannot parse __mygo_tsx_meta__.protocolVersion");
       if (!mv) notes.push("cannot parse __mygo_tsx_meta__.minEngineVersion");
     }
   } catch (err) {
-    engine.push({ source: "packages/core/src/index.ts", value: "" });
-    notes.push(`packages/core/src/index.ts: ${err.message}`);
+    engine.push({ source: "packages/core/src/meta.ts", value: "" });
+    notes.push(`packages/core/src/meta.ts: ${err.message}`);
   }
 
   try {
