@@ -45,7 +45,8 @@ func TestSelectSteps(t *testing.T) {
 	}
 	wantFast := []string{
 		"typecheck", "typed-bindings-typecheck", "core-tests", "mygoui-tests",
-		"drift-tests", "bindings-check", "go-vet", "gofmt", "go-build-examples", "go-core-tests",
+		"drift-tests", "bindings-check", "go-vet", "gofmt",
+		"go-build-examples", "go-build-examples-tsx", "go-core-tests",
 	}
 	if !reflect.DeepEqual(names, wantFast) {
 		t.Fatalf("fast steps = %#v, want %#v", names, wantFast)
