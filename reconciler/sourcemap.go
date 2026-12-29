@@ -5,18 +5,44 @@ import (
 	"errors"
 
 	"mygotsx/protocol"
+	"mygotsx/sourcemap"
 )
 
-func (s *Session) currentHMRScriptName() string {
+func (s *Session) currentHMRScript() (string, *sourcemap.Transaction) {
 	s.hmrScriptMu.Lock()
 	defer s.hmrScriptMu.Unlock()
-	return s.hmrScriptName
+	return s.hmrScriptName, s.hmrSourceTx
 }
 
-func (s *Session) setHMRScriptName(name string) {
+// beginHMRScript selects the script name and opens a staged source-map
+// transaction for a hot-update script in DevMode.
+func (s *Session) beginHMRScript(name string) {
+	var tx *sourcemap.Transaction
+	if s.opts.DevMode && s.sourceMaps != nil && name != "" {
+		tx = s.sourceMaps.BeginTransaction(name)
+	}
 	s.hmrScriptMu.Lock()
 	s.hmrScriptName = name
+	s.hmrSourceTx = tx
 	s.hmrScriptMu.Unlock()
+}
+
+// endHMRScript clears the active script registration context and either
+// commits the staged maps or discards them.
+func (s *Session) endHMRScript(commit bool, active, removed []string) {
+	s.hmrScriptMu.Lock()
+	tx := s.hmrSourceTx
+	s.hmrSourceTx = nil
+	s.hmrScriptName = ""
+	s.hmrScriptMu.Unlock()
+	if tx == nil {
+		return
+	}
+	if commit {
+		tx.Commit(active, removed)
+	} else {
+		tx.Rollback()
+	}
 }
 
 // bridgeRegisterHMRSourceMap receives one module source map from the HMR
@@ -38,7 +64,12 @@ func (s *Session) bridgeRegisterHMRSourceMap(args []any) (any, error) {
 		return nil, nil
 	}
 	// Invalid maps are non-fatal: stack mapping falls back to the raw JS stack.
-	_ = s.sourceMaps.RegisterModule(s.currentHMRScriptName(), moduleID, sourceName, int(lineU), mapJSON)
+	scriptName, tx := s.currentHMRScript()
+	if tx != nil {
+		_ = tx.RegisterModule(moduleID, sourceName, int(lineU), mapJSON)
+	} else {
+		_ = s.sourceMaps.RegisterModule(scriptName, moduleID, sourceName, int(lineU), mapJSON)
+	}
 	return nil, nil
 }
 
@@ -90,7 +121,15 @@ func (s *Session) decorateRuntimeError(err error) error {
 	if !errors.As(err, &re) || re.Location != nil || re.Stack == "" {
 		return err
 	}
-	if mapped, loc := s.sourceMaps.MapStack(re.Stack); loc != nil {
+	_, tx := s.currentHMRScript()
+	var mapped string
+	var loc *protocol.SourceLocation
+	if tx != nil {
+		mapped, loc = tx.MapStack(re.Stack)
+	} else {
+		mapped, loc = s.sourceMaps.MapStack(re.Stack)
+	}
+	if loc != nil {
 		re.MappedStack = mapped
 		re.Location = loc
 	}

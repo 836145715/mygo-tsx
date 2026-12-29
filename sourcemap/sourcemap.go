@@ -217,38 +217,112 @@ type ModuleMap struct {
 // Registry holds script source maps for one Session. It is safe for concurrent
 // use (registration happens on the JS goroutine, lookup may run on either the
 // JS goroutine or the UI/error thread).
+//
+// Maps are tied to live module scripts: each module owns at most one map in
+// the script that currently contains its factory. Unchanged modules keep maps
+// in older script entries for as long as their module stays active, so no
+// fixed-size script FIFO can evict them. Hot updates stage registrations in a
+// Transaction that replaces module ownership only on commit; failed updates
+// discard staged maps without touching committed ones.
 type Registry struct {
 	mu      sync.RWMutex
 	scripts map[string][]*ModuleMap
-	order   []string
-	max     int
+	owners  map[string]string // moduleID -> current script
 }
 
-// NewRegistry creates an empty registry retaining the most recent scripts
-// (default 8 generated bootstrap/hot-update scripts).
+// NewRegistry creates an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{scripts: make(map[string][]*ModuleMap), max: 8}
+	return &Registry{scripts: make(map[string][]*ModuleMap), owners: make(map[string]string)}
 }
 
-// ResetScript clears module maps for script, used before executing a new hot
-// update that reuses the same script name.
+// ResetScript clears module maps for script, used before executing a script
+// that reuses the same name. Modules owned by the script lose their ownership.
 func (r *Registry) ResetScript(script string) {
 	if r == nil || script == "" {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.scripts, script)
-	r.dropOrderLocked(script)
+	r.removeScriptLocked(script)
 }
 
-func (r *Registry) dropOrderLocked(script string) {
-	for i, s := range r.order {
-		if s == script {
-			r.order = append(r.order[:i], r.order[i+1:]...)
-			return
+func (r *Registry) removeModuleFromScriptLocked(script, moduleID string) {
+	list := r.scripts[script]
+	if len(list) == 0 {
+		return
+	}
+	out := list[:0]
+	for _, m := range list {
+		if m.ModuleID != moduleID {
+			out = append(out, m)
 		}
 	}
+	if len(out) == 0 {
+		delete(r.scripts, script)
+		return
+	}
+	r.scripts[script] = out
+}
+
+func (r *Registry) removeOwnerLocked(moduleID string) {
+	script, ok := r.owners[moduleID]
+	if !ok {
+		return
+	}
+	delete(r.owners, moduleID)
+	r.removeModuleFromScriptLocked(script, moduleID)
+}
+
+func (r *Registry) removeScriptLocked(script string) {
+	list := r.scripts[script]
+	for _, m := range list {
+		if r.owners[m.ModuleID] == script {
+			delete(r.owners, m.ModuleID)
+		}
+	}
+	delete(r.scripts, script)
+}
+
+// commitModuleLocked adds/replaces one module's map under script and moves its
+// ownership there, removing the superseded map from the previous script.
+func (r *Registry) commitModuleLocked(script string, entry *ModuleMap) {
+	if oldScript, ok := r.owners[entry.ModuleID]; ok && oldScript != script {
+		r.removeModuleFromScriptLocked(oldScript, entry.ModuleID)
+	}
+	list := r.scripts[script]
+	replaced := false
+	for i, m := range list {
+		if m.ModuleID == entry.ModuleID {
+			list[i] = entry
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		list = append(list, entry)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].LineOffset < list[j].LineOffset })
+	r.scripts[script] = list
+	r.owners[entry.ModuleID] = script
+}
+
+func decodeModuleMap(moduleID, sourceName string, lineOffset int, mapJSON string) (*ModuleMap, error) {
+	if moduleID == "" || mapJSON == "" {
+		return nil, nil
+	}
+	decoded, err := Parse([]byte(mapJSON))
+	if err != nil {
+		return nil, err
+	}
+	if sourceName == "" {
+		sourceName = moduleID
+	}
+	return &ModuleMap{
+		ModuleID:   moduleID,
+		SourceName: sourceName,
+		LineOffset: lineOffset,
+		Map:        decoded,
+	}, nil
 }
 
 // RegisterModule parses mapJSON (if non-empty) and adds/replaces one module
@@ -261,57 +335,105 @@ func (r *Registry) RegisterModule(script, moduleID, sourceName string, lineOffse
 	if mapJSON == "" {
 		return nil
 	}
-	decoded, err := Parse([]byte(mapJSON))
+	entry, err := decodeModuleMap(moduleID, sourceName, lineOffset, mapJSON)
 	if err != nil {
 		return err
 	}
-	if sourceName == "" {
-		sourceName = moduleID
-	}
-	entry := &ModuleMap{
-		ModuleID:   moduleID,
-		SourceName: sourceName,
-		LineOffset: lineOffset,
-		Map:        decoded,
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	list := r.scripts[script]
-	replaced := false
-	for i, m := range list {
-		if m.ModuleID == moduleID {
-			list[i] = entry
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		list = append(list, entry)
-	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].LineOffset < list[j].LineOffset })
-	r.scripts[script] = list
-	if !replaced || len(r.order) == 0 {
-		if !contains(r.order, script) {
-			r.order = append(r.order, script)
-		}
-	}
-	if r.max > 0 && len(r.order) > r.max {
-		drop := r.order[:len(r.order)-r.max]
-		r.order = r.order[len(r.order)-r.max:]
-		for _, s := range drop {
-			delete(r.scripts, s)
-		}
-	}
+	r.commitModuleLocked(script, entry)
 	return nil
 }
 
-func contains(list []string, v string) bool {
-	for _, x := range list {
-		if x == v {
-			return true
+// Transaction stages module map registrations for one hot-update script.
+// RegisterModule calls during the transaction stay isolated from the
+// committed Registry; Commit atomically replaces each module's map and prunes
+// removed/inactive modules, while Rollback discards the staged maps.
+type Transaction struct {
+	reg     *Registry
+	script  string
+	mu      sync.Mutex
+	entries map[string]*ModuleMap
+	done    bool
+}
+
+// BeginTransaction starts a staged map transaction for script.
+func (r *Registry) BeginTransaction(script string) *Transaction {
+	if r == nil || script == "" {
+		return nil
+	}
+	return &Transaction{reg: r, script: script, entries: make(map[string]*ModuleMap)}
+}
+
+// RegisterModule stages one module map for the transaction's script.
+func (t *Transaction) RegisterModule(moduleID, sourceName string, lineOffset int, mapJSON string) error {
+	if t == nil || moduleID == "" || mapJSON == "" {
+		return nil
+	}
+	entry, err := decodeModuleMap(moduleID, sourceName, lineOffset, mapJSON)
+	if err != nil {
+		return err
+	}
+	if entry == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return nil
+	}
+	t.entries[moduleID] = entry
+	return nil
+}
+
+// Commit publishes the staged maps. When active is non-empty, committed
+// modules not in active are pruned; removed modules are always pruned.
+func (t *Transaction) Commit(active, removed []string) {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return
+	}
+	t.done = true
+	entries := t.entries
+	t.entries = nil
+	reg := t.reg
+	if reg == nil {
+		return
+	}
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	for _, id := range removed {
+		reg.removeOwnerLocked(id)
+	}
+	if len(active) > 0 {
+		set := make(map[string]bool, len(active))
+		for _, id := range active {
+			set[id] = true
+		}
+		for id := range reg.owners {
+			if !set[id] {
+				reg.removeOwnerLocked(id)
+			}
 		}
 	}
-	return false
+	for _, entry := range entries {
+		reg.commitModuleLocked(t.script, entry)
+	}
+}
+
+// Rollback discards all staged maps; committed maps are untouched.
+func (t *Transaction) Rollback() {
+	if t == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.done = true
+	t.entries = nil
 }
 
 // ScriptCount reports how many scripts currently have maps.
@@ -332,6 +454,10 @@ func (r *Registry) MapFrame(file string, line, column int) (protocol.SourceLocat
 	r.mu.RLock()
 	list := r.lookupListLocked(file)
 	r.mu.RUnlock()
+	return lookupInModuleList(list, line, column)
+}
+
+func lookupInModuleList(list []*ModuleMap, line, column int) (protocol.SourceLocation, bool) {
 	if len(list) == 0 {
 		return protocol.SourceLocation{}, false
 	}
@@ -362,6 +488,44 @@ func (r *Registry) MapFrame(file string, line, column int) (protocol.SourceLocat
 	return loc, true
 }
 
+func sameScript(file, script string) bool {
+	if file == script {
+		return true
+	}
+	if script == "" {
+		return false
+	}
+	return path.Base(strings.ReplaceAll(file, "\\", "/")) == path.Base(strings.ReplaceAll(script, "\\", "/"))
+}
+
+// MapFrame resolves a location using staged maps for the transaction's script
+// first, falling back to committed maps (for example unchanged modules living
+// in older scripts). This lets failed hot-update stacks map to TSX without
+// publishing staged maps into the live Registry.
+func (t *Transaction) MapFrame(file string, line, column int) (protocol.SourceLocation, bool) {
+	if t == nil || file == "" || line <= 0 {
+		return protocol.SourceLocation{}, false
+	}
+	t.mu.Lock()
+	script := t.script
+	var list []*ModuleMap
+	if sameScript(file, script) && len(t.entries) > 0 {
+		list = make([]*ModuleMap, 0, len(t.entries))
+		for _, entry := range t.entries {
+			list = append(list, entry)
+		}
+		sort.SliceStable(list, func(i, j int) bool { return list[i].LineOffset < list[j].LineOffset })
+	}
+	t.mu.Unlock()
+	if loc, ok := lookupInModuleList(list, line, column); ok {
+		return loc, true
+	}
+	if t.reg != nil {
+		return t.reg.MapFrame(file, line, column)
+	}
+	return protocol.SourceLocation{}, false
+}
+
 func (r *Registry) lookupListLocked(file string) []*ModuleMap {
 	if list := r.scripts[file]; len(list) > 0 {
 		return list
@@ -389,6 +553,20 @@ func (r *Registry) MapStack(stack string) (string, *protocol.SourceLocation) {
 	if r == nil || strings.TrimSpace(stack) == "" {
 		return "", nil
 	}
+	return mapStackWith(stack, r.MapFrame)
+}
+
+func (t *Transaction) MapStack(stack string) (string, *protocol.SourceLocation) {
+	if t == nil || strings.TrimSpace(stack) == "" {
+		return "", nil
+	}
+	return mapStackWith(stack, t.MapFrame)
+}
+
+func mapStackWith(stack string, mapFrame func(file string, line, column int) (protocol.SourceLocation, bool)) (string, *protocol.SourceLocation) {
+	if strings.TrimSpace(stack) == "" {
+		return "", nil
+	}
 	lines := strings.Split(strings.ReplaceAll(stack, "\r\n", "\n"), "\n")
 	out := make([]string, len(lines))
 	var first *protocol.SourceLocation
@@ -400,7 +578,7 @@ func (r *Registry) MapStack(stack string) (string, *protocol.SourceLocation) {
 			colNo, err2 := strconv.Atoi(m[4])
 			file := m[2]
 			if err1 == nil && err2 == nil {
-				if loc, ok := r.MapFrame(file, lineNo, colNo); ok {
+				if loc, ok := mapFrame(file, lineNo, colNo); ok {
 					out[i] = m[1] + "(" + loc.String() + ")" + m[5]
 					if first == nil {
 						l := loc
@@ -416,7 +594,7 @@ func (r *Registry) MapStack(stack string) (string, *protocol.SourceLocation) {
 			colNo, err2 := strconv.Atoi(m[4])
 			file := m[2]
 			if err1 == nil && err2 == nil {
-				if loc, ok := r.MapFrame(file, lineNo, colNo); ok {
+				if loc, ok := mapFrame(file, lineNo, colNo); ok {
 					out[i] = m[1] + loc.String() + m[5]
 					if first == nil {
 						l := loc

@@ -59,8 +59,71 @@ func signalImportNames(src string) map[string]bool {
 	return names
 }
 
-func findArrowExprEnd(src string, pos int) int {
+// skipTopLevelStatement advances past one top-level statement, skipping
+// strings, comments and balanced delimiters. It stops at a top-level
+// semicolon, a newline after some content, or EOF. Newlines inside balanced
+// delimiters do not terminate the statement.
+func skipTopLevelStatement(src string, pos int) int {
 	paren, brace, bracket := 0, 0, 0
+	seen := false
+	for i := pos; i < len(src); i++ {
+		c := src[i]
+		switch {
+		case c == '/' && i+1 < len(src) && src[i+1] == '/':
+			i = skipLineComment(src, i+2) - 1
+		case c == '/' && i+1 < len(src) && src[i+1] == '*':
+			i = skipBlockComment(src, i) - 1
+		case c == '\'' || c == '"':
+			i = skipQuoted(src, i, c) - 1
+			seen = true
+		case c == '`':
+			i = skipTemplate(src, i) - 1
+			seen = true
+		case c == '(':
+			paren++
+			seen = true
+		case c == ')':
+			if paren > 0 {
+				paren--
+			}
+			seen = true
+		case c == '{':
+			brace++
+			seen = true
+		case c == '}':
+			if brace > 0 {
+				brace--
+			}
+			seen = true
+			if paren == 0 && brace == 0 && bracket == 0 {
+				// A top-level block closed; consume an immediately following
+				// semicolon or let the next newline end the statement.
+			}
+		case c == '[':
+			bracket++
+			seen = true
+		case c == ']':
+			if bracket > 0 {
+				bracket--
+			}
+			seen = true
+		case c == ';' && paren == 0 && brace == 0 && bracket == 0:
+			return i + 1
+		case (c == '\n' || c == '\r') && paren == 0 && brace == 0 && bracket == 0 && seen:
+			return i + 1
+		default:
+			if c != ' ' && c != '\t' {
+				seen = true
+			}
+		}
+	}
+	return len(src)
+}
+
+// skipTypeAnnotation advances from just after a ':' in a variable declaration
+// to the top-level '=' of the initializer (not the '=' of a '=>' arrow type).
+func skipTypeAnnotation(src string, pos int) int {
+	paren, brace, bracket, angle := 0, 0, 0, 0
 	for i := pos; i < len(src); i++ {
 		c := src[i]
 		switch {
@@ -77,56 +140,139 @@ func findArrowExprEnd(src string, pos int) int {
 		case c == ')':
 			if paren > 0 {
 				paren--
-			} else if brace == 0 && bracket == 0 {
-				return i
 			}
 		case c == '{':
 			brace++
 		case c == '}':
 			if brace > 0 {
 				brace--
-			} else if paren == 0 && bracket == 0 {
-				return i
 			}
 		case c == '[':
 			bracket++
 		case c == ']':
 			if bracket > 0 {
 				bracket--
-			} else if paren == 0 && brace == 0 {
-				return i
 			}
-		case paren == 0 && brace == 0 && bracket == 0 && (c == ';' || c == '\n' || c == ','):
+		case c == '<':
+			angle++
+		case c == '>' && angle > 0:
+			angle--
+		case c == '=' && paren == 0 && brace == 0 && bracket == 0 && angle == 0:
+			if i+1 < len(src) && src[i+1] == '>' {
+				i++
+				continue
+			}
 			return i
 		}
 	}
 	return len(src)
 }
 
-func findClassBodyEnd(src string, classPos int) int {
-	for i := classPos; i < len(src); i++ {
+// advanceCallEnd consumes trailing trivia after a direct signal(...) call and
+// returns the index of the next token plus whether a line break separated them.
+func advanceExpressionEnd(src string, pos int) (int, bool, bool) {
+	sawNewline := false
+	i := pos
+	for i < len(src) {
 		c := src[i]
-		switch {
-		case c == '/' && i+1 < len(src) && src[i+1] == '/':
-			i = skipLineComment(src, i+2) - 1
-		case c == '/' && i+1 < len(src) && src[i+1] == '*':
-			i = skipBlockComment(src, i) - 1
-		case c == '\'' || c == '"':
-			i = skipQuoted(src, i, c) - 1
-		case c == '`':
-			i = skipTemplate(src, i) - 1
-		case c == '{':
-			end := findBalancedFrom(src, i, '{', '}')
-			if end < 0 {
-				return len(src)
-			}
-			return end + 1
+		if c == ' ' || c == '\t' || c == '\r' {
+			i++
+			continue
 		}
+		if c == '\n' {
+			sawNewline = true
+			i++
+			continue
+		}
+		if c == '/' && i+1 < len(src) && src[i+1] == '/' {
+			// Line comment stops before the newline; the loop consumes it next.
+			i = skipLineComment(src, i+2)
+			continue
+		}
+		if c == '/' && i+1 < len(src) && src[i+1] == '*' {
+			end := skipBlockComment(src, i)
+			if strings.IndexByte(src[i:end], '\n') >= 0 {
+				sawNewline = true
+			}
+			i = end
+			continue
+		}
+		break
 	}
-	return len(src)
+	if i >= len(src) {
+		return i, sawNewline, true
+	}
+	c := src[i]
+	switch {
+	case c == ';':
+		return i + 1, sawNewline, true
+	case c == '\n' || c == '\r':
+		return i, true, true
+	case sawNewline:
+		return i, true, true
+	default:
+		return i, sawNewline, false
+	}
 }
 
-// stateCellEdits finds top-level direct signal(...) calls to wrap.
+// parseStateCellDeclaration checks one top-level const/let/var declaration at
+// kwEnd. It instruments only a single named declarator whose initializer is a
+// direct signal(...) call and whose expression ends at that call.
+func parseStateCellDeclaration(src string, declPos, kwEnd int, signalNames map[string]bool, siteID int) (stateEdit, int, bool) {
+	i := skipTrivia(src, kwEnd)
+	if i >= len(src) || !isIdentStart(src[i]) {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	_, end := readIdentifier(src, i)
+	i = skipTrivia(src, end)
+	if i < len(src) && src[i] == ':' {
+		i = skipTypeAnnotation(src, i+1)
+		i = skipTrivia(src, i)
+	}
+	if i >= len(src) || src[i] != '=' || (i+1 < len(src) && src[i+1] == '>') {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	i = skipTrivia(src, i+1)
+	if i >= len(src) || !isIdentStart(src[i]) {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	callStart := i
+	word, wordEnd := readIdentifier(src, i)
+	if !signalNames[word] {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	j := skipTrivia(src, wordEnd)
+	if j < len(src) && src[j] == '<' {
+		gEnd := findBalancedFrom(src, j, '<', '>')
+		if gEnd < 0 {
+			return stateEdit{}, skipTopLevelStatement(src, declPos), false
+		}
+		j = skipTrivia(src, gEnd+1)
+	}
+	if j >= len(src) || src[j] != '(' {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	closeIdx := findBalancedFrom(src, j, '(', ')')
+	if closeIdx < 0 {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	callEnd := closeIdx + 1
+	next, _, ok := advanceExpressionEnd(src, callEnd)
+	if !ok {
+		return stateEdit{}, skipTopLevelStatement(src, declPos), false
+	}
+	call := src[callStart:callEnd]
+	edit := stateEdit{
+		start: callStart,
+		end:   callEnd,
+		repl:  fmt.Sprintf("__mygo_hmr_state(%d, () => %s)", siteID, call),
+	}
+	return edit, next, true
+}
+
+// stateCellEdits finds strict top-level `(const|let|var) x = signal(...)`
+// declarations to wrap. Calls inside loops, conditionals, object methods,
+// default parameters, arrays and arbitrary expressions are left unchanged.
 func stateCellEdits(src string) []stateEdit {
 	signalNames := signalImportNames(src)
 	if len(signalNames) == 0 {
@@ -137,100 +283,60 @@ func stateCellEdits(src string) []stateEdit {
 	var edits []stateEdit
 	siteID := 0
 	for i := 0; i < len(src); {
-		if segIdx < len(segments) && i >= segments[segIdx].start {
-			if i < segments[segIdx].end {
+		if segIdx < len(segments) {
+			if i >= segments[segIdx].end {
+				segIdx++
+				continue
+			}
+			if i >= segments[segIdx].start {
 				i = segments[segIdx].end
 				continue
 			}
-			segIdx++
-			continue
 		}
-		c := src[i]
-		if c == '/' && i+1 < len(src) && src[i+1] == '/' {
-			i = skipLineComment(src, i+2)
-			continue
+		i = skipTrivia(src, i)
+		if i >= len(src) {
+			break
 		}
-		if c == '/' && i+1 < len(src) && src[i+1] == '*' {
-			i = skipBlockComment(src, i)
-			continue
-		}
-		if c == '\'' || c == '"' {
-			i = skipQuoted(src, i, c)
-			continue
-		}
-		if c == '`' {
-			i = skipTemplate(src, i)
-			continue
-		}
-		// Arrow function: skip its block or expression body so calls inside
-		// helper/component arrows are not treated as module initialization.
-		if c == '=' && i+1 < len(src) && src[i+1] == '>' {
-			j := skipTrivia(src, i+2)
-			var end int
-			if j < len(src) && src[j] == '{' {
-				bodyEnd := findBalancedFrom(src, j, '{', '}')
-				if bodyEnd < 0 {
-					end = len(src)
-				} else {
-					end = bodyEnd + 1
-				}
-			} else {
-				end = findArrowExprEnd(src, j)
-			}
-			if end <= i {
-				end = i + 2
-			}
-			i = end
-			continue
-		}
-		if isIdentStart(c) {
+		if isIdentStart(src[i]) {
 			word, end := readIdentifier(src, i)
-			if word == "function" {
-				fnEnd := findFunctionBodyEnd(src, i)
-				if fnEnd > i {
-					i = fnEnd
+			declWord := word
+			afterKw := end
+			if word == "export" {
+				j := skipTrivia(src, end)
+				if j < len(src) && isIdentStart(src[j]) {
+					w2, e2 := readIdentifier(src, j)
+					if w2 == "const" || w2 == "let" || w2 == "var" {
+						declWord = w2
+						afterKw = e2
+					} else {
+						i = skipTopLevelStatement(src, i)
+						continue
+					}
+				} else {
+					i = skipTopLevelStatement(src, i)
 					continue
 				}
 			}
-			if word == "class" {
-				classEnd := findClassBodyEnd(src, i)
-				if classEnd > i {
-					i = classEnd
+			if declWord == "const" || declWord == "let" || declWord == "var" {
+				edit, next, ok := parseStateCellDeclaration(src, i, afterKw, signalNames, siteID)
+				if ok {
+					edits = append(edits, edit)
+					siteID++
+					i = next
 					continue
 				}
-			}
-			if signalNames[word] {
-				prev := byte(0)
-				if i > 0 {
-					prev = src[i-1]
+				if next <= i {
+					next = i + 1
 				}
-				if prev != '.' {
-					j := skipTrivia(src, end)
-					if j < len(src) && src[j] == '<' {
-						if gEnd := findBalancedFrom(src, j, '<', '>'); gEnd >= 0 {
-							j = skipTrivia(src, gEnd+1)
-						}
-					}
-					if j < len(src) && src[j] == '(' {
-						closeIdx := findBalancedFrom(src, j, '(', ')')
-						if closeIdx >= 0 {
-							call := src[i : closeIdx+1]
-							edits = append(edits, stateEdit{
-								start: i,
-								end:   closeIdx + 1,
-								repl:  fmt.Sprintf("__mygo_hmr_state(%d, () => %s)", siteID, call),
-							})
-							siteID++
-							i = closeIdx + 1
-							continue
-						}
-					}
-				}
+				i = next
+				continue
 			}
-			i = end
-			continue
 		}
-		i++
+		next := skipTopLevelStatement(src, i)
+		if next <= i {
+			next = i + 1
+		}
+		i = next
 	}
 	return edits
 }
