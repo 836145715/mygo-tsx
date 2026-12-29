@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
+	"fmt"
 
 	"mygotsx/protocol"
 )
@@ -224,24 +224,33 @@ func (ins *Instance) DevToolsSnapshot() (DevToolsSnapshot, error) {
 	if sess != nil {
 		script := sess.Script()
 		if script != nil && !script.InLoop() {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			raw, err := script.Call(ctx, "__mygo_devtools_snapshot")
-			cancel()
-			if err == nil {
-				if text, ok := raw.(string); ok && text != "" {
-					var jsSnap struct {
-						Core *DevToolsReactive `json:"core"`
-						HMR  *DevToolsHMR      `json:"hmr"`
-					}
-					if json.Unmarshal([]byte(text), &jsSnap) == nil {
-						if jsSnap.Core != nil {
-							snap.Reactive = *jsSnap.Core
-						}
-						if jsSnap.HMR != nil {
-							snap.HMR = jsSnap.HMR
-							snap.Components = jsSnap.HMR.Instances
-						}
-					}
+			if failed := script.Failed(); failed != nil {
+				return snap, fmt.Errorf("devtools snapshot: script failed: %w", failed)
+			}
+			if script.HasExport("__mygo_devtools_snapshot") {
+				// Do not use a short context timeout here: Script.Call interrupts the
+				// event loop on context expiry, which would poison a healthy Session.
+				raw, err := script.Call(context.Background(), "__mygo_devtools_snapshot")
+				if err != nil {
+					return snap, fmt.Errorf("devtools snapshot: %w", err)
+				}
+				text, ok := raw.(string)
+				if !ok || text == "" {
+					return snap, fmt.Errorf("devtools snapshot: expected non-empty JSON string, got %T", raw)
+				}
+				var jsSnap struct {
+					Core *DevToolsReactive `json:"core"`
+					HMR  *DevToolsHMR      `json:"hmr"`
+				}
+				if err := json.Unmarshal([]byte(text), &jsSnap); err != nil {
+					return snap, fmt.Errorf("devtools snapshot: invalid JSON: %w", err)
+				}
+				if jsSnap.Core != nil {
+					snap.Reactive = *jsSnap.Core
+				}
+				if jsSnap.HMR != nil {
+					snap.HMR = jsSnap.HMR
+					snap.Components = jsSnap.HMR.Instances
 				}
 			}
 		}

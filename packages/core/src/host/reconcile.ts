@@ -16,7 +16,7 @@ import {
   getCurrentOwner,
   setCurrentOwner,
 } from "../reactive";
-import { flushOps } from "../bridge-ops";
+import { checkpointOps, dropOpsSince, flushOps } from "../bridge-ops";
 import {
   isHmrProxy,
   registerHmrInstance,
@@ -65,6 +65,8 @@ interface ReconcileOptions {
   hmrTree: boolean;
   /** When set (including null), reconcile runs under this provider scope. */
   providerScope?: ProviderScope | null;
+  /** Optional collector for entries newly mounted during a successful call. */
+  created?: Entry[];
 }
 
 let updatePassActive = false;
@@ -189,34 +191,54 @@ export function renderHmrInstance(inst: HmrInstance): boolean {
     if (wasRendered && updatePassActive) updateRerenderCount++;
     return false;
   }
-  if (inst.renderOwner) {
-    inst.renderOwner.dispose();
-    inst.renderOwner = null;
-  }
-  inst.renderOwner = nextOwner;
+  const checkpoint = checkpointOps();
+  const created: Entry[] = [];
+  let nextChildren: Entry[] = [];
   let mountFailed = false;
   setCurrentOwner(entry);
   try {
-    entry.children = reconcileChildrenInto(
+    nextChildren = reconcileChildrenInto(
       rendered,
       entry.children,
       entry.parentHost,
       entry,
-      { hmrTree: true, providerScope: inst.scope }
+      { hmrTree: true, providerScope: inst.scope, created }
     );
     entry.parentHost.syncChildren();
   } catch (err) {
     mountFailed = true;
     inst.failed = true;
     reportError(err);
+    for (const child of created) {
+      try {
+        if (!child.disposed) child.disposeTree();
+      } catch (_) {
+        // best-effort cleanup of partially mounted entries
+      }
+    }
+    dropOpsSince(checkpoint);
   } finally {
     setCurrentOwner(prevOwner);
   }
+  if (mountFailed) {
+    // Evaluate/reconcile before replacing: keep the old render owner/children
+    // and cleanup registrations when the new branch failed to mount.
+    nextOwner.dispose();
+    inst.signature = inst.proxy.__mygoHmrSignature;
+    if (wasRendered && updatePassActive) updateRerenderCount++;
+    return false;
+  }
+  if (inst.renderOwner) {
+    inst.renderOwner.dispose();
+    inst.renderOwner = null;
+  }
+  inst.renderOwner = nextOwner;
+  entry.children = nextChildren;
   inst.renders++;
   inst.signature = inst.proxy.__mygoHmrSignature;
-  if (!mountFailed) inst.failed = false;
+  inst.failed = false;
   if (wasRendered && updatePassActive) updateRerenderCount++;
-  return !inst.failed;
+  return true;
 }
 
 function entryMatches(entry: Entry, norm: any): boolean {
@@ -279,24 +301,28 @@ export function reconcileChildrenInto(
   parentOwner: Owner,
   options: ReconcileOptions
 ): Entry[] {
+  const checkpoint = checkpointOps();
   const norms: any[] = [];
-  expandDescriptors(value, norms);
   const old = (oldEntries || []).filter((e) => e && !e.disposed);
   const used = new Array<boolean>(old.length).fill(false);
   const next: Entry[] = [];
+  const mounted: Entry[] = [];
+  const replaced: Entry[] = [];
   const prevOwner = getCurrentOwner();
   const prevScope = getCurrentProviderScope();
-  if (options && Object.prototype.hasOwnProperty.call(options, "providerScope")) {
-    setCurrentProviderScope(options.providerScope === undefined ? prevScope : options.providerScope);
-  }
+  let succeeded = false;
   try {
+    expandDescriptors(value, norms);
+    if (options && Object.prototype.hasOwnProperty.call(options, "providerScope")) {
+      setCurrentProviderScope(options.providerScope === undefined ? prevScope : options.providerScope);
+    }
     for (const norm of norms) {
       const idx = findMatch(norm, old, used);
       let entry: Entry | null = null;
       if (idx >= 0) {
         used[idx] = true;
         entry = tryReuseEntry(old[idx], norm, parentHost);
-        if (entry === null) old[idx].disposeTree();
+        if (entry === null) replaced.push(old[idx]);
       }
       if (!entry) {
         const mountPrevOwner = getCurrentOwner();
@@ -308,15 +334,35 @@ export function reconcileChildrenInto(
           if (options && options.hmrTree) leaveHmrMount();
           setCurrentOwner(mountPrevOwner);
         }
+        if (entry) mounted.push(entry);
       }
       if (entry) next.push(entry);
     }
+    succeeded = true;
+  } catch (err) {
+    for (const entry of mounted) {
+      try {
+        if (!entry.disposed) entry.disposeTree();
+      } catch (_) {
+        // best-effort cleanup of partially mounted entries
+      }
+    }
+    dropOpsSince(checkpoint);
+    throw err;
   } finally {
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
   }
-  for (let i = 0; i < old.length; i++) {
-    if (!used[i]) old[i].disposeTree();
+  if (succeeded) {
+    if (options && options.created) {
+      for (const entry of mounted) options.created.push(entry);
+    }
+    for (const entry of replaced) {
+      if (!entry.disposed) entry.disposeTree();
+    }
+    for (let i = 0; i < old.length; i++) {
+      if (!used[i] && !old[i].disposed) old[i].disposeTree();
+    }
   }
   return next;
 }
@@ -472,154 +518,279 @@ function tryReusePlainComponent(
     old.componentProps = newProps;
     return old;
   }
+  const checkpoint = checkpointOps();
+  let nextChildren: Entry[] = [];
+  const created: Entry[] = [];
+  setCurrentOwner(old);
+  try {
+    nextChildren = reconcileChildrenInto(rendered, old.children, parentHost, old, {
+      hmrTree: true,
+      created,
+    });
+    parentHost.syncChildren();
+  } catch (err) {
+    for (const child of created) {
+      try {
+        if (!child.disposed) child.disposeTree();
+      } catch (_) {
+        // best-effort cleanup
+      }
+    }
+    nextOwner.dispose();
+    dropOpsSince(checkpoint);
+    throw err;
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
   old.renderOwner.dispose();
   old.renderOwner = nextOwner;
   old.componentProps = newProps;
   old.key = getDescriptorKey(norm);
-  setCurrentOwner(old);
-  try {
-    old.children = reconcileChildrenInto(rendered, old.children, parentHost, old, { hmrTree: true });
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  parentHost.syncChildren();
+  old.children = nextChildren;
   return old;
 }
 
-function updateShowEntry(entry: ShowEntry, norm: any, parentHost: HostNode): Entry {
-  if (entry.effect) {
-    entry.effect.dispose();
-    entry.effect = null;
+function resolveShowOn(when: any): boolean {
+  if (typeof when === "function") return Boolean(when());
+  if (when && typeof when === "object" && typeof when.get === "function") {
+    return Boolean(when.get());
   }
-  entry.when = norm.when;
-  entry.childrenDesc = norm.children;
-  entry.fallbackDesc = norm.fallback;
-  entry.key = getDescriptorKey(norm);
-  entry.providerScope = getCurrentProviderScope();
-  let on = false;
-  if (typeof entry.when === "function") on = Boolean(entry.when());
-  else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
-    on = Boolean(entry.when.get());
-  } else on = Boolean(entry.when);
+  return Boolean(when);
+}
 
+function updateShowEntry(entry: ShowEntry, norm: any, parentHost: HostNode): Entry {
+  // Evaluate the new condition before replacing entry fields or disposing the
+  // old effect; a throwing callback leaves the old Show intact and functional.
+  const nextWhen = norm.when;
+  const nextChildrenDesc = norm.children;
+  const nextFallbackDesc = norm.fallback;
+  const nextKey = getDescriptorKey(norm);
+  const nextScope = getCurrentProviderScope();
+  const on = resolveShowOn(nextWhen);
   const prevOwner = getCurrentOwner();
-  const prevScope = setCurrentProviderScope(entry.providerScope);
+  const prevScope = setCurrentProviderScope(nextScope);
   setCurrentOwner(entry);
   try {
     if (entry.hasBranch && on === entry.lastOn) {
-      entry.branch = reconcileChildrenInto(
-        on ? entry.childrenDesc : entry.fallbackDesc,
+      const nextBranch = reconcileChildrenInto(
+        on ? nextChildrenDesc : nextFallbackDesc,
         entry.branch,
         parentHost,
         entry,
-        { hmrTree: true, providerScope: entry.providerScope }
+        { hmrTree: true, providerScope: nextScope }
       );
-      parentHost.syncChildren();
-    } else {
-      const old = entry.branch;
-      const mounted: Entry[] = [];
-      if (entry.reconcileCapable) enterHmrMount();
-      try {
-        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, mounted, parentHost);
-      } finally {
-        if (entry.reconcileCapable) leaveHmrMount();
+      if (entry.effect) {
+        entry.effect.dispose();
+        entry.effect = null;
       }
-      entry.branch = mounted;
-      entry.lastOn = on;
-      entry.hasBranch = true;
+      entry.when = nextWhen;
+      entry.childrenDesc = nextChildrenDesc;
+      entry.fallbackDesc = nextFallbackDesc;
+      entry.key = nextKey;
+      entry.providerScope = nextScope;
+      entry.branch = nextBranch;
       parentHost.syncChildren();
-      for (const item of old) item.disposeTree();
+      installShowEffect(entry, parentHost);
+      return entry;
+    }
+    // New branch: mount it before touching the old branch/effect so a mount
+    // failure keeps the previous branch live.
+    const oldBranch = entry.branch;
+    const nextBranch: Entry[] = [];
+    const checkpoint = checkpointOps();
+    if (entry.reconcileCapable) enterHmrMount();
+    try {
+      mountChildrenInto(on ? nextChildrenDesc : nextFallbackDesc, nextBranch, parentHost);
+    } catch (err) {
+      for (const item of nextBranch) {
+        try {
+          if (!item.disposed) item.disposeTree();
+        } catch (_) {
+          // best-effort cleanup
+        }
+      }
+      dropOpsSince(checkpoint);
+      throw err;
+    } finally {
+      if (entry.reconcileCapable) leaveHmrMount();
+    }
+    if (entry.effect) {
+      entry.effect.dispose();
+      entry.effect = null;
+    }
+    entry.when = nextWhen;
+    entry.childrenDesc = nextChildrenDesc;
+    entry.fallbackDesc = nextFallbackDesc;
+    entry.key = nextKey;
+    entry.providerScope = nextScope;
+    entry.branch = nextBranch;
+    entry.lastOn = on;
+    entry.hasBranch = true;
+    parentHost.syncChildren();
+    installShowEffect(entry, parentHost);
+    for (const item of oldBranch) {
+      if (!item.disposed) item.disposeTree();
     }
   } finally {
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
   }
-  installShowEffect(entry, parentHost);
   return entry;
 }
 
-function updateForEntry(entry: ForEntry, norm: any, parentHost: HostNode): Entry {
-  if (entry.effect) {
-    entry.effect.dispose();
-    entry.effect = null;
-  }
-  entry.each = norm.each;
-  entry.keyFn = norm.key;
-  entry.render = norm.render;
-  entry.providerScope = getCurrentProviderScope();
+function resolveForItems(each: any): any[] {
   let items: any[];
-  if (typeof entry.each === "function") items = entry.each();
-  else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
-    items = entry.each.get();
-  } else items = entry.each;
-  if (!Array.isArray(items)) items = items === null || items === undefined ? [] : Array.from(items as any);
+  if (typeof each === "function") items = each();
+  else if (each && typeof each === "object" && typeof each.get === "function") {
+    items = each.get();
+  } else items = each;
+  if (!Array.isArray(items)) {
+    items = items === null || items === undefined ? [] : Array.from(items as any);
+  }
+  return items;
+}
+
+function updateForEntry(entry: ForEntry, norm: any, parentHost: HostNode): Entry {
+  // Evaluate each/keys before replacing fields or disposing the old effect.
+  const nextEach = norm.each;
+  const nextKeyFn = norm.key;
+  const nextRender = norm.render;
+  const nextScope = getCurrentProviderScope();
+  const items = resolveForItems(nextEach);
+  const keys: any[] = [];
+  const seenKeys = new Set<any>();
+  for (let i = 0; i < items.length; i++) {
+    let key: any = nextKeyFn ? nextKeyFn(items[i], i) : i;
+    if (seenKeys.has(key)) {
+      reportError(new Error("For: duplicate key " + String(key)));
+      key = Symbol("duplicate-key");
+    }
+    seenKeys.add(key);
+    keys.push(key);
+  }
 
   const oldMap = new Map<any, ForRow>();
   for (const row of entry.rows) oldMap.set(row.key, row);
-  const nextRows: ForRow[] = [];
-  const toDispose: ForRow[] = [];
-  const seenKeys = new Set<any>();
   const prevOwner = getCurrentOwner();
-  const prevScope = setCurrentProviderScope(entry.providerScope);
+  const prevScope = setCurrentProviderScope(nextScope);
   if (entry.reconcileCapable) enterHmrMount();
+
+  interface StagedExisting {
+    row: ForRow;
+    item: any;
+    entries: Entry[];
+    renderOwner: Owner;
+    oldRenderOwner: Owner | null;
+  }
+  const checkpoint = checkpointOps();
+  const ordered: Array<{ kind: "existing"; stage: StagedExisting } | { kind: "new"; row: ForRow }> = [];
+  const stagedExisting: StagedExisting[] = [];
+  const createdRows: ForRow[] = [];
   try {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      let key: any = entry.keyFn ? entry.keyFn(item, i) : i;
-      if (seenKeys.has(key)) {
-        reportError(new Error("For: duplicate key " + String(key)));
-        key = Symbol("duplicate-key");
-      }
-      seenKeys.add(key);
+      const key = keys[i];
       const existing = oldMap.get(key);
       if (existing) oldMap.delete(key);
-      let rendered: any = null;
       const rowOwner = existing ? existing.owner : new Owner(entry);
+      const renderOwner = new Owner(rowOwner);
+      const oldRenderOwner = existing ? existing.renderOwner || null : null;
+      let rendered: any = null;
       const prevRowOwner = getCurrentOwner();
-      let renderOwner: Owner | null = existing ? existing.renderOwner || null : null;
-      if (existing && renderOwner) {
-        renderOwner.dispose();
-      }
-      if (existing ? !!existing.renderOwner : entry.reconcileCapable || true) {
-        // Rows in reconciled For entries always keep a per-render owner so a
-        // future update can refresh row output without disposing child entries.
-        renderOwner = new Owner(rowOwner);
-      }
       try {
-        setCurrentOwner(renderOwner || rowOwner);
-        rendered = typeof entry.render === "function" ? entry.render(item, i) : null;
+        setCurrentOwner(renderOwner);
+        rendered = typeof nextRender === "function" ? nextRender(item, i) : null;
       } catch (err) {
         reportError(err);
       } finally {
         setCurrentOwner(prevRowOwner);
       }
-      let entries: Entry[] = existing ? existing.entries : [];
-      if (!existing) {
-        entries = reconcileChildrenInto(rendered, [], parentHost, rowOwner, {
-          hmrTree: true,
-          providerScope: entry.providerScope,
-        });
-        nextRows.push({ key, item, owner: rowOwner, entries, renderOwner });
-      } else {
-        entries = reconcileChildrenInto(rendered, entries, parentHost, rowOwner, {
-          hmrTree: true,
-          providerScope: entry.providerScope,
-        });
-        existing.item = item;
-        existing.entries = entries;
-        existing.renderOwner = renderOwner;
-        nextRows.push(existing);
+      try {
+        const entries = reconcileChildrenInto(
+          rendered,
+          existing ? existing.entries : [],
+          parentHost,
+          rowOwner,
+          { hmrTree: true, providerScope: nextScope }
+        );
+        if (existing) {
+          const stage: StagedExisting = {
+            row: existing,
+            item,
+            entries,
+            renderOwner,
+            oldRenderOwner,
+          };
+          stagedExisting.push(stage);
+          ordered.push({ kind: "existing", stage });
+        } else {
+          const row: ForRow = {
+            key,
+            item,
+            owner: rowOwner,
+            entries,
+            renderOwner,
+          };
+          createdRows.push(row);
+          ordered.push({ kind: "new", row });
+        }
+      } catch (err) {
+        renderOwner.dispose();
+        if (!existing) rowOwner.dispose();
+        throw err;
       }
     }
-  } finally {
+  } catch (err) {
+    for (const stage of stagedExisting) {
+      try {
+        stage.renderOwner.dispose();
+      } catch (_) {
+        // best-effort cleanup
+      }
+    }
+    for (const row of createdRows) {
+      try {
+        disposeForRow(row);
+      } catch (_) {
+        // best-effort cleanup
+      }
+    }
+    dropOpsSince(checkpoint);
     if (entry.reconcileCapable) leaveHmrMount();
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
+    throw err;
   }
-  for (const row of Array.from(oldMap.values())) toDispose.push(row);
+  if (entry.reconcileCapable) leaveHmrMount();
+  setCurrentOwner(prevOwner);
+  setCurrentProviderScope(prevScope);
+
+  // Commit staged rows only after every row rendered/reconciled successfully.
+  for (const stage of stagedExisting) {
+    stage.row.item = stage.item;
+    stage.row.entries = stage.entries;
+    stage.row.renderOwner = stage.renderOwner;
+  }
+  for (const stage of stagedExisting) {
+    if (stage.oldRenderOwner && stage.oldRenderOwner !== stage.renderOwner) {
+      stage.oldRenderOwner.dispose();
+    }
+  }
+  const nextRows: ForRow[] = ordered.map((item) =>
+    item.kind === "existing" ? item.stage.row : item.row
+  );
+  const oldRowsToDispose = Array.from(oldMap.values());
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.each = nextEach;
+  entry.keyFn = nextKeyFn;
+  entry.render = nextRender;
+  entry.providerScope = nextScope;
   entry.rows = nextRows;
   parentHost.syncChildren();
-  for (const row of toDispose) disposeForRow(row);
+  for (const row of oldRowsToDispose) disposeForRow(row);
   installForEffect(entry, parentHost);
   return entry;
 }

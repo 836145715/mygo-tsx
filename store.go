@@ -232,11 +232,25 @@ func (s *InstanceStore) Delete(key string) bool {
 // Reset removes a store entry (alias for Delete).
 func (s *InstanceStore) Reset(key string) bool { return s.Delete(key) }
 
-// Clear removes every store entry.
+// Clear removes every store entry and resets each active JS store.
 func (s *InstanceStore) Clear() {
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	keys := make([]string, 0, len(s.entries))
+	for k := range s.entries {
+		keys = append(keys, k)
+	}
 	s.entries = make(map[string]StoreEntry)
 	s.mu.Unlock()
+	sort.Strings(keys)
+	if s.owner != nil {
+		for _, key := range keys {
+			s.owner.applyHostStoreReset(key)
+		}
+	}
 }
 
 // Snapshot returns a copy of all store entries.
@@ -246,10 +260,14 @@ func (s *InstanceStore) Snapshot() map[string]StoreEntry {
 	return s.snapshotLocked()
 }
 
-// Restore replaces the store contents with snapshot (JSON-shaped values).
+// Restore replaces the store contents with snapshot (JSON-shaped values) and
+// notifies active JS stores about restored and removed keys.
 func (s *InstanceStore) Restore(snapshot map[string]StoreEntry) error {
 	next := make(map[string]StoreEntry, len(snapshot))
 	for k, e := range snapshot {
+		if k == "" {
+			return &protocol.BridgeError{Op: "storeRestore", Reason: "store key must be non-empty"}
+		}
 		cp, err := cloneJSONValue(e.Value)
 		if err != nil {
 			return err
@@ -257,11 +275,42 @@ func (s *InstanceStore) Restore(snapshot map[string]StoreEntry) error {
 		next[k] = StoreEntry{Version: normalizeStoreVersion(e.Version), Value: cp}
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return protocol.ErrClosed
 	}
+	oldKeys := make([]string, 0, len(s.entries))
+	for k := range s.entries {
+		oldKeys = append(oldKeys, k)
+	}
+	keys := make([]string, 0, len(next))
+	for k := range next {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	entries := make([]StoreEntry, len(keys))
+	restoredKeys := make(map[string]bool, len(keys))
+	for i, key := range keys {
+		entries[i] = next[key]
+		restoredKeys[key] = true
+	}
 	s.entries = next
+	s.mu.Unlock()
+	if s.owner != nil {
+		removed := make([]string, 0)
+		for _, key := range oldKeys {
+			if !restoredKeys[key] {
+				removed = append(removed, key)
+			}
+		}
+		sort.Strings(removed)
+		for _, key := range removed {
+			s.owner.applyHostStoreReset(key)
+		}
+		for i, key := range keys {
+			s.owner.applyHostStoreEntry(key, entries[i])
+		}
+	}
 	return nil
 }
 
@@ -320,6 +369,7 @@ func (ins *Instance) applyHostStoreReset(key string) {
 // only when the swap succeeds; active Sessions write directly to the shared
 // InstanceStore. Reads always see the shared base merged with the overlay.
 type sessionStoreBinding struct {
+	mu        sync.Mutex
 	store     *InstanceStore
 	overlay   map[string]storeOverlayEntry
 	direct    bool
@@ -348,6 +398,8 @@ func newSessionStoreBinding(store *InstanceStore, reload bool, generation uint64
 }
 
 func (b *sessionStoreBinding) SnapshotJSON() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.direct {
 		b.store.mu.Lock()
 		defer b.store.mu.Unlock()
@@ -383,6 +435,8 @@ func (b *sessionStoreBinding) SetJSON(key, entryJSON string) error {
 		return &protocol.BridgeError{Op: "storeSet", Reason: "invalid store entry JSON", Err: err}
 	}
 	entry.Version = normalizeStoreVersion(entry.Version)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.direct {
 		b.store.setFromJS(key, entry)
 		return nil
@@ -392,6 +446,8 @@ func (b *sessionStoreBinding) SetJSON(key, entryJSON string) error {
 }
 
 func (b *sessionStoreBinding) Delete(key string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.direct {
 		b.store.deleteFromJS(key)
 		return nil
@@ -407,6 +463,8 @@ func (b *sessionStoreBinding) Diagnostic(key, reason string) {
 // Commit applies the staged overlay to the shared store and switches the
 // binding to direct mode. Called after a new Session mounts/swaps successfully.
 func (b *sessionStoreBinding) Commit() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.direct {
 		return
 	}
