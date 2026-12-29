@@ -11,7 +11,7 @@
 - **可插拔扩展机制**：`RegisterModule`（宿主能力模块）、`RegisterService` + `cmd/mygotsx-bindings`（typed Go service 绑定与 `.d.ts` 生成）、`RegisterWidget`（自定义原生控件）、`NewStream`（高频数据面直通控件）。
 - **UI 热加载与开发闭环**：`Instance.Reload` 暂存新 Session 后提交换装，各阶段失败回滚保留旧 Session 与 UI；支持串行化/`ctx` 取消、`*protocol.ReloadError` 阶段、开发错误叠加层、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 Reload 指标。`mygotsx dev` 提供文件监听、schema v1 manifest 与 `--on-build`/`--on-reload` 通知；`mygotsx devbridge` 定义构建器无关的 schema v1 事件、Bus、FileWatcher 与 `Host.Apply`（优先 `HotUpdate`/失败回退 `Reload`）。Phase 5 M1–M4 opt-in HMR 通过 `mygotsx build --hmr`/`compiler.TransformFSHMR`/`Instance.HotUpdate`/`dev --hmr` 使用；完整契约见 [`docs/hot-reload.md`](./docs/hot-reload.md)。
 - **视觉与分发基础**：声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、主题 Token、可选 `.mygopkg` Ed25519 签名归档与校验、结构化错误叠层与诊断快照。
-- **边界**：仍无原生 DevTools 面板/overlay、正式路由包/storage 包/通用 Context 框架、hook-slot 状态迁移与 `mygoui-tsx` 参考包打包进 HMR（后续见 Phase 6/Backlog）。
+- **边界**：仍无原生 DevTools 面板/overlay、正式路由包/storage 包/通用 Context 框架与 hook-slot 状态迁移（后续见 Phase 6/Backlog）；HMR 已可通过 `PackageSource` 打包工作区包（如 `mygoui-tsx`），但 `dev` watcher 仍只监听入口目录。
 
 ## 快速开始
 
@@ -73,13 +73,13 @@ go run ./cmd/mygotsx dev src/ui.tsx --hmr --outfile dist/ui.js --manifest dist/m
 go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --release
 ```
 
-宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知：默认 `dev` 调用 `Instance.Reload`，`dev --hmr` 的 update 事件优先 `Instance.HotUpdate` 并在失败/不支持时回退 `Instance.Reload`；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态，或使用 Instance store（`createStore`/`Instance.Store()`）实现跨 HMR/Reload 的显式键控状态。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)、[`docs/state-and-persistence.md`](./docs/state-and-persistence.md) 与 [`docs/getting-started.md`](./docs/getting-started.md)。
+宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知：默认 `dev` 调用 `Instance.Reload`，`dev --hmr` 的 update 事件优先 `Instance.HotUpdate`（校验 `baseGeneration`/`prevHashes` 基线，失败/不支持时回退 `Instance.Reload`），`Host.Apply` 串行化并跳过过期世代；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件；`--release` 剥离 fail-closed。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态，或使用 Instance store（`createStore`/`Instance.Store()`）实现跨 HMR/Reload 的显式键控状态。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)、[`docs/state-and-persistence.md`](./docs/state-and-persistence.md) 与 [`docs/getting-started.md`](./docs/getting-started.md)。
 
 本地无头验证（完整命令与参数见 [`docs/verification.md`](./docs/verification.md)）：
 
 ```sh
-go run ./cmd/verify fast           # 快速统一验证（typecheck/typed-bindings 门禁/单测/漂移自测/--check/vet/gofmt/Go 核心包）
-go run ./cmd/verify full           # 发布前完整验证（含 check-drift、示例构建检查、go test ./...、Gallery、-race）
+go run ./cmd/verify fast           # 快速统一验证（11 步：typecheck/typed-bindings 门禁/单测/漂移自测/--check/vet/gofmt/示例 TSX 构建/Go 核心包）
+go run ./cmd/verify full           # 发布前完整验证（15 步：check-drift、类型检查、测试/示例构建、CLI 冒烟、go test ./...、Gallery、-race）
 go run ./cmd/check-drift           # 只读契约/生成物/版本/catalog 计数/相对链接检查
 go test ./internal/drift/... -count=1  # 漂移检查辅助函数自测
 ```

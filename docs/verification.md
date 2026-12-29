@@ -14,7 +14,7 @@
 
 验证入口是纯 Go 命令（`cmd/verify` 编排，漂移检查在 `internal/drift`、构建在 `internal/corebuild`），跨平台通过 `os/exec` 运行；任一选中步骤失败即非 0 退出，每步输出 `PASS`/`FAIL`、耗时、失败命令与截断输出摘要。
 
-### 1.1 `fast` 步骤（按执行顺序）
+### 1.1 `fast` 步骤（共 11 步，按执行顺序）
 
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
@@ -27,19 +27,27 @@
 | `go-vet` | `CGO_ENABLED=0 go vet ./...` | Go 静态检查 |
 | `gofmt` | `gofmt -l .` | 期望无输出（直接执行 `gofmt`） |
 | `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | fresh clone 无需预构建即可编译示例入口 |
+| `go-build-examples-tsx` | `CGO_ENABLED=0 go test ./cmd/mygotsx -run ^TestCLIExamplesBuild$ -count=1` | Go CLI 构建全部示例 TSX 入口（含 `examples/smoke-window`） |
 | `go-core-tests` | `go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s` | 核心 Go 包 + `compiler`/`quickstart`；不含 `adapter/...`、`archive`、`devbridge`、`examples/...` |
 
-### 1.2 `full` 步骤
+### 1.2 `full` 步骤（共 15 步）
 
-`full` 由 `drift` + `fast` 的全部步骤（`typecheck`、`typed-bindings-typecheck`、`core-tests`、`mygoui-tests`、`drift-tests`、`bindings-check`、`go-build-examples`、`go-vet`、`gofmt`）+ 下列追加步骤组成（`drift` 排在最前）：
+`full` 由 `drift` 排在最前，加上 `fast` 中除 `go-core-tests` 外的 10 个共享步骤（`typecheck`、`typed-bindings-typecheck`、`core-tests`、`mygoui-tests`、`drift-tests`、`bindings-check`、`go-build-examples`、`go-build-examples-tsx`、`go-vet`、`gofmt`）以及 `mygotsx-smoke`/`go-test-all`/`gallery-headless`/`go-race` 组成：
 
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
 | `drift` | `CGO_ENABLED=0 go run ./cmd/check-drift` | 见第 2 节；输出始终显示 |
+| `typecheck` / `typed-bindings-typecheck` | 同 `fast` | 类型检查 |
+| `core-tests` / `mygoui-tests` / `drift-tests` | 同 `fast` | JS 与漂移自测 |
+| `bindings-check` | 同 `fast` | typed-bindings 声明门禁 |
+| `go-build-examples` / `go-build-examples-tsx` | 同 `fast` | 示例 Go 入口与全部示例 TSX 构建 |
+| `go-vet` / `gofmt` | 同 `fast` | 静态检查与格式 |
 | `mygotsx-smoke` | `CGO_ENABLED=0 go run ./cmd/mygotsx --version` | Go CLI 版本冒烟 |
 | `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip） |
 | `gallery-headless` | `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s` | Gallery 无头测试单独显式步骤 |
 | `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 较慢；可用 `--skip=go-race` 跳过并在报告中注明 |
+
+`full` 不包含 `fast` 的 `go-core-tests` 步骤；其覆盖范围由 `go-test-all` 包含。
 
 `full` 结束时打印 opt-in 检查提示（Phase 4/Launcher/Gallery 指标与真实窗口 smoke；`verify` 不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`，PowerShell 用 `$env:NAME='1'`）。完整 opt-in 命令与口径见 [testing-and-performance.md](./testing-and-performance.md)。
 
@@ -71,8 +79,8 @@ go run ./cmd/verify fast --fail-fast --verbose
 | `core-virtual` | 委托 `CGO_ENABLED=0 go run ./cmd/build-core -check`，比较内存打包结果与 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` | 运行 `go run ./cmd/build-core` 并提交同步结果 |
 | `typed-bindings` | 委托 `CGO_ENABLED=0 go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check` | 去掉 `--check` 重新生成并提交 |
 | `versions` | 比较引擎/协议版本源：`protocol/protocol.go`（`EngineVersion`/`ProtocolVersion`）、`packages/core/src/meta.ts`（`minEngineVersion`/`protocolVersion`）、`cmd/mygotsx/workspace.go`（`minEngineVer`/`protocolVersion`）、`cmd/mygotsx/run.go`（`--version` 输出）、`cmd/mygotsx/args.go`（meta 注释）；引擎源彼此一致、协议源彼此一致 | 同步所有真实版本定义（不检查 docs/CHANGELOG 叙述） |
-| `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；校验 `TOTAL_*` 由对应分组 `.reduce()` 派生、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP` 一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
-| `export-parity` | 比较源码 barrel 与手写 `.d.ts`：`@mygo-tsx/core`（`src/index.ts` vs `index.d.ts`，允许仅声明类型清单）、`@mygo-tsx/core/jsx-runtime`（允许 `JSX`）、`@mygo-tsx/core bridge`（`runtime/bridge.js` vs `src/bridge.d.ts`）、`mygoui-tsx`；运行时值导出双向比对 | 同步源码导出与 `.d.ts` |
+| `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；通过 esbuild Go transform + moejs 实际求值 `catalog.ts`，校验 `TOTAL_*` 由对应分组 `.reduce()` 派生结果、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP`（含映射值回退）一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
+| `export-parity` | 比较源码 barrel 与手写 `.d.ts`：`@mygo-tsx/core`（`src/index.ts` vs `index.d.ts`，允许仅声明类型清单）、`@mygo-tsx/core/jsx-runtime`（允许 `JSX`）、`@mygo-tsx/core/hmr`（`src/hmr/api.ts` vs `hmr.d.ts`，3/3）、`@mygo-tsx/core bridge`（`runtime/bridge.js` vs `src/bridge.d.ts`，19/19）、`mygoui-tsx`；运行时值导出双向比对 | 同步源码导出与 `.d.ts` |
 | `markdown-links` | 扫描根 `README.md` 与 `docs/**/*.md` 的内联/图片/引用式相对链接；跳过代码、外部 scheme、根绝对路径与纯 `#anchor`；去掉 `#anchor`/`?query` 并 URL 解码后按文件相对解析，逐段大小写敏感检查存在性 | 按 `file:line: target -> resolved (reason)` 修复 |
 
 自测：`go test ./internal/drift/... -count=1` 覆盖缺失目标、大小写不一致、锚点/外链/代码块忽略、引用式链接、版本一致性、导出面与 catalog 辅助函数。
@@ -89,7 +97,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 
 ## 4. 已知边界
 
-- `fast` 的 Go 范围有意排除 `adapter/...`、`archive`、`devbridge`、`examples/...` 与除 `cmd/mygotsx-bindings` 外的 `cmd/*`（包含 `compiler`/`quickstart` 与 `packages/*/test` JS 单测）；其余由 `full` 的 `go test ./...` 覆盖。
+- `fast` 的 Go 范围有意排除 `adapter/...`、`archive`、`devbridge`、`examples/...` 与除 `cmd/mygotsx-bindings` 外的 `cmd/*`（包含 `compiler`/`quickstart` 与 `packages/*/test` JS 单测）；`go-build-examples-tsx` 单独覆盖 `cmd/mygotsx` 示例 TSX 构建测试，其余由 `full` 的 `go test ./...` 覆盖。
 - `gallery-headless` 与 `go-test-all` 都覆盖 Gallery 包，`full` 保留显式步骤便于单独查看结果；可用 `--skip=gallery-headless` 避免重复。
 - `versions` 只覆盖当前仓库真实存在的版本定义；文档正文与 `CHANGELOG.md` 的版本叙述仍由发布流程人工同步。
 - `markdown-links` 只校验相对路径存在且大小写精确，不校验页面内 anchor 标题，也不检查外部 URL 可达性。

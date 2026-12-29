@@ -268,7 +268,8 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 
 - `TransformTSX`/`TransformTSXContext`：esbuild Go API 内存打包，`@mygo-tsx/core` 与 jsx-runtime 为虚拟模块；外部仅保留 `__mygo_bridge` 与宿主模块说明符；返回 `[]byte`、`[]Diagnostic`（File/Line/Column/Text）与错误（首个为 `*protocol.CompileError`）。
 - **不读本地文件系统**：相对/绝对路径与 `file:`/`http:`/`data:` 等 scheme 导入被拒绝为 `CompileError`；源码上限 `MaxTransformSourceBytes = 2 MiB`；支持 `ctx` 取消。
-- `TransformFS(ctx, fsys, entry, packages...)`：仅在传入的 `fs.FS` 内解析入口与相对 import，可用 `PackageSource` 打包裸包（如 `mygoui-tsx`）；每文件受 2 MiB 约束。`quickstart` 的 `RunSource`/`ReloadSource` 基于它实现（见 [getting-started.md](./getting-started.md)）。
+- `TransformFS(ctx, fsys, entry, packages...)`：仅在传入的 `fs.FS` 内解析入口与相对 import，可用 `PackageSource` 打包裸包（如 `mygoui-tsx`），每文件受 2 MiB 约束；`quickstart` 的 `RunSource`/`ReloadSource` 基于它实现（见 [getting-started.md](./getting-started.md)）。
+- `TransformFSHMR(ctx, fsys, entry, packages...)`：与 `TransformFS` 同形的 `PackageSource` 支持，把工作区包及其子路径编译为 HMR 模块（`__mygo_pkg__/...` ID 命名空间）并重写 require，使 `--hmr` 产物无需外部包导入即可加载；`BuildHMRUpdate` 在 manifest/脚本中携带 `baseGeneration` 与 `prevHashes` 基线供运行时校验。契约见 [hot-reload.md](./hot-reload.md)。
 - **不影响 Runtime Core**：仅导入 `mygotsx/compiler`（或 `quickstart`、`cmd/mygotsx`）才纳入 esbuild；`LoadTSX` 编译后交 `Engine.Load`，编译失败不改变 Engine 状态，诊断可回传重试。
 
 ## 7. 可选签名归档 `archive/`

@@ -70,7 +70,7 @@
 ### 3.3 Host 根数据与日志
 
 - 默认不记录用户输入或界面状态到日志/磁盘；宿主记录错误时避免输出敏感内容。
-- 错误卡片中的 JS 栈经过截断；HMR DevMode 可用 source map 将帧位置映射回 TSX 文件/行列（`RuntimeError.Location`/`MappedStack`），不展示源码全文；Release 不注册/不映射/不泄露源路径或 `sourcesContent`。发布使用默认 `build` 或 `build --release`（不含 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper）；`--hmr` 仅开发期且与 `--release` 互斥。
+- 错误卡片中的 JS 栈经过截断；HMR DevMode 可用 source map 将帧位置映射回 TSX 文件/行列（`RuntimeError.Location`/`MappedStack`），不展示源码全文；Release 不注册/不映射/不泄露源路径或 `sourcesContent`。发布使用默认 `build` 或 `build --release`（不含 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper，剥离 fail-closed）；`--hmr` 仅开发期且与 `--release` 互斥。
 
 ## 4. 编译期与导入限制（可选 `compiler/`）
 
@@ -78,7 +78,7 @@
   - 相对路径、绝对路径、`file:`、`http:`、`https:`、`data:` 等导入被 `OnResolve` 明确拒绝为 `*protocol.CompileError`；
   - 只接受虚拟的 `@mygo-tsx/core`/`@mygo-tsx/core/jsx-runtime` 与留给运行时 Resolver 的裸说明符（如 `host:xxx`）；未注册宿主说明符在 Load 链接期返回 `CompileError`；
   - 不泄漏本地文件内容到编译产物或错误信息。
-- `compiler.TransformFS`/`quickstart.RunSource` 额外支持从调用方提供的 `fs.FS` 解析相对 import 与显式 `PackageSource`（如工作区 `mygoui-tsx`），仍不访问宿主机任意路径；每个文件读取上限 `MaxTransformSourceBytes = 2 MiB`，越界/绝对路径/scheme/不支持扩展名返回结构化 `CompileError`。`TransformTSXContext`/`TransformFS`/`LoadTSX` 尊重 `ctx` 取消。
+- `compiler.TransformFS`/`TransformFSHMR`/`quickstart.RunSource` 额外支持从调用方提供的 `fs.FS` 解析相对 import 与显式 `PackageSource`（如工作区 `mygoui-tsx`；HMR 会把包源码打包为 HMR 模块），仍不访问宿主机任意路径；每个文件读取上限 `MaxTransformSourceBytes = 2 MiB`，越界/绝对路径/scheme/不支持扩展名返回结构化 `CompileError`。`TransformTSXContext`/`TransformFS`/`TransformFSHMR`/`LoadTSX` 尊重 `ctx` 取消。
 - 编译失败返回 `[]Diagnostic`（文件/行/列/文本）与 `*protocol.CompileError`，不修改 Engine 状态。
 - Go CLI（`cmd/mygotsx`）构建期在开发机本地用 esbuild Go API 解析相对源码；运行时只加载单文件产物，不需要本地源文件。
 

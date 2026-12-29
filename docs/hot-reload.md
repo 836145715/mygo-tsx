@@ -149,7 +149,7 @@ export default function App() {
 Reload 事件字段：`schema:1`、`mode:"reload"`（或省略）、`generation`、`ok`、`outfile`、`entry`、`moduleId`、`builtAt`、`error`。
 
 - `mode:"hmr"`：初始 bootstrap 无 `updateFile`（宿主以 `Reload` 加载）；后续事件带 `updateFile`/`updateManifest`；HMR 字段只能与 `mode:"hmr"` 一起出现。
-- `updateFile`/`updateManifest` 成对且仅用于成功更新：`hmrGeneration >= 1`、`entry` 必填，内嵌 `HMRManifest` 必须 `hmrSchema:1` 且 `generation`/`entry` 一致；`sourceMaps` 为通知（`module` 必填，可选 `source`/`mapFile`）。
+- `updateFile`/`updateManifest` 成对且仅用于成功更新：`hmrGeneration >= 1`、`entry` 必填，内嵌 `HMRManifest` 必须 `hmrSchema:1` 且 `generation`/`entry` 一致，并携带基线字段 `baseGeneration`（= `generation - 1`）与 `prevHashes`（上一代模块 ID→hash 集合）；`sourceMaps` 为通知（`module` 必填，可选 `source`/`mapFile`）。CLI 在写出事件前校验解析后的更新 manifest 基线（`generation == nextHMRGeneration`、`baseGeneration == 当前 hmrGeneration`、`prevHashes` 非空），缺失或不匹配按失败处理并保留上次成功产物。
 - 失败事件 `ok:false` 含 `error`，`generation` 保持上次成功值，不带 update 负载。`schema` 必须为 `1`；`Event.Validate` 校验，`Decode`/`Encode`/`WriteManifest` 提供编解码与原子写。
 
 ### 4.2 通知通道与宿主适配
@@ -157,10 +157,11 @@ Reload 事件字段：`schema:1`、`mode:"reload"`（或省略）、`generation`
 - `devbridge.Bus`：`NewBus`、`OnBuild(fn)`、`Subscribe(buffer)`（慢消费者保留最新事件）；`Publish(Event)` 校验分发；多 Host 独立订阅。
 - `devbridge.FileWatcher`：轮询 manifest，仅内容变化且 JSON 合法时发出；半写入/非法 JSON 跳过重试；删除后继续监听，重建时即使字节相同也重发；`WatchFileToBus` 接入 Bus。
 - `devbridge.Host.Apply(ctx, event)`：
+  - **串行与世代过滤**：`Apply` 由互斥锁串行化；成功事件按单调 `Generation` 过滤，`generation <= LastGoodGeneration` 的重复/乱序/重连重放事件直接返回 `devbridge.ErrStaleEvent`（不触碰 Instance、不执行 fallback Reload，`LastGoodGeneration` 不回退）。
   - `mode:"hmr"` 且带 `updateFile`：按 `LoadScript`（默认 `os.ReadFile`）读取并调用 `Instance.HotUpdate(ctx, HotUpdate{Generation: hmrGeneration, Entry, Manifest, Script})`；成功 `HotUpdated=true`、`Reloaded=false`、携带 `HotUpdateResult`。
-  - HotUpdate 失败或旧 ESM capability 不支持时回退 `Instance.Reload(outfile)`（`Fallback=true`、`Reloaded=true`、`HotUpdateErr` 保留原错误；回退成功 `Err==nil`）；取消/关闭不重试。
+  - HotUpdate 失败（含更新 manifest/脚本基线 `baseGeneration`/`prevHashes` 与已提交世代不匹配或跳代）或旧 ESM capability 不支持时回退 `Instance.Reload(outfile)`（`Fallback=true`、`Reloaded=true`、`HotUpdateErr` 保留原错误；回退成功 `Err==nil`）；取消/关闭不重试。
   - Reload 或初始 bootstrap（无 `updateFile`）：按 `LoadSource`（默认 `mygotsx.FromFile`）读取 `outfile` 调用 `Instance.Reload`；`Reloaded=true`，可设 `ReloadTimeout`。
-  - `ok:false`：**不调用 Reload/HotUpdate**，`Err` 为 `*protocol.CompileError`，旧 Session/UI 不变；`Host` 区分最近成功/失败世代并计尝试。每个 Host 绑定一个 Instance，多 Instance 各用独立 Host/watcher；任意构建器可直接发布 `Event`、写 manifest 或调 `Host.Apply`。
+  - `ok:false`：**不调用 Reload/HotUpdate**，`Err` 为 `*protocol.CompileError`，旧 Session/UI 不变；`Host` 区分最近成功/失败世代并计尝试。`FormatResult(res)` 对所有非 nil `Err`（含失败回退与 `ErrStaleEvent`）都输出 `ok=false`。每个 Host 绑定一个 Instance，多 Instance 各用独立 Host/watcher；任意构建器可直接发布 `Event`、写 manifest 或调 `Host.Apply`。
 
 ### 4.3 接入路径
 
@@ -189,13 +190,15 @@ go run ./cmd/mygotsx build <entry.tsx> --outfile dist/ui.js [--release | --hmr]
 
 ### 5.2 监听与重建行为
 
-- 监听入口目录（支持时递归本地模块），忽略输出目录、产物与 manifest；去抖约 50 ms，构建中变更排队；打包与静态协议头同 `build`（`minEngineVersion` 当前 `0.4.0`）。
+- **项目根与模块 ID（M1）**：CLI 选择一个显式 import 根——入口最近的含 `tsconfig.json`/`jsconfig.json` 祖先；否则为包含入口的当前工作目录；否则为入口自身目录。根之上的 import 被编译器拒绝；绝对路径入口不再把文件系统根当作 import 根；模块 ID 相对所选根。`--help` 的 `Import root:` 有说明。
+- **监听范围（M2）**：监听入口目录（支持时递归本地模块），仅排除生成的产物精确路径（`outfile`、manifest、数字序号 `--outfile.update.<n>.js`、`.map` 侧车）以及严格位于监听根之下的 `outDir` 目录；不再忽略 outfile 所在目录内的其他源文件。去抖约 50 ms，构建中变更排队；打包与静态协议头同 `build`（`minEngineVersion` 当前 `0.4.0`）。
+- **工作区包**：`build --hmr` 与 `dev --hmr` 通过 `compiler.TransformFSHMR` 的 `PackageSource` 打包工作区包源码（如 `mygoui-tsx`），生成可直接加载的 HMR 产物；但监听仍以入口目录为根，不单独监看 `packages/mygoui-tsx` 内的改动（除非位于入口目录下，或宿主自行触发入口重建）。
 - 失败保留上次成功产物，写 `ok:false` manifest；成功递增 `generation` 并写产物与 `ok:true` manifest。
 
 ### 5.3 manifest 与回调环境变量
 
 - 默认 `dev` 成功 manifest：`schema:1`、`mode:"reload"`、`generation`、`ok`、`outfile`、`entry`、`moduleId`、`protocolVersion`、`builtAt`；失败另含 `error` 且 `generation` 为上次成功值。
-- `dev --hmr` manifest（`schema:1`、`mode:"hmr"`）：初始成功事件含 `generation:1`、`outfile`（HMR bootstrap）、`entry`（HMR 入口模块 ID）、`builtAt`、`sourceMaps`；后续成功事件另含 `hmrGeneration`、`updateFile`、`updateManifest`（内嵌 `HMRManifest`）、更新模块 `sourceMaps`（`module`/`source`/`mapFile` 侧车 map），并写回最新 bootstrap 作为 Reload fallback；失败事件 `ok:false` 含 `error` 并保留上次成功产物/世代。
+- `dev --hmr` manifest（`schema:1`、`mode:"hmr"`）：初始成功事件含 `generation:1`、`outfile`（HMR bootstrap）、`entry`（HMR 入口模块 ID）、`builtAt`、`sourceMaps`；后续成功事件另含 `hmrGeneration`、`updateFile`、`updateManifest`（内嵌 `HMRManifest`，含 `baseGeneration`/`prevHashes` 基线）、更新模块 `sourceMaps`（`module`/`source`/`mapFile` 侧车 map），并写回最新 bootstrap 作为 Reload fallback；CLI 在发布事件前校验更新 manifest 的 generation/base/prevHashes 基线；失败事件 `ok:false` 含 `error` 并保留上次成功产物/世代。
 
 `--on-build` 每次构建尝试后执行（成功/失败均执行），`--on-reload` 仅成功后执行；环境变量：
 
@@ -209,7 +212,7 @@ go run ./cmd/mygotsx build <entry.tsx> --outfile dist/ui.js [--release | --hmr]
 | `MYGO_TSX_RELOAD_MODULE_ID` | 指定 `--module-id` 时设置 |
 | `MYGO_TSX_RELOAD_BUILT_AT` | 构建时间（ISO 字符串） |
 | `MYGO_TSX_RELOAD_ERROR` | 仅失败事件：构建错误信息 |
-| `MYGO_TSX_RELOAD_MODE` | HMR 事件为 `hmr` |
+| `MYGO_TSX_RELOAD_MODE` | HMR 事件为 `hmr`；默认 Reload 事件成功/失败均为 `reload` |
 | `MYGO_TSX_RELOAD_HMR_GENERATION` | 仅 HMR 增量成功事件：`hmrGeneration` |
 | `MYGO_TSX_RELOAD_UPDATE_FILE` | 仅 HMR 增量成功事件：更新脚本绝对路径 |
 | `MYGO_TSX_RELOAD_UPDATE_MANIFEST` | 仅 HMR 增量成功事件：HMR manifest JSON |
@@ -261,7 +264,7 @@ res, err := inst.HotUpdate(ctx, mygotsx.HotUpdate{
 })
 ```
 
-`TransformFSHMR(ctx, fsys, entry)` 输出 `HMRBuild{Bootstrap, Modules, EntryID, Externals}`；`BuildHMRUpdate(prev, next, generation)` 生成变化/新增模块的经典脚本与 JSON manifest；`Instance.HotUpdate` 返回 `HotUpdateResult`（updated/added/removed/disposed/reevaluated/accepted 模块、重渲/保留实例数、`RenderFailures`、`RolledBack`、`UpdatedStyles`）。`runtime.Script.RunClassicScript` 用 moejs `CompileScriptWith` + 同 eventloop `RunScript` 执行经典脚本（**不用 `eval`/`new Function`**，`DisableEval: true` 可用）；`Session.ApplyHotUpdate` 复用既有 Session/Handle/eventloop。
+`TransformFSHMR(ctx, fsys, entry, packages...)` 输出 `HMRBuild{Bootstrap, Modules, EntryID, Externals}`；可变参 `PackageSource`（与 `TransformFS` 同形）把工作区包（如 `mygoui-tsx` 及其子路径）编译为 CJS HMR factory，并以 `__mygo_pkg__/<escaped specifier>/<path>` 模块 ID 注册，require 重写为相对模块 ID；CLI 的 `build --hmr`/`dev --hmr` 自动传入 `workspacePackages(cwd)`，Gallery/工作区包示例的 HMR 产物无需外部 `mygoui-tsx` import 即可加载渲染。`BuildHMRUpdate(prev, next, generation)` 生成变化/新增模块的经典脚本与 JSON manifest，并在 manifest 与经典脚本 `__hmr.begin()` 信息中写入 `baseGeneration`（= `generation-1`）与上一代 `prevHashes`；generation 0 更新被拒绝。`Instance.HotUpdate` 返回 `HotUpdateResult`（updated/added/removed/disposed/reevaluated/accepted 模块、重渲/保留实例数、`RenderFailures`、`RolledBack`、`UpdatedStyles`）。`runtime.Script.RunClassicScript` 用 moejs `CompileScriptWith` + 同 eventloop `RunScript` 执行经典脚本（**不用 `eval`/`new Function`**，`DisableEval: true` 可用）；`Session.ApplyHotUpdate` 复用既有 Session/Handle/eventloop。
 
 ### 8.2 模块复用、state cell 与状态边界（M1/M2）
 
@@ -286,17 +289,18 @@ hot.decline();
 ### 8.4 失败语义与回滚
 
 - 编译/元信息/能力错误在扰动前失败（`*protocol.HotUpdateError` stage `compile`/`source`/`capability`；旧 UI/世代不变）。
+- **基线与世代账本（P1）**：`Instance.HotUpdate` 要求请求的 generation 恰为上一次已提交更新的下一代；`Session.ApplyHotUpdateForGeneration` 校验请求 generation、manifest `generation`/`baseGeneration`/`prevHashes`、已提交 generation 与 JS kernel 返回的 generation，不匹配时在提交任何暂存 UI 前失败（保留旧 UI/状态）；kernel 在执行任何 delta 模块代码/开启事务前校验 `baseGeneration == committed generation`、`generation == baseGeneration+1`（禁止跳代）与 `prevHashes` 模块 ID/hash 完全匹配，缺失/不匹配使脚本在提交前失败，`Host.Apply` 据此回退完整 `Reload(outfile)`。
 - factory 求值失败（含传播 importer）由 kernel 事务回滚注册表/facade/proxy/签名/handlers/`hot.data`/state cells/store，移除新增模块，stage `script`、`RolledBack=true`，不执行 dispose/accept，旧 UI 保持可交互。
-- 组件渲染抛错保留旧分支并记录（`RenderFailures>0` + 错误卡片），修复重渲成功后恢复；dispose/accept 回调异常计数（`disposeErrors`/`acceptErrors`）但不回滚已提交更新；模块顶层 JS 副作用无法自动回滚；timeout/memory limit 属 fatal，需 `Reload`。
+- 组件渲染抛错保留旧分支并记录（`RenderFailures>0` + 错误卡片），修复重渲成功后恢复；`RenderFailures` 覆盖普通函数组件挂载/复用、`Show` 分支、`For` 行与 HMR proxy 渲染，取当前 pass 渲染失败数与 kernel 范围内失败 proxy 数的最大值；`Show`/`For` 控件 effect 在替换/key 变化/卸载/重复 HMR 父更新时正确 dispose 并摘除 owner cleanup，活动 effect/cleanup 计数保持稳定；dispose/accept 回调异常计数（`disposeErrors`/`acceptErrors`）但不回滚已提交更新；模块顶层 JS 副作用无法自动回滚；timeout/memory limit 属 fatal，需 `Reload`。
 - 旧 ESM/非 HMR 产物返回 stage `capability` 且不改 UI；`Reload` 成功按新源码 meta 重置 HMR 状态/能力，Instance store 保留。
 
 ### 8.5 M3/M4 能力、边界与验证
 
 - **M3 样式快刷**：仅提取组件内联静态 `style={{ ... }}` literal（`__mygo_hmr_style` site）；仅改样式字面量时组件 hash 不变，经 `__hmr.styles(...)` 只发送变化 site；运行时仅更新绑定节点 `style`，**不执行组件函数、不重建节点/实例、不重置本地 signal**（`spec: null` 清 0），事务内失败统一 abort 回滚；动态/变量样式或移除 `style` 回退组件重渲染；`ThemeProvider`/Token 变化走信号重算。
 - **M3 Source map / DevTools**：DevMode HMR 用外部 Source Map v3 + `sourcesContent`，注册到 `sourcemap.Registry` 反查；`RuntimeError.Location`/`MappedStack` 保存 TSX 位置与调用栈（`Stack` 保留原 JS 栈），错误卡片/`Instance.Err()`/`Diagnostics().Location` 展示；Release 不注册/不保留/不映射。DevTools 仅 `DevMode: true` + 显式 `EnableDevTools()` 后启用，Release/关闭返回 `ErrDevToolsDisabled`（`Close` 后 `ErrClosed`）；API 为 `EnableDevTools`/`DisableDevTools`/`DevToolsEnabled`/`DevToolsSnapshot`/`DevToolsJSON`，快照含 HMR 摘要/history、Components、Reactive 计数、Stats/Reload/HotUpdate/Error(`Location`)/History；无原生面板。
-- **M4 增量链路与发布剥离**：`dev --hmr` 初始成功写 bootstrap（宿主 `Reload` 加载）与 schema v1 manifest（`mode:"hmr"`、`generation`、`entry`、`sourceMaps`）；后续成功写回 bootstrap（Reload fallback）、写 `<outfile>.update.<hmrGeneration>.js`、嵌入 `hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps` 并触发回调 env；失败写 `ok:false` 保留上次产物。`Host.Apply` 对 `updateFile` 优先 `HotUpdate`，失败/不支持回退 `Reload(outfile)`（`Result` 区分 `HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr`）；`FileWatcher` 在 manifest 删除后继续监听并重建重发；多 Instance/Host 隔离。默认 `build` 为无 HMR bootstrap/`globalThis.__mygo_hmr`/source map 的单文件 ESM；`--release` 另剥离 `__mygo_devtools_*`；`--hmr` 与 `--release` 互斥；Release 运行时仍不注册/不映射/不暴露 map 与 DevTools。
+- **M4 增量链路与发布剥离**：`dev --hmr` 初始成功写 bootstrap（宿主 `Reload` 加载）与 schema v1 manifest（`mode:"hmr"`、`generation`、`entry`、`sourceMaps`）；后续成功写回 bootstrap（Reload fallback）、写 `<outfile>.update.<hmrGeneration>.js`、嵌入 `hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps` 并触发回调 env；失败写 `ok:false` 保留上次产物。`Host.Apply` 对 `updateFile` 优先 `HotUpdate`，失败/不支持回退 `Reload(outfile)`（`Result` 区分 `HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr`）；`FileWatcher` 在 manifest 删除后继续监听并重建重发；多 Instance/Host 隔离。默认 `build` 为无 HMR bootstrap/`globalThis.__mygo_hmr`/source map 的单文件 ESM；`--release` 另剥离 `__mygo_devtools_*`（剥离按 fail-closed 校验：尾部导出块或预期 devtools 导出缺失/不完整时报错，不产出半剥离产物）；`--hmr` 与 `--release` 互斥；Release 运行时仍不注册/不映射/不暴露 map 与 DevTools。
 - **真机 smoke / 长稳（opt-in）**：`TestRealWindowHMRSmoke`（`MYGO_TSX_HMR_WINDOW=1`）覆盖真实 `dev --hmr` + 窗口下的成功 HMR（state cell/节点复用、焦点/滚动/中文输入保持）、factory 失败回滚、修复恢复与 Clean close；`MYGO_TSX_HMR_METRICS=1`（可选 `MYGO_TSX_HMR_LONG=<N>`）输出指标；`TestHMRM4LongRunMetricsOptIn`（`MYGO_TSX_PHASE5_M4_METRICS=1`）跑 100 轮 HMR。命令见 [verification.md](./verification.md) 与 [testing-and-performance.md](./testing-and-performance.md)。
-- **当前不支持 / 后续（Phase 6 / Backlog）**：原生 DevTools 面板/overlay/时间线；变量/动态/跨模块样式提取与 Theme bundle 协议；循环依赖；参考包打包；非顶层 `signal()` state cell；模块级以外 `hot.accept`；hook-slot/组件状态迁移、正式路由包、storage 包、通用 Context；组件挂载子项抛错的原子回滚；模块顶层非 signal 变量/副作用的自动保留或撤销。样式仅内联静态 literal（增删 literal 改变组件 hash 并触发该组件重渲染）；source map 仅 HMR 产物。
+- **当前不支持 / 后续（Phase 6 / Backlog）**：原生 DevTools 面板/overlay/时间线；变量/动态/跨模块样式提取与 Theme bundle 协议；循环依赖；非顶层 `signal()` state cell；模块级以外 `hot.accept`；hook-slot/组件状态迁移、正式路由包、storage 包、通用 Context；组件挂载子项抛错的原子回滚；模块顶层非 signal 变量/副作用的自动保留或撤销；`dev` watcher 不单独监听入口目录外的工作区包源码。工作区包源码（如 `mygoui-tsx`）已可通过 `TransformFSHMR` 的 `PackageSource` 打包进 HMR 产物（由 CLI `build --hmr`/`dev --hmr` 自动传入）。样式仅内联静态 literal（增删 literal 改变组件 hash 并触发该组件重渲染）；source map 仅 HMR 产物。
 
 Phase 4 状态快照/注入是显式粗粒度恢复，不等同于 Phase 5 自动模块级状态保持；HMR 不改变默认 `Reload` 的整 Session 重置语义。版本记录与历史证据摘要见 [../CHANGELOG.md](../CHANGELOG.md) 与 [notes/README.md](./notes/README.md)。
 

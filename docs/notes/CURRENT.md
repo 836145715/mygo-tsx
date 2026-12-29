@@ -45,8 +45,8 @@ docs/                    对外文档 + 指南 + notes（内部记录）
 完整命令与参数见 [`docs/verification.md`](../verification.md) 与 [`docs/development.md`](../development.md)。常用：
 
 ```sh
-go run ./cmd/verify fast            # typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、Go 核心包
-go run ./cmd/verify full            # + check-drift、CLI 冒烟、示例构建、go test ./...、Gallery 无头、-race
+go run ./cmd/verify fast            # 11 步：typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、示例 TSX 构建、Go 核心包
+go run ./cmd/verify full            # 15 步：check-drift、类型检查、测试/示例构建、CLI 冒烟、go test ./...、Gallery 无头、-race
 go run ./cmd/build-core -check      # 校验 runtime/*_virtual.js 与 packages/core/src 同步
 go run ./cmd/check-drift
 go test ./internal/drift/... -count=1
@@ -62,9 +62,9 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 ## 5. 当前阶段与能力摘要
 
 - **版本口径**：`v0.4.0` / 协议 v1；Phase 0–4 已交付，Phase 5 M1–M4 同 Session 模块 HMR 已落地但为 **opt-in 开发期能力**，列于 `CHANGELOG.md` `[Unreleased]`。未实现能力不得在对外文档写成已支持。
-- **核心能力**：运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档（Ed25519）/扩展（Widget/Module/Service/Stream）/typed Go service bindings（同步 JSON 方法 + 首参 `context.Context` 异步 Promise）均已支持；高层入口 `mygotsx/quickstart`（`RunSource`/`RunBytes`/`RunFile`/`RunFS`、`*E`/`Prepare*`、`Options.Dev`）；`Instance.Reload` 两阶段换装与失败回滚、`ReloadError` 结构化错误；`devbridge` Event schema v1 与 `Host.Apply`；错误叠加层、`Stats()`/`Diagnostics()`、`defineDevState` 状态快照。
-- **Phase 5 HMR（opt-in）**：M1 同 Runtime 模块热替换与 `--hmr` 产物；M2 组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider、依赖传播与 `hot.accept/dispose/data/decline`；M3 内联静态样式快刷、DevMode source map 反查、opt-in DevTools JSON 快照；M4 `dev --hmr` 增量链路、DevBridge schema v1 + `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、发布剥离与真实窗口 HMR smoke。契约与失败矩阵见 [`docs/hot-reload.md`](../hot-reload.md)；里程碑结果见 [`CHANGELOG.md`](../../CHANGELOG.md)。
-- **已明确边界**：HMR 循环依赖不支持、不打包参考库、state cell 仅顶层直接命名 `signal()`、样式仅内联静态 literal、source map 仅 HMR/DevMode；未实现：原生 DevTools 面板/overlay/时间线、变量/动态/跨模块样式提取与 Theme bundle、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。
+- **核心能力**：运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档（Ed25519）/扩展（Widget/Module/Service/Stream）/typed Go service bindings（同步 JSON 方法 + 首参 `context.Context` 异步 Promise）均已支持；高层入口 `mygotsx/quickstart`（`RunSource`/`RunBytes`/`RunFile`/`RunFS`、`*E`/`Prepare*`、`Options.Dev`）；`Instance.Reload` 两阶段换装与失败回滚、`ReloadError` 结构化错误；`devbridge` Event schema v1 与 `Host.Apply`（互斥串行化、按单调世代过滤 `ErrStaleEvent`、`FormatResult` 非 nil 错误一律 `ok=false`）；错误叠加层、`Stats()`/`Diagnostics()`、`defineDevState` 状态快照。
+- **Phase 5 HMR（opt-in）**：M1 同 Runtime 模块热替换与 `--hmr` 产物；M2 组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider、依赖传播与 `hot.accept/dispose/data/decline`；M3 内联静态样式快刷、DevMode source map 反查、opt-in DevTools JSON 快照；M4 `dev --hmr` 增量链路、DevBridge schema v1 + `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、发布剥离 fail-closed 与真实窗口 HMR smoke。P1 加固：更新 manifest/脚本携带并校验 `baseGeneration`/`prevHashes` 基线、kernel/Instance/`ApplyHotUpdateForGeneration` 世代账本一致、`Host.Apply` 串行与过期过滤、`Show`/`For` effect 清理稳定、`RenderFailures` 覆盖普通/`Show`/`For`/proxy 渲染失败、bridge/hmr 导出面 parity。Go-only 审计修复：`TransformFSHMR` 支持工作区包 `PackageSource`（CLI `--hmr` 自动打包 `mygoui-tsx`）、CLI 显式项目根、watcher 仅排除生成产物、`--release` 剥离失败即报错、默认 Reload 回调设置 `MYGO_TSX_RELOAD_MODE=reload`、verify 示例 TSX 构建与 Catalog 求值漂移检查。契约与失败矩阵见 [`docs/hot-reload.md`](../hot-reload.md)；里程碑结果见 [`CHANGELOG.md`](../../CHANGELOG.md) 与 [`README.md`](./README.md)。
+- **已明确边界**：HMR 循环依赖不支持；工作区包（如 `mygoui-tsx`）可经 `PackageSource` 打包进 HMR 产物，但 `dev` watcher 仅监听入口目录（不单独监看包源码目录）；state cell 仅顶层直接命名 `signal()`；样式仅内联静态 literal；source map 仅 HMR/DevMode；未实现：原生 DevTools 面板/overlay/时间线、变量/动态/跨模块样式提取与 Theme bundle、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。L5 Ubuntu 真机/CI 验证仍待手动 `workflow_dispatch`。
 - **参考组件库**（独立演进）：`packages/mygoui-tsx`（Theme/Appearance + Headless + UIArc，39/86 Headless 页、35/121 UIArc 预览页）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 30 组件）。性能基线见 [`docs/testing-and-performance.md`](../testing-and-performance.md)；缺口见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)。
 
 ## 6. 开发约定与红线

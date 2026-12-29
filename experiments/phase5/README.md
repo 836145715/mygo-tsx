@@ -2,7 +2,7 @@
 
 本目录是 Phase 5 预研的可重复最小 Spike，**不是生产实现**，不修改 `packages/core`、`runtime/`、`reconciler/` 或默认 CLI 产物。
 
-设计与结论见 [`docs/notes/phase5-hmr-design.md`](../../docs/notes/phase5-hmr-design.md)。
+设计与结论见 [`docs/hot-reload.md`](../../docs/hot-reload.md)（历史设计记录摘要见 [`docs/notes/README.md`](../../docs/notes/README.md)）。
 
 ## 文件
 
@@ -34,4 +34,4 @@ go test ./experiments/phase5 -v -count=1 -timeout 120s
 - 热更新脚本携带全部模块 factory（按 hash 跳过未变模块）；未实现增量模块清单、依赖图 accept 传播和真实组件分段元数据（`initHash` 用 regex 近似）。
 - 父组件重渲染会重挂子树（core 无节点/组件树 diff）；M2 需实现组件实例/子树复用，或明确状态必须提升到 store。
 - 失败事务只恢复注册表/proxy 状态，不能撤销失败模块顶层已执行的任意 JS 副作用。
-- 样式快刷、source map 反查、DevTools、Instance store、真实窗口跨 HMR 不在本 Spike 验证范围（设计见 `docs/notes/phase5-hmr-design.md` §6–§9）。
+- 样式快刷、source map 反查、DevTools、Instance store、真实窗口跨 HMR 不在本 Spike 验证范围（设计见 `docs/hot-reload.md`）。

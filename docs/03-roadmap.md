@@ -38,7 +38,7 @@
 - 静态样式快刷仅覆盖静态内联 literal；HMR source map 与 DevTools JSON 快照仅 DevMode 可用；
 - 旧 ESM 产物调用 `HotUpdate` 返回 `stage=capability` 并继续走 `Reload`。
 
-**后续方向**（属 Phase 6/Backlog，不视为已支持）：正式路由包、独立 storage 包、通用 Context、hook-slot 状态迁移、原生 DevTools 面板/overlay、参考包 `mygoui-tsx` 打包进 HMR。
+**后续方向**（属 Phase 6/Backlog，不视为已支持）：正式路由包、独立 storage 包、通用 Context、hook-slot 状态迁移、原生 DevTools 面板/overlay。工作区包 `mygoui-tsx` 源码已可通过 `TransformFSHMR` 的 `PackageSource` 打包进 HMR 产物（`dev` watcher 仍仅监听入口目录）。
 
 ### Phase 6 与 Backlog（独立主题）
 

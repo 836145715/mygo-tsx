@@ -95,8 +95,9 @@ go run ./cmd/mygotsx build <entry.tsx> --outfile dist/ui.js [--module-id <id>]
 ```
 
 - esbuild Go API（锁定 `0.28.2`）打包 TSX（`jsx: automatic`，`jsxImportSource: "@mygo-tsx/core"`）；内联 `@mygo-tsx/core`，`__mygo_bridge` 与裸说明符保持 external。
+- **显式项目根**：CLI 选择入口最近的含 `tsconfig.json`/`jsconfig.json` 的祖先目录；否则为包含入口的当前工作目录；否则为入口自身目录。根之上的 import 被拒绝；绝对路径入口不再以卷根为 import 根；模块 ID 相对所选根（`--help` 的 `Import root:` 有说明）。
 - 产物首行注入 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`，导出 `__mygo_mount`/`__mygo_dispatch`/`__mygo_tsx_meta__`、默认导出及可选状态/store hook。
-- 默认与 `--release` 无 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper；`--hmr` 为开发期 HMR bootstrap（含 DevMode source map），与 `--release` 互斥。
+- 默认与 `--release` 无 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper（剥离 fail-closed：尾部导出块或预期 devtools 导出缺失/不完整时报错）；`--hmr` 为开发期 HMR bootstrap（含 DevMode source map），与 `--release` 互斥；`--hmr` 会通过 `TransformFSHMR` 打包工作区包源码（如 `mygoui-tsx`）。
 
 ### 5.3 开发监听
 
@@ -107,13 +108,13 @@ go run ./cmd/mygotsx dev <entry.tsx> --outfile dist/ui.js \
 go run ./cmd/mygotsx dev <entry.tsx> --hmr --outfile dist/ui.js --manifest dist/manifest.json
 ```
 
-- 默认 `dev` 监听入口目录并去抖重建；失败保留旧产物并写 schema v1 manifest（`mode:"reload"`）；`--on-build` 每次尝试都执行并注入 `MYGO_TSX_RELOAD_*` 回调 env，`--on-reload` 仅成功后执行。
-- `dev --hmr` 写 `mode:"hmr"` manifest、增量 update 负载与 source map 侧车，并注入 `MYGO_TSX_RELOAD_MODE=hmr`/`_HMR_GENERATION`/`_UPDATE_*`/`_SOURCE_MAPS`；失败写 `ok:false` 保留旧产物/世代。
-- 宿主用 `devbridge.FileWatcher`/`Host`（或 `quickstart.Options.Dev`）：HMR 优先 `Instance.HotUpdate`，失败或旧产物不支持时回退 `Instance.Reload(outfile)`；默认 `dev` 走 `Instance.Reload(ctx, src)`；完整契约见 [hot-reload.md](./hot-reload.md)。
+- 默认 `dev` 监听入口目录并去抖重建，仅排除生成的精确产物（`outfile`、manifest、`--outfile.update.<n>.js`、`.map` 侧车）与严格位于监听根下的 `outDir`，不忽略 outfile 同目录内的其他源文件；失败保留旧产物并写 schema v1 manifest（`mode:"reload"`）；`--on-build` 每次尝试都执行并注入 `MYGO_TSX_RELOAD_*` 回调 env（`MYGO_TSX_RELOAD_MODE=reload` 成功/失败均设置），`--on-reload` 仅成功后执行。
+- `dev --hmr` 写 `mode:"hmr"` manifest、增量 update 负载与 source map 侧车（更新 manifest 含 `baseGeneration`/`prevHashes` 基线并在写出事件前校验），并注入 `MYGO_TSX_RELOAD_MODE=hmr`/`_HMR_GENERATION`/`_UPDATE_*`/`_SOURCE_MAPS`；失败写 `ok:false` 保留旧产物/世代。
+- 宿主用 `devbridge.FileWatcher`/`Host`（或 `quickstart.Options.Dev`）：HMR 优先 `Instance.HotUpdate`，基线不匹配/失败或旧产物不支持时回退 `Instance.Reload(outfile)`；`Host.Apply` 串行化并按单调世代过滤过期/重复事件（`ErrStaleEvent`）；默认 `dev` 走 `Instance.Reload(ctx, src)`；完整契约见 [hot-reload.md](./hot-reload.md)。
 
 ### 5.4 运行时内存编译
 
-需要 Go 进程内编译 TSX 时导入可选子包 `mygotsx/compiler`（`TransformTSX`/`TransformTSXContext`/`TransformFS`/`LoadTSX`）；`TransformTSX` 不读本地文件（上限 2 MiB），`TransformFS` 只在传入 `fs.FS` 内解析相对模块与可选 `PackageSource`，诊断结构化。详见 [extensions.md](./extensions.md) 与 [security.md](./security.md)。
+需要 Go 进程内编译 TSX 时导入可选子包 `mygotsx/compiler`（`TransformTSX`/`TransformTSXContext`/`TransformFS`/`TransformFSHMR`/`LoadTSX`）；`TransformTSX` 不读本地文件（上限 2 MiB），`TransformFS` 与 `TransformFSHMR` 只在传入 `fs.FS` 内解析相对模块与可选 `PackageSource`（HMR 会打包工作区包模块并写入基线世代/上一代 hash），诊断结构化。详见 [extensions.md](./extensions.md) 与 [security.md](./security.md)。
 
 ## 6. 调试、诊断与错误
 

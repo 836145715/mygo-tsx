@@ -14,9 +14,9 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 ### Changed — Go-only commands and docs
 
 - **Go CLI**：统一使用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（支持 `--release`、`--hmr`、`--module-id`）与 `go run ./cmd/mygotsx dev <entry> --outfile <out>`（支持 `--hmr`、`--manifest`、`--on-build`、`--on-reload`）；`go run ./cmd/mygotsx --help/--version`；可 `go build -o bin/mygotsx ./cmd/mygotsx` 生成独立二进制。
-- **Go 工具链命令**：虚拟模块同步 `go run ./cmd/build-core` / 校验 `go run ./cmd/build-core -check`；JS 单测通过 Go+moejs 执行 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`；类型检查 `go tool tsgo -p tsconfig.json` 与 `go tool tsgo -p tsconfig.typed-bindings.json`；统一验证 `go run ./cmd/verify fast|full`；漂移检查 `go run ./cmd/check-drift` 与自测 `go test ./internal/drift/...`；typed bindings 生成器保持 `go run ./cmd/mygotsx-bindings ...`；示例可 `go build ./examples/...` 编译。
-- **文档**：`README.md`、`docs/**`、`examples/**/README.md` 与 `docs/notes/CURRENT.md` 改写为 Go-only 布局与命令；新增内部记录 `docs/notes/go-only-docs.md`。
-- **文档梳理（docs consolidation）**：活文档合并精简为 `docs/` 下 16 篇——`getting-started.md` 合并原 quickstart/快速入门，Cookbook 配方并入对应指南，FAQ 并入 `design-rationale.md`，并修正版本/状态矛盾；公共文档不再链接历史内部 notes。48 篇历史过程记录移出工作区（摘要与找回方式见 `docs/notes/README.md`，原文保留在 git 历史），保留 `docs/notes/CURRENT.md` 与 `docs/notes/mygoui-tsx-gaps.md`。
+- **Go 工具链命令**：虚拟模块同步 `go run ./cmd/build-core` / 校验 `go run ./cmd/build-core -check`；JS 单测通过 Go+moejs 执行 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`；类型检查 `go tool tsgo -p tsconfig.json` 与 `go tool tsgo -p tsconfig.typed-bindings.json`；统一验证 `go run ./cmd/verify fast`（11 步）/ `go run ./cmd/verify full`（15 步，含 `go-build-examples-tsx` 全部示例 TSX 构建）；漂移检查 `go run ./cmd/check-drift`（6 项，含 `@mygo-tsx/core/hmr` 3/3 与 bridge 19/19 export parity、catalog 求值漂移）与自测 `go test ./internal/drift/...`；typed bindings 生成器保持 `go run ./cmd/mygotsx-bindings ...`；示例可 `go build ./examples/...` 编译。
+- **文档**：`README.md`、`docs/**`、`examples/**/README.md` 与 `docs/notes/CURRENT.md` 改写为 Go-only 布局与命令；历史记录摘要见 `docs/notes/README.md`。
+- **文档梳理（docs consolidation）**：活文档合并精简为 `docs/` 下 19 篇（16 篇对外文档 + `docs/notes/{README,CURRENT,mygoui-tsx-gaps}.md`）——`getting-started.md` 合并原 quickstart/快速入门，Cookbook 配方并入对应指南，FAQ 并入 `design-rationale.md`，并修正版本/状态矛盾；公共文档不再链接历史内部 notes。48 篇历史过程记录移出工作区（摘要与找回方式见 `docs/notes/README.md`，原文保留在 git 历史），代码分支新增的 `phase5-p1-hardening.md` 与 `go-only-audit-fixes.md` 摘要并入同一索引后移出（合计 50 篇历史记录）。
 - **Go-only 构建与验证基础设施**：`cmd/build-core`（`internal/corebuild`）以纯 Go esbuild 生成并校验 `runtime/*_virtual.js`；`packages/core/test` 与 `packages/mygoui-tsx/test` 改用 Go + moejs 测试运行器；`cmd/verify`、`cmd/check-drift` 与 `internal/drift` 取代已删除的 `scripts/**`；`go.mod` `tool` 指令锁定 `tsgo`；`.github/workflows/ci.yml` 改为 Go-only（无 `setup-node`/npm，仍仅 `workflow_dispatch`）；`internal/testcli` 与 Go CLI 行为测试取代 Node CLI 测试；`packages/cli` 与所有 npm 元数据已删除。
 
 Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收尾（协议仍为 v1，`minEngineVersion` 保持 `0.4.0`；HMR 为开发期 opt-in 能力）。
@@ -28,12 +28,21 @@ Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收�
   - `mygotsx/devbridge` 统一为单一 schema v1（`SchemaVersion = 1`，不保留旧版本兼容）：`mode`（`reload` 默认 / `hmr`）选择工作流，HMR 字段 `hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps` 带一致性校验；`Host.Apply` 对 HMR 更新事件优先 `Instance.HotUpdate`，加载/执行失败或旧 ESM 产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Result.HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr`/`HotUpdateResult`）；`FileWatcher` 在 manifest 删除（连接断开）后继续监听并在重建时重新发出事件；多 Instance/多 Host 隔离与 `quickstart.Options.Dev` HMR 路径有回归测试。
   - 构建模式清晰化与发布剥离：默认 `build` 无 HMR bootstrap/source map；`build --release` 额外剥离 `__mygo_devtools_*` 等开发期 helper 导出；`build --hmr` 仅开发期使用并与 `--release` 互斥（同时指定报错）。
   - opt-in 真实窗口 HMR smoke：`examples/smoke-window` 新增 `TestRealWindowHMRSmoke`（`MYGO_TSX_HMR_WINDOW=1`，默认 skip），通过真实 `dev --hmr` 进程覆盖成功 HMR（state cell/节点复用、焦点/滚动/中文文本输入保持）、top-level factory 失败回滚保留旧 UI、修复后恢复与 Clean close；`MYGO_TSX_HMR_METRICS=1` 输出长稳/内存指标；无头 opt-in `TestHMRM4LongRunMetricsOptIn`（`MYGO_TSX_PHASE5_M4_METRICS=1`）运行 100 轮并检查节点/回调/goroutine/状态稳定。
-  - 文档与验证：新增 `docs/notes/phase5-m4-validation.md`（并汇总 `docs/notes/phase5-validation.md`），更新 `docs/hot-reload.md`、`docs/03-roadmap.md`、`docs/state-and-persistence.md`、`docs/development.md`、`docs/quickstart.md`、`docs/extensions.md`、`docs/security.md`、`examples/smoke-window/README.md`、`README.md` 与 `docs/notes/CURRENT.md`。
+  - 文档与验证：更新 `docs/hot-reload.md`、`docs/03-roadmap.md`、`docs/state-and-persistence.md`、`docs/development.md`、`docs/extensions.md`、`docs/security.md`、`docs/verification.md`、`examples/smoke-window/README.md`、`README.md` 与 `docs/notes/CURRENT.md`（历史阶段验证摘要见 `docs/notes/README.md`）。
 
 ### Changed
 
 - Phase 5 M1–M3 的 opt-in HMR（`--hmr` bootstrap/模块注册表、`Instance.HotUpdate`、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照）保持兼容并纳入 M4 增量链路；Release 运行时（`DevMode:false`）仍不注册/不映射/不暴露 source map 与 DevTools。
 - `mygo-tsx dev --hmr` 不再报 “not implemented”；默认 `dev` 与 `dev --hmr` 共用 schema v1 manifest（`mode` 区分 `reload`/`hmr`），默认 Reload 流程未改变。
+
+### Fixed — Phase 5 P1 hardening 与 Go-only 审计修复
+
+- **HMR 基线校验与世代账本**：`BuildHMRUpdate` 在 manifest/经典脚本写入 `baseGeneration` 与上一代 `prevHashes`；CLI `dev --hmr`、核心 kernel 与 `Instance.HotUpdate`/`ApplyHotUpdateForGeneration` 校验基线、相邻世代与 kernel 返回世代，缺失/不匹配/跳代在提交事务前失败并保留旧 UI，`Host.Apply` 回退完整 `Reload`。
+- **DevBridge `Host.Apply` 串行化与过期过滤**：Apply 互斥串行化，成功事件按单调 `Generation` 跳过重复/乱序/重连重放（`ErrStaleEvent`），`LastGoodGeneration` 不回退；`FormatResult` 对所有非 nil 错误输出 `ok=false`。
+- **`Show`/`For` effect 清理与渲染失败计数**：effect dispose 时摘除 owner cleanup/active 计数；`RenderFailures` 覆盖普通函数组件、`Show`/`For` 与 HMR proxy 渲染失败；`bridge.d.ts` 与 host parity 覆盖；`@mygo-tsx/core/hmr` 纳入导出面 parity（3/3）。
+- **HMR 工作区包打包**：`TransformFSHMR` 接受与 `TransformFS` 同形的 `PackageSource`，工作区包（如 `mygoui-tsx`）编译为 `__mygo_pkg__/...` HMR 模块并重写 require；CLI `build --hmr`/`dev --hmr` 自动传入 `workspacePackages(cwd)`。
+- **CLI 项目根、watcher 与发布剥离**：CLI 显式选择 import 根（最近 tsconfig/jsconfig 祖先 → 含入口 cwd → 入口目录），拒绝根之上 import；`dev` watcher 仅排除精确生成的产物与严格位于监听根下的 outDir；`--release` 剥离 fail-closed；默认 Reload 回调成功/失败均设置 `MYGO_TSX_RELOAD_MODE=reload`。
+- **测试与漂移检查**：assert shim 支持 Map/Set/Error/symbol/typed array 等深比较并拒绝不支持方法/异步 `doesNotThrow`；Go 测试运行器捕获未处理/挂起 Promise；`verify fast/full` 增加 `go-build-examples-tsx`（Go CLI 构建全部示例 TSX 含 smoke-window）；gallery drift 通过 esbuild Go transform + moejs 实际求值 `catalog.ts` 校验 `TOTAL_*` 与映射。
 
 ## [0.4.0] - 2026-12-29
 
@@ -62,29 +71,29 @@ Phase 4 — UI 热重载开发闭环（v0.4；协议仍为 v1，`minEngineVersio
   - 新增 `TestPhase4MixedReloadStability`（默认成功/失败/取消混合 30 轮）与 opt-in `TestPhase4MetricsOptIn`（`MYGO_TSX_PHASE4_METRICS=1`）验证 Handle、goroutine、Stream 订阅、Widget disposer、Canvas/Shader 资源无持续增长。
 - **真实窗口验证与文档**
   - `examples/smoke-window` 增加 `Reload Fail Mount` 回滚、连续重复 Reload、DevMode 错误叠加层上下文与可访问名称断言；Windows 实机 opt-in smoke 通过。
-  - 新增 `docs/notes/phase4-validation.md`；更新 `docs/hot-reload.md`、`docs/getting-started.md`、`docs/development.md`、`docs/state-and-persistence.md`、`docs/extensions.md`、`docs/02-architecture.md`、`docs/testing-and-performance.md`、`README.md` 与 `docs/notes/CURRENT.md`。
+  - 新增阶段验证记录（现摘要于 `docs/notes/README.md`）；更新 `docs/hot-reload.md`、`docs/getting-started.md`、`docs/development.md`、`docs/state-and-persistence.md`、`docs/extensions.md`、`docs/02-architecture.md`、`docs/testing-and-performance.md`、`README.md` 与 `docs/notes/CURRENT.md`。
 - **Gallery section tabs + responsive layout**
   - `examples/mygoui-tsx-gallery` top bar now mirrors mygoui v0.6.0 `internal/gallery/chrome.go`: 5 section tabs (`Headless`, `UIArc` for source Components, `Blocks`, `Screens`, `Icons`) with `role=tab`/`accessSelected`, stacked second-row tabs below 1000px, and per-section sidebar datasets: Headless 13 groups / 86 examples, UIArc 12 groups / 121 components (8 easy pages wired to real Controls previews + `Foundations`, rest TODO), Blocks 5 groups / 22, Screens 7 groups / 12, Icons placeholder. Switching tabs swaps sidebar data/counts/filter placeholder/highlight while preserving each section's selected page.
   - Responsive shell driven by native `windowSize()` (`ui.Context.Size()` + `ui.Watch` → `__dispatchEvent`, no JS polling/frame loop): phone `<640`, compact drawer + overlay `<780`, icon topbar actions `<=900`, stacked tabs `<1000`, wide sidebar `>=1100`; responsive page spacing/titles/preview cards/stacked API table (<840)/keyboard table/code block; window `MinWidth:360, MinHeight:480` and fill root layout.
   - Runtime G28: `@mygo-tsx/core` `windowSize()` signal, bridge host `windowSize`/`subscribeWindowSize`, `Session.DispatchWindowSize`, adapter `bindWindowSize`/`WindowSize`, plus `position`/`top`/`right`/`bottom`/`left`/`zIndex` style properties (`adapter/mygo/style.go`, `packages/core/index.d.ts`).
-  - Tests/docs: `TestGalleryTabNavigationDatasets`, `TestGalleryResponsiveLayout` (1280×800/900×700/640×480/360×640 + `Tester.Resize`), real-window opt-in smoke resize via `SetContentSize(640×480 / 1040×720)` + drawer navigation, `TestRuntimeWindowSizeAndPosition`, core/adapter tests; `docs/notes/mygoui-tsx-gallery-nav-responsive.md`, gap register G28, `CURRENT.md`/README updates.
+  - Tests/docs: `TestGalleryTabNavigationDatasets`, `TestGalleryResponsiveLayout` (1280×800/900×700/640×480/360×640 + `Tester.Resize`), real-window opt-in smoke resize via `SetContentSize(640×480 / 1040×720)` + drawer navigation, `TestRuntimeWindowSizeAndPosition`, core/adapter tests; 历史验证摘要见 `docs/notes/README.md`, gap register G28, `CURRENT.md`/README updates.
 - **mygoui-tsx vertical slice**
   - New workspace package `packages/mygoui-tsx` (MIT, unofficial): mygoui/UIArc-inspired light/dark Appearance, Oklch neutral scale, 8 accents, semantic tokens/tones/shadows/motion presets, `ThemeProvider` with native `palette` overrides, and 5 base components (`Badge`, `Separator`, `Kbd`, `Spinner`, `Button`).
   - New gallery `examples/mygoui-tsx-gallery` with real CLI build, headless `ui.NewTester` pixel/interaction/theme/cleanup tests, temp-dir PNG evidence, and opt-in real-window automation smoke.
   - `@mygo-tsx/core` / adapter style gaps filled with regression tests: `shadow` BoxShadow (single/layers), `fontWeight`, length keywords (`fill`/`fit`/`auto`/`minContent`/`maxContent`), `alignSelf`, `overflow`, `noWrap`, `focusVisible` state, native continuous-rotation `Spinner` (`ui.Spinner`), and `ThemeProvider.palette` semantic color/focus-ring overrides.
   - `@mygo-tsx/cli` resolves the `mygoui-tsx` workspace TSX package; `npm run test:mygoui`, `npm run build:gallery`; CI runs the new package unit tests.
-  - Gap register: `docs/notes/mygoui-tsx-gaps.md`; validation: `docs/notes/mygoui-tsx-slice-validation.md`.
+  - Gap register: `docs/notes/mygoui-tsx-gaps.md`; validation 摘要见 `docs/notes/README.md`.
 - **mygoui Headless 对照 Gallery + Controls 组**
   - `examples/mygoui-tsx-gallery` mirrors the 13 Headless groups / 86 examples of mygoui v0.6.0 navigation; Controls 9/9 implemented (Button, Checkbox, Checkbox Group, Switch, Toggle, Toggle Group, Radio Group, Slider, Toolbar) with Preview/Code, API reference, Keyboard interactions, Accessibility and Related sections; the other 12 groups are TODO placeholders; UIArc foundations page keeps the 5 base components.
   - `packages/mygoui-tsx` adds `HeadlessButton`, `HeadlessCheckbox`, `HeadlessTriStateCheckbox`, `HeadlessCheckboxGroup`, `HeadlessSwitch`, `HeadlessToggle`, `HeadlessToggleGroup`, `HeadlessRadioGroup`, `HeadlessSlider`, `HeadlessToolbar` and `Headless` namespace with TS/TSX props types.
   - Runtime additions with tests: headless host primitives `CheckboxBase`/`SwitchBase`/`ToggleBase`/`RadioGroup`/`RadioBase`/`Slider`; `checked` state and `italic` style; generic `role`/`checked`/`mixed`/`accessSelected`/`accessExpanded`/`accessHidden`/`orientation`/`focusGroup`/`focusable`/`group` props; `onKeyDown`/`onPointer`/`onFocusChange` event payloads; controlled change mirror invalidation; `Tokens.surfacePressed`.
-  - Docs: `docs/notes/mygoui-tsx-controls-parity.md` per-example parity table/differences; `docs/notes/mygoui-tsx-gaps.md` G17–G25.
+  - Docs: 每示例 parity 表/差异摘要见 `docs/notes/README.md`；`docs/notes/mygoui-tsx-gaps.md` G17–G25。
 - **mygoui-tsx UIArc styled layer + Gallery shell/Controls visual alignment**
   - New `packages/mygoui-tsx/src/uiarc/` styled layer (`UIArcButton`, `UIArcCheckbox`, `UIArcTriStateCheckbox`, `UIArcCheckboxGroup`, `UIArcSwitch`, `UIArcToggle`, `UIArcToggleGroup`, `UIArcRadioGroup`, `UIArcSlider`, `UIArcToolbar`, `UIArcIcon`, `UIARC_ICONS` inline SVG icons, `UIArc` namespace + style helpers) consuming Headless controls + Appearance/Tokens; `Button` remains a backward-compatible `UIArcButton` alias; Headless CheckboxGroup/Slider no longer carry fixed themed skins.
   - Theme tokens: `Spacing`, `IconSizes`, `FocusRing` added and attached to `Palette`/`Tokens`; inline SVG icon attribution added to `NOTICE.md`.
   - Gallery shell aligned with mygoui v0.6.0 chrome: 52px top bar (brand SVG mark + `UIArc` badge, Headless/UIArc tabs, Search trigger, sidebar toggle, Sun/Moon theme icon + compact accent/motion buttons), 248px sidebar (real Input filter + count + `Clear filter` X button, collapsible groups/counts/active highlight/TODO/footer status), underline Preview/Code tabs, 22px preview card, line-number code block, mono-pill API reference table, Kbd keyboard table, bullet accessibility and Related badges; Controls 9/9 pages now render `UIArc*` components with reference visuals (Save/Check/RotateCcw inline SVG icons, segmented toggle/toolbar trays, ring/dot radio, 38×22 switch, 6px slider track, tri-state checkbox).
   - Runtime additions with tests (G26/G27): `lineHeight`, `letterSpacing`, `fontFeatures`, `fontFamily`, `maxLines`, `wrap`, `cursor`, `placeholderColor` style properties; native Slider track thickness 4→6px.
-  - Docs: `docs/notes/mygoui-tsx-uiarc-controls-alignment.md` (scope/screenshot comparison/differences/runtime fixes/remaining); gap register G26/G27; `docs/notes/mygoui-tsx-controls-parity.md`, `CURRENT.md`, package/gallery READMEs updated. Gallery headless tests add shell fold/filter/sidebar-toggle/highlight/icon/UIArc code block assertions and temp-dir screenshot evidence; real-window opt-in smoke passes on Windows desktop.
+  - Docs: 范围/截图对照/差异/运行时修复/剩余摘要见 `docs/notes/README.md`；gap register G26/G27; `CURRENT.md`, package/gallery READMEs updated. Gallery headless tests add shell fold/filter/sidebar-toggle/highlight/icon/UIArc code block assertions and temp-dir screenshot evidence; real-window opt-in smoke passes on Windows desktop.
 
 ### Changed
 
@@ -180,7 +189,7 @@ Phase 3 — visual enhancements, developer experience and distribution.
   - New `examples/visuals` (animation + `Svg` + cached `Canvas` + `ShaderBox`
     presets) with headless `ui.NewTester` tests and an opt-in real-window
     automation smoke test (`MYGO_TSX_VISUALS_WINDOW=1`).
-  - `docs/notes/phase3-validation.md`, updated `README.md`, `docs/03-roadmap.md`
+  - Phase 3 validation summary in `docs/notes/README.md`, updated `README.md`, `docs/03-roadmap.md`
     and dependency decision notes; re-evaluated P2-11 native `Show`/`For`
     specialization and kept it deferred.
 

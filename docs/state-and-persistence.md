@@ -86,7 +86,7 @@ const c = useStore<number>("counter") || counter; // 或由 StoreProvider 按名
 
 ### 3.6 同 Session HMR 状态边界（M1–M4，Unreleased/opt-in）
 
-保留：未变模块；顶层直接命名 `signal()` 的 state cell（`initHash` 与传递依赖 hash 未变时）；未变 HMR proxy 实例/子树（身份+key+props 浅比较+签名未变）；`Show` 同分支与 `For` keyed 行内未变子组件；Instance store；复用路径的节点 ID 与原生控件。重置：组件代码/props/key 变化导致重渲/重挂（本地 signal 重置，旧 effect/`onCleanup`/事件清理）；模块顶层初始化或依赖 hash 变化（state cell 重建并触发重渲）；`Show` 切换、`For` 行增删；`resetOn` 命中的 store；Reload 时未使用 `createStore` 的 JS 状态。不保证：hook-slot/类组件局部状态迁移、模块顶层非 signal 变量/副作用自动保留或撤销、组件挂载子项抛错的原子回滚、变量/动态/跨模块样式提取与原生 DevTools 面板、参考包打包进 HMR。完整规则见 [hot-reload.md](./hot-reload.md)。
+保留：未变模块；顶层直接命名 `signal()` 的 state cell（`initHash` 与传递依赖 hash 未变时）；未变 HMR proxy 实例/子树（身份+key+props 浅比较+签名未变）；`Show` 同分支与 `For` keyed 行内未变子组件；Instance store；复用路径的节点 ID 与原生控件。重置：组件代码/props/key 变化导致重渲/重挂（本地 signal 重置，旧 effect/`onCleanup`/事件清理）；模块顶层初始化或依赖 hash 变化（state cell 重建并触发重渲）；`Show` 切换、`For` 行增删；`resetOn` 命中的 store；Reload 时未使用 `createStore` 的 JS 状态。不保证：hook-slot/类组件局部状态迁移、模块顶层非 signal 变量/副作用自动保留或撤销、组件挂载子项抛错的原子回滚、变量/动态/跨模块样式提取与原生 DevTools 面板、`dev` watcher 监听入口目录外的工作区包源码（`TransformFSHMR` 已支持通过 `PackageSource` 打包 `mygoui-tsx` 等工作区包）。完整规则见 [hot-reload.md](./hot-reload.md)。
 
 ## 4. 持久化：当前与规划
 
