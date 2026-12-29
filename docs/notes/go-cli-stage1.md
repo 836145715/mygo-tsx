@@ -1,5 +1,7 @@
 # Go CLI Stage 1 — `cmd/mygotsx`
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 ## Scope / structure
 
 New Go-native CLI command `cmd/mygotsx` (pure Go, `CGO_ENABLED=0` buildable) mirroring the Node CLI `packages/cli` for:

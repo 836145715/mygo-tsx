@@ -4,17 +4,17 @@
 
 完整语义、失败矩阵与规划见 [hot-reload.md](../hot-reload.md)；状态归属见 [state-and-persistence.md](../state-and-persistence.md) 与 [state-sharing.md](./state-sharing.md)。
 
-## 1. `mygo-tsx dev` 监听重建与 Dev Bridge
+## 1. Go CLI `mygotsx dev` 监听重建与 Dev Bridge
 
 ```sh
-node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
+go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --module-id demo
 
-node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx \
+go run ./cmd/mygotsx dev src/ui.tsx \
   --outfile dist/ui.js \
   --module-id demo \
   --manifest dist/manifest.json \
-  --on-build "node scripts/notify-host.mjs" \
-  --on-reload "node scripts/notify-host.mjs"
+  --on-build "echo build event" \
+  --on-reload "echo rebuilt"
 ```
 
 - 监听入口所在目录（含本地相对 import 模块），文件变化去抖约 50 ms 后重建；构建中到达的变更排队。
@@ -67,11 +67,11 @@ const state = signal(initial);
 
 - 运行期错误在实例区域显示原生错误卡片（摘要、诊断上下文、“重新加载”按钮）；v0.4 卡片显示错误类别、节点/组件路径、属性、编译位置、Reload 世代与尝试及最近成功/失败 Reload；DevMode 显示完整诊断，Release 降级为类别与紧凑 Reload 摘要。“重新加载”重载最近一次成功加载的源码，不改变 `MountOptions`；其他 Instance 不受影响。
 - `Instance.Diagnostics()` / `Stats()` / `ReloadStatus()` 可打印状态、错误码、Reload 计数/世代与 `LiveShaders` 等指标，见 [errors-diagnostics.md](./errors-diagnostics.md)。
-- 修改 `packages/core/src` 后需运行 `npm run build:core` 同步 `runtime/*_virtual.js`；本地验证优先用 `npm run verify`（或 `npm run verify:full`）与 `npm run check:drift`（见 [verification.md](../verification.md)）。
+- 修改 `packages/core/src` 后需运行 `go run ./cmd/build-core` 同步 `runtime/*_virtual.js`；本地验证优先用 `go run ./cmd/verify fast`（或 `go run ./cmd/verify full`）与 `go run ./cmd/check-drift`（见 [verification.md](../verification.md)）。
 
 ## 5. Phase 5 HMR 能力与边界（已支持部分 / 后续）
 
-- **Phase 5 M1–M4 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 热替换，以及 `mygo-tsx dev --hmr` 增量监听/update 负载/source map 通知 + DevBridge schema v1 `Host.Apply`（优先 HotUpdate、失败回退 Reload）。M1 提供未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；M2 增加父子组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider 与可序列化路由状态、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败/渲染恢复边界；M3 增加静态内联样式快刷（style site、`__hmr.styles`、只更新节点 style 保留本地 signal；变量/动态/移除回退组件重渲；非法 spec 事务预检回滚）、DevMode HMR source map（错误卡片/`Instance.Err()`/`Diagnostics().Location` 映射回 TSX，Release 不映射/不泄露）与 opt-in DevTools JSON 快照（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`，仅 DevMode，Release 禁用）；M4 增加 `dev --hmr` 增量链路、DevBridge schema v1 + manifest 断开重建/多 Instance 隔离、默认/`--release` 发布剥离（无 HMR bootstrap/source map，`--hmr` 与 `--release` 互斥）与 opt-in 真实窗口 HMR smoke/长稳指标。DevBridge 统一为单一 schema v1（`mode` 区分 Reload/HMR，不保留旧版本兼容），不改变默认 `build`/`dev`/`Reload` 行为。
+- **Phase 5 M1–M4 已支持（opt-in）**：`mygotsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 热替换，以及 `mygotsx dev --hmr` 增量监听/update 负载/source map 通知 + DevBridge schema v1 `Host.Apply`（优先 HotUpdate、失败回退 Reload）。M1 提供未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；M2 增加父子组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider 与可序列化路由状态、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败/渲染恢复边界；M3 增加静态内联样式快刷（style site、`__hmr.styles`、只更新节点 style 保留本地 signal；变量/动态/移除回退组件重渲；非法 spec 事务预检回滚）、DevMode HMR source map（错误卡片/`Instance.Err()`/`Diagnostics().Location` 映射回 TSX，Release 不映射/不泄露）与 opt-in DevTools JSON 快照（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`，仅 DevMode，Release 禁用）；M4 增加 `dev --hmr` 增量链路、DevBridge schema v1 + manifest 断开重建/多 Instance 隔离、默认/`--release` 发布剥离（无 HMR bootstrap/source map，`--hmr` 与 `--release` 互斥）与 opt-in 真实窗口 HMR smoke/长稳指标。DevBridge 统一为单一 schema v1（`mode` 区分 Reload/HMR，不保留旧版本兼容），不改变默认 `build`/`dev`/`Reload` 行为。
 - **仍规划/后续（当前未实现）**：原生 DevTools 面板/overlay/时间线、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移、变量/动态/跨模块样式提取与 Theme bundle 协议、参考包打包进 HMR；生产持久化/storage 包等属 **Phase 6 / Backlog**。
 
 详细范围与边界以 [hot-reload.md](../hot-reload.md)、[state-and-persistence.md](../state-and-persistence.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面（需显式 `createStore`/Instance store 或 DevState 快照）；同 Session HMR 下组件本地 signal 在所属组件重渲/props/key 变化时重置，未变子组件与 state cell/store 按 M2 规则保留。

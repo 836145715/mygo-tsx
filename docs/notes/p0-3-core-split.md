@@ -1,5 +1,7 @@
 # P0-3 — 拆分 `packages/core/src/index.ts`（纯重构）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支：`836145715/core-split`（从 `main` `5e27e02 fix(types): complete d.ts exports and add export parity check` 新建独立 worktree 分支）
 - 范围：仅拆分 `packages/core/src/index.ts`、同步 `packages/core/src/jsx-runtime.ts` 引用关系（该文件保持不变，仍从 `./index` 导出）、更新 `scripts/check-drift.mjs` 中 `__mygo_tsx_meta__` 读取路径、重新生成 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` 并记录文档；**纯移动/模块化，不改变运行时导出、JSX 约定、signal/effect 调度、样式哈希、桥接协议、组件 props/默认值、DevState 逻辑或错误信息**。未引入新依赖，未修改包外生产文件，未运行/等待/触发 CI。

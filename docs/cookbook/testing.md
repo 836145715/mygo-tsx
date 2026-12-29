@@ -6,7 +6,7 @@
 
 ## 1. 无头集成测试（推荐日常回归）
 
-`ui.NewTester(view, w, h)` 在 CPU 渲染器中构建界面；用真实 `@mygo-tsx/cli build` 构建 TSX 产物，再通过 `Engine.Load` 加载，用 `Click`/`Focus`/`Type`/`Frame`/`Advance` 驱动并断言文本、无障碍树与像素。参考实现：[`examples/counter/counter_test.go`](../../examples/counter/counter_test.go)、[`examples/typed-bindings/typed_bindings_test.go`](../../examples/typed-bindings/typed_bindings_test.go)。
+`ui.NewTester(view, w, h)` 在 CPU 渲染器中构建界面；用真实 Go CLI（`go run ./cmd/mygotsx build` / `cmd/mygotsx` 构建函数）构建 TSX 产物，再通过 `Engine.Load` 加载，用 `Click`/`Focus`/`Type`/`Frame`/`Advance` 驱动并断言文本、无障碍树与像素。参考实现：[`examples/counter/counter_test.go`](../../examples/counter/counter_test.go)、[`examples/typed-bindings/typed_bindings_test.go`](../../examples/typed-bindings/typed_bindings_test.go)。
 
 最小示例（放在 `examples/counter` 或你自己的 `_test.go` 中；`repoRoot` 可换成你的仓库定位）：
 
@@ -37,15 +37,14 @@ func repoRoot(t *testing.T) string {
 func TestCounterHeadless(t *testing.T) {
     root := repoRoot(t)
     out := filepath.Join(t.TempDir(), "ui.js")
-    cmd := exec.Command("node",
-        filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs"),
-        "build",
+    // Use the Go toolchain to run the Go CLI; no Node/npm required.
+    cmd := exec.Command("go", "run", "./cmd/mygotsx", "build",
         filepath.Join(root, "examples", "counter", "src", "ui.tsx"),
         "--outfile", out,
     )
     cmd.Dir = root
     if output, err := cmd.CombinedOutput(); err != nil {
-        t.Fatalf("CLI build failed (run npm install first): %v\n%s", err, output)
+        t.Fatalf("Go CLI build failed: %v\n%s", err, output)
     }
 
     src, err := mygotsx.FromFile(out)
@@ -132,16 +131,15 @@ PowerShell 用 `$env:MYGO_TSX_SMOKE_WINDOW='1'` 等设置环境变量；真实�
 ## 3. 本地验证入口
 
 ```sh
-npm install
-npm run verify          # fast：typecheck、typed-bindings 严格类型检查、core/mygoui 单测、漂移自测、bindings --check、go vet、gofmt、Go 核心包
-npm run verify:full     # 发布前：含 check:drift、build:examples（含 dev-state/Gallery/typed-bindings）、go test ./...、Gallery、-race（可 --skip=go-race）
-npm run check:drift     # 只读契约/生成物/文档链接/版本/文档计数检查
-npm run test:drift      # 漂移检查辅助函数自测
-npm run typecheck:typed-bindings  # 生成 .d.ts 的 skipLibCheck=false 严格类型门禁
-npm run generate:typed-bindings   # 修改绑定 Go 源码后重新生成声明
+go run ./cmd/verify fast   # typecheck、typed-bindings 严格类型检查、core/mygoui 单测、漂移自测、bindings --check、go vet、gofmt、Go 核心包
+go run ./cmd/verify full   # 发布前：含 check-drift、示例构建检查（dev-state/Gallery/typed-bindings）、go test ./...、Gallery、-race（可 --skip=go-race）
+go run ./cmd/check-drift   # 只读契约/生成物/文档链接/版本/文档计数检查
+go test ./internal/drift/... -count=1  # 漂移检查辅助函数自测
+go tool tsgo -p tsconfig.typed-bindings.json  # 生成 .d.ts 的 skipLibCheck=false 严格类型门禁
+go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts  # 修改绑定 Go 源码后重新生成声明
 ```
 
-`fast` 默认不运行 `build:examples`、各示例无头/真实窗口测试、`adapter`/`compiler`/`archive` 与 `-race`；`full` 覆盖这些无头项与 `check:drift`。逐步骤说明与 `--skip`/`--only`/`--fail-fast`/`--list` 用法见 [verification.md](../verification.md)。**不要运行/等待/触发 GitHub Actions CI**（`ci.yml` 仅手动触发）。
+`fast` 默认不运行示例构建检查、各示例无头/真实窗口测试、`adapter`/`compiler`/`archive` 与 `-race`；`full` 覆盖这些无头项与 `check-drift`。逐步骤说明与 `--skip`/`--only`/`--fail-fast`/`--list` 用法见 [verification.md](../verification.md)。**不要运行/等待/触发 GitHub Actions CI**（`ci.yml` 仅手动触发）。
 
 ## 4. 限制
 

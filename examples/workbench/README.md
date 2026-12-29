@@ -10,7 +10,7 @@ Phase 2 真实工作台 demo：`Sidebar` + `Tabs` + `List` + `Dialog` + 自定�
 go run ./examples/workbench
 ```
 
-需要图形显示环境；无头交互测试见 `workbench_test.go`（测试会自动用 `@mygo-tsx/cli` 重新构建到临时文件）：
+需要图形显示环境；无头交互测试见 `workbench_test.go`（测试会自动用 Go CLI `cmd/mygotsx` 重新构建到临时文件，无需 npm/Node）：
 
 ```sh
 CGO_ENABLED=0 go test ./examples/workbench -count=1 -v

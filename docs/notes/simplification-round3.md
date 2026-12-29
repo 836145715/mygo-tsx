@@ -1,5 +1,7 @@
 # 简化轮次 3（低冲突清理与去重）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29，分支 `main`，基线 `c2e572a`（性能轮次 2 文档提交）。合并后状态：`typed-bindings` 合并入 `main` 时已同步 README/CURRENT、清理 `newSession(dev bool)` 死参数并全量复验，见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - 代码提交：
   - `1948ea2` `chore(types): include core sources in typecheck and remove dead code`

@@ -1,20 +1,16 @@
 # 快速开始：从零接入 mygo-tsx
 
-本文带你完成一个最小可运行界面：Go 宿主加载 `@mygo-tsx/cli` 构建的 TSX 页面（或由 `mygotsx/quickstart` 在启动时编译嵌入式 TSX 源码），嵌入 MyGo 窗口，并了解 `Render` / `Content` 与基础热重载用法。高层几行启动入口见 [quickstart.md](./quickstart.md)，完整 API 见 [02-architecture.md](./02-architecture.md) 与 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
+本文带你完成一个最小可运行界面：Go 宿主加载 Go CLI `cmd/mygotsx` 构建的 TSX 页面（或由 `mygotsx/quickstart` 在启动时编译嵌入式 TSX 源码），嵌入 MyGo 窗口，并了解 `Render` / `Content` 与基础热重载用法。高层几行启动入口见 [quickstart.md](./quickstart.md)，完整 API 见 [02-architecture.md](./02-architecture.md) 与 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
 
 ## 1. 前置条件
 
 - Go 1.27.3（跟随 MyGo 要求）；
-- Node 23 / npm（仅构建 TSX 产物或运行 CLI 时需要；运行时不需要 Node 或 `node_modules`）；
+- 无需 npm / Node / `node_modules` / `tsc`：构建、开发监听、类型检查、测试与验证全部由 Go 工具链完成；
 - 平台：Windows / macOS 为首要目标，Linux 尽力支持；需要图形环境才能打开真实窗口。
 
-在仓库根目录安装依赖：
+在仓库根目录无需安装 Node 依赖；首次使用 Go 会按 `go.mod` 拉取 Go module。仓库锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild Go module `0.28.2`；TypeScript 类型检查通过 `go tool tsgo`（由 `go.mod` tool 指令锁定）。
 
-```sh
-npm install
-```
-
-依赖版本由仓库锁定：MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`。
+> **模块说明符说明**：TSX 中的 `@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`@mygo-tsx/core/hmr` 与 `mygoui-tsx` 是**虚拟模块 / tsconfig `paths` 类型别名说明符**，不是 npm 包。Go 编译器把它们解析为内嵌虚拟模块（`runtime/core_virtual.js`、`runtime/jsx_runtime_virtual.js`；`@mygo-tsx/core/hmr` 仅 HMR 构建内置）或工作区包源码（`packages/mygoui-tsx`）；TypeScript / VS Code 通过根 `tsconfig.json` 的 `paths` 映射到对应 `.d.ts`（`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`mygoui-tsx`）。裸说明符 `host:*` 保持 external，由运行时 Resolver 解析宿主注册的 Module/Service。
 
 ## 2. 写一个 TSX 页面
 
@@ -61,19 +57,20 @@ export default function App() {
 
 仓库中的可运行参考示例：[`examples/counter`](../examples/counter/README.md)、[`examples/workbench`](../examples/workbench/README.md)、[`examples/typed-bindings`](../examples/typed-bindings/README.md)。最小示例 `examples/counter` 对应的源码在 `examples/counter/src/ui.tsx`。
 
-## 3. 用 CLI 构建单文件 ESM
+## 3. 用 Go CLI 构建单文件 ESM
 
 ```sh
-node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
+go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --module-id demo
 ```
 
-也可以使用仓库脚本构建参考示例：
+`go run ./cmd/mygotsx --help` / `--version` 可查看用法与版本；需要重复调用时可先 `go build -o bin/mygotsx ./cmd/mygotsx` 再执行 `./bin/mygotsx build ...`。也可以构建参考示例：
 
 ```sh
-npm run build:core
-npm run build:example        # examples/counter -> examples/counter/dist/ui.js
-npm run build:examples       # 构建全部参考示例
+go run ./cmd/build-core      # 修改 packages/core/src 后同步 runtime/*_virtual.js
+go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js
 ```
+
+示例测试与大部分示例入口直接嵌入 TSX 源码并在启动时由 Go 侧编译，fresh clone 不需要预先生成 `dist/ui.js`。
 
 构建产物：
 
@@ -86,9 +83,9 @@ npm run build:examples       # 构建全部参考示例
 
 - 导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_tsx_meta__` 与默认导出；
 - 裸说明符（如 `host:add`）保留给运行时解析，由宿主 `RegisterModule` / `RegisterService` 提供；
-- 修改 `packages/core/src/` 下的核心运行时代码后，需运行 `npm run build:core` 同步内嵌虚拟模块。
+- 修改 `packages/core/src/` 下的核心运行时代码后，需运行 `go run ./cmd/build-core` 同步内嵌虚拟模块（`go run ./cmd/build-core -check` 校验同步）。
 
-也可以不产出 `dist/ui.js`，直接把 TSX 源码 `//go:embed` 进二进制，启动时由 `mygotsx/quickstart`（复用 `mygotsx/compiler` 的 Go esbuild）编译：这样 fresh clone 可直接 `go run` / `go build`，运行期同样不需要 Node。参考仓库内示例的 `main.go`，或见 [quickstart.md](./quickstart.md)。
+也可以不产出 `dist/ui.js`，直接把 TSX 源码 `//go:embed` 进二进制，启动时由 `mygotsx/quickstart`（复用 `mygotsx/compiler` 的 Go esbuild）编译：这样 fresh clone 可直接 `go run` / `go build`，运行期同样不需要 Node/npm。参考仓库内示例的 `main.go`，或见 [quickstart.md](./quickstart.md)。
 
 ## 4. Go 宿主：quickstart 高层入口与底层 API
 
@@ -180,7 +177,7 @@ CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 ./bin/counter
 ```
 
-如需指定其他预编译产物路径，设置 `MYGO_TSX_UI`；CLI 构建命令（`npm run build:example`）仍可用于生成 `dist/ui.js` 供 `RunFile` / `MYGO_TSX_UI` 或生产分发使用。
+如需指定其他预编译产物路径，设置 `MYGO_TSX_UI`；Go CLI 构建命令（例如 `go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js`）仍可用于生成 `dist/ui.js` 供 `RunFile` / `MYGO_TSX_UI` 或生产分发使用。
 
 无头验证（无需显示器）：
 
@@ -201,17 +198,17 @@ CGO_ENABLED=0 go test ./examples/counter -count=1 -v
 
 开发期由 CLI 或任意自定义构建器产生构建通知，宿主将其转换为 `Instance.Reload(ctx, src)`。
 
-### 6.1 使用 `mygo-tsx dev`（CLI 接入）
+### 6.1 使用 `mygotsx dev`（Go CLI 接入）
 
 ```sh
-node packages/cli/bin/mygo-tsx.mjs dev examples/counter/src/ui.tsx \
+go run ./cmd/mygotsx dev examples/counter/src/ui.tsx \
   --outfile examples/counter/dist/ui.js \
   --manifest examples/counter/dist/manifest.json \
   --on-build "echo build event" \
   --on-reload "echo rebuilt"
 ```
 
-CLI dev：
+Go CLI dev：
 
 - 监听入口所在目录（支持递归时包含本地模块），去抖后重建；
 - 构建失败时保留上次成功产物，并向 manifest 写入 `{"schema":1,"generation":N,"ok":false,"error":"...","outfile":...,"entry":...,"builtAt":...}`；
@@ -233,7 +230,7 @@ watcher := &devbridge.FileWatcher{
 go func() { _ = watcher.Run(ctx) }()
 ```
 
-自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload（或 `mode:"hmr"` 的 HMR 更新事件）；失败事件会被 `Host` 区分且保留旧界面。`mygo-tsx dev --hmr` 写同一 schema v1 的 `mode:"hmr"` 事件（`updateFile`、内嵌 `updateManifest`、`sourceMaps` 通知），见 [hot-reload.md](./hot-reload.md)。
+自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload（或 `mode:"hmr"` 的 HMR 更新事件）；失败事件会被 `Host` 区分且保留旧界面。`mygotsx dev --hmr` 写同一 schema v1 的 `mode:"hmr"` 事件（`updateFile`、内嵌 `updateManifest`、`sourceMaps` 通知），见 [hot-reload.md](./hot-reload.md)。
 
 ### 6.3 Reload 契约与可选状态恢复
 
@@ -254,7 +251,7 @@ inst.EnableDevState(mygotsx.DevStateHooks{
 
 并在 TSX 中用 `defineDevState({ snapshot, restore })` 声明 JS 快照；也可手动 `inst.ExportDevState(ctx)` / `inst.RestoreDevState(ctx, snap)`。这只是显式、粗粒度的开发期能力，不等同于 Phase 5 的模块级 HMR。
 
-需要跨 HMR/Reload 保留显式结构化状态时使用 Instance store：TSX `createStore(key, initial, { version, migrate, resetOn })` + `StoreProvider`/`useStore`，Go `inst.Store()` 读取/注入 JSON 形状值（跨 Reload 保留、Close 清空、版本冲突重置/迁移并记录诊断）。Phase 5 M1–M4 还提供 opt-in 同 Session HMR（`mygo-tsx build --hmr` + `Instance.HotUpdate` + `mygo-tsx dev --hmr`：组件树复用、顶层 state cell、`hot.accept/dispose/data` 依赖传播与失败回滚、静态样式快刷、DevMode source map 反查、opt-in DevTools 快照、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke）。完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
+需要跨 HMR/Reload 保留显式结构化状态时使用 Instance store：TSX `createStore(key, initial, { version, migrate, resetOn })` + `StoreProvider`/`useStore`，Go `inst.Store()` 读取/注入 JSON 形状值（跨 Reload 保留、Close 清空、版本冲突重置/迁移并记录诊断）。Phase 5 M1–M4 还提供 opt-in 同 Session HMR（`mygotsx build --hmr` + `Instance.HotUpdate` + `mygotsx dev --hmr`：组件树复用、顶层 state cell、`hot.accept/dispose/data` 依赖传播与失败回滚、静态样式快刷、DevMode source map 反查、opt-in DevTools 快照、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke）。完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
 
 ## 7. 下一步
 

@@ -1,5 +1,7 @@
 # Typed Go Service Bindings 验证记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支：`836145715/typed-bindings`（worktree 开发；已合并入 `main`，合并与冲突解决见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)；未触发 GitHub Actions CI / `workflow_dispatch`）
 - 使用说明/类型映射/生成器/限制：[`docs/typed-bindings.md`](../typed-bindings.md)

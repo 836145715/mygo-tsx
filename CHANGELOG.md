@@ -6,6 +6,17 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 
 ## [Unreleased]
 
+### Removed — Go-only toolchain
+
+- **Node.js / npm toolchain removed**：删除 Node CLI `packages/cli`（`@mygo-tsx/cli`）、根 `package.json`、`package-lock.json`、`packages/core/package.json` 与 `packages/mygoui-tsx/package.json`（含 Node CLI 的 `packages/cli/package.json`）；仓库不再需要 `npm install`、`node_modules`、`npx` 或 `tsc`，也不再提供 Node 脚本入口。历史 notes 中的 Node 时代命令仅作记录，已被 Go-only 工具链取代。
+- **虚拟模块 / 路径别名说明符**：`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`@mygo-tsx/core/hmr` 与 `mygoui-tsx` 是虚拟模块 / tsconfig `paths` 类型别名说明符，不是 npm 包；Go 编译器（`cmd/mygotsx` / `compiler/`）解析为内嵌虚拟模块（`runtime/*_virtual.js`）或工作区包源码，TypeScript/IDE 通过根 `tsconfig.json` 的 `paths` 映射到 `.d.ts`。
+
+### Changed — Go-only commands and docs
+
+- **Go CLI**：统一使用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（支持 `--release`、`--hmr`、`--module-id`）与 `go run ./cmd/mygotsx dev <entry> --outfile <out>`（支持 `--hmr`、`--manifest`、`--on-build`、`--on-reload`）；`go run ./cmd/mygotsx --help/--version`；可 `go build -o bin/mygotsx ./cmd/mygotsx` 生成独立二进制。
+- **Go 工具链命令**：虚拟模块同步 `go run ./cmd/build-core` / 校验 `go run ./cmd/build-core -check`；JS 单测通过 Go+moejs 执行 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`；类型检查 `go tool tsgo -p tsconfig.json` 与 `go tool tsgo -p tsconfig.typed-bindings.json`；统一验证 `go run ./cmd/verify fast|full`；漂移检查 `go run ./cmd/check-drift` 与自测 `go test ./internal/drift/...`；typed bindings 生成器保持 `go run ./cmd/mygotsx-bindings ...`；示例可 `go build ./examples/...` 编译。
+- **文档**：`README.md`、`docs/**`、`examples/**/README.md` 与 `docs/notes/CURRENT.md` 改写为 Go-only 布局与命令；新增内部记录 `docs/notes/go-only-docs.md`。
+
 Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收尾（协议仍为 v1，`minEngineVersion` 保持 `0.4.0`；HMR 为开发期 opt-in 能力）。
 
 ### Added

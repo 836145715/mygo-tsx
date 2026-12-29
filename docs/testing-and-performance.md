@@ -7,8 +7,8 @@
 | 层级 | 运行方式 | 验证内容 | 不验证什么 |
 | --- | --- | --- | --- |
 | Go 单元测试 | `CGO_ENABLED=0 go test ./...` | protocol/元信息校验、runtime 限额与错误映射、reconciler Handle/批次/Close、registry/service/stream、adapter 映射、archive、bindinggen、Go 服务绑定 | 真实窗口与 GPU 合成 |
-| Core / 参考组件库单测 | `npm run test:core`、`npm run test:mygoui` | JSX runtime、signal/memo/effect/batch、Show/For/Dynamic、受控事件、虚拟 bridge 行为、主题 Token | MyGo 原生渲染、真实输入法 |
-| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 CLI 构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload 契约/失败矩阵/回滚/取消/并发/错误叠加层/Dev Bridge schema v1（HotUpdate 优先/Reload fallback/断开重建/多实例）/显式状态快照/HMR CLI `dev --hmr`/发布剥离/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
+| Core / 参考组件库单测（Go+moejs） | `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1` | JSX runtime、signal/memo/effect/batch、Show/For/Dynamic、受控事件、虚拟 bridge 行为、主题 Token；测试由 Go 编译打包并通过 moejs 执行，不需要 Node | MyGo 原生渲染、真实输入法 |
+| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 Go CLI（`cmd/mygotsx`）构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload 契约/失败矩阵/回滚/取消/并发/错误叠加层/Dev Bridge schema v1（HotUpdate 优先/Reload fallback/断开重建/多实例）/显式状态快照/HMR CLI `dev --hmr`/发布剥离/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
 | 真实窗口 smoke（opt-in） | 设置 `MYGO_TSX_*_WINDOW=1` 运行指定测试 | 真实 `mygo.App.Run()` 窗口、GPU 截图、真实 pointer/wheel/key/text 输入、Windows `SendInput`/中文 IME、Reload/HMR/错误卡/Close 路径、窗口 resize/抽屉 | 所有平台（当前 Windows 实机验证为主）；默认 CI/本地全量测试中自动 skip |
 | 性能/长稳指标（opt-in） | 设置 `MYGO_TSX_*_METRICS=1` 运行指定测试 | Session 内存、页面/主题切换延迟、流/输入延迟、Reload/HMR 长稳、Handle/goroutine 清理 | 不能替代真实窗口 GPU 帧耗时；不覆盖所有界面形态 |
 
@@ -25,7 +25,7 @@
 - 例如最小真实窗口冒烟示例的命令：
 
 ```sh
-npm run build:smoke-window
+go run ./cmd/mygotsx build examples/smoke-window/src/ui.tsx --outfile examples/smoke-window/dist/ui.js
 MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke -count=1 -v -timeout 180s
 
 # Phase 5 M4 真实窗口 HMR smoke（成功/失败回滚/焦点滚动输入回归）
@@ -88,13 +88,12 @@ MYGO_TSX_HMR_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowHMRSmok
 ### 3.1 常规无头测试
 
 ```sh
-npm run verify           # 统一本地验证入口（fast）
-npm run verify:full      # 发布前完整验证（full）
-npm install
-npm run test:core
-npm run test:mygoui
-npm run typecheck:examples
-npm run build:examples
+go run ./cmd/verify fast   # 统一本地验证入口（fast）
+go run ./cmd/verify full   # 发布前完整验证（full）
+go test ./packages/core/test ./packages/mygoui-tsx/test -count=1
+go tool tsgo -p tsconfig.json
+go tool tsgo -p tsconfig.typed-bindings.json
+go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js
 go vet ./... && gofmt -l .
 CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
 CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s

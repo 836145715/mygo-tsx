@@ -4,12 +4,14 @@ Phase 1 MVP example: Go host + TSX native UI.
 
 - `src/ui.tsx` — TSX source (counter, `Show` conditional branch, `Input` value/event)
 - `main.go` — quickstart host (`//go:embed src/*.tsx` + `quickstart.RunSource` + `Instance.Content()`)
-- `counter_test.go` — headless `ui.NewTester` test building with `@mygo-tsx/cli`
+- `counter_test.go` — headless `ui.NewTester` test building with the Go CLI `cmd/mygotsx`
 
 ## Build & run
 
 From the repository root, the embedded TSX source is compiled at startup, so
-no prior build or Node install is needed to launch the window:
+no prior build or Node/npm install is needed to launch the window (the repo
+uses a Go-only toolchain; `@mygo-tsx/core` is a virtual module specifier, not
+an npm package):
 
 ```sh
 CGO_ENABLED=0 go run ./examples/counter
@@ -19,16 +21,21 @@ CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 ```
 
 Set `MYGO_TSX_UI=/path/to/ui.js` to load another compiled artifact instead of
-the embedded source (the example helper checks it first). `npm run build:example`
-still generates `examples/counter/dist/ui.js` for precompiled/release use.
+the embedded source (the example helper checks it first). The Go CLI build
+command generates `examples/counter/dist/ui.js` for precompiled/release use:
+
+```sh
+go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js
+```
 
 Incremental HMR development workflow (Phase 5 opt-in; keep `--hmr` artifacts
 for development, ship default/`--release` builds):
 
 ```sh
-node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --hmr --outfile dist/ui.js --manifest dist/manifest.json
-MYGO_TSX_UI=$PWD/dist/ui.js CGO_ENABLED=0 go run ./examples/counter   # point a Dev Bridge watcher host at dist/manifest.json
-node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --release
+go run ./cmd/mygotsx dev examples/counter/src/ui.tsx --hmr \
+  --outfile examples/counter/dist/ui.js --manifest examples/counter/dist/manifest.json
+MYGO_TSX_UI=$PWD/examples/counter/dist/ui.js CGO_ENABLED=0 go run ./examples/counter   # point a Dev Bridge watcher host at dist/manifest.json
+go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js --release
 ```
 
 `dev --hmr` writes a schema v1 HMR manifest with incremental update payloads,
@@ -37,22 +44,21 @@ embedded HMR manifest and source-map notifications; hosts consuming it through
 `Instance.Reload` on failure/unsupported artifacts. See
 [`docs/hot-reload.md`](../../docs/hot-reload.md).
 
-Headless verification (no display needed):
+Headless verification (no display needed; no npm install needed):
 
 ```sh
-npm install
 CGO_ENABLED=0 go test ./examples/counter -count=1 -v
 ```
 
-The test re-runs `@mygo-tsx/cli build` into a temp file, loads it through
+The test re-runs the Go CLI (`cmd/mygotsx`) build into a temp file, loads it through
 `mygotsx`, and drives click / `Show` toggle / input typing / `Close` via
 `ui.NewTester`.
 
 ## Notes
 
-- `dist/` is a build artifact and is gitignored; `npm run build:example`
-  regenerates it from `src/ui.tsx`.
+- `dist/` is a build artifact and is gitignored; regenerate it with
+  `go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js`.
 - The compiled `ui.js` imports only the virtual `__mygo_bridge` module; no
-  `node_modules` is needed at runtime.
+  `node_modules` or Node runtime is needed at build or run time.
 - `main.go` uses the high-level [`quickstart`](../../docs/quickstart.md) entry;
   the embedded TSX is compiled in-process by `mygotsx/compiler` at startup.

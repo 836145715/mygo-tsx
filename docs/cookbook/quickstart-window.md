@@ -57,7 +57,7 @@ func main() {
 go run .
 ```
 
-或者加载 CLI 预编译产物（`npm run build:example` / `mygo-tsx build` 后）：
+或者加载 Go CLI 预编译产物（`go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js` 后）：
 
 ```go
 //go:embed dist/ui.js
@@ -77,13 +77,13 @@ func main() {
 | 菜单、`EnableDevState`、保存实例 | `OnReady: func(inst *mygotsx.Instance) { ... }` |
 | 挂窗口关闭回调 / 聚焦 | `WindowSetup: func(w *mygo.Window) { w.OnClosed(...) }` |
 | 停止 ticker 或自定义流 | `OnClose: func() { ... }` |
-| 盯 `mygo-tsx dev` 的 manifest 自动 Reload | `Dev: &quickstart.DevOptions{Manifest: "dist/manifest.json"}` |
+| 盯 `go run ./cmd/mygotsx dev` 的 manifest 自动 Reload | `Dev: &quickstart.DevOptions{Manifest: "dist/manifest.json"}` |
 | 无窗口测试、自定义宿主 | `PrepareSource` / `PrepareBytes` 等返回 `*quickstart.App`（`App.Instance` + `ui.NewTester`）；`Run*E` 返回错误不退出 |
 | 嵌入式源码 Reload | `quickstart.ReloadSource(ctx, inst, source, "src/ui.tsx")` |
 
 ## 限制与注意
 
-- 启动时编译让 fresh clone 的示例无需 `npm run build:examples` 即可运行，但会把 `mygotsx/compiler`（esbuild）链接进二进制；对体积敏感的生产宿主可预编译并用底层 `mygotsx` API，或继续使用 `quickstart`（详见 [`docs/quickstart.md`](../quickstart.md)）。
+- 启动时编译让 fresh clone 的示例无需预先构建产物即可运行，但会把 `mygotsx/compiler`（esbuild）链接进二进制；对体积敏感的生产宿主可预编译（`go run ./cmd/mygotsx build ...`）并用底层 `mygotsx` API，或继续使用 `quickstart`（详见 [`docs/quickstart.md`](../quickstart.md)）。
 - `Run*` 非 `E` 版本出错时通过 `OnError`（或 stderr）报告并以状态码 1 退出；`*E` 版本不退出，便于测试和自定义错误处理。加载失败仍保留 `*protocol.CompileError` 等结构化错误。
 - `quickstart` 只封装单窗口常见生命周期；多实例、菜单较多、automation、指标或自定义事件循环请使用底层 `mygotsx` + MyGo API（参考 [`examples/launcher`](../../examples/launcher/main.go)）。
 - 真实示例：[`examples/counter`](../../examples/counter/main.go)、[`examples/workbench`](../../examples/workbench/main.go)、[`examples/custom-widget`](../../examples/custom-widget/main.go)、[`examples/visuals`](../../examples/visuals/main.go)、[`examples/dev-state`](../../examples/dev-state/main.go)、[`examples/typed-bindings`](../../examples/typed-bindings/main.go)。

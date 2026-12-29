@@ -120,7 +120,7 @@ go run ./cmd/mygotsx-bindings \
   --out examples/typed-bindings/src/host-bindings.d.ts --check
 ```
 
-服务可在 struct 注释中声明 `// mygotsx:service host:<name>`，也可用 `--bind host:<name>=Type` 手动映射（可重复）；生成器只处理单个 Go 包，输出确定性 ambient `.d.ts`（模块/方法/interface 排序），不生成 TS wrapper。仓库脚本：`npm run generate:typed-bindings`、`npm run typecheck:typed-bindings`（`skipLibCheck: false` 严格门禁）、`npm run build:typed-bindings`；`npm run check:drift`/`verify` 会执行 `--check` 与严格类型检查。
+服务可在 struct 注释中声明 `// mygotsx:service host:<name>`，也可用 `--bind host:<name>=Type` 手动映射（可重复）；生成器只处理单个 Go 包，输出确定性 ambient `.d.ts`（模块/方法/interface 排序），不生成 TS wrapper。仓库 Go 命令：生成声明使用上方 `go run ./cmd/mygotsx-bindings ...`；严格类型门禁用 `go tool tsgo -p tsconfig.typed-bindings.json`（`skipLibCheck: false`）；示例构建用 `go run ./cmd/mygotsx build examples/typed-bindings/src/ui.tsx --outfile examples/typed-bindings/dist/ui.js`；`go run ./cmd/check-drift` / `go run ./cmd/verify fast` 会执行 `--check` 与严格类型检查。
 
 ## 4. 自定义原生控件：`RegisterWidget`
 
@@ -223,7 +223,7 @@ ins, err := compiler.LoadTSX(ctx, engine, "ui.tsx", tsxSource, mygotsx.MountOpti
 - `TransformTSX(filename, source)` / `TransformTSXContext(ctx, filename, source)`：esbuild Go API 内存打包，`@mygo-tsx/core` 与 jsx-runtime 作为虚拟模块；外部仅保留 `__mygo_bridge` 与宿主模块说明符；返回 `[]byte`、`[]Diagnostic`（File/Line/Column/Text）与错误（首个错误为 `*protocol.CompileError`）。
 - **不读本地文件系统**：相对/绝对路径与 `file:`/`http:`/`data:` 等 scheme 导入被明确拒绝为 `CompileError`；源码上限 `MaxTransformSourceBytes = 2 MiB`；支持 `ctx` 取消。
 - `TransformFS(ctx, fsys, entry, packages...)`：在传入的 `fs.FS` 内解析 TSX 入口与相对 import（不访问宿主机任意路径），可用 `PackageSource` 打包裸包（如工作区 `mygoui-tsx`）；每文件同样受 2 MiB 上限约束。`mygotsx/quickstart` 的 `RunSource` / `ReloadSource` 基于它实现（见 [quickstart.md](./quickstart.md)）。
-- **不影响 Runtime Core**：只有导入 `mygotsx/compiler`（或 `quickstart`）才把 esbuild 纳入二进制；Runtime Core、adapter、registry、CLI 不依赖 esbuild。
+- **不影响 Runtime Core**：只有导入 `mygotsx/compiler`（或 `quickstart`、Go CLI `cmd/mygotsx`）才把 esbuild 纳入二进制；Runtime Core、adapter、registry 不依赖 esbuild。
 - `LoadTSX` 编译后交给 `Engine.Load`；编译失败不改变 Engine 状态，结构化诊断可回传生成方重试。
 
 ## 7. 可选签名归档 `archive/`
@@ -284,7 +284,7 @@ go func() { _ = watcher.Run(ctx) }()
 - 事件使用单一 schema v1（`schema` 必须为 `1`，不保留旧版本兼容）：`generation`、`ok`、`outfile`、`entry`、`moduleId`、`builtAt`、`error`，以及 `mode`（`reload` 默认 / `hmr`）和 HMR 专用字段 `hmrGeneration`、`updateFile`、`updateManifest`（内嵌 `HMRManifest` JSON）、`sourceMaps`（`module`/`source`/`mapFile` 通知）（校验见 `Event.Validate`/`Decode`/`Encode`/`WriteManifest`）。
 - `Bus` 提供 `OnBuild` 回调与 `Subscribe(buffer)` 通道（慢消费者保留最新事件）；`FileWatcher` 轮询 manifest 并忽略半写入/非法 JSON，manifest 被删除（开发服务器断开）后继续监听，重建时重新发出事件。
 - `Host.Apply` 区分成功/失败产物：失败事件不触碰 `Instance`，返回 `Result{Err:*protocol.CompileError}`；`mode:"hmr"` 且带 `updateFile` 的成功事件优先读取更新脚本并调用 `Instance.HotUpdate`（成功 `HotUpdated=true`、`HotUpdateResult` 可用），失败或旧产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Fallback=true`、`HotUpdateErr` 保留原错误）；Reload 事件（`mode:"reload"` 或空）或初始 bootstrap 事件直接 `Reload`。可设 `ReloadTimeout`、`LoadScript`、`LoadSource`、`OnResult`。
-- `mygo-tsx dev`（`mode:"reload"`）与 `dev --hmr`（`mode:"hmr"`）共用 schema 1 manifest，是首个接入方（manifest + `--on-build`/`--on-reload` 环境变量）；`quickstart.Options.Dev` 复用同一 Host；其他构建器/脚本可写同 schema manifest 或直接发布 `Event`。完整说明与测试见 [hot-reload.md](./hot-reload.md)。
+- `mygotsx dev`（`go run ./cmd/mygotsx dev`，`mode:"reload"`）与 `dev --hmr`（`mode:"hmr"`）共用 schema 1 manifest，是首个接入方（manifest + `--on-build`/`--on-reload` 环境变量）；`quickstart.Options.Dev` 复用同一 Host；其他构建器/脚本可写同 schema manifest 或直接发布 `Event`。完整说明与测试见 [hot-reload.md](./hot-reload.md)。
 
 ### 8.2 显式粗粒度开发状态快照/注入
 

@@ -1,5 +1,7 @@
 # 性能优化轮次 2（Gallery Session 内存 / 主题与页面切换延迟 / 冗余清理）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 对应审查报告：[`code-quality-review.md`](./code-quality-review.md) §3/§4/§5（2026-12-28）
 - 代码提交：`22fb0e0`（adapter 节点信号懒分配）、`0b3c189`（Engine 共享 reload 源码）、`4a506c2`（bridge 批量协议 + 静态绑定裁剪 + 复用的 apply/mirror）、`5e2d3e3`（mygoui 原生主题 Token + Gallery 持久页面壳/侧栏 For）、`fb50471`（Gallery 内存/延迟/分页基准与 breakdown）；本记录与文档/CURRENT/README 更新随文档提交推送。
 - 验证方式：仅本地验证与 `git push origin main`；**未运行/未触发/未等待/未触发 GitHub Actions CI**。工作区原有 `package.json` `packageManager` 改动未纳入任何提交。

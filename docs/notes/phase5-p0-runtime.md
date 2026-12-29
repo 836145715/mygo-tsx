@@ -1,5 +1,7 @@
 # Phase 5 P0 — Go runtime/compiler fixes
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 Branch: `p0-runtime` (worktree from `origin/main` at `83698b4`; main untouched).
 
 ## Scope

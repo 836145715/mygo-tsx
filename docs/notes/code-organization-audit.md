@@ -1,5 +1,7 @@
 # 代码组织与规范独立审查
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 审查日期：2026-12-29
 - 审查基线：worktree 分支 `836145715/code-audit`，起点提交 `a8772ce`（`docs(merge): align v0.4 docs and record dx/binding-verify merge`），与审查开始时 `main` 快照一致。
 - 状态更新（2026-12-29）：**P1-1（M-1/M-2/M-3：`packages/mygoui-tsx` 共享 helpers/hooks 与 `uiarc/checkbox.tsx`/`toggle.tsx` 拆分）已完成**，变更摘要、公开导出面与验证记录见 [`p1-1-mygoui-normalization.md`](./p1-1-mygoui-normalization.md)。
