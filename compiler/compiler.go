@@ -84,6 +84,8 @@ import __App from "mygo-tsx-user";
 export const __mygo_tsx_meta__ = __core.__mygo_tsx_meta__;
 export function __mygo_mount(props) { return __core.__mountComponent(__App, props); }
 export function __mygo_dispatch(cbId, payloadJson) { return __core.__dispatchEvent(cbId, payloadJson); }
+export function __mygo_export_dev_state() { return __core.__mygo_export_dev_state(); }
+export function __mygo_restore_dev_state(state) { return __core.__mygo_restore_dev_state(state); }
 export default __App;
 `
 

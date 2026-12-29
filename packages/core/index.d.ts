@@ -28,6 +28,24 @@ export function effect(fn: () => void): void;
 export function batch<T>(fn: () => T): T;
 export function onCleanup(fn: () => void): void;
 
+// ---------------------------------------------------------------------------
+// Development state snapshot/injection (coarse-grained, explicit; not HMR)
+
+export interface DevStateProvider {
+  /** Return JSON-compatible explicit JS state to keep across Reload. */
+  snapshot?: () => unknown;
+  /** Restore a snapshot produced by snapshot() (called before/after mount). */
+  restore?: (state: any) => void;
+}
+
+/**
+ * Declare explicit JS state for development Reload snapshot/injection.
+ * This is a coarse-grained, explicitly declared contract for restoring some
+ * development state after a whole-Session Reload; it does not preserve module
+ * state automatically or provide fine-grained signal/store HMR.
+ */
+export function defineDevState(provider: DevStateProvider | null): void;
+
 export type MaybeGetter<T> = T | (() => T);
 export type Reactive<T> = T | Signal<T> | (() => T);
 

@@ -51,8 +51,11 @@ import {
   Toast,
   Shortcut,
   ThemeProvider,
+  defineDevState,
   __mountComponent,
   __dispatchEvent,
+  __mygo_export_dev_state,
+  __mygo_restore_dev_state,
   __flushForTests,
 } from "../src/index.ts";
 import { ops, errors, windowSizeCalls, windowSizeSubscriptions, __resetBridge } from "./bridge-stub.mjs";
@@ -826,6 +829,31 @@ function reset() {
   __flushForTests();
   const update = ops.find((o) => o.op === "setProp" && o.id === dynStyle.id && o.key === "style");
   assert.ok(update && update.value !== dynStyle.props.style);
+}
+
+// ---------------------------------------------------------------------------
+// Explicit dev state snapshot/injection (coarse-grained)
+{
+  reset();
+  defineDevState(null);
+  assert.equal(__mygo_export_dev_state(), undefined);
+  // A snapshot injected before defineDevState becomes pending and is applied
+  // during declaration, before the app renders.
+  const seen = signal(0);
+  __mygo_restore_dev_state({ count: 41 });
+  defineDevState({
+    snapshot: () => ({ count: seen.get() }),
+    restore: (s) => seen.set(Number(s && s.count) || 0),
+  });
+  assert.equal(seen.get(), 41);
+  assert.deepEqual(__mygo_export_dev_state(), { count: 41 });
+  seen.set(42);
+  assert.deepEqual(__mygo_export_dev_state(), { count: 42 });
+  // Restore directly when a provider already exists.
+  __mygo_restore_dev_state({ count: 7 });
+  assert.equal(seen.get(), 7);
+  defineDevState(null);
+  assert.equal(__mygo_export_dev_state(), undefined);
 }
 
 console.log("core tests passed");

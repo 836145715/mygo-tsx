@@ -420,6 +420,30 @@ type ReloadStatus struct {
 	LastOK                bool
 }
 
+// DevStateSnapshot is an explicit, coarse-grained developer state snapshot
+// used to restore declared state after a development Reload. Host holds
+// host-declared JSON-shaped state; JS holds the value returned by the
+// module's explicit dev state snapshot hook (defineDevState). This is NOT
+// module-level HMR or automatic signal/store preservation.
+type DevStateSnapshot struct {
+	Host map[string]any `json:"host,omitempty"`
+	JS   any            `json:"js,omitempty"`
+	// Generation records the successful session generation the snapshot was
+	// exported from.
+	Generation uint64 `json:"generation,omitempty"`
+}
+
+// DevStateHooks are optional host callbacks for explicit state
+// snapshot/injection. ExportHost runs before a Reload swap and returns the
+// host state to keep; ImportHost runs before the new Session mounts (and on
+// manual RestoreDevState) to apply the snapshot. Both are called on the
+// goroutine invoking Reload/Export/Restore, not on the JS loop; hooks must be
+// safe for that use and must not call Instance.Reload/Close re-entrantly.
+type DevStateHooks struct {
+	ExportHost func() (map[string]any, error)
+	ImportHost func(state map[string]any) error
+}
+
 // Instance is one loaded module mounted into a UI area. It owns an isolated
 // Session (handles, event loop, memory limit).
 type Instance struct {
@@ -441,6 +465,10 @@ type Instance struct {
 
 	reloadMu     sync.Mutex
 	reloadStatus ReloadStatus
+
+	devStateMu      sync.Mutex
+	devStateEnabled bool
+	devStateHooks   DevStateHooks
 }
 
 type hostSession struct {
@@ -906,6 +934,130 @@ func (ins *Instance) Render() Element {
 //
 // Reload is serialized with Load/Close on the Instance and must not be called
 // from a JS callback (returns *protocol.BridgeError).
+// EnableDevState enables the optional coarse-grained development state
+// snapshot/injection contract for Reload. With hooks zeroed, only the module's
+// explicit JS dev state hook (defineDevState) is exported/restored. When
+// ExportHost/ImportHost are provided, host-declared JSON state is exported
+// before the swap and imported before the new Session mounts. This is not
+// fine-grained HMR and does not preserve undisclosed module state.
+func (ins *Instance) EnableDevState(hooks DevStateHooks) {
+	ins.devStateMu.Lock()
+	ins.devStateEnabled = true
+	ins.devStateHooks = hooks
+	ins.devStateMu.Unlock()
+}
+
+// DisableDevState turns off automatic dev state snapshot/injection for Reload.
+func (ins *Instance) DisableDevState() {
+	ins.devStateMu.Lock()
+	ins.devStateEnabled = false
+	ins.devStateHooks = DevStateHooks{}
+	ins.devStateMu.Unlock()
+}
+
+func (ins *Instance) devStateConfig() (enabled bool, hooks DevStateHooks) {
+	ins.devStateMu.Lock()
+	defer ins.devStateMu.Unlock()
+	return ins.devStateEnabled, ins.devStateHooks
+}
+
+func cloneHostState(state map[string]any) map[string]any {
+	if state == nil {
+		return nil
+	}
+	cp := make(map[string]any, len(state))
+	for k, v := range state {
+		cp[k] = v
+	}
+	return cp
+}
+
+func (ins *Instance) wrapStateError(err error) error {
+	st := ins.ReloadStatus()
+	return &protocol.ReloadError{Stage: protocol.ReloadStageState, Attempt: st.Attempts, Generation: st.Generation, Err: err}
+}
+
+// exportDevStateLocked captures explicit host and JS state from sess. The
+// caller must hold the lifecycle lock. Missing module hooks are not errors.
+func (ins *Instance) exportDevStateLocked(ctx context.Context, sess *reconciler.Session, hooks DevStateHooks) (DevStateSnapshot, error) {
+	snap := DevStateSnapshot{Generation: ins.ReloadStatus().Generation}
+	if sess != nil {
+		js, ok, err := sess.ExportDevState(ctx)
+		if err != nil {
+			return snap, err
+		}
+		if ok && js != nil {
+			snap.JS = js
+		}
+	}
+	if hooks.ExportHost != nil {
+		host, err := hooks.ExportHost()
+		if err != nil {
+			return snap, err
+		}
+		snap.Host = cloneHostState(host)
+	}
+	return snap, nil
+}
+
+// ExportDevState captures the explicit coarse-grained developer state
+// snapshot from the active Session (host hooks plus the module's optional JS
+// dev state hook). It is serialized with Reload/Close on the Instance.
+func (ins *Instance) ExportDevState(ctx context.Context) (DevStateSnapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ins.lifecycle.Lock(ctx); err != nil {
+		return DevStateSnapshot{}, &protocol.TimeoutError{Stage: "state", Err: err}
+	}
+	defer ins.lifecycle.Unlock()
+	if ins.closed.Load() {
+		return DevStateSnapshot{}, protocol.ErrClosed
+	}
+	sess := ins.active.Load()
+	if sess == nil {
+		return DevStateSnapshot{}, ins.wrapStateError(&protocol.RuntimeError{Message: "instance has no active session", Phase: "state"})
+	}
+	_, hooks := ins.devStateConfig()
+	snap, err := ins.exportDevStateLocked(ctx, sess, hooks)
+	if err != nil {
+		return DevStateSnapshot{}, ins.wrapStateError(err)
+	}
+	return snap, nil
+}
+
+// RestoreDevState injects an explicit state snapshot into the active Session:
+// host ImportHost (if configured) runs first, then the module's explicit JS
+// restore hook (defineDevState.restore) is invoked on the JS event loop.
+func (ins *Instance) RestoreDevState(ctx context.Context, snap DevStateSnapshot) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ins.lifecycle.Lock(ctx); err != nil {
+		return &protocol.TimeoutError{Stage: "state", Err: err}
+	}
+	defer ins.lifecycle.Unlock()
+	if ins.closed.Load() {
+		return protocol.ErrClosed
+	}
+	sess := ins.active.Load()
+	if sess == nil {
+		return ins.wrapStateError(&protocol.RuntimeError{Message: "instance has no active session", Phase: "state"})
+	}
+	_, hooks := ins.devStateConfig()
+	if hooks.ImportHost != nil {
+		if err := hooks.ImportHost(cloneHostState(snap.Host)); err != nil {
+			return ins.wrapStateError(err)
+		}
+	}
+	if snap.JS != nil {
+		if _, err := sess.RestoreDevState(ctx, snap.JS); err != nil {
+			return ins.wrapStateError(err)
+		}
+	}
+	return nil
+}
+
 func reloadSourceStage(err error) string {
 	var ae *archive.Error
 	if errors.As(err, &ae) {
@@ -957,8 +1109,14 @@ func cancelReloadError(ctx context.Context, inner error) error {
 //   - Runtime failures after the swap: once the swap commits, JS runtime errors
 //     in callbacks enter the recoverable error state (native error card; the
 //     last successful source stays available for the "重新加载" button and a
-//     later Reload). The returned error is wrapped with stem stage "swap" only
+//     later Reload). The returned error is wrapped with stage "swap" only
 //     when closing the old Session itself fails; a new Reload can recover.
+//   - Optional development state: when EnableDevState is configured, explicit
+//     host and JS state snapshots (DevStateHooks + defineDevState) are
+//     exported before the swap and injected before the new Session mounts.
+//     Failure in that stage returns ReloadError stage "state" and rolls back
+//     the staged Session (best-effort host ImportHost restore) so the old
+//     Session and UI stay active.
 //   - Must not be called from a JS callback (returns a *protocol.BridgeError
 //     wrapped in a ReloadError with stage "precheck").
 func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
@@ -1029,42 +1187,95 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, false)
 	}
 
+	// Optional coarse-grained development state snapshot/injection. Host
+	// ExportHost and the module's explicit JS snapshot hook run before the
+	// swap; host ImportHost and the staged Session's pending JS restore run
+	// before Mount so the rebuilt UI starts with the declared state.
+	devEnabled, devHooks := ins.devStateConfig()
+	var devSnap DevStateSnapshot
+	hostImported := false
+	restoreHost := func() {
+		if hostImported && devHooks.ImportHost != nil {
+			_ = devHooks.ImportHost(cloneHostState(devSnap.Host))
+		}
+	}
+	abortStaged := func(sess *reconciler.Session, disp *stagedDispatcher, hs *hostSession) {
+		if sess != nil {
+			_ = sess.Close()
+		}
+		disp.Abort()
+		hs.runCleanups()
+		restoreHost()
+	}
+	if devEnabled {
+		snap, serr := ins.exportDevStateLocked(ctx, ins.active.Load(), devHooks)
+		if serr != nil {
+			hs.runCleanups()
+			if ctx.Err() != nil {
+				return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, serr), false)
+			}
+			return fail(protocol.ReloadStageState, serr, false)
+		}
+		devSnap = snap
+		if devHooks.ImportHost != nil {
+			if err := devHooks.ImportHost(cloneHostState(devSnap.Host)); err != nil {
+				hs.runCleanups()
+				if ctx.Err() != nil {
+					return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), true)
+				}
+				return fail(protocol.ReloadStageState, err, true)
+			}
+			hostImported = true
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		restoreHost()
+		hs.runCleanups()
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, true)
+	}
+
 	// Stage the new Session against a buffering dispatcher while the old
 	// Session remains live. Nothing touches the adapter until commit.
 	stagedDisp := newStagedDispatcher(ins.adapter)
 	errRec := &stagedErrorRecorder{}
 	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts, stagedDisp, errRec.record)
 	if err != nil {
-		stagedDisp.Abort()
-		hs.runCleanups()
+		abortStaged(nil, stagedDisp, hs)
 		if ctx.Err() != nil {
 			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), true)
 		}
 		return fail(protocol.ReloadStageSession, err, true)
 	}
+	if devEnabled && devSnap.JS != nil {
+		if _, rerr := sess.RestoreDevState(ctx, devSnap.JS); rerr != nil {
+			abortStaged(sess, stagedDisp, hs)
+			if ctx.Err() != nil {
+				return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, rerr), true)
+			}
+			return fail(protocol.ReloadStageState, rerr, true)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		abortStaged(sess, stagedDisp, hs)
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, true)
+	}
 	rootID, err := sess.Mount(ctx)
 	if err != nil {
-		_ = sess.Close()
-		stagedDisp.Abort()
-		hs.runCleanups()
+		abortStaged(sess, stagedDisp, hs)
 		if ctx.Err() != nil {
 			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), true)
 		}
 		return fail(protocol.ReloadStageMount, err, true)
 	}
 	if pending := errRec.take(); pending != nil {
-		_ = sess.Close()
-		stagedDisp.Abort()
-		hs.runCleanups()
+		abortStaged(sess, stagedDisp, hs)
 		if ctx.Err() != nil {
 			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, pending), true)
 		}
 		return fail(protocol.ReloadStageMount, pending, true)
 	}
 	if err := ctx.Err(); err != nil {
-		_ = sess.Close()
-		stagedDisp.Abort()
-		hs.runCleanups()
+		abortStaged(sess, stagedDisp, hs)
 		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, true)
 	}
 
@@ -1076,9 +1287,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	if old != nil {
 		if err := old.Close(); err != nil {
 			ins.active.Store(old)
-			_ = sess.Close()
-			stagedDisp.Abort()
-			hs.runCleanups()
+			abortStaged(sess, stagedDisp, hs)
 			return fail(protocol.ReloadStageSwap, err, true)
 		}
 	}

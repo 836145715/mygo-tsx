@@ -1400,6 +1400,51 @@ function mountDynamicEntry(desc, parentHost, parentOwner) {
   }
   return entry;
 }
+var devStateProvider = null;
+var pendingDevState = void 0;
+var hasPendingDevState = false;
+function defineDevState(provider) {
+  if (!provider) {
+    devStateProvider = null;
+    hasPendingDevState = false;
+    pendingDevState = void 0;
+    return;
+  }
+  devStateProvider = provider;
+  if (hasPendingDevState) {
+    const state = pendingDevState;
+    hasPendingDevState = false;
+    pendingDevState = void 0;
+    if (typeof provider.restore === "function") {
+      try {
+        provider.restore(state);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+  }
+}
+function __mygo_export_dev_state() {
+  const provider = devStateProvider;
+  if (!provider || typeof provider.snapshot !== "function") return void 0;
+  return provider.snapshot();
+}
+function __mygo_restore_dev_state(state) {
+  if (state === void 0) return;
+  const provider = devStateProvider;
+  if (provider) {
+    if (typeof provider.restore === "function") {
+      try {
+        provider.restore(state);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+    return;
+  }
+  pendingDevState = state;
+  hasPendingDevState = true;
+}
 function __mountComponent(app, props) {
   let host2 = null;
   const mountProps = props && typeof props === "object" ? props : {};
@@ -1505,8 +1550,11 @@ export {
   __dispatchEvent,
   __flushForTests,
   __mountComponent,
+  __mygo_export_dev_state,
+  __mygo_restore_dev_state,
   __mygo_tsx_meta__,
   batch,
+  defineDevState,
   effect,
   jsx,
   jsxDEV,

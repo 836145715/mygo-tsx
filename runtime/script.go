@@ -386,6 +386,20 @@ func (s *Script) resolveHook(export string) (moejs.Hook, error) {
 	return h, nil
 }
 
+// HasExport reports whether the loaded module exports a callable binding with
+// this name. It is used to probe optional hooks such as development state
+// export/restore without treating their absence as an error.
+func (s *Script) HasExport(export string) bool {
+	if s == nil || export == "" || s.closed.Load() || s.Failed() != nil {
+		return false
+	}
+	if s.mod == nil || s.mod.mod == nil {
+		return false
+	}
+	_, err := s.mod.mod.Hook(export)
+	return err == nil
+}
+
 // Call invokes an exported function on the event-loop goroutine and returns
 // its result converted to Go values. It is bounded by ctx and ExecTimeout.
 func (s *Script) Call(ctx context.Context, export string, args ...any) (any, error) {
