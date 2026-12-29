@@ -22,6 +22,21 @@ Set `MYGO_TSX_UI=/path/to/ui.js` to load another compiled artifact instead of
 the embedded source (the example helper checks it first). `npm run build:example`
 still generates `examples/counter/dist/ui.js` for precompiled/release use.
 
+Incremental HMR development workflow (Phase 5 opt-in; keep `--hmr` artifacts
+for development, ship default/`--release` builds):
+
+```sh
+node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --hmr --outfile dist/ui.js --manifest dist/manifest.json
+MYGO_TSX_UI=$PWD/dist/ui.js CGO_ENABLED=0 go run ./examples/counter   # point a Dev Bridge watcher host at dist/manifest.json
+node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --release
+```
+
+`dev --hmr` writes a schema v2 HMR manifest with incremental update payloads,
+embedded HMR manifest and source-map notifications; hosts consuming it through
+`devbridge.Host.Apply` prefer `Instance.HotUpdate` and fall back to
+`Instance.Reload` on failure/unsupported artifacts. See
+[`docs/hot-reload.md`](../../docs/hot-reload.md).
+
 Headless verification (no display needed):
 
 ```sh

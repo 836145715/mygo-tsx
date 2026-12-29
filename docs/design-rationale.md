@@ -73,7 +73,7 @@
 ## 11. 为什么没有默认的持久化、路由、DevTools 与状态保持 HMR？
 
 - 这些能力依赖明确的宿主语义与额外契约（存储位置/版本迁移、路由抽象、状态归属、模块依赖图），过早放入 Runtime Core 会扩大核心并固化未经验证的接口。
-- 当前策略：Runtime Core 保持最小、由宿主负责持久化与业务状态；v0.4 已完成通用开发闭环（Dev Bridge、暂存回滚、错误叠加层、显式粗粒度状态快照/注入与指标），Phase 5 M1/M2/M3 已基于 Instance store/Provider、可序列化 store 路由状态与模块注册表/依赖图提供 opt-in 细粒度 HMR、静态样式快刷、DevMode source map 与 opt-in DevTools 快照；正式路由包、通用 Context、storage 包、原生 DevTools 面板/overlay 与 CLI dev HMR 全链路仍属 M4 或 Backlog 规划。详见 [03-roadmap.md](./03-roadmap.md)。
+- 当前策略：Runtime Core 保持最小、由宿主负责持久化与业务状态；v0.4 已完成通用开发闭环（Dev Bridge、暂存回滚、错误叠加层、显式粗粒度状态快照/注入与指标），Phase 5 M1–M4 已基于 Instance store/Provider、可序列化 store 路由状态与模块注册表/依赖图提供 opt-in 细粒度 HMR、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 增量链路、DevBridge schema v2 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 smoke；正式路由包、通用 Context、storage 包与原生 DevTools 面板/overlay 仍属 Backlog 规划。详见 [03-roadmap.md](./03-roadmap.md)。
 
 ## 12. 为什么参考组件库/示例独立演进？
 

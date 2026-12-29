@@ -183,6 +183,13 @@ go test ./examples/smoke-window -run TestRealWindow -count=1 -v -timeout 180s
 4. 对 `plugins/terminal` 在具备 `libghostty-vt` 的环境做真实窗口运行期验证；跨 macOS/Linux 做同款 smoke（`osinput_windows.go` 已有非 Windows stub，截图为 `CapturePage` 跨平台，测试主体可复用）。
 5. 若要验证 IME 候选窗口/复杂输入法，考虑在自动化层补充 MyGo 已有的真实窗口 IME 测试钩子或录屏/多帧截图；当前 smoke 的 IME 步骤保持 best-effort，避免无中文 IME 的机器 CI 误报。
 
+## 9.1 Phase 5 M4 真实窗口 HMR smoke（2026-12-29）
+
+- 命令：`MYGO_TSX_HMR_WINDOW=1 CGO_ENABLED=0 go test ./examples/smoke-window -run TestRealWindowHMRSmoke -count=1 -v -timeout 180s` → **PASS（4.77s）**。
+- 长稳/内存：`MYGO_TSX_HMR_WINDOW=1 MYGO_TSX_HMR_METRICS=1 MYGO_TSX_HMR_LONG=20 ...` → **PASS（5.24s）**，20 轮真实窗口 HMR 平均约 127.8 ms/轮（含 CLI 去抖/重建、manifest 轮询、窗口渲染），进程工作集 80.9 → 83.0 MiB、私有 116.4 → 116.5 MiB。
+- 覆盖：真实 `node packages/cli/bin/mygo-tsx.mjs dev --hmr` 进程 + `MYGO_TSX_HMR_MANIFEST` `devbridge.FileWatcher`/`Host.Apply`；成功 HMR 保持 top-level state cell (`count=1`)、输入值（中文文本 `你好`）、输入焦点与 ScrollView 偏移并断言 `hotUpdated=true` 无 fallback；top-level module factory 抛错触发 `HotUpdate` 事务回滚且 `Reload` fallback 失败，旧 UI/状态保持并记录错误；修复后 HMR 恢复；`Close Window` 干净退出。
+- 边界：使用 automation 中文文本输入路径与焦点/滚动断言回归；OS 级 IME 组合窗口流程由既有 `TestRealWindowSmoke` 覆盖，本次未单独重复；macOS/Linux 真实窗口未本地验证。详见 [`phase5-m4-validation.md`](./phase5-m4-validation.md)。
+
 ## 10. 提交记录
 
 - `0805222` `fix(adapter): keep error card text accessible to assistive tech`

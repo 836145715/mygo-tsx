@@ -115,10 +115,10 @@ CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
 CGO_ENABLED=0 go test ./quickstart ./compiler -count=1 -v
 CGO_ENABLED=0 go build ./examples/...   # fresh clone 无需先 build:examples 即可编译示例入口  # fresh clone 编译示例入口
 
-# Phase 4 Dev Bridge / Reload 契约 / 状态快照 / 混合长稳指标（opt-in）
-CGO_ENABLED=0 go test ./devbridge -count=1 -v
-CGO_ENABLED=0 go test . -run 'TestReload|TestDevState|TestPhase4|TestDevBridge|TestCLIDev' -count=1 -v -timeout 180s
-MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v -timeout 240s
+# Phase 5 M1–M4 HMR / CLI dev --hmr / 发布剥离 / 长稳指标
+CGO_ENABLED=0 go test . -run 'TestHMR|TestCLIHMR|TestCLIDevHMR|TestCLIReleaseBuild|TestDevTools' -count=1 -v -timeout 240s
+CGO_ENABLED=0 go test ./devbridge ./quickstart -count=1 -v
+MYGO_TSX_PHASE5_M4_METRICS=1 CGO_ENABLED=0 go test . -run TestHMRM4LongRunMetricsOptIn -count=1 -v -timeout 240s
 ```
 
 真实窗口 smoke 与指标基准默认 opt-in（需要桌面环境或显式环境变量），命令与边界见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
@@ -149,7 +149,7 @@ node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--mod
 - 使用 esbuild（锁定 `0.28.2`）打包 TSX，`jsx: automatic`，`jsxImportSource: "@mygo-tsx/core"`；
 - 内联 `@mygo-tsx/core`；`__mygo_bridge` 与裸说明符保持 external，运行时解析；
 - 产物首行注入静态协议头 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`；
-- 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__`、默认导出，以及可选的开发状态 hook `__mygo_export_dev_state` / `__mygo_restore_dev_state`。
+- 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__`、默认导出，以及可选的开发状态/store hook；默认与 `--release` 不包含 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` 开发期 helper 导出；`--hmr` 为开发期 HMR bootstrap（含内嵌 DevMode source map），与 `--release` 互斥。
 
 ### 5.3 开发监听
 
@@ -157,13 +157,14 @@ node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--mod
 node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
   [--module-id <id>] [--manifest dist/manifest.json] \
   [--on-reload "<command>"] [--on-build "<command>"]
+node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --hmr --outfile dist/ui.js \
+  --manifest dist/manifest.json
 ```
 
-- 监听入口所在目录（支持时递归包含本地模块），去抖重建；
-- 失败保留上次成功产物并写 manifest `{schema:1, generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；
-- 成功写 `{schema:1, generation, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
+- 默认 `dev` 监听入口所在目录（支持时递归包含本地模块），去抖重建；失败保留上次成功产物并写 manifest `{schema:1, generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；成功写 `{schema:1, generation, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
 - `--on-build` 每次构建尝试都执行（成功/失败）并设置 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_ERROR`（失败）/`_FILE`/`_GENERATION`/`_ENTRY`/`_BUILT_AT`/可选 `_MODULE_ID`；`--on-reload` 仅成功后执行；
-- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或 `quickstart.Options.Dev` 直接监听 manifest），或自行读取 manifest/回调驱动 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md) 与 [quickstart.md](./quickstart.md)。
+- `dev --hmr` 初始写 HMR bootstrap 与 schema v2 `mode:"hmr"` manifest（含 `sourceMaps` 通知）；后续构建写增量 update 负载 `<outfile>.update.<hmrGeneration>.js`、嵌入 `updateManifest`、更新 bootstrap fallback、`sourceMaps` 侧车 map，并设置 `MYGO_TSX_RELOAD_MODE=hmr`/`_HMR_GENERATION`/`_UPDATE_FILE`/`_UPDATE_MANIFEST`/`_SOURCE_MAPS` 等回调 env；失败写 `ok:false` 并保留上次成功产物/世代；
+- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或 `quickstart.Options.Dev` 直接监听 manifest）：schema v2 HMR 更新事件优先 `Instance.HotUpdate`、失败/旧产物能力不支持时回退 `Instance.Reload(outfile)`；默认 `dev` 仍走 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md) 与 [quickstart.md](./quickstart.md)。
 
 ### 5.4 运行时内存编译
 
@@ -202,6 +203,8 @@ go run ./cmd/mygopkg verify --package visuals.mygopkg --key public.pem
 | 点击/输入后界面未更新 | 检查属性是否为 getter/`Signal`；确认 UI 批次已应用（真实窗口需下一帧；无头 Tester 调用 `Frame()`）；查看 `Instance.Err()` |
 | 热重载后 JS 状态丢失 | 默认 `Reload` 为整 Session 重建，JS 状态重置；把跨重载数据放宿主状态/服务或持久化存储，或开发期使用 `EnableDevState` + `defineDevState` 显式恢复；见 [state-and-persistence.md](./state-and-persistence.md) |
 | 热重载失败如何区分阶段 | 失败返回 `*protocol.ReloadError`；`protocol.ReloadStageOf(err)` 为 `source`/`archive`/`meta`/`module`/`compile`/`cancel`/`state`/`session`/`mount`/`swap` 之一；提交前失败保留旧 Session，见 [hot-reload.md](./hot-reload.md) |
-| 构建失败通知到了但界面没变 | `devbridge.Host` 对 `ok:false` 事件不调用 Reload 并返回 `CompileError`；这是预期行为，旧界面保持 |
+| 构建失败通知到了但界面没变 | `devbridge.Host` 对 `ok:false` 事件不调用 Reload/HotUpdate 并返回 `CompileError`；这是预期行为，旧界面保持 |
+| `dev --hmr` 更新失败会怎样 | `Host.Apply` 先尝试 `Instance.HotUpdate`；失败或旧 ESM 产物不支持时回退 `Instance.Reload(outfile)`（`Result.Fallback=true`、`HotUpdateErr` 保留原错误）；两者都失败时旧 UI 保持并返回错误；见 [hot-reload.md](./hot-reload.md) |
+| 发布产物包含 HMR/source map | 使用默认 `build` 或 `build --release`（无 HMR bootstrap/source map，`--release` 另剥离 devtools helper）；`--hmr` 仅用于开发期，不能与 `--release` 同用 |
 | 多个实例相同快捷键只有部分生效 | 同一窗口相同 `Shortcut` 由 MyGo 最后注册项匹配；改用聚焦控件键盘事件或条件挂载 `Shortcut` |
 | 真实窗口 smoke 被跳过 | 需要设置对应 `MYGO_TSX_*_WINDOW=1` 并在有桌面显示环境运行；默认 `go test ./...` 会自动 skip |

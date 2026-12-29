@@ -74,7 +74,7 @@
 ### 3.3 Host 根数据与日志
 
 - 默认不记录用户输入或界面状态到日志/磁盘；宿主自行记录错误时应避免输出敏感内容。
-- 错误卡片中的 JS 栈经过截断；HMR DevMode 可使用 source map 将帧位置映射回 TSX 文件/行列（`RuntimeError.Location`/`MappedStack`），不展示源码全文；Release 模式不注册/不映射/不泄露源路径或 `sourcesContent`，HMR 产物内嵌的 map 仅由 DevMode 使用，发布流程不应携带 HMR/source map。
+- 错误卡片中的 JS 栈经过截断；HMR DevMode 可使用 source map 将帧位置映射回 TSX 文件/行列（`RuntimeError.Location`/`MappedStack`），不展示源码全文；Release 模式不注册/不映射/不泄露源路径或 `sourcesContent`，HMR 产物内嵌的 map 仅由 DevMode 使用。发布产物使用默认 `build` 或 `build --release`（不包含 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper 导出）；`--hmr` 仅用于开发期且与 `--release` 互斥。
 
 ## 4. 编译期与导入限制（可选 `compiler/`）
 
@@ -118,7 +118,7 @@
 
 - 沙箱是**同进程 JS 运行时隔离**（moejs 纯 Go 解释器），不是 OS 级安全边界；不可信插件与高敏感宿主数据同进程时，应由宿主限制暴露能力或在外部做进程隔离。
 - 宿主模块/服务 specifier 在同一 Engine 链接期可见，最终权限必须由宿主函数/服务方法校验；不要依赖“未 import 即不可调用”。
-- HMR source map 映射仅在 DevMode 启用，Release 丢弃 map 与映射结果；错误栈为截断摘要，错误卡片不展示完整源码；DevTools JSON 快照仅 DevMode 显式启用后可用，Release 不计数/不暴露。
+- HMR source map 映射仅在 DevMode 启用，Release 丢弃 map 与映射结果；错误栈为截断摘要，错误卡片不展示完整源码；DevTools JSON 快照仅 DevMode 显式启用后可用，Release 不计数/不暴露；发布构建默认/`--release` 产物不含 HMR bootstrap/source maps（`--hmr --release` 被拒绝）。
 - 自定义 `ShaderBox` 源码依赖 `TrustCustomShaders` 显式授权，且仍存在 GPU 负载/TDR风险；不提供 shader 静态验证器或沙箱。
 - 归档仅验证宿主显式信任集与文件完整性，不提供信任库、密钥轮换/吊销或在线分发服务。
 - 真实窗口/GPU/系统 IME 等平台相关安全行为尚未在 macOS/Linux 本地验证；涉及跨平台发布时需补充验证。

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 日期 | 2026-12-29 |
-| 阶段 | Phase 5（v0.5）：预研/Spike 设计；**M1/M2 已按此实现**（M1 落地偏差与证据见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)，M2 见 [`phase5-m2-validation.md`](./phase5-m2-validation.md)）；M3–M4 规划中 |
+| 阶段 | Phase 5（v0.5）：预研/Spike 设计；**M1/M2/M3/M4 已按此实现**（M1 落地偏差与证据见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)，M2 见 [`phase5-m2-validation.md`](./phase5-m2-validation.md)，M3 见 [`phase5-m3-validation.md`](./phase5-m3-validation.md)，M4 见 [`phase5-m4-validation.md`](./phase5-m4-validation.md)） |
 | 环境 | Windows 11 amd64；Go 1.27.3；moejs `v0.1.1`；MyGo `v1.0.0-beta.17`；esbuild Go `0.28.2` |
 | 实验位置 | [`experiments/phase5/`](../../experiments/phase5/README.md)（可重复 `go test`；Spike 保持为预研记录） |
 | 关联文档 | [`03-roadmap.md`](../03-roadmap.md)、[`hot-reload.md`](../hot-reload.md)、[`state-and-persistence.md`](../state-and-persistence.md)、[`notes/phase4-validation.md`](./phase4-validation.md) |
@@ -362,6 +362,10 @@ M1 已按本节目标在**生产路径**实现（`compiler.TransformFSHMR`/`Buil
 5. 顶层 `initHash` 稳定 state cell 未实现（M2）；M1 状态保持约定为独立 store 模块与签名未变 proxy 实例，父组件重渲仍重挂子树（原设计已列为 M2 风险项）。
 6. `dev --hmr` 增量监听与 DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload 尚未实现（M4；当前 CLI `dev --hmr` 明确报错，DevBridge 保持 Reload）；M1 未新增真实窗口 HMR smoke（仅无头/race，真机跨 HMR 验证归 M4）。
 
+## 8.2 M4 落地摘要（2026-12-29）
+
+M4 已按 §8 目标实现并验证：CLI `dev --hmr` 增量监听/update 负载/schema v2 HMR manifest/source map 通知、DevBridge schema v2 与 `Host.Apply` 优先 `HotUpdate`/失败回退 `Reload`、manifest 删除重建与多 Instance 隔离测试、构建模式与发布剥离（默认/`--release` 无 HMR bootstrap/source map，`--hmr` 与 `--release` 互斥）、opt-in 真实窗口 HMR smoke（成功 HMR/failure rollback/焦点滚动输入回归）与 opt-in 长稳/内存指标。详细实现、测试与本地验证证据见 [`phase5-m4-validation.md`](./phase5-m4-validation.md)。M1 偏差列表中的第 6 项（`dev --hmr`/DevBridge/真机 HMR）已由 M4 补齐；M1/M2/M3 的固有边界（字段见各验证记录）保持不变。
+
 ## 9. 风险与回退策略
 
 1. **父组件重渲染子树重挂 / 本地状态丢失（已命中）**：Spike 已证实。缓解：M2 组件实例树复用；在此之前文档明确“本地 signal 随所属组件重渲染重置，共享状态放 store/Instance store”。回退：若复用实现导致协议/渲染复杂度失控，路线图允许回退到“模块级整树替换 + 显式 store 保持”，不承诺自动 signal 保留。
@@ -377,10 +381,10 @@ M1 已按本节目标在**生产路径**实现（`compiler.TransformFSHMR`/`Buil
 ## 10. 现有文档一致性建议
 
 - [`docs/03-roadmap.md`](../03-roadmap.md) Phase 5 前置项/风险检查点与本设计一致；已在 Phase 5 段增加本设计与 M1 验证链接，并把“父组件/子树复用与状态单元”标为 M2 风险验证项。
-- [`docs/hot-reload.md`](../hot-reload.md) 已按 M1 落地更新 §1.1/Phase 5 边界/验证清单：默认 Reload 契约保持，M1 HMR 为 opt-in 并注明叶子模块与父重渲边界；M2–M4 能力仍明确标未支持。
-- [`docs/notes/CURRENT.md`](./CURRENT.md) 已记录 M1 完成、当前能力与 M2–M4 遗留，并链接本设计与 [`phase5-m1-validation.md`](./phase5-m1-validation.md)。
+- [`docs/hot-reload.md`](../hot-reload.md) 已按 M1–M4 落地更新：默认 Reload 契约保持，opt-in HMR（`--hmr`/`Instance.HotUpdate`/`dev --hmr`）、DevBridge schema v2 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 smoke 均已支持；后续方向（原生 DevTools 面板/overlay、正式路由/storage 包等）明确标未支持。
+- [`docs/notes/CURRENT.md`](./CURRENT.md) 已记录 M1–M4 完成、当前能力与后续遗留，并链接本设计与各里程碑验证记录。
 - 状态边界与 `defineDevState` 文档（`state-and-persistence.md`）仍保持“显式粗粒度 Reload 快照”表述；Instance store/Provider API 留待 M2 实现后再同步。
-- `docs/hot-reload.md` 已明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（同 Session 模块）两条路径；DevBridge 选择规则待 M4 实现时更新。
+- `docs/hot-reload.md` 已明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（同 Session 模块）两条路径；M4 已实现 DevBridge 选择规则（schema v2 优先 HotUpdate、失败/不支持回退 Reload）并更新文档。
 
 ## 11. 本地验证记录（分支）
 

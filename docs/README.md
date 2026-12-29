@@ -1,6 +1,6 @@
 # mygo-tsx 文档中心
 
-**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Phase 0–4 已完成；Phase 5 M1/M2/M3 opt-in HMR 已支持：样式快刷、DevMode source map、opt-in DevTools 快照；M4 规划中），已支持能力与规划中的 Phase 5 M4、Phase 6 在路线图与各指南中明确区分。
+**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Phase 0–4 已完成；Phase 5 M1–M4 opt-in HMR 已支持：模块 HMR/组件树复用/state cell/Instance store、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 增量链路、DevBridge schema v2 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke），Phase 6 等后续方向在路线图与各指南中明确区分。
 
 > 文档约定：对外正文以通用平台视角描述；`docs/notes/` 是内部开发记录（历史验证、性能/审查记录、缺口登记与任务记录），用于追溯，不构成对外契约。
 
@@ -14,11 +14,11 @@
 
 - [核心概念](./concepts.md)：Engine / Instance / Session、生命周期与 Reload / Close、响应式 signal / memo / effect、NodeRecord 渲染与原生绑定、扩展点概览。
 - [扩展机制](./extensions.md)：`RegisterModule`、`RegisterService` / typed bindings、`RegisterWidget`、Stream 数据面、可选 compiler / archive / `devbridge`、显式状态快照与安全边界。
-- [状态与持久化](./state-and-persistence.md)：四层状态模型、Instance 隔离与跨 Instance/宿主共享、Reload / Close 状态行为、显式粗粒度状态快照/注入契约、持久化职责与未来规划。
+- [状态与持久化](./state-and-persistence.md)：四层状态模型、Instance 隔离与跨 Instance/宿主共享、Reload / Close 状态行为、显式粗粒度状态快照/注入契约、M2 Instance store/Provider 与 HMR 状态边界、M4 工作流/发布状态规则与后续规划。
 
 ## Guides
 
-- [UI 热加载与开发工作流](./hot-reload.md)：v0.4 Reload 契约/失败矩阵/回滚/取消、Phase 5 M1/M2/M3 opt-in 同 Session HMR（`--hmr` / `Instance.HotUpdate` / 组件树复用 / state cell / Instance store/Provider / `hot.accept/dispose/data` 依赖传播 / 静态样式快刷 / DevMode source map / opt-in DevTools 快照 / 状态与失败边界）、通用 Dev Bridge（Event/Bus/FileWatcher/Host），CLI dev 通知、开发错误叠加层、显式状态快照/注入、指标/长稳、M4 边界与验证清单。
+- [UI 热加载与开发工作流](./hot-reload.md)：v0.4 Reload 契约/失败矩阵/回滚/取消、Phase 5 M1–M4 opt-in 同 Session HMR（`--hmr` / `Instance.HotUpdate` / `dev --hmr` / 组件树复用 / state cell / Instance store/Provider / `hot.accept/dispose/data` 依赖传播 / 静态样式快刷 / DevMode source map / opt-in DevTools 快照 / 状态与失败边界）、通用 Dev Bridge schema v2（Event/Bus/FileWatcher/Host.Apply 优先 HotUpdate/回退 Reload）、CLI dev 通知、构建模式与发布剥离、开发错误叠加层、显式状态快照/注入、指标/长稳、真机 smoke 与验证清单。
 - [开发指南](./development.md)：工程结构、多文件编写约定、tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程、调试与脚本。
 - [本地验证入口与漂移检查](./verification.md)：`npm run verify` / `verify:full` 统一验证、`npm run check:drift` 只读契约/生成物/版本/文档计数/相对链接检查与参数说明。
 - [测试与性能](./testing-and-performance.md)：无头 Tester 与真实窗口 smoke 的边界、性能基线摘要与测量口径、预算/回归建议、已知限制。
@@ -62,6 +62,5 @@
 | 预编译产物 / 内存编译 / 签名归档 | 已支持 | 密钥/分发增强见 Backlog |
 | Widget / Module / Service / Stream 扩展 | 已支持（typed service 首参 `context.Context` 自动异步 Promise） | 事件订阅/超时策略见 Backlog |
 | `Instance.Reload` 整 Session 重建 + 暂存回滚/取消/指标 + 通用 Dev Bridge + 显式粗粒度状态快照/注入 | 已支持（v0.4） | 更强 provider/store 与迁移策略见 Phase 5 M2 |
-| 同 Session 模块 HMR、组件树复用、state cell、Instance store/Provider、依赖传播 accept/dispose/data、可序列化路由状态、静态样式快刷、DevMode source map、opt-in DevTools 快照 | 已支持（Phase 5 M1/M2/M3，opt-in） | 路由由 store 承载（无正式路由包）；值需 JSON 形状，Close 清空 |
-| CLI dev --hmr 全链路、DevBridge HotUpdate 适配、真实窗口跨 HMR 长稳、原生 DevTools 面板/overlay、发布 HMR/source map 剥离 | 未实现 | Phase 5 M4 及后续 |
-| 正式路由包、storage 包、通用 Context、hook-slot 状态迁移 | 未实现 | Phase 6 / Backlog |
+| 同 Session 模块 HMR、组件树复用、state cell、Instance store/Provider、依赖传播 accept/dispose/data、可序列化路由状态、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 全链路、DevBridge HotUpdate/Reload fallback、发布剥离、真实窗口 HMR smoke | 已支持（Phase 5 M1–M4，opt-in） | HMR 走 `--hmr`/`dev --hmr` 开发期产物；发布用默认/`--release`（无 HMR/map）；路由由 store 承载（无正式路由包）；值需 JSON 形状，Close 清空；真实窗口 smoke 默认 skip |
+| 原生 DevTools 面板/overlay、正式路由包、storage 包、通用 Context、hook-slot 状态迁移、参考包打包进 HMR | 未实现 | Phase 6 / Backlog |

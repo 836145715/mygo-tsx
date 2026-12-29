@@ -14,7 +14,7 @@ A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听�
 A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
 
 **Q：v0.4 的主要限制是什么？**  
-A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），默认 JS 状态重置；Phase 5 M1/M2/M3 另提供 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播/静态样式快刷/DevMode source map/opt-in DevTools 快照）与可序列化 store 路由状态；仍无正式路由包、通用 Context、storage 包、原生 DevTools 面板/overlay、CLI dev HMR 全链路/真实窗口 HMR 长稳（M4 或 Backlog）；typed service 支持同步方法与首参 `context.Context` 异步 Promise（仍不支持事件订阅/回调）；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
+A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），默认 JS 状态重置；Phase 5 M1–M4 另提供 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播/静态样式快刷/DevMode source map/opt-in DevTools 快照、CLI `dev --hmr`/DevBridge schema v2 优先 HotUpdate/回退 Reload/发布剥离与真实窗口 HMR smoke）与可序列化 store 路由状态；仍无正式路由包、通用 Context、storage 包、原生 DevTools 面板/overlay（Phase 6/Backlog）；typed service 支持同步方法与首参 `context.Context` 异步 Promise（仍不支持事件订阅/回调）；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
 
 ## 接入与加载
 
@@ -45,10 +45,10 @@ A：协议元信息/归档/编译/模块构建错误会保留旧 Session 与当�
 A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。v0.4 提供可选的显式粗粒度开发期快照/注入（`EnableDevState` + `defineDevState`，只恢复声明过的宿主/JS 状态）；Phase 5 M2 另提供 Instance store（`createStore`/`Instance.Store()`，同一 Instance 跨 HMR/Reload 保留、Close 清空）与 opt-in 同 Session HMR 状态边界；它们都不是生产持久化或自动快照全场状态。见 [state-and-persistence.md](./state-and-persistence.md)。
 
 **Q：有路由、storage 包、DevTools 或 source map 吗？**  
-A：当前不内置正式路由包、通用 Context 框架或 storage 包；路由/页面栈可先用 Instance store + `StoreProvider` 承载可序列化状态。Phase 5 M3 已提供 opt-in HMR 的静态内联样式快刷、DevMode source map（错误栈映射回 TSX 位置，Release 不映射/不泄露）与仅 DevMode 显式启用的 DevTools JSON 快照 API（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`；无原生面板/overlay）；CLI dev --hmr 全链路/DevBridge HotUpdate/真实窗口 HMR 长稳仍属 M4。文档不会把规划能力写成已支持。
+A：当前不内置正式路由包、通用 Context 框架或 storage 包；路由/页面栈可先用 Instance store + `StoreProvider` 承载可序列化状态。Phase 5 M3 已提供 opt-in HMR 的静态内联样式快刷、DevMode source map（错误栈映射回 TSX 位置，Release 不映射/不泄露）与仅 DevMode 显式启用的 DevTools JSON 快照 API（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`；无原生面板/overlay）；M4 已提供 CLI `dev --hmr` 增量链路、DevBridge schema v2 `Host.Apply` 优先 HotUpdate/回退 Reload、发布产物剥离（默认/`--release` 不含 HMR bootstrap/source map，`--hmr` 仅开发期）与 opt-in 真实窗口 HMR smoke。文档不会把规划能力写成已支持。
 
 **Q：`mygo-tsx dev` 如何通知宿主？**  
-A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID` / `_OK` 等），`--on-build <command>` 每次构建成功/失败都执行（`MYGO_TSX_RELOAD_OK=1|0`，失败带 `MYGO_TSX_RELOAD_ERROR`），并更新 `--manifest <path>` 的 `schema:1` JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败含 `error`/`outfile`/`entry`/`builtAt` 且保留上次产物）。通用 Dev Bridge `mygotsx/devbridge`（Event/Bus/FileWatcher/Host.Apply）已支持，CLI 是首个接入方；自定义构建器可写同 schema manifest 或直接发布事件。
+A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID` / `_OK` 等），`--on-build <command>` 每次构建成功/失败都执行（`MYGO_TSX_RELOAD_OK=1|0`，失败带 `MYGO_TSX_RELOAD_ERROR`），并更新 `--manifest <path>` 的 `schema:1` JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败含 `error`/`outfile`/`entry`/`builtAt` 且保留上次产物）。`dev --hmr` 则写 schema v2 HMR manifest（初始 bootstrap 事件、后续 `updateFile`/`updateManifest`/`sourceMaps` 通知、`MYGO_TSX_RELOAD_MODE=hmr` 等回调 env），宿主 `Host.Apply` 优先 `HotUpdate`/失败回退 `Reload`。通用 Dev Bridge `mygotsx/devbridge`（Event schema v2 兼容 v1、Bus、FileWatcher、Host.Apply）已支持，CLI 是首个接入方；自定义构建器可写同 schema manifest 或直接发布事件。
 
 **Q：开发期如何看到更严格的报错？**  
 A：设置 `EngineOptions{DevMode: true}`。运行期错误会在实例区域显示原生错误卡片（错误类别、组件路径/属性、编译位置、阶段/栈、Reload 世代与尝试、紧凑最近成功/失败信息与“重新加载”按钮），其他实例不受影响；Release 模式降级为类别与紧凑 Reload 摘要。

@@ -104,5 +104,5 @@ TSX 侧用 `declare module "host:app-store"` 声明类型并调用 `get/set`；�
 ## 4. 当前限制
 
 - 已有 **Instance store / Provider**（`createStore`/`StoreProvider`/`useStore` + Go `Instance.Store()`，跨同 Instance HMR/Reload 保留、Close 清空、版本/迁移/`resetOn`）与 opt-in 同 Session HMR（组件树复用、state cell、依赖传播 accept/dispose/data）；仍无跨实例 JS store、正式路由包、通用 Context 框架或内置 **storage** 包；持久化仍由宿主负责（文件/数据库/偏好等任意 Go 存储）。
-- 没有自动/隐式会话状态快照或生产持久化；v0.4 提供可选的显式粗粒度开发期状态快照/注入（`EnableDevState` + `defineDevState`），与 Instance store 独立并存；Phase 5 M3 已提供 opt-in HMR 静态样式快刷、DevMode source map 反查与 DevTools JSON 快照（仅 DevMode/显式启用）；CLI dev --hmr/DevBridge HotUpdate/真实窗口 HMR 长稳仍属 M4 规划（见 [hot-reload.md](../hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md)）。
+- 没有自动/隐式会话状态快照或生产持久化；v0.4 提供可选的显式粗粒度开发期状态快照/注入（`EnableDevState` + `defineDevState`），与 Instance store 独立并存；Phase 5 M3/M4 已提供 opt-in HMR 静态样式快刷、DevMode source map 反查、DevTools JSON 快照（仅 DevMode/显式启用）与 CLI `dev --hmr`/DevBridge HotUpdate 适配/发布剥离/真实窗口 smoke（见 [hot-reload.md](../hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md)）。
 - 宿主模块/Service 的 factory 每 Session 调用一次；示例 [`examples/launcher/main.go`](../../examples/launcher/main.go) 用 `sess.ID()` 在同一 Engine 下为两个 Instance 提供隔离数据；[`examples/typed-bindings/bindings/bindings.go`](../../examples/typed-bindings/bindings/bindings.go) 的 `Store` 是每 Session 实例，Reload 后重置，正好用来观察清理/隔离语义。

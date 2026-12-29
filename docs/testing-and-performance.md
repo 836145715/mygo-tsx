@@ -8,9 +8,9 @@
 | --- | --- | --- | --- |
 | Go 单元测试 | `CGO_ENABLED=0 go test ./...` | protocol/元信息校验、runtime 限额与错误映射、reconciler Handle/批次/Close、registry/service/stream、adapter 映射、archive、bindinggen、Go 服务绑定 | 真实窗口与 GPU 合成 |
 | Core / 参考组件库单测 | `npm run test:core`、`npm run test:mygoui` | JSX runtime、signal/memo/effect/batch、Show/For/Dynamic、受控事件、虚拟 bridge 行为、主题 Token | MyGo 原生渲染、真实输入法 |
-| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 CLI 构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload 契约/失败矩阵/回滚/取消/并发/错误叠加层/Dev Bridge/显式状态快照/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
-| 真实窗口 smoke（opt-in） | 设置 `MYGO_TSX_*_WINDOW=1` 运行指定测试 | 真实 `mygo.App.Run()` 窗口、GPU 截图、真实 pointer/wheel/key/text 输入、Windows `SendInput`/中文 IME、Reload/错误卡/Close 路径、窗口 resize/抽屉 | 所有平台（当前 Windows 实机验证为主）；默认 CI/本地全量测试中自动 skip |
-| 性能/长稳指标（opt-in） | 设置 `MYGO_TSX_*_METRICS=1` 运行指定测试 | Session 内存、页面/主题切换延迟、流/输入延迟、Reload/Load-Close 长稳、Handle/goroutine 清理 | 不能替代真实窗口 GPU 帧耗时；不覆盖所有界面形态 |
+| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 CLI 构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload 契约/失败矩阵/回滚/取消/并发/错误叠加层/Dev Bridge schema v2（HotUpdate 优先/Reload fallback/断开重建/多实例）/显式状态快照/HMR CLI `dev --hmr`/发布剥离/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
+| 真实窗口 smoke（opt-in） | 设置 `MYGO_TSX_*_WINDOW=1` 运行指定测试 | 真实 `mygo.App.Run()` 窗口、GPU 截图、真实 pointer/wheel/key/text 输入、Windows `SendInput`/中文 IME、Reload/HMR/错误卡/Close 路径、窗口 resize/抽屉 | 所有平台（当前 Windows 实机验证为主）；默认 CI/本地全量测试中自动 skip |
+| 性能/长稳指标（opt-in） | 设置 `MYGO_TSX_*_METRICS=1` 运行指定测试 | Session 内存、页面/主题切换延迟、流/输入延迟、Reload/HMR 长稳、Handle/goroutine 清理 | 不能替代真实窗口 GPU 帧耗时；不覆盖所有界面形态 |
 
 ### 1.1 无头 `ui.NewTester` 的定位
 
@@ -20,13 +20,16 @@
 
 ### 1.2 真实窗口 smoke 的定位
 
-- 使用 MyGo 官方 `plugins/automation` 插件与真实 `mygo.App.Run()` 窗口，在本地 Windows 桌面实机上验证 GPU 截图、真实交互、IME、Reload/错误恢复、Close 与窗口尺寸变化。
+- 使用 MyGo 官方 `plugins/automation` 插件与真实 `mygo.App.Run()` 窗口，在本地 Windows 桌面实机上验证 GPU 截图、真实交互、IME、Reload/HMR/错误恢复、Close 与窗口尺寸变化。
 - 所有真实窗口测试默认 opt-in：未设置对应环境变量时 `t.Skip`，不阻塞无头测试与手动 CI。
 - 例如最小真实窗口冒烟示例的命令：
 
 ```sh
 npm run build:smoke-window
 MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke -count=1 -v -timeout 180s
+
+# Phase 5 M4 真实窗口 HMR smoke（成功/失败回滚/焦点滚动输入回归）
+MYGO_TSX_HMR_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowHMRSmoke -count=1 -v -timeout 180s
 ```
 
 其他参考示例的真实窗口/指标开关与环境变量见各示例 README 与根 [README.md](../README.md)。CI 工作流仅手动触发（`workflow_dispatch`），只运行无头回归，不运行真实窗口测试。
@@ -60,6 +63,7 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke
 | Input `onChange` → JS → UI p95 | 约 0.5 ms（200 次） | < 5 ms：满足 |
 | 100 次 Reload / 50 次 Load-Close | Handle 22/11/7 稳定、PendingOps=0；goroutine 稳定；无 stream/handle/goroutine 泄漏 | 长稳通过；heap 有 GC 边界波动需看趋势 |
 | Phase 4 混合 Reload（200 轮：84 成功 / 120 失败 / 40 取消） | 5 cycles 节点稳定 5→5；Widget created/disposed 85/85；结束及 Close 后 Stream 订阅/Canvas/Shader/Handle 归零；goroutine 3→2 | `MYGO_TSX_PHASE4_METRICS=1 go test . -run TestPhase4MetricsOptIn`；取消计入失败，回滚 40；无持续资源增长 |
+| Phase 5 M4 HMR 长稳（100 轮同 Session 更新，opt-in） | 见 [`docs/notes/phase5-m4-validation.md`](./notes/phase5-m4-validation.md)：节点/回调/goroutine 稳定、状态保持、heap 记录 | `MYGO_TSX_PHASE5_M4_METRICS=1 go test . -run TestHMRM4LongRunMetricsOptIn`；真实窗口 opt-in `MYGO_TSX_HMR_WINDOW=1`（可加 `MYGO_TSX_HMR_METRICS=1`） |
 
 ### 2.3 真实窗口记录（Windows 实机，opt-in smoke）
 

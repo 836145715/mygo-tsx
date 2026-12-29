@@ -181,7 +181,7 @@ quickstart.RunFile("dist/ui.js", quickstart.Options{
 })
 ```
 
-- `Dev` 启动 `devbridge.FileWatcher` + `devbridge.Host`：`ok:true` 事件读取 `outfile` 并调用 `Instance.Reload`；`ok:false` 事件不 Reload，旧界面保持，结果通过 `Dev.OnResult` 与 `Options.OnError` 暴露。
+- `Dev` 启动 `devbridge.FileWatcher` + `devbridge.Host.Apply`：默认 `dev`/初始 HMR bootstrap 事件读取 `outfile` 并调用 `Instance.Reload`；`dev --hmr` 的 schema v2 更新事件（带 `updateFile`/`updateManifest`）优先 `Instance.HotUpdate`，失败/能力不支持时回退 `Instance.Reload(outfile)`（结果中 `HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr` 可区分）；`ok:false` 事件不更新，旧界面保持，结果通过 `Dev.OnResult` 与 `Options.OnError` 暴露。
 - `Dev.Manifest` 必填；`Dev.Interval` 默认 50ms；`App.Run` 结束/出错时停止 watcher。
 - 如需从嵌入式源码触发重载（例如示例中的 Reload 菜单），使用 `quickstart.ReloadSource(ctx, inst, source, "src/ui.tsx")`；示例通过 `examples/internal/demo` 在 `MYGO_TSX_UI` 存在时改为重读 CLI 产物。
 - 完整的 Reload 契约、失败回滚、错误叠加层与 `EnableDevState` + `defineDevState` 见 [`hot-reload.md`](./hot-reload.md) 与 [`state-and-persistence.md`](./state-and-persistence.md)。
@@ -198,5 +198,5 @@ quickstart.RunFile("dist/ui.js", quickstart.Options{
 ## 6. 边界
 
 - `quickstart` 只覆盖单窗口常见生命周期；多实例、自定义容器布局、automation/菜单/指标循环继续使用底层 `mygotsx` + `mygo` API。
-- `quickstart` 不提供新的运行时能力：Reload 仍是整 Session 重建；状态保持仍依赖显式 `EnableDevState` / `defineDevState` 或宿主持久化，不是细粒度模块 HMR。
+- `quickstart` 不提供新的运行时能力：默认 Reload 仍是整 Session 重建；状态保持依赖显式 `EnableDevState` / `defineDevState`、Instance store/Provider 或 opt-in HMR（`--hmr`/`dev --hmr` + `Host.Apply` 优先 HotUpdate/回退 Reload）。
 - `Run*` 非 `E` 版本的失败语义是报告错误后以 1 退出；需要自定义退出码、测试断言或嵌入其他事件循环时使用 `Run*E` / `Prepare*`。

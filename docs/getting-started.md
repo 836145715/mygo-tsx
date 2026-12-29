@@ -220,20 +220,20 @@ CLI dev：
 
 ### 6.2 通用 Dev Bridge 与自定义构建器
 
-`mygotsx/devbridge` 定义与构建器解耦的通知契约（`Event` schema v1、`Bus`、`FileWatcher`、`Host`）：
+`mygotsx/devbridge` 定义与构建器解耦的通知契约（`Event` schema v2 兼容 v1、`Bus`、`FileWatcher`、`Host`）：
 
 ```go
 host := &devbridge.Host{Instance: inst} // LoadSource 默认 mygotsx.FromFile
 watcher := &devbridge.FileWatcher{
     Path: "dist/manifest.json",
     OnEvent: func(ev devbridge.Event) {
-        _ = host.Apply(ctx, ev) // ok=false 不 Reload，返回 CompileError
+        _ = host.Apply(ctx, ev) // ok=false 不更新，返回 CompileError；HMR 更新优先 HotUpdate/回退 Reload
     },
 }
 go func() { _ = watcher.Run(ctx) }()
 ```
 
-自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload；失败事件会被 `Host` 区分且保留旧界面。
+自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload（或 schema v2 HMR 更新）；失败事件会被 `Host` 区分且保留旧界面。`mygo-tsx dev --hmr` 提供 schema v2 HMR manifest（`mode:"hmr"`、`updateFile`、内嵌 `updateManifest`、`sourceMaps` 通知），见 [hot-reload.md](./hot-reload.md)。
 
 ### 6.3 Reload 契约与可选状态恢复
 
@@ -254,7 +254,7 @@ inst.EnableDevState(mygotsx.DevStateHooks{
 
 并在 TSX 中用 `defineDevState({ snapshot, restore })` 声明 JS 快照；也可手动 `inst.ExportDevState(ctx)` / `inst.RestoreDevState(ctx, snap)`。这只是显式、粗粒度的开发期能力，不等同于 Phase 5 的模块级 HMR。
 
-需要跨 HMR/Reload 保留显式结构化状态时使用 Instance store：TSX `createStore(key, initial, { version, migrate, resetOn })` + `StoreProvider`/`useStore`，Go `inst.Store()` 读取/注入 JSON 形状值（跨 Reload 保留、Close 清空、版本冲突重置/迁移并记录诊断）。Phase 5 M1/M2/M3 还提供 opt-in 同 Session HMR（`mygo-tsx build --hmr` + `Instance.HotUpdate`：组件树复用、顶层 state cell、`hot.accept/dispose/data` 依赖传播与失败回滚、静态样式快刷、DevMode source map 反查与 opt-in DevTools 快照）；CLI dev --hmr 全链路与真实窗口 HMR 长稳仍属 M4。完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
+需要跨 HMR/Reload 保留显式结构化状态时使用 Instance store：TSX `createStore(key, initial, { version, migrate, resetOn })` + `StoreProvider`/`useStore`，Go `inst.Store()` 读取/注入 JSON 形状值（跨 Reload 保留、Close 清空、版本冲突重置/迁移并记录诊断）。Phase 5 M1–M4 还提供 opt-in 同 Session HMR（`mygo-tsx build --hmr` + `Instance.HotUpdate` + `mygo-tsx dev --hmr`：组件树复用、顶层 state cell、`hot.accept/dispose/data` 依赖传播与失败回滚、静态样式快刷、DevMode source map 反查、opt-in DevTools 快照、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke）。完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
 
 ## 7. 下一步
 
