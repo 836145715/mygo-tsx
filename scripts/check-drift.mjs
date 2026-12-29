@@ -554,7 +554,7 @@ export async function checkGalleryCatalog(rootDir = ROOT) {
 
   return {
     issues,
-    summary: `Headless ${h.implemented}/${h.total} (${h.groups} groups), UIArc ${u.implemented}/${u.total} (${u.groups} groups), Blocks 0/${b.total} (${b.groups} groups), Screens 0/${s.total} (${s.groups} groups)`,
+    summary: `Headless ${h.implemented}/${h.total} (${h.groups} groups), UIArc ${u.implemented}/${u.total} (${u.groups} groups), Blocks ${b.implemented}/${b.total} (${b.groups} groups), Screens ${s.implemented}/${s.total} (${s.groups} groups)`,
     counts,
   };
 }

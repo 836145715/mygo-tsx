@@ -102,6 +102,19 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		}
 		return m
 	}
+	markerHas := func(wantOK string, minGen int) bool {
+		for _, line := range strings.Split(p4ReadFileMaybe(marker), "\n") {
+			parts := strings.SplitN(line, "|", 4)
+			if len(parts) < 3 || parts[0] != "1" || parts[1] != wantOK {
+				continue
+			}
+			var gen int
+			if _, err := fmt.Sscanf(parts[2], "%d", &gen); err == nil && gen >= minGen {
+				return true
+			}
+		}
+		return false
+	}
 	waitCondFile("initial build + on-build", 15*time.Second, func() bool {
 		m := readManifest()
 		if m == nil {
@@ -110,7 +123,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		gen, _ := m["generation"].(float64)
 		ok, _ := m["ok"].(bool)
 		schema, _ := m["schema"].(float64)
-		return ok && schema == 1 && gen == 1 && strings.Contains(p4ReadFileMaybe(marker), "1|1|1|")
+		return ok && schema == 1 && gen >= 1 && markerHas("1", 1)
 	})
 	// Introduce a compile error: manifest records ok=false with full fields,
 	// last good artifact stays, and --on-build forwards OK=0 + error.
@@ -128,7 +141,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		errText, _ := m["error"].(string)
 		_, hasOutfile := m["outfile"]
 		_, hasEntry := m["entry"]
-		return !ok && gen == 1 && errText != "" && hasOutfile && hasEntry && strings.Contains(p4ReadFileMaybe(marker), "1|0|1|")
+		return !ok && gen >= 1 && errText != "" && hasOutfile && hasEntry && markerHas("0", 1)
 	})
 	goodArtifact, _ := os.ReadFile(outfile)
 	if !strings.Contains(string(goodArtifact), "cli-bridge-v1") {
@@ -148,7 +161,12 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		ok, _ := m["ok"].(bool)
 		gen, _ := m["generation"].(float64)
 		b, _ := os.ReadFile(outfile)
-		return ok && gen == 2 && strings.Contains(string(b), "cli-bridge-v2") && strings.Contains(p4ReadFileMaybe(marker), "1|1|2|")
+		// Wait for generation >= 2 and the first successful fixed-build
+		// notification. The watcher plus content-poll fallback can emit a
+		// duplicate rebuild (gen 3) before the poller observes gen 2, so do
+		// not require the manifest to still show exactly gen 2 (same race
+		// class as TestCLIDevWatchRebuildNotifyManifest).
+		return ok && gen >= 2 && strings.Contains(string(b), "cli-bridge-v2") && markerHas("1", 2)
 	})
 	_ = cmd.Process.Kill()
 	done := make(chan error, 1)

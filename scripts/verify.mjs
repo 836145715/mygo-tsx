@@ -113,29 +113,41 @@ const sharedSteps = [
   },
 ];
 
+const typedBindingsTypecheckStep = {
+  name: "typed-bindings-typecheck",
+  description: "tsc -p tsconfig.typed-bindings.json (skipLibCheck=false strict gate)",
+  command: NODE,
+  args: [TSC, "-p", "tsconfig.typed-bindings.json"],
+  commandText: "tsc -p tsconfig.typed-bindings.json (npm run typecheck:typed-bindings)",
+  timeoutMs: 180000,
+};
+
+const bindingsCheckStep = {
+  name: "bindings-check",
+  description: "typed-bindings generated declaration --check",
+  command: GO,
+  args: [
+    "run",
+    "./cmd/mygotsx-bindings",
+    "--pkg",
+    "./examples/typed-bindings/bindings",
+    "--out",
+    "examples/typed-bindings/src/host-bindings.d.ts",
+    "--check",
+  ],
+  commandText:
+    "go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check",
+  env: CGO_OFF,
+  timeoutMs: 180000,
+};
+
 const FAST_STEPS = [
   sharedSteps[2], // typecheck
+  typedBindingsTypecheckStep,
   sharedSteps[0], // core-tests
   sharedSteps[1], // mygoui-tests
   sharedSteps[3], // drift-tests
-  {
-    name: "bindings-check",
-    description: "typed-bindings generated declaration --check",
-    command: GO,
-    args: [
-      "run",
-      "./cmd/mygotsx-bindings",
-      "--pkg",
-      "./examples/typed-bindings/bindings",
-      "--out",
-      "examples/typed-bindings/src/host-bindings.d.ts",
-      "--check",
-    ],
-    commandText:
-      "go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check",
-    env: CGO_OFF,
-    timeoutMs: 180000,
-  },
+  bindingsCheckStep,
   sharedSteps[4], // go-vet
   sharedSteps[5], // gofmt
   {
@@ -172,13 +184,15 @@ const FULL_STEPS = [
     timeoutMs: 240000,
     showOutput: true,
   },
+  sharedSteps[2], // typecheck:examples
+  typedBindingsTypecheckStep,
   sharedSteps[0],
   sharedSteps[1],
-  sharedSteps[2],
   sharedSteps[3],
+  bindingsCheckStep,
   {
     name: "build-examples",
-    description: "build all reference examples (npm run build:examples)",
+    description: "build all reference examples (dev-state, gallery, typed-bindings, ...)",
     npmScript: "build:examples",
     commandText: "npm run build:examples",
     timeoutMs: 240000,
@@ -220,10 +234,11 @@ function usage() {
   return `Usage: node scripts/verify.mjs [fast|full] [options]
 
 Modes:
-  fast (default)  quick feedback: typecheck, core/mygoui tests, drift self-tests,
-                  typed-bindings --check, go vet, gofmt, Go core packages
-  full            release preflight: check:drift, tests/typecheck, build:examples,
-                  go vet/gofmt, go test ./..., Gallery headless, -race
+  fast (default)  quick feedback: typecheck, typed-bindings strict typecheck,
+                  core/mygoui tests, drift self-tests, typed-bindings --check,
+                  go vet, gofmt, Go core packages
+  full            release preflight: check:drift, typecheck, typed-bindings checks,
+                  build:examples, go vet/gofmt, go test ./..., Gallery headless, -race
 
 Options:
   --skip=<a,b>    skip comma-separated step names
@@ -439,9 +454,10 @@ async function main() {
       [
         "",
         "Opt-in checks are not run by verify:",
-        "  Metrics: MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics -count=1 -v -timeout 180s",
+        "  Phase 4 metrics: MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v -timeout 240s",
+        "  Launcher metrics: MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics -count=1 -v -timeout 180s",
         "  Gallery metrics: MYGO_TSX_GALLERY_METRICS=1 go test ./examples/mygoui-tsx-gallery -run TestGalleryMetrics -count=1 -v -timeout 300s",
-        "  Real window: MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindow -count=1 -v -timeout 180s",
+        "  Real window: MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke -count=1 -v -timeout 180s",
         "  See docs/testing-and-performance.md and docs/verification.md (PowerShell uses $env:NAME='1').",
       ].join("\n")
     );

@@ -78,8 +78,8 @@ test("version validation requires all engine and protocol sources to agree", () 
   assert.deepEqual(
     validateVersionSet(
       [
-        { source: "a", value: "0.3.0" },
-        { source: "b", value: "0.3.0" },
+        { source: "a", value: "0.4.0" },
+        { source: "b", value: "0.4.0" },
       ],
       [
         { source: "p", value: 1 },
@@ -90,8 +90,8 @@ test("version validation requires all engine and protocol sources to agree", () 
   );
   const issues = validateVersionSet(
     [
-      { source: "a", value: "0.3.0" },
-      { source: "b", value: "0.4.0" },
+      { source: "a", value: "0.4.0" },
+      { source: "b", value: "0.5.0" },
     ],
     [
       { source: "p", value: 1 },
@@ -99,7 +99,7 @@ test("version validation requires all engine and protocol sources to agree", () 
     ]
   );
   assert.equal(issues.length, 2);
-  assert.match(issues[0], /b = 0\.4\.0/);
+  assert.match(issues[0], /b = 0\.5\.0/);
   assert.match(issues[1], /q = 2/);
 });
 
