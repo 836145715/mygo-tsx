@@ -3,6 +3,7 @@ package reconciler
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"mygotsx/protocol"
 )
@@ -22,19 +23,28 @@ func (s *Session) validateAndTrack(op protocol.Op) error {
 		if len(op.Styles) == 0 {
 			return &protocol.BridgeError{Op: op.Op, Reason: "empty styles"}
 		}
-		for id, spec := range op.Styles {
+		ids := make([]uint32, 0, len(op.Styles))
+		for id := range op.Styles {
+			ids = append(ids, id)
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		if len(s.styleIDs)+len(ids) > protocol.MaxStylesPerSession {
+			return &protocol.BridgeError{Op: op.Op, Reason: "style handle limit exceeded"}
+		}
+		tracked := make([]uint32, 0, len(ids))
+		for _, id := range ids {
 			if id == 0 {
 				return &protocol.BridgeError{Op: op.Op, Handle: id, Reason: "style ID 0 is reserved"}
 			}
 			if s.styleIDs[id] {
 				return &protocol.BridgeError{Op: op.Op, Handle: id, Reason: "style ID already registered"}
 			}
-			if len(s.styleIDs) >= protocol.MaxStylesPerSession {
-				return &protocol.BridgeError{Op: op.Op, Reason: "style handle limit exceeded"}
-			}
-			if err := validateValueDepth(map[string]any(spec), 0); err != nil {
+			if err := validateValueDepth(map[string]any(op.Styles[id]), 0); err != nil {
 				return &protocol.BridgeError{Op: op.Op, Handle: id, Reason: err.Error(), Err: err}
 			}
+			tracked = append(tracked, id)
+		}
+		for _, id := range tracked {
 			s.styleIDs[id] = true
 		}
 	case protocol.OpCreateNode:

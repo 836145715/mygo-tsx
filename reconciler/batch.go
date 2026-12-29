@@ -14,8 +14,15 @@ func (s *Session) hostBatchCommit(args []any) (any, error) {
 			return nil, err
 		}
 		s.handleMu.Lock()
+		if s.closed.Load() {
+			s.handleMu.Unlock()
+			s.dropped.Add(uint64(len(ops)))
+			return nil, nil
+		}
+		before := s.snapshotHandlesLocked()
 		for _, op := range ops {
 			if err := s.validateAndTrack(op); err != nil {
+				s.restoreHandlesLocked(before)
 				s.handleMu.Unlock()
 				return nil, err
 			}
@@ -33,23 +40,18 @@ func (s *Session) hostBatchCommit(args []any) (any, error) {
 	}
 	batch := s.pending
 	s.pending = nil
+	if s.hotStaging && len(batch) > 0 {
+		s.hotStaged = append(s.hotStaged, splitBatchOps(batch)...)
+		s.handleMu.Unlock()
+		return nil, nil
+	}
 	s.handleMu.Unlock()
 	if len(batch) == 0 {
 		return nil, nil
 	}
-	if len(batch) > protocol.MaxOpsPerBatch {
-		// Split oversized batches into protocol-sized chunks applied in order.
-		for start := 0; start < len(batch); start += protocol.MaxOpsPerBatch {
-			end := start + protocol.MaxOpsPerBatch
-			if end > len(batch) {
-				end = len(batch)
-			}
-			chunk := batch[start:end]
-			s.postBatch(chunk)
-		}
-		return nil, nil
+	for _, chunk := range splitBatchOps(batch) {
+		s.postBatch(chunk)
 	}
-	s.postBatch(batch)
 	return nil, nil
 }
 

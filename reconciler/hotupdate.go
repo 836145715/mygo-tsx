@@ -115,16 +115,12 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 	if man.Generation > 0 {
 		scriptName = "hot-update-" + strconv.FormatUint(man.Generation, 10) + ".js"
 	}
-	if s.opts.DevMode && s.sourceMaps != nil {
-		s.sourceMaps.ResetScript(scriptName)
-	}
-	s.setHMRScriptName(scriptName)
+	s.beginHMRScript(scriptName)
+	buffers := s.beginHotUpdateBuffers()
 	raw, err := s.script.RunClassicScript(ctx, scriptName, string(script))
-	s.setHMRScriptName("")
 	if err != nil {
 		err = s.decorateRuntimeError(err)
 		stage := protocol.HotUpdateStageScript
-		mapped := err
 		if errors.Is(err, protocol.ErrClosed) {
 			stage = protocol.HotUpdateStageClosed
 		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
@@ -135,18 +131,31 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 			stage = protocol.HotUpdateStageCancel
 		}
 		rolled := false
-		switch protocol.CodeOf(mapped) {
+		switch protocol.CodeOf(err) {
 		case protocol.CodeRuntime, protocol.CodeRender, protocol.CodeBridge, protocol.CodeProtocol:
 			rolled = stage == protocol.HotUpdateStageScript
 		}
-		return fail(stage, mapped, rolled)
+		s.rollbackHotUpdateBuffers(buffers)
+		s.endHMRScript(false, nil, nil)
+		// Timeout, memory-limit and execution context-cancellation failures
+		// mark the Script failed; surface the fatal state through the Session
+		// error path so Instance.Err, diagnostics and the error card agree
+		// instead of leaving a zombie active instance.
+		if s.script.Failed() != nil {
+			s.reportError(err)
+		}
+		return fail(stage, err, rolled)
 	}
 	text, ok := raw.(string)
 	if !ok || text == "" {
+		s.rollbackHotUpdateBuffers(buffers)
+		s.endHMRScript(false, nil, nil)
 		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{Op: "hotUpdate", Reason: "hot update script returned no result"}, false)
 	}
 	var kr kernelHotResult
 	if err := json.Unmarshal([]byte(text), &kr); err != nil {
+		s.rollbackHotUpdateBuffers(buffers)
+		s.endHMRScript(false, nil, nil)
 		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{Op: "hotUpdate", Reason: "invalid hot update result JSON", Err: err}, false)
 	}
 	result := HotUpdateResult{
@@ -166,9 +175,27 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 	if result.Entry == "" {
 		result.Entry = entry
 	}
+	removed := make([]string, 0, len(man.RemovedModules)+len(result.RemovedModules))
+	removed = append(removed, man.RemovedModules...)
+	for _, id := range result.RemovedModules {
+		if !containsString(removed, id) {
+			removed = append(removed, id)
+		}
+	}
+	s.commitHotUpdateBuffers()
+	s.endHMRScript(true, man.ActiveModuleIDs, removed)
 	s.hotUpdateGeneration.Store(result.Generation)
 	s.hotUpdateSuccesses.Add(1)
 	return result, nil
+}
+
+func containsString(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
+	}
+	return false
 }
 
 // HotUpdateGeneration returns the last successful HMR generation for this

@@ -98,6 +98,12 @@ type Session struct {
 	children  map[uint32]map[uint32]bool
 	pending   []protocol.Op
 
+	// Hot-update transaction staging (protected by handleMu): while a hot
+	// update script executes, committed batches are deferred until success and
+	// handle tables/pending ops can be restored on failure.
+	hotStaging bool
+	hotStaged  [][]protocol.Op
+
 	// UI-thread state for event dispatch (mirrors ops applied to Applier).
 	uiMu       sync.Mutex
 	uiEvents   map[uint32]map[string]uint32
@@ -117,6 +123,7 @@ type Session struct {
 	sourceMaps    *sourcemap.Registry
 	hmrScriptMu   sync.Mutex
 	hmrScriptName string
+	hmrSourceTx   *sourcemap.Transaction
 
 	closeOnce sync.Once
 	doneCh    chan struct{}
