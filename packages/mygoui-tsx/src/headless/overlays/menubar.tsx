@@ -1,7 +1,7 @@
 import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
 import type { MenuItemDef, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../hooks";
-import { readReactive } from "../utils";
+import { readReactive } from "../../shared/reactive";
 import { resolveMenuItemStyle, type MenuItemStyle } from "./context-menu";
 
 export interface MenubarMenu {

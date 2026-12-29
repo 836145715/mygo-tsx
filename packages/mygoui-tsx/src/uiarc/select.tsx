@@ -4,7 +4,7 @@ import {
   type HeadlessSelectProps,
   type SelectTriggerState,
 } from "../headless/pickers/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";

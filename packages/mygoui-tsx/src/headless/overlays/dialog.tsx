@@ -1,7 +1,7 @@
 import { ButtonBase, Dialog, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 
 export interface HeadlessDialogProps {
   open?: Reactive<boolean>;

@@ -1,6 +1,6 @@
 import { ButtonBase, Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, strOf } from "../utils";
+import { readReactive, strOf } from "../../shared/reactive";
 
 export interface HeadlessFormProps {
   label: Reactive<string>;

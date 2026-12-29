@@ -1,6 +1,6 @@
 import { signal } from "@mygo-tsx/core";
 import type { Reactive } from "@mygo-tsx/core";
-import { boolOf, isSignalLike, readReactive } from "./utils";
+import { boolOf, isSignalLike, readReactive } from "../shared/reactive";
 
 export interface BoolControlModel {
   read: () => boolean;

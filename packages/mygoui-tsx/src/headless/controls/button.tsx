@@ -1,6 +1,6 @@
 import { ButtonBase } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { controlMotion, mergeStyle } from "../utils";
+import { controlMotion, mergeStyle } from "../../shared/style";
 
 export interface HeadlessButtonProps {
   style?: StyleSpec | (() => StyleSpec);

@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessProgress, type HeadlessProgressProps } from "../headless/display/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 

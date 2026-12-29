@@ -2,7 +2,8 @@ import { Row, Text } from "@mygo-tsx/core";
 import { activeAppearance, themedTokens } from "../appearance";
 import { Radii, TypeScale } from "../theme";
 import type { ComponentBaseProps } from "../types";
-import { labelProp, mergeStyle, propText, type TextSource } from "../utils";
+import { labelProp, propText, type TextSource } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import type { StyleSpec } from "@mygo-tsx/core";
 
 export interface KbdProps extends ComponentBaseProps {

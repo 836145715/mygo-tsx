@@ -3,7 +3,7 @@ import {
   HeadlessOTPField,
   type HeadlessOTPFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcFieldLabelStyle, uiarcMotion, uiarcTheme } from "./styles";
 

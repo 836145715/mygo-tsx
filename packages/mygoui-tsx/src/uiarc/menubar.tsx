@@ -4,7 +4,7 @@ import {
   type HeadlessMenubarProps,
   type MenuItemStyle,
 } from "../headless/overlays/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";
 

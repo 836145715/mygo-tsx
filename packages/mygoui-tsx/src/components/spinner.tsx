@@ -3,7 +3,7 @@ import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { activeAppearance, themedTokens } from "../appearance";
 
 import type { ComponentBaseProps, LooseSize } from "../types";
-import { mergeStyle, normalizeSize } from "../utils";
+import { mergeStyle, normalizeSize } from "../shared/style";
 
 export interface SpinnerProps extends ComponentBaseProps {
   size?: LooseSize;

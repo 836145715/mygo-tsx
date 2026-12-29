@@ -3,7 +3,7 @@ import {
   HeadlessAccordion,
   type HeadlessAccordionProps,
 } from "../headless/disclosure/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcTheme } from "./styles";

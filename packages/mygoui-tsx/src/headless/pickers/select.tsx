@@ -1,7 +1,7 @@
 import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../hooks";
-import { readReactive, strOf } from "../utils";
+import { readReactive, strOf } from "../../shared/reactive";
 
 export interface SelectTriggerState {
   value: () => string;

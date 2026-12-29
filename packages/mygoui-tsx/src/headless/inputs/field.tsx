@@ -1,7 +1,7 @@
 import { Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, type ValueControlModel } from "../hooks";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 import { HeadlessInput } from "./input";
 
 export interface HeadlessFieldProps {

@@ -1,6 +1,7 @@
 import { CheckboxBase, Column, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle, readReactive, isSignalLike } from "../utils";
+import { readReactive, isSignalLike } from "../../shared/reactive";
+import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessCheckboxOption {
   value: string;

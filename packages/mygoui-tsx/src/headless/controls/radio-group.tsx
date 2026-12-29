@@ -1,6 +1,7 @@
 import { RadioBase, RadioGroup as CoreRadioGroup, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle, readReactive, isSignalLike } from "../utils";
+import { readReactive, isSignalLike } from "../../shared/reactive";
+import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessRadioOption {
   value: string;

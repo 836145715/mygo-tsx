@@ -13,7 +13,8 @@ import {
   type HeadlessCheckboxGroupState,
   type HeadlessCheckboxOption,
 } from "../headless/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 

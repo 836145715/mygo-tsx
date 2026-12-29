@@ -3,7 +3,7 @@ import {
   HeadlessAutocomplete,
   type HeadlessAutocompleteProps,
 } from "../headless/pickers/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 
 export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}

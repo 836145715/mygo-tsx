@@ -1,7 +1,7 @@
 import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
-import { readReactive } from "../utils";
+import { readReactive } from "../../shared/reactive";
 
 export interface AccordionItem {
   value: string;

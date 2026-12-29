@@ -1,7 +1,7 @@
 import { Column, Input, Row, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../hooks";
-import { readReactive, strOf } from "../utils";
+import { readReactive, strOf } from "../../shared/reactive";
 
 export interface HeadlessOTPFieldProps {
   style?: StyleSpec | (() => StyleSpec);

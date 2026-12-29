@@ -1,7 +1,7 @@
 import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../hooks";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 
 export interface HeadlessPasswordFieldProps {
   style?: StyleSpec | (() => StyleSpec);

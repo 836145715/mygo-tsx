@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessMeter, type HeadlessMeterProps } from "../headless/display/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 

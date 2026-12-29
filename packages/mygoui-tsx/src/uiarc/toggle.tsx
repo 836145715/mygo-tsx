@@ -7,7 +7,8 @@ import {
   type HeadlessToggleProps,
   type HeadlessToggleGroupProps,
 } from "../headless/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { uiarcMotion, uiarcTheme, uiarcTrayItemStyle, uiarcTrayStyle } from "./styles";
 
 export interface UIArcToggleProps extends HeadlessToggleProps {}

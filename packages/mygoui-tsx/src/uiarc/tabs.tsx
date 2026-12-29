@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessTabs, type HeadlessTabsProps } from "../headless/disclosure/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcMotion, uiarcTheme } from "./styles";
 

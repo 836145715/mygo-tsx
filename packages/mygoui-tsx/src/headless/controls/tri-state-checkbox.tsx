@@ -1,7 +1,8 @@
 import { CheckboxBase, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import type { HeadlessCheckState, HeadlessTriStateControlState } from "../types";
-import { isDisabled, isSignalLike, readReactive, renderTriStateChildren } from "../utils";
+import { isDisabled, isSignalLike, readReactive } from "../../shared/reactive";
+import { renderTriStateChildren } from "../../shared/render";
 
 export interface HeadlessTriStateCheckboxProps {
   style?: StyleSpec | (() => StyleSpec);

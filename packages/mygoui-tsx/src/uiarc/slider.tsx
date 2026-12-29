@@ -1,7 +1,7 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { MotionTokens, TypeScale } from "../theme";
 import { HeadlessSlider, type HeadlessSliderProps } from "../headless/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcSliderProps extends HeadlessSliderProps {}

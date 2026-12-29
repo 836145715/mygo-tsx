@@ -3,7 +3,7 @@ import {
   HeadlessSeparator,
   type HeadlessSeparatorProps,
 } from "../headless/display/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}

@@ -5,7 +5,8 @@ import {
   HeadlessAlertDialog,
   type HeadlessAlertDialogProps,
 } from "../headless/overlays/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { TypeScale, type Tokens } from "../theme";
 import { UIArcButton } from "./button";
 import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";

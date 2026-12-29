@@ -1,7 +1,7 @@
 import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useNumberControl } from "../hooks";
-import { readReactive } from "../utils";
+import { readReactive } from "../../shared/reactive";
 
 export interface HeadlessNumberFieldProps {
   style?: StyleSpec | (() => StyleSpec);

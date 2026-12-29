@@ -1,5 +1,6 @@
 import { HeadlessInput, type HeadlessInputProps } from "../headless/inputs/index";
-import { boolOf, mergeStyle } from "../headless/utils";
+import { boolOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { uiarcInputFace, uiarcTheme } from "./styles";
 import type { StyleSpec } from "@mygo-tsx/core";
 

@@ -1,10 +1,10 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { tokenStyle } from "../appearance";
-import { boolOf } from "../headless/utils";
+import { boolOf, propText } from "../shared/reactive";
+import { mergeStyle, normalizeSize } from "../shared/style";
 import { Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
-import { mergeStyle, normalizeSize, propText } from "../utils";
 import { Spinner } from "../components/spinner";
 import { uiarcTheme } from "./styles";
 

@@ -3,7 +3,7 @@ import {
   HeadlessCombobox,
   type HeadlessComboboxProps,
 } from "../headless/pickers/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 

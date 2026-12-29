@@ -1,6 +1,6 @@
 import { Column, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 
 export interface HeadlessFieldsetProps {
   legend: Reactive<string>;

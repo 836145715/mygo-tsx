@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessForm, type HeadlessFormProps } from "../headless/inputs/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";

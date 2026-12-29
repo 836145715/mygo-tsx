@@ -2,7 +2,8 @@ import { Box, Row, Text } from "@mygo-tsx/core";
 import { activeAppearance, tokenStyle, themedTokens } from "../appearance";
 import { MotionTokens, Radii, TypeScale, mixOklab, type BadgeTone, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize, Size } from "../types";
-import { labelProp, mergeStyle, normalizeSize, propText, type TextSource } from "../utils";
+import { labelProp, propText, type TextSource } from "../shared/reactive";
+import { mergeStyle, normalizeSize } from "../shared/style";
 import type { StyleSpec } from "@mygo-tsx/core";
 
 export interface BadgeProps extends ComponentBaseProps {

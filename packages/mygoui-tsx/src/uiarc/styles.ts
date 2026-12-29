@@ -1,8 +1,7 @@
 // Shared UIArc style helpers consumed by the styled controls layer.
 
 import type { AnimationSpec, StyleSpec } from "@mygo-tsx/core";
-import type { Appearance } from "../appearance";
-import { tokensOf } from "../headless/utils";
+import { currentAppearance, themedTokens, type Appearance } from "../appearance";
 import { MotionTokens, Spacing, TypeScale, alpha, type Tokens } from "../theme";
 
 export interface UIArcTheme {
@@ -13,10 +12,10 @@ export interface UIArcTheme {
 
 /** Shared appearance/tokens/reduce-motion context used by UIArc components. */
 export function uiarcTheme(): UIArcTheme {
-  const { app, t } = tokensOf();
+  const app = currentAppearance();
   return {
     app,
-    t,
+    t: () => themedTokens(app),
     reduce: () => app.reduceMotion.get(),
   };
 }

@@ -3,7 +3,7 @@ import {
   HeadlessScrollArea,
   type HeadlessScrollAreaProps,
 } from "../headless/display/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}

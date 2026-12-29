@@ -1,6 +1,6 @@
 import { Column, Row } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle } from "../utils";
+import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessToolbarProps {
   style?: StyleSpec | (() => StyleSpec);

@@ -3,7 +3,7 @@ import {
   HeadlessListbox,
   type HeadlessListboxProps,
 } from "../headless/pickers/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 
 export interface UIArcListboxProps extends HeadlessListboxProps {}

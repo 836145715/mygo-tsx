@@ -1,7 +1,7 @@
 import { ButtonBase, Column, DialogBase, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 
 export type DrawerSide = "right" | "left" | "bottom";
 

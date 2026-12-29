@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessToolbar, type HeadlessToolbarProps } from "../headless/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcTheme, uiarcTrayStyle } from "./styles";
 
 export interface UIArcToolbarProps extends HeadlessToolbarProps {}

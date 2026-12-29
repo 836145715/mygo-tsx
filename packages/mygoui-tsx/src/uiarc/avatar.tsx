@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessAvatar, type HeadlessAvatarProps } from "../headless/display/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { mixOklab } from "../theme";
 import { uiarcMotion, uiarcTheme } from "./styles";
 

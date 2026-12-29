@@ -1,6 +1,7 @@
 import { Column, Row, Slider as CoreSlider, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle, strOf, readReactive, isSignalLike } from "../utils";
+import { strOf, readReactive, isSignalLike } from "../../shared/reactive";
+import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessSliderProps {
   style?: StyleSpec | (() => StyleSpec);

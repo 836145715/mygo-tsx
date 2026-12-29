@@ -1,7 +1,7 @@
 import { ButtonBase, Column, For, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../hooks";
-import { readReactive } from "../utils";
+import { readReactive } from "../../shared/reactive";
 
 export interface HeadlessListboxProps {
   options: Reactive<string[]>;

@@ -3,7 +3,7 @@ import {
   HeadlessNavigationMenu,
   type HeadlessNavigationMenuProps,
 } from "../headless/disclosure/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcMotion, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 

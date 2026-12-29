@@ -2,7 +2,8 @@ import { ToggleBase } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useBoolControl } from "../hooks";
 import type { HeadlessControlState } from "../types";
-import { isDisabled, renderChildren } from "../utils";
+import { isDisabled } from "../../shared/reactive";
+import { renderChildren } from "../../shared/render";
 
 export interface HeadlessToggleProps {
   style?: StyleSpec | (() => StyleSpec);

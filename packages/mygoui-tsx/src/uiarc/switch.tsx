@@ -2,7 +2,8 @@ import { Box, Row, Text } from "@mygo-tsx/core";
 import type { Reactive } from "@mygo-tsx/core";
 import { TypeScale } from "../theme";
 import { HeadlessSwitch, type HeadlessSwitchProps, type HeadlessControlState } from "../headless/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { uiarcIndicatorMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcSwitchProps extends HeadlessSwitchProps {

@@ -4,7 +4,8 @@ import {
   HeadlessPasswordField,
   type HeadlessPasswordFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon, UIARC_ICONS } from "./icons";
 import { uiarcFieldLabelStyle, uiarcIconButton, uiarcMotion, uiarcTheme } from "./styles";

@@ -1,7 +1,7 @@
 import { ButtonBase, Column, For, Input, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../hooks";
-import { readReactive } from "../utils";
+import { readReactive } from "../../shared/reactive";
 
 export interface HeadlessComboboxProps {
   options: Reactive<string[]>;

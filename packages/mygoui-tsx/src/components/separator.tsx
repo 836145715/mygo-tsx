@@ -2,7 +2,7 @@ import { Box } from "@mygo-tsx/core";
 import { activeAppearance, themedTokens } from "../appearance";
 
 import type { ComponentBaseProps } from "../types";
-import { mergeStyle } from "../utils";
+import { mergeStyle } from "../shared/style";
 import type { StyleSpec } from "@mygo-tsx/core";
 
 export interface SeparatorProps extends ComponentBaseProps {

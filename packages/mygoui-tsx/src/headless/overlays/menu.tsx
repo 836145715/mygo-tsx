@@ -1,7 +1,7 @@
 import { Menu } from "@mygo-tsx/core";
 import type { EventPayload, MenuItemDef, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { readReactive, strOf } from "../utils";
+import { readReactive, strOf } from "../../shared/reactive";
 
 export interface HeadlessMenuProps {
   items: Reactive<MenuItemDef[]>;

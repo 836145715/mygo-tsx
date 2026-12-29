@@ -6,7 +6,7 @@ import {
   type HeadlessRadioOption,
   type HeadlessRadioRenderState,
 } from "../headless/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}

@@ -4,7 +4,8 @@ import {
   HeadlessPreviewCard,
   type HeadlessPreviewCardProps,
 } from "../headless/overlays/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { UIArcButton } from "./button";
 import { UIArcIcon } from "./icons";
 import { uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";

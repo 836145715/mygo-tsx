@@ -1,6 +1,6 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessField, type HeadlessFieldProps } from "../headless/inputs/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcFieldLabelStyle, uiarcInputFace, uiarcTheme } from "./styles";
 

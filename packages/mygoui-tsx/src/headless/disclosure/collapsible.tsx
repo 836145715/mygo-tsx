@@ -1,7 +1,7 @@
 import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
-import { strOf } from "../utils";
+import { strOf } from "../../shared/reactive";
 
 export interface HeadlessCollapsibleProps {
   label: Reactive<string>;

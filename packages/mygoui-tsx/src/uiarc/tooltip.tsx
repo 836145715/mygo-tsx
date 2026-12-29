@@ -1,7 +1,8 @@
 import { ButtonBase, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessTooltip, type HeadlessTooltipProps } from "../headless/overlays/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";

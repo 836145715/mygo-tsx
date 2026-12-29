@@ -1,5 +1,5 @@
 import { HeadlessMenu, type HeadlessMenuProps } from "../headless/overlays/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { uiarcAnchorFace, uiarcTheme } from "./styles";
 
 export interface UIArcMenuProps extends HeadlessMenuProps {}

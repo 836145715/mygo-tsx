@@ -2,7 +2,8 @@ import { Column } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import { HeadlessToast, type HeadlessToastProps } from "../headless/overlays/index";
-import { mergeStyle, strOf } from "../headless/utils";
+import { strOf } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 

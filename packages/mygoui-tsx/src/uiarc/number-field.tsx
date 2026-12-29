@@ -3,7 +3,7 @@ import {
   HeadlessNumberField,
   type HeadlessNumberFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle } from "../headless/utils";
+import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
