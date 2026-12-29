@@ -1,6 +1,6 @@
-import { RadioBase, RadioGroup as CoreRadioGroup, Text, signal } from "@mygo-tsx/core";
+import { RadioBase, RadioGroup as CoreRadioGroup, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, isSignalLike } from "../../shared/reactive";
+import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessRadioOption {
@@ -37,26 +37,13 @@ export interface HeadlessRadioGroupProps {
  * Signal all work; disabled items are skipped by navigation.
  */
 export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown {
-  const internal = signal(props.defaultValue !== undefined ? props.defaultValue : "");
-  const controlled = props.value !== undefined;
-  const source = props.value;
-  const tick = signal(0);
-  const read = (): string => {
-    tick.get();
-    const v = controlled ? readReactive<string>(source as any, "") : internal.get();
-    return v === undefined || v === null ? "" : String(v);
-  };
-  const write = (next: string): void => {
-    if (props.onChange) {
-      props.onChange(next);
-      return;
-    }
-    if (controlled) {
-      if (isSignalLike<string>(source)) source.set(next);
-    } else {
-      internal.set(next);
-    }
-  };
+  const { read, sync } = useValueControl<string>({
+    value: props.value,
+    defaultValue: props.defaultValue !== undefined ? props.defaultValue : "",
+    onChange: props.onChange,
+    onChangePolicy: "delegate",
+    normalize: (raw) => (raw === undefined || raw === null ? "" : String(raw)),
+  });
   const items = props.items || [];
   const orientation = props.orientation || "vertical";
   const nodes = items.map((item) => {
@@ -64,10 +51,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
     const state: HeadlessRadioRenderState = {
       selected,
       value: read,
-      select: () => {
-        write(item.value);
-        tick.update((n) => n + 1);
-      },
+      select: () => sync(item.value),
     };
     const content = props.renderItem
       ? props.renderItem(item, state)
@@ -99,8 +83,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
       focusGroup={orientation}
       value={read}
       onChange={(e: EventPayload<string>) => {
-        write(e.value === undefined ? "" : String(e.value));
-        tick.update((n) => n + 1);
+        sync(e.value === undefined ? "" : String(e.value));
       }}
       key={props.key}
     >

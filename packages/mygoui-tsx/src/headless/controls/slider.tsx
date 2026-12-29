@@ -1,6 +1,7 @@
-import { Column, Row, Slider as CoreSlider, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Slider as CoreSlider, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { strOf, readReactive, isSignalLike } from "../../shared/reactive";
+import { useValueControl } from "../hooks";
+import { strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessSliderProps {
@@ -34,27 +35,16 @@ export function HeadlessSlider(props: HeadlessSliderProps = {}): unknown {
   const step = props.step === undefined ? 0 : Math.max(0, Number(props.step));
   const orientation = props.orientation || "horizontal";
   const initial = props.defaultValue !== undefined ? Number(props.defaultValue) : min;
-  const internal = signal(initial);
-  const controlled = props.value !== undefined;
-  const source = props.value;
-  const tick = signal(0);
-  const read = (): number => {
-    tick.get();
-    const v = controlled ? readReactive<number>(source as any, initial) : internal.get();
-    const n = Number(v);
-    return Number.isFinite(n) ? n : min;
-  };
-  const write = (next: number): void => {
-    if (props.onChange) {
-      props.onChange(next);
-      return;
-    }
-    if (controlled) {
-      if (isSignalLike<number>(source)) source.set(next);
-    } else {
-      internal.set(next);
-    }
-  };
+  const { read, sync } = useValueControl<number>({
+    value: props.value,
+    defaultValue: initial,
+    onChange: props.onChange,
+    onChangePolicy: "delegate",
+    normalize: (raw) => {
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : min;
+    },
+  });
   const format = props.format || ((v: number) => String(Math.round(v * 100) / 100));
   const labelText = () => strOf(props.label);
   const showLabel = props.showLabel !== false;
@@ -114,8 +104,7 @@ export function HeadlessSlider(props: HeadlessSliderProps = {}): unknown {
         orientation={orientation}
         onChange={(e: EventPayload<number>) => {
           const next = Number(e.value);
-          write(Number.isFinite(next) ? next : read());
-          tick.update((n) => n + 1);
+          sync(Number.isFinite(next) ? next : read());
         }}
       />
       <Row style={labelRowStyle}>

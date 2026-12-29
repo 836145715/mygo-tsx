@@ -1,6 +1,6 @@
-import { Column, Row, Text, ToggleBase, signal } from "@mygo-tsx/core";
+import { Column, Row, Text, ToggleBase } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, isSignalLike } from "../../shared/reactive";
+import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessToggleOption {
@@ -49,29 +49,18 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
       : mode === "multiple"
       ? []
       : "";
-  const internal = signal<any>(initial);
-  const controlled = props.value !== undefined;
-  const source = props.value;
-  const tick = signal(0);
-  const read = (): string | string[] => {
-    tick.get();
-    const v = controlled ? readReactive<any>(source as any, initial) : internal.get();
-    if (mode === "multiple") {
-      return Array.isArray(v) ? v.map(String) : [];
-    }
-    return v === undefined || v === null || Array.isArray(v) ? "" : String(v);
-  };
-  const write = (next: string | string[]): void => {
-    if (props.onChange) {
-      props.onChange(next);
-      return;
-    }
-    if (controlled) {
-      if (isSignalLike<string | string[]>(source)) source.set(next);
-    } else {
-      internal.set(next);
-    }
-  };
+  const { read, sync, refresh } = useValueControl<string | string[]>({
+    value: props.value,
+    defaultValue: initial,
+    onChange: props.onChange,
+    onChangePolicy: "delegate",
+    normalize: (raw) => {
+      if (mode === "multiple") {
+        return Array.isArray(raw) ? raw.map(String) : [];
+      }
+      return raw === undefined || raw === null || Array.isArray(raw) ? "" : String(raw);
+    },
+  });
   const selected = (key: string): boolean => {
     const v = read();
     return Array.isArray(v) ? v.includes(key) : v === key;
@@ -99,8 +88,8 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
         changed = true;
       }
     }
-    if (changed) write(next);
-    tick.update((n) => n + 1);
+    if (changed) sync(next);
+    else refresh();
   };
   const items = props.items || [];
   const orientation = props.orientation || "horizontal";

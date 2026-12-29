@@ -1,6 +1,6 @@
-import { CheckboxBase, Column, Text, signal } from "@mygo-tsx/core";
+import { CheckboxBase, Column, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, isSignalLike } from "../../shared/reactive";
+import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessCheckboxOption {
@@ -51,28 +51,13 @@ export function HeadlessCheckboxGroup(
 ): unknown {
   const items = props.items || [];
   const enabledItems = items.filter((it) => !it.disabled);
-  const internal = signal<string[]>(
-    props.defaultValue !== undefined ? props.defaultValue.slice() : []
-  );
-  const controlled = props.value !== undefined;
-  const source = props.value;
-  const tick = signal(0);
-  const read = (): string[] => {
-    tick.get();
-    const v = controlled ? readReactive<string[]>(source as any, []) : internal.get();
-    return Array.isArray(v) ? v.map(String) : [];
-  };
-  const write = (next: string[]): void => {
-    if (props.onChange) {
-      props.onChange(next);
-      return;
-    }
-    if (controlled) {
-      if (isSignalLike<string[]>(source)) source.set(next);
-    } else {
-      internal.set(next);
-    }
-  };
+  const { read, sync } = useValueControl<string[]>({
+    value: props.value,
+    defaultValue: props.defaultValue !== undefined ? props.defaultValue.slice() : [],
+    onChange: props.onChange,
+    onChangePolicy: "delegate",
+    normalize: (raw) => (Array.isArray(raw) ? raw.map(String) : []),
+  });
   const selectedEnabled = (): string[] => {
     const sel = read();
     return enabledItems.filter((it) => sel.includes(it.value)).map((it) => it.value);
@@ -89,8 +74,7 @@ export function HeadlessCheckboxGroup(
     const next = cur.includes(key)
       ? cur.filter((k) => k !== key)
       : cur.concat([key]);
-    write(next);
-    tick.update((n) => n + 1);
+    sync(next);
   };
   const toggleAll = (): void => {
     const cur = read();
@@ -108,8 +92,7 @@ export function HeadlessCheckboxGroup(
         if (!next.includes(k)) next.push(k);
       }
     }
-    write(next);
-    tick.update((n) => n + 1);
+    sync(next);
   };
   const groupState: HeadlessCheckboxGroupState = {
     all,
