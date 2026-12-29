@@ -13,6 +13,10 @@
     "./jsx-runtime": {
       "types": "./jsx-runtime.d.ts",
       "default": "./src/jsx-runtime.ts"
+    },
+    "./hmr": {
+      "types": "./hmr.d.ts",
+      "default": "./src/hmr/api.ts"
     }
   }
 }

@@ -53,3 +53,25 @@ export function windowSize() {
 export function subscribeWindowSize(cbId) {
   host.subscribeWindowSize(Number(cbId));
 }
+
+// Instance store bridge (Phase 5 M2): persistence across Reload/HMR and host
+// injection/diagnostics. Entries are JSON objects {version, value}.
+export function storeSnapshot() {
+  return host.storeSnapshot();
+}
+
+export function storeContext() {
+  return host.storeContext();
+}
+
+export function storeSet(key, entry) {
+  host.storeSet(String(key), JSON.stringify(entry));
+}
+
+export function storeDelete(key) {
+  host.storeDelete(String(key));
+}
+
+export function storeDiagnostic(key, reason) {
+  host.storeDiagnostic(String(key), String(reason));
+}

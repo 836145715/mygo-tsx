@@ -15,4 +15,9 @@ declare module "__mygo_bridge" {
   export function reportError(message: string, stack?: string): void;
   export function windowSize(): { width: number; height: number };
   export function subscribeWindowSize(cbId: number): void;
+  export function storeSnapshot(): string;
+  export function storeContext(): string;
+  export function storeSet(key: string, entry: unknown): void;
+  export function storeDelete(key: string): void;
+  export function storeDiagnostic(key: string, reason: string): void;
 }

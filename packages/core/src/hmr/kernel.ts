@@ -1,20 +1,21 @@
-// Phase 5 HMR module registry kernel (schema 1). Bundled into @mygo-tsx/core
-// and instantiated by the stable ESM bootstrap produced by `mygo-tsx build
-// --hmr` / compiler HMR builds. Classic-script hot payloads (compiled by the Go
-// runtime and executed with Script.RunClassicScript) call the registry methods
-// on globalThis.__mygo_hmr; no eval/new Function is used.
+// Phase 5 HMR module registry kernel (schema 1, M1 + M2).
 //
-// M1 scope: stable module IDs/hashes/deps/component metadata, live export
-// facades, component proxy targets/signatures, transactional update with
-// rollback, module add/remove + __hmr_dispose, and selective component
-// rerender. Dependency-graph accept propagation, hot.accept/dispose/data and
-// top-level state cells are M2 (documented in docs/notes/phase5-hmr-design.md).
+// Bundled into @mygo-tsx/core and instantiated by the stable ESM bootstrap
+// produced by `mygo-tsx build --hmr` / compiler HMR builds. Classic-script hot
+// payloads (compiled by the Go runtime and executed with
+// Script.RunClassicScript) call the registry methods on globalThis.__mygo_hmr;
+// no eval/new Function is used.
+//
+// M2 adds dependency-graph invalidation propagation, per-module hot API
+// (accept/dispose/data), top-level state cells (initHash+dependency signature
+// gated), Instance store transaction integration and component-tree reuse in
+// host/reconcile.ts.
 import { reportError } from "../errors";
 import { __mountComponent } from "../entry";
 import {
   rerenderHmrChangedInstances,
   disposeHmrModuleComponents,
-} from "../host/mount";
+} from "../host/reconcile";
 import {
   createHmrProxy,
   functionText,
@@ -23,6 +24,20 @@ import {
   hmrInstanceSnapshot,
   type HmrProxy,
 } from "./registry";
+import {
+  setHmrStateContext,
+  snapshotHmrStateCells,
+  restoreHmrStateCells,
+  deleteHmrModuleStateCells,
+  pruneHmrModuleStateCells,
+  hmrStateCellCount,
+} from "./state";
+import {
+  beginStoreTransaction,
+  abortStoreTransaction,
+  commitStoreTransaction,
+  storeRegistrySnapshot,
+} from "../store";
 
 interface ModuleMeta {
   components?: Record<string, string>;
@@ -43,6 +58,21 @@ interface ModuleRecord {
   values: Record<string, any>;
   proxies: Map<string, HmrProxy>;
   facade: Record<string, any>;
+  hotApi: any;
+  // Current-generation hot handlers.
+  selfAccept: boolean;
+  selfAcceptCb: ((ctx: any) => void) | null;
+  acceptSpecs: string[];
+  acceptCb: ((ctx: any) => void) | null;
+  disposeCbs: Array<(data: any) => void>;
+  // Cross-generation hot.data object/value.
+  data: any;
+  // Top-level state-cell lifecycle: dependency signature at evaluation,
+  // whether the module touched state cells, and the invalidation epoch mixed
+  // into component signatures so state resets rerender dependent components.
+  depsSigAtEval: string;
+  usesCells: boolean;
+  stateEpoch: number;
 }
 
 interface Transaction {
@@ -51,6 +81,30 @@ interface Transaction {
   allIds: Set<string>;
   snapshots: Map<string, any>;
   added: ModuleRecord[];
+  stateCellsSnapshot: Map<string, any>;
+}
+
+interface Snapshot {
+  hash: string;
+  initHash: string;
+  meta: ModuleMeta;
+  factory: any;
+  evaluated: boolean;
+  rawExports: any;
+  values: Record<string, any>;
+  proxies: Map<string, HmrProxy>;
+  proxySnap: Map<string, any>;
+  facadeKeys: string[];
+  evalCount: number;
+  selfAccept: boolean;
+  selfAcceptCb: ((ctx: any) => void) | null;
+  acceptSpecs: string[];
+  acceptCb: ((ctx: any) => void) | null;
+  disposeCbs: Array<(data: any) => void>;
+  data: any;
+  depsSigAtEval: string;
+  usesCells: boolean;
+  stateEpoch: number;
 }
 
 interface KernelStats {
@@ -58,7 +112,16 @@ interface KernelStats {
   updates: number;
   rollbacks: number;
   disposeErrors: number;
+  acceptErrors: number;
   lastChangedInstances: number;
+  lastReevaluated: number;
+  lastAccepted: number;
+}
+
+interface AcceptNotification {
+  moduleId: string;
+  depId: string | null;
+  self: boolean;
 }
 
 /**
@@ -69,12 +132,15 @@ export function createHMRKernel(core: any): any {
   const modules = new Map<string, ModuleRecord>();
   const externals: Record<string, any> = Object.create(null);
   let txn: Transaction | null = null;
-  let stats: KernelStats = {
+  const stats: KernelStats = {
     generation: 0,
     updates: 0,
     rollbacks: 0,
     disposeErrors: 0,
+    acceptErrors: 0,
     lastChangedInstances: 0,
+    lastReevaluated: 0,
+    lastAccepted: 0,
   };
   let lastResult: any = null;
 
@@ -116,6 +182,38 @@ export function createHMRKernel(core: any): any {
     return null;
   }
 
+  function resolveHotSpec(fromId: string, spec: string): string | null {
+    if (!spec) return null;
+    if (spec.charAt(0) === ".") {
+      const base = normalizeRelative(fromId, spec);
+      return resolveModuleId(base) || base;
+    }
+    return spec;
+  }
+
+  function depSignature(rec: ModuleRecord, seen?: Set<string>): string {
+    const deps = rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+    if (deps.length === 0) return "";
+    const visited = seen || new Set<string>();
+    visited.add(rec.id);
+    const parts: string[] = [];
+    const sorted = deps.slice().sort();
+    for (const depId of sorted) {
+      const dep = modules.get(depId);
+      if (!dep) {
+        parts.push(depId + "=missing");
+        continue;
+      }
+      let inner = "";
+      if (!visited.has(depId)) {
+        visited.add(depId);
+        inner = depSignature(dep, visited);
+      }
+      parts.push(depId + "=" + dep.hash + (inner ? "{" + inner + "}" : ""));
+    }
+    return parts.join(",");
+  }
+
   function evaluateRecord(rec: ModuleRecord): void {
     if (rec.evaluated) return;
     if (rec.evaluating) {
@@ -124,11 +222,37 @@ export function createHMRKernel(core: any): any {
     rec.evaluating = true;
     rec.evalCount = (rec.evalCount || 0) + 1;
     const moduleObj: any = { exports: {} };
+    const depsSig = depSignature(rec);
+    let usedCells = false;
+    const prevCtx = setHmrStateContext({
+      moduleId: rec.id,
+      initHash: rec.initHash,
+      depsSig,
+      onAccess: () => {
+        usedCells = true;
+      },
+    });
     try {
       rec.factory.call(undefined, moduleObj, moduleObj.exports, makeRequire(rec.id));
     } finally {
+      setHmrStateContext(prevCtx);
       rec.evaluating = false;
     }
+    const snap = txn && txn.snapshots.has(rec.id) ? (txn.snapshots.get(rec.id) as Snapshot) : null;
+    if (snap) {
+      const stateInvalidated =
+        snap.initHash !== rec.initHash || snap.depsSigAtEval !== depsSig;
+      if (stateInvalidated && (usedCells || snap.usesCells)) {
+        // Preserve epoch increments relative to previous generation.
+        rec.stateEpoch = snap.stateEpoch + 1;
+      } else if (snap.depsSigAtEval === depsSig) {
+        rec.stateEpoch = snap.stateEpoch;
+      }
+    } else {
+      rec.stateEpoch = 0;
+    }
+    rec.depsSigAtEval = depsSig;
+    rec.usesCells = usedCells;
     rec.evaluated = true;
     installExports(rec, moduleObj.exports);
   }
@@ -137,6 +261,11 @@ export function createHMRKernel(core: any): any {
     return function requireModule(spec: string): any {
       if (spec === "@mygo-tsx/core") return core;
       if (spec === "@mygo-tsx/core/jsx-runtime") return jsxRuntime;
+      if (spec === "@mygo-tsx/core/hmr") {
+        const rec = modules.get(fromId);
+        if (!rec) throw new Error("HMR: unknown module '" + fromId + "'");
+        return { hot: getHotApi(rec) };
+      }
       if (Object.prototype.hasOwnProperty.call(externals, spec)) return externals[spec];
       if (spec.charAt(0) === ".") {
         const base = normalizeRelative(fromId, spec);
@@ -150,6 +279,56 @@ export function createHMRKernel(core: any): any {
       }
       throw new Error("HMR: unknown external module '" + spec + "' imported from '" + fromId + "'");
     };
+  }
+
+  function getHotApi(rec: ModuleRecord): any {
+    if (rec.hotApi) return rec.hotApi;
+    const api: any = {
+      accept: function (depsOrCb?: any, cb?: any): any {
+        let deps: string[] = [];
+        let callback: any = null;
+        if (typeof depsOrCb === "function") {
+          callback = depsOrCb;
+        } else {
+          if (typeof depsOrCb === "string") deps = [depsOrCb];
+          else if (Array.isArray(depsOrCb)) deps = depsOrCb.map((d: any) => String(d));
+          callback = typeof cb === "function" ? cb : null;
+        }
+        if (deps.length === 0) {
+          rec.selfAccept = true;
+          rec.selfAcceptCb = callback;
+        } else {
+          for (const spec of deps) {
+            if (rec.acceptSpecs.indexOf(spec) < 0) rec.acceptSpecs.push(spec);
+          }
+          if (callback) rec.acceptCb = callback;
+        }
+        return api;
+      },
+      dispose: function (fn: any): any {
+        if (typeof fn === "function") rec.disposeCbs.push(fn);
+        return api;
+      },
+      decline: function (): any {
+        rec.selfAccept = false;
+        rec.selfAcceptCb = null;
+        rec.acceptSpecs = [];
+        rec.acceptCb = null;
+        return api;
+      },
+    };
+    Object.defineProperty(api, "data", {
+      enumerable: true,
+      configurable: true,
+      get: function () {
+        return rec.data;
+      },
+      set: function (value: any) {
+        rec.data = value;
+      },
+    });
+    rec.hotApi = api;
+    return api;
   }
 
   function ensureFacade(rec: ModuleRecord): void {
@@ -204,7 +383,11 @@ export function createHMRKernel(core: any): any {
         }
         proxy.__mygoHmrTarget = value;
         const componentHash = components[key] || functionText(value);
-        proxy.__mygoHmrSignature = rec.initHash + "|" + componentHash;
+        proxy.__mygoHmrSignature =
+          rec.initHash +
+          "|" +
+          componentHash +
+          (rec.stateEpoch > 0 ? "|state" + rec.stateEpoch : "");
         values[key] = proxy;
       } else {
         values[key] = value;
@@ -235,7 +418,7 @@ export function createHMRKernel(core: any): any {
         renders: proxy.__mygoHmrRenders,
       });
     }
-    txn.snapshots.set(rec.id, {
+    const snap: Snapshot = {
       hash: rec.hash,
       initHash: rec.initHash,
       meta: rec.meta,
@@ -247,7 +430,17 @@ export function createHMRKernel(core: any): any {
       proxySnap,
       facadeKeys: Object.keys(rec.facade),
       evalCount: rec.evalCount,
-    });
+      selfAccept: rec.selfAccept,
+      selfAcceptCb: rec.selfAcceptCb,
+      acceptSpecs: rec.acceptSpecs.slice(),
+      acceptCb: rec.acceptCb,
+      disposeCbs: rec.disposeCbs.slice(),
+      data: rec.data,
+      depsSigAtEval: rec.depsSigAtEval,
+      usesCells: rec.usesCells,
+      stateEpoch: rec.stateEpoch,
+    };
+    txn.snapshots.set(rec.id, snap);
   }
 
   function begin(generation: number, info: any): void {
@@ -259,12 +452,14 @@ export function createHMRKernel(core: any): any {
       );
     }
     const active = info && Array.isArray(info.active) ? info.active : null;
+    beginStoreTransaction();
     txn = {
       generation: gen,
       entry: info && typeof info.entry === "string" ? info.entry : "",
       allIds: new Set<string>(active || []),
       snapshots: new Map<string, any>(),
       added: [],
+      stateCellsSnapshot: snapshotHmrStateCells(),
     };
   }
 
@@ -286,6 +481,13 @@ export function createHMRKernel(core: any): any {
       existing.meta = meta || {};
       existing.factory = factory;
       existing.evaluated = false;
+      // Reset current-generation handlers for the new evaluation; old
+      // handlers remain in the snapshot for dispose on commit or restore.
+      existing.selfAccept = false;
+      existing.selfAcceptCb = null;
+      existing.acceptSpecs = [];
+      existing.acceptCb = null;
+      existing.disposeCbs = [];
       rec = existing;
     } else {
       rec = {
@@ -301,6 +503,16 @@ export function createHMRKernel(core: any): any {
         values: Object.create(null),
         proxies: new Map<string, HmrProxy>(),
         facade: {},
+        hotApi: null,
+        selfAccept: false,
+        selfAcceptCb: null,
+        acceptSpecs: [],
+        acceptCb: null,
+        disposeCbs: [],
+        data: {},
+        depsSigAtEval: "",
+        usesCells: false,
+        stateEpoch: 0,
       };
       modules.set(id, rec);
       txn.added.push(rec);
@@ -308,7 +520,7 @@ export function createHMRKernel(core: any): any {
     evaluateRecord(rec);
   }
 
-  function restoreSnapshot(id: string, snap: any): void {
+  function restoreSnapshot(id: string, snap: Snapshot): void {
     const rec = modules.get(id);
     if (!rec) return;
     rec.hash = snap.hash;
@@ -321,6 +533,15 @@ export function createHMRKernel(core: any): any {
     rec.values = snap.values;
     rec.proxies = snap.proxies;
     rec.evalCount = snap.evalCount;
+    rec.selfAccept = snap.selfAccept;
+    rec.selfAcceptCb = snap.selfAcceptCb;
+    rec.acceptSpecs = snap.acceptSpecs.slice();
+    rec.acceptCb = snap.acceptCb;
+    rec.disposeCbs = snap.disposeCbs.slice();
+    rec.data = snap.data;
+    rec.depsSigAtEval = snap.depsSigAtEval;
+    rec.usesCells = snap.usesCells;
+    rec.stateEpoch = snap.stateEpoch;
     const currentKeys = Object.keys(rec.facade);
     for (const key of currentKeys) {
       if (key === "__esModule" || key === "__mygoHmrFacade") continue;
@@ -351,13 +572,73 @@ export function createHMRKernel(core: any): any {
     for (const [id, snap] of current.snapshots.entries()) {
       restoreSnapshot(id, snap);
     }
+    restoreHmrStateCells(current.stateCellsSnapshot);
+    abortStoreTransaction();
   }
 
-  function callDispose(rawExports: any): void {
-    if (!rawExports) return;
+  function moduleAcceptsDep(rec: ModuleRecord, depId: string): boolean {
+    for (const spec of rec.acceptSpecs) {
+      if (resolveHotSpec(rec.id, spec) === depId) return true;
+    }
+    return false;
+  }
+
+  function buildImporters(): Map<string, string[]> {
+    const importers = new Map<string, string[]>();
+    for (const rec of modules.values()) {
+      const deps = rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+      for (const dep of deps) {
+        let list = importers.get(dep);
+        if (!list) {
+          list = [];
+          importers.set(dep, list);
+        }
+        if (list.indexOf(rec.id) < 0) list.push(rec.id);
+      }
+    }
+    return importers;
+  }
+
+  function topoSort(ids: Set<string>): string[] {
+    // Preserve module registry order (bootstrap/update scripts provide
+    // dependency-topological registration) but ensure dependencies of ids in
+    // the set come first.
+    const order: string[] = [];
+    const state = new Map<string, number>();
+    const visit = (id: string) => {
+      const st = state.get(id);
+      if (st === 2) return;
+      if (st === 1) return;
+      state.set(id, 1);
+      const rec = modules.get(id);
+      const deps = rec && rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+      for (const dep of deps) {
+        if (ids.has(dep)) visit(dep);
+      }
+      state.set(id, 2);
+      if (ids.has(id)) order.push(id);
+    };
+    for (const id of Array.from(ids)) visit(id);
+    return order;
+  }
+
+  function callDisposeFor(
+    oldRawExports: any,
+    disposeCbs: Array<(data: any) => void>,
+    data: any
+  ): void {
+    for (const fn of disposeCbs) {
+      try {
+        fn(data);
+      } catch (err) {
+        stats.disposeErrors++;
+        reportError(err);
+      }
+    }
+    if (!oldRawExports) return;
     let dispose: any;
     try {
-      dispose = rawExports.__hmr_dispose;
+      dispose = oldRawExports.__hmr_dispose;
     } catch (_) {
       dispose = undefined;
     }
@@ -371,12 +652,24 @@ export function createHMRKernel(core: any): any {
     }
   }
 
+  function invokeAccept(rec: ModuleRecord, note: AcceptNotification, ctx: any): void {
+    const cb = note.self ? rec.selfAcceptCb : rec.acceptCb;
+    if (typeof cb !== "function") return;
+    try {
+      cb(ctx);
+    } catch (err) {
+      stats.acceptErrors++;
+      reportError(err);
+    }
+  }
+
   function end(): any {
     if (!txn) throw new Error("HMR: end() called without an update transaction");
     const current = txn;
+    const commitGeneration = current.generation > 0;
     const removed: ModuleRecord[] = [];
     const changedIDs: string[] = [];
-    for (const [id, rec] of Array.from(modules.entries())) {
+    for (const [id, rec] of modules.entries()) {
       if (!current.allIds.has(id)) {
         removed.push(rec);
       } else if (current.snapshots.has(id)) {
@@ -387,17 +680,155 @@ export function createHMRKernel(core: any): any {
       .map((rec) => rec.id)
       .filter((id) => current.allIds.has(id) && modules.has(id));
     const removedIDs = removed.map((rec) => rec.id);
+
+    const directChanged = new Set<string>();
+    for (const id of changedIDs) directChanged.add(id);
+    for (const id of addedIDs) directChanged.add(id);
+    for (const id of removedIDs) directChanged.add(id);
+
+    const reevalIDs = new Set<string>();
+    const accepted: AcceptNotification[] = [];
+    const acceptSeen = new Set<string>();
+
+    if (commitGeneration) {
+      // Propagate changes upward along the dependency graph. Directly
+      // changed/added modules are already evaluated with their new factory;
+      // affected importers are re-evaluated with their registered factory in
+      // topological order unless an accept boundary stops propagation.
+      const importers = buildImporters();
+      const reevaluated = new Map<string, boolean>();
+      const propagateQueue: string[] = [];
+      const queued = new Set<string>();
+      const pushQueue = (id: string) => {
+        if (queued.has(id)) return;
+        queued.add(id);
+        propagateQueue.push(id);
+      };
+      for (const id of directChanged) pushQueue(id);
+      while (propagateQueue.length > 0) {
+        const sourceId = propagateQueue.shift()!;
+        const sourceRec = modules.get(sourceId);
+        if (sourceRec && sourceRec.selfAccept) {
+          if (changedIDs.indexOf(sourceId) >= 0 || reevaluated.has(sourceId)) {
+            const key = "self:" + sourceId;
+            if (!acceptSeen.has(key)) {
+              acceptSeen.add(key);
+              accepted.push({ moduleId: sourceId, depId: null, self: true });
+            }
+          }
+          // Self-accepting module boundary stops propagation to importers.
+          continue;
+        }
+        if (sourceId === current.entry && !sourceRec) continue;
+        const list = importers.get(sourceId) || [];
+        for (const importerId of list) {
+          if (!current.allIds.has(importerId)) continue;
+          const importer = modules.get(importerId);
+          if (!importer) continue;
+          if (directChanged.has(importerId)) {
+            // Importer itself is being updated in this transaction already.
+            continue;
+          }
+          if (moduleAcceptsDep(importer, sourceId)) {
+            const key = importerId + "->" + sourceId;
+            if (!acceptSeen.has(key)) {
+              acceptSeen.add(key);
+              accepted.push({ moduleId: importerId, depId: sourceId, self: false });
+            }
+            continue;
+          }
+          if (reevalIDs.has(importerId)) {
+            continue;
+          }
+          reevalIDs.add(importerId);
+          reevaluated.set(importerId, true);
+          // Snapshot old generation before resetting for re-evaluation.
+          snapshotRecord(importer);
+          importer.evaluated = false;
+          importer.selfAccept = false;
+          importer.selfAcceptCb = null;
+          importer.acceptSpecs = [];
+          importer.acceptCb = null;
+          importer.disposeCbs = [];
+          pushQueue(importerId);
+        }
+      }
+      // Evaluate affected importers in dependency order. A failure throws and
+      // the hot script's catch calls abort() to restore every snapshot.
+      const order = topoSort(reevalIDs);
+      for (const id of order) {
+        const rec = modules.get(id);
+        if (!rec) continue;
+        evaluateRecord(rec);
+      }
+    }
+
+    // Commit. From here on the transaction is closed; dispose/accept errors are
+    // reported but do not roll back the committed registry/UI update.
+    txn = null;
     for (const rec of removed) modules.delete(rec.id);
+    for (const id of removedIDs) deleteHmrModuleStateCells(id);
+
+    // Dispose old generations of changed/re-evaluated/removed modules.
+    const disposedIDs: string[] = [];
+    const disposedSeen = new Set<string>();
+    const pushDisposed = (id: string) => {
+      if (disposedSeen.has(id)) return;
+      disposedSeen.add(id);
+      disposedIDs.push(id);
+    };
     for (const id of changedIDs) {
-      callDispose(current.snapshots.get(id).rawExports);
+      const snap = current.snapshots.get(id) as Snapshot | undefined;
+      const rec = modules.get(id);
+      if (snap && rec) {
+        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+        pushDisposed(id);
+      }
+    }
+    for (const id of Array.from(reevalIDs)) {
+      const snap = current.snapshots.get(id) as Snapshot | undefined;
+      const rec = modules.get(id);
+      if (snap && rec) {
+        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+        pushDisposed(id);
+      }
     }
     for (const rec of removed) {
-      callDispose(rec.rawExports);
+      callDisposeFor(rec.rawExports, rec.disposeCbs || [], rec.data);
+      pushDisposed(rec.id);
     }
-    const commitGeneration = current.generation > 0;
-    txn = null;
-    stats.generation = current.generation;
-    if (commitGeneration) stats.updates++;
+
+    // Accept callbacks run after old generations are disposed and before
+    // component rerenders so callbacks can update reactive state first.
+    for (const note of accepted) {
+      const rec = modules.get(note.moduleId);
+      if (!rec) continue;
+      const ctx = {
+        moduleId: note.moduleId,
+        dependency: note.depId,
+        self: note.self,
+        generation: current.generation,
+        updatedModules: changedIDs.slice(),
+        addedModules: addedIDs.slice(),
+        removedModules: removedIDs.slice(),
+        data: rec.data,
+      };
+      invokeAccept(rec, note, ctx);
+    }
+
+    if (commitGeneration) {
+      stats.generation = current.generation;
+      stats.updates++;
+    }
+    // Store transaction commit (resets resetOn:"hmr" stores on HMR updates and
+    // flushes dirty store values to the Go InstanceStore).
+    commitStoreTransaction(commitGeneration);
+    // Prune top-level state cells for modules whose initHash/dependency
+    // signature no longer matches their current cells.
+    for (const id of changedIDs.concat(Array.from(reevalIDs))) {
+      const rec = modules.get(id);
+      if (rec) pruneHmrModuleStateCells(id, rec.initHash, depSignature(rec));
+    }
     const beforeInstances = hmrInstanceCount();
     const rerendered = rerenderHmrChangedInstances();
     for (const id of removedIDs) {
@@ -406,13 +837,17 @@ export function createHMRKernel(core: any): any {
     const preserved = Math.max(0, beforeInstances - rerendered);
     const renderFailures = hmrFailedInstanceCount();
     stats.lastChangedInstances = rerendered;
+    stats.lastReevaluated = reevalIDs.size;
+    stats.lastAccepted = accepted.length;
     lastResult = {
       generation: stats.generation,
       entry: current.entry,
       updated: changedIDs,
       added: addedIDs,
       removed: removedIDs,
-      disposed: changedIDs.concat(removedIDs),
+      disposed: disposedIDs,
+      reevaluated: Array.from(reevalIDs),
+      accepted: accepted.map((n) => (n.self ? n.moduleId : n.moduleId + "<-" + n.depId)),
       rerendered,
       preserved,
       renderFailures,
@@ -443,6 +878,8 @@ export function createHMRKernel(core: any): any {
         deps: rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [],
         components: rec.meta && rec.meta.components ? rec.meta.components : {},
         exports: Object.keys(rec.values).sort(),
+        selfAccept: !!rec.selfAccept,
+        acceptSpecs: rec.acceptSpecs.slice(),
       };
       for (const [key, proxy] of rec.proxies.entries()) {
         renders[id + "#" + key] = proxy.__mygoHmrRenders || 0;
@@ -458,8 +895,13 @@ export function createHMRKernel(core: any): any {
       updates: stats.updates,
       rollbacks: stats.rollbacks,
       disposeErrors: stats.disposeErrors,
+      acceptErrors: stats.acceptErrors,
       lastChangedInstances: stats.lastChangedInstances,
+      lastReevaluated: stats.lastReevaluated,
+      lastAccepted: stats.lastAccepted,
       failedInstances: hmrFailedInstanceCount(),
+      stateCells: hmrStateCellCount(),
+      stores: storeRegistrySnapshot(),
       modules: moduleStats,
       renders,
       instances,

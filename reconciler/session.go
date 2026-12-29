@@ -52,6 +52,9 @@ type Options struct {
 	// apply failures and bridge reportError calls. It may be called from the
 	// JS goroutine or the UI thread; implementations must be thread-safe.
 	OnError func(error)
+	// StoreHost backs the Instance-level store bridge (Phase 5 M2). Optional;
+	// nil keeps all bridge store operations as safe no-ops.
+	StoreHost StoreHost
 }
 
 type callbackRef struct {

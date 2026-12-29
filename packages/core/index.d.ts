@@ -51,8 +51,56 @@ export function __mygo_export_dev_state(): any;
 /** @internal Called by the runtime with a snapshot before mount or on restore. */
 export function __mygo_restore_dev_state(state: any): void;
 
-/** @internal HMR bootstrap kernel factory (schema 1, Phase 5 M1). */
+/** @internal HMR bootstrap kernel factory (schema 1, Phase 5). */
 export function __createHMRKernel(core: any): any;
+
+// ---------------------------------------------------------------------------
+// Instance-level stores, Provider scopes (Phase 5 M2)
+
+export type StoreResetOn = "hmr" | "reload" | "never";
+
+export interface StoreOptions<T> {
+  /** Schema version of the stored value (default 1). */
+  version?: number;
+  migrate?: (value: any, fromVersion: number, toVersion: number) => T;
+  /** When to reset to initial(): "hmr", "reload", or "never" (default). */
+  resetOn?: StoreResetOn;
+}
+
+export interface Store<T> {
+  readonly key: string;
+  readonly version: number;
+  get(): T;
+  peek(): T;
+  set(value: T | ((prev: T) => T)): void;
+  update(fn: (prev: T) => T): void;
+  reset(): void;
+  subscribe(fn: (value: T) => void): () => void;
+}
+
+export interface ProviderScope {
+  parent: ProviderScope | null;
+  stores: Map<string, Store<any>>;
+}
+
+export function createStore<T>(
+  key: string,
+  initial: T | (() => T),
+  options?: StoreOptions<T>
+): Store<T>;
+export function resetStore(key: string): boolean;
+export function resetAllStores(): void;
+export function listStores(): string[];
+export function StoreProvider(props?: any): unknown;
+export function useStore<T>(store: Store<T>): Store<T>;
+export function useStore<T = any>(key: string): Store<T> | undefined;
+
+/** @internal HMR top-level state cell helper injected by HMR builds. */
+export function __mygo_hmr_state<T>(siteId: number, init: () => T): T;
+/** @internal Host Instance store injection hook (JSON {version,value}). */
+export function __mygo_store_apply(key: string, entryJson: any): void;
+/** @internal Host Instance store reset hook. */
+export function __mygo_store_reset(key: string): void;
 
 export type MaybeGetter<T> = T | (() => T);
 export type Reactive<T> = T | Signal<T> | (() => T);

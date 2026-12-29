@@ -1,51 +1,44 @@
 // Descriptor mounting: normalize JSX/component descriptors, mount host/text
-// entries, reactive props/styles/events and Show/For/Dynamic control flow.
+// entries, reactive props/styles/events and Show/For/Dynamic/Provider control
+// flow. Under HMR trees (isHmrMountActive) host children are created with the
+// dynamic "children" marker and plain components get a separate render owner
+// so host/reconcile.ts can reuse entries without remounting them.
 import { reportError } from "../errors";
-import { isSignalLike, normalizeText } from "../text";
+import { isSignalLike } from "../text";
 import {
   Owner,
   rootOwner,
   getCurrentOwner,
   setCurrentOwner,
-  type SignalImpl,
   createOwnedEffect,
-  createSeededEffect,
-  captureValue,
-  captureText,
 } from "../reactive";
 import {
-  internStyle,
-  hasStyleFieldGetters,
-  mergeAnimStyle,
-  resolveStyleGetter,
-  captureStyle,
-} from "../style";
-import {
-  registerCallback,
-  unregisterCallback,
-  hasCallback,
-  opAddEvent,
-  flushOps,
-} from "../bridge-ops";
-import {
-  isHmrProxy,
-  registerHmrInstance,
-  unregisterHmrInstance,
-  hasHmrInstance,
-  hmrInstanceSnapshot,
-  type HmrInstance,
-} from "../hmr/registry";
-import {
-  CONTROLLED_KEYS,
   HostNode,
   CompositeEntry,
   ShowEntry,
   ForEntry,
+  ProviderEntry,
   type Entry,
   type ForRow,
 } from "./entries";
+import {
+  prepareHostProps,
+  bindHostProps,
+  prepareTextValue,
+  bindTextNode,
+} from "./props";
+import {
+  getCurrentProviderScope,
+  setCurrentProviderScope,
+  createProviderScope,
+  withProviderScope,
+  type ProviderScope,
+  type Store,
+} from "../store";
+import { isHmrProxy } from "../hmr/registry";
+import { mountHmrComponentEntry } from "./reconcile";
 
-function normalizeDescriptor(desc: any): any {
+export function normalizeDescriptor(desc: any): any {
   if (desc === null || desc === undefined || typeof desc === "boolean") return null;
   if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
   if (typeof desc === "function") return { kind: "text", value: desc };
@@ -61,7 +54,40 @@ function normalizeDescriptor(desc: any): any {
   return null;
 }
 
-function mountChildrenInto(value: any, out: Entry[], parentHost: HostNode): void {
+// Descriptor identity key used by HMR tree reconciliation. JSX passes key as
+// the third jsx() argument; manual descriptors may carry props.key.
+export function getDescriptorKey(norm: any): any {
+  if (!norm) return undefined;
+  if (norm.key !== undefined) {
+    if (norm.kind === "for") return undefined; // For.key is the row key function
+    return norm.key;
+  }
+  if (norm.kind === "host" || norm.kind === "fragment") {
+    return norm.props && norm.props.key !== undefined ? norm.props.key : undefined;
+  }
+  if (norm.kind === "component" && norm.props && norm.props.key !== undefined) {
+    return norm.props.key;
+  }
+  return undefined;
+}
+
+// Global depth counter: >0 while mounting under an HMR component render so
+// host nodes can be reconciled/reused in-place on later updates.
+let hmrMountDepth = 0;
+
+export function enterHmrMount(): void {
+  hmrMountDepth++;
+}
+
+export function leaveHmrMount(): void {
+  hmrMountDepth--;
+}
+
+export function isHmrMountActive(): boolean {
+  return hmrMountDepth > 0;
+}
+
+export function mountChildrenInto(value: any, out: Entry[], parentHost: HostNode): void {
   if (value === null || value === undefined || typeof value === "boolean") return;
   if (Array.isArray(value)) {
     for (const item of value) mountChildrenInto(item, out, parentHost);
@@ -93,6 +119,8 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
       return mountTextEntry(norm, parentHost, parentOwner);
     case "fragment": {
       const entry = new CompositeEntry(parentOwner, parentHost);
+      entry.entryKind = "fragment";
+      entry.key = getDescriptorKey(norm);
       const prevOwner = getCurrentOwner();
       setCurrentOwner(entry);
       try {
@@ -107,15 +135,29 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
         return mountHmrComponentEntry(norm, parentHost, parentOwner);
       }
       const entry = new CompositeEntry(parentOwner, parentHost);
+      entry.entryKind = "component";
+      entry.key = getDescriptorKey(norm);
+      entry.componentFn = norm.component;
+      entry.componentProps = norm.props || {};
       const prevOwner = getCurrentOwner();
-      setCurrentOwner(entry);
+      const hmr = isHmrMountActive();
+      const fnOwner: Owner = hmr ? new Owner(entry) : entry;
+      if (hmr) entry.renderOwner = fnOwner;
+      let rendered: any = null;
+      setCurrentOwner(fnOwner);
       try {
-        let rendered: any = null;
         try {
           rendered = norm.component(norm.props || {});
         } catch (err) {
           reportError(err);
         }
+      } finally {
+        setCurrentOwner(prevOwner);
+      }
+      // Child entries are owned by the stable component entry (not the
+      // per-render effects owner), so a later reconcile can preserve them.
+      setCurrentOwner(entry);
+      try {
         mountChildrenInto(rendered, entry.children, parentHost);
       } finally {
         setCurrentOwner(prevOwner);
@@ -128,510 +170,187 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
       return mountForEntry(norm, parentHost, parentOwner);
     case "dynamic":
       return mountDynamicEntry(norm, parentHost, parentOwner);
+    case "provider":
+      return mountProviderEntry(norm, parentHost, parentOwner);
     default:
       return null;
-  }
-}
-
-const ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
-const EMPTY_CONTROLLED: Array<[string, () => any]> = [];
-
-// ---------------------------------------------------------------------------
-// Phase 5 HMR component instances. A stable proxy component mounts through the
-// same descriptor pipeline but records an HmrInstance whose renderOwner owns
-// the effects/cleanups/host nodes created by the latest render. Only proxies
-// whose kernel signature changed are rerendered on a hot update; unchanged
-// instances are left untouched. Non-HMR components never enter this path.
-
-function mountHmrComponentEntry(norm: any, parentHost: HostNode, parentOwner: Owner): Entry {
-  // A hot rerender may replace this host's direct children, so the parent host
-  // must carry the "children" dynamic marker in its create op before sealing.
-  parentHost.dynamicChildren = true;
-  const entry = new CompositeEntry(parentOwner, parentHost);
-  const proxy = norm.component;
-  const inst: HmrInstance = {
-    entry,
-    proxy,
-    props: norm.props || {},
-    signature: proxy.__mygoHmrSignature,
-    renderOwner: null,
-    renders: 0,
-    failed: false,
-  };
-  (entry as any).__mygoHmrInst = inst;
-  registerHmrInstance(inst);
-  const originalDisposeTree = entry.disposeTree.bind(entry);
-  entry.disposeTree = function () {
-    unregisterHmrInstance(inst);
-    originalDisposeTree();
-  };
-  renderHmrInstance(inst);
-  return entry;
-}
-
-function renderHmrInstance(inst: HmrInstance): boolean {
-  const entry = inst.entry;
-  const prevOwner = getCurrentOwner();
-  const nextOwner = new Owner(entry);
-  let rendered: any = null;
-  let failed = false;
-  setCurrentOwner(nextOwner);
-  try {
-    rendered = inst.proxy(inst.props);
-  } catch (err) {
-    failed = true;
-    inst.failed = true;
-    reportError(err);
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  if (failed) {
-    // Keep the previous branch/UI intact when the component function throws;
-    // record the attempted signature so unrelated updates do not retry it and
-    // a later signature-changing update can recover.
-    nextOwner.dispose();
-    inst.signature = inst.proxy.__mygoHmrSignature;
-    return false;
-  }
-  const oldChildren = entry.children;
-  entry.children = [];
-  for (const child of oldChildren) child.disposeTree();
-  if (inst.renderOwner) {
-    inst.renderOwner.dispose();
-    inst.renderOwner = null;
-  }
-  inst.renderOwner = nextOwner;
-  inst.failed = false;
-  inst.renders++;
-  setCurrentOwner(nextOwner);
-  try {
-    mountChildrenInto(rendered, entry.children, entry.parentHost);
-  } catch (err) {
-    inst.failed = true;
-    reportError(err);
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  inst.signature = inst.proxy.__mygoHmrSignature;
-  return !inst.failed;
-}
-
-// rerenderHmrChangedInstances rerenders only mounted HMR proxy instances whose
-// kernel signature changed. Returns how many instances changed.
-export function rerenderHmrChangedInstances(): number {
-  const list = hmrInstanceSnapshot();
-  let changed = 0;
-  for (const inst of list) {
-    if (!hasHmrInstance(inst)) continue;
-    if (inst.signature !== inst.proxy.__mygoHmrSignature) {
-      renderHmrInstance(inst);
-      inst.entry.parentHost.syncChildren();
-      changed++;
-    }
-  }
-  if (changed > 0) flushOps();
-  return changed;
-}
-
-// disposeHmrModuleComponents disposes any still-mounted component instances
-// whose stable proxy belongs to a removed module. Usually an importer rerender
-// already disposes them; this catches orphaned instances safely.
-export function disposeHmrModuleComponents(moduleId: string): number {
-  const prefix = moduleId + "#";
-  const list = hmrInstanceSnapshot();
-  let disposed = 0;
-  const hosts: HostNode[] = [];
-  for (const inst of list) {
-    if (!hasHmrInstance(inst)) continue;
-    if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
-    const host = inst.entry.parentHost;
-    inst.entry.disposeTree();
-    if (host && hosts.indexOf(host) < 0) hosts.push(host);
-    disposed++;
-  }
-  for (const host of hosts) host.syncChildren();
-  if (disposed > 0) flushOps();
-  return disposed;
-}
-
-function resyncControlledProps(
-  node: HostNode,
-  controlledGetters: Array<[string, () => any]>,
-  payload: any
-): void {
-  if (controlledGetters.length === 0) return;
-  const hasValue =
-    !!payload &&
-    typeof payload === "object" &&
-    Object.prototype.hasOwnProperty.call(payload, "value");
-  const eventValue = hasValue ? payload.value : undefined;
-  for (const [key, getter] of controlledGetters) {
-    let v: any;
-    try {
-      v = getter();
-    } catch (err) {
-      reportError(err);
-      continue;
-    }
-    if (v === undefined) v = null;
-    if (hasValue && Object.is(v, eventValue)) {
-      node.updateMirror(key, v);
-      continue;
-    }
-    node.setProp(key, v, true, node.lastNativeSeq);
   }
 }
 
 export function mountHostEntry(desc: any, _parentHost: HostNode, parentOwner: Owner): Entry {
   const type: string = desc.type;
   const props: Record<string, any> = desc.props || {};
-  const childrenValue = props.children;
-  const initial: Record<string, any> = {};
-  type DynamicProp = [string, () => any, Set<SignalImpl<any>> | undefined];
-  let dynamicProps: DynamicProp[] | null = null;
-  let events: Array<[string, (payload: any) => void]> | null = null;
-  let dynamicStyle: (() => any) | null = null;
-  let dynamicAnim: Record<string, any> | null = null;
-  let styleDeps: Set<SignalImpl<any>> | undefined = undefined;
-  // Declarative animation props are compiled into the style bundle (Go maps
-  // them to MyGo's Animate/Enter/Exit/Match); they never run frame callbacks
-  // in JS. Only allocate the spec object when an animation prop is present.
-  let animSpec: Record<string, any> | null = null;
-  for (const k of ANIM_PROP_KEYS) {
-    if (props[k] !== undefined) {
-      if (animSpec === null) animSpec = {};
-      animSpec[k] = props[k];
-    }
-  }
-  const hasAnim = animSpec !== null;
-  let sawStyle = false;
-
-  for (const key in props) {
-    if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
-    if (key === "children") continue;
-    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
-    let val = props[key];
-    if (
-      key !== "style" &&
-      val &&
-      typeof val === "object" &&
-      typeof val.get === "function" &&
-      typeof val.set === "function"
-    ) {
-      const sig = val;
-      val = () => sig.get();
-    }
-    if (key === "style") {
-      sawStyle = true;
-      const styleSignal = isSignalLike(val);
-      if (styleSignal || typeof val === "function" || hasStyleFieldGetters(val)) {
-        let getter: () => any;
-        if (styleSignal) {
-          const sig = val;
-          getter = () => sig.get();
-        } else if (typeof val === "function") {
-          getter = val;
-        } else {
-          getter = () => val;
-        }
-        const anim = animSpec;
-        let id = 0;
-        try {
-          const captured = captureStyle(getter, anim);
-          id = internStyle(captured.value);
-          if (captured.deps) {
-            dynamicStyle = getter;
-            styleDeps = captured.deps;
-          }
-        } catch (err) {
-          reportError(err);
-          // Retry through a regular effect so later signal changes can recover.
-          dynamicStyle = getter;
-          styleDeps = undefined;
-        }
-        // style 0 is a valid initial value (no style / later clear).
-        initial.style = id;
-        dynamicAnim = anim;
-      } else if (val && typeof val === "object") {
-        const id = internStyle(mergeAnimStyle(val, animSpec));
-        if (id) initial.style = id;
-      } else if (hasAnim) {
-        const id = internStyle(mergeAnimStyle(undefined, animSpec));
-        if (id) initial.style = id;
-      }
-      continue;
-    }
-    if (/^on[A-Z]/.test(key) && typeof val === "function") {
-      if (events === null) events = [];
-      events.push([key.slice(2).toLowerCase(), val]);
-      continue;
-    }
-    if (key === "text" && typeof val === "function") {
-      const getter = val;
-      let sv = "";
-      let deps: Set<SignalImpl<any>> | undefined = undefined;
-      let tracked = false;
-      try {
-        const captured = captureText(getter);
-        sv = captured.value;
-        if (captured.deps) {
-          deps = captured.deps;
-          tracked = true;
-        }
-      } catch (err) {
-        reportError(err);
-        tracked = true;
-      }
-      initial.text = sv;
-      if (tracked) {
-        if (dynamicProps === null) dynamicProps = [];
-        dynamicProps.push(["text", getter, deps]);
-      }
-      continue;
-    }
-    if (typeof val === "function") {
-      let v: any;
-      let deps: Set<SignalImpl<any>> | undefined = undefined;
-      let tracked = false;
-      try {
-        const captured = captureValue(val);
-        v = captured.value;
-        if (captured.deps) {
-          deps = captured.deps;
-          tracked = true;
-        }
-      } catch (err) {
-        reportError(err);
-        tracked = true;
-      }
-      if (v !== undefined) initial[key] = v;
-      if (tracked) {
-        if (dynamicProps === null) dynamicProps = [];
-        dynamicProps.push([key, val, deps]);
-      }
-      continue;
-    }
-    if (val === undefined) continue;
-    initial[key] = val;
-  }
-  if (!sawStyle && hasAnim) {
-    const id = internStyle(animSpec!);
-    if (id) initial.style = id;
-  }
-
-  let dynamicNames: string[] | null = null;
-  if (dynamicProps !== null) {
-    dynamicNames = [];
-    for (const [key] of dynamicProps) dynamicNames.push(key);
-  }
-  if (dynamicStyle) {
-    if (dynamicNames === null) dynamicNames = [];
-    dynamicNames.push("style");
+  const prep = prepareHostProps(props);
+  let createDynamic = prep.dynamicNames;
+  if (isHmrMountActive()) {
+    // HMR-tree host nodes may be reused with changed static props; mark all
+    // initial prop keys dynamic so adapter builders bind reactive signals and
+    // later setProp updates take effect without rebuilding the node.
+    const set = new Set<string>(createDynamic || []);
+    for (const key of Object.keys(prep.initial)) set.add(key);
+    createDynamic = Array.from(set);
   }
   const node = new HostNode(
     type,
-    initial,
+    prep.initial,
     false,
-    dynamicNames !== null ? dynamicNames : undefined,
+    createDynamic !== null && createDynamic.length > 0 ? createDynamic : undefined,
     parentOwner
   );
+  node.entryKind = "host";
+  node.key = getDescriptorKey(desc);
+  node.boundKeys = prep.boundKeys;
+  bindHostProps(node, prep);
 
-  // Controlled props read their getter again after a change callback: if the
-  // JS model rejected or transformed the native edit (including writing back
-  // the same old signal value, which schedules no effect), send the
-  // authoritative value immediately. If it equals the native event value, just
-  // update the mirror so the queued effect does not echo a redundant write.
-  let controlledGetters: Array<[string, () => any]> = EMPTY_CONTROLLED;
-  if (dynamicProps !== null) {
-    for (const [k, getter] of dynamicProps) {
-      if (CONTROLLED_KEYS.has(k)) {
-        if (controlledGetters === EMPTY_CONTROLLED) controlledGetters = [];
-        controlledGetters.push([k, getter]);
-      }
-    }
-  }
-
-  const prevOwner = getCurrentOwner();
-  setCurrentOwner(node);
-  try {
-    if (events !== null) {
-      for (const [event, fn] of events) {
-        const cbId = registerCallback((payload) => {
-          if (!hasCallback(cbId)) return;
-          const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
-          if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
-          try {
-            fn(payload);
-          } catch (err) {
-            reportError(err);
-          }
-          if (event === "change") resyncControlledProps(node, controlledGetters, payload);
-        });
-        node.addCleanup(() => {
-          unregisterCallback(cbId);
-        });
-        opAddEvent(node.id, event, cbId);
-      }
-    }
-
-    if (dynamicStyle) {
-      const styleGetter = dynamicStyle;
-      const anim = dynamicAnim;
-      const runStyle = () => {
-        let spec: any;
-        try {
-          spec = resolveStyleGetter(styleGetter, anim);
-        } catch (err) {
-          reportError(err);
-          return;
-        }
-        const id = internStyle(spec);
-        // Always send the style handle, including 0, so an undefined getter
-        // restores the default (unstyled) state instead of keeping an old style.
-        node.setProp("style", id);
-      };
-      if (styleDeps) {
-        createSeededEffect(node, runStyle, styleDeps);
-      } else {
-        createOwnedEffect(node, runStyle, true);
-      }
-    }
-    if (dynamicProps !== null) {
-      for (const [key, getter, deps] of dynamicProps) {
-        const runProp = () => {
-          let v = key === "text" ? normalizeText(getter()) : getter();
-          if (v === undefined) {
-            if (key === "text") {
-              v = "";
-            } else {
-              // undefined restores the component default (adapter resets on null).
-              if (!node.mirror || !Object.prototype.hasOwnProperty.call(node.mirror, key)) return;
-              v = null;
-            }
-          }
-          if (key === "text") v = v === null ? "" : String(v);
-          const rev = CONTROLLED_KEYS.has(key) ? node.lastNativeSeq : 0;
-          node.setProp(key, v, false, rev);
-        };
-        if (deps) {
-          createSeededEffect(node, runProp, deps);
-        } else {
-          createOwnedEffect(node, runProp, true);
-        }
-      }
-    }
-
-    // Container children
-    if (type !== "Text" && type !== "Button" && childrenValue !== undefined) {
+  // Container children
+  const childrenValue = props.children;
+  if (type !== "Text" && type !== "Button" && childrenValue !== undefined) {
+    const prevOwner = getCurrentOwner();
+    setCurrentOwner(node);
+    try {
+      if (isHmrMountActive()) node.dynamicChildren = true;
       const entries: Entry[] = [];
       node.entries = entries;
       mountChildrenInto(childrenValue, entries, node);
       node.syncChildren();
-    }
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  node.sealCreate();
-
-  return node;
-}
-
-function mountTextEntry(desc: any, _parentHost: HostNode, parentOwner: Owner): Entry {
-  return mountTextValue(desc.value, _parentHost, parentOwner);
-}
-
-function mountTextValue(rawValue: any, _parentHost: HostNode, parentOwner: Owner): Entry {
-  let value = rawValue;
-  if (isSignalLike(value)) {
-    const sig = value;
-    value = () => sig.get();
-  }
-  const isGetter = typeof value === "function";
-  let initial = "";
-  let deps: Set<SignalImpl<any>> | null = null;
-  let failed = false;
-  if (isGetter) {
-    try {
-      const captured = captureText(value);
-      initial = captured.value;
-      deps = captured.deps;
-    } catch (err) {
-      reportError(err);
-      failed = true;
-    }
-  } else {
-    initial = value === undefined || value === null ? "" : String(value);
-  }
-  const tracked = failed || deps !== null;
-  const node = new HostNode("Text", { text: initial }, true, tracked ? ["text"] : undefined, parentOwner);
-  if (tracked) {
-    const runText = () => {
-      const v = value();
-      node.setProp("text", normalizeText(v));
-    };
-    if (failed) {
-      createOwnedEffect(node, runText, true);
-    } else {
-      createSeededEffect(node, runText, deps!);
+    } finally {
+      setCurrentOwner(prevOwner);
     }
   }
   node.sealCreate();
   return node;
 }
 
-function mountShowEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
-  parentHost.dynamicChildren = true;
-  const entry = new ShowEntry(parentOwner, parentHost);
-  const when = desc.when;
-  let initialized = false;
-  let last = false;
-  createOwnedEffect(
+export function mountTextEntry(desc: any, _parentHost: HostNode, parentOwner: Owner): Entry {
+  return mountTextValue(desc.value, _parentHost, parentOwner, getDescriptorKey(desc));
+}
+
+export function mountTextValue(
+  rawValue: any,
+  _parentHost: HostNode,
+  parentOwner: Owner,
+  key?: any
+): Entry {
+  const prep = prepareTextValue(rawValue);
+  const dynamic = prep.tracked || isHmrMountActive() ? ["text"] : undefined;
+  const node = new HostNode("Text", { text: prep.initial }, true, dynamic, parentOwner);
+  node.entryKind = "text";
+  node.key = key;
+  node.boundKeys = ["text"];
+  bindTextNode(node, prep);
+  node.sealCreate();
+  return node;
+}
+
+export function installShowEffect(entry: ShowEntry, parentHost: HostNode): void {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.effect = createOwnedEffect(
     entry,
     () => {
       let on = false;
-      if (typeof when === "function") {
-        on = Boolean(when());
-      } else if (when && typeof when === "object" && typeof when.get === "function") {
-        on = Boolean(when.get());
+      if (typeof entry.when === "function") {
+        on = Boolean(entry.when());
+      } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
+        on = Boolean(entry.when.get());
       } else {
-        on = Boolean(when);
+        on = Boolean(entry.when);
       }
-      if (initialized && on === last) return;
-      initialized = true;
-      last = on;
+      if (entry.hasBranch && on === entry.lastOn) return;
+      entry.lastOn = on;
+      entry.hasBranch = true;
       const old = entry.branch;
       entry.branch = [];
       const prevOwner = getCurrentOwner();
+      const prevScope = setCurrentProviderScope(entry.providerScope);
       setCurrentOwner(entry);
+      if (entry.reconcileCapable) enterHmrMount();
       try {
-        mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
+        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
       } finally {
+        if (entry.reconcileCapable) leaveHmrMount();
         setCurrentOwner(prevOwner);
+        setCurrentProviderScope(prevScope);
       }
       parentHost.syncChildren();
       for (const item of old) item.disposeTree();
     },
     true
   );
+}
+
+export function mountShowEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  parentHost.dynamicChildren = true;
+  const entry = new ShowEntry(parentOwner, parentHost);
+  entry.entryKind = "show";
+  entry.key = getDescriptorKey(desc);
+  entry.when = desc.when;
+  entry.childrenDesc = desc.children;
+  entry.fallbackDesc = desc.fallback;
+  entry.providerScope = getCurrentProviderScope();
+  entry.reconcileCapable = isHmrMountActive();
+  installShowEffect(entry, parentHost);
   return entry;
 }
 
-function mountForEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
-  parentHost.dynamicChildren = true;
-  const entry = new ForEntry(parentOwner, parentHost);
-  const each = desc.each;
-  const keyFn = desc.key;
-  const render = desc.render;
-  createOwnedEffect(
+export function createForRow(
+  entry: ForEntry,
+  parentHost: HostNode,
+  item: any,
+  index: number,
+  key: any
+): ForRow {
+  const rowOwner = new Owner(entry);
+  const row: ForRow = { key, item, owner: rowOwner, entries: [], renderOwner: null };
+  const reconcile = entry.reconcileCapable || isHmrMountActive();
+  const renderOwner: Owner | null = reconcile ? new Owner(rowOwner) : null;
+  row.renderOwner = renderOwner;
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(entry.providerScope);
+  if (reconcile) enterHmrMount();
+  let rendered: any = null;
+  try {
+    setCurrentOwner(renderOwner || rowOwner);
+    rendered = typeof entry.render === "function" ? entry.render(item, index) : null;
+  } catch (err) {
+    reportError(err);
+  }
+  try {
+    setCurrentOwner(rowOwner);
+    mountChildrenInto(rendered, row.entries, parentHost);
+  } catch (err) {
+    reportError(err);
+  } finally {
+    if (reconcile) leaveHmrMount();
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  return row;
+}
+
+export function disposeForRow(row: ForRow): void {
+  for (const e of row.entries) e.disposeTree();
+  if (row.renderOwner && row.renderOwner !== row.owner) row.renderOwner.dispose();
+  row.owner.dispose();
+}
+
+export function installForEffect(entry: ForEntry, parentHost: HostNode): void {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.effect = createOwnedEffect(
     entry,
     () => {
       let items: any[];
-      if (typeof each === "function") {
-        items = each();
-      } else if (each && typeof each === "object" && typeof each.get === "function") {
-        items = each.get();
+      if (typeof entry.each === "function") {
+        items = entry.each();
+      } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
+        items = entry.each.get();
       } else {
-        items = each;
+        items = entry.each;
       }
       if (!Array.isArray(items)) {
         items = items === null || items === undefined ? [] : Array.from(items as any);
@@ -643,7 +362,7 @@ function mountForEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Ent
       const seenKeys = new Set<any>();
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        let key: any = keyFn ? keyFn(item, i) : i;
+        let key: any = entry.keyFn ? entry.keyFn(item, i) : i;
         if (seenKeys.has(key)) {
           reportError(new Error("For: duplicate key " + String(key)));
           key = Symbol("duplicate-key");
@@ -659,55 +378,90 @@ function mountForEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Ent
           oldMap.delete(key);
           toDispose.push(existing);
         }
-        const rowOwner = new Owner(entry);
-        const prevOwner = getCurrentOwner();
-        setCurrentOwner(rowOwner);
-        let rendered: any = null;
-        try {
-          rendered = typeof render === "function" ? render(item, i) : null;
-        } catch (err) {
-          reportError(err);
-        }
-        const rowEntries: Entry[] = [];
-        try {
-          mountChildrenInto(rendered, rowEntries, parentHost);
-        } catch (err) {
-          reportError(err);
-        }
-        setCurrentOwner(prevOwner);
-        nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
+        nextRows.push(createForRow(entry, parentHost, item, i, key));
       }
       for (const row of Array.from(oldMap.values())) toDispose.push(row);
       entry.rows = nextRows;
       parentHost.syncChildren();
-      for (const row of toDispose) {
-        for (const e of row.entries) e.disposeTree();
-        row.owner.dispose();
-      }
+      for (const row of toDispose) disposeForRow(row);
     },
     true
   );
+}
+
+export function mountForEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  parentHost.dynamicChildren = true;
+  const entry = new ForEntry(parentOwner, parentHost);
+  entry.entryKind = "for";
+  entry.each = desc.each;
+  entry.keyFn = desc.key;
+  entry.render = desc.render;
+  entry.providerScope = getCurrentProviderScope();
+  entry.reconcileCapable = isHmrMountActive();
+  installForEffect(entry, parentHost);
   return entry;
 }
 
-function mountDynamicEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+export function mountDynamicEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
   const entry = new CompositeEntry(parentOwner, parentHost);
+  entry.entryKind = "dynamic";
+  entry.key = getDescriptorKey(desc);
+  entry.componentFn = desc.component;
+  entry.componentProps = desc.props;
   const prevOwner = getCurrentOwner();
   setCurrentOwner(entry);
   try {
-    let rendered: any = null;
-    try {
-      if (typeof desc.component === "function") {
-        rendered = desc.component(desc.props || {});
-      } else {
-        rendered = desc.component;
+    if (typeof desc.component === "function") {
+      try {
+        const child = mountDescriptor(
+          { kind: "component", component: desc.component, props: desc.props || {}, key: desc.key },
+          parentHost
+        );
+        if (child) entry.children.push(child);
+      } catch (err) {
+        reportError(err);
       }
-    } catch (err) {
-      reportError(err);
+    } else {
+      try {
+        mountChildrenInto(desc.component, entry.children, parentHost);
+      } catch (err) {
+        reportError(err);
+      }
     }
-    mountChildrenInto(rendered, entry.children, parentHost);
   } finally {
     setCurrentOwner(prevOwner);
   }
   return entry;
 }
+
+export function mountProviderEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  const entry = new ProviderEntry(parentOwner, parentHost);
+  entry.key = getDescriptorKey(desc);
+  const map = new Map<string, Store<any>>();
+  if (desc.store && typeof desc.store === "object" && typeof desc.store.key === "string") {
+    map.set(desc.store.key, desc.store);
+  }
+  if (desc.stores && typeof desc.stores === "object") {
+    for (const k of Object.keys(desc.stores)) {
+      const s = desc.stores[k];
+      if (s && typeof s === "object" && typeof s.get === "function") map.set(k, s);
+    }
+  }
+  entry.stores = { store: desc.store, stores: desc.stores };
+  const scope: ProviderScope = createProviderScope(getCurrentProviderScope(), map);
+  entry.scope = scope;
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(scope);
+  setCurrentOwner(entry);
+  try {
+    mountChildrenInto(desc.children, entry.children, parentHost);
+  } finally {
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  return entry;
+}
+
+// Re-export the provider scope helper for components that render outside the
+// mount pipeline (for tests/utilities).
+export { withProviderScope };

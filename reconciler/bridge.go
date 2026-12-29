@@ -24,6 +24,11 @@ func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 		"reportError":         s.hostReportError,
 		"windowSize":          s.hostWindowSize,
 		"subscribeWindowSize": s.hostSubscribeWindowSize,
+		"storeSnapshot":       s.bridgeStoreSnapshot,
+		"storeContext":        s.bridgeStoreContext,
+		"storeSet":            s.bridgeStoreSet,
+		"storeDelete":         s.bridgeStoreDelete,
+		"storeDiagnostic":     s.bridgeStoreDiagnostic,
 	}
 }
 

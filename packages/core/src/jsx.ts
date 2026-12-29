@@ -1,7 +1,8 @@
 // JSX descriptor runtime helpers (components return descriptors) and the
 // custom-widget TSX tag factory.
 import { Fragment } from "./meta";
-import { For } from "./components/controlflow";
+import { For, Show, Dynamic } from "./components/controlflow";
+import { StoreProvider as StoreProviderImpl } from "./store";
 
 export function host(type: string, props: any): any {
   return { kind: "host", type, props: props || {} };
@@ -11,15 +12,43 @@ export function jsx(type: any, props: any, key?: any): any {
   if (type === Fragment) {
     return { kind: "fragment", children: props ? props.children : null, key };
   }
+  if (type === Show) {
+    const p = props || {};
+    return {
+      kind: "show",
+      when: p.when,
+      children: p.children,
+      fallback: p.fallback !== undefined ? p.fallback : p.otherwise,
+      key,
+    };
+  }
+  if (type === For) {
+    const p = props || {};
+    let rowKey = p.key;
+    // Automatic JSX passes key as the third argument; For exposes its row key
+    // function as a prop, so merge it back unless an explicit props.key wins.
+    if (rowKey === undefined && key !== undefined) rowKey = key;
+    return {
+      kind: "for",
+      each: p.each,
+      key: rowKey,
+      render: p.children !== undefined ? p.children : p.render,
+    };
+  }
+  if (type === Dynamic) {
+    const p = props || {};
+    return {
+      kind: "dynamic",
+      component: p.component,
+      props: p.props !== undefined ? p.props : p,
+      key,
+    };
+  }
+  if (type === StoreProviderImpl) {
+    return StoreProviderImpl({ ...(props || {}), key });
+  }
   if (typeof type === "function") {
-    let merged = props || {};
-    // Automatic JSX passes `key` as the third argument, while For exposes the
-    // key function as a prop. Merge it back for For so `<For key={...}>`
-    // behaves like For({ key: ... }); explicit props.key wins.
-    if (type === For && key !== undefined && merged.key === undefined) {
-      merged = { ...merged, key };
-    }
-    return { kind: "component", component: type, props: merged, key };
+    return { kind: "component", component: type, props: props || {}, key };
   }
   if (typeof type === "string") {
     return { kind: "host", type, props: props || {}, key };

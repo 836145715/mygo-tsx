@@ -48,6 +48,8 @@ export interface HmrInstance {
   renderOwner: Owner | null;
   renders: number;
   failed: boolean;
+  /** Provider scope captured at mount so rerenders resolve useStore(). */
+  scope: any;
 }
 
 const instances = new Set<HmrInstance>();

@@ -59,3 +59,30 @@ export function windowSize() {
 export function subscribeWindowSize(cbId) {
   windowSizeSubscriptions.push(cbId);
 }
+// In-memory Instance store bridge double for core Node tests.
+export let storeEntries = {};
+export let storeMode = { mode: "load", generation: 1 };
+export let storeDiagnosticsLog = [];
+export let storeSetCount = 0;
+export function __resetStores() {
+  storeEntries = {};
+  storeMode = { mode: "load", generation: 1 };
+  storeDiagnosticsLog = [];
+  storeSetCount = 0;
+}
+export function storeSnapshot() {
+  return JSON.stringify(storeEntries);
+}
+export function storeContext() {
+  return JSON.stringify(storeMode);
+}
+export function storeSet(key, entry) {
+  storeSetCount++;
+  storeEntries[String(key)] = entry;
+}
+export function storeDelete(key) {
+  delete storeEntries[String(key)];
+}
+export function storeDiagnostic(key, reason) {
+  storeDiagnosticsLog.push({ key: String(key), reason: String(reason) });
+}

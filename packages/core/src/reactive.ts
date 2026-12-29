@@ -55,6 +55,22 @@ export class Owner {
       this.parent.childOwners?.delete(this);
       this.parent = null;
     }
+    this.disposeCleanups();
+    const childOwners = this.childOwners;
+    if (childOwners) {
+      this.childOwners = null;
+      for (const child of childOwners) {
+        child.dispose();
+      }
+      childOwners.clear();
+    }
+  }
+
+  // disposeCleanups runs and clears this owner's direct cleanup functions and
+  // disposable effects without disposing nested child owners. It is used when
+  // a host node is reused by a parent rerender: old prop/event/style bindings
+  // are torn down and rebuilt while the node identity and child entries stay.
+  disposeCleanups(): void {
     const cleanups = this.cleanups;
     if (cleanups) {
       this.cleanups = null;
@@ -68,14 +84,6 @@ export class Owner {
         }
       }
       cleanups.length = 0;
-    }
-    const childOwners = this.childOwners;
-    if (childOwners) {
-      this.childOwners = null;
-      for (const child of childOwners) {
-        child.dispose();
-      }
-      childOwners.clear();
     }
   }
 }

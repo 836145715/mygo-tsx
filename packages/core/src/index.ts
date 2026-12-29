@@ -28,6 +28,21 @@ export type { WindowSize } from "./window";
 export { defineDevState, __mygo_export_dev_state, __mygo_restore_dev_state } from "./devstate";
 export type { DevStateProvider } from "./devstate";
 
+// Phase 5 M2: explicit instance-level stores, Provider scopes and top-level
+// state-cell runtime helper (used by HMR-instrumented modules).
+export {
+  createStore,
+  resetStore,
+  resetAllStores,
+  listStores,
+  StoreProvider,
+  useStore,
+  __mygo_store_apply,
+  __mygo_store_reset,
+} from "./store";
+export type { Store, StoreOptions, StoreResetOn, ProviderScope } from "./store";
+export { __mygo_hmr_state } from "./hmr/state";
+
 export { __mountComponent, __dispatchEvent, __flushForTests } from "./entry";
 
 // Internal Phase 5 HMR bootstrap entry: builds the same-Runtime module registry

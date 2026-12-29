@@ -1,5 +1,7 @@
 // Host tree entries: host nodes (with mirrored props and synced children),
-// composite/show/for entries and the shared child reconciliation helper.
+// composite/show/for/provider entries and the shared child reconciliation
+// helper. Entries carry stable identity metadata (kind/key/component) so an
+// HMR parent rerender can reuse unchanged child entries and node handles.
 import { Owner, rootOwner } from "../reactive";
 import {
   opCreateNode,
@@ -7,6 +9,7 @@ import {
   opInsertChild,
   opRemoveChild,
   opSetProp,
+  unregisterCallback,
 } from "../bridge-ops";
 
 export interface Entry {
@@ -14,6 +17,16 @@ export interface Entry {
   collectNodes(out: number[]): void;
   disposeTree(): void;
 }
+
+export type EntryKind =
+  | "host"
+  | "text"
+  | "component"
+  | "fragment"
+  | "show"
+  | "for"
+  | "dynamic"
+  | "provider";
 
 export const CONTROLLED_KEYS = new Set(["value", "checked", "selected", "index", "open", "size"]);
 
@@ -30,6 +43,18 @@ export class HostNode extends Owner implements Entry {
   // "children" dynamic marker once child descriptors are mounted.
   createOp: any = null;
   dynamicChildren = false;
+  // Identity metadata used by HMR tree reconciliation.
+  entryKind: "host" | "text" = "host";
+  key: any = undefined;
+  // Dynamic prop markers actually sent in the create op, and whether
+  // "children" was included in the dynamic marker list.
+  dynamicKeys: string[] = [];
+  hasDynamicChildren = false;
+  // Prop keys written by the current bindings (for reset on removal).
+  boundKeys: string[] = [];
+  // Stable per-event callback bindings reused across host prop rebinding so
+  // callback IDs/handle counts do not grow on HMR rerenders.
+  eventBindings: Record<string, any> | null = null;
 
   constructor(
     type: string,
@@ -64,6 +89,10 @@ export class HostNode extends Owner implements Entry {
         op.dynamic = ["children"];
       }
     }
+    if (op && Array.isArray(op.dynamic)) {
+      this.dynamicKeys = op.dynamic.filter((k: string) => k !== "children");
+      this.hasDynamicChildren = op.dynamic.includes("children");
+    }
     this.createOp = null;
     this.dynamicChildren = false;
   }
@@ -81,11 +110,24 @@ export class HostNode extends Owner implements Entry {
     if (entries) {
       for (const entry of entries) entry.disposeTree();
     }
+    if (this.eventBindings !== null) {
+      for (const key of Object.keys(this.eventBindings)) {
+        const b = this.eventBindings[key];
+        if (b && typeof b.cbId === "number") unregisterCallback(b.cbId);
+      }
+      this.eventBindings = null;
+    }
     super.dispose();
   }
 
   disposeTree(): void {
     this.dispose();
+  }
+
+  // Tear down prop/style/event bindings while keeping the node identity and
+  // child entries alive (used before rebinding a reused host node).
+  disposeBindings(): void {
+    this.disposeCleanups();
   }
 
   updateMirror(key: string, value: any): void {
@@ -170,6 +212,12 @@ function syncNodeChildren(parentID: number, prev: number[], desired: number[]): 
 export class CompositeEntry extends Owner implements Entry {
   parentHost: HostNode;
   children: Entry[] = [];
+  entryKind: EntryKind = "fragment";
+  key: any = undefined;
+  // Plain component identity (for reconciliation under HMR trees).
+  componentFn: any = null;
+  componentProps: any = null;
+  renderOwner: Owner | null = null;
 
   constructor(parentOwner: Owner, parentHost: HostNode) {
     super(parentOwner);
@@ -195,6 +243,16 @@ export class CompositeEntry extends Owner implements Entry {
 export class ShowEntry extends Owner implements Entry {
   parentHost: HostNode;
   branch: Entry[] = [];
+  entryKind: EntryKind = "show";
+  key: any = undefined;
+  when: any = undefined;
+  childrenDesc: any = undefined;
+  fallbackDesc: any = undefined;
+  providerScope: any = null;
+  effect: { dispose(): void } | null = null;
+  lastOn = false;
+  hasBranch = false;
+  reconcileCapable = false;
 
   constructor(parentOwner: Owner, parentHost: HostNode) {
     super(parentOwner);
@@ -220,11 +278,22 @@ export interface ForRow {
   item: any;
   owner: Owner;
   entries: Entry[];
+  // Separate owner for the row render function's own effects/cleanups so row
+  // content can be reconciled in place (HMR trees).
+  renderOwner?: Owner | null;
 }
 
 export class ForEntry extends Owner implements Entry {
   parentHost: HostNode;
   rows: ForRow[] = [];
+  entryKind: EntryKind = "for";
+  key: any = undefined;
+  each: any = undefined;
+  keyFn: any = undefined;
+  render: any = undefined;
+  providerScope: any = null;
+  effect: { dispose(): void } | null = null;
+  reconcileCapable = false;
 
   constructor(parentOwner: Owner, parentHost: HostNode) {
     super(parentOwner);
@@ -244,8 +313,19 @@ export class ForEntry extends Owner implements Entry {
     this.rows = [];
     for (const row of rows) {
       for (const entry of row.entries) entry.disposeTree();
+      if (row.renderOwner && row.renderOwner !== row.owner) row.renderOwner.dispose();
       row.owner.dispose();
     }
     this.dispose();
+  }
+}
+
+export class ProviderEntry extends CompositeEntry {
+  stores: any = null;
+  scope: any = null;
+
+  constructor(parentOwner: Owner, parentHost: HostNode) {
+    super(parentOwner, parentHost);
+    this.entryKind = "provider";
   }
 }

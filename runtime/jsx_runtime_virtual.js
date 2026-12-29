@@ -65,6 +65,21 @@ var Owner = class {
       this.parent.childOwners?.delete(this);
       this.parent = null;
     }
+    this.disposeCleanups();
+    const childOwners = this.childOwners;
+    if (childOwners) {
+      this.childOwners = null;
+      for (const child of childOwners) {
+        child.dispose();
+      }
+      childOwners.clear();
+    }
+  }
+  // disposeCleanups runs and clears this owner's direct cleanup functions and
+  // disposable effects without disposing nested child owners. It is used when
+  // a host node is reused by a parent rerender: old prop/event/style bindings
+  // are torn down and rebuilt while the node identity and child entries stay.
+  disposeCleanups() {
     const cleanups = this.cleanups;
     if (cleanups) {
       this.cleanups = null;
@@ -79,19 +94,19 @@ var Owner = class {
       }
       cleanups.length = 0;
     }
-    const childOwners = this.childOwners;
-    if (childOwners) {
-      this.childOwners = null;
-      for (const child of childOwners) {
-        child.dispose();
-      }
-      childOwners.clear();
-    }
   }
 };
 var rootOwner = new Owner();
 
 // packages/core/src/components/controlflow.ts
+function Show(props = {}) {
+  return {
+    kind: "show",
+    when: props.when,
+    children: props.children,
+    fallback: props.fallback !== void 0 ? props.fallback : props.otherwise
+  };
+}
 function For(props = {}) {
   return {
     kind: "for",
@@ -100,18 +115,66 @@ function For(props = {}) {
     render: props.children !== void 0 ? props.children : props.render
   };
 }
+function Dynamic(props = {}) {
+  return {
+    kind: "dynamic",
+    component: props.component,
+    props: props.props !== void 0 ? props.props : props
+  };
+}
+
+// packages/core/src/store.ts
+import * as bridge from "__mygo_bridge";
+function StoreProvider(props = {}) {
+  return {
+    kind: "provider",
+    store: props.store,
+    stores: props.stores,
+    children: props.children,
+    key: props.key
+  };
+}
 
 // packages/core/src/jsx.ts
 function jsx(type, props, key) {
   if (type === Fragment) {
     return { kind: "fragment", children: props ? props.children : null, key };
   }
+  if (type === Show) {
+    const p = props || {};
+    return {
+      kind: "show",
+      when: p.when,
+      children: p.children,
+      fallback: p.fallback !== void 0 ? p.fallback : p.otherwise,
+      key
+    };
+  }
+  if (type === For) {
+    const p = props || {};
+    let rowKey = p.key;
+    if (rowKey === void 0 && key !== void 0) rowKey = key;
+    return {
+      kind: "for",
+      each: p.each,
+      key: rowKey,
+      render: p.children !== void 0 ? p.children : p.render
+    };
+  }
+  if (type === Dynamic) {
+    const p = props || {};
+    return {
+      kind: "dynamic",
+      component: p.component,
+      props: p.props !== void 0 ? p.props : p,
+      key
+    };
+  }
+  if (type === StoreProvider) {
+    return StoreProvider({ ...props || {}, key });
+  }
   if (typeof type === "function") {
-    let merged = props || {};
-    if (type === For && key !== void 0 && merged.key === void 0) {
-      merged = { ...merged, key };
-    }
-    return { kind: "component", component: type, props: merged, key };
+    return { kind: "component", component: type, props: props || {}, key };
   }
   if (typeof type === "string") {
     return { kind: "host", type, props: props || {}, key };

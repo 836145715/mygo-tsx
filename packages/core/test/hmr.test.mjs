@@ -139,9 +139,12 @@ export function runHmrTests() {
   assert.equal(stats.renders["app.tsx#default"], 1);
   assert.equal(stats.renders["widgets.tsx#CounterPanel"], 1);
   assert.equal(stats.renders["widgets.tsx#StaticPanel"], 2);
-  assert.equal(stats.renders["extra.tsx#Banner"], 2);
-  // StaticPanel rerendered (its cleanup + the remounted Banner child's cleanup).
-  assert.equal(globalThis.__coreHmrCleanups, 2);
+  // M2 tree reuse: the unchanged Banner child proxy (same props/key and
+  // unchanged signature) is preserved when StaticPanel rerenders.
+  assert.equal(stats.renders["extra.tsx#Banner"], 1);
+  // Only StaticPanel itself rerendered; its Banner child was reused, so its
+  // cleanup did not run (the old renderOwner cleanup for StaticPanel ran once).
+  assert.equal(globalThis.__coreHmrCleanups, 1);
 
   // Failed evaluation rolls back registry, proxies, signatures and eval counts
   // and does not rerender (no generation advance). The old module still has

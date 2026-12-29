@@ -29,6 +29,8 @@ type HotUpdateResult struct {
 	AddedModules         []string
 	RemovedModules       []string
 	DisposedModules      []string
+	ReevaluatedModules   []string
+	AcceptedModules      []string
 	RerenderedComponents int
 	PreservedInstances   int
 	RenderFailures       int
@@ -42,6 +44,8 @@ type kernelHotResult struct {
 	Added          []string `json:"added"`
 	Removed        []string `json:"removed"`
 	Disposed       []string `json:"disposed"`
+	Reevaluated    []string `json:"reevaluated"`
+	Accepted       []string `json:"accepted"`
 	Rerendered     int      `json:"rerendered"`
 	Preserved      int      `json:"preserved"`
 	RenderFailures int      `json:"renderFailures"`
@@ -140,6 +144,8 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 		AddedModules:         kr.Added,
 		RemovedModules:       kr.Removed,
 		DisposedModules:      kr.Disposed,
+		ReevaluatedModules:   kr.Reevaluated,
+		AcceptedModules:      kr.Accepted,
 		RerenderedComponents: kr.Rerendered,
 		PreservedInstances:   kr.Preserved,
 		RenderFailures:       kr.RenderFailures,

@@ -52,6 +52,10 @@ export function opRemoveChild(parent: number, child: number): void {
   queueOp({ op: "removeChild", parent, child });
 }
 
+export function opRemoveEvent(id: number, event: string, cbId: number): void {
+  queueOp({ op: "removeEvent", id, event, cbId });
+}
+
 export function opAddEvent(id: number, event: string, cbId: number): void {
   queueOp({ op: "addEvent", id, event, cbId });
 }

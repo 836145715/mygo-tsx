@@ -64,6 +64,9 @@ function opInsertChild(parent, child, anchor) {
 function opRemoveChild(parent, child) {
   queueOp({ op: "removeChild", parent, child });
 }
+function opRemoveEvent(id, event, cbId) {
+  queueOp({ op: "removeEvent", id, event, cbId });
+}
 function opAddEvent(id, event, cbId) {
   queueOp({ op: "addEvent", id, event, cbId });
 }
@@ -160,6 +163,21 @@ var Owner = class {
       this.parent.childOwners?.delete(this);
       this.parent = null;
     }
+    this.disposeCleanups();
+    const childOwners = this.childOwners;
+    if (childOwners) {
+      this.childOwners = null;
+      for (const child of childOwners) {
+        child.dispose();
+      }
+      childOwners.clear();
+    }
+  }
+  // disposeCleanups runs and clears this owner's direct cleanup functions and
+  // disposable effects without disposing nested child owners. It is used when
+  // a host node is reused by a parent rerender: old prop/event/style bindings
+  // are torn down and rebuilt while the node identity and child entries stay.
+  disposeCleanups() {
     const cleanups = this.cleanups;
     if (cleanups) {
       this.cleanups = null;
@@ -173,14 +191,6 @@ var Owner = class {
         }
       }
       cleanups.length = 0;
-    }
-    const childOwners = this.childOwners;
-    if (childOwners) {
-      this.childOwners = null;
-      for (const child of childOwners) {
-        child.dispose();
-      }
-      childOwners.clear();
     }
   }
 };
@@ -430,6 +440,381 @@ function FragmentComponent(props = {}) {
   return { kind: "fragment", children: props.children };
 }
 
+// packages/core/src/store.ts
+import * as bridge from "__mygo_bridge";
+var registry = /* @__PURE__ */ new Map();
+var syncSuspended = false;
+var dirtyKeys = /* @__PURE__ */ new Set();
+var txnSnapshot = null;
+function safeJSON(value) {
+  try {
+    return JSON.stringify(value);
+  } catch (_) {
+    return "";
+  }
+}
+function bridgeSnapshot() {
+  try {
+    const raw = typeof bridge.storeSnapshot === "function" ? bridge.storeSnapshot() : "";
+    if (!raw || typeof raw !== "string") return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+function bridgeContext() {
+  try {
+    const raw = typeof bridge.storeContext === "function" ? bridge.storeContext() : "";
+    if (raw && typeof raw === "string") {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return { mode: String(parsed.mode || "load"), generation: Number(parsed.generation) || 1 };
+      }
+    }
+  } catch (_) {
+  }
+  return { mode: "load", generation: 1 };
+}
+function reportDiagnostic(key, reason) {
+  try {
+    if (typeof bridge.storeDiagnostic === "function") {
+      bridge.storeDiagnostic(key, reason);
+    }
+  } catch (_) {
+  }
+}
+function entryJSON(rec) {
+  return safeJSON({ version: rec.version, value: rec.sig.peek() });
+}
+function syncRecord(rec) {
+  if (syncSuspended) {
+    dirtyKeys.add(rec.key);
+    return;
+  }
+  const json = entryJSON(rec);
+  if (json === "" || json === rec.syncedJSON) return;
+  rec.syncedJSON = json;
+  try {
+    if (typeof bridge.storeSet === "function") {
+      bridge.storeSet(rec.key, { version: rec.version, value: rec.sig.peek() });
+    }
+  } catch (_) {
+  }
+}
+function notify(rec, value) {
+  if (rec.listeners.size === 0) return;
+  for (const fn of Array.from(rec.listeners)) {
+    try {
+      fn(value);
+    } catch (_) {
+    }
+  }
+}
+function initialValue(rec, key) {
+  try {
+    return rec.initial();
+  } catch (err) {
+    reportDiagnostic(key, "initializer threw: " + String(err));
+    throw err;
+  }
+}
+function resolveStoredValue(key, initial, version, migrate, stored, resetByReload) {
+  if (stored === void 0 || stored === null || typeof stored !== "object") {
+    return { value: initialValue({ initial }, key), storedJSON: "" };
+  }
+  const storedJSON = safeJSON({ version: stored.version, value: stored.value });
+  if (resetByReload) {
+    return { value: initialValue({ initial }, key), storedJSON: "" };
+  }
+  const fromVersion = Number(stored.version) || 0;
+  if (fromVersion !== version) {
+    if (typeof migrate === "function") {
+      try {
+        return { value: migrate(stored.value, fromVersion, version), storedJSON: "" };
+      } catch (err) {
+        reportDiagnostic(key, "migration failed from v" + fromVersion + " to v" + version + ": " + String(err));
+        return { value: initialValue({ initial }, key), storedJSON: "" };
+      }
+    }
+    reportDiagnostic(key, "version mismatch stored v" + fromVersion + " != v" + version + "; reset to initial");
+    return { value: initialValue({ initial }, key), storedJSON: "" };
+  }
+  return { value: stored.value, storedJSON };
+}
+function makeHandle(rec) {
+  return {
+    key: rec.key,
+    version: rec.version,
+    get: () => rec.sig.get(),
+    peek: () => rec.sig.peek(),
+    set: (value) => {
+      const next = typeof value === "function" ? value(rec.sig.peek()) : value;
+      if (Object.is(rec.sig.peek(), next)) return;
+      rec.sig.set(next);
+      notify(rec, next);
+      syncRecord(rec);
+    },
+    update: (fn) => {
+      const next = fn(rec.sig.peek());
+      if (Object.is(rec.sig.peek(), next)) return;
+      rec.sig.set(next);
+      notify(rec, next);
+      syncRecord(rec);
+    },
+    reset: () => {
+      const next = initialValue(rec, rec.key);
+      if (!Object.is(rec.sig.peek(), next)) {
+        rec.sig.set(next);
+        notify(rec, next);
+      }
+      syncRecord(rec);
+    },
+    subscribe: (fn) => {
+      if (typeof fn !== "function") return () => {
+      };
+      rec.listeners.add(fn);
+      return () => rec.listeners.delete(fn);
+    }
+  };
+}
+function normalizeOptions(options, version) {
+  const v = version !== void 0 ? version : options && options.version !== void 0 ? options.version : 1;
+  const resetOn = options && options.resetOn ? options.resetOn : "never";
+  if (resetOn !== "hmr" && resetOn !== "reload" && resetOn !== "never") {
+    throw new Error("createStore: invalid resetOn " + String(resetOn));
+  }
+  return {
+    version: Math.max(1, Math.floor(Number(v) || 1)),
+    migrate: options ? options.migrate : void 0,
+    resetOn
+  };
+}
+function createStore(key, initial, options) {
+  const storeKey = String(key || "");
+  if (!storeKey) throw new Error("createStore: key must be a non-empty string");
+  const opts = normalizeOptions(options);
+  const initialFn = typeof initial === "function" ? initial : () => initial;
+  let rec = registry.get(storeKey);
+  if (rec) {
+    if (rec.version !== opts.version || rec.resetOn !== opts.resetOn) {
+      const stored2 = { version: rec.version, value: rec.sig.peek() };
+      const resolved2 = resolveStoredValue(
+        storeKey,
+        initialFn,
+        opts.version,
+        opts.migrate,
+        stored2,
+        false
+      );
+      rec.version = opts.version;
+      rec.resetOn = opts.resetOn;
+      rec.initial = initialFn;
+      rec.migrate = opts.migrate;
+      if (!Object.is(rec.sig.peek(), resolved2.value)) {
+        rec.sig.set(resolved2.value);
+        notify(rec, resolved2.value);
+      }
+      rec.syncedJSON = resolved2.storedJSON;
+      syncRecord(rec);
+    }
+    return makeHandle(rec);
+  }
+  const ctx = bridgeContext();
+  const snapshot = bridgeSnapshot();
+  const stored = snapshot[storeKey];
+  const resetByReload = ctx.mode === "reload" && opts.resetOn === "reload";
+  const resolved = resolveStoredValue(
+    storeKey,
+    initialFn,
+    opts.version,
+    opts.migrate,
+    stored,
+    resetByReload
+  );
+  rec = {
+    key: storeKey,
+    version: opts.version,
+    resetOn: opts.resetOn,
+    initial: initialFn,
+    migrate: opts.migrate,
+    sig: signal(resolved.value),
+    listeners: /* @__PURE__ */ new Set(),
+    syncedJSON: resolved.storedJSON
+  };
+  registry.set(storeKey, rec);
+  syncRecord(rec);
+  return makeHandle(rec);
+}
+function resetStore(key) {
+  const rec = registry.get(String(key));
+  if (!rec) return false;
+  makeHandle(rec).reset();
+  return true;
+}
+function resetAllStores() {
+  for (const rec of registry.values()) {
+    makeHandle(rec).reset();
+  }
+}
+function listStores() {
+  return Array.from(registry.keys()).sort();
+}
+function getRegisteredStore(key) {
+  const rec = registry.get(String(key));
+  return rec ? makeHandle(rec) : void 0;
+}
+var currentScope = null;
+function getCurrentProviderScope() {
+  return currentScope;
+}
+function setCurrentProviderScope(scope) {
+  const prev = currentScope;
+  currentScope = scope;
+  return prev;
+}
+function createProviderScope(parent, stores) {
+  return { parent, stores };
+}
+function lookupStoreInScope(key) {
+  for (let scope = currentScope; scope; scope = scope.parent) {
+    const hit = scope.stores.get(key);
+    if (hit) return hit;
+  }
+  return getRegisteredStore(key);
+}
+function StoreProvider(props = {}) {
+  return {
+    kind: "provider",
+    store: props.store,
+    stores: props.stores,
+    children: props.children,
+    key: props.key
+  };
+}
+function useStore(arg) {
+  if (arg && typeof arg === "object" && typeof arg.get === "function") {
+    return arg;
+  }
+  if (typeof arg === "string") {
+    return lookupStoreInScope(arg);
+  }
+  return void 0;
+}
+function beginStoreTransaction() {
+  txnSnapshot = /* @__PURE__ */ new Map();
+  for (const [key, rec] of registry) {
+    txnSnapshot.set(key, {
+      rec,
+      value: rec.sig.peek(),
+      version: rec.version,
+      resetOn: rec.resetOn,
+      initial: rec.initial,
+      migrate: rec.migrate,
+      syncedJSON: rec.syncedJSON
+    });
+  }
+  syncSuspended = true;
+  dirtyKeys.clear();
+}
+function abortStoreTransaction() {
+  const snap = txnSnapshot;
+  txnSnapshot = null;
+  syncSuspended = false;
+  dirtyKeys.clear();
+  if (!snap) return;
+  for (const key of Array.from(registry.keys())) {
+    if (!snap.has(key)) registry.delete(key);
+  }
+  for (const [key, s] of snap) {
+    registry.set(key, s.rec);
+    s.rec.version = s.version;
+    s.rec.resetOn = s.resetOn;
+    s.rec.initial = s.initial;
+    s.rec.migrate = s.migrate;
+    s.rec.syncedJSON = s.syncedJSON;
+    if (!Object.is(s.rec.sig.peek(), s.value)) {
+      s.rec.sig.set(s.value);
+    }
+  }
+}
+function commitStoreTransaction(resetOnHMR) {
+  txnSnapshot = null;
+  syncSuspended = false;
+  if (resetOnHMR) {
+    for (const rec of registry.values()) {
+      if (rec.resetOn !== "hmr") continue;
+      const next = rec.initial();
+      if (!Object.is(rec.sig.peek(), next)) {
+        rec.sig.set(next);
+      }
+      notify(rec, next);
+      dirtyKeys.add(rec.key);
+    }
+  }
+  const keys = Array.from(dirtyKeys);
+  dirtyKeys.clear();
+  for (const key of keys) {
+    const rec = registry.get(key);
+    if (rec) syncRecord(rec);
+  }
+}
+function storeRegistrySnapshot() {
+  return Array.from(registry.values()).map((rec) => ({
+    key: rec.key,
+    version: rec.version,
+    resetOn: rec.resetOn
+  }));
+}
+function __mygo_store_apply(key, entryJSON2) {
+  const storeKey = String(key || "");
+  if (!storeKey) return;
+  let entry = null;
+  try {
+    entry = typeof entryJSON2 === "string" ? JSON.parse(entryJSON2) : entryJSON2 && typeof entryJSON2 === "object" ? entryJSON2 : null;
+  } catch (_) {
+    return;
+  }
+  if (!entry || typeof entry !== "object") return;
+  if (entry.deleted === true) {
+    resetStore(storeKey);
+    return;
+  }
+  const rec = registry.get(storeKey);
+  if (!rec) {
+    return;
+  }
+  const version = Math.max(1, Math.floor(Number(entry.version) || rec.version));
+  let next = entry.value;
+  if (version !== rec.version) {
+    if (typeof rec.migrate === "function") {
+      try {
+        next = rec.migrate(next, version, rec.version);
+      } catch (err) {
+        reportDiagnostic(storeKey, "migration failed from v" + version + " to v" + rec.version + ": " + String(err));
+        next = rec.initial();
+      }
+    } else {
+      reportDiagnostic(storeKey, "version mismatch stored v" + version + " != v" + rec.version + "; reset to initial");
+      next = rec.initial();
+    }
+  }
+  const changed = !Object.is(rec.sig.peek(), next);
+  if (changed) {
+    rec.sig.set(next);
+    notify(rec, next);
+  }
+  const json = safeJSON({ version: rec.version, value: next });
+  if (changed && json !== rec.syncedJSON) {
+    syncRecord(rec);
+  } else {
+    rec.syncedJSON = json;
+  }
+}
+function __mygo_store_reset(key) {
+  resetStore(String(key || ""));
+}
+
 // packages/core/src/jsx.ts
 function host(type, props) {
   return { kind: "host", type, props: props || {} };
@@ -438,12 +823,41 @@ function jsx(type, props, key) {
   if (type === Fragment) {
     return { kind: "fragment", children: props ? props.children : null, key };
   }
+  if (type === Show) {
+    const p = props || {};
+    return {
+      kind: "show",
+      when: p.when,
+      children: p.children,
+      fallback: p.fallback !== void 0 ? p.fallback : p.otherwise,
+      key
+    };
+  }
+  if (type === For) {
+    const p = props || {};
+    let rowKey = p.key;
+    if (rowKey === void 0 && key !== void 0) rowKey = key;
+    return {
+      kind: "for",
+      each: p.each,
+      key: rowKey,
+      render: p.children !== void 0 ? p.children : p.render
+    };
+  }
+  if (type === Dynamic) {
+    const p = props || {};
+    return {
+      kind: "dynamic",
+      component: p.component,
+      props: p.props !== void 0 ? p.props : p,
+      key
+    };
+  }
+  if (type === StoreProvider) {
+    return StoreProvider({ ...props || {}, key });
+  }
   if (typeof type === "function") {
-    let merged = props || {};
-    if (type === For && key !== void 0 && merged.key === void 0) {
-      merged = { ...merged, key };
-    }
-    return { kind: "component", component: type, props: merged, key };
+    return { kind: "component", component: type, props: props || {}, key };
   }
   if (typeof type === "string") {
     return { kind: "host", type, props: props || {}, key };
@@ -741,6 +1155,53 @@ function __mygo_restore_dev_state(state) {
   hasPendingDevState = true;
 }
 
+// packages/core/src/hmr/state.ts
+var activeContext = null;
+var cells = /* @__PURE__ */ new Map();
+function setHmrStateContext(ctx) {
+  const prev = activeContext;
+  activeContext = ctx;
+  return prev;
+}
+function __mygo_hmr_state(siteId, init) {
+  const ctx = activeContext;
+  if (!ctx) return init();
+  if (ctx.onAccess) ctx.onAccess();
+  const key = ctx.moduleId + "#" + String(siteId);
+  const prev = cells.get(key);
+  if (prev && prev.initHash === ctx.initHash && prev.depsSig === ctx.depsSig) {
+    return prev.value;
+  }
+  const value = init();
+  cells.set(key, { value, initHash: ctx.initHash, depsSig: ctx.depsSig });
+  return value;
+}
+function snapshotHmrStateCells() {
+  return new Map(cells);
+}
+function restoreHmrStateCells(snap) {
+  cells.clear();
+  for (const [key, cell] of snap) cells.set(key, cell);
+}
+function deleteHmrModuleStateCells(moduleId) {
+  const prefix = moduleId + "#";
+  for (const key of Array.from(cells.keys())) {
+    if (key.indexOf(prefix) === 0) cells.delete(key);
+  }
+}
+function pruneHmrModuleStateCells(moduleId, initHash, depsSig) {
+  const prefix = moduleId + "#";
+  for (const [key, cell] of Array.from(cells.entries())) {
+    if (key.indexOf(prefix) !== 0) continue;
+    if (cell.initHash !== initHash || cell.depsSig !== depsSig) {
+      cells.delete(key);
+    }
+  }
+}
+function hmrStateCellCount() {
+  return cells.size;
+}
+
 // packages/core/src/host/entries.ts
 var CONTROLLED_KEYS = /* @__PURE__ */ new Set(["value", "checked", "selected", "index", "open", "size"]);
 var HostNode = class extends Owner {
@@ -756,6 +1217,18 @@ var HostNode = class extends Owner {
   // "children" dynamic marker once child descriptors are mounted.
   createOp = null;
   dynamicChildren = false;
+  // Identity metadata used by HMR tree reconciliation.
+  entryKind = "host";
+  key = void 0;
+  // Dynamic prop markers actually sent in the create op, and whether
+  // "children" was included in the dynamic marker list.
+  dynamicKeys = [];
+  hasDynamicChildren = false;
+  // Prop keys written by the current bindings (for reset on removal).
+  boundKeys = [];
+  // Stable per-event callback bindings reused across host prop rebinding so
+  // callback IDs/handle counts do not grow on HMR rerenders.
+  eventBindings = null;
   constructor(type, initialProps, createText, dynamic, parentOwner) {
     super(parentOwner || rootOwner);
     this.type = type;
@@ -776,6 +1249,10 @@ var HostNode = class extends Owner {
         op.dynamic = ["children"];
       }
     }
+    if (op && Array.isArray(op.dynamic)) {
+      this.dynamicKeys = op.dynamic.filter((k) => k !== "children");
+      this.hasDynamicChildren = op.dynamic.includes("children");
+    }
     this.createOp = null;
     this.dynamicChildren = false;
   }
@@ -791,10 +1268,22 @@ var HostNode = class extends Owner {
     if (entries) {
       for (const entry of entries) entry.disposeTree();
     }
+    if (this.eventBindings !== null) {
+      for (const key of Object.keys(this.eventBindings)) {
+        const b = this.eventBindings[key];
+        if (b && typeof b.cbId === "number") unregisterCallback(b.cbId);
+      }
+      this.eventBindings = null;
+    }
     super.dispose();
   }
   disposeTree() {
     this.dispose();
+  }
+  // Tear down prop/style/event bindings while keeping the node identity and
+  // child entries alive (used before rebinding a reused host node).
+  disposeBindings() {
+    this.disposeCleanups();
   }
   updateMirror(key, value) {
     let mirror = this.mirror;
@@ -868,6 +1357,12 @@ function syncNodeChildren(parentID, prev, desired) {
 var CompositeEntry = class extends Owner {
   parentHost;
   children = [];
+  entryKind = "fragment";
+  key = void 0;
+  // Plain component identity (for reconciliation under HMR trees).
+  componentFn = null;
+  componentProps = null;
+  renderOwner = null;
   constructor(parentOwner, parentHost) {
     super(parentOwner);
     this.parentHost = parentHost;
@@ -889,6 +1384,16 @@ var CompositeEntry = class extends Owner {
 var ShowEntry = class extends Owner {
   parentHost;
   branch = [];
+  entryKind = "show";
+  key = void 0;
+  when = void 0;
+  childrenDesc = void 0;
+  fallbackDesc = void 0;
+  providerScope = null;
+  effect = null;
+  lastOn = false;
+  hasBranch = false;
+  reconcileCapable = false;
   constructor(parentOwner, parentHost) {
     super(parentOwner);
     this.parentHost = parentHost;
@@ -908,6 +1413,14 @@ var ShowEntry = class extends Owner {
 var ForEntry = class extends Owner {
   parentHost;
   rows = [];
+  entryKind = "for";
+  key = void 0;
+  each = void 0;
+  keyFn = void 0;
+  render = void 0;
+  providerScope = null;
+  effect = null;
+  reconcileCapable = false;
   constructor(parentOwner, parentHost) {
     super(parentOwner);
     this.parentHost = parentHost;
@@ -924,9 +1437,18 @@ var ForEntry = class extends Owner {
     this.rows = [];
     for (const row of rows) {
       for (const entry of row.entries) entry.disposeTree();
+      if (row.renderOwner && row.renderOwner !== row.owner) row.renderOwner.dispose();
       row.owner.dispose();
     }
     this.dispose();
+  }
+};
+var ProviderEntry = class extends CompositeEntry {
+  stores = null;
+  scope = null;
+  constructor(parentOwner, parentHost) {
+    super(parentOwner, parentHost);
+    this.entryKind = "provider";
   }
 };
 
@@ -995,257 +1517,10 @@ function captureStyle(getter, animSpec) {
   return withCapture(() => resolveStyleGetter(getter, animSpec));
 }
 
-// packages/core/src/hmr/registry.ts
-function isHmrProxy(value) {
-  return typeof value === "function" && value.__mygoHmrProxy === true;
-}
-function createHmrProxy(id) {
-  const proxy = function(...args) {
-    proxy.__mygoHmrRenders = (proxy.__mygoHmrRenders || 0) + 1;
-    return proxy.__mygoHmrTarget.apply(this, args);
-  };
-  proxy.__mygoHmrProxy = true;
-  proxy.__mygoHmrId = id;
-  proxy.__mygoHmrTarget = null;
-  proxy.__mygoHmrSignature = "";
-  proxy.__mygoHmrRenders = 0;
-  return proxy;
-}
-function functionText(target) {
-  try {
-    return Function.prototype.toString.call(target);
-  } catch (_) {
-    return String(target);
-  }
-}
-var instances = /* @__PURE__ */ new Set();
-function registerHmrInstance(inst) {
-  instances.add(inst);
-}
-function unregisterHmrInstance(inst) {
-  instances.delete(inst);
-}
-function hasHmrInstance(inst) {
-  return instances.has(inst);
-}
-function hmrInstanceSnapshot() {
-  return Array.from(instances);
-}
-function hmrInstanceCount() {
-  return instances.size;
-}
-function hmrFailedInstanceCount() {
-  let count = 0;
-  for (const inst of instances) {
-    if (inst.failed) count++;
-  }
-  return count;
-}
-
-// packages/core/src/host/mount.ts
-function normalizeDescriptor(desc) {
-  if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
-  if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
-  if (typeof desc === "function") return { kind: "text", value: desc };
-  if (isSignalLike(desc)) {
-    const sig = desc;
-    return { kind: "text", value: () => sig.get() };
-  }
-  if (Array.isArray(desc)) return { kind: "fragment", children: desc };
-  if (typeof desc === "object") {
-    if (desc.kind) return desc;
-    return { kind: "text", value: String(desc) };
-  }
-  return null;
-}
-function mountChildrenInto(value, out, parentHost) {
-  if (value === null || value === void 0 || typeof value === "boolean") return;
-  if (Array.isArray(value)) {
-    for (const item of value) mountChildrenInto(item, out, parentHost);
-    return;
-  }
-  if (typeof value === "string" || typeof value === "number" || typeof value === "function" || isSignalLike(value)) {
-    out.push(mountTextValue(value, parentHost, getCurrentOwner() || rootOwner));
-    return;
-  }
-  const norm = normalizeDescriptor(value);
-  if (!norm) return;
-  const entry = mountDescriptor(norm, parentHost);
-  if (entry) out.push(entry);
-}
-function mountDescriptor(desc, parentHost) {
-  const norm = normalizeDescriptor(desc);
-  if (!norm) return null;
-  const parentOwner = getCurrentOwner() || rootOwner;
-  switch (norm.kind) {
-    case "host":
-      return mountHostEntry(norm, parentHost, parentOwner);
-    case "text":
-      return mountTextEntry(norm, parentHost, parentOwner);
-    case "fragment": {
-      const entry = new CompositeEntry(parentOwner, parentHost);
-      const prevOwner = getCurrentOwner();
-      setCurrentOwner(entry);
-      try {
-        mountChildrenInto(norm.children, entry.children, parentHost);
-      } finally {
-        setCurrentOwner(prevOwner);
-      }
-      return entry;
-    }
-    case "component": {
-      if (isHmrProxy(norm.component)) {
-        return mountHmrComponentEntry(norm, parentHost, parentOwner);
-      }
-      const entry = new CompositeEntry(parentOwner, parentHost);
-      const prevOwner = getCurrentOwner();
-      setCurrentOwner(entry);
-      try {
-        let rendered = null;
-        try {
-          rendered = norm.component(norm.props || {});
-        } catch (err) {
-          reportError(err);
-        }
-        mountChildrenInto(rendered, entry.children, parentHost);
-      } finally {
-        setCurrentOwner(prevOwner);
-      }
-      return entry;
-    }
-    case "show":
-      return mountShowEntry(norm, parentHost, parentOwner);
-    case "for":
-      return mountForEntry(norm, parentHost, parentOwner);
-    case "dynamic":
-      return mountDynamicEntry(norm, parentHost, parentOwner);
-    default:
-      return null;
-  }
-}
+// packages/core/src/host/props.ts
 var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
 var EMPTY_CONTROLLED = [];
-function mountHmrComponentEntry(norm, parentHost, parentOwner) {
-  parentHost.dynamicChildren = true;
-  const entry = new CompositeEntry(parentOwner, parentHost);
-  const proxy = norm.component;
-  const inst = {
-    entry,
-    proxy,
-    props: norm.props || {},
-    signature: proxy.__mygoHmrSignature,
-    renderOwner: null,
-    renders: 0,
-    failed: false
-  };
-  entry.__mygoHmrInst = inst;
-  registerHmrInstance(inst);
-  const originalDisposeTree = entry.disposeTree.bind(entry);
-  entry.disposeTree = function() {
-    unregisterHmrInstance(inst);
-    originalDisposeTree();
-  };
-  renderHmrInstance(inst);
-  return entry;
-}
-function renderHmrInstance(inst) {
-  const entry = inst.entry;
-  const prevOwner = getCurrentOwner();
-  const nextOwner = new Owner(entry);
-  let rendered = null;
-  let failed = false;
-  setCurrentOwner(nextOwner);
-  try {
-    rendered = inst.proxy(inst.props);
-  } catch (err) {
-    failed = true;
-    inst.failed = true;
-    reportError(err);
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  if (failed) {
-    nextOwner.dispose();
-    inst.signature = inst.proxy.__mygoHmrSignature;
-    return false;
-  }
-  const oldChildren = entry.children;
-  entry.children = [];
-  for (const child of oldChildren) child.disposeTree();
-  if (inst.renderOwner) {
-    inst.renderOwner.dispose();
-    inst.renderOwner = null;
-  }
-  inst.renderOwner = nextOwner;
-  inst.failed = false;
-  inst.renders++;
-  setCurrentOwner(nextOwner);
-  try {
-    mountChildrenInto(rendered, entry.children, entry.parentHost);
-  } catch (err) {
-    inst.failed = true;
-    reportError(err);
-  } finally {
-    setCurrentOwner(prevOwner);
-  }
-  inst.signature = inst.proxy.__mygoHmrSignature;
-  return !inst.failed;
-}
-function rerenderHmrChangedInstances() {
-  const list = hmrInstanceSnapshot();
-  let changed = 0;
-  for (const inst of list) {
-    if (!hasHmrInstance(inst)) continue;
-    if (inst.signature !== inst.proxy.__mygoHmrSignature) {
-      renderHmrInstance(inst);
-      inst.entry.parentHost.syncChildren();
-      changed++;
-    }
-  }
-  if (changed > 0) flushOps();
-  return changed;
-}
-function disposeHmrModuleComponents(moduleId) {
-  const prefix = moduleId + "#";
-  const list = hmrInstanceSnapshot();
-  let disposed = 0;
-  const hosts = [];
-  for (const inst of list) {
-    if (!hasHmrInstance(inst)) continue;
-    if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
-    const host2 = inst.entry.parentHost;
-    inst.entry.disposeTree();
-    if (host2 && hosts.indexOf(host2) < 0) hosts.push(host2);
-    disposed++;
-  }
-  for (const host2 of hosts) host2.syncChildren();
-  if (disposed > 0) flushOps();
-  return disposed;
-}
-function resyncControlledProps(node, controlledGetters, payload) {
-  if (controlledGetters.length === 0) return;
-  const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
-  const eventValue = hasValue ? payload.value : void 0;
-  for (const [key, getter] of controlledGetters) {
-    let v;
-    try {
-      v = getter();
-    } catch (err) {
-      reportError(err);
-      continue;
-    }
-    if (v === void 0) v = null;
-    if (hasValue && Object.is(v, eventValue)) {
-      node.updateMirror(key, v);
-      continue;
-    }
-    node.setProp(key, v, true, node.lastNativeSeq);
-  }
-}
-function mountHostEntry(desc, _parentHost, parentOwner) {
-  const type = desc.type;
-  const props = desc.props || {};
-  const childrenValue = props.children;
+function prepareHostProps(props) {
   const initial = {};
   let dynamicProps = null;
   let events = null;
@@ -1374,13 +1649,6 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
     if (dynamicNames === null) dynamicNames = [];
     dynamicNames.push("style");
   }
-  const node = new HostNode(
-    type,
-    initial,
-    false,
-    dynamicNames !== null ? dynamicNames : void 0,
-    parentOwner
-  );
   let controlledGetters = EMPTY_CONTROLLED;
   if (dynamicProps !== null) {
     for (const [k, getter] of dynamicProps) {
@@ -1390,31 +1658,95 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
       }
     }
   }
+  const boundSet = /* @__PURE__ */ new Set();
+  for (const k of Object.keys(initial)) boundSet.add(k);
+  if (dynamicProps !== null) {
+    for (const [k] of dynamicProps) boundSet.add(k);
+  }
+  if (dynamicStyle) boundSet.add("style");
+  return {
+    initial,
+    dynamicProps,
+    dynamicNames,
+    events,
+    dynamicStyle,
+    dynamicAnim,
+    styleDeps,
+    controlledGetters,
+    boundKeys: Array.from(boundSet)
+  };
+}
+function resyncControlledProps(node, controlledGetters, payload) {
+  if (controlledGetters.length === 0) return;
+  const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
+  const eventValue = hasValue ? payload.value : void 0;
+  for (const [key, getter] of controlledGetters) {
+    let v;
+    try {
+      v = getter();
+    } catch (err) {
+      reportError(err);
+      continue;
+    }
+    if (v === void 0) v = null;
+    if (hasValue && Object.is(v, eventValue)) {
+      node.updateMirror(key, v);
+      continue;
+    }
+    node.setProp(key, v, true, node.lastNativeSeq);
+  }
+}
+function bindHostProps(node, prep) {
+  const controlledGetters = prep.controlledGetters;
   const prevOwner = getCurrentOwner();
   setCurrentOwner(node);
   try {
-    if (events !== null) {
-      for (const [event, fn] of events) {
-        const cbId = registerCallback((payload) => {
-          if (!hasCallback(cbId)) return;
+    const desiredEvents = {};
+    if (prep.events !== null) {
+      for (const [event, fn] of prep.events) {
+        desiredEvents[event] = true;
+        if (node.eventBindings === null) node.eventBindings = /* @__PURE__ */ Object.create(null);
+        const existing = node.eventBindings[event];
+        if (existing) {
+          existing.handler = fn;
+          existing.controlledGetters = controlledGetters;
+          continue;
+        }
+        const binding = {
+          cbId: 0,
+          handler: fn,
+          controlledGetters,
+          event
+        };
+        binding.cbId = registerCallback((payload) => {
+          if (!hasCallback(binding.cbId)) return;
           const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
           if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
           try {
-            fn(payload);
+            binding.handler(payload);
           } catch (err) {
             reportError(err);
           }
-          if (event === "change") resyncControlledProps(node, controlledGetters, payload);
+          if (event === "change") resyncControlledProps(node, binding.controlledGetters, payload);
         });
-        node.addCleanup(() => {
-          unregisterCallback(cbId);
-        });
-        opAddEvent(node.id, event, cbId);
+        node.eventBindings[event] = binding;
+        opAddEvent(node.id, event, binding.cbId);
       }
     }
-    if (dynamicStyle) {
-      const styleGetter = dynamicStyle;
-      const anim = dynamicAnim;
+    if (node.eventBindings !== null) {
+      for (const event of Object.keys(node.eventBindings)) {
+        if (desiredEvents[event]) continue;
+        const b = node.eventBindings[event];
+        if (b && typeof b.cbId === "number") {
+          opRemoveEvent(node.id, event, b.cbId);
+          unregisterCallback(b.cbId);
+        }
+        delete node.eventBindings[event];
+      }
+    }
+    if (prep.dynamicStyle) {
+      const styleGetter = prep.dynamicStyle;
+      const anim = prep.dynamicAnim;
       const runStyle = () => {
         let spec;
         try {
@@ -1426,14 +1758,14 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
         const id = internStyle(spec);
         node.setProp("style", id);
       };
-      if (styleDeps) {
-        createSeededEffect(node, runStyle, styleDeps);
+      if (prep.styleDeps) {
+        createSeededEffect(node, runStyle, prep.styleDeps);
       } else {
         createOwnedEffect(node, runStyle, true);
       }
     }
-    if (dynamicProps !== null) {
-      for (const [key, getter, deps] of dynamicProps) {
+    if (prep.dynamicProps !== null) {
+      for (const [key, getter, deps] of prep.dynamicProps) {
         const runProp = () => {
           let v = key === "text" ? normalizeText(getter()) : getter();
           if (v === void 0) {
@@ -1455,22 +1787,11 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
         }
       }
     }
-    if (type !== "Text" && type !== "Button" && childrenValue !== void 0) {
-      const entries = [];
-      node.entries = entries;
-      mountChildrenInto(childrenValue, entries, node);
-      node.syncChildren();
-    }
   } finally {
     setCurrentOwner(prevOwner);
   }
-  node.sealCreate();
-  return node;
 }
-function mountTextEntry(desc, _parentHost, parentOwner) {
-  return mountTextValue(desc.value, _parentHost, parentOwner);
-}
-function mountTextValue(rawValue, _parentHost, parentOwner) {
+function prepareTextValue(rawValue) {
   let value = rawValue;
   if (isSignalLike(value)) {
     const sig = value;
@@ -1493,73 +1814,921 @@ function mountTextValue(rawValue, _parentHost, parentOwner) {
     initial = value === void 0 || value === null ? "" : String(value);
   }
   const tracked = failed || deps !== null;
-  const node = new HostNode("Text", { text: initial }, true, tracked ? ["text"] : void 0, parentOwner);
-  if (tracked) {
-    const runText = () => {
-      const v = value();
-      node.setProp("text", normalizeText(v));
-    };
-    if (failed) {
-      createOwnedEffect(node, runText, true);
+  return { initial, getter: isGetter ? value : null, deps, tracked, failed };
+}
+function bindTextNode(node, prep) {
+  if (!prep.tracked || !prep.getter) return;
+  const runText = () => {
+    const v = prep.getter();
+    node.setProp("text", normalizeText(v));
+  };
+  if (prep.failed) {
+    createOwnedEffect(node, runText, true);
+  } else {
+    createSeededEffect(node, runText, prep.deps);
+  }
+}
+
+// packages/core/src/hmr/registry.ts
+function isHmrProxy(value) {
+  return typeof value === "function" && value.__mygoHmrProxy === true;
+}
+function createHmrProxy(id) {
+  const proxy = function(...args) {
+    proxy.__mygoHmrRenders = (proxy.__mygoHmrRenders || 0) + 1;
+    return proxy.__mygoHmrTarget.apply(this, args);
+  };
+  proxy.__mygoHmrProxy = true;
+  proxy.__mygoHmrId = id;
+  proxy.__mygoHmrTarget = null;
+  proxy.__mygoHmrSignature = "";
+  proxy.__mygoHmrRenders = 0;
+  return proxy;
+}
+function functionText(target) {
+  try {
+    return Function.prototype.toString.call(target);
+  } catch (_) {
+    return String(target);
+  }
+}
+var instances = /* @__PURE__ */ new Set();
+function registerHmrInstance(inst) {
+  instances.add(inst);
+}
+function unregisterHmrInstance(inst) {
+  instances.delete(inst);
+}
+function hasHmrInstance(inst) {
+  return instances.has(inst);
+}
+function hmrInstanceSnapshot() {
+  return Array.from(instances);
+}
+function hmrInstanceCount() {
+  return instances.size;
+}
+function hmrFailedInstanceCount() {
+  let count = 0;
+  for (const inst of instances) {
+    if (inst.failed) count++;
+  }
+  return count;
+}
+
+// packages/core/src/host/reconcile.ts
+var updatePassActive = false;
+var updateRerenderCount = 0;
+function beginUpdatePass() {
+  updatePassActive = true;
+  updateRerenderCount = 0;
+}
+function endUpdatePass() {
+  const count = updateRerenderCount;
+  updatePassActive = false;
+  updateRerenderCount = 0;
+  return count;
+}
+function shallowEqualProps(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const ak = Object.keys(a);
+  const bk = Object.keys(b);
+  if (ak.length !== bk.length) return false;
+  for (const k of ak) {
+    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+    if (!Object.is(a[k], b[k])) return false;
+  }
+  return true;
+}
+function expandDescriptors(value, out) {
+  if (value === null || value === void 0 || typeof value === "boolean") return;
+  if (Array.isArray(value)) {
+    for (const item of value) expandDescriptors(item, out);
+    return;
+  }
+  const norm = normalizeDescriptor(value);
+  if (!norm) return;
+  if (norm.kind === "fragment" && Array.isArray(norm.children)) {
+  }
+  out.push(norm);
+}
+function isProviderMapEqual(oldScope, norm) {
+  const map = /* @__PURE__ */ new Map();
+  if (norm.store && typeof norm.store === "object" && typeof norm.store.key === "string") {
+    map.set(norm.store.key, norm.store);
+  }
+  if (norm.stores && typeof norm.stores === "object") {
+    for (const k of Object.keys(norm.stores)) {
+      const s = norm.stores[k];
+      if (s && typeof s === "object" && typeof s.get === "function") map.set(k, s);
+    }
+  }
+  if (oldScope.stores.size !== map.size) return false;
+  for (const [k, v] of map) {
+    if (!oldScope.stores.has(k) || oldScope.stores.get(k) !== v) return false;
+  }
+  return true;
+}
+function mountHmrComponentEntry(norm, parentHost, parentOwner) {
+  parentHost.dynamicChildren = true;
+  const entry = new CompositeEntry(parentOwner, parentHost);
+  entry.entryKind = "component";
+  entry.key = getDescriptorKey(norm);
+  const proxy = norm.component;
+  const props = norm.props || {};
+  entry.componentFn = proxy;
+  entry.componentProps = props;
+  const inst = {
+    entry,
+    proxy,
+    props,
+    signature: "",
+    renderOwner: null,
+    renders: 0,
+    failed: false,
+    scope: getCurrentProviderScope()
+  };
+  entry.__mygoHmrInst = inst;
+  registerHmrInstance(inst);
+  const originalDisposeTree = entry.disposeTree.bind(entry);
+  entry.disposeTree = function() {
+    unregisterHmrInstance(inst);
+    originalDisposeTree();
+  };
+  renderHmrInstance(inst);
+  return entry;
+}
+function renderHmrInstance(inst) {
+  const entry = inst.entry;
+  const prevOwner = getCurrentOwner();
+  const prevScope = getCurrentProviderScope();
+  const nextOwner = new Owner(entry);
+  let rendered = null;
+  let failed = false;
+  const wasRendered = inst.renders > 0;
+  setCurrentOwner(nextOwner);
+  setCurrentProviderScope(inst.scope);
+  try {
+    rendered = inst.proxy(inst.props);
+  } catch (err) {
+    failed = true;
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentProviderScope(prevScope);
+    setCurrentOwner(prevOwner);
+  }
+  if (failed) {
+    nextOwner.dispose();
+    inst.signature = inst.proxy.__mygoHmrSignature;
+    if (wasRendered && updatePassActive) updateRerenderCount++;
+    return false;
+  }
+  if (inst.renderOwner) {
+    inst.renderOwner.dispose();
+    inst.renderOwner = null;
+  }
+  inst.renderOwner = nextOwner;
+  let mountFailed = false;
+  setCurrentOwner(entry);
+  try {
+    entry.children = reconcileChildrenInto(
+      rendered,
+      entry.children,
+      entry.parentHost,
+      entry,
+      { hmrTree: true, providerScope: inst.scope }
+    );
+    entry.parentHost.syncChildren();
+  } catch (err) {
+    mountFailed = true;
+    inst.failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  inst.renders++;
+  inst.signature = inst.proxy.__mygoHmrSignature;
+  if (!mountFailed) inst.failed = false;
+  if (wasRendered && updatePassActive) updateRerenderCount++;
+  return !inst.failed;
+}
+function entryMatches(entry, norm) {
+  if (!entry || entry.disposed) return false;
+  const key = getDescriptorKey(norm);
+  switch (norm.kind) {
+    case "host":
+      return entry instanceof HostNode && entry.entryKind === "host" && entry.type === norm.type && entry.key === key;
+    case "text":
+      return entry instanceof HostNode && entry.entryKind === "text" && entry.key === key;
+    case "component": {
+      if (isHmrProxy(norm.component)) {
+        const inst = entry.__mygoHmrInst;
+        return entry instanceof CompositeEntry && !!inst && inst.proxy === norm.component && entry.key === key;
+      }
+      return entry instanceof CompositeEntry && entry.entryKind === "component" && entry.componentFn === norm.component && entry.key === key;
+    }
+    case "fragment":
+      return entry instanceof CompositeEntry && entry.entryKind === "fragment" && entry.key === key;
+    case "show":
+      return entry instanceof ShowEntry && entry.key === key;
+    case "for":
+      return entry instanceof ForEntry;
+    case "dynamic":
+      return entry instanceof CompositeEntry && entry.entryKind === "dynamic" && entry.componentFn === norm.component && entry.key === key;
+    case "provider":
+      return entry instanceof ProviderEntry && entry.key === key;
+    default:
+      return false;
+  }
+}
+function findMatch(norm, oldEntries, used) {
+  for (let i = 0; i < oldEntries.length; i++) {
+    if (used[i]) continue;
+    if (entryMatches(oldEntries[i], norm)) return i;
+  }
+  return -1;
+}
+function reconcileChildrenInto(value, oldEntries, parentHost, parentOwner, options) {
+  const norms = [];
+  expandDescriptors(value, norms);
+  const old = (oldEntries || []).filter((e) => e && !e.disposed);
+  const used = new Array(old.length).fill(false);
+  const next = [];
+  const prevOwner = getCurrentOwner();
+  const prevScope = getCurrentProviderScope();
+  if (options && Object.prototype.hasOwnProperty.call(options, "providerScope")) {
+    setCurrentProviderScope(options.providerScope === void 0 ? prevScope : options.providerScope);
+  }
+  try {
+    for (const norm of norms) {
+      const idx = findMatch(norm, old, used);
+      let entry = null;
+      if (idx >= 0) {
+        used[idx] = true;
+        entry = tryReuseEntry(old[idx], norm, parentHost);
+        if (entry === null) old[idx].disposeTree();
+      }
+      if (!entry) {
+        const mountPrevOwner = getCurrentOwner();
+        setCurrentOwner(parentOwner);
+        if (options && options.hmrTree) enterHmrMount();
+        try {
+          entry = mountDescriptor(norm, parentHost);
+        } finally {
+          if (options && options.hmrTree) leaveHmrMount();
+          setCurrentOwner(mountPrevOwner);
+        }
+      }
+      if (entry) next.push(entry);
+    }
+  } finally {
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  for (let i = 0; i < old.length; i++) {
+    if (!used[i]) old[i].disposeTree();
+  }
+  return next;
+}
+function tryReuseEntry(old, norm, parentHost) {
+  switch (norm.kind) {
+    case "host":
+      return tryReuseHost(old, norm);
+    case "text":
+      return tryReuseText(old, norm);
+    case "component": {
+      if (isHmrProxy(norm.component)) return tryReuseHmrProxy(old, norm);
+      return tryReusePlainComponent(old, norm, parentHost);
+    }
+    case "fragment": {
+      const entry = old;
+      const prevOwner = getCurrentOwner();
+      setCurrentOwner(entry);
+      try {
+        entry.children = reconcileChildrenInto(
+          norm.children,
+          entry.children,
+          parentHost,
+          entry,
+          { hmrTree: true }
+        );
+      } finally {
+        setCurrentOwner(prevOwner);
+      }
+      parentHost.syncChildren();
+      return entry;
+    }
+    case "show":
+      return updateShowEntry(old, norm, parentHost);
+    case "for":
+      return updateForEntry(old, norm, parentHost);
+    case "dynamic":
+      return updateDynamicEntry(old, norm, parentHost);
+    case "provider":
+      return updateProviderEntry(old, norm, parentHost);
+    default:
+      return null;
+  }
+}
+function tryReuseHost(old, norm) {
+  if (old.type !== norm.type) return null;
+  const props = norm.props || {};
+  const prep = prepareHostProps(props);
+  for (const key of prep.boundKeys) {
+    if (old.dynamicKeys.indexOf(key) < 0) return null;
+  }
+  const hasNewChildren = norm.type !== "Text" && norm.type !== "Button" && props.children !== void 0;
+  if (hasNewChildren && !old.hasDynamicChildren) return null;
+  old.disposeBindings();
+  const nextBound = new Set(prep.boundKeys);
+  for (const oldKey of old.boundKeys) {
+    if (!nextBound.has(oldKey)) {
+      old.setProp(oldKey, oldKey === "style" ? 0 : null);
+    }
+  }
+  for (const key of Object.keys(prep.initial)) {
+    old.setProp(key, prep.initial[key]);
+  }
+  if (prep.dynamicProps !== null) {
+    for (const [key] of prep.dynamicProps) {
+      if (!Object.prototype.hasOwnProperty.call(prep.initial, key)) {
+        old.setProp(key, key === "style" ? 0 : null);
+      }
+    }
+  }
+  if (prep.dynamicStyle && !Object.prototype.hasOwnProperty.call(prep.initial, "style")) {
+    old.setProp("style", 0);
+  }
+  old.boundKeys = prep.boundKeys;
+  bindHostProps(old, prep);
+  if (norm.type !== "Text" && norm.type !== "Button") {
+    const prevOwner = getCurrentOwner();
+    setCurrentOwner(old);
+    try {
+      if (props.children !== void 0) {
+        old.entries = reconcileChildrenInto(
+          props.children,
+          old.entries || [],
+          old,
+          old,
+          { hmrTree: true }
+        );
+        old.syncChildren();
+      } else if (old.entries && old.entries.length > 0) {
+        old.entries = reconcileChildrenInto(void 0, old.entries, old, old, { hmrTree: true });
+        old.entries = null;
+        old.syncChildren();
+      }
+    } finally {
+      setCurrentOwner(prevOwner);
+    }
+  }
+  return old;
+}
+function tryReuseText(old, norm) {
+  if (old.entryKind !== "text") return null;
+  const prep = prepareTextValue(norm.value);
+  if (prep.tracked && old.dynamicKeys.indexOf("text") < 0) return null;
+  old.disposeBindings();
+  old.setProp("text", prep.initial);
+  old.boundKeys = ["text"];
+  bindTextNode(old, prep);
+  return old;
+}
+function tryReuseHmrProxy(old, norm) {
+  const inst = old.__mygoHmrInst;
+  if (!inst) return null;
+  const newProps = norm.props || {};
+  const sameProps = shallowEqualProps(inst.props, newProps);
+  if (sameProps && inst.signature === inst.proxy.__mygoHmrSignature) {
+    return old;
+  }
+  inst.props = newProps;
+  inst.entry.componentProps = newProps;
+  renderHmrInstance(inst);
+  return old;
+}
+function tryReusePlainComponent(old, norm, parentHost) {
+  const newProps = norm.props || {};
+  if (shallowEqualProps(old.componentProps, newProps)) {
+    return old;
+  }
+  if (!old.renderOwner) return null;
+  const prevOwner = getCurrentOwner();
+  const nextOwner = new Owner(old);
+  let rendered = null;
+  let failed = false;
+  setCurrentOwner(nextOwner);
+  try {
+    rendered = old.componentFn(newProps);
+  } catch (err) {
+    failed = true;
+    reportError(err);
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  if (failed) {
+    nextOwner.dispose();
+    old.componentProps = newProps;
+    return old;
+  }
+  old.renderOwner.dispose();
+  old.renderOwner = nextOwner;
+  old.componentProps = newProps;
+  old.key = getDescriptorKey(norm);
+  setCurrentOwner(old);
+  try {
+    old.children = reconcileChildrenInto(rendered, old.children, parentHost, old, { hmrTree: true });
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  parentHost.syncChildren();
+  return old;
+}
+function updateShowEntry(entry, norm, parentHost) {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.when = norm.when;
+  entry.childrenDesc = norm.children;
+  entry.fallbackDesc = norm.fallback;
+  entry.key = getDescriptorKey(norm);
+  entry.providerScope = getCurrentProviderScope();
+  let on = false;
+  if (typeof entry.when === "function") on = Boolean(entry.when());
+  else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
+    on = Boolean(entry.when.get());
+  } else on = Boolean(entry.when);
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(entry.providerScope);
+  setCurrentOwner(entry);
+  try {
+    if (entry.hasBranch && on === entry.lastOn) {
+      entry.branch = reconcileChildrenInto(
+        on ? entry.childrenDesc : entry.fallbackDesc,
+        entry.branch,
+        parentHost,
+        entry,
+        { hmrTree: true, providerScope: entry.providerScope }
+      );
+      parentHost.syncChildren();
     } else {
-      createSeededEffect(node, runText, deps);
+      const old = entry.branch;
+      const mounted = [];
+      if (entry.reconcileCapable) enterHmrMount();
+      try {
+        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, mounted, parentHost);
+      } finally {
+        if (entry.reconcileCapable) leaveHmrMount();
+      }
+      entry.branch = mounted;
+      entry.lastOn = on;
+      entry.hasBranch = true;
+      parentHost.syncChildren();
+      for (const item of old) item.disposeTree();
+    }
+  } finally {
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  installShowEffect(entry, parentHost);
+  return entry;
+}
+function updateForEntry(entry, norm, parentHost) {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.each = norm.each;
+  entry.keyFn = norm.key;
+  entry.render = norm.render;
+  entry.providerScope = getCurrentProviderScope();
+  let items;
+  if (typeof entry.each === "function") items = entry.each();
+  else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
+    items = entry.each.get();
+  } else items = entry.each;
+  if (!Array.isArray(items)) items = items === null || items === void 0 ? [] : Array.from(items);
+  const oldMap = /* @__PURE__ */ new Map();
+  for (const row of entry.rows) oldMap.set(row.key, row);
+  const nextRows = [];
+  const toDispose = [];
+  const seenKeys = /* @__PURE__ */ new Set();
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(entry.providerScope);
+  if (entry.reconcileCapable) enterHmrMount();
+  try {
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      let key = entry.keyFn ? entry.keyFn(item, i) : i;
+      if (seenKeys.has(key)) {
+        reportError(new Error("For: duplicate key " + String(key)));
+        key = /* @__PURE__ */ Symbol("duplicate-key");
+      }
+      seenKeys.add(key);
+      const existing = oldMap.get(key);
+      if (existing) oldMap.delete(key);
+      let rendered = null;
+      const rowOwner = existing ? existing.owner : new Owner(entry);
+      const prevRowOwner = getCurrentOwner();
+      let renderOwner = existing ? existing.renderOwner || null : null;
+      if (existing && renderOwner) {
+        renderOwner.dispose();
+      }
+      if (existing ? !!existing.renderOwner : entry.reconcileCapable || true) {
+        renderOwner = new Owner(rowOwner);
+      }
+      try {
+        setCurrentOwner(renderOwner || rowOwner);
+        rendered = typeof entry.render === "function" ? entry.render(item, i) : null;
+      } catch (err) {
+        reportError(err);
+      } finally {
+        setCurrentOwner(prevRowOwner);
+      }
+      let entries = existing ? existing.entries : [];
+      if (!existing) {
+        entries = reconcileChildrenInto(rendered, [], parentHost, rowOwner, {
+          hmrTree: true,
+          providerScope: entry.providerScope
+        });
+        nextRows.push({ key, item, owner: rowOwner, entries, renderOwner });
+      } else {
+        entries = reconcileChildrenInto(rendered, entries, parentHost, rowOwner, {
+          hmrTree: true,
+          providerScope: entry.providerScope
+        });
+        existing.item = item;
+        existing.entries = entries;
+        existing.renderOwner = renderOwner;
+        nextRows.push(existing);
+      }
+    }
+  } finally {
+    if (entry.reconcileCapable) leaveHmrMount();
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  for (const row of Array.from(oldMap.values())) toDispose.push(row);
+  entry.rows = nextRows;
+  parentHost.syncChildren();
+  for (const row of toDispose) disposeForRow(row);
+  installForEffect(entry, parentHost);
+  return entry;
+}
+function updateDynamicEntry(entry, norm, parentHost) {
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(entry);
+  try {
+    let nextDesc;
+    if (typeof norm.component === "function") {
+      nextDesc = [
+        {
+          kind: "component",
+          component: norm.component,
+          props: norm.props !== void 0 ? norm.props : {},
+          key: norm.key
+        }
+      ];
+    } else {
+      nextDesc = norm.component;
+    }
+    entry.children = reconcileChildrenInto(nextDesc, entry.children, parentHost, entry, { hmrTree: true });
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  entry.componentProps = norm.props;
+  parentHost.syncChildren();
+  return entry;
+}
+function updateProviderEntry(entry, norm, parentHost) {
+  if (!isProviderMapEqual(entry.scope, norm)) return null;
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(entry.scope);
+  setCurrentOwner(entry);
+  try {
+    entry.children = reconcileChildrenInto(norm.children, entry.children, parentHost, entry, {
+      hmrTree: true,
+      providerScope: entry.scope
+    });
+  } finally {
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  parentHost.syncChildren();
+  return entry;
+}
+function rerenderHmrChangedInstances() {
+  beginUpdatePass();
+  let changed = 0;
+  try {
+    const list = hmrInstanceSnapshot();
+    for (const inst of list) {
+      if (!hasHmrInstance(inst)) continue;
+      if (inst.signature !== inst.proxy.__mygoHmrSignature) {
+        renderHmrInstance(inst);
+      }
+    }
+    changed = updateRerenderCount;
+  } finally {
+    endUpdatePass();
+  }
+  if (changed > 0) flushOps();
+  return changed;
+}
+function disposeHmrModuleComponents(moduleId) {
+  const prefix = moduleId + "#";
+  const list = hmrInstanceSnapshot();
+  let disposed = 0;
+  const hosts = [];
+  for (const inst of list) {
+    if (!hasHmrInstance(inst)) continue;
+    if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
+    const host2 = inst.entry.parentHost;
+    inst.entry.disposeTree();
+    if (host2 && hosts.indexOf(host2) < 0) hosts.push(host2);
+    disposed++;
+  }
+  for (const host2 of hosts) host2.syncChildren();
+  if (disposed > 0) flushOps();
+  return disposed;
+}
+
+// packages/core/src/host/mount.ts
+function normalizeDescriptor(desc) {
+  if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
+  if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
+  if (typeof desc === "function") return { kind: "text", value: desc };
+  if (isSignalLike(desc)) {
+    const sig = desc;
+    return { kind: "text", value: () => sig.get() };
+  }
+  if (Array.isArray(desc)) return { kind: "fragment", children: desc };
+  if (typeof desc === "object") {
+    if (desc.kind) return desc;
+    return { kind: "text", value: String(desc) };
+  }
+  return null;
+}
+function getDescriptorKey(norm) {
+  if (!norm) return void 0;
+  if (norm.key !== void 0) {
+    if (norm.kind === "for") return void 0;
+    return norm.key;
+  }
+  if (norm.kind === "host" || norm.kind === "fragment") {
+    return norm.props && norm.props.key !== void 0 ? norm.props.key : void 0;
+  }
+  if (norm.kind === "component" && norm.props && norm.props.key !== void 0) {
+    return norm.props.key;
+  }
+  return void 0;
+}
+var hmrMountDepth = 0;
+function enterHmrMount() {
+  hmrMountDepth++;
+}
+function leaveHmrMount() {
+  hmrMountDepth--;
+}
+function isHmrMountActive() {
+  return hmrMountDepth > 0;
+}
+function mountChildrenInto(value, out, parentHost) {
+  if (value === null || value === void 0 || typeof value === "boolean") return;
+  if (Array.isArray(value)) {
+    for (const item of value) mountChildrenInto(item, out, parentHost);
+    return;
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "function" || isSignalLike(value)) {
+    out.push(mountTextValue(value, parentHost, getCurrentOwner() || rootOwner));
+    return;
+  }
+  const norm = normalizeDescriptor(value);
+  if (!norm) return;
+  const entry = mountDescriptor(norm, parentHost);
+  if (entry) out.push(entry);
+}
+function mountDescriptor(desc, parentHost) {
+  const norm = normalizeDescriptor(desc);
+  if (!norm) return null;
+  const parentOwner = getCurrentOwner() || rootOwner;
+  switch (norm.kind) {
+    case "host":
+      return mountHostEntry(norm, parentHost, parentOwner);
+    case "text":
+      return mountTextEntry(norm, parentHost, parentOwner);
+    case "fragment": {
+      const entry = new CompositeEntry(parentOwner, parentHost);
+      entry.entryKind = "fragment";
+      entry.key = getDescriptorKey(norm);
+      const prevOwner = getCurrentOwner();
+      setCurrentOwner(entry);
+      try {
+        mountChildrenInto(norm.children, entry.children, parentHost);
+      } finally {
+        setCurrentOwner(prevOwner);
+      }
+      return entry;
+    }
+    case "component": {
+      if (isHmrProxy(norm.component)) {
+        return mountHmrComponentEntry(norm, parentHost, parentOwner);
+      }
+      const entry = new CompositeEntry(parentOwner, parentHost);
+      entry.entryKind = "component";
+      entry.key = getDescriptorKey(norm);
+      entry.componentFn = norm.component;
+      entry.componentProps = norm.props || {};
+      const prevOwner = getCurrentOwner();
+      const hmr = isHmrMountActive();
+      const fnOwner = hmr ? new Owner(entry) : entry;
+      if (hmr) entry.renderOwner = fnOwner;
+      let rendered = null;
+      setCurrentOwner(fnOwner);
+      try {
+        try {
+          rendered = norm.component(norm.props || {});
+        } catch (err) {
+          reportError(err);
+        }
+      } finally {
+        setCurrentOwner(prevOwner);
+      }
+      setCurrentOwner(entry);
+      try {
+        mountChildrenInto(rendered, entry.children, parentHost);
+      } finally {
+        setCurrentOwner(prevOwner);
+      }
+      return entry;
+    }
+    case "show":
+      return mountShowEntry(norm, parentHost, parentOwner);
+    case "for":
+      return mountForEntry(norm, parentHost, parentOwner);
+    case "dynamic":
+      return mountDynamicEntry(norm, parentHost, parentOwner);
+    case "provider":
+      return mountProviderEntry(norm, parentHost, parentOwner);
+    default:
+      return null;
+  }
+}
+function mountHostEntry(desc, _parentHost, parentOwner) {
+  const type = desc.type;
+  const props = desc.props || {};
+  const prep = prepareHostProps(props);
+  let createDynamic = prep.dynamicNames;
+  if (isHmrMountActive()) {
+    const set = new Set(createDynamic || []);
+    for (const key of Object.keys(prep.initial)) set.add(key);
+    createDynamic = Array.from(set);
+  }
+  const node = new HostNode(
+    type,
+    prep.initial,
+    false,
+    createDynamic !== null && createDynamic.length > 0 ? createDynamic : void 0,
+    parentOwner
+  );
+  node.entryKind = "host";
+  node.key = getDescriptorKey(desc);
+  node.boundKeys = prep.boundKeys;
+  bindHostProps(node, prep);
+  const childrenValue = props.children;
+  if (type !== "Text" && type !== "Button" && childrenValue !== void 0) {
+    const prevOwner = getCurrentOwner();
+    setCurrentOwner(node);
+    try {
+      if (isHmrMountActive()) node.dynamicChildren = true;
+      const entries = [];
+      node.entries = entries;
+      mountChildrenInto(childrenValue, entries, node);
+      node.syncChildren();
+    } finally {
+      setCurrentOwner(prevOwner);
     }
   }
   node.sealCreate();
   return node;
 }
-function mountShowEntry(desc, parentHost, parentOwner) {
-  parentHost.dynamicChildren = true;
-  const entry = new ShowEntry(parentOwner, parentHost);
-  const when = desc.when;
-  let initialized = false;
-  let last = false;
-  createOwnedEffect(
+function mountTextEntry(desc, _parentHost, parentOwner) {
+  return mountTextValue(desc.value, _parentHost, parentOwner, getDescriptorKey(desc));
+}
+function mountTextValue(rawValue, _parentHost, parentOwner, key) {
+  const prep = prepareTextValue(rawValue);
+  const dynamic = prep.tracked || isHmrMountActive() ? ["text"] : void 0;
+  const node = new HostNode("Text", { text: prep.initial }, true, dynamic, parentOwner);
+  node.entryKind = "text";
+  node.key = key;
+  node.boundKeys = ["text"];
+  bindTextNode(node, prep);
+  node.sealCreate();
+  return node;
+}
+function installShowEffect(entry, parentHost) {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.effect = createOwnedEffect(
     entry,
     () => {
       let on = false;
-      if (typeof when === "function") {
-        on = Boolean(when());
-      } else if (when && typeof when === "object" && typeof when.get === "function") {
-        on = Boolean(when.get());
+      if (typeof entry.when === "function") {
+        on = Boolean(entry.when());
+      } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
+        on = Boolean(entry.when.get());
       } else {
-        on = Boolean(when);
+        on = Boolean(entry.when);
       }
-      if (initialized && on === last) return;
-      initialized = true;
-      last = on;
+      if (entry.hasBranch && on === entry.lastOn) return;
+      entry.lastOn = on;
+      entry.hasBranch = true;
       const old = entry.branch;
       entry.branch = [];
       const prevOwner = getCurrentOwner();
+      const prevScope = setCurrentProviderScope(entry.providerScope);
       setCurrentOwner(entry);
+      if (entry.reconcileCapable) enterHmrMount();
       try {
-        mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
+        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
       } finally {
+        if (entry.reconcileCapable) leaveHmrMount();
         setCurrentOwner(prevOwner);
+        setCurrentProviderScope(prevScope);
       }
       parentHost.syncChildren();
       for (const item of old) item.disposeTree();
     },
     true
   );
+}
+function mountShowEntry(desc, parentHost, parentOwner) {
+  parentHost.dynamicChildren = true;
+  const entry = new ShowEntry(parentOwner, parentHost);
+  entry.entryKind = "show";
+  entry.key = getDescriptorKey(desc);
+  entry.when = desc.when;
+  entry.childrenDesc = desc.children;
+  entry.fallbackDesc = desc.fallback;
+  entry.providerScope = getCurrentProviderScope();
+  entry.reconcileCapable = isHmrMountActive();
+  installShowEffect(entry, parentHost);
   return entry;
 }
-function mountForEntry(desc, parentHost, parentOwner) {
-  parentHost.dynamicChildren = true;
-  const entry = new ForEntry(parentOwner, parentHost);
-  const each = desc.each;
-  const keyFn = desc.key;
-  const render = desc.render;
-  createOwnedEffect(
+function createForRow(entry, parentHost, item, index, key) {
+  const rowOwner = new Owner(entry);
+  const row = { key, item, owner: rowOwner, entries: [], renderOwner: null };
+  const reconcile = entry.reconcileCapable || isHmrMountActive();
+  const renderOwner = reconcile ? new Owner(rowOwner) : null;
+  row.renderOwner = renderOwner;
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(entry.providerScope);
+  if (reconcile) enterHmrMount();
+  let rendered = null;
+  try {
+    setCurrentOwner(renderOwner || rowOwner);
+    rendered = typeof entry.render === "function" ? entry.render(item, index) : null;
+  } catch (err) {
+    reportError(err);
+  }
+  try {
+    setCurrentOwner(rowOwner);
+    mountChildrenInto(rendered, row.entries, parentHost);
+  } catch (err) {
+    reportError(err);
+  } finally {
+    if (reconcile) leaveHmrMount();
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
+  }
+  return row;
+}
+function disposeForRow(row) {
+  for (const e of row.entries) e.disposeTree();
+  if (row.renderOwner && row.renderOwner !== row.owner) row.renderOwner.dispose();
+  row.owner.dispose();
+}
+function installForEffect(entry, parentHost) {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  entry.effect = createOwnedEffect(
     entry,
     () => {
       let items;
-      if (typeof each === "function") {
-        items = each();
-      } else if (each && typeof each === "object" && typeof each.get === "function") {
-        items = each.get();
+      if (typeof entry.each === "function") {
+        items = entry.each();
+      } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
+        items = entry.each.get();
       } else {
-        items = each;
+        items = entry.each;
       }
       if (!Array.isArray(items)) {
         items = items === null || items === void 0 ? [] : Array.from(items);
@@ -1571,7 +2740,7 @@ function mountForEntry(desc, parentHost, parentOwner) {
       const seenKeys = /* @__PURE__ */ new Set();
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
-        let key = keyFn ? keyFn(item, i) : i;
+        let key = entry.keyFn ? entry.keyFn(item, i) : i;
         if (seenKeys.has(key)) {
           reportError(new Error("For: duplicate key " + String(key)));
           key = /* @__PURE__ */ Symbol("duplicate-key");
@@ -1587,54 +2756,83 @@ function mountForEntry(desc, parentHost, parentOwner) {
           oldMap.delete(key);
           toDispose.push(existing);
         }
-        const rowOwner = new Owner(entry);
-        const prevOwner = getCurrentOwner();
-        setCurrentOwner(rowOwner);
-        let rendered = null;
-        try {
-          rendered = typeof render === "function" ? render(item, i) : null;
-        } catch (err) {
-          reportError(err);
-        }
-        const rowEntries = [];
-        try {
-          mountChildrenInto(rendered, rowEntries, parentHost);
-        } catch (err) {
-          reportError(err);
-        }
-        setCurrentOwner(prevOwner);
-        nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
+        nextRows.push(createForRow(entry, parentHost, item, i, key));
       }
       for (const row of Array.from(oldMap.values())) toDispose.push(row);
       entry.rows = nextRows;
       parentHost.syncChildren();
-      for (const row of toDispose) {
-        for (const e of row.entries) e.disposeTree();
-        row.owner.dispose();
-      }
+      for (const row of toDispose) disposeForRow(row);
     },
     true
   );
+}
+function mountForEntry(desc, parentHost, parentOwner) {
+  parentHost.dynamicChildren = true;
+  const entry = new ForEntry(parentOwner, parentHost);
+  entry.entryKind = "for";
+  entry.each = desc.each;
+  entry.keyFn = desc.key;
+  entry.render = desc.render;
+  entry.providerScope = getCurrentProviderScope();
+  entry.reconcileCapable = isHmrMountActive();
+  installForEffect(entry, parentHost);
   return entry;
 }
 function mountDynamicEntry(desc, parentHost, parentOwner) {
   const entry = new CompositeEntry(parentOwner, parentHost);
+  entry.entryKind = "dynamic";
+  entry.key = getDescriptorKey(desc);
+  entry.componentFn = desc.component;
+  entry.componentProps = desc.props;
   const prevOwner = getCurrentOwner();
   setCurrentOwner(entry);
   try {
-    let rendered = null;
-    try {
-      if (typeof desc.component === "function") {
-        rendered = desc.component(desc.props || {});
-      } else {
-        rendered = desc.component;
+    if (typeof desc.component === "function") {
+      try {
+        const child = mountDescriptor(
+          { kind: "component", component: desc.component, props: desc.props || {}, key: desc.key },
+          parentHost
+        );
+        if (child) entry.children.push(child);
+      } catch (err) {
+        reportError(err);
       }
-    } catch (err) {
-      reportError(err);
+    } else {
+      try {
+        mountChildrenInto(desc.component, entry.children, parentHost);
+      } catch (err) {
+        reportError(err);
+      }
     }
-    mountChildrenInto(rendered, entry.children, parentHost);
   } finally {
     setCurrentOwner(prevOwner);
+  }
+  return entry;
+}
+function mountProviderEntry(desc, parentHost, parentOwner) {
+  const entry = new ProviderEntry(parentOwner, parentHost);
+  entry.key = getDescriptorKey(desc);
+  const map = /* @__PURE__ */ new Map();
+  if (desc.store && typeof desc.store === "object" && typeof desc.store.key === "string") {
+    map.set(desc.store.key, desc.store);
+  }
+  if (desc.stores && typeof desc.stores === "object") {
+    for (const k of Object.keys(desc.stores)) {
+      const s = desc.stores[k];
+      if (s && typeof s === "object" && typeof s.get === "function") map.set(k, s);
+    }
+  }
+  entry.stores = { store: desc.store, stores: desc.stores };
+  const scope = createProviderScope(getCurrentProviderScope(), map);
+  entry.scope = scope;
+  const prevOwner = getCurrentOwner();
+  const prevScope = setCurrentProviderScope(scope);
+  setCurrentOwner(entry);
+  try {
+    mountChildrenInto(desc.children, entry.children, parentHost);
+  } finally {
+    setCurrentOwner(prevOwner);
+    setCurrentProviderScope(prevScope);
   }
   return entry;
 }
@@ -1691,12 +2889,15 @@ function createHMRKernel(core) {
   const modules = /* @__PURE__ */ new Map();
   const externals = /* @__PURE__ */ Object.create(null);
   let txn = null;
-  let stats = {
+  const stats = {
     generation: 0,
     updates: 0,
     rollbacks: 0,
     disposeErrors: 0,
-    lastChangedInstances: 0
+    acceptErrors: 0,
+    lastChangedInstances: 0,
+    lastReevaluated: 0,
+    lastAccepted: 0
   };
   let lastResult = null;
   const jsxRuntime = {
@@ -1734,6 +2935,36 @@ function createHMRKernel(core) {
     }
     return null;
   }
+  function resolveHotSpec(fromId, spec) {
+    if (!spec) return null;
+    if (spec.charAt(0) === ".") {
+      const base = normalizeRelative(fromId, spec);
+      return resolveModuleId(base) || base;
+    }
+    return spec;
+  }
+  function depSignature(rec, seen) {
+    const deps = rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+    if (deps.length === 0) return "";
+    const visited = seen || /* @__PURE__ */ new Set();
+    visited.add(rec.id);
+    const parts = [];
+    const sorted = deps.slice().sort();
+    for (const depId of sorted) {
+      const dep = modules.get(depId);
+      if (!dep) {
+        parts.push(depId + "=missing");
+        continue;
+      }
+      let inner = "";
+      if (!visited.has(depId)) {
+        visited.add(depId);
+        inner = depSignature(dep, visited);
+      }
+      parts.push(depId + "=" + dep.hash + (inner ? "{" + inner + "}" : ""));
+    }
+    return parts.join(",");
+  }
   function evaluateRecord(rec) {
     if (rec.evaluated) return;
     if (rec.evaluating) {
@@ -1742,11 +2973,35 @@ function createHMRKernel(core) {
     rec.evaluating = true;
     rec.evalCount = (rec.evalCount || 0) + 1;
     const moduleObj = { exports: {} };
+    const depsSig = depSignature(rec);
+    let usedCells = false;
+    const prevCtx = setHmrStateContext({
+      moduleId: rec.id,
+      initHash: rec.initHash,
+      depsSig,
+      onAccess: () => {
+        usedCells = true;
+      }
+    });
     try {
       rec.factory.call(void 0, moduleObj, moduleObj.exports, makeRequire(rec.id));
     } finally {
+      setHmrStateContext(prevCtx);
       rec.evaluating = false;
     }
+    const snap = txn && txn.snapshots.has(rec.id) ? txn.snapshots.get(rec.id) : null;
+    if (snap) {
+      const stateInvalidated = snap.initHash !== rec.initHash || snap.depsSigAtEval !== depsSig;
+      if (stateInvalidated && (usedCells || snap.usesCells)) {
+        rec.stateEpoch = snap.stateEpoch + 1;
+      } else if (snap.depsSigAtEval === depsSig) {
+        rec.stateEpoch = snap.stateEpoch;
+      }
+    } else {
+      rec.stateEpoch = 0;
+    }
+    rec.depsSigAtEval = depsSig;
+    rec.usesCells = usedCells;
     rec.evaluated = true;
     installExports(rec, moduleObj.exports);
   }
@@ -1754,6 +3009,11 @@ function createHMRKernel(core) {
     return function requireModule(spec) {
       if (spec === "@mygo-tsx/core") return core;
       if (spec === "@mygo-tsx/core/jsx-runtime") return jsxRuntime;
+      if (spec === "@mygo-tsx/core/hmr") {
+        const rec = modules.get(fromId);
+        if (!rec) throw new Error("HMR: unknown module '" + fromId + "'");
+        return { hot: getHotApi(rec) };
+      }
       if (Object.prototype.hasOwnProperty.call(externals, spec)) return externals[spec];
       if (spec.charAt(0) === ".") {
         const base = normalizeRelative(fromId, spec);
@@ -1767,6 +3027,55 @@ function createHMRKernel(core) {
       }
       throw new Error("HMR: unknown external module '" + spec + "' imported from '" + fromId + "'");
     };
+  }
+  function getHotApi(rec) {
+    if (rec.hotApi) return rec.hotApi;
+    const api = {
+      accept: function(depsOrCb, cb) {
+        let deps = [];
+        let callback = null;
+        if (typeof depsOrCb === "function") {
+          callback = depsOrCb;
+        } else {
+          if (typeof depsOrCb === "string") deps = [depsOrCb];
+          else if (Array.isArray(depsOrCb)) deps = depsOrCb.map((d) => String(d));
+          callback = typeof cb === "function" ? cb : null;
+        }
+        if (deps.length === 0) {
+          rec.selfAccept = true;
+          rec.selfAcceptCb = callback;
+        } else {
+          for (const spec of deps) {
+            if (rec.acceptSpecs.indexOf(spec) < 0) rec.acceptSpecs.push(spec);
+          }
+          if (callback) rec.acceptCb = callback;
+        }
+        return api;
+      },
+      dispose: function(fn) {
+        if (typeof fn === "function") rec.disposeCbs.push(fn);
+        return api;
+      },
+      decline: function() {
+        rec.selfAccept = false;
+        rec.selfAcceptCb = null;
+        rec.acceptSpecs = [];
+        rec.acceptCb = null;
+        return api;
+      }
+    };
+    Object.defineProperty(api, "data", {
+      enumerable: true,
+      configurable: true,
+      get: function() {
+        return rec.data;
+      },
+      set: function(value) {
+        rec.data = value;
+      }
+    });
+    rec.hotApi = api;
+    return api;
   }
   function ensureFacade(rec) {
     if (Object.prototype.hasOwnProperty.call(rec.facade, "__esModule")) return;
@@ -1812,7 +3121,7 @@ function createHMRKernel(core) {
         }
         proxy.__mygoHmrTarget = value;
         const componentHash = components[key] || functionText(value);
-        proxy.__mygoHmrSignature = rec.initHash + "|" + componentHash;
+        proxy.__mygoHmrSignature = rec.initHash + "|" + componentHash + (rec.stateEpoch > 0 ? "|state" + rec.stateEpoch : "");
         values[key] = proxy;
       } else {
         values[key] = value;
@@ -1842,7 +3151,7 @@ function createHMRKernel(core) {
         renders: proxy.__mygoHmrRenders
       });
     }
-    txn.snapshots.set(rec.id, {
+    const snap = {
       hash: rec.hash,
       initHash: rec.initHash,
       meta: rec.meta,
@@ -1853,8 +3162,18 @@ function createHMRKernel(core) {
       proxies: new Map(rec.proxies),
       proxySnap,
       facadeKeys: Object.keys(rec.facade),
-      evalCount: rec.evalCount
-    });
+      evalCount: rec.evalCount,
+      selfAccept: rec.selfAccept,
+      selfAcceptCb: rec.selfAcceptCb,
+      acceptSpecs: rec.acceptSpecs.slice(),
+      acceptCb: rec.acceptCb,
+      disposeCbs: rec.disposeCbs.slice(),
+      data: rec.data,
+      depsSigAtEval: rec.depsSigAtEval,
+      usesCells: rec.usesCells,
+      stateEpoch: rec.stateEpoch
+    };
+    txn.snapshots.set(rec.id, snap);
   }
   function begin(generation, info) {
     if (txn) throw new Error("HMR: overlapping update transaction");
@@ -1865,12 +3184,14 @@ function createHMRKernel(core) {
       );
     }
     const active = info && Array.isArray(info.active) ? info.active : null;
+    beginStoreTransaction();
     txn = {
       generation: gen,
       entry: info && typeof info.entry === "string" ? info.entry : "",
       allIds: new Set(active || []),
       snapshots: /* @__PURE__ */ new Map(),
-      added: []
+      added: [],
+      stateCellsSnapshot: snapshotHmrStateCells()
     };
   }
   function module(id, hash, initHash, meta, factory) {
@@ -1885,6 +3206,11 @@ function createHMRKernel(core) {
       existing.meta = meta || {};
       existing.factory = factory;
       existing.evaluated = false;
+      existing.selfAccept = false;
+      existing.selfAcceptCb = null;
+      existing.acceptSpecs = [];
+      existing.acceptCb = null;
+      existing.disposeCbs = [];
       rec = existing;
     } else {
       rec = {
@@ -1899,7 +3225,17 @@ function createHMRKernel(core) {
         rawExports: void 0,
         values: /* @__PURE__ */ Object.create(null),
         proxies: /* @__PURE__ */ new Map(),
-        facade: {}
+        facade: {},
+        hotApi: null,
+        selfAccept: false,
+        selfAcceptCb: null,
+        acceptSpecs: [],
+        acceptCb: null,
+        disposeCbs: [],
+        data: {},
+        depsSigAtEval: "",
+        usesCells: false,
+        stateEpoch: 0
       };
       modules.set(id, rec);
       txn.added.push(rec);
@@ -1919,6 +3255,15 @@ function createHMRKernel(core) {
     rec.values = snap.values;
     rec.proxies = snap.proxies;
     rec.evalCount = snap.evalCount;
+    rec.selfAccept = snap.selfAccept;
+    rec.selfAcceptCb = snap.selfAcceptCb;
+    rec.acceptSpecs = snap.acceptSpecs.slice();
+    rec.acceptCb = snap.acceptCb;
+    rec.disposeCbs = snap.disposeCbs.slice();
+    rec.data = snap.data;
+    rec.depsSigAtEval = snap.depsSigAtEval;
+    rec.usesCells = snap.usesCells;
+    rec.stateEpoch = snap.stateEpoch;
     const currentKeys = Object.keys(rec.facade);
     for (const key of currentKeys) {
       if (key === "__esModule" || key === "__mygoHmrFacade") continue;
@@ -1948,12 +3293,62 @@ function createHMRKernel(core) {
     for (const [id, snap] of current.snapshots.entries()) {
       restoreSnapshot(id, snap);
     }
+    restoreHmrStateCells(current.stateCellsSnapshot);
+    abortStoreTransaction();
   }
-  function callDispose(rawExports) {
-    if (!rawExports) return;
+  function moduleAcceptsDep(rec, depId) {
+    for (const spec of rec.acceptSpecs) {
+      if (resolveHotSpec(rec.id, spec) === depId) return true;
+    }
+    return false;
+  }
+  function buildImporters() {
+    const importers = /* @__PURE__ */ new Map();
+    for (const rec of modules.values()) {
+      const deps = rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+      for (const dep of deps) {
+        let list = importers.get(dep);
+        if (!list) {
+          list = [];
+          importers.set(dep, list);
+        }
+        if (list.indexOf(rec.id) < 0) list.push(rec.id);
+      }
+    }
+    return importers;
+  }
+  function topoSort(ids) {
+    const order = [];
+    const state = /* @__PURE__ */ new Map();
+    const visit = (id) => {
+      const st = state.get(id);
+      if (st === 2) return;
+      if (st === 1) return;
+      state.set(id, 1);
+      const rec = modules.get(id);
+      const deps = rec && rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [];
+      for (const dep of deps) {
+        if (ids.has(dep)) visit(dep);
+      }
+      state.set(id, 2);
+      if (ids.has(id)) order.push(id);
+    };
+    for (const id of Array.from(ids)) visit(id);
+    return order;
+  }
+  function callDisposeFor(oldRawExports, disposeCbs, data) {
+    for (const fn of disposeCbs) {
+      try {
+        fn(data);
+      } catch (err) {
+        stats.disposeErrors++;
+        reportError(err);
+      }
+    }
+    if (!oldRawExports) return;
     let dispose;
     try {
-      dispose = rawExports.__hmr_dispose;
+      dispose = oldRawExports.__hmr_dispose;
     } catch (_) {
       dispose = void 0;
     }
@@ -1966,12 +3361,23 @@ function createHMRKernel(core) {
       }
     }
   }
+  function invokeAccept(rec, note, ctx) {
+    const cb = note.self ? rec.selfAcceptCb : rec.acceptCb;
+    if (typeof cb !== "function") return;
+    try {
+      cb(ctx);
+    } catch (err) {
+      stats.acceptErrors++;
+      reportError(err);
+    }
+  }
   function end() {
     if (!txn) throw new Error("HMR: end() called without an update transaction");
     const current = txn;
+    const commitGeneration = current.generation > 0;
     const removed = [];
     const changedIDs = [];
-    for (const [id, rec] of Array.from(modules.entries())) {
+    for (const [id, rec] of modules.entries()) {
       if (!current.allIds.has(id)) {
         removed.push(rec);
       } else if (current.snapshots.has(id)) {
@@ -1980,17 +3386,130 @@ function createHMRKernel(core) {
     }
     const addedIDs = current.added.map((rec) => rec.id).filter((id) => current.allIds.has(id) && modules.has(id));
     const removedIDs = removed.map((rec) => rec.id);
+    const directChanged = /* @__PURE__ */ new Set();
+    for (const id of changedIDs) directChanged.add(id);
+    for (const id of addedIDs) directChanged.add(id);
+    for (const id of removedIDs) directChanged.add(id);
+    const reevalIDs = /* @__PURE__ */ new Set();
+    const accepted = [];
+    const acceptSeen = /* @__PURE__ */ new Set();
+    if (commitGeneration) {
+      const importers = buildImporters();
+      const reevaluated = /* @__PURE__ */ new Map();
+      const propagateQueue = [];
+      const queued = /* @__PURE__ */ new Set();
+      const pushQueue = (id) => {
+        if (queued.has(id)) return;
+        queued.add(id);
+        propagateQueue.push(id);
+      };
+      for (const id of directChanged) pushQueue(id);
+      while (propagateQueue.length > 0) {
+        const sourceId = propagateQueue.shift();
+        const sourceRec = modules.get(sourceId);
+        if (sourceRec && sourceRec.selfAccept) {
+          if (changedIDs.indexOf(sourceId) >= 0 || reevaluated.has(sourceId)) {
+            const key = "self:" + sourceId;
+            if (!acceptSeen.has(key)) {
+              acceptSeen.add(key);
+              accepted.push({ moduleId: sourceId, depId: null, self: true });
+            }
+          }
+          continue;
+        }
+        if (sourceId === current.entry && !sourceRec) continue;
+        const list = importers.get(sourceId) || [];
+        for (const importerId of list) {
+          if (!current.allIds.has(importerId)) continue;
+          const importer = modules.get(importerId);
+          if (!importer) continue;
+          if (directChanged.has(importerId)) {
+            continue;
+          }
+          if (moduleAcceptsDep(importer, sourceId)) {
+            const key = importerId + "->" + sourceId;
+            if (!acceptSeen.has(key)) {
+              acceptSeen.add(key);
+              accepted.push({ moduleId: importerId, depId: sourceId, self: false });
+            }
+            continue;
+          }
+          if (reevalIDs.has(importerId)) {
+            continue;
+          }
+          reevalIDs.add(importerId);
+          reevaluated.set(importerId, true);
+          snapshotRecord(importer);
+          importer.evaluated = false;
+          importer.selfAccept = false;
+          importer.selfAcceptCb = null;
+          importer.acceptSpecs = [];
+          importer.acceptCb = null;
+          importer.disposeCbs = [];
+          pushQueue(importerId);
+        }
+      }
+      const order = topoSort(reevalIDs);
+      for (const id of order) {
+        const rec = modules.get(id);
+        if (!rec) continue;
+        evaluateRecord(rec);
+      }
+    }
+    txn = null;
     for (const rec of removed) modules.delete(rec.id);
+    for (const id of removedIDs) deleteHmrModuleStateCells(id);
+    const disposedIDs = [];
+    const disposedSeen = /* @__PURE__ */ new Set();
+    const pushDisposed = (id) => {
+      if (disposedSeen.has(id)) return;
+      disposedSeen.add(id);
+      disposedIDs.push(id);
+    };
     for (const id of changedIDs) {
-      callDispose(current.snapshots.get(id).rawExports);
+      const snap = current.snapshots.get(id);
+      const rec = modules.get(id);
+      if (snap && rec) {
+        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+        pushDisposed(id);
+      }
+    }
+    for (const id of Array.from(reevalIDs)) {
+      const snap = current.snapshots.get(id);
+      const rec = modules.get(id);
+      if (snap && rec) {
+        callDisposeFor(snap.rawExports, snap.disposeCbs || [], rec.data);
+        pushDisposed(id);
+      }
     }
     for (const rec of removed) {
-      callDispose(rec.rawExports);
+      callDisposeFor(rec.rawExports, rec.disposeCbs || [], rec.data);
+      pushDisposed(rec.id);
     }
-    const commitGeneration = current.generation > 0;
-    txn = null;
-    stats.generation = current.generation;
-    if (commitGeneration) stats.updates++;
+    for (const note of accepted) {
+      const rec = modules.get(note.moduleId);
+      if (!rec) continue;
+      const ctx = {
+        moduleId: note.moduleId,
+        dependency: note.depId,
+        self: note.self,
+        generation: current.generation,
+        updatedModules: changedIDs.slice(),
+        addedModules: addedIDs.slice(),
+        removedModules: removedIDs.slice(),
+        data: rec.data
+      };
+      invokeAccept(rec, note, ctx);
+    }
+    if (commitGeneration) {
+      stats.generation = current.generation;
+      stats.updates++;
+    }
+    commitStoreTransaction(commitGeneration);
+    for (const id of changedIDs.concat(Array.from(reevalIDs))) {
+      const rec = modules.get(id);
+      if (rec) pruneHmrModuleStateCells(id, rec.initHash, depSignature(rec));
+    }
     const beforeInstances = hmrInstanceCount();
     const rerendered = rerenderHmrChangedInstances();
     for (const id of removedIDs) {
@@ -1999,13 +3518,17 @@ function createHMRKernel(core) {
     const preserved = Math.max(0, beforeInstances - rerendered);
     const renderFailures = hmrFailedInstanceCount();
     stats.lastChangedInstances = rerendered;
+    stats.lastReevaluated = reevalIDs.size;
+    stats.lastAccepted = accepted.length;
     lastResult = {
       generation: stats.generation,
       entry: current.entry,
       updated: changedIDs,
       added: addedIDs,
       removed: removedIDs,
-      disposed: changedIDs.concat(removedIDs),
+      disposed: disposedIDs,
+      reevaluated: Array.from(reevalIDs),
+      accepted: accepted.map((n) => n.self ? n.moduleId : n.moduleId + "<-" + n.depId),
       rerendered,
       preserved,
       renderFailures
@@ -2033,7 +3556,9 @@ function createHMRKernel(core) {
         evals: rec.evalCount || 0,
         deps: rec.meta && Array.isArray(rec.meta.deps) ? rec.meta.deps : [],
         components: rec.meta && rec.meta.components ? rec.meta.components : {},
-        exports: Object.keys(rec.values).sort()
+        exports: Object.keys(rec.values).sort(),
+        selfAccept: !!rec.selfAccept,
+        acceptSpecs: rec.acceptSpecs.slice()
       };
       for (const [key, proxy] of rec.proxies.entries()) {
         renders[id + "#" + key] = proxy.__mygoHmrRenders || 0;
@@ -2049,8 +3574,13 @@ function createHMRKernel(core) {
       updates: stats.updates,
       rollbacks: stats.rollbacks,
       disposeErrors: stats.disposeErrors,
+      acceptErrors: stats.acceptErrors,
       lastChangedInstances: stats.lastChangedInstances,
+      lastReevaluated: stats.lastReevaluated,
+      lastAccepted: stats.lastAccepted,
       failedInstances: hmrFailedInstanceCount(),
+      stateCells: hmrStateCellCount(),
+      stores: storeRegistrySnapshot(),
       modules: moduleStats,
       renders,
       instances: instances2,
@@ -2112,6 +3642,7 @@ export {
   Slider,
   Spinner,
   Split,
+  StoreProvider,
   Svg,
   Switch,
   SwitchBase,
@@ -2129,17 +3660,25 @@ export {
   __flushForTests,
   __mountComponent,
   __mygo_export_dev_state,
+  __mygo_hmr_state,
   __mygo_restore_dev_state,
+  __mygo_store_apply,
+  __mygo_store_reset,
   __mygo_tsx_meta__,
   batch,
+  createStore,
   defineDevState,
   effect,
   jsx,
   jsxDEV,
   jsxs,
+  listStores,
   memo,
   onCleanup,
+  resetAllStores,
+  resetStore,
   signal,
+  useStore,
   widget,
   windowSize
 };
