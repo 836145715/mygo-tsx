@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	stdruntime "runtime"
 	"strings"
@@ -18,6 +17,7 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/compiler"
+	"mygotsx/internal/testcli"
 	"mygotsx/protocol"
 )
 
@@ -828,11 +828,6 @@ func TestHMRConcurrentUpdatesAndCloseRace(t *testing.T) {
 }
 
 func TestCLIHMRBuildArtifactLoadsAndUpdates(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	files := map[string]string{
 		"src/store.ts":    hmrStoreV1,
@@ -855,13 +850,7 @@ export default function App() {
 		}
 	}
 	outfile := filepath.Join(dir, "dist", "ui.js")
-	cmd := exec.Command("node", cli, "build", "src/ui.tsx", "--outfile", outfile, "--hmr")
-	cmd.Dir = dir
-	cmd.WaitDelay = 3 * time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("cli build --hmr failed: %v\n%s", err, out)
-	}
+	testcli.Build(t, dir, "src/ui.tsx", outfile, "--hmr")
 	artifact, err := os.ReadFile(outfile)
 	if err != nil {
 		t.Fatal(err)

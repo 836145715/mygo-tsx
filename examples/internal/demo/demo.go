@@ -39,9 +39,9 @@ func ReloadSource(ctx context.Context, inst *mygotsx.Instance, fsys fs.FS, entry
 }
 
 // FindUI locates a precompiled example artifact: MYGO_TSX_UI wins, then the
-// repository-relative and executable-relative dist/ui.js paths. buildScript is
-// the npm script mentioned in the error message (for example build:gallery).
-func FindUI(example, buildScript string) (string, error) {
+// repository-relative and executable-relative dist/ui.js paths. The error
+// message includes the Go CLI command that builds the example.
+func FindUI(example string) (string, error) {
 	if p := os.Getenv("MYGO_TSX_UI"); p != "" {
 		return p, nil
 	}
@@ -62,5 +62,5 @@ func FindUI(example, buildScript string) (string, error) {
 			return abs, nil
 		}
 	}
-	return "", fmt.Errorf("dist/ui.js not found; run `npm run %s` or set MYGO_TSX_UI (searched: %v)", buildScript, candidates)
+	return "", fmt.Errorf("dist/ui.js not found; run `go run ./cmd/mygotsx build examples/%s/src/ui.tsx --outfile examples/%s/dist/ui.js` or set MYGO_TSX_UI (searched: %v)", example, example, candidates)
 }

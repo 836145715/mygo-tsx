@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testwait"
 )
 
@@ -28,14 +28,9 @@ func repoRoot(t *testing.T) string {
 func buildExampleUI(t *testing.T) string {
 	t.Helper()
 	root := repoRoot(t)
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	entry := filepath.Join(root, "examples", "dev-state", "src", "ui.tsx")
 	out := filepath.Join(t.TempDir(), "ui.js")
-	cmd := exec.Command("node", cli, "build", entry, "--outfile", out)
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("CLI build failed (run `npm install` first): %v\n%s", err, output)
-	}
+	testcli.Build(t, root, entry, out)
 	return out
 }
 

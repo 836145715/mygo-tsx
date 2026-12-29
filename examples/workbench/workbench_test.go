@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testwait"
 )
 
@@ -26,15 +26,9 @@ func repoRoot(t *testing.T) string {
 func buildWorkbenchUI(t *testing.T) string {
 	t.Helper()
 	root := repoRoot(t)
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	entry := filepath.Join(root, "examples", "workbench", "src", "ui.tsx")
 	out := filepath.Join(t.TempDir(), "ui.js")
-	cmd := exec.Command("node", cli, "build", entry, "--outfile", out)
-	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("CLI build failed (run `npm install` first): %v\n%s", err, output)
-	}
+	testcli.Build(t, root, entry, out)
 	return out
 }
 
@@ -45,7 +39,7 @@ func waitFor(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() boo
 
 // TestWorkbenchHeadless is the Phase 2 exit-criteria workbench demo test: it
 // mounts Sidebar, Tabs, List, Dialog and a custom Go widget from real TSX
-// compiled by @mygo-tsx/cli and drives interactions through ui.NewTester.
+// compiled by the Go mygotsx CLI and drives interactions through ui.NewTester.
 func TestWorkbenchHeadless(t *testing.T) {
 	uiPath := buildWorkbenchUI(t)
 	src, err := mygotsx.FromFile(uiPath)

@@ -3,7 +3,7 @@
 // Engine.RegisterService, called from TSX via `import { Method } from
 // "host:..."`, and mirrored to TypeScript by `mygotsx-bindings`.
 //
-//	npm run generate:typed-bindings
+//	go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts
 //	CGO_ENABLED=0 go run ./examples/typed-bindings
 package main
 

@@ -19,11 +19,13 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"mygotsx/internal/testcli"
 )
 
 // TestRealWindowSmoke launches the real examples/smoke-window binary (a real
 // MyGo window with GPU rendering and its real main loop), loads TSX built by
-// @mygo-tsx/cli, and drives it from outside through MyGo's automation plugin
+// the Go mygotsx CLI, and drives it from outside through MyGo's automation plugin
 // (github.com/egoist/mygo/plugins/automation) over a Unix domain socket.
 //
 // It is opt-in so `go test ./...` in a headless CI stays green and does not
@@ -966,8 +968,8 @@ func TestRealWindowSmoke(t *testing.T) {
 	}
 }
 
-// buildSmokeArtifacts compiles the smoke TSX with @mygo-tsx/cli into tmp/ui.js
-// and builds the real smoke-window binary with CGO_ENABLED=0 into
+// buildSmokeArtifacts compiles the smoke TSX with the Go mygotsx CLI into
+// tmp/ui.js and builds the real smoke-window binary with CGO_ENABLED=0 into
 // tmp/smoke-window.exe.
 func buildSmokeArtifacts(t *testing.T, tmp string) (uiPath, binPath string) {
 	t.Helper()
@@ -976,15 +978,8 @@ func buildSmokeArtifacts(t *testing.T, tmp string) (uiPath, binPath string) {
 		t.Fatal(err)
 	}
 	uiPath = filepath.Join(tmp, "ui.js")
-	buildTSX := exec.Command("node",
-		filepath.Join(repoRoot, "packages", "cli", "bin", "mygo-tsx.mjs"),
-		"build", filepath.Join(repoRoot, "examples", "smoke-window", "src", "ui.tsx"),
-		"--outfile", uiPath,
-	)
-	buildTSX.Dir = repoRoot
-	if out, err := buildTSX.CombinedOutput(); err != nil {
-		t.Fatalf("CLI build failed (run `npm install` first): %v\n%s", err, out)
-	}
+	testcli.Build(t, repoRoot,
+		filepath.Join(repoRoot, "examples", "smoke-window", "src", "ui.tsx"), uiPath)
 	binPath = filepath.Join(tmp, "smoke-window.exe")
 	buildBin := exec.Command("go", "build", "-o", binPath, ".")
 	buildBin.Dir = filepath.Join(repoRoot, "examples", "smoke-window")

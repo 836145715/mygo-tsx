@@ -1,5 +1,5 @@
 // Command mygoui-tsx-gallery is the mygoui Headless parity gallery: it opens
-// a real MyGo window and loads TSX built by @mygo-tsx/cli, mirroring the 13
+// a real MyGo window and loads TSX built by the Go mygotsx CLI, mirroring the 13
 // mygoui Headless groups and 86 examples in the navigation. Controls (9/9) is
 // implemented and the other 12 groups are TODO placeholders; the UIArc
 // Foundations page keeps the 5 base components (Badge, Separator, Kbd,
@@ -7,7 +7,7 @@
 //
 // Build & run:
 //
-//	npm run build:gallery
+//	go run ./cmd/mygotsx build examples/mygoui-tsx-gallery/src/ui.tsx --outfile examples/mygoui-tsx-gallery/dist/ui.js
 //	CGO_ENABLED=0 go run ./examples/mygoui-tsx-gallery
 //
 // Headless tests: CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
@@ -44,7 +44,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := demo.FindUI("mygoui-tsx-gallery", "build:gallery")
+	uiPath, err := demo.FindUI("mygoui-tsx-gallery")
 	if err != nil {
 		log.Fatal(err)
 	}

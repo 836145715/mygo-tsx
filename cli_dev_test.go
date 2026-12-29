@@ -11,33 +11,26 @@ import (
 	"testing"
 	"time"
 
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testutil"
 )
 
 func TestCLIDevWatchRebuildNotifyManifest(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "ui.tsx")
 	outfile := filepath.Join(dir, "dist", "ui.js")
 	manifest := filepath.Join(dir, "manifest.json")
 	marker := filepath.Join(dir, "marker.txt")
-	callback := filepath.Join(dir, "callback.mjs")
 	if err := os.WriteFile(entry, []byte(`import { Column, Text } from "@mygo-tsx/core"; export default function App(){ return <Column><Text>watch-v1</Text></Column>; }`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cb := fmt.Sprintf(`import fs from "node:fs";
-fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env.MYGO_TSX_RELOAD_FILE + "\n");
-`, marker)
-	if err := os.WriteFile(callback, []byte(cb), 0o644); err != nil {
+	onReload, err := testcli.CallbackCommand("TestCLICallbackHelper")
+	if err != nil {
 		t.Fatal(err)
 	}
-	onReload := fmt.Sprintf(`node "%s"`, callback)
-	cmd := exec.Command("node", cli, "dev", entry, "--outfile", outfile, "--manifest", manifest, "--on-reload", onReload)
-	cmd.Dir = root
+	cmd := exec.Command(testcli.CLI(t), "dev", entry, "--outfile", outfile, "--manifest", manifest, "--on-reload", onReload)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), testcli.CallbackEnv+"="+marker)
 	cmd.WaitDelay = 2 * time.Second
 	logPath := filepath.Join(os.TempDir(), fmt.Sprintf("mygotsx-cli-dev-%d.log", time.Now().UnixNano()))
 	logFile, _ := os.Create(logPath)
@@ -92,12 +85,8 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 	// of sleeping a fixed amount before touching the entry; this avoids racing
 	// the rebuild/callback of the initial build on slow/race-instrumented runs.
 	waitFile("initial on-reload callback", 30*time.Second, func() bool {
-		b, err := os.ReadFile(marker)
-		if err != nil || !strings.Contains(string(b), "ui.js") {
-			return false
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			if strings.HasPrefix(line, "1:") {
+		for _, rec := range testcli.ReadCallbackRecords(marker) {
+			if rec.Generation == "1" && strings.Contains(rec.File, "ui.js") {
 				return true
 			}
 		}
@@ -128,12 +117,8 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		return ok && gen >= 2 && mode == "reload" && strings.Contains(string(b), "watch-v2")
 	})
 	waitFile("on-reload generation 2 callback", 30*time.Second, func() bool {
-		b, err := os.ReadFile(marker)
-		if err != nil {
-			return false
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			if strings.HasPrefix(line, "2:") && strings.Contains(line, "ui.js") {
+		for _, rec := range testcli.ReadCallbackRecords(marker) {
+			if rec.Generation == "2" && strings.Contains(rec.File, "ui.js") {
 				return true
 			}
 		}
