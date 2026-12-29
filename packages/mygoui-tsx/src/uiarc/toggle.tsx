@@ -1,19 +1,12 @@
 import { Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import { alpha, TypeScale } from "../theme";
-import {
-  HeadlessToggle,
-  HeadlessToggleGroup,
-  type HeadlessToggleProps,
-  type HeadlessToggleGroupProps,
-} from "../headless/index";
+import { HeadlessToggle, type HeadlessToggleProps } from "../headless/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { uiarcMotion, uiarcTheme, uiarcTrayItemStyle, uiarcTrayStyle } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcToggleProps extends HeadlessToggleProps {}
-
-export interface UIArcToggleGroupProps extends HeadlessToggleGroupProps {}
 
 /** UIArc Toggle: pressed-looking toggle row with checked accent tint. */
 export function UIArcToggle(props: UIArcToggleProps = {}): unknown {
@@ -55,39 +48,6 @@ export function UIArcToggle(props: UIArcToggleProps = {}): unknown {
       {...props}
       style={style}
       children={children}
-    />
-  );
-}
-
-/** UIArc ToggleGroup: segmented tray with roving focus (HeadlessToggleGroup). */
-export function UIArcToggleGroup(
-  props: UIArcToggleGroupProps = {}
-): unknown {
-  const { t, reduce } = uiarcTheme();
-  const orientation = props.orientation || "horizontal";
-  const baseStyle = (): StyleSpec =>
-    uiarcTrayStyle(t(), reduce(), {
-      direction: orientation === "vertical" ? "vertical" : "horizontal",
-      align: orientation === "vertical" ? "start" : "center",
-    });
-  const style = mergeStyle(baseStyle, props.style);
-  const itemStyle = mergeStyle(() => uiarcTrayItemStyle(t(), reduce()), props.itemStyle);
-  const items = props.items || [];
-  const renderItem =
-    props.renderItem ||
-    ((item: { label: string }) => (
-      <Text style={() => ({ fg: t().foreground, noWrap: true })}>
-        {item.label}
-      </Text>
-    ));
-  return (
-    <HeadlessToggleGroup
-      {...props}
-      orientation={orientation}
-      items={items}
-      style={style}
-      itemStyle={itemStyle}
-      renderItem={renderItem}
     />
   );
 }

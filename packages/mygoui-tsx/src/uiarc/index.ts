@@ -5,8 +5,11 @@ export * from "./icons";
 export * from "./styles";
 export * from "./button";
 export * from "./checkbox";
+export * from "./tri-state-checkbox";
+export * from "./checkbox-group";
 export * from "./switch";
 export * from "./toggle";
+export * from "./toggle-group";
 export * from "./radio-group";
 export * from "./slider";
 export * from "./toolbar";
@@ -43,13 +46,12 @@ export * from "./separator";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
-import {
-  UIArcCheckbox,
-  UIArcTriStateCheckbox,
-  UIArcCheckboxGroup,
-} from "./checkbox";
+import { UIArcCheckbox } from "./checkbox";
+import { UIArcTriStateCheckbox } from "./tri-state-checkbox";
+import { UIArcCheckboxGroup } from "./checkbox-group";
 import { UIArcSwitch } from "./switch";
-import { UIArcToggle, UIArcToggleGroup } from "./toggle";
+import { UIArcToggle } from "./toggle";
+import { UIArcToggleGroup } from "./toggle-group";
 import { UIArcRadioGroup } from "./radio-group";
 import { UIArcSlider } from "./slider";
 import { UIArcToolbar } from "./toolbar";

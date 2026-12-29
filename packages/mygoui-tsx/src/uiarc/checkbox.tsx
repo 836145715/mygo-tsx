@@ -1,130 +1,18 @@
-import { Box, Show, Text } from "@mygo-tsx/core";
 import type { Reactive } from "@mygo-tsx/core";
-import { TypeScale, type Tokens } from "../theme";
 import {
   HeadlessCheckbox,
-  HeadlessTriStateCheckbox,
-  HeadlessCheckboxGroup,
   type HeadlessCheckboxProps,
-  type HeadlessTriStateCheckboxProps,
-  type HeadlessCheckboxGroupProps,
   type HeadlessControlState,
-  type HeadlessTriStateControlState,
-  type HeadlessCheckboxGroupState,
-  type HeadlessCheckboxOption,
 } from "../headless/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcOptionRow, uiarcTheme } from "./styles";
+import { checkboxLabel, checkboxMark } from "./checkbox-parts";
+import { uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcCheckboxProps extends HeadlessCheckboxProps {
   description?: Reactive<string>;
   /** Optional label for the 18px mark (test hooks / labelled indicators). */
   markLabel?: string;
-}
-
-export interface UIArcTriStateCheckboxProps extends HeadlessTriStateCheckboxProps {
-  description?: Reactive<string>;
-  markLabel?: string;
-}
-
-export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
-
-function markGlyph(
-  reduce: () => boolean,
-  checked: () => boolean,
-  mixed: () => boolean
-) {
-  return (
-    <>
-      <Show when={() => mixed()}>
-        <UIArcIcon
-          name="Minus"
-          size={14}
-          tone="accentForeground"
-          style={() => ({
-            enter: { scale: 0.7, opacity: 0 },
-            animate: {
-              duration: reduce() ? 0 : 160,
-              easing: "easeOut",
-              opacity: true,
-              pose: true,
-            },
-          })}
-        />
-      </Show>
-      <Show when={() => checked() && !mixed()}>
-        <UIArcIcon
-          name="Check"
-          size={14}
-          tone="accentForeground"
-          style={() => ({
-            enter: { scale: 0.6, opacity: 0 },
-            animate: {
-              duration: reduce() ? 0 : 160,
-              easing: "easeOut",
-              opacity: true,
-              pose: true,
-            },
-          })}
-        />
-      </Show>
-    </>
-  );
-}
-
-function checkMark(
-  t: () => Tokens,
-  reduce: () => boolean,
-  checked: () => boolean,
-  mixed: () => boolean,
-  markLabel?: string
-) {
-  const active = () => checked() || mixed();
-  return (
-    <Box
-      label={markLabel || undefined}
-      style={() => ({
-        w: 18,
-        h: 18,
-        radius: 5,
-        align: "center",
-        justify: "center",
-        shrink: 0,
-        borderWidth: 1,
-        borderColor: active() ? t().accent : t().textMuted,
-        bg: active() ? t().accent : "#00000000",
-        animate: uiarcMotion(reduce()),
-      })}
-    >
-      {markGlyph(reduce, checked, mixed)}
-    </Box>
-  );
-}
-
-function checkLabel(
-  label: () => string,
-  description: (() => string) | undefined,
-  t: () => Tokens
-) {
-  if (description) {
-    return (
-      <Box style={{ direction: "vertical", gap: 2, align: "start", shrink: 1 }}>
-        <Text style={() => ({ fg: t().foreground, fontWeight: 500, noWrap: true })}>
-          {() => label()}
-        </Text>
-        <Text style={() => ({ fg: t().textMuted, fontSize: TypeScale.xs, noWrap: false })}>
-          {() => description()}
-        </Text>
-      </Box>
-    );
-  }
-  return (
-    <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
-      {() => label()}
-    </Text>
-  );
 }
 
 /** UIArc Checkbox built on HeadlessCheckbox. */
@@ -144,8 +32,8 @@ export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
       ? props.children
       : (state: HeadlessControlState) => (
         <>
-          {checkMark(t, reduce, state.checked, state.mixed, props.markLabel)}
-          {checkLabel(label, description, t)}
+          {checkboxMark(t, reduce, state.checked, state.mixed, props.markLabel)}
+          {checkboxLabel(label, description, t)}
         </>
       );
   return (
@@ -156,91 +44,3 @@ export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
     />
   );
 }
-
-/** UIArc tri-state checkbox (off / on / mixed) built on HeadlessTriStateCheckbox. */
-export function UIArcTriStateCheckbox(
-  props: UIArcTriStateCheckboxProps = {}
-): unknown {
-  const { t, reduce } = uiarcTheme();
-  const rowStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
-    props.style
-  );
-  const label = () => strOf(props.label);
-  const description =
-    props.description !== undefined
-      ? () => strOf(props.description)
-      : undefined;
-  const children =
-    props.children !== undefined
-      ? props.children
-      : (state: HeadlessTriStateControlState) => (
-        <>
-          {checkMark(
-            t,
-            reduce,
-            state.checked,
-            state.mixed,
-            props.markLabel
-          )}
-          {checkLabel(label, description, t)}
-        </>
-      );
-  return (
-    <HeadlessTriStateCheckbox
-      {...props}
-      style={rowStyle}
-      children={children}
-    />
-  );
-}
-
-/** UIArc CheckboxGroup: mixed parent + indented checkbox items. */
-export function UIArcCheckboxGroup(
-  props: UIArcCheckboxGroupProps
-): unknown {
-  const { t, reduce } = uiarcTheme();
-  const parentStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
-    props.parentStyle
-  );
-  const itemStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce(), { p: 7, px: 9, alignSelf: "start" }),
-    props.itemStyle
-  );
-  const renderParent =
-    props.renderParent ||
-    ((state: HeadlessCheckboxGroupState) => (
-      <>
-        {checkMark(t, reduce, state.all, state.mixed)}
-        <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
-          {props.parentLabel || "All"}
-        </Text>
-      </>
-    ));
-  const renderItem =
-    props.renderItem ||
-    ((
-      item: HeadlessCheckboxOption,
-      state: HeadlessCheckboxGroupState & { checked: () => boolean }
-    ) => (
-      <>
-        {checkMark(t, reduce, state.checked, () => false)}
-        <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
-          {item.label}
-        </Text>
-      </>
-    ));
-  return (
-    <HeadlessCheckboxGroup
-      {...props}
-      style={props.style}
-      parentStyle={parentStyle}
-      itemStyle={itemStyle}
-      renderParent={renderParent}
-      renderItem={renderItem}
-      indent={props.indent === undefined ? 18 : props.indent}
-    />
-  );
-}
-
