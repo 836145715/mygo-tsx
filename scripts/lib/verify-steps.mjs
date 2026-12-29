@@ -133,13 +133,14 @@ const FAST_STEPS = [
   goBuildExamplesStep,
   {
     name: "go-core-tests",
-    description: "Go core packages (root + protocol/runtime/reconciler/registry/bindinggen/cmd/compiler/quickstart)",
+    description: "Go core packages (root + protocol/runtime/sourcemap/reconciler/registry/bindinggen/cmd/compiler/quickstart)",
     command: GO,
     args: [
       "test",
       ".",
       "./protocol",
       "./runtime",
+      "./sourcemap",
       "./reconciler",
       "./registry",
       "./bindinggen",
@@ -151,7 +152,7 @@ const FAST_STEPS = [
       "240s",
     ],
     commandText:
-      "go test . ./protocol ./runtime ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s",
+      "go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s",
     env: CGO_OFF,
     timeoutMs: 360000,
   },

@@ -107,7 +107,10 @@ func MapError(err error, stage string, timeout time.Duration) error {
 	}
 	var se *moejs.SyntaxError
 	if errors.As(err, &se) {
-		return &protocol.CompileError{File: se.File, Line: se.Line, Column: se.Column, Message: se.Message, Err: err}
+		return &protocol.CompileError{
+			File: se.File, Line: se.Line, Column: se.Column, Message: se.Message, Err: err,
+			Location: &protocol.SourceLocation{File: se.File, Line: se.Line, Column: se.Column},
+		}
 	}
 	var reErr *moejs.ResolveError
 	if errors.As(err, &reErr) {
@@ -117,6 +120,9 @@ func MapError(err error, stage string, timeout time.Duration) error {
 			Column:  reErr.Column,
 			Message: reErr.Error(),
 			Err:     err,
+			Location: &protocol.SourceLocation{
+				File: reErr.File, Line: reErr.Line, Column: reErr.Column,
+			},
 		}
 	}
 	var exc *moejs.Exception
@@ -145,6 +151,26 @@ func MapError(err error, stage string, timeout time.Duration) error {
 		}
 	}
 	return &protocol.RuntimeError{Message: err.Error(), Cause: err, Phase: stage}
+}
+
+// enrichExceptionStack fills Exception.Stack from the runtime stack trace when
+// moejs did not attach it, so RuntimeError.Stack carries the JS source
+// locations needed by source-map lookup.
+func enrichExceptionStack(rt *moejs.Runtime, err error) error {
+	if err == nil || rt == nil {
+		return err
+	}
+	var exc *moejs.Exception
+	if !errors.As(err, &exc) || exc.Stack != "" {
+		return err
+	}
+	func() {
+		defer func() { _ = recover() }()
+		if st := rt.StackTrace(exc); st != "" {
+			exc.Stack = st
+		}
+	}()
+	return err
 }
 
 // panicError converts a recovered panic into a structured RuntimeError.

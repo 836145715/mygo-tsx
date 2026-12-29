@@ -97,6 +97,12 @@ export function useStore<T = any>(key: string): Store<T> | undefined;
 
 /** @internal HMR top-level state cell helper injected by HMR builds. */
 export function __mygo_hmr_state<T>(siteId: number, init: () => T): T;
+/** @internal HMR static style-site helper injected by HMR builds. */
+export function __mygo_hmr_style(site: string): any;
+/** @internal Enable/disable lightweight DevTools runtime counters (DevMode). */
+export function __mygo_devtools_set_enabled(enabled: boolean): void;
+/** @internal JSON snapshot of lightweight DevTools runtime counters. */
+export function __mygo_core_metrics(): string;
 /** @internal Host Instance store injection hook (JSON {version,value}). */
 export function __mygo_store_apply(key: string, entryJson: any): void;
 /** @internal Host Instance store reset hook. */

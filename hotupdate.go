@@ -42,7 +42,6 @@ func (ins *Instance) nextHotUpdateAttempt() uint64 {
 
 func (ins *Instance) finishHotUpdateAttempt(attempt uint64, stage string, err error, res HotUpdateResult, rolledBack bool) {
 	ins.hotUpdateMu.Lock()
-	defer ins.hotUpdateMu.Unlock()
 	st := &ins.hotUpdateStatus
 	if err == nil {
 		st.Successes++
@@ -53,6 +52,13 @@ func (ins *Instance) finishHotUpdateAttempt(attempt uint64, stage string, err er
 		st.LastPreservedInstances = res.PreservedInstances
 		st.LastRenderFailures = res.RenderFailures
 		st.LastOK = true
+		gen := st.Generation
+		ins.hotUpdateMu.Unlock()
+		ins.recordDevToolsEvent(DevToolsHistoryEvent{
+			Kind:       "hot_update",
+			Generation: gen,
+			OK:         true,
+		})
 		return
 	}
 	st.Failures++
@@ -65,6 +71,20 @@ func (ins *Instance) finishHotUpdateAttempt(attempt uint64, stage string, err er
 	}
 	st.LastFailureStage = stage
 	st.LastOK = false
+	gen := st.Generation
+	ins.hotUpdateMu.Unlock()
+	ev := DevToolsHistoryEvent{
+		Kind:       "hot_update",
+		Generation: gen,
+		Stage:      stage,
+		OK:         false,
+	}
+	if err != nil {
+		ev.Code = protocol.CodeOf(err)
+		ev.Message = err.Error()
+		ev.Location = errorSourceLocation(err)
+	}
+	ins.recordDevToolsEvent(ev)
 	_ = attempt
 }
 

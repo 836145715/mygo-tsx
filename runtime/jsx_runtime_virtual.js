@@ -24,6 +24,18 @@ function reportError(err) {
 // packages/core/src/bridge-ops.ts
 import { batchCommit as bridgeBatchCommit } from "__mygo_bridge";
 
+// packages/core/src/metrics.ts
+var runtimeMetrics = {
+  enabled: false,
+  signalsCreated: 0,
+  effectsCreated: 0,
+  activeEffects: 0,
+  ownersCreated: 0,
+  activeOwners: 0,
+  cleanupsRegistered: 0,
+  activeCleanups: 0
+};
+
 // packages/core/src/reactive.ts
 var Owner = class {
   disposed = false;
@@ -31,6 +43,10 @@ var Owner = class {
   childOwners = null;
   parent = null;
   constructor(parent) {
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.ownersCreated++;
+      runtimeMetrics.activeOwners++;
+    }
     if (parent) {
       this.parent = parent;
       (parent.childOwners || (parent.childOwners = /* @__PURE__ */ new Set())).add(this);
@@ -45,6 +61,10 @@ var Owner = class {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(fn);
   }
   addDisposable(target) {
@@ -56,11 +76,18 @@ var Owner = class {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(target);
   }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (runtimeMetrics.enabled && runtimeMetrics.activeOwners > 0) {
+      runtimeMetrics.activeOwners--;
+    }
     if (this.parent) {
       this.parent.childOwners?.delete(this);
       this.parent = null;
@@ -84,6 +111,9 @@ var Owner = class {
     if (cleanups) {
       this.cleanups = null;
       for (let i = cleanups.length - 1; i >= 0; i--) {
+        if (runtimeMetrics.enabled && runtimeMetrics.activeCleanups > 0) {
+          runtimeMetrics.activeCleanups--;
+        }
         try {
           const item = cleanups[i];
           if (typeof item === "function") item();
@@ -189,6 +219,12 @@ import {
   windowSize as bridgeWindowSize,
   subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
+
+// packages/core/src/style-sites.ts
+import { hmrValidateStyle } from "__mygo_bridge";
+
+// packages/core/src/hmr/sourcemap.ts
+import { hmrRegisterSourceMap } from "__mygo_bridge";
 export {
   Fragment,
   jsx,

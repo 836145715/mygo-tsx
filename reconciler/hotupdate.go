@@ -31,6 +31,7 @@ type HotUpdateResult struct {
 	DisposedModules      []string
 	ReevaluatedModules   []string
 	AcceptedModules      []string
+	UpdatedStyles        []string
 	RerenderedComponents int
 	PreservedInstances   int
 	RenderFailures       int
@@ -46,6 +47,7 @@ type kernelHotResult struct {
 	Disposed       []string `json:"disposed"`
 	Reevaluated    []string `json:"reevaluated"`
 	Accepted       []string `json:"accepted"`
+	Styles         []string `json:"styles"`
 	Rerendered     int      `json:"rerendered"`
 	Preserved      int      `json:"preserved"`
 	RenderFailures int      `json:"renderFailures"`
@@ -113,8 +115,14 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 	if man.Generation > 0 {
 		scriptName = "hot-update-" + strconv.FormatUint(man.Generation, 10) + ".js"
 	}
+	if s.opts.DevMode && s.sourceMaps != nil {
+		s.sourceMaps.ResetScript(scriptName)
+	}
+	s.setHMRScriptName(scriptName)
 	raw, err := s.script.RunClassicScript(ctx, scriptName, string(script))
+	s.setHMRScriptName("")
 	if err != nil {
+		err = s.decorateRuntimeError(err)
 		stage := protocol.HotUpdateStageScript
 		mapped := err
 		if errors.Is(err, protocol.ErrClosed) {
@@ -126,7 +134,11 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 		} else if code == protocol.CodeTimeout && ctx.Err() != nil {
 			stage = protocol.HotUpdateStageCancel
 		}
-		rolled := stage == protocol.HotUpdateStageScript && protocol.CodeOf(mapped) == protocol.CodeRuntime
+		rolled := false
+		switch protocol.CodeOf(mapped) {
+		case protocol.CodeRuntime, protocol.CodeRender, protocol.CodeBridge, protocol.CodeProtocol:
+			rolled = stage == protocol.HotUpdateStageScript
+		}
 		return fail(stage, mapped, rolled)
 	}
 	text, ok := raw.(string)
@@ -146,6 +158,7 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 		DisposedModules:      kr.Disposed,
 		ReevaluatedModules:   kr.Reevaluated,
 		AcceptedModules:      kr.Accepted,
+		UpdatedStyles:        kr.Styles,
 		RerenderedComponents: kr.Rerendered,
 		PreservedInstances:   kr.Preserved,
 		RenderFailures:       kr.RenderFailures,

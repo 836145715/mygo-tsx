@@ -13,6 +13,13 @@ declare module "__mygo_bridge" {
   export function removeEvent(id: number, event: string, cbId: number): void;
   export function batchCommit(ops?: unknown): void;
   export function reportError(message: string, stack?: string): void;
+  export function hmrRegisterSourceMap(
+    moduleId: string,
+    sourceName: string,
+    lineOffset: number,
+    mapJSON: string
+  ): void;
+  export function hmrValidateStyle(specJson: string): void;
   export function windowSize(): { width: number; height: number };
   export function subscribeWindowSize(cbId: number): void;
   export function storeSnapshot(): string;

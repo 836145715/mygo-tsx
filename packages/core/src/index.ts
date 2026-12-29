@@ -42,6 +42,8 @@ export {
 } from "./store";
 export type { Store, StoreOptions, StoreResetOn, ProviderScope } from "./store";
 export { __mygo_hmr_state } from "./hmr/state";
+export { __mygo_hmr_style } from "./style-sites";
+export { __mygo_devtools_set_enabled, __mygo_core_metrics } from "./metrics";
 
 export { __mountComponent, __dispatchEvent, __flushForTests } from "./entry";
 

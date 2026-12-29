@@ -53,6 +53,36 @@ globalThis.__classic = (globalThis.__classic || 0) + 1;
 	}
 }
 
+func TestRuntimeErrorIncludesJSStack(t *testing.T) {
+	c := runtime.NewCompiler()
+	mod := compileTestModule(t, c, `
+export function boom() {
+  throw new Error("stack-boom");
+}
+`, nil)
+	script := runtime.NewScript(c, runtime.SessionOptions{ExecTimeout: time.Second})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer script.Close()
+	_, err := script.Call(context.Background(), "boom")
+	var re *protocol.RuntimeError
+	if !errors.As(err, &re) {
+		t.Fatalf("Call boom error = %T (%v), want RuntimeError", err, err)
+	}
+	if !strings.Contains(re.Stack, "test.js:4:") || !strings.Contains(re.Stack, "stack-boom") {
+		t.Fatalf("Call RuntimeError.Stack = %q, want test.js:4", re.Stack)
+	}
+	_, err = script.RunClassicScript(context.Background(), "hot-script.js", "function f() {\n  throw new Error('hot-boom');\n}\nf();")
+	re = nil
+	if !errors.As(err, &re) {
+		t.Fatalf("RunClassicScript error = %T (%v), want RuntimeError", err, err)
+	}
+	if !strings.Contains(re.Stack, "hot-script.js:2:") {
+		t.Fatalf("classic script RuntimeError.Stack = %q, want hot-script.js:2", re.Stack)
+	}
+}
+
 func TestRunClassicScriptErrorsAndFatalState(t *testing.T) {
 	c := runtime.NewCompiler()
 	mod := compileTestModule(t, c, `export function ping() { return "pong"; }`, nil)

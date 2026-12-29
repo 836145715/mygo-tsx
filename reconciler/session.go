@@ -9,6 +9,7 @@ import (
 
 	"mygotsx/protocol"
 	"mygotsx/runtime"
+	"mygotsx/sourcemap"
 )
 
 // Dispatcher posts functions that must run on the UI thread. In a real
@@ -111,6 +112,12 @@ type Session struct {
 	onErrorMu sync.Mutex
 	onError   func(error)
 
+	// Runtime source map registry (DevMode HMR only) and the script name used
+	// for module map registrations during bootstrap/hot-update execution.
+	sourceMaps    *sourcemap.Registry
+	hmrScriptMu   sync.Mutex
+	hmrScriptName string
+
 	closeOnce sync.Once
 	doneCh    chan struct{}
 }
@@ -143,7 +150,9 @@ func NewSession(ctx context.Context, opts Options) (*Session, error) {
 		uiChildren: make(map[uint32]map[uint32]bool),
 		doneCh:     make(chan struct{}),
 		onError:    opts.OnError,
+		sourceMaps: sourcemap.NewRegistry(),
 	}
+	s.hmrScriptName = opts.Module.Name()
 	script := runtime.NewScript(opts.Compiler, runtime.SessionOptions{
 		MemoryLimit:        opts.MemoryLimit,
 		ExecTimeout:        opts.ExecTimeout,
@@ -158,6 +167,13 @@ func NewSession(ctx context.Context, opts Options) (*Session, error) {
 		return nil, err
 	}
 	s.script = script
+	if opts.DevMode {
+		// Enable lightweight DevTools counters from the start of a DevMode
+		// Session so signal/effect owner metrics include initial mount. Release
+		// sessions never enable counting; old artifacts without the optional
+		// hook are ignored.
+		_, _ = script.Call(ctx, "__mygo_devtools_set_enabled", true)
+	}
 	return s, nil
 }
 
@@ -228,6 +244,7 @@ func (s *Session) reportError(err error) {
 	if !isStructured(err) {
 		err = &protocol.RuntimeError{Message: err.Error(), Cause: err}
 	}
+	err = s.decorateRuntimeError(err)
 	s.errMu.Lock()
 	if s.err == nil {
 		s.err = err

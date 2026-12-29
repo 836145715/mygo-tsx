@@ -1,6 +1,10 @@
 package mygotsx
 
-import "mygotsx/protocol"
+import (
+	"errors"
+
+	"mygotsx/protocol"
+)
 
 // Diagnostics returns a consistent snapshot of the instance's state, last
 // structured error and Session/adapter counters.
@@ -23,7 +27,30 @@ func (ins *Instance) Diagnostics() InstanceDiagnostics {
 		Stats:     ins.Stats(),
 		Reload:    ins.ReloadStatus(),
 		HotUpdate: ins.HotUpdateStatus(),
+		Location:  errorSourceLocation(err),
 	}
+}
+
+func errorSourceLocation(err error) *protocol.SourceLocation {
+	if err == nil {
+		return nil
+	}
+	var re *protocol.RuntimeError
+	if errors.As(err, &re) && re.Location != nil && !re.Location.IsZero() {
+		loc := *re.Location
+		return &loc
+	}
+	var ce *protocol.CompileError
+	if errors.As(err, &ce) {
+		if ce.Location != nil && !ce.Location.IsZero() {
+			loc := *ce.Location
+			return &loc
+		}
+		if ce.File != "" {
+			return &protocol.SourceLocation{File: ce.File, Line: ce.Line, Column: ce.Column}
+		}
+	}
+	return nil
 }
 
 // Stats returns a snapshot of the active Session's handles and counters.

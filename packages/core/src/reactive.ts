@@ -3,6 +3,7 @@
 import { reportError } from "./errors";
 import { flushOps, hasPendingOps } from "./bridge-ops";
 import { normalizeText } from "./text";
+import { runtimeMetrics } from "./metrics";
 
 // ---------------------------------------------------------------------------
 // Owners (cleanup scopes)
@@ -18,6 +19,10 @@ export class Owner {
   parent: Owner | null = null;
 
   constructor(parent?: Owner | null) {
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.ownersCreated++;
+      runtimeMetrics.activeOwners++;
+    }
     if (parent) {
       this.parent = parent;
       (parent.childOwners || (parent.childOwners = new Set())).add(this);
@@ -33,6 +38,10 @@ export class Owner {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(fn);
   }
 
@@ -45,12 +54,19 @@ export class Owner {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(target);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (runtimeMetrics.enabled && runtimeMetrics.activeOwners > 0) {
+      runtimeMetrics.activeOwners--;
+    }
     if (this.parent) {
       this.parent.childOwners?.delete(this);
       this.parent = null;
@@ -75,6 +91,9 @@ export class Owner {
     if (cleanups) {
       this.cleanups = null;
       for (let i = cleanups.length - 1; i >= 0; i--) {
+        if (runtimeMetrics.enabled && runtimeMetrics.activeCleanups > 0) {
+          runtimeMetrics.activeCleanups--;
+        }
         try {
           const item = cleanups[i];
           if (typeof item === "function") item();
@@ -120,6 +139,7 @@ export class SignalImpl<T> {
   constructor(value: T, equals?: (a: T, b: T) => boolean) {
     this.value = value;
     this.equals = equals || Object.is;
+    if (runtimeMetrics.enabled) runtimeMetrics.signalsCreated++;
   }
 
   get(): T {
@@ -230,6 +250,10 @@ class Effect implements Subscriber {
     this.owner = owner;
     this.simple = simple;
     this.deps = deps || new Set();
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.effectsCreated++;
+      runtimeMetrics.activeEffects++;
+    }
     owner.addDisposable(this);
   }
 
@@ -263,6 +287,9 @@ class Effect implements Subscriber {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (runtimeMetrics.enabled && runtimeMetrics.activeEffects > 0) {
+      runtimeMetrics.activeEffects--;
+    }
     dirty.delete(this);
     for (const dep of this.deps) dep.subs.delete(this);
     this.deps.clear();

@@ -354,9 +354,9 @@ function signalImportNames(src) {
   return names;
 }
 
-export function instrumentHMRStateCells(src) {
+export function stateCellEdits(src) {
   const signalNames = signalImportNames(src);
-  if (signalNames.size === 0) return src;
+  if (signalNames.size === 0) return [];
   const segments = componentSegments(src);
   let segIdx = 0;
   const edits = [];
@@ -442,15 +442,26 @@ export function instrumentHMRStateCells(src) {
     }
     i++;
   }
-  if (edits.length === 0) return src;
-  edits.sort((a, b) => a.start - b.start);
-  let out = 'import { __mygo_hmr_state } from "@mygo-tsx/core";\n';
+  return edits;
+}
+
+export function applyHMREdits(src, edits, imports) {
+  if ((!edits || edits.length === 0) && (!imports || imports.length === 0)) return src;
+  const sorted = (edits || []).slice().sort((a, b) => a.start - b.start);
+  let out = "";
+  for (const imp of imports || []) out += imp + "\n";
   let last = 0;
-  for (const e of edits) {
+  for (const e of sorted) {
     if (e.start < last) continue;
     out += src.slice(last, e.start) + e.repl;
     last = e.end;
   }
   out += src.slice(last);
   return out;
+}
+
+export function instrumentHMRStateCells(src) {
+  const edits = stateCellEdits(src);
+  if (edits.length === 0) return src;
+  return applyHMREdits(src, edits, ['import { __mygo_hmr_state } from "@mygo-tsx/core";']);
 }

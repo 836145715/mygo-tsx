@@ -203,6 +203,15 @@ func (a *Adapter) registerStylesOp(op protocol.Op) error {
 // compileStyleID compiles a registered raw style spec with content-hash
 // caching. Compilation is deferred until the style is applied to a node so
 // strict DevMode token errors carry the node's component path.
+//
+// Style fast refresh invalidation model: the JS core interns a fresh numeric
+// style ID whenever a style spec changes (HMR never overwrites a rawStyles ID
+// in place), and the decoded s.Attr stored in styles/styleCache is immutable.
+// Semantic color tokens (s.Palette) and light/dark pairs stay dynamic at
+// render time, and ThemeProvider updates rec.theme() signal via ui.Themed, so
+// no node rebuild or stale compiled Attr cache is involved on style/theme
+// updates. Nodes bind styleID as a signal; setProp("style", newID) switches
+// them to the freshly compiled spec.
 func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	if id == 0 {
 		return s.Attr{}, nil
@@ -226,6 +235,18 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	a.styleCache[key] = attr
 	a.styles[id] = attr
 	return attr, nil
+}
+
+// ValidateStyleSpec preflights one HMR style-site spec with the same compiler
+// path used for node style IDs so invalid updates roll back in the JS kernel
+// before any node style prop is changed. The style content cache is not
+// populated here; a successful update compiles lazily under the assigned ID.
+func (a *Adapter) ValidateStyleSpec(spec map[string]any) error {
+	if spec == nil {
+		return nil
+	}
+	_, err := compileStyleSpec(spec)
+	return err
 }
 
 // ApplyOp applies one validated operation on the UI thread.

@@ -9,11 +9,11 @@ export function shortContentHash(text) {
   return crypto.createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
 }
 
-function isIdentStart(ch) {
+export function isIdentStart(ch) {
   return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_" || ch === "$";
 }
 
-function isIdentPart(ch) {
+export function isIdentPart(ch) {
   return isIdentStart(ch) || (ch >= "0" && ch <= "9");
 }
 
@@ -24,12 +24,12 @@ function isComponentName(name) {
   return name[0] >= "A" && name[0] <= "Z";
 }
 
-function skipLineComment(src, i) {
+export function skipLineComment(src, i) {
   while (i < src.length && src[i] !== "\n") i++;
   return i;
 }
 
-function skipBlockComment(src, i) {
+export function skipBlockComment(src, i) {
   i += 2;
   while (i + 1 < src.length) {
     if (src[i] === "*" && src[i + 1] === "/") return i + 2;
@@ -38,7 +38,7 @@ function skipBlockComment(src, i) {
   return src.length;
 }
 
-function skipQuoted(src, i, quote) {
+export function skipQuoted(src, i, quote) {
   i++;
   while (i < src.length) {
     if (src[i] === "\\") {
@@ -72,7 +72,7 @@ function skipTemplateExpr(src, i) {
   return src.length;
 }
 
-function skipTemplate(src, i) {
+export function skipTemplate(src, i) {
   i++;
   while (i < src.length) {
     const ch = src[i];
@@ -90,7 +90,7 @@ function skipTemplate(src, i) {
   return src.length;
 }
 
-function skipTrivia(src, i) {
+export function skipTrivia(src, i) {
   while (i < src.length) {
     const ch = src[i];
     if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
@@ -110,7 +110,7 @@ function skipTrivia(src, i) {
   return i;
 }
 
-function readIdentifier(src, i) {
+export function readIdentifier(src, i) {
   if (i >= src.length || !isIdentStart(src[i])) return { word: "", end: i };
   const start = i;
   i++;
@@ -125,7 +125,7 @@ function hasWordAt(src, i, word) {
   return true;
 }
 
-function findBalancedFrom(src, open, openCh, closeCh) {
+export function findBalancedFrom(src, open, openCh, closeCh) {
   let depth = 0;
   for (let i = open; i < src.length; i++) {
     const ch = src[i];
@@ -240,7 +240,7 @@ function parseExportComponent(src, pos) {
   return null;
 }
 
-export function scanModuleComponents(src) {
+export function scanComponentSegments(src) {
   const segments = [];
   let paren = 0;
   let brace = 0;
@@ -293,6 +293,11 @@ export function scanModuleComponents(src) {
     }
   }
   unique.sort((a, b) => a.start - b.start);
+  return unique;
+}
+
+export function scanModuleComponents(src) {
+  const unique = scanComponentSegments(src);
   const components = {};
   let outside = "";
   let last = 0;

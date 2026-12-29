@@ -38,6 +38,13 @@ import {
   commitStoreTransaction,
   storeRegistrySnapshot,
 } from "../store";
+import { reportHmrSourceMap, type HmrSourceInfo } from "./sourcemap";
+import {
+  validateHmrStyleSpec,
+  applyHmrStyleSites,
+  hmrStyleSiteStats,
+} from "../style-sites";
+import { flushOps } from "../bridge-ops";
 
 interface ModuleMeta {
   components?: Record<string, string>;
@@ -82,6 +89,7 @@ interface Transaction {
   snapshots: Map<string, any>;
   added: ModuleRecord[];
   stateCellsSnapshot: Map<string, any>;
+  styleDefs: Map<string, any>;
 }
 
 interface Snapshot {
@@ -116,6 +124,7 @@ interface KernelStats {
   lastChangedInstances: number;
   lastReevaluated: number;
   lastAccepted: number;
+  lastAppliedStyles: number;
 }
 
 interface AcceptNotification {
@@ -141,8 +150,39 @@ export function createHMRKernel(core: any): any {
     lastChangedInstances: 0,
     lastReevaluated: 0,
     lastAccepted: 0,
+    lastAppliedStyles: 0,
   };
   let lastResult: any = null;
+  const history: any[] = [];
+  const historyLimit = 50;
+  const recordHistory = (entry: any) => {
+    history.push(entry);
+    while (history.length > historyLimit) history.shift();
+  };
+
+  function summarizePropValue(v: any): string {
+    if (v === null) return "null";
+    if (v === undefined) return "undefined";
+    const t = typeof v;
+    if (t === "function") return "function";
+    if (t === "string") return v.length > 40 ? "string(" + v.length + ")" : "string";
+    if (t === "number" || t === "boolean" || t === "bigint") return t;
+    if (t === "object") {
+      if (typeof v.get === "function" && typeof v.set === "function") return "signal";
+      if (Array.isArray(v)) return "array(" + v.length + ")";
+      return "object";
+    }
+    return t;
+  }
+
+  function summarizeProps(props: any): any {
+    const out: Record<string, any> = { keys: [], types: {} };
+    if (!props || typeof props !== "object") return out;
+    const keys = Object.keys(props).sort();
+    out.keys = keys;
+    for (const k of keys) out.types[k] = summarizePropValue(props[k]);
+    return out;
+  }
 
   const jsxRuntime = {
     jsx: core.jsx,
@@ -460,7 +500,38 @@ export function createHMRKernel(core: any): any {
       snapshots: new Map<string, any>(),
       added: [],
       stateCellsSnapshot: snapshotHmrStateCells(),
+      styleDefs: new Map<string, any>(),
     };
+  }
+
+  // styles stages extracted static style-site definitions for the current
+  // transaction. Specs are preflight-validated through the adapter compiler
+  // (for hot updates) so an invalid update throws inside the transaction and
+  // rolls back without touching nodes. Definitions are applied only on commit.
+  function styles(defs: any): void {
+    if (!txn) throw new Error("HMR: styles() called outside an update transaction");
+    if (!defs || typeof defs !== "object" || Array.isArray(defs)) {
+      throw new Error("HMR: styles() expects a map of style sites");
+    }
+    for (const site of Object.keys(defs)) {
+      const raw = defs[site];
+      let spec = raw;
+      if (
+        raw &&
+        typeof raw === "object" &&
+        !Array.isArray(raw) &&
+        Object.prototype.hasOwnProperty.call(raw, "spec")
+      ) {
+        spec = raw.spec;
+      }
+      if (spec !== null && spec !== undefined) {
+        if (typeof spec !== "object" || Array.isArray(spec)) {
+          throw new Error("HMR: style site '" + site + "' expects an object or null spec");
+        }
+        if (txn.generation > 0) validateHmrStyleSpec(spec);
+      }
+      txn.styleDefs.set(site, spec);
+    }
   }
 
   function module(
@@ -468,11 +539,20 @@ export function createHMRKernel(core: any): any {
     hash: string,
     initHash: string,
     meta: ModuleMeta | null | undefined,
-    factory: any
+    factory: any,
+    sourceInfo?: HmrSourceInfo
   ): void {
     if (!txn) throw new Error("HMR: module() called outside an update transaction");
     const existing = modules.get(id);
     if (existing && existing.hash === hash) return;
+    if (sourceInfo && sourceInfo.sourceMap) {
+      reportHmrSourceMap(
+        id,
+        sourceInfo.sourceName || id,
+        Number(sourceInfo.lineOffset) || 0,
+        sourceInfo.sourceMap
+      );
+    }
     let rec: ModuleRecord;
     if (existing) {
       snapshotRecord(existing);
@@ -566,6 +646,22 @@ export function createHMRKernel(core: any): any {
     const current = txn;
     txn = null;
     stats.rollbacks++;
+    if (current.generation > 0) {
+      recordHistory({
+        generation: current.generation,
+        ok: false,
+        rolledBack: true,
+        updated: Array.from(current.snapshots.keys()),
+        added: current.added.map((rec) => rec.id),
+        removed: [],
+        reevaluated: [],
+        accepted: [],
+        styles: [],
+        rerendered: 0,
+        preserved: 0,
+        renderFailures: 0,
+      });
+    }
     for (const rec of current.added) {
       if (modules.get(rec.id) === rec) modules.delete(rec.id);
     }
@@ -823,6 +919,15 @@ export function createHMRKernel(core: any): any {
     // Store transaction commit (resets resetOn:"hmr" stores on HMR updates and
     // flushes dirty store values to the Go InstanceStore).
     commitStoreTransaction(commitGeneration);
+    // Apply staged style-site definitions to bound nodes only (no component
+    // rerender or node rebuild). Runs before component rerenders so rerendered
+    // components also bind the latest definitions.
+    let appliedStyleSites: string[] = [];
+    if (current.styleDefs.size > 0) {
+      const defs: Record<string, any> = Object.create(null);
+      for (const [site, spec] of current.styleDefs) defs[site] = spec;
+      appliedStyleSites = applyHmrStyleSites(defs);
+    }
     // Prune top-level state cells for modules whose initHash/dependency
     // signature no longer matches their current cells.
     for (const id of changedIDs.concat(Array.from(reevalIDs))) {
@@ -839,19 +944,56 @@ export function createHMRKernel(core: any): any {
     stats.lastChangedInstances = rerendered;
     stats.lastReevaluated = reevalIDs.size;
     stats.lastAccepted = accepted.length;
-    lastResult = {
-      generation: stats.generation,
-      entry: current.entry,
-      updated: changedIDs,
-      added: addedIDs,
-      removed: removedIDs,
-      disposed: disposedIDs,
-      reevaluated: Array.from(reevalIDs),
-      accepted: accepted.map((n) => (n.self ? n.moduleId : n.moduleId + "<-" + n.depId)),
-      rerendered,
-      preserved,
-      renderFailures,
-    };
+    stats.lastAppliedStyles = appliedStyleSites.length;
+    if (appliedStyleSites.length > 0) flushOps();
+    if (commitGeneration) {
+      const acceptedNames = accepted.map((n) =>
+        n.self ? n.moduleId : n.moduleId + "<-" + n.depId
+      );
+      lastResult = {
+        generation: stats.generation,
+        entry: current.entry,
+        updated: changedIDs,
+        added: addedIDs,
+        removed: removedIDs,
+        disposed: disposedIDs,
+        reevaluated: Array.from(reevalIDs),
+        accepted: acceptedNames,
+        styles: appliedStyleSites,
+        rerendered,
+        preserved,
+        renderFailures,
+      };
+      recordHistory({
+        generation: stats.generation,
+        ok: true,
+        rolledBack: false,
+        updated: changedIDs.slice(),
+        added: addedIDs.slice(),
+        removed: removedIDs.slice(),
+        reevaluated: Array.from(reevalIDs),
+        accepted: acceptedNames,
+        styles: appliedStyleSites.slice(),
+        rerendered,
+        preserved,
+        renderFailures,
+      });
+    } else {
+      lastResult = {
+        generation: stats.generation,
+        entry: current.entry,
+        updated: changedIDs,
+        added: addedIDs,
+        removed: removedIDs,
+        disposed: disposedIDs,
+        reevaluated: Array.from(reevalIDs),
+        accepted: accepted.map((n) => (n.self ? n.moduleId : n.moduleId + "<-" + n.depId)),
+        styles: appliedStyleSites,
+        rerendered,
+        preserved,
+        renderFailures,
+      };
+    }
     return lastResult;
   }
 
@@ -887,8 +1029,12 @@ export function createHMRKernel(core: any): any {
     }
     const instances = hmrInstanceSnapshot().map((inst) => ({
       id: inst.proxy.__mygoHmrId,
+      proxyId: inst.proxy.__mygoHmrId,
+      signature: inst.signature || "",
       renders: inst.renders,
       failed: inst.failed,
+      hostId: inst.entry && inst.entry.parentHost ? inst.entry.parentHost.id : 0,
+      props: summarizeProps(inst.props),
     }));
     return JSON.stringify({
       generation: stats.generation,
@@ -899,12 +1045,15 @@ export function createHMRKernel(core: any): any {
       lastChangedInstances: stats.lastChangedInstances,
       lastReevaluated: stats.lastReevaluated,
       lastAccepted: stats.lastAccepted,
+      lastAppliedStyles: stats.lastAppliedStyles,
       failedInstances: hmrFailedInstanceCount(),
       stateCells: hmrStateCellCount(),
+      styles: hmrStyleSiteStats(),
       stores: storeRegistrySnapshot(),
       modules: moduleStats,
       renders,
       instances,
+      history,
       lastResult,
     });
   }
@@ -920,6 +1069,7 @@ export function createHMRKernel(core: any): any {
   return {
     begin,
     module,
+    styles,
     end,
     abort,
     external,

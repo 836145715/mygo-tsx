@@ -434,6 +434,8 @@ export function __mygo_export_dev_state() { return __core.__mygo_export_dev_stat
 export function __mygo_restore_dev_state(state) { return __core.__mygo_restore_dev_state(state); }
 export function __mygo_store_apply(key, entryJson) { return __core.__mygo_store_apply(key, entryJson); }
 export function __mygo_store_reset(key) { return __core.__mygo_store_reset(key); }
+export function __mygo_devtools_set_enabled(enabled) { return __core.__mygo_devtools_set_enabled(enabled); }
+export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__core.__mygo_core_metrics()), hmr: null }); }
 export default __App;
 `
 	options := api.BuildOptions{
@@ -468,7 +470,11 @@ export default __App;
 		}
 		if len(diags) > 0 {
 			first := diags[0]
-			return nil, diags, &protocol.CompileError{File: first.File, Line: first.Line, Column: first.Column, Message: first.Text, Err: fmt.Errorf("%s", first.Text)}
+			return nil, diags, &protocol.CompileError{
+				File: first.File, Line: first.Line, Column: first.Column, Message: first.Text,
+				Err:      fmt.Errorf("%s", first.Text),
+				Location: &protocol.SourceLocation{File: first.File, Line: first.Line, Column: first.Column},
+			}
 		}
 		return nil, nil, &protocol.CompileError{File: filename, Message: ctxErr.Error(), Err: ctxErr}
 	}
@@ -500,6 +506,9 @@ export default __App;
 			Column:  first.Column,
 			Message: first.Text,
 			Err:     fmt.Errorf("%s", first.Text),
+			Location: &protocol.SourceLocation{
+				File: first.File, Line: first.Line, Column: first.Column,
+			},
 		}
 	}
 	if len(result.OutputFiles) == 0 {

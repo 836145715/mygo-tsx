@@ -61,6 +61,7 @@ import {
 import { ops, errors, windowSizeCalls, windowSizeSubscriptions, __resetBridge } from "./bridge-stub.mjs";
 import { runHmrTests } from "./hmr.test.mjs";
 import { runHmrM2CoreTests } from "./hmr-m2.test.mjs";
+import { runHmrM3CoreTests } from "./hmr-m3.test.mjs";
 
 function reset() {
   __resetBridge();
@@ -862,4 +863,5 @@ function reset() {
 // their mounted tree cannot observe/interfere with base reactive assertions.
 runHmrTests();
 runHmrM2CoreTests();
+runHmrM3CoreTests();
 console.log("core tests passed");

@@ -24,6 +24,16 @@ const (
 
 var hmrRequireRE = regexp.MustCompile(`require\(\s*["']([^"']+)["']\s*\)`)
 
+// HMRStyleDef is one extracted static style-site definition. Site is
+// "<moduleId>#<Component>#style<n>"; Hash identifies the static literal
+// content; Spec is the validated JS object-literal source used by generated
+// bootstrap/update scripts (not part of the JSON manifest).
+type HMRStyleDef struct {
+	Site string `json:"site"`
+	Hash string `json:"hash"`
+	Spec string `json:"-"`
+}
+
 // HMRModule is one module-registry entry in an HMR build: a stable relative
 // module ID, content hash of its transformed CJS factory, initHash of its
 // non-component top-level code, component export segment hashes, static local
@@ -34,6 +44,15 @@ type HMRModule struct {
 	InitHash   string            `json:"initHash"`
 	Deps       []string          `json:"deps,omitempty"`
 	Components map[string]string `json:"components,omitempty"`
+	Styles     []HMRStyleDef     `json:"styles,omitempty"`
+	// SourceName is the stable source identity embedded in stack/source-map
+	// data (the module ID/relative source path).
+	SourceName string `json:"sourceName,omitempty"`
+	// SourceMap is the esbuild Source Map v3 JSON (external, with
+	// sourcesContent) for this module's transformed factory code. It is
+	// embedded into the bootstrap/update script registration payload, not the
+	// JSON manifest.
+	SourceMap string `json:"-"`
 	// Code is the transformed CommonJS-style factory body. It is embedded into
 	// the bootstrap ESM (initial build) or a classic-script update payload; it
 	// is not part of the JSON manifest.
@@ -61,6 +80,7 @@ type HMRManifest struct {
 	ActiveModuleIDs []string `json:"activeModuleIds"`
 	UpdatedModules  []string `json:"updatedModules,omitempty"`
 	RemovedModules  []string `json:"removedModules,omitempty"`
+	UpdatedStyles   []string `json:"updatedStyles,omitempty"`
 }
 
 type hmrInfo struct {
@@ -77,9 +97,11 @@ type hmrRawModule struct {
 	id          string
 	source      string
 	code        string
+	sourceMap   string
 	hash        string
 	initHash    string
 	components  map[string]string
+	styles      []HMRStyleDef
 	deps        []string
 	externalDep []string
 }
@@ -143,8 +165,16 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 			return nil, fsCompileError(id, lerr.Error())
 		}
 		srcText := string(data)
-		components, initHash := scanModuleComponents(srcText)
-		instrumented := instrumentHMRStateCells(srcText)
+		components, initHash, sites := scanModuleMetadata(srcText)
+		styles := make([]HMRStyleDef, 0, len(sites))
+		for _, site := range sites {
+			styles = append(styles, HMRStyleDef{
+				Site: id + "#" + site.Key,
+				Hash: site.Hash,
+				Spec: site.Spec,
+			})
+		}
+		instrumented := instrumentHMRSource(srcText, id, sites)
 		res := api.Transform(instrumented, api.TransformOptions{
 			Loader:          transformLoader(loader),
 			Format:          api.FormatCommonJS,
@@ -155,19 +185,27 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 			Sourcefile:      id,
 			LogLevel:        api.LogLevelSilent,
 			Charset:         api.CharsetUTF8,
+			Sourcemap:       api.SourceMapExternal,
+			SourcesContent:  api.SourcesContentInclude,
 		})
 		if len(res.Errors) > 0 {
 			d := toDiagnostic(id, id, res.Errors[0])
-			return nil, &protocol.CompileError{File: d.File, Line: d.Line, Column: d.Column, Message: d.Text, Err: fmt.Errorf("%s", d.Text)}
+			return nil, &protocol.CompileError{
+				File: d.File, Line: d.Line, Column: d.Column, Message: d.Text,
+				Err:      fmt.Errorf("%s", d.Text),
+				Location: &protocol.SourceLocation{File: d.File, Line: d.Line, Column: d.Column},
+			}
 		}
 		code := string(res.Code)
 		m := &hmrRawModule{
 			id:         id,
 			source:     srcText,
 			code:       code,
+			sourceMap:  string(res.Map),
 			hash:       shortContentHash(code),
 			initHash:   initHash,
 			components: components,
+			styles:     styles,
 		}
 		seenSpec := map[string]bool{}
 		for _, match := range hmrRequireRE.FindAllStringSubmatch(code, -1) {
@@ -241,6 +279,9 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 			InitHash:   m.initHash,
 			Deps:       m.deps,
 			Components: m.components,
+			Styles:     m.styles,
+			SourceName: m.id,
+			SourceMap:  m.sourceMap,
 			Code:       m.code,
 		})
 	}
@@ -295,6 +336,22 @@ func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, man
 			updated = append(updated, m)
 		}
 	}
+	prevStyles := map[string]string{}
+	if prev != nil {
+		for _, m := range prev.Modules {
+			for _, st := range m.Styles {
+				prevStyles[st.Site] = st.Hash
+			}
+		}
+	}
+	var updatedStyles []HMRStyleDef
+	for _, m := range next.Modules {
+		for _, st := range m.Styles {
+			if prev == nil || prevStyles[st.Site] != st.Hash {
+				updatedStyles = append(updatedStyles, st)
+			}
+		}
+	}
 	nextIDs := make(map[string]bool, len(next.Modules))
 	for _, m := range next.Modules {
 		nextIDs[m.ID] = true
@@ -314,6 +371,9 @@ func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, man
 	fmt.Fprintf(&b, "  if (!__hmr) { throw new Error(\"mygo-tsx HMR: kernel is not loaded\"); }\n")
 	fmt.Fprintf(&b, "  __hmr.begin(%d, %s);\n", generation, infoJSON)
 	fmt.Fprintf(&b, "  try {\n")
+	if len(updatedStyles) > 0 {
+		fmt.Fprintf(&b, "    __hmr.styles(%s);\n", hmrStylesObjectJS(updatedStyles))
+	}
 	for _, m := range updated {
 		writeHMRModuleCall(&b, m, "__hmr", "    ")
 	}
@@ -326,6 +386,7 @@ func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, man
 		ActiveModuleIDs: active,
 		UpdatedModules:  moduleIDs(updated),
 		RemovedModules:  removed,
+		UpdatedStyles:   styleSites(updatedStyles),
 	}
 	mbytes, merr := json.Marshal(manifestStruct)
 	if merr != nil {
@@ -345,6 +406,49 @@ func moduleIDs(mods []HMRModule) []string {
 	return out
 }
 
+func styleSites(styles []HMRStyleDef) []string {
+	if len(styles) == 0 {
+		return nil
+	}
+	out := make([]string, len(styles))
+	for i, st := range styles {
+		out[i] = st.Site
+	}
+	return out
+}
+
+func hmrStylesObjectJS(defs []HMRStyleDef) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for i, def := range defs {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		siteJSON, _ := json.Marshal(def.Site)
+		hashJSON, _ := json.Marshal(def.Hash)
+		b.WriteString(string(siteJSON))
+		b.WriteString(":{hash:")
+		b.WriteString(string(hashJSON))
+		b.WriteString(",spec:")
+		if def.Spec == "" {
+			b.WriteString("null")
+		} else {
+			b.WriteString(def.Spec)
+		}
+		b.WriteString("}")
+	}
+	b.WriteString("}")
+	return b.String()
+}
+
+func collectHMRStyles(mods []HMRModule) []HMRStyleDef {
+	var out []HMRStyleDef
+	for _, m := range mods {
+		out = append(out, m.Styles...)
+	}
+	return out
+}
+
 func moduleMetaJSON(m HMRModule) string {
 	meta := hmrModuleMeta{Components: m.Components, Deps: m.Deps}
 	if meta.Components == nil {
@@ -354,12 +458,27 @@ func moduleMetaJSON(m HMRModule) string {
 	return string(b)
 }
 
+func currentLine(b *bytes.Buffer) int {
+	return bytes.Count(b.Bytes(), []byte("\n")) + 1
+}
+
 func writeHMRModuleCall(b *bytes.Buffer, m HMRModule, receiver, indent string) {
 	idJSON, _ := json.Marshal(m.ID)
 	hashJSON, _ := json.Marshal(m.Hash)
 	initJSON, _ := json.Marshal(m.InitHash)
-	fmt.Fprintf(b, "%s%s.module(%s, %s, %s, %s, function (module, exports, require) {\n%s\n%s});\n",
-		indent, receiver, idJSON, hashJSON, initJSON, moduleMetaJSON(m), m.Code, indent)
+	fmt.Fprintf(b, "%s%s.module(%s, %s, %s, %s, function (module, exports, require) {\n",
+		indent, receiver, idJSON, hashJSON, initJSON, moduleMetaJSON(m))
+	lineOffset := currentLine(b)
+	sourceName := m.SourceName
+	if sourceName == "" {
+		sourceName = m.ID
+	}
+	sourceInfo, _ := json.Marshal(map[string]any{
+		"sourceName": sourceName,
+		"lineOffset": lineOffset,
+		"sourceMap":  m.SourceMap,
+	})
+	fmt.Fprintf(b, "%s\n%s}, %s);\n", m.Code, indent, sourceInfo)
 }
 
 func buildHMRBootstrap(build *HMRBuild, _ map[string]string) ([]byte, error) {
@@ -397,6 +516,9 @@ func buildHMRBootstrap(build *HMRBuild, _ map[string]string) ([]byte, error) {
 	}
 	fmt.Fprintf(&b, "__mygo_hmr_kernel.begin(0, %s);\n", infoJSON)
 	b.WriteString("try {\n")
+	if allStyles := collectHMRStyles(build.Modules); len(allStyles) > 0 {
+		fmt.Fprintf(&b, "  __mygo_hmr_kernel.styles(%s);\n", hmrStylesObjectJS(allStyles))
+	}
 	for _, m := range build.Modules {
 		writeHMRModuleCall(&b, m, "__mygo_hmr_kernel", "  ")
 	}
@@ -411,5 +533,7 @@ func buildHMRBootstrap(build *HMRBuild, _ map[string]string) ([]byte, error) {
 	b.WriteString("export function __mygo_store_reset(key) { return __mygo_core.__mygo_store_reset(key); }\n")
 	b.WriteString("export function __mygo_hmr_stats() { return __mygo_hmr_kernel.statsJson(); }\n")
 	b.WriteString("export function __mygo_hmr_probe(name) { return __mygo_hmr_kernel.probe(name); }\n")
+	b.WriteString("export function __mygo_devtools_set_enabled(enabled) { return __mygo_core.__mygo_devtools_set_enabled(enabled); }\n")
+	b.WriteString("export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__mygo_core.__mygo_core_metrics()), hmr: JSON.parse(__mygo_hmr_kernel.statsJson()) }); }\n")
 	return b.Bytes(), nil
 }

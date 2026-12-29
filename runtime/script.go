@@ -346,7 +346,7 @@ func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime, loop *eventloop.Loop, ca
 		installed = append(installed, hm.Global)
 	}
 	if err := rt.Load(s.mod.mod); err != nil {
-		return err
+		return enrichExceptionStack(rt, err)
 	}
 	// The bridge / host virtual modules capture and delete their globals at
 	// top level; defensively replace any still-installed ones with undefined
@@ -532,7 +532,7 @@ func (s *Script) RunClassicScript(ctx context.Context, name string, source strin
 	err := s.runOnLoopSync(ctx, stage, func(rt *moejs.Runtime) error {
 		res, rerr := rt.RunScript(compiled)
 		if rerr != nil {
-			return rerr
+			return enrichExceptionStack(rt, rerr)
 		}
 		if res.IsUndefined() {
 			out = nil
@@ -576,7 +576,7 @@ func (s *Script) Call(ctx context.Context, export string, args ...any) (any, err
 		}
 		res, cerr := rt.Call(hook, vals...)
 		if cerr != nil {
-			return cerr
+			return enrichExceptionStack(rt, cerr)
 		}
 		if res.IsUndefined() {
 			out = nil

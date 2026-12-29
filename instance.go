@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 
 	"mygotsx/adapter/mygo"
+	"mygotsx/protocol"
 	"mygotsx/reconciler"
 	"mygotsx/runtime"
 )
@@ -118,6 +119,14 @@ func (ins *Instance) recordError(err error) {
 	}
 	ins.errMu.Unlock()
 	ins.adapter.ShowError(err)
+	ins.recordDevToolsEvent(DevToolsHistoryEvent{
+		Kind:       "error",
+		Generation: ins.ReloadStatus().Generation,
+		OK:         false,
+		Code:       protocol.CodeOf(err),
+		Message:    err.Error(),
+		Location:   errorSourceLocation(err),
+	})
 }
 
 // ID returns the instance identifier.

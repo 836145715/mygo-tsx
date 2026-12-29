@@ -122,6 +122,33 @@ function toTextProp(value) {
   return String(value);
 }
 
+// packages/core/src/metrics.ts
+var runtimeMetrics = {
+  enabled: false,
+  signalsCreated: 0,
+  effectsCreated: 0,
+  activeEffects: 0,
+  ownersCreated: 0,
+  activeOwners: 0,
+  cleanupsRegistered: 0,
+  activeCleanups: 0
+};
+function __mygo_devtools_set_enabled(enabled) {
+  runtimeMetrics.enabled = !!enabled;
+}
+function __mygo_core_metrics() {
+  return JSON.stringify({
+    enabled: runtimeMetrics.enabled,
+    signalsCreated: runtimeMetrics.signalsCreated,
+    effectsCreated: runtimeMetrics.effectsCreated,
+    activeEffects: runtimeMetrics.activeEffects,
+    ownersCreated: runtimeMetrics.ownersCreated,
+    activeOwners: runtimeMetrics.activeOwners,
+    cleanupsRegistered: runtimeMetrics.cleanupsRegistered,
+    activeCleanups: runtimeMetrics.activeCleanups
+  });
+}
+
 // packages/core/src/reactive.ts
 var Owner = class {
   disposed = false;
@@ -129,6 +156,10 @@ var Owner = class {
   childOwners = null;
   parent = null;
   constructor(parent) {
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.ownersCreated++;
+      runtimeMetrics.activeOwners++;
+    }
     if (parent) {
       this.parent = parent;
       (parent.childOwners || (parent.childOwners = /* @__PURE__ */ new Set())).add(this);
@@ -143,6 +174,10 @@ var Owner = class {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(fn);
   }
   addDisposable(target) {
@@ -154,11 +189,18 @@ var Owner = class {
       }
       return;
     }
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.cleanupsRegistered++;
+      runtimeMetrics.activeCleanups++;
+    }
     (this.cleanups || (this.cleanups = [])).push(target);
   }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (runtimeMetrics.enabled && runtimeMetrics.activeOwners > 0) {
+      runtimeMetrics.activeOwners--;
+    }
     if (this.parent) {
       this.parent.childOwners?.delete(this);
       this.parent = null;
@@ -182,6 +224,9 @@ var Owner = class {
     if (cleanups) {
       this.cleanups = null;
       for (let i = cleanups.length - 1; i >= 0; i--) {
+        if (runtimeMetrics.enabled && runtimeMetrics.activeCleanups > 0) {
+          runtimeMetrics.activeCleanups--;
+        }
         try {
           const item = cleanups[i];
           if (typeof item === "function") item();
@@ -213,6 +258,7 @@ var SignalImpl = class {
   constructor(value, equals) {
     this.value = value;
     this.equals = equals || Object.is;
+    if (runtimeMetrics.enabled) runtimeMetrics.signalsCreated++;
   }
   get() {
     if (capturing) {
@@ -293,6 +339,10 @@ var Effect = class {
     this.owner = owner;
     this.simple = simple;
     this.deps = deps || /* @__PURE__ */ new Set();
+    if (runtimeMetrics.enabled) {
+      runtimeMetrics.effectsCreated++;
+      runtimeMetrics.activeEffects++;
+    }
     owner.addDisposable(this);
   }
   schedule() {
@@ -323,6 +373,9 @@ var Effect = class {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    if (runtimeMetrics.enabled && runtimeMetrics.activeEffects > 0) {
+      runtimeMetrics.activeEffects--;
+    }
     dirty.delete(this);
     for (const dep of this.deps) dep.subs.delete(this);
     this.deps.clear();
@@ -1202,6 +1255,73 @@ function hmrStateCellCount() {
   return cells.size;
 }
 
+// packages/core/src/style-sites.ts
+import { hmrValidateStyle } from "__mygo_bridge";
+function isStyleSiteToken(value) {
+  return !!value && typeof value === "object" && value.__mygoStyleSite === true && typeof value.site === "string";
+}
+function __mygo_hmr_style(site) {
+  if (typeof site !== "string" || site === "") return null;
+  return { __mygoStyleSite: true, site };
+}
+var siteSpecs = /* @__PURE__ */ new Map();
+var siteBindings = /* @__PURE__ */ new Map();
+function getHmrStyleSiteSpec(site) {
+  return siteSpecs.get(site);
+}
+function validateHmrStyleSpec(spec) {
+  hmrValidateStyle(JSON.stringify(spec === void 0 ? null : spec));
+}
+function bindHmrStyleSite(site, binding) {
+  let set = siteBindings.get(site);
+  if (!set) {
+    set = /* @__PURE__ */ new Set();
+    siteBindings.set(site, set);
+  }
+  set.add(binding);
+  return () => {
+    binding.active = false;
+    const current = siteBindings.get(site);
+    if (!current) return;
+    current.delete(binding);
+    if (current.size === 0) siteBindings.delete(site);
+  };
+}
+function applyHmrStyleSites(defs) {
+  const applied = [];
+  if (!defs || typeof defs !== "object") return applied;
+  for (const site of Object.keys(defs)) {
+    const raw = defs[site];
+    let spec = raw;
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.prototype.hasOwnProperty.call(raw, "spec")) {
+      spec = raw.spec;
+    }
+    siteSpecs.set(site, spec);
+    applied.push(site);
+    const set = siteBindings.get(site);
+    if (!set) continue;
+    for (const binding of Array.from(set)) {
+      if (!binding.active) continue;
+      try {
+        binding.update();
+      } catch (err) {
+        reportError(err);
+      }
+    }
+  }
+  return applied;
+}
+function hmrStyleSiteStats() {
+  const sites = {};
+  for (const [site, spec] of siteSpecs) {
+    sites[site] = {
+      boundNodes: siteBindings.get(site)?.size || 0,
+      hasSpec: spec !== void 0 && spec !== null
+    };
+  }
+  return sites;
+}
+
 // packages/core/src/host/entries.ts
 var CONTROLLED_KEYS = /* @__PURE__ */ new Set(["value", "checked", "selected", "index", "open", "size"]);
 var HostNode = class extends Owner {
@@ -1527,6 +1647,8 @@ function prepareHostProps(props) {
   let dynamicStyle = null;
   let dynamicAnim = null;
   let styleDeps = void 0;
+  let styleSite = null;
+  let styleSiteAnim = null;
   let animSpec = null;
   for (const k of ANIM_PROP_KEYS) {
     if (props[k] !== void 0) {
@@ -1547,6 +1669,14 @@ function prepareHostProps(props) {
     }
     if (key === "style") {
       sawStyle = true;
+      if (isStyleSiteToken(val)) {
+        const site = val.site;
+        const id = internStyle(mergeAnimStyle(getHmrStyleSiteSpec(site), animSpec));
+        initial.style = id;
+        styleSite = site;
+        styleSiteAnim = animSpec;
+        continue;
+      }
       const styleSignal = isSignalLike(val);
       if (styleSignal || typeof val === "function" || hasStyleFieldGetters(val)) {
         let getter;
@@ -1672,6 +1802,8 @@ function prepareHostProps(props) {
     dynamicStyle,
     dynamicAnim,
     styleDeps,
+    styleSite,
+    styleSiteAnim,
     controlledGetters,
     boundKeys: Array.from(boundSet)
   };
@@ -1743,6 +1875,22 @@ function bindHostProps(node, prep) {
         }
         delete node.eventBindings[event];
       }
+    }
+    if (prep.styleSite) {
+      const site = prep.styleSite;
+      const anim = prep.styleSiteAnim;
+      const binding = {
+        active: true,
+        update: () => {
+          const id = internStyle(mergeAnimStyle(getHmrStyleSiteSpec(site), anim));
+          node.setProp("style", id);
+        }
+      };
+      const unbind = bindHmrStyleSite(site, binding);
+      node.addCleanup(() => {
+        binding.active = false;
+        unbind();
+      });
     }
     if (prep.dynamicStyle) {
       const styleGetter = prep.dynamicStyle;
@@ -2884,6 +3032,21 @@ function __flushForTests() {
   flushOps();
 }
 
+// packages/core/src/hmr/sourcemap.ts
+import { hmrRegisterSourceMap } from "__mygo_bridge";
+function reportHmrSourceMap(moduleId, sourceName, lineOffset, sourceMap) {
+  if (!sourceMap) return;
+  try {
+    hmrRegisterSourceMap(
+      String(moduleId),
+      String(sourceName || moduleId),
+      Number(lineOffset) || 0,
+      String(sourceMap)
+    );
+  } catch (_) {
+  }
+}
+
 // packages/core/src/hmr/kernel.ts
 function createHMRKernel(core) {
   const modules = /* @__PURE__ */ new Map();
@@ -2897,9 +3060,38 @@ function createHMRKernel(core) {
     acceptErrors: 0,
     lastChangedInstances: 0,
     lastReevaluated: 0,
-    lastAccepted: 0
+    lastAccepted: 0,
+    lastAppliedStyles: 0
   };
   let lastResult = null;
+  const history = [];
+  const historyLimit = 50;
+  const recordHistory = (entry) => {
+    history.push(entry);
+    while (history.length > historyLimit) history.shift();
+  };
+  function summarizePropValue(v) {
+    if (v === null) return "null";
+    if (v === void 0) return "undefined";
+    const t = typeof v;
+    if (t === "function") return "function";
+    if (t === "string") return v.length > 40 ? "string(" + v.length + ")" : "string";
+    if (t === "number" || t === "boolean" || t === "bigint") return t;
+    if (t === "object") {
+      if (typeof v.get === "function" && typeof v.set === "function") return "signal";
+      if (Array.isArray(v)) return "array(" + v.length + ")";
+      return "object";
+    }
+    return t;
+  }
+  function summarizeProps(props) {
+    const out = { keys: [], types: {} };
+    if (!props || typeof props !== "object") return out;
+    const keys = Object.keys(props).sort();
+    out.keys = keys;
+    for (const k of keys) out.types[k] = summarizePropValue(props[k]);
+    return out;
+  }
   const jsxRuntime = {
     jsx: core.jsx,
     jsxs: core.jsxs,
@@ -3191,13 +3383,42 @@ function createHMRKernel(core) {
       allIds: new Set(active || []),
       snapshots: /* @__PURE__ */ new Map(),
       added: [],
-      stateCellsSnapshot: snapshotHmrStateCells()
+      stateCellsSnapshot: snapshotHmrStateCells(),
+      styleDefs: /* @__PURE__ */ new Map()
     };
   }
-  function module(id, hash, initHash, meta, factory) {
+  function styles(defs) {
+    if (!txn) throw new Error("HMR: styles() called outside an update transaction");
+    if (!defs || typeof defs !== "object" || Array.isArray(defs)) {
+      throw new Error("HMR: styles() expects a map of style sites");
+    }
+    for (const site of Object.keys(defs)) {
+      const raw = defs[site];
+      let spec = raw;
+      if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.prototype.hasOwnProperty.call(raw, "spec")) {
+        spec = raw.spec;
+      }
+      if (spec !== null && spec !== void 0) {
+        if (typeof spec !== "object" || Array.isArray(spec)) {
+          throw new Error("HMR: style site '" + site + "' expects an object or null spec");
+        }
+        if (txn.generation > 0) validateHmrStyleSpec(spec);
+      }
+      txn.styleDefs.set(site, spec);
+    }
+  }
+  function module(id, hash, initHash, meta, factory, sourceInfo) {
     if (!txn) throw new Error("HMR: module() called outside an update transaction");
     const existing = modules.get(id);
     if (existing && existing.hash === hash) return;
+    if (sourceInfo && sourceInfo.sourceMap) {
+      reportHmrSourceMap(
+        id,
+        sourceInfo.sourceName || id,
+        Number(sourceInfo.lineOffset) || 0,
+        sourceInfo.sourceMap
+      );
+    }
     let rec;
     if (existing) {
       snapshotRecord(existing);
@@ -3287,6 +3508,22 @@ function createHMRKernel(core) {
     const current = txn;
     txn = null;
     stats.rollbacks++;
+    if (current.generation > 0) {
+      recordHistory({
+        generation: current.generation,
+        ok: false,
+        rolledBack: true,
+        updated: Array.from(current.snapshots.keys()),
+        added: current.added.map((rec) => rec.id),
+        removed: [],
+        reevaluated: [],
+        accepted: [],
+        styles: [],
+        rerendered: 0,
+        preserved: 0,
+        renderFailures: 0
+      });
+    }
     for (const rec of current.added) {
       if (modules.get(rec.id) === rec) modules.delete(rec.id);
     }
@@ -3506,6 +3743,12 @@ function createHMRKernel(core) {
       stats.updates++;
     }
     commitStoreTransaction(commitGeneration);
+    let appliedStyleSites = [];
+    if (current.styleDefs.size > 0) {
+      const defs = /* @__PURE__ */ Object.create(null);
+      for (const [site, spec] of current.styleDefs) defs[site] = spec;
+      appliedStyleSites = applyHmrStyleSites(defs);
+    }
     for (const id of changedIDs.concat(Array.from(reevalIDs))) {
       const rec = modules.get(id);
       if (rec) pruneHmrModuleStateCells(id, rec.initHash, depSignature(rec));
@@ -3520,19 +3763,56 @@ function createHMRKernel(core) {
     stats.lastChangedInstances = rerendered;
     stats.lastReevaluated = reevalIDs.size;
     stats.lastAccepted = accepted.length;
-    lastResult = {
-      generation: stats.generation,
-      entry: current.entry,
-      updated: changedIDs,
-      added: addedIDs,
-      removed: removedIDs,
-      disposed: disposedIDs,
-      reevaluated: Array.from(reevalIDs),
-      accepted: accepted.map((n) => n.self ? n.moduleId : n.moduleId + "<-" + n.depId),
-      rerendered,
-      preserved,
-      renderFailures
-    };
+    stats.lastAppliedStyles = appliedStyleSites.length;
+    if (appliedStyleSites.length > 0) flushOps();
+    if (commitGeneration) {
+      const acceptedNames = accepted.map(
+        (n) => n.self ? n.moduleId : n.moduleId + "<-" + n.depId
+      );
+      lastResult = {
+        generation: stats.generation,
+        entry: current.entry,
+        updated: changedIDs,
+        added: addedIDs,
+        removed: removedIDs,
+        disposed: disposedIDs,
+        reevaluated: Array.from(reevalIDs),
+        accepted: acceptedNames,
+        styles: appliedStyleSites,
+        rerendered,
+        preserved,
+        renderFailures
+      };
+      recordHistory({
+        generation: stats.generation,
+        ok: true,
+        rolledBack: false,
+        updated: changedIDs.slice(),
+        added: addedIDs.slice(),
+        removed: removedIDs.slice(),
+        reevaluated: Array.from(reevalIDs),
+        accepted: acceptedNames,
+        styles: appliedStyleSites.slice(),
+        rerendered,
+        preserved,
+        renderFailures
+      });
+    } else {
+      lastResult = {
+        generation: stats.generation,
+        entry: current.entry,
+        updated: changedIDs,
+        added: addedIDs,
+        removed: removedIDs,
+        disposed: disposedIDs,
+        reevaluated: Array.from(reevalIDs),
+        accepted: accepted.map((n) => n.self ? n.moduleId : n.moduleId + "<-" + n.depId),
+        styles: appliedStyleSites,
+        rerendered,
+        preserved,
+        renderFailures
+      };
+    }
     return lastResult;
   }
   function mount(entryId, props) {
@@ -3566,8 +3846,12 @@ function createHMRKernel(core) {
     }
     const instances2 = hmrInstanceSnapshot().map((inst) => ({
       id: inst.proxy.__mygoHmrId,
+      proxyId: inst.proxy.__mygoHmrId,
+      signature: inst.signature || "",
       renders: inst.renders,
-      failed: inst.failed
+      failed: inst.failed,
+      hostId: inst.entry && inst.entry.parentHost ? inst.entry.parentHost.id : 0,
+      props: summarizeProps(inst.props)
     }));
     return JSON.stringify({
       generation: stats.generation,
@@ -3578,12 +3862,15 @@ function createHMRKernel(core) {
       lastChangedInstances: stats.lastChangedInstances,
       lastReevaluated: stats.lastReevaluated,
       lastAccepted: stats.lastAccepted,
+      lastAppliedStyles: stats.lastAppliedStyles,
       failedInstances: hmrFailedInstanceCount(),
       stateCells: hmrStateCellCount(),
+      styles: hmrStyleSiteStats(),
       stores: storeRegistrySnapshot(),
       modules: moduleStats,
       renders,
       instances: instances2,
+      history,
       lastResult
     });
   }
@@ -3596,6 +3883,7 @@ function createHMRKernel(core) {
   return {
     begin,
     module,
+    styles,
     end,
     abort,
     external,
@@ -3659,8 +3947,11 @@ export {
   __dispatchEvent,
   __flushForTests,
   __mountComponent,
+  __mygo_core_metrics,
+  __mygo_devtools_set_enabled,
   __mygo_export_dev_state,
   __mygo_hmr_state,
+  __mygo_hmr_style,
   __mygo_restore_dev_state,
   __mygo_store_apply,
   __mygo_store_reset,

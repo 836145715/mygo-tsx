@@ -19,6 +19,11 @@ import {
   captureStyle,
 } from "../style";
 import {
+  isStyleSiteToken,
+  getHmrStyleSiteSpec,
+  bindHmrStyleSite,
+} from "../style-sites";
+import {
   registerCallback,
   unregisterCallback,
   hasCallback,
@@ -40,6 +45,9 @@ export interface PreparedHostProps {
   dynamicStyle: (() => any) | null;
   dynamicAnim: Record<string, any> | null;
   styleDeps: Set<SignalImpl<any>> | undefined;
+  /** Static style-site token from HMR instrumentation, if any. */
+  styleSite: string | null;
+  styleSiteAnim: Record<string, any> | null;
   controlledGetters: Array<[string, () => any]>;
   /** All prop keys that this binding writes (initial + dynamic + style). */
   boundKeys: string[];
@@ -60,6 +68,8 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
   let dynamicStyle: (() => any) | null = null;
   let dynamicAnim: Record<string, any> | null = null;
   let styleDeps: Set<SignalImpl<any>> | undefined = undefined;
+  let styleSite: string | null = null;
+  let styleSiteAnim: Record<string, any> | null = null;
   // Declarative animation props are compiled into the style bundle (Go maps
   // them to MyGo's Animate/Enter/Exit/Match); they never run frame callbacks
   // in JS. Only allocate the spec object when an animation prop is present.
@@ -90,6 +100,16 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     }
     if (key === "style") {
       sawStyle = true;
+      if (isStyleSiteToken(val)) {
+        const site = val.site;
+        const id = internStyle(mergeAnimStyle(getHmrStyleSiteSpec(site), animSpec));
+        // Always write the style prop (including 0) so a reused node clears
+        // an old style when the site resolves to an empty spec.
+        initial.style = id;
+        styleSite = site;
+        styleSiteAnim = animSpec;
+        continue;
+      }
       const styleSignal = isSignalLike(val);
       if (styleSignal || typeof val === "function" || hasStyleFieldGetters(val)) {
         let getter: () => any;
@@ -218,6 +238,8 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     dynamicStyle,
     dynamicAnim,
     styleDeps,
+    styleSite,
+    styleSiteAnim,
     controlledGetters,
     boundKeys: Array.from(boundSet),
   };
@@ -299,6 +321,22 @@ export function bindHostProps(node: HostNode, prep: PreparedHostProps): void {
         }
         delete node.eventBindings[event];
       }
+    }
+    if (prep.styleSite) {
+      const site = prep.styleSite;
+      const anim = prep.styleSiteAnim;
+      const binding = {
+        active: true,
+        update: () => {
+          const id = internStyle(mergeAnimStyle(getHmrStyleSiteSpec(site), anim));
+          node.setProp("style", id);
+        },
+      };
+      const unbind = bindHmrStyleSite(site, binding);
+      node.addCleanup(() => {
+        binding.active = false;
+        unbind();
+      });
     }
     if (prep.dynamicStyle) {
       const styleGetter = prep.dynamicStyle;

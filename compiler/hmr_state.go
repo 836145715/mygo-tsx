@@ -126,13 +126,11 @@ func findClassBodyEnd(src string, classPos int) int {
 	return len(src)
 }
 
-// instrumentHMRStateCells returns src with top-level state cell wrappers
-// injected and the internal __mygo_hmr_state import prepended when at least
-// one call site is wrapped.
-func instrumentHMRStateCells(src string) string {
+// stateCellEdits finds top-level direct signal(...) calls to wrap.
+func stateCellEdits(src string) []stateEdit {
 	signalNames := signalImportNames(src)
 	if len(signalNames) == 0 {
-		return src
+		return nil
 	}
 	segments := scanComponentSegments(src)
 	segIdx := 0
@@ -234,12 +232,19 @@ func instrumentHMRStateCells(src string) string {
 		}
 		i++
 	}
-	if len(edits) == 0 {
+	return edits
+}
+
+func applyHMREdits(src string, edits []stateEdit, imports []string) string {
+	if len(edits) == 0 && len(imports) == 0 {
 		return src
 	}
 	sort.Slice(edits, func(a, b int) bool { return edits[a].start < edits[b].start })
 	var b strings.Builder
-	b.WriteString("import { __mygo_hmr_state } from \"@mygo-tsx/core\";\n")
+	for _, imp := range imports {
+		b.WriteString(imp)
+		b.WriteString("\n")
+	}
 	last := 0
 	for _, e := range edits {
 		if e.start < last {
@@ -251,4 +256,31 @@ func instrumentHMRStateCells(src string) string {
 	}
 	b.WriteString(src[last:])
 	return b.String()
+}
+
+// instrumentHMRStateCells returns src with top-level state cell wrappers
+// injected and the internal __mygo_hmr_state import prepended when at least
+// one call site is wrapped.
+func instrumentHMRStateCells(src string) string {
+	edits := stateCellEdits(src)
+	if len(edits) == 0 {
+		return src
+	}
+	return applyHMREdits(src, edits, []string{`import { __mygo_hmr_state } from "@mygo-tsx/core";`})
+}
+
+// instrumentHMRSource applies both top-level state-cell wrapping and static
+// style-site extraction/replacement, injecting their internal core imports.
+func instrumentHMRSource(src, moduleID string, sites []hmrStyleSite) string {
+	stateEdits := stateCellEdits(src)
+	styleEdits := styleSiteEdits(moduleID, sites)
+	var imports []string
+	if len(stateEdits) > 0 {
+		imports = append(imports, `import { __mygo_hmr_state } from "@mygo-tsx/core";`)
+	}
+	if len(styleEdits) > 0 {
+		imports = append(imports, `import { __mygo_hmr_style } from "@mygo-tsx/core";`)
+	}
+	edits := append(append([]stateEdit(nil), stateEdits...), styleEdits...)
+	return applyHMREdits(src, edits, imports)
 }

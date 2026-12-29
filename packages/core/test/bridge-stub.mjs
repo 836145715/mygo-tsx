@@ -50,6 +50,17 @@ export function reportError(message, stack) {
   errors.push({ message, stack });
   ops.push({ op: "reportError", message, stack });
 }
+export let hmrSourceMaps = [];
+export function __resetHmrSourceMaps() {
+  hmrSourceMaps = [];
+}
+export function hmrRegisterSourceMap(moduleId, sourceName, lineOffset, mapJSON) {
+  hmrSourceMaps.push({ moduleId, sourceName, lineOffset, mapJSON });
+}
+export function hmrValidateStyle(specJson) {
+  // Core unit tests use the stub bridge; validation errors are covered by Go
+  // integration tests with the real adapter validator.
+}
 export let windowSizeCalls = 0;
 export let windowSizeSubscriptions = [];
 export function windowSize() {

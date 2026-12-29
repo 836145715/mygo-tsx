@@ -124,6 +124,10 @@ type Instance struct {
 	devStateEnabled bool
 	devStateHooks   DevStateHooks
 
+	devToolsMu      sync.Mutex
+	devToolsEnabled bool
+	devToolsHistory []DevToolsHistoryEvent
+
 	store *InstanceStore
 }
 
@@ -196,4 +200,8 @@ type InstanceDiagnostics struct {
 	Stats     InstanceStats
 	Reload    ReloadStatus
 	HotUpdate HotUpdateStatus
+	// Location is the unified source location for the current error: compile
+	// location for CompileError or runtime-mapped TSX location for
+	// RuntimeError (DevMode HMR source maps only; nil when unavailable).
+	Location *protocol.SourceLocation
 }

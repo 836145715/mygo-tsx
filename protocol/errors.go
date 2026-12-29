@@ -24,6 +24,41 @@ const (
 // ErrClosed is returned by Instance operations after Close.
 var ErrClosed = errors.New("mygotsx: instance is closed")
 
+// SourceLocation identifies a source file position (1-based line and column).
+// CompileError.Location records the compile-time TSX/JS location reported by
+// the compiler; RuntimeError.Location records a runtime-mapped location
+// resolved from a JS stack frame through HMR source maps. Keeping separate
+// fields preserves the distinction between compile diagnostics and runtime
+// stack mapping, while both use the same shape for host logs and DevTools.
+type SourceLocation struct {
+	File   string `json:"file,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Column int    `json:"column,omitempty"`
+}
+
+// IsZero reports whether the location has no file or line information.
+func (l SourceLocation) IsZero() bool { return l.File == "" && l.Line == 0 && l.Column == 0 }
+
+// String formats the location as file:line:column (omitting missing parts).
+func (l SourceLocation) String() string {
+	if l.File == "" {
+		if l.Line <= 0 {
+			return ""
+		}
+		if l.Column > 0 {
+			return fmt.Sprintf("%d:%d", l.Line, l.Column)
+		}
+		return fmt.Sprintf("%d", l.Line)
+	}
+	if l.Line <= 0 {
+		return l.File
+	}
+	if l.Column > 0 {
+		return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Column)
+	}
+	return fmt.Sprintf("%s:%d", l.File, l.Line)
+}
+
 // StructuredError is implemented by every structured error type in this
 // package. Code identifies the category (compile, protocol, runtime, ...).
 type StructuredError interface {
@@ -72,6 +107,9 @@ type CompileError struct {
 	Column  int
 	Message string
 	Err     error
+	// Location carries the same compile position in the unified
+	// SourceLocation shape; compile locations are never source-map mapped.
+	Location *SourceLocation
 }
 
 func (e *CompileError) Code() string { return CodeCompile }
@@ -112,6 +150,12 @@ type RuntimeError struct {
 	Stack   string
 	Cause   error
 	Phase   string
+	// Location is the runtime-mapped TSX source location resolved from Stack
+	// through HMR source maps (DevMode only). Stack remains the original JS
+	// stack; MappedStack holds the stack with mapped frame locations, set only
+	// when at least one frame mapped successfully.
+	Location    *SourceLocation
+	MappedStack string
 }
 
 func (e *RuntimeError) Code() string { return CodeRuntime }

@@ -85,7 +85,14 @@ func formatErrorDetail(err error, devMode bool, info ReloadInfo) string {
 			if rte.Phase != "" {
 				lines = append(lines, "阶段: "+rte.Phase)
 			}
-			if stack := trimStack(rte.Stack, 12); stack != "" {
+			if rte.Location != nil && !rte.Location.IsZero() {
+				lines = append(lines, "位置: "+rte.Location.String())
+			}
+			stackText := rte.Stack
+			if rte.MappedStack != "" {
+				stackText = rte.MappedStack
+			}
+			if stack := trimStack(stackText, 12); stack != "" {
 				lines = append(lines, "调用栈:\n"+stack)
 			}
 		}
@@ -100,6 +107,8 @@ func formatErrorDetail(err error, devMode bool, info ReloadInfo) string {
 					}
 				}
 				lines = append(lines, "位置: "+loc)
+			} else if ce.Location != nil && !ce.Location.IsZero() {
+				lines = append(lines, "位置: "+ce.Location.String())
 			}
 		}
 		var te *protocol.TimeoutError

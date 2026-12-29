@@ -46,6 +46,19 @@ export function reportError(message, stack) {
   host.reportError(String(message), stack === undefined ? "" : String(stack));
 }
 
+export function hmrRegisterSourceMap(moduleId, sourceName, lineOffset, mapJSON) {
+  host.hmrRegisterSourceMap(
+    String(moduleId),
+    String(sourceName),
+    Number(lineOffset) || 0,
+    String(mapJSON)
+  );
+}
+
+export function hmrValidateStyle(specJson) {
+  host.hmrValidateStyle(String(specJson));
+}
+
 export function windowSize() {
   return host.windowSize();
 }

@@ -63,8 +63,21 @@ func (ins *Instance) finishReloadAttempt(attempt uint64, stage string, err error
 		st.LastFailureStage = stage
 		st.LastOK = false
 	}
+	gen := st.Generation
 	ins.reloadMu.Unlock()
 	ins.syncReloadInfo()
+	ev := DevToolsHistoryEvent{
+		Kind:       "reload",
+		Generation: gen,
+		Stage:      stage,
+		OK:         err == nil,
+	}
+	if err != nil {
+		ev.Code = protocol.CodeOf(err)
+		ev.Message = err.Error()
+		ev.Location = errorSourceLocation(err)
+	}
+	ins.recordDevToolsEvent(ev)
 }
 
 func reloadSourceStage(err error) string {
