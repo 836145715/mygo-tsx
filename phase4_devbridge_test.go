@@ -116,7 +116,10 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		}
 		return false
 	}
-	waitCondFile("initial build + on-build", 15*time.Second, func() bool {
+	// The build/completion marker is written by a separate Node callback
+	// process; under parallel `go test ./...` load its startup can be delayed,
+	// so allow the same 30s budget as TestCLIDevWatchRebuildNotifyManifest.
+	waitCondFile("initial build + on-build", 30*time.Second, func() bool {
 		m := readManifest()
 		if m == nil {
 			return false
@@ -132,7 +135,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 	if err := os.WriteFile(entry, []byte(bad), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	waitCondFile("failed build notification", 15*time.Second, func() bool {
+	waitCondFile("failed build notification", 30*time.Second, func() bool {
 		m := readManifest()
 		if m == nil {
 			return false
@@ -154,7 +157,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 	if err := os.WriteFile(entry, []byte(v2), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	waitCondFile("fixed build notification", 15*time.Second, func() bool {
+	waitCondFile("fixed build notification", 30*time.Second, func() bool {
 		m := readManifest()
 		if m == nil {
 			return false
