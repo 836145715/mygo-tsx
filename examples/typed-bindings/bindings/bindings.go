@@ -3,11 +3,13 @@
 package bindings
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Options tunes an operation.
@@ -34,17 +36,25 @@ type Result struct {
 //
 // mygotsx:service host:calculator
 type Calculator struct {
-	calls   int
-	closed  bool
-	onClose func()
+	calls         int
+	closed        bool
+	onClose       func()
+	onAsyncCancel func()
 }
 
 // NewCalculator creates a Calculator that invokes onClose from Close.
 func NewCalculator(onClose func()) *Calculator {
+	return NewCalculatorWithHooks(onClose, nil)
+}
+
+// NewCalculatorWithHooks creates a Calculator that also invokes onAsyncCancel
+// when an in-flight context-aware method observes cancellation (for example
+// from Instance.Reload or Instance.Close).
+func NewCalculatorWithHooks(onClose, onAsyncCancel func()) *Calculator {
 	if onClose == nil {
 		onClose = func() {}
 	}
-	return &Calculator{onClose: onClose}
+	return &Calculator{onClose: onClose, onAsyncCancel: onAsyncCancel}
 }
 
 // Add returns a+b.
@@ -124,6 +134,44 @@ func (op Operation) OptionsLabel() string {
 		return ""
 	}
 	return op.Options.Label
+}
+
+// FetchGreeting waits briefly and returns a greeting, a Go error when name is
+// "error", or the context error when canceled.
+func (c *Calculator) FetchGreeting(ctx context.Context, name string) (string, error) {
+	select {
+	case <-time.After(30 * time.Millisecond):
+		if name == "error" {
+			return "", errors.New(`fetch greeting: name must not be "error"`)
+		}
+		return "Hello, " + name + "!", nil
+	case <-ctx.Done():
+		c.notifyAsyncCancel()
+		return "", ctx.Err()
+	}
+}
+
+// SlowGreeting waits delayMs milliseconds before returning a greeting, unless
+// the Session context is canceled first by Reload or Close.
+func (c *Calculator) SlowGreeting(ctx context.Context, name string, delayMs int) (string, error) {
+	if delayMs < 0 {
+		delayMs = 0
+	}
+	timer := time.NewTimer(time.Duration(delayMs) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return "Slow hello, " + name + "!", nil
+	case <-ctx.Done():
+		c.notifyAsyncCancel()
+		return "", ctx.Err()
+	}
+}
+
+func (c *Calculator) notifyAsyncCancel() {
+	if c.onAsyncCancel != nil {
+		c.onAsyncCancel()
+	}
 }
 
 // Close is a lifecycle hook invoked by the Engine when the Session reloads or

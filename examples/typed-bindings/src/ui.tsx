@@ -10,7 +10,7 @@ import {
   Badge,
   Divider,
 } from "@mygo-tsx/core";
-import { Add, Describe, Divide, Format, Sum } from "host:calculator";
+import { Add, Describe, Divide, FetchGreeting, Format, SlowGreeting, Sum } from "host:calculator";
 import { Clear, Counts, List, Put, Remove, SessionID } from "host:store";
 import type { Operation, Result } from "host:calculator";
 import type { Item } from "host:store";
@@ -34,6 +34,8 @@ export default function App(props: any) {
   const counts = signal<Record<string, number>>(Counts());
   const status = signal("ready");
   const error = signal("");
+  const greeting = signal("idle");
+  const greetingError = signal("");
 
   const describe = () => {
     try {
@@ -107,8 +109,36 @@ export default function App(props: any) {
     error.set("");
   };
 
+  const greet = (target: string) => {
+    greeting.set("loading:" + target);
+    greetingError.set("");
+    FetchGreeting(target).then(
+      (message: string) => {
+        greeting.set(message);
+      },
+      (e: unknown) => {
+        greeting.set("idle");
+        greetingError.set(errorText(e));
+      },
+    );
+  };
+
+  const slowGreet = () => {
+    greeting.set("slow:loading");
+    greetingError.set("");
+    SlowGreeting(name, 1500).then(
+      (message: string) => {
+        greeting.set(message);
+      },
+      (e: unknown) => {
+        greeting.set("idle");
+        greetingError.set(errorText(e));
+      },
+    );
+  };
+
   return (
-    <Column style={{ p: 14, gap: 8, bg: "background", w: 660, h: 700 }}>
+    <Column style={{ p: 14, gap: 8, bg: "background", w: 660, h: 880 }}>
       <Row style={{ gap: 8, align: "center" }}>
         <Badge text={name} />
         <Text style={{ fontSize: 18, fg: "fg" }}>{"Typed Bindings: " + name}</Text>
@@ -179,6 +209,34 @@ export default function App(props: any) {
           onClick={clear}
         >
           {"Clear " + name}
+        </Button>
+      </Row>
+      <Divider />
+      <Text style={{ fg: "fg" }}>{() => "greeting: " + greeting.get()}</Text>
+      <Text style={{ fg: "danger" }}>
+        {() => "greeting error: " + (greetingError.get() || "-")}
+      </Text>
+      <Row style={{ gap: 8, align: "center" }}>
+        <Button
+          label={"Greet " + name}
+          style={{ bg: "accent", fg: "accentText", p: 8, radius: 6 }}
+          onClick={() => greet(name)}
+        >
+          {"Greet " + name}
+        </Button>
+        <Button
+          label={"Greet Error"}
+          style={{ bg: "surface", fg: "fg", p: 8, radius: 6, hover: { bg: "surfaceHover" } }}
+          onClick={() => greet("error")}
+        >
+          {"Greet Error"}
+        </Button>
+        <Button
+          label={"Slow Greet " + name}
+          style={{ bg: "surface", fg: "fg", p: 8, radius: 6, hover: { bg: "surfaceHover" } }}
+          onClick={slowGreet}
+        >
+          {"Slow Greet " + name}
         </Button>
       </Row>
       <Divider />

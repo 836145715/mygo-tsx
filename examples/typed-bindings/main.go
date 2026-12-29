@@ -53,7 +53,10 @@ func (t *cleanupTracker) count(kind, id string) int {
 func registerServices(engine *mygotsx.Engine, tracker *cleanupTracker) error {
 	if err := engine.RegisterService("host:calculator", func(sess mygotsx.HostSession) any {
 		id := sess.ID()
-		return bindings.NewCalculator(func() { tracker.record("calculator", id) })
+		return bindings.NewCalculatorWithHooks(
+			func() { tracker.record("calculator", id) },
+			func() { tracker.record("cancel", id) },
+		)
 	}); err != nil {
 		return err
 	}
@@ -118,7 +121,7 @@ func main() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:          "mygo-tsx Typed Bindings",
 			Width:          700,
-			Height:         760,
+			Height:         940,
 			UseContentSize: true,
 			Content:        inst.Content(),
 		})

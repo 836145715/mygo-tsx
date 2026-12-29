@@ -33,8 +33,22 @@ declare module "host:calculator" {
    * @throws {Error} When the Go method returns a non-nil error.
    */
   export function Divide(a: number, b: number): number;
+  /**
+   * FetchGreeting waits briefly and returns a greeting, a Go error when name is
+   * "error", or the context error when canceled.
+   *
+   * @throws {Error} When the Go method returns a non-nil error or panics (rejects the returned Promise).
+   */
+  export function FetchGreeting(name: string): Promise<string>;
   /** Format renders value with two decimals, a unit and optional upper-casing. */
   export function Format(value: number, unit: string, upper: boolean): string;
+  /**
+   * SlowGreeting waits delayMs milliseconds before returning a greeting, unless
+   * the Session context is canceled first by Reload or Close.
+   *
+   * @throws {Error} When the Go method returns a non-nil error or panics (rejects the returned Promise).
+   */
+  export function SlowGreeting(name: string, delayMs: number): Promise<string>;
   /** Sum adds all numbers in values. */
   export function Sum(values: number[]): number;
 }

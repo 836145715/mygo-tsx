@@ -168,6 +168,117 @@ func TestTypedBindingsHeadless(t *testing.T) {
 	}
 }
 
+func waitTracker(t *testing.T, tt *ui.Tester, cond func() bool, what string) {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		tt.Frame()
+		if cond() {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestTypedBindingsAsyncPromiseLifecycle(t *testing.T) {
+	uiPath := buildTypedBindingsUI(t)
+	src, err := mygotsx.FromFile(uiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
+	tracker := newCleanupTracker()
+	if err := registerServices(engine, tracker); err != nil {
+		t.Fatal(err)
+	}
+	ins, err := engine.Load(context.Background(), src, mygotsx.MountOptions{
+		ID:    "tb-async",
+		Props: map[string]any{"name": "A"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func() { ins.Render() }, 720, 960)
+	defer tt.Close()
+
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText("Typed Bindings: A") &&
+			tt.HasExactText("status: ready") &&
+			tt.HasExactText("error: -") &&
+			tt.HasExactText("greeting: idle") &&
+			tt.HasExactText("greeting error: -")
+	}, "initial async greeting render", ins)
+
+	// Promise success resolves to a converted Go string and updates UI.
+	if err := tt.Click("Greet A"); err != nil {
+		t.Fatalf("click Greet A: %v", err)
+	}
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText("greeting: Hello, A!") &&
+			tt.HasExactText("greeting error: -") &&
+			tt.HasExactText("status: ready") &&
+			tt.HasExactText("error: -")
+	}, "FetchGreeting success", ins)
+
+	// Go error rejects the Promise as a catchable Error with service/method context.
+	if err := tt.Click("Greet Error"); err != nil {
+		t.Fatalf("click Greet Error: %v", err)
+	}
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText(`greeting error: service "host:calculator": method "FetchGreeting": fetch greeting: name must not be "error"`) &&
+			tt.HasExactText("greeting: idle")
+	}, "FetchGreeting error rejection", ins)
+
+	// Reload cancels the in-flight async context and resets the fresh service.
+	if err := tt.Click("Slow Greet A"); err != nil {
+		t.Fatalf("click Slow Greet A: %v", err)
+	}
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText("greeting: slow:loading")
+	}, "SlowGreeting pending", ins)
+	if err := ins.Reload(context.Background(), src); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	waitTracker(t, tt, func() bool { return tracker.count("cancel", "tb-async") == 1 }, "Reload cancellation signal")
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText("greeting: idle") &&
+			tt.HasExactText("greeting error: -") &&
+			tt.HasExactText("status: ready") &&
+			tt.HasExactText("error: -")
+	}, "reload resets async UI", ins)
+
+	// Close cancels another in-flight async call without panicking or leaking
+	// into the destroyed runtime.
+	if err := tt.Click("Slow Greet A"); err != nil {
+		t.Fatalf("click Slow Greet A after reload: %v", err)
+	}
+	waitTypedBindings(t, tt, func() bool {
+		return tt.HasExactText("greeting: slow:loading")
+	}, "SlowGreeting pending after reload", ins)
+	if err := ins.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	waitTracker(t, tt, func() bool { return tracker.count("cancel", "tb-async") == 2 }, "Close cancellation signal")
+	tt.Frame()
+	select {
+	case <-ins.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("Done timeout")
+	}
+	if err := ins.Err(); err != nil {
+		t.Fatalf("instance error: %v", err)
+	}
+	if got := tracker.count("calculator", "tb-async"); got != 2 {
+		t.Fatalf("calculator cleanup count = %d, want 2 (reload + close)", got)
+	}
+	if got := tracker.count("store", "tb-async"); got != 2 {
+		t.Fatalf("store OnCleanup count = %d, want 2 (reload + close)", got)
+	}
+}
+
 func TestTypedBindingsMultiInstanceReloadIsolation(t *testing.T) {
 	uiPath := buildTypedBindingsUI(t)
 	src, err := mygotsx.FromFile(uiPath)
