@@ -47,28 +47,61 @@ func (w *pollWatcher) isSource(path string) bool {
 	return false
 }
 
+func (w *pollWatcher) isGeneratedOutput(clean string) bool {
+	if clean == w.outfile {
+		return true
+	}
+	if strings.HasPrefix(clean, w.outfile+".update.") && strings.HasSuffix(clean, ".js") {
+		mid := strings.TrimSuffix(strings.TrimPrefix(clean, w.outfile+".update."), ".js")
+		if mid != "" && allDigits(mid) {
+			return true
+		}
+	}
+	if strings.HasPrefix(clean, w.outfile+".") && strings.HasSuffix(clean, ".map") {
+		return true
+	}
+	return false
+}
+
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *pollWatcher) accept(path string) bool {
 	clean := filepath.Clean(path)
 	if clean == w.entry {
 		return true
 	}
-	if !w.isSource(clean) {
-		return false
-	}
-	if clean == w.outfile {
-		return false
-	}
 	if w.manifest != "" && clean == w.manifest {
 		return false
 	}
-	if clean == w.outDir || strings.HasPrefix(clean, w.outDir+string(filepath.Separator)) {
+	if w.isGeneratedOutput(clean) {
+		return false
+	}
+	if !w.isSource(clean) {
 		return false
 	}
 	return true
 }
 
+func dirStrictlyInside(base, target string) bool {
+	cleanBase := filepath.Clean(base)
+	cleanTarget := filepath.Clean(target)
+	if cleanBase == cleanTarget {
+		return false
+	}
+	rel, err := filepath.Rel(cleanBase, cleanTarget)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func (w *pollWatcher) scan() map[string][sha256.Size]byte {
 	out := make(map[string][sha256.Size]byte)
+	skipOutDir := dirStrictlyInside(w.root, w.outDir)
 	_ = filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -81,7 +114,7 @@ func (w *pollWatcher) scan() map[string][sha256.Size]byte {
 			if name == ".git" {
 				return filepath.SkipDir
 			}
-			if filepath.Clean(path) == w.outDir {
+			if skipOutDir && filepath.Clean(path) == w.outDir {
 				return filepath.SkipDir
 			}
 			return nil
