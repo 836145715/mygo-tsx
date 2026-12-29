@@ -353,7 +353,7 @@ func CollectMarkdownFiles(rootDir string) []string {
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 		for _, entry := range entries {
 			name := entry.Name()
-			if name == "node_modules" || name == ".git" {
+			if name == ".git" {
 				continue
 			}
 			abs := filepath.Join(absDir, name)

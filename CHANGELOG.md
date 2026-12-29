@@ -16,6 +16,7 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 - **Go CLI**：统一使用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（支持 `--release`、`--hmr`、`--module-id`）与 `go run ./cmd/mygotsx dev <entry> --outfile <out>`（支持 `--hmr`、`--manifest`、`--on-build`、`--on-reload`）；`go run ./cmd/mygotsx --help/--version`；可 `go build -o bin/mygotsx ./cmd/mygotsx` 生成独立二进制。
 - **Go 工具链命令**：虚拟模块同步 `go run ./cmd/build-core` / 校验 `go run ./cmd/build-core -check`；JS 单测通过 Go+moejs 执行 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`；类型检查 `go tool tsgo -p tsconfig.json` 与 `go tool tsgo -p tsconfig.typed-bindings.json`；统一验证 `go run ./cmd/verify fast|full`；漂移检查 `go run ./cmd/check-drift` 与自测 `go test ./internal/drift/...`；typed bindings 生成器保持 `go run ./cmd/mygotsx-bindings ...`；示例可 `go build ./examples/...` 编译。
 - **文档**：`README.md`、`docs/**`、`examples/**/README.md` 与 `docs/notes/CURRENT.md` 改写为 Go-only 布局与命令；新增内部记录 `docs/notes/go-only-docs.md`。
+- **Go-only 构建与验证基础设施**：`cmd/build-core`（`internal/corebuild`）以纯 Go esbuild 生成并校验 `runtime/*_virtual.js`；`packages/core/test` 与 `packages/mygoui-tsx/test` 改用 Go + moejs 测试运行器；`cmd/verify`、`cmd/check-drift` 与 `internal/drift` 取代已删除的 `scripts/**`；`go.mod` `tool` 指令锁定 `tsgo`；`.github/workflows/ci.yml` 改为 Go-only（无 `setup-node`/npm，仍仅 `workflow_dispatch`）；`internal/testcli` 与 Go CLI 行为测试取代 Node CLI 测试；`packages/cli` 与所有 npm 元数据已删除。
 
 Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收尾（协议仍为 v1，`minEngineVersion` 保持 `0.4.0`；HMR 为开发期 opt-in 能力）。
 

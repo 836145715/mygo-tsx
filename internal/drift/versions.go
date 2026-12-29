@@ -78,9 +78,8 @@ func firstSubmatch(text, pattern, label string, notes *[]string) string {
 	return m[1]
 }
 
-// CollectVersionInfo reads the remaining Go/protocol/TS version surfaces.
-// npm metadata (package.json/package-lock/packages/cli) is intentionally not
-// consulted: the repository is Node-free.
+// CollectVersionInfo reads the current Go/protocol/TS version surfaces.
+// Deleted legacy package manifests are intentionally not consulted.
 func CollectVersionInfo(rootDir string) VersionInfo {
 	info := VersionInfo{}
 

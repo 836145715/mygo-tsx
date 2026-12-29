@@ -1,10 +1,8 @@
 // Package corebuild builds the @mygo-tsx/core runtime bundles and bundles and
 // executes the package JavaScript test suites with pure-Go esbuild and moejs.
 //
-// It replaces the Node-based scripts/build-core.mjs, scripts/test-core.mjs
-// and scripts/test-mygoui.mjs entry points while keeping the committed
-// runtime/*_virtual.js files as the single source of truth checked by
-// cmd/build-core -check.
+// It keeps the committed runtime/*_virtual.js files as the single source of
+// truth checked by cmd/build-core -check.
 package corebuild
 
 import (

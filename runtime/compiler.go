@@ -20,7 +20,7 @@ var bridgeSource []byte
 
 // Generated ESM bundles of @mygo-tsx/core (packages/core) embedded as
 // built-in virtual modules so modules importing "@mygo-tsx/core" (or
-// "@mygo-tsx/core/jsx-runtime") can be linked without disk node_modules.
+// "@mygo-tsx/core/jsx-runtime") can be linked without on-disk dependencies.
 // Regenerate with `go run ./cmd/build-core` (check staleness with `-check`).
 //
 //go:embed core_virtual.js
@@ -31,7 +31,7 @@ var jsxRuntimeSource []byte
 
 // CoreVirtualSource returns the embedded ESM bundle of @mygo-tsx/core used
 // as a built-in virtual module. The optional compiler subpackage uses it to
-// bundle TSX in memory without disk node_modules.
+// bundle TSX in memory without on-disk dependencies.
 func CoreVirtualSource() []byte { return append([]byte(nil), coreSource...) }
 
 // JSXRuntimeVirtualSource returns the embedded automatic JSX runtime bundle.

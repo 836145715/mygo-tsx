@@ -26,7 +26,6 @@
     "packages/mygoui-tsx/src/**/*.tsx"
   ],
   "exclude": [
-    "node_modules",
     "**/dist"
   ]
 }

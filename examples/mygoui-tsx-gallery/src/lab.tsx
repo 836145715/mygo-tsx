@@ -4,7 +4,7 @@ import { CONTROL_PAGES } from "./pages/controls";
 import { createGallerySignals } from "./signals";
 
 // Component lab entry used by the headless Go tests: builds the real gallery
-// component pages with @mygo-tsx/cli and mounts one page per MountOptions.Props
+// component pages with the Go CLI (`cmd/mygotsx`) and mounts one page per MountOptions.Props
 // ("page" id) so every component gets its own interaction/cleanup regression.
 export default function Lab(props: any = {}) {
   const app = createAppearance({ dark: false, accent: "Violet" });

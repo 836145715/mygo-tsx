@@ -2,8 +2,8 @@
 // JSX descriptor runtime, control flow (Show/For/Dynamic), first-batch
 // components and the JS side of the __mygo_bridge protocol.
 //
-// This module is bundled by @mygo-tsx/cli into dist/ui.js; it imports only
-// the virtual __mygo_bridge module which Go resolves at Load time.
+// This module is bundled by the Go CLI/compiler into dist/ui.js; it imports
+// only the virtual __mygo_bridge module which Go resolves at Load time.
 //
 // Public entry barrel: implementation lives in focused modules and this file
 // only re-exports the stable runtime surface (keep in sync with index.d.ts).

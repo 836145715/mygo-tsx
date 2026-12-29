@@ -1,5 +1,5 @@
-// Command verify is the Go-first unified local verification runner for
-// mygo-tsx, replacing scripts/verify.mjs and scripts/lib/verify-*.mjs.
+// Command verify is the Go-only unified local verification runner for
+// mygo-tsx.
 //
 // Usage:
 //

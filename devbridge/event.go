@@ -3,9 +3,9 @@
 // notification, manifest/file watching and a host adapter that turns events
 // into Instance.Reload or same-Session Instance.HotUpdate calls.
 //
-// The package does not depend on any specific builder or CLI. @mygo-tsx/cli
-// dev is the first integrator (it writes manifest.json and runs callbacks), but
-// custom build scripts, editors or dev servers can publish the same Event
+// The package does not depend on any specific builder or CLI. The Go CLI
+// (`cmd/mygotsx dev`) is the first integrator (it writes manifest.json and runs
+// callbacks), but custom build scripts, editors or dev servers can publish the same Event
 // shape directly through a Bus, write the same manifest JSON read by
 // FileWatcher, or call Host.Apply themselves. Build failures are delivered as
 // events with OK=false and are never passed to Instance.Reload/HotUpdate; they

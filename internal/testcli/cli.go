@@ -138,7 +138,7 @@ func sourceFingerprint(root string) (string, error) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			case ".git", "node_modules", "examples", "experiments", "docs", "packages":
+			case ".git", "examples", "experiments", "docs", "packages":
 				return filepath.SkipDir
 			}
 			return nil

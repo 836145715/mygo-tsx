@@ -39,7 +39,7 @@ func TestExampleDeclarationUpToDate(t *testing.T) {
 		t.Fatalf("read example declaration: %v", err)
 	}
 	if string(got) != string(want) {
-		t.Fatalf("examples/typed-bindings/src/host-bindings.d.ts is stale; run npm run generate:typed-bindings\n--- got ---\n%s", got)
+		t.Fatalf("examples/typed-bindings/src/host-bindings.d.ts is stale; run `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts`\n--- got ---\n%s", got)
 	}
 }
 

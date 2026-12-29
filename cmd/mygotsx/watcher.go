@@ -78,7 +78,7 @@ func (w *pollWatcher) scan() map[string][sha256.Size]byte {
 				return nil
 			}
 			name := d.Name()
-			if name == ".git" || name == "node_modules" {
+			if name == ".git" {
 				return filepath.SkipDir
 			}
 			if filepath.Clean(path) == w.outDir {

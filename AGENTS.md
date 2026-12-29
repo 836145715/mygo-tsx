@@ -14,7 +14,7 @@
 mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原生性能 + 开发效率 + 运行时 UI 加载/热加载。
 
 - 桌面运行时保持**纯 Go、零 CGO、无 WebView / 无浏览器内核**（测试用途的 `-race` 除外）。
-- 保持分层边界：**Runtime Core**（`protocol/`、`runtime/`、`reconciler/`、`adapter/mygo/`、`registry/`、`packages/core`、`packages/cli` 等）→ **Official Extensions**（`compiler/`、`bindings/`、`archive/`、`quickstart/`、`devbridge/` 等，按需引入）→ **Examples & Reference Libraries**（`examples/`、`packages/mygoui-tsx/`）。
+- 保持分层边界：**Runtime Core**（`protocol/`、`runtime/`、`reconciler/`、`adapter/mygo/`、`registry/`、`packages/core` 等）→ **Official Extensions**（`compiler/`、`bindings/`、`archive/`、`quickstart/`、`devbridge/` 等，按需引入）→ **Examples & Reference Libraries**（`examples/`、`packages/mygoui-tsx/`）。
   - 依赖只能由外层指向核心；核心不得依赖参考组件库/示例应用/具体业务（启动器、AI、插件市场等）。
   - `runtime/` 封装 moejs 类型，不向调用方泄漏；`reconciler`/`protocol` 不依赖 MyGo；MyGo 依赖集中在 `adapter/mygo` 与明确声明的高层便利包（如 `quickstart`）。
   - 编译器等可选能力保持独立、可被发布产物裁剪，不让核心二进制无谓膨胀。
@@ -42,7 +42,7 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 ### 拆分判断原则（不设代码行数硬性上限）
 - 不以行数作为拆分标准：文件/函数是否该拆，取决于**职责是否单一、是否混杂无关概念、是否难以阅读/复用/测试**。内聚且清晰的大文件可以保留。
 - 出现以下情况应拆分：同一文件混放多个组件/页面/数据/样式/生命周期/工具；函数承担多个阶段或多个领域；重复逻辑出现多份；修改一处会引起无关变化。
-- 自动生成文件（`runtime/*_virtual.js`、lockfile、生成的 `.d.ts`）**禁止手改**，必须改源后重新生成（`npm run build:core`、`mygotsx-bindings` 等）并提交同步结果。
+- 自动生成文件（`runtime/*_virtual.js`、生成物记录、生成的 `.d.ts`）**禁止手改**，必须改源后重新生成（`go run ./cmd/build-core`、`go run ./cmd/mygotsx-bindings ...` 等）并提交同步结果。
 - 已有大型遗留文件（见 `code-organization-audit.md`）不做无关的大爆炸重构；**改到哪就按规范拆哪**，或单独提交纯移动（行为不变）的重构 commit。
 
 ## 3. 设计模式与可读性 / 可扩展性
@@ -73,15 +73,15 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 
 - **Bug 修复先写可复现测试**；异步/输入/时序测试用条件等待/显式同步，禁止固定 `sleep` 碰运气；测试必须确定性、可重复。
 - 新增/修改功能至少覆盖：正常路径、错误/边界、清理/生命周期；涉及并发跑 `go test -race`；涉及 UI 加 `ui.NewTester` 无头测试，关键路径再加真实窗口 opt-in smoke 或说明未验证边界。
-- 本地验证入口：
-  - 快速：`npm run verify`（按当前脚本）
-  - 完整：`npm run verify:full`（类型检查、漂移检查、构建、全量 Go 测试、Gallery 无头等）
-  - 专项：`npm run test:core`、`npm run test:mygoui`、`npm run check:drift`、`npm run typecheck:examples`、`npm run build:examples`、`mygotsx-bindings --check`
-  - 改动生成代码/类型时先重新生成，再跑 `check:drift` 与相关测试。
+- 本地验证入口（纯 Go 工具链，详见 `docs/verification.md`）：
+  - 快速：`go run ./cmd/verify fast`
+  - 完整：`go run ./cmd/verify full`（类型检查、漂移检查、Go 测试、Gallery 无头与 `-race` 等）
+  - 专项：`go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`、`go run ./cmd/build-core -check`、`go run ./cmd/check-drift`、`go test ./internal/drift/...`、`go tool tsgo -p tsconfig.json`、`go run ./cmd/mygotsx-bindings ... --check`
+  - 改动生成代码/类型时先重新生成，再跑 `go run ./cmd/check-drift` 与相关测试。
 - **CI 仅手动触发（`workflow_dispatch`）**：不要在每次改动后主动运行/等待 GitHub Actions，也不要擅自触发 workflow_dispatch 或发布版本；除非任务明确要求，否则只做本地验证并提交/推送。
 - 提交与变更：
   - 小而聚焦的 commit，遵循 Conventional Commits（`feat:`/`fix:`/`docs:`/`refactor:`/`test:`/`chore:`）；重构与行为变更尽量分开提交。
-  - 不提交 `node_modules`、构建产物、二进制、日志、临时/大体积截图证据；不提交/覆盖无关的本地修改（例如个人 `packageManager` 配置）。
+  - 不提交构建产物、二进制、日志、临时/大体积截图证据；不提交/覆盖无关的本地修改（例如个人编辑器配置）。
   - 新增/变更公共 API、行为、构建流程、限制时同步更新 `README.md`、`docs/` 对应指南、`docs/notes/CURRENT.md`（里程碑级）与验证记录。
   - 依赖/版本变更必须更新锁文件、类型/生成物并记录原因。
 
@@ -96,7 +96,7 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 - [ ] 改动范围聚焦，没有顺手改无关文件；没有提交构建产物/无关本地修改
 - [ ] 文件/组件/函数已按职责合理拆分，没有新增巨型混杂文件或重复实现
 - [ ] 设计模式使用恰当，没有过度抽象/隐藏全局状态/循环依赖；边界层依赖方向正确
-- [ ] Go/TS 格式、`go vet`、类型检查、`check:drift` 通过；生成物已从源重新生成并同步
+- [ ] Go/TS 格式、`go vet`、类型检查、`go run ./cmd/check-drift` 通过；生成物已从源重新生成并同步
 - [ ] 新行为/修复有确定性回归测试；并发改动通过 `-race`；未验证平台/边界已如实记录
 - [ ] 文档/类型/示例/`CURRENT.md` 已同步；没有削弱安全/性能约束
 - [ ] 没有运行或触发 CI（除非任务明确要求）

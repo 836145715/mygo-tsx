@@ -68,7 +68,7 @@ go vet ./... && gofmt -l .         # 期望无输出
 
 # 统一本地验证与只读漂移检查
 go run ./cmd/verify fast           # typecheck（含 typed-bindings 严格门禁）、单测、drift 自测、--check、vet/gofmt、Go 核心包
-go run ./cmd/verify full           # full：+ check-drift、示例构建检查、go test ./...、Gallery 无头、-race
+go run ./cmd/verify full           # full：+ check-drift、mygotsx --version 冒烟、示例构建检查、go test ./...、Gallery 无头、-race
 go run ./cmd/check-drift
 go test ./internal/drift/... -count=1
 
