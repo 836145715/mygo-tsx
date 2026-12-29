@@ -1,13 +1,14 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessMeter, type HeadlessMeterProps } from "../headless/display/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 
 export interface UIArcMeterProps extends HeadlessMeterProps {}
 
 /** UIArc meter: labelled measured value with a rounded usage bar. */
 export function UIArcMeter(props: UIArcMeterProps): unknown {
-  const { t } = tokensOf();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 320, gap: 6 }),
     props.style

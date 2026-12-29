@@ -1,9 +1,9 @@
 import { Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessPopover, type HeadlessPopoverProps } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcAnchorFace, uiarcPanelFace, uiarcTheme } from "./styles";
 
 export interface UIArcPopoverProps extends HeadlessPopoverProps {
   title?: Reactive<string>;
@@ -13,44 +13,20 @@ export interface UIArcPopoverProps extends HeadlessPopoverProps {
 
 /** UIArc popover: anchored floating surface with a styled text trigger. */
 export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 14,
-      gap: 8,
-      minW: 180,
-      maxW: 320,
-      radius: 14,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 14,
+        gap: 8,
+        minW: 180,
+        maxW: 320,
+        radius: 14,
+        shadow: t().shadows.raised,
+      }),
     props.style
   );
-  const anchorStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      justify: "center",
-      w: "fit",
-      h: 36,
-      minH: 36,
-      px: 12,
-      gap: 6,
-      radius: 10,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontWeight: 500,
-      cursor: "pointer",
-      hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
-      pressed: { bg: t().surfacePressed },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.anchorStyle
-  );
+  const anchorStyle = mergeStyle(() => uiarcAnchorFace(t(), reduce()), props.anchorStyle);
   const titleStyle = mergeStyle(
     () => ({
       fg: t().foreground,

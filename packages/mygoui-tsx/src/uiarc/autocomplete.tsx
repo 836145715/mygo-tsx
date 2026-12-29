@@ -3,15 +3,14 @@ import {
   HeadlessAutocomplete,
   type HeadlessAutocompleteProps,
 } from "../headless/pickers/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
-import { uiarcInputFace, uiarcPanelFace, uiarcRowFace } from "./styles";
+import { mergeStyle } from "../headless/utils";
+import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 
 export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}
 
 /** UIArc autocomplete: free-text editor with filtered suggestion panel. */
 export function UIArcAutocomplete(props: UIArcAutocompleteProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 300, gap: 4 }),
     props.style
@@ -21,13 +20,13 @@ export function UIArcAutocomplete(props: UIArcAutocompleteProps): unknown {
     props.inputStyle
   );
   const listStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 4,
-      gap: 2,
-      radius: 12,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 4,
+        gap: 2,
+        radius: 12,
+        shadow: t().shadows.raised,
+      }),
     props.listStyle
   );
   const optionStyle = mergeStyle(

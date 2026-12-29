@@ -1,6 +1,7 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessForm, type HeadlessFormProps } from "../headless/inputs/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 
@@ -8,7 +9,7 @@ export interface UIArcFormProps extends HeadlessFormProps {}
 
 /** UIArc form region with a primary submit button and status line. */
 export function UIArcForm(props: UIArcFormProps): unknown {
-  const { t } = tokensOf();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 360, gap: 12 }),
     props.style

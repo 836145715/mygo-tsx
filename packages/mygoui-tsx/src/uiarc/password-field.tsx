@@ -4,17 +4,16 @@ import {
   HeadlessPasswordField,
   type HeadlessPasswordFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcIcon, UIARC_ICONS } from "./icons";
-import { uiarcIconButton, uiarcMotion } from "./styles";
+import { uiarcFieldLabelStyle, uiarcIconButton, uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcPasswordFieldProps extends HeadlessPasswordFieldProps {}
 
 /** UIArc password field: masked editor with a ghost eye reveal toggle. */
 export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
@@ -53,9 +52,7 @@ export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown
     props.inputStyle
   );
   const toggleStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcIconButton(t(), reduce()),
-    }),
+    () => uiarcIconButton(t(), reduce()),
     props.toggleStyle
   );
   const toggle =
@@ -80,14 +77,7 @@ export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown
   return (
     <Column style={{ w: "fill", minW: 0, gap: 6 }}>
       {props.label !== undefined ? (
-        <Text
-          style={() => ({
-            fg: t().foreground,
-            fontSize: 13,
-            fontWeight: TypeScale.labelWeight,
-            noWrap: true,
-          })}
-        >
+        <Text style={() => uiarcFieldLabelStyle(t())}>
           {label}
         </Text>
       ) : null}

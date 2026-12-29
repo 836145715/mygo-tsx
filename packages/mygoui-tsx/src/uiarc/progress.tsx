@@ -1,13 +1,14 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessProgress, type HeadlessProgressProps } from "../headless/display/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 
 export interface UIArcProgressProps extends HeadlessProgressProps {}
 
 /** UIArc progress: labelled completion bar with percentage readout. */
 export function UIArcProgress(props: UIArcProgressProps): unknown {
-  const { t } = tokensOf();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 320, gap: 6 }),
     props.style

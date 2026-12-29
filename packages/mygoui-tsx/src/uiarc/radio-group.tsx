@@ -6,8 +6,8 @@ import {
   type HeadlessRadioOption,
   type HeadlessRadioRenderState,
 } from "../headless/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
-import { uiarcMotion, uiarcOptionRow } from "./styles";
+import { mergeStyle } from "../headless/utils";
+import { uiarcMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}
 
@@ -15,8 +15,7 @@ export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}
 export function UIArcRadioGroup(
   props: UIArcRadioGroupProps = {}
 ): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "vertical";
   const baseStyle = () => {
     const row = uiarcOptionRow(t(), reduce());

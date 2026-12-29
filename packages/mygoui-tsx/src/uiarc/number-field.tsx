@@ -3,16 +3,15 @@ import {
   HeadlessNumberField,
   type HeadlessNumberFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {}
 
 /** UIArc bounded number field: capsule shell with concentric steppers. */
 export function UIArcNumberField(props: UIArcNumberFieldProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",

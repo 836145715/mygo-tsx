@@ -3,16 +3,15 @@ import {
   HeadlessCombobox,
   type HeadlessComboboxProps,
 } from "../headless/pickers/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcInputFace, uiarcPanelFace, uiarcRowFace } from "./styles";
+import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 
 export interface UIArcComboboxProps extends HeadlessComboboxProps {}
 
 /** UIArc combobox: editable input over a filtered listbox panel. */
 export function UIArcCombobox(props: UIArcComboboxProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 300, gap: 4 }),
     props.style
@@ -22,13 +21,13 @@ export function UIArcCombobox(props: UIArcComboboxProps): unknown {
     props.inputStyle
   );
   const listStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 4,
-      gap: 2,
-      radius: 12,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 4,
+        gap: 2,
+        radius: 12,
+        shadow: t().shadows.raised,
+      }),
     props.listStyle
   );
   const optionStyle = mergeStyle(

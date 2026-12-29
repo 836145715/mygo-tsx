@@ -1,28 +1,19 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessField, type HeadlessFieldProps } from "../headless/inputs/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcInputFace } from "./styles";
+import { uiarcFieldLabelStyle, uiarcInputFace, uiarcTheme } from "./styles";
 
 export interface UIArcFieldProps extends HeadlessFieldProps {}
 
 /** UIArc field: top label, helper text, input shell and danger error line. */
 export function UIArcField(props: UIArcFieldProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 6 }),
     props.style
   );
-  const labelStyle = mergeStyle(
-    () => ({
-      fg: t().foreground,
-      fontSize: 13,
-      fontWeight: TypeScale.labelWeight,
-      noWrap: true,
-    }),
-    props.labelStyle
-  );
+  const labelStyle = mergeStyle(() => uiarcFieldLabelStyle(t()), props.labelStyle);
   const descriptionStyle = mergeStyle(
     () => ({
       fg: t().textMuted,

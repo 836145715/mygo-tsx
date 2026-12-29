@@ -2,8 +2,8 @@ import { Box, Row, Text } from "@mygo-tsx/core";
 import type { Reactive } from "@mygo-tsx/core";
 import { TypeScale } from "../theme";
 import { HeadlessSwitch, type HeadlessSwitchProps, type HeadlessControlState } from "../headless/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
-import { uiarcIndicatorMotion, uiarcOptionRow } from "./styles";
+import { mergeStyle, strOf } from "../headless/utils";
+import { uiarcIndicatorMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcSwitchProps extends HeadlessSwitchProps {
   description?: Reactive<string>;
@@ -13,8 +13,7 @@ export interface UIArcSwitchProps extends HeadlessSwitchProps {
 
 /** UIArc Switch built on HeadlessSwitch: 38x22 pill track with 16px thumb. */
 export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const rowStyle = mergeStyle(
     () => uiarcOptionRow(t(), reduce()),
     props.style

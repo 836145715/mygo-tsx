@@ -5,10 +5,10 @@ import {
   HeadlessAlertDialog,
   type HeadlessAlertDialogProps,
 } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale, type Tokens } from "../theme";
 import { UIArcButton } from "./button";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
 
 export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
   triggerLabel?: Reactive<string>;
@@ -39,23 +39,22 @@ function arcActionFace(t: Tokens): StyleSpec {
 
 /** UIArc alert dialog: explicit confirm/cancel decision over a dim backdrop. */
 export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 20,
-      gap: 12,
-      minW: 280,
-      maxW: 400,
-      radius: 18,
-      shadow: t().shadows.floating,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 20,
+        gap: 12,
+        minW: 280,
+        maxW: 400,
+        radius: 18,
+        shadow: t().shadows.floating,
+      }),
     props.style
   );
   const titleStyle = mergeStyle(
@@ -109,17 +108,7 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
     },
     props.confirmStyle
   );
-  const triggerStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fit",
-      h: 38,
-      minH: 38,
-      px: 14,
-      radius: 10,
-      fontSize: TypeScale.sm,
-    }),
-    props.triggerStyle
-  );
+  const triggerStyle = mergeStyle(() => uiarcTriggerStyle(), props.triggerStyle);
   const dialog = (
     <HeadlessAlertDialog
       {...props}

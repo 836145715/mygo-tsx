@@ -4,16 +4,15 @@ import {
   type HeadlessMenubarProps,
   type MenuItemStyle,
 } from "../headless/overlays/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";
 
 export interface UIArcMenubarProps extends HeadlessMenubarProps {}
 
 /** UIArc menubar: compact command triggers and a shared open menu panel. */
 export function UIArcMenubar(props: UIArcMenubarProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 6, align: "start" }),
     props.style
@@ -60,15 +59,15 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     props.labelStyle
   );
   const menuStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 4,
-      gap: 2,
-      minW: 200,
-      maxW: 280,
-      radius: 12,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 4,
+        gap: 2,
+        minW: 200,
+        maxW: 280,
+        radius: 12,
+        shadow: t().shadows.raised,
+      }),
     props.menuStyle
   );
   const itemStyle: MenuItemStyle = (item: MenuItemDef): StyleSpec => ({

@@ -4,41 +4,32 @@ import {
   HeadlessPreviewCard,
   type HeadlessPreviewCardProps,
 } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
-import { TypeScale } from "../theme";
+import { mergeStyle, strOf } from "../headless/utils";
 import { UIArcButton } from "./button";
 import { UIArcIcon } from "./icons";
-import { uiarcPanelFace } from "./styles";
+import { uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
 
 export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {}
 
 /** UIArc preview card: compact trigger that expands an anchored detail card. */
 export function UIArcPreviewCard(props: UIArcPreviewCardProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 14,
-      gap: 6,
-      minW: 220,
-      maxW: 300,
-      radius: 14,
-      shadow: t().shadows.floating,
-      borderWidth: 1,
-      borderColor: t().border,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 14,
+        gap: 6,
+        minW: 220,
+        maxW: 300,
+        radius: 14,
+        shadow: t().shadows.floating,
+        borderWidth: 1,
+        borderColor: t().border,
+      }),
     props.panelStyle
   );
   const triggerStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fit",
-      h: 36,
-      minH: 36,
-      px: 13,
-      radius: 10,
-      fontSize: TypeScale.sm,
-    }),
+    () => uiarcTriggerStyle({ h: 36, minH: 36, px: 13 }),
     props.triggerStyle
   );
   const renderTrigger = (state: { open: () => boolean; toggle: () => void }) => (

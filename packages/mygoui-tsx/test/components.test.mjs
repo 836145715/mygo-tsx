@@ -14,6 +14,16 @@ import {
   HeadlessMenu,
   HeadlessProgress,
   HeadlessMeter,
+  uiarcTheme,
+  uiarcMotion,
+  uiarcPanelFace,
+  uiarcInputFace,
+  uiarcTriggerStyle,
+  uiarcAnchorFace,
+  uiarcFieldLabelStyle,
+  uiarcRowFace,
+  uiarcOptionRow,
+  uiarcTrayStyle,
 } from "../src/index.ts";
 
 function reset() {
@@ -187,6 +197,38 @@ function created(type, pred = () => true) {
   meterLabel.set("Used memory");
   __flushForTests();
   assert.ok(ops.some((o) => o.op === "setProp" && o.id === meter.id && o.key === "label" && o.value === "Used memory"));
+}
+
+// Shared UIArc theme/style builders: overrides merge onto immutable base faces.
+{
+  const { t, reduce } = uiarcTheme();
+  assert.equal(reduce(), false);
+  assert.equal(uiarcPanelFace(t(), false).p, 16);
+  const panel = uiarcPanelFace(t(), false, { p: 20, gap: 12 });
+  assert.equal(panel.p, 20);
+  assert.equal(panel.gap, 12);
+  assert.equal(panel.radius, 16);
+  assert.equal(uiarcPanelFace(t(), true).animate.duration, 0);
+
+  const input = uiarcInputFace(t(), false, { h: "fit", minH: 84, py: 8 });
+  assert.equal(input.h, "fit");
+  assert.equal(input.minH, 84);
+  assert.equal(input.py, 8);
+  assert.equal(input.borderWidth, 1);
+
+  assert.equal(uiarcMotion(true).duration, 0);
+  assert.equal(uiarcAnchorFace(t(), false).h, 36);
+  const trigger = uiarcTriggerStyle();
+  assert.equal(trigger.h, 38);
+  assert.equal(trigger.radius, 10);
+  const compact = uiarcTriggerStyle({ h: 36, minH: 36, px: 13 });
+  assert.equal(compact.h, 36);
+  assert.equal(compact.px, 13);
+  assert.equal(uiarcFieldLabelStyle(t(), { fontSize: 14 }).fontSize, 14);
+  assert.equal(uiarcFieldLabelStyle(t()).noWrap, true);
+  assert.equal(uiarcRowFace(t(), false).h, 32);
+  assert.equal(uiarcOptionRow(t(), false, { p: 4 }).p, 4);
+  assert.equal(uiarcTrayStyle(t(), false).radius, 12);
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

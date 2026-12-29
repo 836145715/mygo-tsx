@@ -1,13 +1,14 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessFieldset, type HeadlessFieldsetProps } from "../headless/inputs/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 import { TypeScale } from "../theme";
 
 export interface UIArcFieldsetProps extends HeadlessFieldsetProps {}
 
 /** UIArc fieldset: medium legend above grouped fields. */
 export function UIArcFieldset(props: UIArcFieldsetProps): unknown {
-  const { t } = tokensOf();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",

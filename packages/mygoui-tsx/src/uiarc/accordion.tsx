@@ -3,17 +3,16 @@ import {
   HeadlessAccordion,
   type HeadlessAccordionProps,
 } from "../headless/disclosure/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcAccordionProps extends HeadlessAccordionProps {}
 
 /** UIArc accordion: bordered surface, hover headers, rotating chevrons. */
 export function UIArcAccordion(props: UIArcAccordionProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",

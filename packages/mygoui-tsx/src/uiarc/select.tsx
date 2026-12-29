@@ -4,18 +4,17 @@ import {
   type HeadlessSelectProps,
   type SelectTriggerState,
 } from "../headless/pickers/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcPanelFace, uiarcRowFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 import { Row, Text } from "@mygo-tsx/core";
 
 export interface UIArcSelectProps extends HeadlessSelectProps {}
 
 /** UIArc select: input-like trigger, rotating chevron and floating listbox. */
 export function UIArcSelect(props: UIArcSelectProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 280, gap: 0, position: "relative" }),
     props.style
@@ -45,18 +44,17 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     props.triggerStyle
   );
   const listStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 4,
-      gap: 2,
-      radius: 12,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 4,
+        gap: 2,
+        radius: 12,
+        shadow: t().shadows.raised,
+      }),
     props.listStyle
   );
   const optionStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcRowFace(t(), reduce()),
+    (): StyleSpec => uiarcRowFace(t(), reduce(), {
       direction: "horizontal",
       align: "center",
       justify: "spaceBetween",

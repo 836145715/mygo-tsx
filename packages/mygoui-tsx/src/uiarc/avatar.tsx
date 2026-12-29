@@ -1,8 +1,8 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessAvatar, type HeadlessAvatarProps } from "../headless/display/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { mixOklab } from "../theme";
-import { uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcAvatarProps extends HeadlessAvatarProps {
   size?: "small" | "medium" | "large";
@@ -10,8 +10,7 @@ export interface UIArcAvatarProps extends HeadlessAvatarProps {
 
 /** UIArc avatar: tinted circular initials or clipped photo. */
 export function UIArcAvatar(props: UIArcAvatarProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const dim = props.size === "small" ? 32 : props.size === "large" ? 56 : 40;
   const style = mergeStyle(
     (): StyleSpec => ({

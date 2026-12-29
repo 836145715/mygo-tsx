@@ -1,15 +1,14 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessTabs, type HeadlessTabsProps } from "../headless/disclosure/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcTabsProps extends HeadlessTabsProps {}
 
 /** UIArc tabs: pill tray with a raised active tab and content panel. */
 export function UIArcTabs(props: UIArcTabsProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
     props.style

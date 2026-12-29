@@ -2,10 +2,10 @@ import { Column } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import { HeadlessDialog, type HeadlessDialogProps } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
-import { uiarcPanelFace, uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
 
 export interface UIArcDialogProps extends HeadlessDialogProps {
   triggerLabel?: Reactive<string>;
@@ -14,23 +14,22 @@ export interface UIArcDialogProps extends HeadlessDialogProps {
 
 /** UIArc dialog: modal surface with dim backdrop, title/description and actions. */
 export function UIArcDialog(props: UIArcDialogProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 20,
-      gap: 12,
-      minW: 280,
-      maxW: 420,
-      radius: 18,
-      shadow: t().shadows.floating,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 20,
+        gap: 12,
+        minW: 280,
+        maxW: 420,
+        radius: 18,
+        shadow: t().shadows.floating,
+      }),
     props.style
   );
   const titleStyle = mergeStyle(
@@ -74,17 +73,7 @@ export function UIArcDialog(props: UIArcDialogProps = {}): unknown {
     }),
     props.closeStyle
   );
-  const triggerStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fit",
-      h: 38,
-      minH: 38,
-      px: 14,
-      radius: 10,
-      fontSize: TypeScale.sm,
-    }),
-    props.triggerStyle
-  );
+  const triggerStyle = mergeStyle(() => uiarcTriggerStyle(), props.triggerStyle);
   const trigger =
     props.triggerLabel !== undefined ? (
       <UIArcButton

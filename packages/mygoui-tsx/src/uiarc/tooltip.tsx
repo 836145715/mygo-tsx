@@ -1,27 +1,26 @@
 import { ButtonBase, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessTooltip, type HeadlessTooltipProps } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";
 
 export interface UIArcTooltipProps extends HeadlessTooltipProps {}
 
 /** UIArc tooltip: compact dark-on-surface hint anchored to a subtle trigger. */
 export function UIArcTooltip(props: UIArcTooltipProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 8,
-      px: 10,
-      gap: 0,
-      radius: 9,
-      maxW: 260,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 8,
+        px: 10,
+        gap: 0,
+        radius: 9,
+        maxW: 260,
+        shadow: t().shadows.raised,
+      }),
     props.panelStyle
   );
   const textStyle = mergeStyle(

@@ -3,16 +3,15 @@ import {
   HeadlessNavigationMenu,
   type HeadlessNavigationMenuProps,
 } from "../headless/disclosure/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcPanelFace, uiarcRowFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
 
 export interface UIArcNavigationMenuProps extends HeadlessNavigationMenuProps {}
 
 /** UIArc navigation menu: compact trigger row with grouped link panel. */
 export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
     props.style
@@ -54,15 +53,15 @@ export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
     props.labelStyle
   );
   const panelStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 12,
-      gap: 8,
-      radius: 12,
-      maxW: 320,
-      minW: 200,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 12,
+        gap: 8,
+        radius: 12,
+        maxW: 320,
+        minW: 200,
+        shadow: t().shadows.raised,
+      }),
     props.panelStyle
   );
   const panelTitleStyle = mergeStyle(

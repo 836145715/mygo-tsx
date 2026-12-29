@@ -4,16 +4,15 @@ import {
   type HeadlessContextMenuProps,
   type MenuItemStyle,
 } from "../headless/overlays/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";
 
 export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
 
 /** UIArc context menu: secondary target with an anchored action panel. */
 export function UIArcContextMenu(props: UIArcContextMenuProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ position: "relative", w: "fill", minW: 0, gap: 0, align: "start" }),
     props.style
@@ -41,16 +40,16 @@ export function UIArcContextMenu(props: UIArcContextMenuProps): unknown {
     props.targetStyle
   );
   const menuStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcPanelFace(t(), reduce()),
-      p: 4,
-      gap: 2,
-      minW: 190,
-      maxW: 260,
-      top: 50,
-      radius: 12,
-      shadow: t().shadows.raised,
-    }),
+    (): StyleSpec =>
+      uiarcPanelFace(t(), reduce(), {
+        p: 4,
+        gap: 2,
+        minW: 190,
+        maxW: 260,
+        top: 50,
+        radius: 12,
+        shadow: t().shadows.raised,
+      }),
     props.menuStyle
   );
   const itemStyle: MenuItemStyle = (item: MenuItemDef): StyleSpec => ({

@@ -7,8 +7,8 @@ import {
   type HeadlessToggleProps,
   type HeadlessToggleGroupProps,
 } from "../headless/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
-import { uiarcMotion, uiarcTrayItemStyle, uiarcTrayStyle } from "./styles";
+import { mergeStyle, strOf } from "../headless/utils";
+import { uiarcMotion, uiarcTheme, uiarcTrayItemStyle, uiarcTrayStyle } from "./styles";
 
 export interface UIArcToggleProps extends HeadlessToggleProps {}
 
@@ -16,8 +16,7 @@ export interface UIArcToggleGroupProps extends HeadlessToggleGroupProps {}
 
 /** UIArc Toggle: pressed-looking toggle row with checked accent tint. */
 export function UIArcToggle(props: UIArcToggleProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const baseStyle = (): StyleSpec => {
     const tk = t();
     const red = reduce();
@@ -63,17 +62,13 @@ export function UIArcToggle(props: UIArcToggleProps = {}): unknown {
 export function UIArcToggleGroup(
   props: UIArcToggleGroupProps = {}
 ): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "horizontal";
-  const baseStyle = (): StyleSpec => {
-    const tray = uiarcTrayStyle(t(), reduce());
-    return {
-      ...tray,
+  const baseStyle = (): StyleSpec =>
+    uiarcTrayStyle(t(), reduce(), {
       direction: orientation === "vertical" ? "vertical" : "horizontal",
       align: orientation === "vertical" ? "start" : "center",
-    };
-  };
+    });
   const style = mergeStyle(baseStyle, props.style);
   const itemStyle = mergeStyle(() => uiarcTrayItemStyle(t(), reduce()), props.itemStyle);
   const items = props.items || [];

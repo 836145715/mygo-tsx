@@ -13,9 +13,9 @@ import {
   type HeadlessCheckboxGroupState,
   type HeadlessCheckboxOption,
 } from "../headless/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcOptionRow } from "./styles";
+import { uiarcMotion, uiarcOptionRow, uiarcTheme } from "./styles";
 
 export interface UIArcCheckboxProps extends HeadlessCheckboxProps {
   description?: Reactive<string>;
@@ -128,8 +128,7 @@ function checkLabel(
 
 /** UIArc Checkbox built on HeadlessCheckbox. */
 export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const rowStyle = mergeStyle(
     () => uiarcOptionRow(t(), reduce()),
     props.style
@@ -161,8 +160,7 @@ export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
 export function UIArcTriStateCheckbox(
   props: UIArcTriStateCheckboxProps = {}
 ): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const rowStyle = mergeStyle(
     () => uiarcOptionRow(t(), reduce()),
     props.style
@@ -200,23 +198,13 @@ export function UIArcTriStateCheckbox(
 export function UIArcCheckboxGroup(
   props: UIArcCheckboxGroupProps
 ): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const parentStyle = mergeStyle(
     () => uiarcOptionRow(t(), reduce()),
     props.parentStyle
   );
   const itemStyle = mergeStyle(
-    () => {
-      const row = uiarcOptionRow(t(), reduce());
-      return {
-        ...row,
-        // Nested group items are slightly denser inside the indented column.
-        p: 7,
-        px: 9,
-        alignSelf: "start" as const,
-      };
-    },
+    () => uiarcOptionRow(t(), reduce(), { p: 7, px: 9, alignSelf: "start" }),
     props.itemStyle
   );
   const renderParent =

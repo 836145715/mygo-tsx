@@ -3,26 +3,20 @@ import {
   HeadlessOTPField,
   type HeadlessOTPFieldProps,
 } from "../headless/inputs/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { uiarcMotion } from "./styles";
+import { uiarcFieldLabelStyle, uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcOTPFieldProps extends HeadlessOTPFieldProps {}
 
 /** UIArc one-time-code input: bounded square slots with tabular glyphs. */
 export function UIArcOTPField(props: UIArcOTPFieldProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
     props.style
   );
-  const labelStyle = (): StyleSpec => ({
-    fg: t().foreground,
-    fontSize: 13,
-    fontWeight: TypeScale.labelWeight,
-    noWrap: true,
-  });
+  const labelStyle = () => uiarcFieldLabelStyle(t());
   const slotStyle = mergeStyle(
     (): StyleSpec => ({
       w: 42,

@@ -3,17 +3,16 @@ import {
   HeadlessCollapsible,
   type HeadlessCollapsibleProps,
 } from "../headless/disclosure/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion } from "./styles";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcCollapsibleProps extends HeadlessCollapsibleProps {}
 
 /** UIArc collapsible: header trigger with rotating chevron and inset panel. */
 export function UIArcCollapsible(props: UIArcCollapsibleProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 0 }),
     props.style

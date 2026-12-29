@@ -1,14 +1,14 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { MotionTokens, TypeScale } from "../theme";
 import { HeadlessSlider, type HeadlessSliderProps } from "../headless/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSliderProps extends HeadlessSliderProps {}
 
 /** UIArc Slider: 36px focusable control surface, track painted natively by SliderBase. */
 export function UIArcSlider(props: UIArcSliderProps = {}): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "horizontal";
   const rootStyle = mergeStyle(
     (): StyleSpec => ({

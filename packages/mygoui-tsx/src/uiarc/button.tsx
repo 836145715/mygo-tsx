@@ -1,11 +1,12 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activeAppearance, tokenStyle, themedTokens } from "../appearance";
+import { tokenStyle } from "../appearance";
 import { boolOf } from "../headless/utils";
 import { Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { mergeStyle, normalizeSize, propText } from "../utils";
 import { Spinner } from "../components/spinner";
+import { uiarcTheme } from "./styles";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -123,7 +124,7 @@ function isTextLikeChild(v: unknown): boolean {
  * spinner, native keyboard/focus behavior and pressed scale.
  */
 export function UIArcButton(props: UIArcButtonProps = {}): unknown {
-  const app = activeAppearance;
+  const { t, reduce } = uiarcTheme();
   const variant: ButtonVariant = props.variant || "primary";
   const size = normalizeSize(props.size);
   const hasExplicitText = props.text !== undefined;
@@ -133,10 +134,9 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
   const loading = (): boolean => boolOf(props.loading);
   const isDisabled = (): boolean => loading() || boolOf(props.disabled);
   const baseStyle = (): StyleSpec => {
-    const t = themedTokens(app);
-    const reduce = app.reduceMotion.get();
-    const face = buttonFace(variant, t);
-    const pressedScale = reduce ? 1 : 0.97;
+    const tk = t();
+    const face = buttonFace(variant, tk);
+    const pressedScale = reduce() ? 1 : 0.97;
     return {
       direction: "horizontal",
       align: "center",
@@ -172,8 +172,8 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
     };
   };
   const style = mergeStyle(baseStyle, props.style);
-  const spinnerStyle = tokenStyle((t) => ({
-    fg: buttonFace(variant, t).fg as string,
+  const spinnerStyle = tokenStyle((tk) => ({
+    fg: buttonFace(variant, tk).fg as string,
     w: 14,
     h: 14,
   }));

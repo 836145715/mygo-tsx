@@ -3,13 +3,14 @@ import {
   HeadlessScrollArea,
   type HeadlessScrollAreaProps,
 } from "../headless/display/index";
-import { mergeStyle, tokensOf } from "../headless/utils";
+import { mergeStyle } from "../headless/utils";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}
 
 /** UIArc scroll area: bordered surface with visible, draggable native bars. */
 export function UIArcScrollArea(props: UIArcScrollAreaProps = {}): unknown {
-  const { t } = tokensOf();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",

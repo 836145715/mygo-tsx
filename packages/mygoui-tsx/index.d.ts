@@ -625,13 +625,22 @@ export const UIArc: {
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcIndicatorMotion(reduceMotion?: boolean): Record<string, unknown>;
-export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcIconButton(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcTrayStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcTrayItemStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcInputFace(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcRowFace(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcIconButton(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcTrayStyle(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcTrayItemStyle(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export function uiarcFieldLabelStyle(t: Tokens, overrides?: StyleSpec): StyleSpec;
+export function uiarcTriggerStyle(overrides?: StyleSpec): StyleSpec;
+export function uiarcAnchorFace(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
+export interface UIArcTheme {
+  app: Appearance;
+  t: () => Tokens;
+  reduce: () => boolean;
+}
+export function uiarcTheme(): UIArcTheme;
 
 
 // ---------------------------------------------------------------------------
