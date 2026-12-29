@@ -107,6 +107,7 @@ type NodeRecord struct {
 	shaderRadius   float32
 	shaderElem     ui.Element
 	shaderStart    time.Time
+	shaderTracked  bool
 
 	childrenSig *ui.Signal[[]uint32]
 	events      map[string]uint32
@@ -519,6 +520,7 @@ type Adapter struct {
 	reloadCount  atomic.Uint64
 	canvasLive   atomic.Int64
 	canvasDraws  atomic.Uint64
+	shaderLive   atomic.Int64
 }
 
 // NewAdapter creates an empty adapter. Render(ui) must be called in a MyGo
@@ -581,6 +583,10 @@ func (a *Adapter) CanvasDrawCount() uint64 { return a.canvasDraws.Load() }
 // LiveCanvases returns offscreen canvas resources currently retained by node
 // records (decremented on node removal / Close).
 func (a *Adapter) LiveCanvases() int64 { return a.canvasLive.Load() }
+
+// LiveShaders returns ShaderBox records currently retaining a compiled shader
+// reference (decremented when the node is disposed or the Session closes).
+func (a *Adapter) LiveShaders() int64 { return a.shaderLive.Load() }
 
 // RootReady reports whether a root record has been created.
 func (a *Adapter) RootReady() bool { return a.rootReady.Peek() }
@@ -2222,6 +2228,10 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.canvasElem = ui.Element{}
 	rec.shaderElem = ui.Element{}
+	if rec.shaderTracked {
+		rec.shaderTracked = false
+		a.shaderLive.Add(-1)
+	}
 	rec.shaderCompiled = nil
 	for i := len(rec.disposers) - 1; i >= 0; i-- {
 		safeCall(rec.disposers[i])

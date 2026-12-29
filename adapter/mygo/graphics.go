@@ -604,6 +604,10 @@ func (a *Adapter) buildShaderBox(rec *NodeRecord) ui.Element {
 			rec.shaderCompiled = sh
 		}
 	}
+	if rec.shaderCompiled != nil && !rec.shaderTracked {
+		rec.shaderTracked = true
+		a.shaderLive.Add(1)
+	}
 	if rec.shaderFPS == 0 {
 		rec.shaderFPS = 60
 	}

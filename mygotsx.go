@@ -761,6 +761,9 @@ type InstanceStats struct {
 	// of offscreen Canvas resources retained by live node records.
 	CanvasDraws  uint64
 	LiveCanvases int
+	// LiveShaders is the number of ShaderBox node records retaining a compiled
+	// shader reference (zero after unmount/Close/Reload rollback cleanup).
+	LiveShaders int
 
 	// Generation is the current successful session generation (1 after the
 	// initial Load, incremented by each successful Reload). ReloadAttempts,
@@ -898,6 +901,7 @@ func (ins *Instance) Stats() InstanceStats {
 		Reloads:         ins.adapter.ReloadCount(),
 		CanvasDraws:     ins.adapter.CanvasDrawCount(),
 		LiveCanvases:    int(ins.adapter.LiveCanvases()),
+		LiveShaders:     int(ins.adapter.LiveShaders()),
 		Generation:      st.Generation,
 		ReloadAttempts:  st.Attempts,
 		ReloadSuccesses: st.Successes,
