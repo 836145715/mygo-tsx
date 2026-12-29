@@ -1,6 +1,6 @@
 # mygo-tsx 文档中心
 
-**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Go-only 工具链：无需 npm/Node/`node_modules`/`tsc`，`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`mygoui-tsx` 是虚拟模块/tsconfig `paths` 说明符而非 npm 包；Phase 0–4 已完成；Phase 5 M1–M4 opt-in HMR 已支持：模块 HMR/组件树复用/state cell/Instance store、静态样式快刷、DevMode source map、opt-in DevTools 快照、Go CLI `dev --hmr` 增量链路、DevBridge schema v1 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke），Phase 6 等后续方向在路线图与各指南中明确区分。
+**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Go-only 工具链：无需 npm/Node/`node_modules`/`tsc`，`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`mygoui-tsx` 是虚拟模块/tsconfig `paths` 说明符而非 npm 包；Phase 0–4 已完成；Phase 5 M1–M4 为 **Unreleased / opt-in** HMR 能力（未随版本号发布，详见 [CHANGELOG.md](../CHANGELOG.md)）：模块 HMR/组件树复用/state cell/Instance store、静态样式快刷、DevMode source map、opt-in DevTools 快照、Go CLI `dev --hmr` 增量链路、DevBridge schema v1 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke），Phase 6 等后续方向在路线图与各指南中明确区分。
 
 > 文档约定：对外正文以通用平台视角描述；`docs/notes/` 是内部开发记录（历史验证、性能/审查记录、缺口登记与任务记录），用于追溯，不构成对外契约。
 
@@ -61,6 +61,6 @@
 | TSX 组件、响应式、控制流、动画、图形 | 已支持 | 更多组件/生态见 Phase 6 |
 | 预编译产物 / 内存编译 / 签名归档 | 已支持 | 密钥/分发增强见 Backlog |
 | Widget / Module / Service / Stream 扩展 | 已支持（typed service 首参 `context.Context` 自动异步 Promise） | 事件订阅/超时策略见 Backlog |
-| `Instance.Reload` 整 Session 重建 + 暂存回滚/取消/指标 + 通用 Dev Bridge + 显式粗粒度状态快照/注入 | 已支持（v0.4） | 更强 provider/store 与迁移策略见 Phase 5 M2 |
+| `Instance.Reload` 整 Session 重建 + 暂存回滚/取消/指标 + 通用 Dev Bridge + 显式粗粒度状态快照/注入 | 已支持（v0.4） | Instance store/Provider 与迁移策略已随 Phase 5 M2 落地（opt-in HMR 配套，见下行与 [state-and-persistence.md](./state-and-persistence.md)）；后续增强见 Phase 6/Backlog |
 | 同 Session 模块 HMR、组件树复用、state cell、Instance store/Provider、依赖传播 accept/dispose/data、可序列化路由状态、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 全链路、DevBridge HotUpdate/Reload fallback、发布剥离、真实窗口 HMR smoke | 已支持（Phase 5 M1–M4，opt-in） | HMR 走 `--hmr`/`dev --hmr` 开发期产物；发布用默认/`--release`（无 HMR/map）；路由由 store 承载（无正式路由包）；值需 JSON 形状，Close 清空；真实窗口 smoke 默认 skip |
 | 原生 DevTools 面板/overlay、正式路由包、storage 包、通用 Context、hook-slot 状态迁移、参考包打包进 HMR | 未实现 | Phase 6 / Backlog |

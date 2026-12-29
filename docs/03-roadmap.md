@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 当前版本 | v0.4（Phase 0–4 已完成；Phase 5 M1/M2/M3/M4 已完成） |
+| 当前版本 | v0.4.0（Phase 0–4 已完成；Phase 5 M1/M2/M3/M4 已实现，opt-in，记录于 CHANGELOG `[Unreleased]`） |
 | 日期 | 2026-12-29 |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [hot-reload.md](./hot-reload.md) |
 
@@ -61,7 +61,7 @@
 
 ---
 
-### Phase 5（v0.5）· 状态保持 HMR 与开发体验
+### Phase 5（v0.4.0 之后 / Unreleased，opt-in）· 状态保持 HMR 与开发体验
 
 **目标**：在 Phase 4 的整 Session Reload 之上引入**细粒度模块热替换（HMR）**与开发体验能力：只更新变化模块对应的界面，保留未受影响模块/实例的 JS 状态、store 与路由状态，提供样式快刷、source map 与基础 DevTools。本阶段明确需要新增运行时与工具链前置能力，未实现前不得在文档中写成已支持。
 

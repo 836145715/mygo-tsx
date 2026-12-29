@@ -1,6 +1,6 @@
-# AI 组件规范（`@mygo-tsx/core` Phase 3）
+# AI 组件规范（`@mygo-tsx/core`）
 
-本文档是给代码生成模型与 AI 聊天宿主的精简契约：只列可用组件、语义 Token、动画/图形逃生舱、受控值约定、自定义扩展方式与禁止事项。完整类型与说明见 [`packages/core/index.d.ts`](../packages/core/index.d.ts)，运行时/协议细节见 [`02-architecture.md`](./02-architecture.md)，归档签名分发见 [`README.md`](../README.md) 与 [`notes/phase3-validation.md`](./notes/phase3-validation.md)。
+本文档是给代码生成模型与 AI 聊天宿主的精简契约：只列可用组件、语义 Token、动画/图形逃生舱、受控值约定、自定义扩展方式与禁止事项。完整类型与说明见 [`packages/core/index.d.ts`](../packages/core/index.d.ts)，运行时/协议细节见 [`02-architecture.md`](./02-architecture.md)，归档签名分发见 [`README.md`](../README.md)，本地验证命令见 [`verification.md`](./verification.md)。
 
 ## 1. 基本写法
 
@@ -115,12 +115,12 @@ export default function App() {
   - Go `WidgetContext`：`Prop` / `PropSignal` / `OnProp`（响应式属性）、`Emit(event, payload)`（触发 JS 的 `on<Event>`）、`OnDispose`（卸载/关闭清理）、`Stream(id)` / `SubscribeStream(id, fn)`（Go 直推 UI 线程数据）。
   - 属性可以是动态 getter/Signal，更新只走 `setProp`；控件事件用 `Emit` 注册到 JS 的 `onX` 回调。
   - 控件 props（含 `label`）是控件自己的数据（`PropSignal`），适配器不会再用 `label` 覆盖控件渲染元素的无障碍名称；需要显式无障碍名时在返回的 `ui.Element` 上调用 `.Label(...)`。
-- **`For` key**：JSX `<For each={...} key={(item) => item.key}>...</For>` 与 `For({ each, key, children })` 等价（自 `10b1e90` 修复 JSX `key` 传参丢失）；`For` 按 key 复用行，但 item 引用变化时仍重建该行（见 Phase 1 约定）。
+- **`For` key**：JSX `<For each={...} key={(item) => item.key}>...</For>` 与 `For({ each, key, children })` 等价；`For` 按 key 复用行，但 item 引用变化时仍重建该行。
 - **数据面直通**：Go `stream := engine.NewStream()`；`MountOptions.Props: map[string]any{"streamId": float64(stream.ID())}`；TSX 把整数 handle 传给自定义控件（`streamId` / `sourceId` 等）；Go 侧 `stream.Push([]byte)` / `PushString` 到达 `SubscribeStream` 回调，**不经过 moejs**，高频路径不要写 JS 回调。流属于单个 Engine，多 Engine 不互通。
 - **宿主模块**：`engine.RegisterModule("host:add", func(sess HostSession) (map[string]HostFunc, error) { ... })`；模块工厂按 Session 调用，`sess.OnCleanup` 注册清理；TSX 直接 `import { add } from "host:add"`（CLI/compiler 将裸说明符留给运行时解析）。可在 `.d.ts`/源码中 `declare module "host:add" { export function add(a: number, b: number): number; }`。返回值/参数只用 JSON 兼容值；线程安全、权限校验由宿主函数负责；禁止在 JS 回调中调用 `Close()`。运行时仅为链接图中**实际 import** 的宿主/ bridge 模块安装能力全局，且模块虚拟源码在顶层捕获并删除该全局（Per-Session 随机名，模块依赖先于用户入口执行）；同一 Engine 的已注册 specifier 在链接期仍对模块可见，最终权限必须以 `HostFunc` 自身校验为准。
 - **Typed Go service**：`engine.RegisterService("host:calc", func(sess HostSession) any { return &Calc{} })` 反射绑定普通 Go struct 的导出方法（方法名原样；未导出方法/字段忽略）；参数/返回值限 JSON 形状（基础类型/`[]T`/`map[string]T`/同包 json-tag struct/单层指针/`time.Time` + 末尾 `error`），不支持类型在 Load/Reload 报明确错误；Go `error` 在同步方法为可捕获异常、在异步方法 reject Promise；`Close()`/`Dispose()` 生命周期钩子不导出、Reload/Close 自动清理（也可 `sess.OnCleanup`）；每 Session 一次 factory，实例隔离；同 specifier 与 Module/Service 冲突报错；**首个参数为 `context.Context` 的方法自动异步返回 Promise**（独立 goroutine 运行、结果在 Session JS goroutine settle、panic/Go error reject、Close/Reload 取消 ctx，TS 签名省略 ctx 参数），其他方法保持同步；事件订阅不支持。TS 声明用 `go run ./cmd/mygotsx-bindings --pkg <pkg> --out <file.d.ts>`（`// mygotsx:service host:<name>` 标记或 `--bind`，`--check` 门禁），详见 `docs/typed-bindings.md` 与 `examples/typed-bindings`。
 - **运行时编译**：宿主用 `compiler.TransformTSX` / `compiler.TransformTSXContext` / `compiler.LoadTSX` 把 TSX 字符串直接编译加载；编译器**不读本地文件系统**，相对/绝对路径与 `file:`/URL scheme 导入返回明确的 `*protocol.CompileError`，仅 `@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime` 为内置虚拟模块、裸说明符（如 `host:add`）留给运行时解析；源码上限 2 MiB 并支持 `ctx` 取消。编译失败返回 `[]Diagnostic`（文件/行/列/消息）可回传模型修复。核心 runtime/reconciler/adapter 不依赖 esbuild。
-- **热重载**：`go run ./cmd/mygotsx dev` 写入 manifest（`{generation, ok, outfile, ...}`）并可用 `--on-reload <command>` 回调（env `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY`）；宿主重读文件调用 `Instance.Reload(ctx, src)`，默认整棵重建（JS 状态重置、旧 Handle 立即失效、旧 UI 清理后挂载新视图）。
+- **热重载**：v0.4 默认 `Instance.Reload` 为整 Session 重建（失败回滚、JS 状态重置、旧 Handle 立即失效、旧 UI 清理后挂载新视图）；`go run ./cmd/mygotsx dev` 写 schema v1 manifest（`{schema:1, generation, ok, outfile, ...}`）并通过 `--on-build` / `--on-reload` 回调与 `mygotsx/devbridge`（`Event` / `Bus` / `FileWatcher` / `Host.Apply`）通知宿主。Phase 5 M1–M4 提供 opt-in 同 Session HMR（`--hmr`、`dev --hmr`、`DevBridge` 优先 `HotUpdate`/回退 `Reload`）：未变模块/state cell/组件树保持、`hot.accept`/`dispose`/`data`、静态样式快刷、DevMode source map 与 opt-in DevTools 快照，默认/`--release` 发布产物不携带 HMR/map。完整契约见 [`hot-reload.md`](./hot-reload.md)。
 - **签名归档包**：宿主可把 `.mygopkg` 通过 `ModuleSource.Archive` + `TrustedKeys` 或 `mygotsx.FromPackageFile(path, pub...)` 加载；`archive` 包提供 `Create` / `Sign` / `Bytes` / `Verify` / `Open`，`mygopkg` CLI 提供 `pack` / `verify` / `keygen`。归档必须带有效 Ed25519 签名且公钥在宿主信任集合中；篡改、缺签名、不受信任公钥在 JS 执行前被拒绝（结构化错误码 `archive`）。私钥不入包，信任策略由宿主提供。
 
 ## 5. 禁止事项
