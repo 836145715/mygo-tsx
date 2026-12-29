@@ -8,7 +8,6 @@ import {
   TOTAL_UIARC,
   findPage,
   findSection,
-  type SectionId,
 } from "../catalog";
 import { pageLayout, useViewport } from "../responsive";
 

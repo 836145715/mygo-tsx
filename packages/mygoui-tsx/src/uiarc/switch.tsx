@@ -1,5 +1,5 @@
 import { Box, Row, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { Reactive } from "@mygo-tsx/core";
 import { TypeScale } from "../theme";
 import { HeadlessSwitch, type HeadlessSwitchProps, type HeadlessControlState } from "../headless/index";
 import { mergeStyle, strOf, tokensOf } from "../headless/utils";

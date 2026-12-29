@@ -8,7 +8,7 @@ import { mergeStyle, strOf, tokensOf } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcPanelFace } from "./styles";
+import { uiarcPanelFace } from "./styles";
 
 export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {}
 

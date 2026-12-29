@@ -6,7 +6,7 @@ import {
 } from "../headless/pickers/index";
 import { mergeStyle, tokensOf } from "../headless/utils";
 import { TypeScale } from "../theme";
-import { UIArcIcon, UIARC_ICONS } from "./icons";
+import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcPanelFace, uiarcRowFace } from "./styles";
 import { Row, Text } from "@mygo-tsx/core";
 

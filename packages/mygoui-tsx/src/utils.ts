@@ -1,6 +1,6 @@
 // Shared component helpers (text getters, labels, style merging, sizes).
 
-import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import type { Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import type { LooseSize, Size } from "./types";
 
 export type TextSource = string | number | (() => string | number) | Signal<unknown> | TextSource[];

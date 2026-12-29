@@ -1,7 +1,5 @@
 // mygoui theme color math (sRGB <-> Oklab/Oklch, CSS color-mix semantics).
 
-import type { EasingSpec, ShadowSpec, SpringOptionsSpec } from "@mygo-tsx/core";
-
 // ---------------------------------------------------------------------------
 // Color math (sRGB <-> Oklab/Oklch, matching CSS color-mix(in oklab) and
 // style.Oklch in MyGo). Colors are carried as #rrggbb / #rrggbbaa strings

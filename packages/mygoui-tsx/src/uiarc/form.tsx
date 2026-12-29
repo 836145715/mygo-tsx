@@ -8,8 +8,7 @@ export interface UIArcFormProps extends HeadlessFormProps {}
 
 /** UIArc form region with a primary submit button and status line. */
 export function UIArcForm(props: UIArcFormProps): unknown {
-  const { app, t } = tokensOf();
-  const reduce = () => app.reduceMotion.get();
+  const { t } = tokensOf();
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, maxW: 360, gap: 12 }),
     props.style

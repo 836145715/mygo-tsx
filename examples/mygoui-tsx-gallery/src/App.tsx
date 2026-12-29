@@ -2,7 +2,6 @@ import { Box, ButtonBase, Column, Row, ScrollView, Show, effect, signal } from "
 import {
   ThemeProvider,
   themedTokens,
-  UIArcIcon,
   createAppearance,
 } from "mygoui-tsx";
 import {

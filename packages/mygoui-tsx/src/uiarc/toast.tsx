@@ -2,7 +2,7 @@ import { Column } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import { HeadlessToast, type HeadlessToastProps } from "../headless/overlays/index";
-import { mergeStyle, strOf, tokensOf } from "../headless/utils";
+import { mergeStyle, strOf } from "../headless/utils";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 
@@ -17,7 +17,6 @@ export interface UIArcToastProps extends HeadlessToastProps {
  * native MyGo toast layer (documented limitation).
  */
 export function UIArcToast(props: UIArcToastProps = {}): unknown {
-  const { t } = tokensOf();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,

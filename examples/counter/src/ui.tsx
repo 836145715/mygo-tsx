@@ -1,13 +1,11 @@
 import {
   signal,
   Show,
-  Box,
   Column,
   Row,
   Text,
   Button,
   Input,
-  ScrollView,
 } from "@mygo-tsx/core";
 
 export default function App() {

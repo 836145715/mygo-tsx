@@ -859,3 +859,5 @@ export type HostFunc = (...args: HostValue[]) => HostValue | void;
 // CLI wrapper / runtime hooks.
 export function __mountComponent(app: (props?: any) => unknown, props?: Record<string, unknown>): number;
 export function __dispatchEvent(cbId: number, payloadJson: string): void;
+// Test helper: run pending reactive flush synchronously (core unit tests stub bridge).
+export function __flushForTests(): void;

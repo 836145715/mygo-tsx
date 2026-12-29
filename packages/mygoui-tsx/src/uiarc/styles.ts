@@ -46,35 +46,6 @@ export function uiarcOptionRow(t: Tokens, reduceMotion = false): StyleSpec {
   };
 }
 
-/** Shared 18px checkbox / radio outline mark. */
-export function uiarcMarkStyle(
-  t: Tokens,
-  active: boolean,
-  radius: number
-): StyleSpec {
-  return {
-    w: 18,
-    h: 18,
-    radius,
-    align: "center",
-    justify: "center",
-    shrink: 0,
-    borderWidth: 1,
-    borderColor: active ? t.accent : t.textMuted,
-    bg: active ? t.accent : "#00000000",
-    animate: uiarcMotion(false),
-  };
-}
-
-/** Focus-ring compatible focus-visible outline style (native ring uses palette). */
-export function uiarcFocusVisible(t: Tokens): StyleSpec {
-  return {
-    focusVisible: {
-      borderColor: t.focus,
-    },
-  };
-}
-
 /** Shared UIArc input shell face (38px text field). */
 export function uiarcInputFace(t: Tokens, reduceMotion = false): StyleSpec {
   return {

@@ -1,5 +1,5 @@
 import { Box, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { Reactive } from "@mygo-tsx/core";
 import { TypeScale, type Tokens } from "../theme";
 import {
   HeadlessCheckbox,
@@ -31,7 +31,6 @@ export interface UIArcTriStateCheckboxProps extends HeadlessTriStateCheckboxProp
 export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
 
 function markGlyph(
-  t: () => Tokens,
   reduce: () => boolean,
   checked: () => boolean,
   mixed: () => boolean
@@ -98,7 +97,7 @@ function checkMark(
         animate: uiarcMotion(reduce()),
       })}
     >
-      {markGlyph(t, reduce, checked, mixed)}
+      {markGlyph(reduce, checked, mixed)}
     </Box>
   );
 }

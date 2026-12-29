@@ -85,7 +85,6 @@ type NodeRecord struct {
 
 	listItemsSig    *ui.Signal[[]listItem]
 	tableItemsSig   *ui.Signal[[]tableItem]
-	tableVersionSig *ui.Signal[int]
 	treeItemsSig    *ui.Signal[[]treeItem]
 	treeExpanded    *ui.Set[string]
 	sidebarItemsSig *ui.Signal[[]sidebarSectionData]
@@ -393,13 +392,6 @@ func (r *NodeRecord) tableItems() *ui.Signal[[]tableItem] {
 		r.tableItemsSig = ui.NewSignalFunc([]tableItem(nil), equalTableItems)
 	}
 	return r.tableItemsSig
-}
-
-func (r *NodeRecord) tableVersion() *ui.Signal[int] {
-	if r.tableVersionSig == nil {
-		r.tableVersionSig = ui.NewSignal(0)
-	}
-	return r.tableVersionSig
 }
 
 func (r *NodeRecord) treeItems() *ui.Signal[[]treeItem] {
@@ -1232,7 +1224,6 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 			rec.gridCols().Set(s.TrackList{})
 		} else if rec.Type == "Table" {
 			rec.tableCols().Set(nil)
-			rec.tableVersion().Set(rec.tableVersion().Peek() + 1)
 		}
 	case "rows":
 		if rec.Type == "Input" {
@@ -1668,7 +1659,6 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 				})
 			}
 			rec.tableCols().Set(uiCols)
-			rec.tableVersion().Set(rec.tableVersion().Peek() + 1)
 			return nil
 		}
 		return fail("columns prop is only supported on Grid/Table")

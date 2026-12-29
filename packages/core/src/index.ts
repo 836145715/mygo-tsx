@@ -1288,7 +1288,7 @@ function resyncControlledProps(
   }
 }
 
-function mountHostEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+function mountHostEntry(desc: any, _parentHost: HostNode, parentOwner: Owner): Entry {
   const type: string = desc.type;
   const props: Record<string, any> = desc.props || {};
   const childrenValue = props.children;
@@ -1543,11 +1543,11 @@ function mountHostEntry(desc: any, parentHost: HostNode, parentOwner: Owner): En
   return node;
 }
 
-function mountTextEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
-  return mountTextValue(desc.value, parentHost, parentOwner);
+function mountTextEntry(desc: any, _parentHost: HostNode, parentOwner: Owner): Entry {
+  return mountTextValue(desc.value, _parentHost, parentOwner);
 }
 
-function mountTextValue(rawValue: any, parentHost: HostNode, parentOwner: Owner): Entry {
+function mountTextValue(rawValue: any, _parentHost: HostNode, parentOwner: Owner): Entry {
   let value = rawValue;
   if (isSignalLike(value)) {
     const sig = value;

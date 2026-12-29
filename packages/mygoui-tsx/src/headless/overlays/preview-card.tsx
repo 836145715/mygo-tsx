@@ -32,10 +32,6 @@ export function HeadlessPreviewCard(props: HeadlessPreviewCardProps): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
-  const label = (): string => {
-    if (props.label !== undefined) return strOf(props.label);
-    return strOf(props.triggerLabel);
-  };
   const placement = props.placement === "top" ? "top" : "bottom";
   const rootStyle = (): StyleSpec => {
     const raw = typeof props.style === "function" ? props.style() : props.style || {};

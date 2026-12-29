@@ -1,7 +1,7 @@
 import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useNumberControl } from "../hooks";
-import { readReactive, strOf } from "../utils";
+import { readReactive } from "../utils";
 
 export interface HeadlessNumberFieldProps {
   style?: StyleSpec | (() => StyleSpec);
@@ -72,8 +72,6 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
     ctrl.sync(clampTo(roundTo(parsed, 8), min(), max()));
   };
   const disabled = () => (props.disabled === undefined ? false : Boolean(readReactive(props.disabled)));
-  const atMin = () => ctrl.read() <= min();
-  const atMax = () => ctrl.read() >= max();
   return (
     <Row
       role="group"

@@ -626,8 +626,10 @@ export const UIArc: {
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcIndicatorMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean): StyleSpec;
-export function uiarcMarkStyle(t: Tokens, active: boolean, radius: number): StyleSpec;
-export function uiarcFocusVisible(t: Tokens): StyleSpec;
+export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
+export function uiarcIconButton(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcTrayStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcTrayItemStyle(t: Tokens, reduceMotion?: boolean): StyleSpec;
 

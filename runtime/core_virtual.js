@@ -1003,7 +1003,7 @@ function resyncControlledProps(node, controlledGetters, payload) {
     node.setProp(key, v, true, node.lastNativeSeq);
   }
 }
-function mountHostEntry(desc, parentHost, parentOwner) {
+function mountHostEntry(desc, _parentHost, parentOwner) {
   const type = desc.type;
   const props = desc.props || {};
   const childrenValue = props.children;
@@ -1229,10 +1229,10 @@ function mountHostEntry(desc, parentHost, parentOwner) {
   node.sealCreate();
   return node;
 }
-function mountTextEntry(desc, parentHost, parentOwner) {
-  return mountTextValue(desc.value, parentHost, parentOwner);
+function mountTextEntry(desc, _parentHost, parentOwner) {
+  return mountTextValue(desc.value, _parentHost, parentOwner);
 }
-function mountTextValue(rawValue, parentHost, parentOwner) {
+function mountTextValue(rawValue, _parentHost, parentOwner) {
   let value = rawValue;
   if (isSignalLike(value)) {
     const sig = value;

@@ -1,6 +1,6 @@
 import { Column, Row, Text, ToggleBase, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle, tokensOf, readReactive, isSignalLike } from "../utils";
+import { mergeStyle, readReactive, isSignalLike } from "../utils";
 
 export interface HeadlessToggleOption {
   value: string;
@@ -39,7 +39,6 @@ export interface HeadlessToggleGroupProps {
  * single (optionally allowEmpty) and multiple selection.
  */
 export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unknown {
-  const { t } = tokensOf();
   const mode = props.mode || "single";
   const initial =
     props.defaultValue !== undefined

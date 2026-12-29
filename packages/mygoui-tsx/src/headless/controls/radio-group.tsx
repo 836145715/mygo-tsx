@@ -1,6 +1,6 @@
 import { RadioBase, RadioGroup as CoreRadioGroup, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { mergeStyle, tokensOf, readReactive, isSignalLike } from "../utils";
+import { mergeStyle, readReactive, isSignalLike } from "../utils";
 
 export interface HeadlessRadioOption {
   value: string;
@@ -36,7 +36,6 @@ export interface HeadlessRadioGroupProps {
  * Signal all work; disabled items are skipped by navigation.
  */
 export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown {
-  const { t } = tokensOf();
   const internal = signal(props.defaultValue !== undefined ? props.defaultValue : "");
   const controlled = props.value !== undefined;
   const source = props.value;
