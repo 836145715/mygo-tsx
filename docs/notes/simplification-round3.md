@@ -1,6 +1,6 @@
 # 简化轮次 3（低冲突清理与去重）
 
-- 日期：2026-12-29，分支 `main`，基线 `c2e572a`（性能轮次 2 文档提交）。
+- 日期：2026-12-29，分支 `main`，基线 `c2e572a`（性能轮次 2 文档提交）。合并后状态：`typed-bindings` 合并入 `main` 时已同步 README/CURRENT、清理 `newSession(dev bool)` 死参数并全量复验，见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - 代码提交：
   - `1948ea2` `chore(types): include core sources in typecheck and remove dead code`
   - `446c6b5` `refactor(mygoui): share UIArc theme and style variant builders`
@@ -109,7 +109,7 @@ Opt-in metrics 对比（同一 Windows 本地无头口径，供参考，存在�
 
 ## 7. 遗留与未做项
 
-- **typed-bindings 冲突规避而未做**：`mygotsx.go` 的 `newSession(dev bool)` 死参数清理；`README.md`/`docs/notes/CURRENT.md` 的进度与文档同步（等待 typed-bindings 合并后由后续任务统一更新）。
+- **typed-bindings 冲突规避而未做（合并时已处理）**：`mygotsx.go` 的 `newSession(dev bool)` 死参数清理；`README.md`/`docs/notes/CURRENT.md` 的进度与文档同步（在 typed-bindings 合并任务中统一更新，见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)）。
 - `examples/mygoui-tsx-gallery/README.md` 仍描述旧的 `xxxMeta`/`XxxPreview` 命名与每页导出结构（本轮按“不改 README”约束未动，可在下一次文档整理时同步为 `defineControlPage` 默认导出）。
 - `packages/mygoui-tsx` 历史文档 `mygoui-tsx-uiarc-controls-alignment.md` 仍提到已删除的 `uiarcMarkStyle`/`uiarcFocusVisible`（本轮按“不改历史文档”保留其历史记录性质）。
 - 其它审查遗留 Medium/Low（M-3～M-11、L-1～L-12 中未触及项、2 MiB 内存目标等）保持原状，未在本轮扩大范围；`uiarcInputFace` 与 `UIArcSelect` 触发面的细微差异（placeholder/focused 字段）保留为独立 face，不强行合并以免视觉变化。

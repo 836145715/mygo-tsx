@@ -1,7 +1,7 @@
 # Typed Go Service Bindings 验证记录
 
 - 日期：2026-12-29
-- 分支：`836145715/typed-bindings`（worktree 开发，未合并 main，未触发 GitHub Actions CI / `workflow_dispatch`）
+- 分支：`836145715/typed-bindings`（worktree 开发；已合并入 `main`，合并与冲突解决见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)；未触发 GitHub Actions CI / `workflow_dispatch`）
 - 使用说明/类型映射/生成器/限制：[`docs/typed-bindings.md`](../typed-bindings.md)
 
 ## 1. 实现摘要
@@ -38,7 +38,7 @@
 
 ## 2. 本地验证命令与结果
 
-均在当前 worktree 本地执行；未运行/等待 GitHub Actions CI，未触发 `workflow_dispatch`。
+均在当前 worktree / `main` 本地执行；未运行/等待 GitHub Actions CI，未触发 `workflow_dispatch`。合并入 `main` 后的全量本地复验结果见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 
 | 命令 | 结果 |
 | --- | --- |
