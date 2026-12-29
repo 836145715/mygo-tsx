@@ -1,11 +1,8 @@
-// packages/core/src/index.ts
-import {
-  batchCommit as bridgeBatchCommit,
-  reportError as bridgeReportError,
-  windowSize as bridgeWindowSize,
-  subscribeWindowSize as bridgeSubscribeWindowSize
-} from "__mygo_bridge";
+// packages/core/src/meta.ts
 var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
+
+// packages/core/src/errors.ts
+import { reportError as bridgeReportError } from "__mygo_bridge";
 function reportError(err) {
   let message = "unknown error";
   let stack = "";
@@ -23,6 +20,11 @@ function reportError(err) {
   } catch (_) {
   }
 }
+
+// packages/core/src/bridge-ops.ts
+import { batchCommit as bridgeBatchCommit } from "__mygo_bridge";
+
+// packages/core/src/reactive.ts
 var Owner = class {
   disposed = false;
   cleanups = null;
@@ -88,6 +90,18 @@ var Owner = class {
   }
 };
 var rootOwner = new Owner();
+
+// packages/core/src/components/controlflow.ts
+function For(props = {}) {
+  return {
+    kind: "for",
+    each: props.each,
+    key: props.key,
+    render: props.children !== void 0 ? props.children : props.render
+  };
+}
+
+// packages/core/src/jsx.ts
 function jsx(type, props, key) {
   if (type === Fragment) {
     return { kind: "fragment", children: props ? props.children : null, key };
@@ -106,14 +120,12 @@ function jsx(type, props, key) {
 }
 var jsxs = jsx;
 var jsxDEV = jsx;
-function For(props = {}) {
-  return {
-    kind: "for",
-    each: props.each,
-    key: props.key,
-    render: props.children !== void 0 ? props.children : props.render
-  };
-}
+
+// packages/core/src/window.ts
+import {
+  windowSize as bridgeWindowSize,
+  subscribeWindowSize as bridgeSubscribeWindowSize
+} from "__mygo_bridge";
 export {
   Fragment,
   jsx,

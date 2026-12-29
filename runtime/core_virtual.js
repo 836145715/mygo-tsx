@@ -1,15 +1,12 @@
-// packages/core/src/index.ts
-import {
-  batchCommit as bridgeBatchCommit,
-  reportError as bridgeReportError,
-  windowSize as bridgeWindowSize,
-  subscribeWindowSize as bridgeSubscribeWindowSize
-} from "__mygo_bridge";
+// packages/core/src/meta.ts
 var __mygo_tsx_meta__ = {
   protocolVersion: 1,
   minEngineVersion: "0.4.0"
 };
 var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
+
+// packages/core/src/errors.ts
+import { reportError as bridgeReportError } from "__mygo_bridge";
 function reportError(err) {
   let message = "unknown error";
   let stack = "";
@@ -27,6 +24,102 @@ function reportError(err) {
   } catch (_) {
   }
 }
+
+// packages/core/src/bridge-ops.ts
+import { batchCommit as bridgeBatchCommit } from "__mygo_bridge";
+var opsPending = false;
+var bufferedOps = null;
+var nextNodeId = 1;
+function hasPendingOps() {
+  return opsPending;
+}
+function markOps() {
+  opsPending = true;
+}
+function queueOp(op) {
+  markOps();
+  if (bufferedOps === null) bufferedOps = [];
+  bufferedOps.push(op);
+}
+function opCreateNode(type, props, dynamic) {
+  const id = nextNodeId++;
+  const op = { op: "createNode", id, type, props: props === void 0 ? {} : props };
+  op.dynamic = dynamic || [];
+  queueOp(op);
+  return op;
+}
+function opCreateText(initial, dynamic) {
+  const id = nextNodeId++;
+  const op = { op: "createText", id, text: initial };
+  op.dynamic = dynamic || [];
+  queueOp(op);
+  return op;
+}
+function opSetProp(id, key, value, rev) {
+  queueOp({ op: "setProp", id, key, value, rev: rev === void 0 || rev === null ? 0 : rev });
+}
+function opInsertChild(parent, child, anchor) {
+  queueOp({ op: "insertChild", parent, child, anchor: anchor === void 0 ? 0 : anchor });
+}
+function opRemoveChild(parent, child) {
+  queueOp({ op: "removeChild", parent, child });
+}
+function opAddEvent(id, event, cbId) {
+  queueOp({ op: "addEvent", id, event, cbId });
+}
+function flushOps() {
+  if (!opsPending) return;
+  opsPending = false;
+  const ops = bufferedOps;
+  bufferedOps = null;
+  try {
+    if (ops !== null && ops.length > 0) {
+      bridgeBatchCommit(ops);
+    } else {
+      bridgeBatchCommit();
+    }
+  } catch (err) {
+    reportError(err);
+  }
+}
+var nextCallbackId = 1;
+var callbacks = /* @__PURE__ */ new Map();
+function registerCallback(fn) {
+  const cbId = nextCallbackId++;
+  callbacks.set(cbId, fn);
+  return cbId;
+}
+function unregisterCallback(cbId) {
+  callbacks.delete(cbId);
+}
+function hasCallback(cbId) {
+  return callbacks.has(cbId);
+}
+function getCallback(cbId) {
+  return callbacks.get(cbId);
+}
+
+// packages/core/src/text.ts
+function normalizeText(v) {
+  return v === void 0 || v === null ? "" : String(v);
+}
+function isSignalLike(v) {
+  return !!v && typeof v === "object" && typeof v.get === "function" && typeof v.set === "function";
+}
+function toTextProp(value) {
+  if (isSignalLike(value)) return value;
+  if (typeof value === "function") return value;
+  if (Array.isArray(value)) {
+    const parts = value.map(toTextProp);
+    if (parts.every((p) => typeof p === "string")) return parts.join("");
+    return () => parts.map((p) => typeof p === "function" ? p() : p).join("");
+  }
+  if (value === null || value === void 0 || typeof value === "boolean") return "";
+  if (typeof value === "object") return "";
+  return String(value);
+}
+
+// packages/core/src/reactive.ts
 var Owner = class {
   disposed = false;
   cleanups = null;
@@ -93,6 +186,12 @@ var Owner = class {
 };
 var currentOwner = null;
 var rootOwner = new Owner();
+function getCurrentOwner() {
+  return currentOwner;
+}
+function setCurrentOwner(owner) {
+  currentOwner = owner;
+}
 function onCleanup(fn) {
   if (typeof fn !== "function") return;
   (currentOwner || rootOwner).addCleanup(fn);
@@ -147,50 +246,24 @@ function signal(initial, opts) {
 var currentComputation = null;
 var capturing = false;
 var captureDeps = null;
-function captureValue(getter) {
+function withCapture(read) {
   const prevCapturing = capturing;
   const prevDeps = captureDeps;
   capturing = true;
   captureDeps = null;
   try {
-    const value = getter();
+    const value = read();
     return { value, deps: captureDeps };
   } finally {
     capturing = prevCapturing;
     captureDeps = prevDeps;
   }
 }
-function normalizeText(v) {
-  return v === void 0 || v === null ? "" : String(v);
+function captureValue(getter) {
+  return withCapture(getter);
 }
 function captureText(getter) {
-  const prevCapturing = capturing;
-  const prevDeps = captureDeps;
-  capturing = true;
-  captureDeps = null;
-  try {
-    const value = normalizeText(getter());
-    return { value, deps: captureDeps };
-  } finally {
-    capturing = prevCapturing;
-    captureDeps = prevDeps;
-  }
-}
-function resolveStyleGetter(getter, animSpec) {
-  return mergeAnimStyle(resolveStyleSpec(getter()), animSpec);
-}
-function captureStyle(getter, animSpec) {
-  const prevCapturing = capturing;
-  const prevDeps = captureDeps;
-  capturing = true;
-  captureDeps = null;
-  try {
-    const value = resolveStyleGetter(getter, animSpec);
-    return { value, deps: captureDeps };
-  } finally {
-    capturing = prevCapturing;
-    captureDeps = prevDeps;
-  }
+  return withCapture(() => normalizeText(getter()));
 }
 var dirty = /* @__PURE__ */ new Set();
 var microtaskQueued = false;
@@ -297,7 +370,7 @@ function batch(fn) {
 }
 function scheduleFlush() {
   if (batchDepth > 0 || microtaskQueued) return;
-  if (dirty.size === 0 && !opsPending) return;
+  if (dirty.size === 0 && !hasPendingOps()) return;
   microtaskQueued = true;
   queueMicrotask(runFlush);
 }
@@ -318,122 +391,48 @@ function runFlush() {
   }
   flushOps();
 }
-var opsPending = false;
-var bufferedOps = null;
-var nextNodeId = 1;
-function markOps() {
-  opsPending = true;
-}
-function queueOp(op) {
-  markOps();
-  if (bufferedOps === null) bufferedOps = [];
-  bufferedOps.push(op);
-}
-function opCreateNode(type, props, dynamic) {
-  const id = nextNodeId++;
-  const op = { op: "createNode", id, type, props: props === void 0 ? {} : props };
-  op.dynamic = dynamic || [];
-  queueOp(op);
-  return op;
-}
-function opCreateText(initial, dynamic) {
-  const id = nextNodeId++;
-  const op = { op: "createText", id, text: initial };
-  op.dynamic = dynamic || [];
-  queueOp(op);
-  return op;
-}
-function opSetProp(id, key, value, rev) {
-  queueOp({ op: "setProp", id, key, value, rev: rev === void 0 || rev === null ? 0 : rev });
-}
-function opInsertChild(parent, child, anchor) {
-  queueOp({ op: "insertChild", parent, child, anchor: anchor === void 0 ? 0 : anchor });
-}
-function opRemoveChild(parent, child) {
-  queueOp({ op: "removeChild", parent, child });
-}
-function opAddEvent(id, event, cbId) {
-  queueOp({ op: "addEvent", id, event, cbId });
-}
-function flushOps() {
-  if (!opsPending) return;
-  opsPending = false;
-  const ops = bufferedOps;
-  bufferedOps = null;
-  try {
-    if (ops !== null && ops.length > 0) {
-      bridgeBatchCommit(ops);
-    } else {
-      bridgeBatchCommit();
-    }
-  } catch (err) {
-    reportError(err);
-  }
-}
-var styleCache = /* @__PURE__ */ new Map();
-var nextStyleId = 1;
-function stableStringify(v) {
-  if (v === null || typeof v !== "object") {
-    if (typeof v === "number" && !isFinite(v)) return "null";
-    return JSON.stringify(v);
-  }
-  if (Array.isArray(v)) {
-    return "[" + v.map((x) => stableStringify(x)).join(",") + "]";
-  }
-  const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
-  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
-}
-function hasStyleFieldGetters(spec) {
-  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
-  for (const k of Object.keys(spec)) {
-    if (typeof spec[k] === "function") return true;
-  }
-  return false;
-}
-function resolveStyleSpec(spec) {
-  if (!hasStyleFieldGetters(spec)) return spec;
-  const out = {};
-  for (const k of Object.keys(spec)) {
-    const raw = spec[k];
-    if (typeof raw === "function") {
-      let v;
-      try {
-        v = raw();
-      } catch (err) {
-        reportError(err);
-        continue;
-      }
-      if (v !== void 0) out[k] = v;
-    } else if (raw !== void 0) {
-      out[k] = raw;
+function flushDirtyEffectsForTests() {
+  while (dirty.size > 0) {
+    const list = Array.from(dirty);
+    dirty.clear();
+    for (const eff of list) {
+      eff.queued = false;
+      eff.run();
     }
   }
-  return out;
 }
-function internStyle(spec) {
-  if (!spec || typeof spec !== "object") return 0;
-  const key = stableStringify(spec);
-  const existing = styleCache.get(key);
-  if (existing !== void 0) return existing;
-  const id = nextStyleId++;
-  styleCache.set(key, id);
-  queueOp({ op: "registerStyles", styles: { [String(id)]: spec } });
-  return id;
+
+// packages/core/src/components/controlflow.ts
+function Show(props = {}) {
+  return {
+    kind: "show",
+    when: props.when,
+    children: props.children,
+    fallback: props.fallback !== void 0 ? props.fallback : props.otherwise
+  };
 }
-function isSignalLike(v) {
-  return !!v && typeof v === "object" && typeof v.get === "function" && typeof v.set === "function";
+function For(props = {}) {
+  return {
+    kind: "for",
+    each: props.each,
+    key: props.key,
+    render: props.children !== void 0 ? props.children : props.render
+  };
 }
-function toTextProp(value) {
-  if (isSignalLike(value)) return value;
-  if (typeof value === "function") return value;
-  if (Array.isArray(value)) {
-    const parts = value.map(toTextProp);
-    if (parts.every((p) => typeof p === "string")) return parts.join("");
-    return () => parts.map((p) => typeof p === "function" ? p() : p).join("");
-  }
-  if (value === null || value === void 0 || typeof value === "boolean") return "";
-  if (typeof value === "object") return "";
-  return String(value);
+function Dynamic(props = {}) {
+  return {
+    kind: "dynamic",
+    component: props.component,
+    props: props.props !== void 0 ? props.props : props
+  };
+}
+function FragmentComponent(props = {}) {
+  return { kind: "fragment", children: props.children };
+}
+
+// packages/core/src/jsx.ts
+function host(type, props) {
+  return { kind: "host", type, props: props || {} };
 }
 function jsx(type, props, key) {
   if (type === Fragment) {
@@ -459,9 +458,8 @@ function widget(type) {
     return host(name, { ...props });
   };
 }
-function host(type, props) {
-  return { kind: "host", type, props: props || {} };
-}
+
+// packages/core/src/components/basic.ts
 function Box(props = {}) {
   return host("Box", props);
 }
@@ -480,6 +478,55 @@ function Grid(props = {}) {
 function Split(props = {}) {
   return host("Split", { ...props });
 }
+function ButtonBase(props = {}) {
+  return host("ButtonBase", { ...props });
+}
+function Icon(props = {}) {
+  return host("Icon", { ...props });
+}
+function Image(props = {}) {
+  return host("Image", { ...props });
+}
+function Badge(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Badge", p);
+}
+function Spinner(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("Spinner", p);
+}
+function Divider(props = {}) {
+  return host("Divider", { ...props });
+}
+function Progress(props = {}) {
+  return host("Progress", { ...props });
+}
+function Text(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Text", p);
+}
+function Button(props = {}) {
+  const p = { ...props };
+  if (p.text === void 0) p.text = toTextProp(p.children);
+  delete p.children;
+  return host("Button", p);
+}
+function Input(props = {}) {
+  const p = { ...props };
+  if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
+    const sig = p.value;
+    p.value = () => sig.get();
+  }
+  delete p.children;
+  return host("Input", p);
+}
+
+// packages/core/src/components/controls.ts
 function Tabs(props = {}) {
   return host("Tabs", { ...props });
 }
@@ -546,53 +593,8 @@ function RadioBase(props = {}) {
 function Slider(props = {}) {
   return host("Slider", { ...props });
 }
-function Icon(props = {}) {
-  return host("Icon", { ...props });
-}
-function Image(props = {}) {
-  return host("Image", { ...props });
-}
-function Svg(props = {}) {
-  const p = { ...props };
-  if (p.svg === void 0) {
-    if (p.content !== void 0) p.svg = p.content;
-    else if (p.src !== void 0) p.svg = p.src;
-  }
-  delete p.content;
-  delete p.src;
-  delete p.children;
-  return host("Svg", p);
-}
-function Canvas(props = {}) {
-  const p = { ...props };
-  delete p.children;
-  return host("Canvas", p);
-}
-function ShaderBox(props = {}) {
-  const p = { ...props };
-  delete p.children;
-  return host("ShaderBox", p);
-}
-function Badge(props = {}) {
-  const p = { ...props };
-  if (p.text === void 0) p.text = toTextProp(p.children);
-  delete p.children;
-  return host("Badge", p);
-}
-function Spinner(props = {}) {
-  const p = { ...props };
-  delete p.children;
-  return host("Spinner", p);
-}
-function Divider(props = {}) {
-  return host("Divider", { ...props });
-}
-function Progress(props = {}) {
-  return host("Progress", { ...props });
-}
-function ButtonBase(props = {}) {
-  return host("ButtonBase", { ...props });
-}
+
+// packages/core/src/components/overlays.ts
 function PopoverBase(props = {}) {
   return host("PopoverBase", { ...props });
 }
@@ -614,56 +616,132 @@ function Toast(props = {}) {
 function Shortcut(props = {}) {
   return host("Shortcut", { ...props });
 }
+
+// packages/core/src/components/theme.ts
 function ThemeProvider(props = {}) {
   return host("ThemeProvider", { ...props });
 }
-function Text(props = {}) {
+
+// packages/core/src/components/graphics.ts
+function Svg(props = {}) {
   const p = { ...props };
-  if (p.text === void 0) p.text = toTextProp(p.children);
-  delete p.children;
-  return host("Text", p);
-}
-function Button(props = {}) {
-  const p = { ...props };
-  if (p.text === void 0) p.text = toTextProp(p.children);
-  delete p.children;
-  return host("Button", p);
-}
-function Input(props = {}) {
-  const p = { ...props };
-  if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
-    const sig = p.value;
-    p.value = () => sig.get();
+  if (p.svg === void 0) {
+    if (p.content !== void 0) p.svg = p.content;
+    else if (p.src !== void 0) p.svg = p.src;
   }
+  delete p.content;
+  delete p.src;
   delete p.children;
-  return host("Input", p);
+  return host("Svg", p);
 }
-function Show(props = {}) {
-  return {
-    kind: "show",
-    when: props.when,
-    children: props.children,
-    fallback: props.fallback !== void 0 ? props.fallback : props.otherwise
-  };
+function Canvas(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("Canvas", p);
 }
-function For(props = {}) {
-  return {
-    kind: "for",
-    each: props.each,
-    key: props.key,
-    render: props.children !== void 0 ? props.children : props.render
-  };
+function ShaderBox(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  return host("ShaderBox", p);
 }
-function Dynamic(props = {}) {
-  return {
-    kind: "dynamic",
-    component: props.component,
-    props: props.props !== void 0 ? props.props : props
-  };
+
+// packages/core/src/window.ts
+import {
+  windowSize as bridgeWindowSize,
+  subscribeWindowSize as bridgeSubscribeWindowSize
+} from "__mygo_bridge";
+var DEFAULT_WINDOW_SIZE = { width: 920, height: 700 };
+var windowSizeSignal = null;
+function parseHostWindowSize(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object") return null;
+    return {
+      width: Number(v.width) || 0,
+      height: Number(v.height) || 0,
+      ready: Boolean(v.ready)
+    };
+  } catch (_) {
+    return null;
+  }
 }
-function FragmentComponent(props = {}) {
-  return { kind: "fragment", children: props.children };
+function windowSize() {
+  if (windowSizeSignal) return windowSizeSignal;
+  const sig = new SignalImpl({ ...DEFAULT_WINDOW_SIZE });
+  windowSizeSignal = sig;
+  try {
+    const initial = parseHostWindowSize(bridgeWindowSize());
+    if (initial && initial.ready && initial.width > 0 && initial.height > 0) {
+      sig.value = { width: initial.width, height: initial.height };
+    }
+  } catch (err) {
+    reportError(err);
+  }
+  const cbId = registerCallback((payload) => {
+    if (!payload || typeof payload !== "object") return;
+    const width = Number(payload.width);
+    const height = Number(payload.height);
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      sig.set({ width, height });
+    }
+  });
+  try {
+    bridgeSubscribeWindowSize(cbId);
+  } catch (err) {
+    reportError(err);
+  }
+  return sig;
 }
+
+// packages/core/src/devstate.ts
+var devStateProvider = null;
+var pendingDevState = void 0;
+var hasPendingDevState = false;
+function defineDevState(provider) {
+  if (!provider) {
+    devStateProvider = null;
+    hasPendingDevState = false;
+    pendingDevState = void 0;
+    return;
+  }
+  devStateProvider = provider;
+  if (hasPendingDevState) {
+    const state = pendingDevState;
+    hasPendingDevState = false;
+    pendingDevState = void 0;
+    if (typeof provider.restore === "function") {
+      try {
+        provider.restore(state);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+  }
+}
+function __mygo_export_dev_state() {
+  const provider = devStateProvider;
+  if (!provider || typeof provider.snapshot !== "function") return void 0;
+  return provider.snapshot();
+}
+function __mygo_restore_dev_state(state) {
+  if (state === void 0) return;
+  const provider = devStateProvider;
+  if (provider) {
+    if (typeof provider.restore === "function") {
+      try {
+        provider.restore(state);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+    return;
+  }
+  pendingDevState = state;
+  hasPendingDevState = true;
+}
+
+// packages/core/src/host/entries.ts
 var CONTROLLED_KEYS = /* @__PURE__ */ new Set(["value", "checked", "selected", "index", "open", "size"]);
 var HostNode = class extends Owner {
   id;
@@ -851,6 +929,73 @@ var ForEntry = class extends Owner {
     this.dispose();
   }
 };
+
+// packages/core/src/style.ts
+var styleCache = /* @__PURE__ */ new Map();
+var nextStyleId = 1;
+function stableStringify(v) {
+  if (v === null || typeof v !== "object") {
+    if (typeof v === "number" && !isFinite(v)) return "null";
+    return JSON.stringify(v);
+  }
+  if (Array.isArray(v)) {
+    return "[" + v.map((x) => stableStringify(x)).join(",") + "]";
+  }
+  const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+}
+function hasStyleFieldGetters(spec) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
+  for (const k of Object.keys(spec)) {
+    if (typeof spec[k] === "function") return true;
+  }
+  return false;
+}
+function resolveStyleSpec(spec) {
+  if (!hasStyleFieldGetters(spec)) return spec;
+  const out = {};
+  for (const k of Object.keys(spec)) {
+    const raw = spec[k];
+    if (typeof raw === "function") {
+      let v;
+      try {
+        v = raw();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v !== void 0) out[k] = v;
+    } else if (raw !== void 0) {
+      out[k] = raw;
+    }
+  }
+  return out;
+}
+function internStyle(spec) {
+  if (!spec || typeof spec !== "object") return 0;
+  const key = stableStringify(spec);
+  const existing = styleCache.get(key);
+  if (existing !== void 0) return existing;
+  const id = nextStyleId++;
+  styleCache.set(key, id);
+  queueOp({ op: "registerStyles", styles: { [String(id)]: spec } });
+  return id;
+}
+function mergeAnimStyle(sp, animSpec) {
+  if (animSpec === null) return sp;
+  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+    return { ...sp, ...animSpec };
+  }
+  return { ...animSpec };
+}
+function resolveStyleGetter(getter, animSpec) {
+  return mergeAnimStyle(resolveStyleSpec(getter()), animSpec);
+}
+function captureStyle(getter, animSpec) {
+  return withCapture(() => resolveStyleGetter(getter, animSpec));
+}
+
+// packages/core/src/host/mount.ts
 function normalizeDescriptor(desc) {
   if (desc === null || desc === void 0 || typeof desc === "boolean") return null;
   if (typeof desc === "string" || typeof desc === "number") return { kind: "text", value: desc };
@@ -873,7 +1018,7 @@ function mountChildrenInto(value, out, parentHost) {
     return;
   }
   if (typeof value === "string" || typeof value === "number" || typeof value === "function" || isSignalLike(value)) {
-    out.push(mountTextValue(value, parentHost, currentOwner || rootOwner));
+    out.push(mountTextValue(value, parentHost, getCurrentOwner() || rootOwner));
     return;
   }
   const norm = normalizeDescriptor(value);
@@ -884,7 +1029,7 @@ function mountChildrenInto(value, out, parentHost) {
 function mountDescriptor(desc, parentHost) {
   const norm = normalizeDescriptor(desc);
   if (!norm) return null;
-  const parentOwner = currentOwner || rootOwner;
+  const parentOwner = getCurrentOwner() || rootOwner;
   switch (norm.kind) {
     case "host":
       return mountHostEntry(norm, parentHost, parentOwner);
@@ -892,19 +1037,19 @@ function mountDescriptor(desc, parentHost) {
       return mountTextEntry(norm, parentHost, parentOwner);
     case "fragment": {
       const entry = new CompositeEntry(parentOwner, parentHost);
-      const prevOwner = currentOwner;
-      currentOwner = entry;
+      const prevOwner = getCurrentOwner();
+      setCurrentOwner(entry);
       try {
         mountChildrenInto(norm.children, entry.children, parentHost);
       } finally {
-        currentOwner = prevOwner;
+        setCurrentOwner(prevOwner);
       }
       return entry;
     }
     case "component": {
       const entry = new CompositeEntry(parentOwner, parentHost);
-      const prevOwner = currentOwner;
-      currentOwner = entry;
+      const prevOwner = getCurrentOwner();
+      setCurrentOwner(entry);
       try {
         let rendered = null;
         try {
@@ -914,7 +1059,7 @@ function mountDescriptor(desc, parentHost) {
         }
         mountChildrenInto(rendered, entry.children, parentHost);
       } finally {
-        currentOwner = prevOwner;
+        setCurrentOwner(prevOwner);
       }
       return entry;
     }
@@ -928,61 +1073,8 @@ function mountDescriptor(desc, parentHost) {
       return null;
   }
 }
-var nextCallbackId = 1;
-var callbacks = /* @__PURE__ */ new Map();
-var DEFAULT_WINDOW_SIZE = { width: 920, height: 700 };
-var windowSizeSignal = null;
-function parseHostWindowSize(raw) {
-  if (typeof raw !== "string" || raw === "") return null;
-  try {
-    const v = JSON.parse(raw);
-    if (!v || typeof v !== "object") return null;
-    return {
-      width: Number(v.width) || 0,
-      height: Number(v.height) || 0,
-      ready: Boolean(v.ready)
-    };
-  } catch (_) {
-    return null;
-  }
-}
-function windowSize() {
-  if (windowSizeSignal) return windowSizeSignal;
-  const sig = new SignalImpl({ ...DEFAULT_WINDOW_SIZE });
-  windowSizeSignal = sig;
-  try {
-    const initial = parseHostWindowSize(bridgeWindowSize());
-    if (initial && initial.ready && initial.width > 0 && initial.height > 0) {
-      sig.value = { width: initial.width, height: initial.height };
-    }
-  } catch (err) {
-    reportError(err);
-  }
-  const cbId = nextCallbackId++;
-  callbacks.set(cbId, (payload) => {
-    if (!payload || typeof payload !== "object") return;
-    const width = Number(payload.width);
-    const height = Number(payload.height);
-    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
-      sig.set({ width, height });
-    }
-  });
-  try {
-    bridgeSubscribeWindowSize(cbId);
-  } catch (err) {
-    reportError(err);
-  }
-  return sig;
-}
 var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
 var EMPTY_CONTROLLED = [];
-function mergeAnimStyle(sp, animSpec) {
-  if (animSpec === null) return sp;
-  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
-    return { ...sp, ...animSpec };
-  }
-  return { ...animSpec };
-}
 function resyncControlledProps(node, controlledGetters, payload) {
   if (controlledGetters.length === 0) return;
   const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
@@ -1151,14 +1243,13 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
       }
     }
   }
-  const prevOwner = currentOwner;
-  currentOwner = node;
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(node);
   try {
     if (events !== null) {
       for (const [event, fn] of events) {
-        const cbId = nextCallbackId++;
-        callbacks.set(cbId, (payload) => {
-          if (!callbacks.has(cbId)) return;
+        const cbId = registerCallback((payload) => {
+          if (!hasCallback(cbId)) return;
           const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
           if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
           try {
@@ -1169,7 +1260,7 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
           if (event === "change") resyncControlledProps(node, controlledGetters, payload);
         });
         node.addCleanup(() => {
-          callbacks.delete(cbId);
+          unregisterCallback(cbId);
         });
         opAddEvent(node.id, event, cbId);
       }
@@ -1224,7 +1315,7 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
       node.syncChildren();
     }
   } finally {
-    currentOwner = prevOwner;
+    setCurrentOwner(prevOwner);
   }
   node.sealCreate();
   return node;
@@ -1292,12 +1383,12 @@ function mountShowEntry(desc, parentHost, parentOwner) {
       last = on;
       const old = entry.branch;
       entry.branch = [];
-      const prevOwner = currentOwner;
-      currentOwner = entry;
+      const prevOwner = getCurrentOwner();
+      setCurrentOwner(entry);
       try {
         mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
       } finally {
-        currentOwner = prevOwner;
+        setCurrentOwner(prevOwner);
       }
       parentHost.syncChildren();
       for (const item of old) item.disposeTree();
@@ -1350,8 +1441,8 @@ function mountForEntry(desc, parentHost, parentOwner) {
           toDispose.push(existing);
         }
         const rowOwner = new Owner(entry);
-        const prevOwner = currentOwner;
-        currentOwner = rowOwner;
+        const prevOwner = getCurrentOwner();
+        setCurrentOwner(rowOwner);
         let rendered = null;
         try {
           rendered = typeof render === "function" ? render(item, i) : null;
@@ -1364,7 +1455,7 @@ function mountForEntry(desc, parentHost, parentOwner) {
         } catch (err) {
           reportError(err);
         }
-        currentOwner = prevOwner;
+        setCurrentOwner(prevOwner);
         nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
       }
       for (const row of Array.from(oldMap.values())) toDispose.push(row);
@@ -1381,8 +1472,8 @@ function mountForEntry(desc, parentHost, parentOwner) {
 }
 function mountDynamicEntry(desc, parentHost, parentOwner) {
   const entry = new CompositeEntry(parentOwner, parentHost);
-  const prevOwner = currentOwner;
-  currentOwner = entry;
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(entry);
   try {
     let rendered = null;
     try {
@@ -1396,67 +1487,24 @@ function mountDynamicEntry(desc, parentHost, parentOwner) {
     }
     mountChildrenInto(rendered, entry.children, parentHost);
   } finally {
-    currentOwner = prevOwner;
+    setCurrentOwner(prevOwner);
   }
   return entry;
 }
-var devStateProvider = null;
-var pendingDevState = void 0;
-var hasPendingDevState = false;
-function defineDevState(provider) {
-  if (!provider) {
-    devStateProvider = null;
-    hasPendingDevState = false;
-    pendingDevState = void 0;
-    return;
-  }
-  devStateProvider = provider;
-  if (hasPendingDevState) {
-    const state = pendingDevState;
-    hasPendingDevState = false;
-    pendingDevState = void 0;
-    if (typeof provider.restore === "function") {
-      try {
-        provider.restore(state);
-      } catch (err) {
-        reportError(err);
-      }
-    }
-  }
-}
-function __mygo_export_dev_state() {
-  const provider = devStateProvider;
-  if (!provider || typeof provider.snapshot !== "function") return void 0;
-  return provider.snapshot();
-}
-function __mygo_restore_dev_state(state) {
-  if (state === void 0) return;
-  const provider = devStateProvider;
-  if (provider) {
-    if (typeof provider.restore === "function") {
-      try {
-        provider.restore(state);
-      } catch (err) {
-        reportError(err);
-      }
-    }
-    return;
-  }
-  pendingDevState = state;
-  hasPendingDevState = true;
-}
+
+// packages/core/src/entry.ts
 function __mountComponent(app, props) {
   let host2 = null;
   const mountProps = props && typeof props === "object" ? props : {};
   const topOwner = new Owner(rootOwner);
-  const prevOwner = currentOwner;
-  currentOwner = topOwner;
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(topOwner);
   try {
     host2 = new HostNode("Box", {}, false, void 0, topOwner);
     const desc = { kind: "component", component: app, props: mountProps };
     const entries = [];
     host2.entries = entries;
-    currentOwner = host2;
+    setCurrentOwner(host2);
     const child = mountDescriptor(desc, host2);
     if (child) entries.push(child);
     host2.syncChildren();
@@ -1467,13 +1515,13 @@ function __mountComponent(app, props) {
     if (host2) return host2.id;
     return 0;
   } finally {
-    currentOwner = prevOwner;
+    setCurrentOwner(prevOwner);
     flushOps();
   }
 }
 function __dispatchEvent(cbId, payloadJson) {
   try {
-    const fn = callbacks.get(Number(cbId));
+    const fn = getCallback(Number(cbId));
     if (!fn) return;
     let payload = null;
     try {
@@ -1487,14 +1535,7 @@ function __dispatchEvent(cbId, payloadJson) {
   }
 }
 function __flushForTests() {
-  while (dirty.size > 0) {
-    const list = Array.from(dirty);
-    dirty.clear();
-    for (const eff of list) {
-      eff.queued = false;
-      eff.run();
-    }
-  }
+  flushDirtyEffectsForTests();
   flushOps();
 }
 export {
