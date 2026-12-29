@@ -60,6 +60,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 - **Phase 0 / 1 / 2 / 3** 完成；当前核心版本 `v0.3.0`（协议 v1；详见 `CHANGELOG.md`）。
 - **代码质量审查修复轮次 1**：High H-1~H-5、M-1/M-2 与文档/CI 漂移已修复并加回归测试；逐项说明、验证证据、遗留未修 Medium/Low 见 [`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md) 与 [`code-quality-review.md`](./code-quality-review.md)。
+- **性能优化轮次 2（2026-12-29）**：Gallery 完整 Session 边际内存 7.33 → **3.26 MiB**（−55.5%，仍超 2 MiB，拆解/预算见记录），主题 p95 6.0 → **1.5–2.0 ms**、accent p95 5.0 → **0.57–1.0 ms**、页面 p95 10.5 → **3.1–3.75 ms**（三项延迟均 <5 ms）；Launcher 边际 544.5 → **356.2 KiB**、stress UI 1.76 → **0.69 MiB**，launcher 延迟/重载稳定。改动：adapter 节点信号懒分配、mygoui 原生主题 Token/`ld:` 颜色对与 token 感知颜色数学、@mygo-tsx/core 单批 bridgeCommit + 本地 node ID + Dynamic 清单静态绑定裁剪 + 核心对象精简、Gallery 持久 ControlsPage 壳/响应式 For 预览与表格/Sidebar 可见行 For + 每项 active signal、Engine 共享 reload 源码缓存。可重复 opt-in 基准：`TestGalleryMetrics*`（memory/breakdown/latency/page cost），详细基线/优化/归因/验证/提交见 [`code-quality-performance-round2.md`](./code-quality-performance-round2.md)。
 - **mygoui-tsx 最小垂直切片**：主题底座（Appearance/ThemeProvider/Token/Oklch）+ `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` 完成；Gallery 的 `UIArc → Foundations` 页保留回归展示。
 - **mygoui Headless 对照 Gallery**：
   - 导航镜像 13 个 Headless 分组 / 86 个示例（名称与数量对齐 mygoui v0.6.0）。
@@ -99,7 +100,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - 类型入口：[`packages/core/index.d.ts`](../../packages/core/index.d.ts)、[`packages/mygoui-tsx/index.d.ts`](../../packages/mygoui-tsx/index.d.ts)
 - mygoui-tsx 组件/约定：[`packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、Gallery：[`examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md)
 - 本轮滚动条 + 30 新组件对照/测试证据：[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)
-- 代码质量审查报告与修复轮次 1 记录：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)
+- 代码质量审查报告与修复轮次 1、性能优化轮次 2 记录：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)
 - Controls 对照/差异/证据：[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)
 - UIArc 双层 + Gallery 外壳/Controls 视觉对齐：[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)
 - Gallery 顶部 Tab 联动导航 + 响应式：[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)
