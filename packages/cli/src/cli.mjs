@@ -14,6 +14,7 @@ const mygouiIndex = path.resolve(__dirname, "../../mygoui-tsx/src/index.ts");
 
 const PROTOCOL_VERSION = 1;
 const MIN_ENGINE_VERSION = "0.3.0";
+const DEV_BRIDGE_SCHEMA = 1;
 
 function usage() {
   return `mygo-tsx build - compile TSX to a single-file ESM artifact for mygo-tsx
@@ -22,6 +23,7 @@ Usage:
   mygo-tsx build [entry] [--outfile <path>] [--module-id <id>]
   mygo-tsx dev [entry] [--outfile <path>] [--module-id <id>]
                [--manifest <path>] [--on-reload <command>]
+               [--on-build <command>]
   mygo-tsx --help
 
 Defaults:
@@ -39,14 +41,20 @@ dev:
   Watches the entry file's directory, rebuilds on changes and writes the
   artifact. Host notification (documented mechanism for Instance.Reload):
     --manifest <path>       write/update JSON
-                            {"generation":N,"ok":true,"outfile":...,
+                            {"schema":1,"generation":N,"ok":true,"outfile":...,
                              "entry":...,"moduleId":...,"builtAt":...}
-                            (or {"generation":N,"ok":false,"error":...} on a
-                            failed rebuild; the last good artifact stays)
+                            ({"schema":1,"generation":N,"ok":false,"error":...,
+                             "outfile":...,"entry":...,"builtAt":...} on a
+                             failed rebuild; the last good artifact stays)
     --on-reload <command>   run a shell command after each successful rebuild
                             with env MYGO_TSX_RELOAD_FILE (absolute outfile),
-                            MYGO_TSX_RELOAD_GENERATION and
-                            MYGO_TSX_RELOAD_ENTRY.
+                            MYGO_TSX_RELOAD_GENERATION, MYGO_TSX_RELOAD_ENTRY
+                            and MYGO_TSX_RELOAD_OK=1.
+    --on-build <command>    run a shell command after every build attempt
+                            (success or failure) with MYGO_TSX_RELOAD_OK=1|0,
+                            MYGO_TSX_RELOAD_ERROR (on failure) plus the fields
+                            above; suitable for forwarding to a generic Dev
+                            Bridge host.
   A host can watch the manifest or run a reload callback that re-reads the
   outfile and calls Instance.Reload(ctx, FromFile(...)).
 `;
@@ -59,6 +67,7 @@ function parseArgs(argv) {
     moduleId: null,
     manifest: null,
     onReload: null,
+    onBuild: null,
     help: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -78,6 +87,9 @@ function parseArgs(argv) {
     else if (a === "--on-reload") {
       args.onReload = argv[++i];
     } else if (a.startsWith("--on-reload=")) args.onReload = a.slice("--on-reload=".length);
+    else if (a === "--on-build") {
+      args.onBuild = argv[++i];
+    } else if (a.startsWith("--on-build=")) args.onBuild = a.slice("--on-build=".length);
     else if (a.startsWith("-")) {
       throw new Error(`unknown option ${a}`);
     } else if (!args.entry) {
@@ -245,12 +257,27 @@ async function runDev(argv) {
   const manifestPath = args.manifest ? path.resolve(process.cwd(), args.manifest) : null;
   const onReload =
     args.onReload || process.env.MYGO_TSX_ON_RELOAD || null;
+  const onBuild =
+    args.onBuild || process.env.MYGO_TSX_ON_BUILD || null;
 
   let generation = 0;
   let building = false;
   let pending = false;
   let timer = null;
   let closed = false;
+
+  function notify(command, env) {
+    if (!command) return;
+    const child = exec(command, { env, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        process.stderr.write(`mygo-tsx: build notification command failed: ${err.message}\n`);
+        return;
+      }
+      if (stdout) process.stdout.write(stdout);
+      if (stderr) process.stderr.write(stderr);
+    });
+    child.on("error", () => {});
+  }
 
   async function rebuild(reason) {
     if (closed) return;
@@ -266,37 +293,59 @@ async function runDev(argv) {
       process.stdout.write(
         `mygo-tsx: dev rebuilt ${path.relative(process.cwd(), outfile)} (generation ${generation}, ${bytes} bytes, ${reason})\n`
       );
+      const event = {
+        schema: DEV_BRIDGE_SCHEMA,
+        generation,
+        ok: true,
+        outfile,
+        entry,
+        moduleId: args.moduleId || null,
+        protocolVersion: PROTOCOL_VERSION,
+        builtAt,
+      };
+      if (manifestPath) {
+        writeManifest(manifestPath, event);
+      }
+      const env = {
+        ...process.env,
+        MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA),
+        MYGO_TSX_RELOAD_OK: "1",
+        MYGO_TSX_RELOAD_FILE: outfile,
+        MYGO_TSX_RELOAD_GENERATION: String(generation),
+        MYGO_TSX_RELOAD_ENTRY: entry,
+        MYGO_TSX_RELOAD_BUILT_AT: builtAt,
+      };
+      if (args.moduleId) env.MYGO_TSX_RELOAD_MODULE_ID = args.moduleId;
+      notify(onBuild, env);
+      runReloadCommand(onReload, env, outfile);
+    } catch (err) {
+      const builtAt = new Date().toISOString();
+      process.stderr.write(`mygo-tsx: dev compile error: ${err.message}\n`);
       if (manifestPath) {
         writeManifest(manifestPath, {
+          schema: DEV_BRIDGE_SCHEMA,
           generation,
-          ok: true,
+          ok: false,
           outfile,
           entry,
           moduleId: args.moduleId || null,
           protocolVersion: PROTOCOL_VERSION,
+          error: err.message,
           builtAt,
         });
       }
       const env = {
         ...process.env,
+        MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA),
+        MYGO_TSX_RELOAD_OK: "0",
+        MYGO_TSX_RELOAD_ERROR: err.message,
         MYGO_TSX_RELOAD_FILE: outfile,
         MYGO_TSX_RELOAD_GENERATION: String(generation),
         MYGO_TSX_RELOAD_ENTRY: entry,
+        MYGO_TSX_RELOAD_BUILT_AT: builtAt,
       };
       if (args.moduleId) env.MYGO_TSX_RELOAD_MODULE_ID = args.moduleId;
-      runReloadCommand(onReload, env, outfile);
-    } catch (err) {
-      process.stderr.write(`mygo-tsx: dev compile error: ${err.message}\n`);
-      if (manifestPath) {
-        writeManifest(manifestPath, {
-          generation,
-          ok: false,
-          outfile,
-          entry,
-          error: err.message,
-          builtAt: new Date().toISOString(),
-        });
-      }
+      notify(onBuild, env);
     } finally {
       building = false;
       if (pending) {
