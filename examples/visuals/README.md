@@ -28,5 +28,5 @@ $env:MYGO_TSX_VISUALS_WINDOW='1'
 CGO_ENABLED=0 go test ./examples/visuals -run TestRealWindowVisuals -count=1 -v -timeout 120s
 ```
 
-无显示环境时真实窗口测试自动 skip；无声明的无头边界与验证结果见
-[`docs/notes/phase3-validation.md`](../../docs/notes/phase3-validation.md)。
+无显示环境时真实窗口测试自动 skip；无声明的无头边界与历史验证摘要见
+[`docs/notes/README.md`](../../docs/notes/README.md)。

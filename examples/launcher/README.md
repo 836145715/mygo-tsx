@@ -1,6 +1,6 @@
 # examples/launcher
 
-最小但真实的启动器 / 插件宿主 dogfooding 示例：Go 宿主 + 一份 TSX 插件产物，验证 mygo-tsx 公开 API 的多实例、宿主能力注入、热重载与数据面直通，并用于记录 [`docs/notes/dogfooding.md`](../../docs/notes/dogfooding.md) 中的性能与长稳数据。
+最小但真实的启动器 / 插件宿主 dogfooding 示例：Go 宿主 + 一份 TSX 插件产物，验证 mygo-tsx 公开 API 的多实例、宿主能力注入、热重载与数据面直通，性能与长稳实测口径见 [`docs/testing-and-performance.md`](../../docs/testing-and-performance.md)，历史记录摘要见 [`docs/notes/README.md`](../../docs/notes/README.md)。
 
 ## 结构
 
@@ -36,7 +36,7 @@ CGO_ENABLED=0 go test ./examples/launcher -count=1 -v -timeout 120s
 MYGO_TSX_LAUNCHER_WINDOW=1 go test ./examples/launcher -run TestRealWindowLauncher -count=1 -v -timeout 180s
 # PowerShell: $env:MYGO_TSX_LAUNCHER_WINDOW='1'; go test ./examples/launcher ...
 
-# 性能 / 长稳测量（默认 skip；实测结果见 docs/notes/dogfooding.md）
+# 性能 / 长稳测量（默认 skip；测量口径见 docs/testing-and-performance.md）
 MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics -count=1 -v -timeout 180s
 ```
 
@@ -44,4 +44,4 @@ MYGO_TSX_LAUNCHER_METRICS=1 go test ./examples/launcher -run TestLauncherMetrics
 
 - `host:launcher.openPath` 是**模拟**打开路径：只做参数校验、记录每个插件的打开计数、推一条状态流并返回结果，不启动系统程序或访问文件系统内容。
 - `Popover` 的 `anchor`、按钮文本与输入框 placeholder/label 都带插件名（`Commands` / `Files`），保证两个实例并排时自动化定位唯一且可访问。
-- 插件自定义控件的 `label` prop 是控件自己的数据（`WidgetContext.PropSignal("label")`），不会被适配器当作无障碍名称覆盖；控件返回元素的自身文本保留为 accessible name（相关修复与 API 观察见 `docs/notes/dogfooding.md`）。
+- 插件自定义控件的 `label` prop 是控件自己的数据（`WidgetContext.PropSignal("label")`），不会被适配器当作无障碍名称覆盖；控件返回元素的自身文本保留为 accessible name（历史 API 观察摘要见 `docs/notes/README.md`）。

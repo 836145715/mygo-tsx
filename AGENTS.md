@@ -7,7 +7,7 @@
 - [`docs/02-architecture.md`](docs/02-architecture.md)：分层、边界、协议、线程模型
 - [`docs/development.md`](docs/development.md)：目录、构建/热加载流程、本地验证
 - [`docs/03-roadmap.md`](docs/03-roadmap.md)：当前主线与规划
-- [`docs/notes/code-organization-audit.md`](docs/notes/code-organization-audit.md)：已知的大型/混杂文件与拆分计划
+- [`docs/notes/README.md`](docs/notes/README.md)：内部记录索引与历史审计摘要（原 `code-organization-audit.md` 等历史记录已移出工作区，可从 git 历史找回）
 
 ## 1. 项目定位与硬性原则
 
@@ -89,7 +89,7 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 
 - 不可信 TSX 默认无文件系统/网络/进程权限；宿主能力只能通过显式 `RegisterModule` / `RegisterService` / `RegisterWidget` 暴露；HostFunc 必须校验参数与权限，不能把未经验证的原始危险操作（openPath/exec/fetch 等）直接暴露。
 - 不削弱 `compiler` 的文件导入限制（只允许传入 `fs.FS`/虚拟模块，禁止读取本地任意路径）、memory/timeout 限制、全局隔离与归档/签名校验；安全回归测试必须保留。
-- 不引入 JS 侧高频/逐帧桥接；优化前先测量（基准/`Stats()`/Gallery metrics），优化后给出前后数据并确保行为/内存/延迟不回归；性能预算与实测记录保持在 `docs/testing-and-performance.md` / `docs/notes/`。
+- 不引入 JS 侧高频/逐帧桥接；优化前先测量（基准/`Stats()`/Gallery metrics），优化后给出前后数据并确保行为/内存/延迟不回归；性能预算与实测记录保持在 `docs/testing-and-performance.md`，历史记录摘要见 `docs/notes/README.md`。
 
 ## 7. 提交前自检清单
 

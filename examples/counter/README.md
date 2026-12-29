@@ -60,5 +60,5 @@ The test re-runs the Go CLI (`cmd/mygotsx`) build into a temp file, loads it thr
   `go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js`.
 - The compiled `ui.js` imports only the virtual `__mygo_bridge` module; no
   `node_modules` or Node runtime is needed at build or run time.
-- `main.go` uses the high-level [`quickstart`](../../docs/quickstart.md) entry;
+- `main.go` uses the high-level [`quickstart`](../../docs/getting-started.md) entry;
   the embedded TSX is compiled in-process by `mygotsx/compiler` at startup.

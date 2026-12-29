@@ -141,12 +141,7 @@ Headless 层保留 `checked`/`value`/`defaultChecked`/`onChange`、`disabled`、
 
 - **新组件**：Inputs & Forms 7（Input/Field/Fieldset/Form/Number Field/OTP Field/Password Field）、Pickers 4（Select/Listbox/Combobox/Autocomplete）、Disclosure & Navigation 4（Accordion/Collapsible/Tabs/Navigation Menu）、Overlays & Menus 10（Dialog/Alert Dialog/Drawer/Popover/Preview Card/Tooltip/Toast/Menu/Context Menu/Menubar）、Display 5（Avatar/Meter/Progress/Scroll Area/Separator）。每个组件都有 Headless + UIArc 两层、`index.d.ts` 类型、Gallery 独立页面与真实交互/键盘/无障碍测试。
 - **滚动条与 Gallery**：主内容/侧栏/代码块/抽屉全部使用原生 `ScrollView keepScrollbars` + 可见滚动条（`ScrollbarStyleSpec` 6px thumb/10px track）；Gallery 根 Column 高度由 `windowSize()` 绑定窗口，修复此前 `h:"fill"` 退化为内容高度导致无法滚动的问题。
-- Gallery 顶栏 5 个 section tabs 各自切换侧栏数据集：Headless 13 组/86 页（**39/86 已实现**：Controls 9 + 本轮 30）、UIArc 12 组/121 页（**35/121 真实预览**：原 8 + 本轮 27 页映射 + Foundations）、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位。对照、差异、限制与测试证据见：
-- [`docs/notes/mygoui-tsx-components-expansion.md`](../../docs/notes/mygoui-tsx-components-expansion.md)（本轮滚动条 + 30 组件 + G29–G31）
-- [`docs/notes/mygoui-tsx-gallery-nav-responsive.md`](../../docs/notes/mygoui-tsx-gallery-nav-responsive.md)（顶部 Tab 联动导航 + 窗口响应式 + G28）
-- [`docs/notes/mygoui-tsx-uiarc-controls-alignment.md`](../../docs/notes/mygoui-tsx-uiarc-controls-alignment.md)（UIArc 双层 + Gallery 外壳/Controls 视觉对齐）
-- [`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md)（Headless 行为逐示例对照）
-- [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（运行时缺口登记，G1–G31）
+- Gallery 顶栏 5 个 section tabs 各自切换侧栏数据集：Headless 13 组/86 页（**39/86 已实现**：Controls 9 + 本轮 30）、UIArc 12 组/121 页（**35/121 真实预览**：原 8 + 本轮 27 页映射 + Foundations）、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位。对照、差异、限制与历史验证证据索引见 [`docs/notes/README.md`](../../docs/notes/README.md)；当前运行时缺口登记见 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（G1–G31）。
 
 ## 已验证的 mygo-tsx 运行时缺口（增量）
 

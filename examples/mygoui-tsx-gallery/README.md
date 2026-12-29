@@ -16,7 +16,7 @@ mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小
 - **Controls 9/9 本轮新增 30 页 + 滚动条**：Controls、Inputs & Forms、Pickers、Disclosure & Navigation、Overlays & Menus、Display 页面使用 UIArc 样式层组件展示；页面含面包屑、标题/摘要、下划线 `Preview` / `Code` tabs（`role=tab`）、圆角预览卡片、带行号等宽代码块（`Equivalent TSX (mygoui-tsx UIArc)`）、`API reference`、`Keyboard interactions`、`Accessibility`、`Related`。主内容 `gallery-main`、侧栏 `gallery-nav-scroll`、抽屉侧栏、代码块 `code-scroll` 均使用原生 `ScrollView keepScrollbars` + 可见滚动条（6px thumb/10px track）；Gallery 根 Column 高度由 `windowSize()` 绑定窗口，侧栏/主区/代码/抽屉独立滚动，窗口缩放/窄屏抽屉下仍可滚。
 - **UIArc Foundations 页**：保留 Token 色板与 5 个基础组件（`Badge`、`Separator`、`Kbd`、`Spinner`、`Button`）回归展示。
 
-对照/响应式细节、差异与测试证据见 [`docs/notes/mygoui-tsx-components-expansion.md`](../../docs/notes/mygoui-tsx-components-expansion.md)、[`docs/notes/mygoui-tsx-gallery-nav-responsive.md`](../../docs/notes/mygoui-tsx-gallery-nav-responsive.md)、[`docs/notes/mygoui-tsx-uiarc-controls-alignment.md`](../../docs/notes/mygoui-tsx-uiarc-controls-alignment.md)、[`docs/notes/mygoui-tsx-controls-parity.md`](../../docs/notes/mygoui-tsx-controls-parity.md) 与 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)。
+对照/响应式细节、差异与历史测试证据摘要见 [`docs/notes/README.md`](../../docs/notes/README.md)；当前运行时缺口登记见 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)。
 
 ## 多文件组织（前端式）
 
