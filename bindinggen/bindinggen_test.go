@@ -135,6 +135,145 @@ type DTO struct {
 	}
 }
 
+func TestGenerateAsyncContextMethods(t *testing.T) {
+	source := `package badpkg
+
+import (
+	"context"
+)
+
+type Item struct {
+	Name string ` + "`json:\"name\"`" + `
+}
+
+type CtxAlias = context.Context
+
+// mygotsx:service host:async
+type Service struct{}
+
+// Greet returns a greeting after work.
+func (s *Service) Greet(req context.Context, name string) (string, error) { return "hi " + name, nil }
+
+func (s *Service) ErrorOnly(ctx context.Context) error { return nil }
+
+func (s *Service) Void(ctx context.Context) {}
+
+func (s *Service) Count(c CtxAlias, n int) (Item, error) { return Item{Name: "x"}, nil }
+
+func (s *Service) AliasCtx(c context.Context, value string) string { return value }
+
+func (s *Service) NamedCtx(ctx string) string { return "sync:" + ctx }
+`
+	dir := writeTempPackage(t, source)
+	got, err := Generate(Options{Dir: dir, Pkg: "."})
+	if err != nil {
+		t.Fatalf("Generate async methods: %v", err)
+	}
+	text := string(got)
+	for _, want := range []string{
+		"export interface Item {\n    name: string;\n  }",
+		"export function AliasCtx(value: string): Promise<string>;",
+		"export function Count(n: number): Promise<Item>;",
+		"export function ErrorOnly(): Promise<void>;",
+		"export function Greet(name: string): Promise<string>;",
+		"export function NamedCtx(ctx: string): string;",
+		"export function Void(): Promise<void>;",
+		"@throws {Error} When the Go method returns a non-nil error or panics (rejects the returned Promise).",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Greet(req") || strings.Contains(text, "Greet(ctx") {
+		t.Fatalf("context parameter leaked into TS signature:\n%s", text)
+	}
+	if strings.Contains(text, "Promise). */\n  export function Void") {
+		t.Fatalf("Void should not document @throws for a missing error return:\n%s", text)
+	}
+	again, err := Generate(Options{Dir: dir, Pkg: "."})
+	if err != nil {
+		t.Fatalf("Generate second run: %v", err)
+	}
+	if string(again) != text {
+		t.Fatal("async generation is not deterministic")
+	}
+}
+
+func TestGenerateAsyncContextErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{
+			name: "context-not-first",
+			source: `package badpkg
+import "context"
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Bad(name string, ctx context.Context) string { return name }
+`,
+			want: []string{`service "host:bad"`, `method "Bad"`, "context.Context", "first parameter"},
+		},
+		{
+			name: "context-return",
+			source: `package badpkg
+import "context"
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Bad() context.Context { return context.Background() }
+`,
+			want: []string{`method "Bad"`, "return value", "context.Context"},
+		},
+		{
+			name: "context-dto-field",
+			source: `package badpkg
+import "context"
+type Holder struct { Ctx context.Context ` + "`json:\"ctx\"`" + ` }
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Bad(h Holder) {}
+`,
+			want: []string{`method "Bad"`, "context.Context", "not supported"},
+		},
+		{
+			name: "context-then-channel",
+			source: `package badpkg
+import "context"
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Bad(ctx context.Context, ch chan int) {}
+`,
+			want: []string{`method "Bad"`, "parameter 1", "channel"},
+		},
+		{
+			name: "defined-context-type",
+			source: `package badpkg
+import "context"
+type MyCtx context.Context
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Bad(c MyCtx) {}
+`,
+			want: []string{`method "Bad"`, "parameter 1", "MyCtx"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeTempPackage(t, tc.source)
+			_, err := Generate(Options{Dir: dir, Pkg: "."})
+			if err == nil {
+				t.Fatalf("expected error")
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %q, want substring %q", err.Error(), want)
+				}
+			}
+		})
+	}
+}
+
 func TestGenerateRejectsMultiPackagePattern(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module multipkg\n\ngo 1.27\n"), 0o644); err != nil {

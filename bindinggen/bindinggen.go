@@ -361,6 +361,9 @@ func (m *typeMapper) tsType(t types.Type, where string) (string, error) {
 	if t == nil {
 		return "", fmt.Errorf("%s: nil type", where)
 	}
+	if isContextType(t) {
+		return "", fmt.Errorf("%s: interface type context.Context is not supported here (context.Context is only supported as the first parameter of a method)", where)
+	}
 	switch tt := t.(type) {
 	case *types.Named:
 		obj := tt.Obj()
@@ -439,6 +442,21 @@ func isPointerType(t types.Type) bool {
 	}
 	_, ok := types.Unalias(t).Underlying().(*types.Pointer)
 	return ok
+}
+
+// isContextType reports whether t is exactly context.Context (including a type
+// alias of it). Parameter names are irrelevant; a local defined interface
+// type with a similar shape is not treated as the lifecycle context.
+func isContextType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok {
+		return false
+	}
+	obj := named.Obj()
+	return obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "context" && obj.Name() == "Context"
 }
 
 func basicTS(b *types.Basic, where string) (string, error) {
@@ -548,6 +566,7 @@ type methodDecl struct {
 	ret    string
 	doc    string
 	throws bool
+	async  bool
 }
 
 type moduleDecl struct {
@@ -597,13 +616,17 @@ func emitDeclarations(pkg *types.Package, services []serviceSpec, docs *typeDocs
 		}
 		for _, method := range mod.methods {
 			doc := method.doc
+			throwDoc := "@throws {Error} When the Go method returns a non-nil error."
+			if method.async {
+				throwDoc = "@throws {Error} When the Go method returns a non-nil error or panics (rejects the returned Promise)."
+			}
 			if doc != "" {
 				if method.throws {
-					doc += "\n\n@throws {Error} When the Go method returns a non-nil error."
+					doc += "\n\n" + throwDoc
 				}
 				writeJSDoc(&b, doc, "  ")
 			} else if method.throws {
-				writeJSDoc(&b, "@throws {Error} When the Go method returns a non-nil error.", "  ")
+				writeJSDoc(&b, throwDoc, "  ")
 			}
 			fmt.Fprintf(&b, "  export function %s(%s): %s;\n", method.name, method.params, method.ret)
 		}
@@ -645,17 +668,28 @@ func buildModule(pkg *types.Package, spec serviceSpec, docs *typeDocs) (moduleDe
 		if sig.Variadic() {
 			return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: variadic parameters are not supported", spec.specifier, fn.Name())
 		}
-		params := make([]string, sig.Params().Len())
-		usedParamNames := make(map[string]bool, sig.Params().Len())
-		for p := 0; p < sig.Params().Len(); p++ {
+		async := sig.Params().Len() > 0 && isContextType(sig.Params().At(0).Type())
+		startParam := 0
+		if async {
+			// A leading context.Context is injected by the runtime and omitted
+			// from the TS signature; the exported function returns a Promise.
+			startParam = 1
+		}
+		params := make([]string, 0, sig.Params().Len()-startParam)
+		usedParamNames := make(map[string]bool, sig.Params().Len()-startParam)
+		for p := startParam; p < sig.Params().Len(); p++ {
 			pv := sig.Params().At(p)
-			ts, terr := mapper.tsType(pv.Type(), fmt.Sprintf("parameter %d", p+1))
+			paramIndex := p - startParam + 1
+			if isContextType(pv.Type()) {
+				return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: parameter %d: context.Context is only supported as the first parameter of a method", spec.specifier, fn.Name(), paramIndex)
+			}
+			ts, terr := mapper.tsType(pv.Type(), fmt.Sprintf("parameter %d", paramIndex))
 			if terr != nil {
 				return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: %w", spec.specifier, fn.Name(), terr)
 			}
-			name := tsParamName(pv.Name(), p, usedParamNames)
+			name := tsParamName(pv.Name(), len(params), usedParamNames)
 			usedParamNames[name] = true
-			params[p] = name + ": " + ts
+			params = append(params, name+": "+ts)
 		}
 		ret := "void"
 		throws := false
@@ -688,12 +722,16 @@ func buildModule(pkg *types.Package, spec serviceSpec, docs *typeDocs) (moduleDe
 		default:
 			return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: unsupported return shape %s; at most one value return plus an optional trailing error are supported", spec.specifier, fn.Name(), sig)
 		}
+		if async {
+			ret = "Promise<" + ret + ">"
+		}
 		methods = append(methods, methodDecl{
 			name:   fn.Name(),
 			params: strings.Join(params, ", "),
 			ret:    ret,
 			doc:    docs.methods[fn],
 			throws: throws,
+			async:  async,
 		})
 	}
 	if len(methods) == 0 {
