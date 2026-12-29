@@ -1,7 +1,7 @@
 # Typed Go Service Bindings 独立验证记录
 
 - 日期：2026-12-29
-- 分支：`836145715/binding-verify`（独立 worktree：`C:\Users\admin\orca\workspaces\mygo-tsx\binding-verify`，基线 `69c3f6d` main）
+- 分支：`836145715/binding-verify`（独立 worktree：`C:\Users\admin\orca\workspaces\mygo-tsx\binding-verify`，基线 `69c3f6d` main；已合并入 `main` 并在 v0.4.0 基线上复验，见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)）
 - 修复提交：`a0ff351` `fix(bindings): align generator and runtime edge-case handling`（本报告随后以 docs 提交落库）
 - 参考：[`docs/typed-bindings.md`](../typed-bindings.md)、[`docs/extensions.md`](../extensions.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)
 - 约束：仅在当前 worktree 工作；未修改主工作区；未运行/等待/触发 GitHub Actions CI 或 `workflow_dispatch`。
@@ -83,7 +83,7 @@
 | `npm run typecheck:examples` | 通过 |
 | `npm run typecheck:typed-bindings`（`skipLibCheck:false`） | 通过 |
 | `npm run build:typed-bindings` | 通过（`dist/ui.js` 39790 bytes） |
-| `npm run build:examples` | 通过（counter/workbench/custom-widget/smoke-window/launcher/visuals/mygoui-tsx-gallery/typed-bindings 8 个示例全部构建成功；gallery 401578 bytes、typed-bindings 39790 bytes） |
+| `npm run build:examples` | 通过（合并前基线：counter/workbench/custom-widget/smoke-window/launcher/visuals/mygoui-tsx-gallery/typed-bindings 8 个示例全部构建成功；gallery 401578 bytes、typed-bindings 39790 bytes）。合并 v0.4.0 后复验为 9 个示例（新增 `examples/dev-state`）全部构建成功：dev-state 36726 bytes、gallery 402487 bytes、typed-bindings 40699 bytes，见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md) §3 |
 | `CGO_ENABLED=0 go test ./bindinggen ./cmd/mygotsx-bindings ./registry ./examples/typed-bindings . -count=1` | 全部通过 |
 | `CGO_ENABLED=0 go test ./... -count=1 -timeout 240s` | 全部包通过（含根包、registry、runtime、compiler、全部 examples） |
 | `CGO_ENABLED=1 go test -race ./bindinggen ./cmd/mygotsx-bindings ./registry ./examples/typed-bindings . -count=1` | 全部通过，无 race |

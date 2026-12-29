@@ -1,6 +1,6 @@
 # 常见问题（FAQ）
 
-以下问答基于当前 v0.3 版本（协议 v1）。更完整的背景见 [docs/README.md](./README.md)、[hot-reload.md](./hot-reload.md)、[state-and-persistence.md](./state-and-persistence.md) 与 [security.md](./security.md)。
+以下问答基于当前 v0.4.0 版本（协议 v1）。更完整的背景见 [docs/README.md](./README.md)、[hot-reload.md](./hot-reload.md)、[state-and-persistence.md](./state-and-persistence.md) 与 [security.md](./security.md)。
 
 ## 产品与定位
 
@@ -13,8 +13,8 @@ A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听�
 **Q：支持哪些平台？**  
 A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
 
-**Q：v0.3 的主要限制是什么？**  
-A：`Reload` 为整 Session 重建、JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map；typed service 仅同步调用；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
+**Q：v0.4 的主要限制是什么？**  
+A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map（Phase 5/6 或 Backlog）；typed service 仅同步调用；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
 
 ## 接入与加载
 
@@ -104,7 +104,7 @@ A：Ed25519 签名覆盖清单及所有资源哈希；宿主显式提供 `Truste
 ## 开发与验证
 
 **Q：本地怎么验证？要跑 CI 吗？**  
-A：按 [development.md](./development.md) 的本地命令运行 `npm run test:core`、`npm run test:mygoui`、`npm run typecheck:examples`、`npm run build:examples`、`gofmt`/`go vet`、`CGO_ENABLED=0 go test ./...` 与 `-race` 即可。GitHub Actions CI 仅 `workflow_dispatch` 手动触发，不随 push/PR 自动运行；不要触发/等待 CI。
+A：优先运行统一入口 `npm run verify`（fast）或 `npm run verify:full` 与只读检查 `npm run check:drift`（自测 `npm run test:drift`），也可按 [development.md](./development.md) / [verification.md](./verification.md) 单独运行 `npm run test:core`、`npm run test:mygoui`、`npm run typecheck:examples`、`npm run typecheck:typed-bindings`、`npm run build:examples`、`gofmt`/`go vet`、`CGO_ENABLED=0 go test ./...` 与 `-race`。GitHub Actions CI 仅 `workflow_dispatch` 手动触发，不随 push/PR 自动运行；不要触发/等待 CI。
 
 **Q：真实窗口测试为什么被 skip？**  
 A：真实窗口/GPU/IME smoke 与指标基准默认 opt-in，需要桌面显示环境并设置对应 `MYGO_TSX_*_WINDOW=1` / `MYGO_TSX_*_METRICS=1`；无头 `go test ./...` 会自动 skip，不影响功能回归。详见 [testing-and-performance.md](./testing-and-performance.md)。

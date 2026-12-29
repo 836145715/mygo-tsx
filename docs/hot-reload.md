@@ -77,7 +77,7 @@
 | 状态 | `Reload` 默认行为 | `Close` 行为 |
 | --- | --- | --- |
 | 宿主 Go 状态（宿主 struct、Engine 级数据） | 保留 | 由宿主决定 |
-| Host Module / Typed Service 实例 | 旧 Session 清理后为每个新 Session 重新创建 | 清理（`Close`/`Dispose`/`OnCleanup`） |
+| Host Module / Typed Service 实例 | 新 Session 预构建时先调用新 factory（先于旧 Session 清理），随后旧 Session 清理运行 | 清理（`Close`/`Dispose`/`OnCleanup`） |
 | Engine 级 Stream | 保留（数据通道属于 Engine） | 需宿主显式 `Close`；不随 Instance 自动销毁 |
 | Session JS 状态（signal、模块变量、闭包、effect） | **重置**（新 Session 从初始状态开始） | 丢弃 |
 | 原生临时/UI 状态（焦点、滚动、输入法组合、展开状态等） | 随节点树重建重置 | 销毁 |

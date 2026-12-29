@@ -99,7 +99,7 @@ export default function App() {
 
 ## 3. 行为与限制
 
-- **按 Session 构建**：module factory 每个 Session 调用一次（每个 Instance、每次 `Reload` 都会重新调用），`sess.OnCleanup` 在 `Reload`/`Close` 时执行；需要跨 Reload 保留的数据放在宿主 Go 结构体，而不是闭包局部变量。
+- **按 Session 构建**：module factory 每个 Session 调用一次（每个 Instance、每次 `Reload` 都会重新调用；Reload 先预构建新 Session 调用新 factory，再清理旧 Session），`sess.OnCleanup` 在 `Reload`/`Close` 时执行；需要跨 Reload 保留的数据放在宿主 Go 结构体，而不是闭包局部变量。
 - **JSON 形状**：参数/返回值只用字符串、数字、布尔、数组、对象、`nil`；Go 函数/指针/对象不会跨桥。返回非 nil `error` 在 JS 侧作为可 `catch` 异常抛出。
 - **权限边界**：同一 Engine 已注册的 specifier 在链接期都可见，不要依赖“未被 import 即不可调用”；必须在 `HostFunc` 内做参数、身份（例如 `HostSession.ID()`）与范围校验。不要无条件转发任意路径、命令或 URL。
 - **线程/重入**：`HostFunc` 在所属 Session 的 JS 事件循环 goroutine 上同步执行；共享 Go 数据要加锁。不要在宿主函数中调用 `Instance.Close()` / `Instance.Reload()`；耗时或高频推送走宿主异步队列 + [自定义控件与 Stream](./custom-widget-streams.md) 或宿主自身调度。

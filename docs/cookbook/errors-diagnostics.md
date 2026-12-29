@@ -41,7 +41,7 @@ case protocol.CodeTimeout, protocol.CodeMemoryLimit:
 }
 ```
 
-`Load`/`Reload` 返回的 `error` 可直接传给 `protocol.CodeOf(err)`；`Instance.Err()` 返回最近一次记录的结构化错误，成功 `Reload` 后清空。
+`Load`/`Reload` 返回的 `error` 可直接传给 `protocol.CodeOf(err)`；Reload 失败通常被 `*protocol.ReloadError` 包装（含 `Stage`/`Attempt`/`Generation`），用 `protocol.ReloadStageOf(err)` 获取阶段，`protocol.CodeOf` 透传原始错误类别；实例已关闭时仍直接返回 `protocol.ErrClosed`。`Instance.Err()` 返回最近一次记录的结构化错误，成功 `Reload` 后清空。
 
 ## 2. DevMode 与 Release
 
@@ -51,9 +51,9 @@ case protocol.CodeTimeout, protocol.CodeMemoryLimit:
 
 ## 3. `Instance.Diagnostics()` 与 `Stats()`
 
-- `Diagnostics()` 返回快照：`ID`、`State`（`active` / `error` / `closed` / `idle`）、`ErrCode`（`protocol.CodeOf(Error)`）、`Error`（原始结构化错误）、`Stats`。
-- `Stats()` 返回当前 Session/适配器计数：`Nodes`、`Styles`、`Callbacks`、`PendingOps`、`DroppedOps`、`Batches`、`AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases`；`Close` 后计数归零/实例为 `closed`。
-- 用途：日志、测试断言（例如 Reload 后 `Reloads` 递增、关闭后 `Nodes`/`LiveCanvases` 归零、`DroppedOps` 不异常增长）、AI 修复循环回传结构化错误。详细字段定义见 [`mygotsx.go`](../../mygotsx.go) 中 `InstanceDiagnostics` / `InstanceStats`。
+- `Diagnostics()` 返回快照：`ID`、`State`（`active` / `error` / `closed` / `idle`）、`ErrCode`（`protocol.CodeOf(Error)`）、`Error`（原始结构化错误）、`Stats`、`Reload`（`ReloadStatus`：`Generation`/`Attempts`/`Successes`/`Failures`/`Rollbacks`/最近成功失败尝试与阶段）；`Instance.ReloadStatus()` 可单独获取同一快照（Close 后仍可读历史）。
+- `Stats()` 返回当前 Session/适配器计数：`Nodes`、`Styles`、`Callbacks`、`PendingOps`、`DroppedOps`、`Batches`、`AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases`，以及打开期间的 `LiveShaders`、`Generation`、`ReloadAttempts`、`ReloadSuccesses`、`ReloadFailures`、`ReloadRollbacks`；`Close` 后计数归零/实例为 `closed`。
+- 用途：日志、测试断言（例如 Reload 后 `Reloads`/`Generation` 递增、关闭后 `Nodes`/`LiveCanvases`/`LiveShaders` 归零、`DroppedOps` 不异常增长）、AI 修复循环回传结构化错误。详细字段定义见 [`mygotsx.go`](../../mygotsx.go) 中 `InstanceDiagnostics` / `InstanceStats`。
 
 ## 4. JS 侧捕获与用户可见错误
 
@@ -88,13 +88,13 @@ export default function App() {
 ## 5. 错误卡片与“重新加载”
 
 - 运行期错误（未捕获 JS 异常、超时、内存超限、渲染错误等）使实例进入 Error 态，并在实例区域显示**原生错误卡片**；卡片由 Go 侧构建，不依赖 JS 仍可工作。其他 Instance 不受影响。
-- 卡片包含错误摘要/消息与“重新加载”按钮，并追加结构化上下文（错误类别、节点类型/ID、组件路径、属性、编译位置、超时/内存摘要、截断 JS 栈）。
+- 卡片包含错误摘要/消息与“重新加载”按钮，并追加结构化上下文（错误类别、节点类型/ID、组件路径、属性、编译位置、超时/内存摘要、截断 JS 栈）；v0.4 还显示 Reload 世代/尝试与最近成功/失败 Reload 摘要。DevMode 显示完整上下文，Release 仅保留类别与紧凑 Reload 摘要。
 - “重新加载”重载最近一次成功加载的源码（不改变首次 `Load` 的 `MountOptions`）；若最近成功源码不可用则进入错误态，后续可由宿主调用新的 `Instance.Reload(ctx, src)` 修复。
 - 不要在 JS 回调中调用 `Instance.Close()` / `Instance.Reload()`：会返回 `*protocol.BridgeError` 或存在死锁风险；由宿主在独立 goroutine/UI 逻辑调度。
 
 ## 6. 当前限制
 
-- 没有 source map：错误卡片与 `CompileError` 展示的是构建产物/截断 JS 栈定位，不映射回 TSX 源文件行列；开发期错误叠加层的世代/重试信息增强属 Phase 4 规划。
+- 没有 source map：错误卡片与 `CompileError` 展示的是构建产物/截断 JS 栈定位，不映射回 TSX 源文件行列；source map 与源码级定位属 Phase 5 规划。
 - 内存/超时后的 Runtime 状态不应假设完全可信，恢复优先使用 `Reload` 或重建实例。
 - 归档错误信任策略由宿主显式提供公钥，不包含信任库/吊销；详见 [security.md](../security.md) 第 6 节。
 - `MaxMemoryBytes`/`ExecTimeout` 默认 32 MiB/2s，超限实例进入错误态；资源限制属于同进程隔离，不是 OS 级边界。

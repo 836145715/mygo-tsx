@@ -48,7 +48,7 @@
 | 原生 UI 状态 | 随新根视图重建重置 | **保留旧 UI**（旧 Session 未关闭；暂存 Session 被丢弃） | 旧 Session 已关闭，界面进入错误态；不自动回滚旧视图 |
 | Session JS 状态 | 新 Session 从初始状态开始；启用 `EnableDevState` 时仅恢复 `defineDevState` 声明快照 | **保留旧 Session 状态** | 新 Session 失败；错误卡片显示 |
 | 宿主应用状态 | 保留（Go 宿主数据、Engine 缓存/流保留）；启用 `EnableDevState` 时经 `ExportHost`/`ImportHost` 显式导出/注入 | 保留（自定义导入失败时尽力恢复导出状态） | 保留；错误后可由宿主再次 Reload 恢复 |
-| Module / Service 实例 | 旧 Session 清理运行，新 Session 重新调用 factory 创建 | 不触发旧清理；新工厂若已构建则清理临时实例 | 旧已清理；新创建失败的新实例在错误前清理 |
+| Module / Service 实例 | 新 Session 预构建先调用新 factory，随后旧 Session 清理运行 | 不触发旧清理；新工厂若已构建则清理临时实例 | 旧已清理；新创建失败的新实例在错误前清理 |
 | 持久化状态 | 不自动变更；宿主可在重载前后读写 | 不变 | 不变 |
 
 补充：

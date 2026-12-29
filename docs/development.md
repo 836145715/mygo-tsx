@@ -22,7 +22,7 @@ mygo-tsx/
 │   ├── cli/                    # @mygo-tsx/cli：build / dev
 │   └── <reference-lib>/        # 可选参考组件库（独立演进）
 ├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / dev-state / typed-bindings 等）
-├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs
+├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs、verify.mjs、check-drift.mjs（+ 自测）
 └── docs/                       # 对外文档中心 docs/README.md 与内部记录 docs/notes/
 ```
 
@@ -61,6 +61,7 @@ mygo-tsx/
 - VS Code TS Server 直接打开示例 TSX 即可正确解析 JSX 类型，不会出现 `TS2875`（找不到 JSX 类型）错误；`paths` 解析不要求先有 `node_modules`；
 - `npm run typecheck:examples` / `npm run typecheck:example` 使用同一配置，无需额外命令行参数；
 - 宿主模块/服务（如 `host:calculator`）的类型通过 ambient `.d.ts` 提供：在入口 TSX 顶部加 `/// <reference path="./host-bindings.d.ts" />`，并确保 tsconfig include 覆盖该文件；生成命令见 [typed-bindings.md](./typed-bindings.md)；
+- `tsconfig.json` 默认 `skipLibCheck: true`；`npm run typecheck:typed-bindings` 使用 `tsconfig.typed-bindings.json`（`skipLibCheck: false`，覆盖 typed-bindings 示例、生成声明与 core 类型）严格校验生成的 `.d.ts`，已纳入 `npm run verify` / `verify:full`；
 - 修改 `packages/core/src` 或参考组件库源码时，类型检查与 `npm run build:core` 同步是必要的本地步骤。
 
 ## 4. 本地验证命令
@@ -68,12 +69,19 @@ mygo-tsx/
 不要运行/等待/触发 GitHub Actions CI（`ci.yml` 仅 `workflow_dispatch` 手动触发）；以下本地验证是日常与提交前的依据。
 
 ```sh
+# 统一入口（推荐；步骤与参数见 docs/verification.md）
+npm run verify                     # fast：typecheck、typed-bindings 严格门禁、单测、drift 自测、--check、vet/gofmt、Go 核心包
+npm run verify:full                # full：+ check:drift、build:examples、go test ./...、Gallery 无头、-race
+npm run check:drift                # 只读契约/生成物/版本/文档计数/相对链接检查
+npm run test:drift                 # 漂移检查辅助函数自测
+
 npm install
 npm run build:core                 # 同步 runtime/*_virtual.js（修改 core 后必须执行）
 npm run test:core                  # @mygo-tsx/core 响应式/组件单元测试（Node）
 npm run test:mygoui                # 参考组件库主题 Token 与组件行为单测（Node）
 npm run typecheck:examples         # 示例 + core/mygoui 源码 TSX 类型检查
-npm run build:examples             # 构建全部参考示例（含 typed-bindings、dev-state 等）
+npm run typecheck:typed-bindings   # 生成 .d.ts 的 skipLibCheck=false 严格类型检查
+npm run build:examples             # 构建全部参考示例（含 dev-state、gallery、typed-bindings）
 npm run build:example              # 只构建 examples/counter
 npm run build:dev-state            # 只构建 examples/dev-state
 npm run build:typed-bindings       # 只构建 examples/typed-bindings
@@ -149,6 +157,7 @@ node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
 - **脚本**：
   - `scripts/build-core.mjs`：构建 `@mygo-tsx/core` 并同步 `runtime/core_virtual.js`、`runtime/jsx_runtime_virtual.js`；
   - `scripts/test-core.mjs` / `scripts/test-mygoui.mjs`：用 esbuild 打包测试并用 Node 执行；
+  - `scripts/verify.mjs`（`npm run verify` / `verify:full`）与 `scripts/check-drift.mjs`（`npm run check:drift` + `scripts/check-drift.test.mjs`）：统一本地验证与只读漂移检查；
   - `npm run generate:typed-bindings` / `npm run build:typed-bindings`：typed service 声明与示例产物；
 - **归档工具**：
 

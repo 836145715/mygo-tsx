@@ -86,25 +86,26 @@ node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --outfile dist/ui.js \
 本地无头验证：
 
 ```sh
-npm run test:core
-npm run test:mygoui
-npm run typecheck:examples
-npm run build:examples
-go vet ./... && gofmt -l .
-CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
+npm run verify                     # 快速统一验证（typecheck/typed-bindings 门禁/单测/漂移自测/--check/vet/gofmt/Go 核心包）
+npm run verify:full                # 发布前完整验证（含 check:drift、build:examples、go test ./...、Gallery、-race）
+npm run check:drift                # 只读契约/生成物/版本/catalog 计数/相对链接检查
+npm run test:drift                 # 漂移检查辅助函数自测
+npm run typecheck:typed-bindings   # 生成 .d.ts 的 skipLibCheck=false 严格类型门禁
+npm run build:examples             # 构建全部参考示例（含 dev-state、Gallery、typed-bindings）
 ```
 
-真实窗口 smoke 默认 opt-in（需要桌面显示环境），详见 [`docs/testing-and-performance.md`](./docs/testing-and-performance.md) 与各示例 README。GitHub Actions `ci.yml` **仅支持手动触发**（`workflow_dispatch`），不随 push/PR 自动运行；日常验证以本地命令为准。
+也可单独运行 `npm run test:core`、`npm run test:mygoui`、`npm run typecheck:examples`、`go vet ./... && gofmt -l .`、`CGO_ENABLED=0 go test ./... -count=1 -timeout 300s`。真实窗口 smoke 默认 opt-in（需要桌面显示环境），详见 [`docs/testing-and-performance.md`](./docs/testing-and-performance.md) 与各示例 README；统一验证入口与参数见 [`docs/verification.md`](./docs/verification.md)。GitHub Actions `ci.yml` **仅支持手动触发**（`workflow_dispatch`），不随 push/PR 自动运行；日常验证以本地命令为准。
 
 ## 文档目录
 
-文档中心：[`docs/README.md`](./docs/README.md)（按 Getting Started / Concepts / Guides / Architecture / Reference / Development / Design Notes 分类）。
+文档中心：[`docs/README.md`](./docs/README.md)（按 Getting Started / Concepts / Guides / Cookbook / Architecture / Reference / Development / Design Notes 分类）。
 
 | 分类 | 文档 |
 | --- | --- |
 | Getting Started | [`docs/getting-started.md`](./docs/getting-started.md) |
 | Concepts | [`docs/concepts.md`](./docs/concepts.md) · [`docs/extensions.md`](./docs/extensions.md) · [`docs/state-and-persistence.md`](./docs/state-and-persistence.md) |
-| Guides | [`docs/hot-reload.md`](./docs/hot-reload.md) · [`docs/development.md`](./docs/development.md) · [`docs/testing-and-performance.md`](./docs/testing-and-performance.md) · [`docs/security.md`](./docs/security.md) |
+| Guides | [`docs/hot-reload.md`](./docs/hot-reload.md) · [`docs/development.md`](./docs/development.md) · [`docs/verification.md`](./docs/verification.md) · [`docs/testing-and-performance.md`](./docs/testing-and-performance.md) · [`docs/security.md`](./docs/security.md) |
+| Cookbook | [`docs/cookbook/README.md`](./docs/cookbook/README.md)（宿主模块、typed bindings、自定义控件与 Stream、状态共享、热重载、样式主题、测试、错误诊断） |
 | Architecture | [`docs/01-requirements.md`](./docs/01-requirements.md) · [`docs/02-architecture.md`](./docs/02-architecture.md) · [`docs/03-roadmap.md`](./docs/03-roadmap.md) |
 | Reference | [`docs/AI_COMPONENT_SPEC.md`](./docs/AI_COMPONENT_SPEC.md) · [`docs/typed-bindings.md`](./docs/typed-bindings.md) · [`packages/core/index.d.ts`](./packages/core/index.d.ts) · [`CHANGELOG.md`](./CHANGELOG.md) |
 | Design Notes | [`docs/design-rationale.md`](./docs/design-rationale.md) · [`docs/faq.md`](./docs/faq.md) |

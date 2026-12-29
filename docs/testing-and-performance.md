@@ -84,6 +84,8 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke
 ### 3.1 常规无头测试
 
 ```sh
+npm run verify           # 统一本地验证入口（fast）
+npm run verify:full      # 发布前完整验证（full）
 npm install
 npm run test:core
 npm run test:mygoui
@@ -94,7 +96,7 @@ CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
 CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 ```
 
-详细说明见 [development.md](./development.md)。
+详细说明见 [development.md](./development.md)；统一入口与漂移检查见 [verification.md](./verification.md)。
 
 ### 3.2 指标基准（opt-in）
 

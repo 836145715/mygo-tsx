@@ -111,7 +111,7 @@ go run ./cmd/mygotsx-bindings \
   --out examples/typed-bindings/src/host-bindings.d.ts --check
 ```
 
-服务可在 struct 注释中声明 `// mygotsx:service host:<name>`，也可用 `--bind host:<name>=Type` 手动映射（可重复）；生成器只处理单个 Go 包，输出确定性 ambient `.d.ts`（模块/方法/interface 排序），不生成 TS wrapper。仓库脚本：`npm run generate:typed-bindings`、`npm run build:typed-bindings`。
+服务可在 struct 注释中声明 `// mygotsx:service host:<name>`，也可用 `--bind host:<name>=Type` 手动映射（可重复）；生成器只处理单个 Go 包，输出确定性 ambient `.d.ts`（模块/方法/interface 排序），不生成 TS wrapper。仓库脚本：`npm run generate:typed-bindings`、`npm run typecheck:typed-bindings`（`skipLibCheck: false` 严格门禁）、`npm run build:typed-bindings`；`npm run check:drift`/`verify` 会执行 `--check` 与严格类型检查。
 
 ## 4. 自定义原生控件：`RegisterWidget`
 

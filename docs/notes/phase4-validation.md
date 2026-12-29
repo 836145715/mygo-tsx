@@ -5,7 +5,7 @@
 | 日期 | 2026-12-29 |
 | 环境 | Windows 11 amd64 桌面实机；Go 1.27.3；Node v23.11.1；npm 10.9.2；MyGo `v1.0.0-beta.17`；moejs `v0.1.1`；esbuild `0.28.2`；TypeScript `7.1.2` |
 | 版本 | v0.4.0（协议 v1；`protocol.EngineVersion` / CLI `minEngineVersion` / `@mygo-tsx/core` meta 统一 `0.4.0`） |
-| 关联文档 | [`03-roadmap.md`](../03-roadmap.md)、[`hot-reload.md`](../hot-reload.md)、[`state-and-persistence.md`](../state-and-persistence.md)、[`extensions.md`](../extensions.md)、[`testing-and-performance.md`](../testing-and-performance.md) |
+| 关联文档 | [`03-roadmap.md`](../03-roadmap.md)、[`hot-reload.md`](../hot-reload.md)、[`state-and-persistence.md`](../state-and-persistence.md)、[`extensions.md`](../extensions.md)、[`testing-and-performance.md`](../testing-and-performance.md)、[`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md) |
 | 边界 | 本地无头/竞态/长稳与 Windows 真实窗口 smoke 已执行；**未运行/等待 GitHub Actions CI**；macOS/Linux 真实窗口未在本机验证 |
 
 ## 1. 工作项完成核对

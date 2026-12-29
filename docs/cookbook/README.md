@@ -1,8 +1,8 @@
 # 开发 Cookbook
 
-这组短文档按“我要做什么”组织，给出**与当前 v0.3 实现一致**的最小可用配方、真实示例/API 入口和限制说明。它们不是完整规范；完整说明请回到 [文档中心](../README.md)，本地验证入口见 [verification.md](../verification.md)。
+这组短文档按“我要做什么”组织，给出**与当前 v0.4.0 实现一致**的最小可用配方、真实示例/API 入口和限制说明。它们不是完整规范；完整说明请回到 [文档中心](../README.md)，本地验证入口见 [verification.md](../verification.md)。
 
-约定的阅读方式：先复制“最小可用示例”，再按“限制与注意”核对当前版本没有提供的规划能力（Phase 4/5 内容不会写成已支持）。
+约定的阅读方式：先复制“最小可用示例”，再按“限制与注意”核对当前版本没有提供的规划能力（Phase 5/6 内容不会写成已支持）。
 
 ## 按场景查找
 
@@ -27,7 +27,7 @@
 ## 当前版本边界（速记）
 
 - `Reload` 是整 Session 重建：JS signal/模块级变量默认重置；宿主 Go 状态保留，module/service 每 Session 重新创建。
-- 没有内置 Instance store/Provider、路由包、storage 包、DevTools、source map；通用 Dev Bridge 与状态快照/注入在 Phase 4 规划，细粒度状态保持 HMR 在 Phase 5 规划。
+- 当前版本（v0.4.0，协议 v1）已支持整 Session 重建的 `Reload` 失败回滚/取消/指标、通用 Dev Bridge 与 CLI `--on-build`/`--on-reload` 通知、开发错误叠加层增强、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 `npm run verify`/`check:drift` 本地验证；没有内置 Instance store/Provider、路由包、storage 包、DevTools、source map；细粒度状态保持 HMR 与这些能力在 Phase 5（v0.5）规划。
 - typed service 仅支持同步调用与 JSON 形状类型；不支持 Promise/`context.Context`/事件订阅。
 - 样式只用原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不使用 Tailwind/CSS class/CSS 字符串。
 - 真实窗口 smoke 与性能指标是 opt-in；不运行/不等待 CI。

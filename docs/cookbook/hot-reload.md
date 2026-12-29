@@ -1,10 +1,10 @@
-# 热重载（当前实现）
+# 热重载（当前实现 v0.4）
 
-适用于：开发期修改 TSX 后重建产物、由宿主调用 `Instance.Reload` 替换界面；了解失败时旧 Session 是否保留、状态会丢什么。
+适用于：开发期修改 TSX 后重建产物、由宿主调用 `Instance.Reload` 替换界面，或通过 Dev Bridge 把构建结果通知接入宿主；了解失败时旧 Session 是否保留、状态会丢什么。
 
 完整语义、失败矩阵与规划见 [hot-reload.md](../hot-reload.md)；状态归属见 [state-and-persistence.md](../state-and-persistence.md) 与 [state-sharing.md](./state-sharing.md)。
 
-## 1. `mygo-tsx dev` 监听重建
+## 1. `mygo-tsx dev` 监听重建与 Dev Bridge
 
 ```sh
 node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
@@ -13,15 +13,15 @@ node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx \
   --outfile dist/ui.js \
   --module-id demo \
   --manifest dist/manifest.json \
+  --on-build "node scripts/notify-host.mjs" \
   --on-reload "node scripts/notify-host.mjs"
 ```
 
 - 监听入口所在目录（含本地相对 import 模块），文件变化去抖约 50 ms 后重建；构建中到达的变更排队。
-- 构建失败保留上次成功产物，不写半成品；manifest 写入 `{ "generation": N, "ok": false, "outfile": ..., "entry": ..., "error": "...", "builtAt": ... }`（`generation` 保持上次成功值）。
-- 构建成功后写产物并更新 manifest：`{ "generation": N, "ok": true, "outfile": ..., "entry": ..., "moduleId": ..., "protocolVersion": 1, "builtAt": ... }`。
-- `--on-reload` 在成功重建后异步执行，并设置环境变量：`MYGO_TSX_RELOAD_FILE`（产物绝对路径）、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`，指定 `--module-id` 时还有 `MYGO_TSX_RELOAD_MODULE_ID`（也支持 `MYGO_TSX_ON_RELOAD` 环境变量提供命令）。
-
-运行时本身不内置文件监听；宿主可选择监听 manifest 的 `ok/generation` 后读取 `outfile`，或通过回调脚本通知宿主进程再重读产物。
+- 构建失败保留上次成功产物，不写半成品；失败 manifest 写 `{ "schema": 1, "generation": N, "ok": false, "outfile": ..., "entry": ..., "moduleId": ..., "protocolVersion": 1, "error": "...", "builtAt": ... }`（`generation` 保持上次成功值）。
+- 构建成功后写产物并更新 manifest：`{ "schema": 1, "generation": N, "ok": true, "outfile": ..., "entry": ..., "moduleId": ..., "protocolVersion": 1, "builtAt": ... }`。
+- `--on-build` 在每次构建尝试（成功/失败）后异步执行，设置 `MYGO_TSX_RELOAD_SCHEMA`（`1`）、`MYGO_TSX_RELOAD_OK`（`1`/`0`）、`MYGO_TSX_RELOAD_FILE`、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`、`MYGO_TSX_RELOAD_BUILT_AT`、可选 `MYGO_TSX_RELOAD_MODULE_ID`，失败时额外设置 `MYGO_TSX_RELOAD_ERROR`；`--on-reload` 仅在成功后执行（也支持 `MYGO_TSX_ON_BUILD`/`MYGO_TSX_ON_RELOAD` 环境变量）。
+- 通用 Dev Bridge `mygotsx/devbridge`（Event schema v1、`Bus`、`FileWatcher`、`Host.Apply`）不依赖 CLI：宿主监听 manifest 或直接 `Bus.Publish` 即可驱动 `Instance.Reload`；`ok:false` 事件不会调用 Reload，旧界面保持不变。宿主接入示例见 [hot-reload.md](../hot-reload.md) 第 4 节。
 
 ## 2. 宿主调用 `Instance.Reload`
 
@@ -36,24 +36,26 @@ func reloadFrom(ctx context.Context, inst *mygotsx.Instance, uiPath string) erro
 }
 
 engine := mygotsx.NewEngine(mygotsx.EngineOptions{
-    DevMode: true, // 开发期：未知组件/属性/Token/动画/图形配置返回结构化 RenderError
+    DevMode: true, // 开发期：未知组件/属性/Token/动画/图形配置返回结构化 RenderError，错误卡片显示完整上下文
 })
 ```
 
-当前 `Reload` 是**整 Session 重建**：
+当前 `Reload` 是**整 Session 重建**，但 v0.4 采用暂存新 Session 后两阶段换装：
 
-1. 在关闭旧 Session 之前完成读取、归档签名校验、协议元信息校验、宿主模块/Service 工厂构建与编译；这些阶段失败会返回结构化错误并**保留旧 Session 与旧 UI**。
-2. 关闭旧 Session：旧 Handle 立即失效，旧 JS 事件循环终止，旧 `OnCleanup` / Service `Close`/`Dispose` 清理、旧 UI 清理先入队。
-3. 为新 Session 重新调用模块/Service 工厂、挂载新根组件、替换根视图；`Stats().Reloads`/`Builds`/`Cleanups` 更新，`Instance.Err()` 清空。
-4. 进入换装阶段后若新 Session 创建/挂载失败，**不会回滚旧视图**，实例进入错误态并显示错误卡片；再次 `Reload` 可恢复。
+1. 在扰动旧 Session 之前完成读取、归档签名校验、协议元信息校验、宿主模块/Service 工厂构建与编译；这些阶段失败保留旧 Session、旧 Handle 与旧 UI。
+2. 可选导出/注入显式状态（仅启用 `EnableDevState` 时），随后在独立缓冲调度器上创建并预挂载新 Session；此阶段任何修改 UI 的回调都被缓冲。状态恢复/新 Session 创建/Mount 失败都会丢弃暂存 Session 并保留旧 Session 与旧 UI。
+3. 新 Session 挂载成功后提交换装：旧 Handle 立即失效，旧 JS 事件循环终止，旧 `OnCleanup` / Service `Close`/`Dispose` 清理与旧 UI 清理先入队，然后把新 Session 初始批次替换根视图；`Reload`/Close 与并发 Reload 串行化并支持 `ctx` 取消/超时。
+4. 只有成功提交后才关闭旧 Session；提交后的新 Session 运行期 JS 错误进入可恢复错误态并显示错误卡片，再次 `Reload` 或点击“重新加载”可恢复。
 
-其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload` 返回 `*protocol.BridgeError`；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。
+失败（除关闭后返回 `protocol.ErrClosed` 外）包装为 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`），`protocol.ReloadStageOf(err)` 返回阶段，`protocol.CodeOf(err)` 透传原始类别。其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload`/`Close` 被拒绝；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。
 
 ## 3. 状态与恢复
 
-- **会重置**：JS signal、模块级变量、闭包、effect、组件局部状态；原生滚动/焦点/输入法/展开状态随新节点树重建；Host Module / Service 实例为新 Session 重新创建（旧实例清理）。
+- **会重置**：JS signal、模块级变量、闭包、effect、组件局部状态；原生滚动/焦点/输入法/展开状态随新节点树重建；Host Module / Service 实例为新 Session 重新调用 factory 创建（新 Session 工厂先于旧 Session 清理预构建）。
 - **会保留**：宿主 Go 结构体与 Engine 级注册表/Stream/缓存（`NewStream` 的生命周期由宿主管理）；持久化存储由宿主读写。
-- **恢复手段**：把需要保留的业务数据放宿主 Go，通过 `RegisterModule`/`RegisterService` 在新 Session 挂载时读取并写入初始 signal（见 [state-sharing.md](./state-sharing.md)）；或首次 `Load` 用 `MountOptions.Props` 注入，重载后由宿主模块提供最新值。
+- **恢复手段**：
+  1. 把需要保留的业务数据放宿主 Go，通过 `RegisterModule`/`RegisterService` 在新 Session 挂载时读取并写入初始 signal（见 [state-sharing.md](./state-sharing.md)）；或首次 `Load` 用 `MountOptions.Props` 注入。
+  2. 开发期可选启用 `EnableDevState(DevStateHooks{ExportHost, ImportHost})` + TSX `defineDevState({ snapshot, restore })`，仅恢复显式声明的粗粒度宿主/JS 状态（也可手动 `ExportDevState`/`RestoreDevState`；默认关闭，不等同于完整 HMR）。示例见 [`examples/dev-state`](../../examples/dev-state/README.md)。
 
 ```tsx
 // 新 Session 挂载时从宿主读取，而不是期待旧 JS 状态自动保留
@@ -63,13 +65,13 @@ const state = signal(initial);
 
 ## 4. 错误卡片与开发排障
 
-- 运行期错误在实例区域显示原生错误卡片（摘要、诊断上下文、“重新加载”按钮）；“重新加载”重载最近一次成功加载的源码，不改变 `MountOptions`；其他 Instance 不受影响。
-- 开发期开启 `EngineOptions{DevMode: true}` 获取组件路径/属性/节点等结构化诊断；`Instance.Diagnostics()` / `Stats()` 可打印状态、错误码与计数，见 [errors-diagnostics.md](./errors-diagnostics.md)。
-- 修改 `packages/core/src` 后需运行 `npm run build:core` 同步 `runtime/*_virtual.js`；本地验证用 `npm run verify`（见 [verification.md](../verification.md)）。
+- 运行期错误在实例区域显示原生错误卡片（摘要、诊断上下文、“重新加载”按钮）；v0.4 卡片显示错误类别、节点/组件路径、属性、编译位置、Reload 世代与尝试及最近成功/失败 Reload；DevMode 显示完整诊断，Release 降级为类别与紧凑 Reload 摘要。“重新加载”重载最近一次成功加载的源码，不改变 `MountOptions`；其他 Instance 不受影响。
+- `Instance.Diagnostics()` / `Stats()` / `ReloadStatus()` 可打印状态、错误码、Reload 计数/世代与 `LiveShaders` 等指标，见 [errors-diagnostics.md](./errors-diagnostics.md)。
+- 修改 `packages/core/src` 后需运行 `npm run build:core` 同步 `runtime/*_virtual.js`；本地验证优先用 `npm run verify`（或 `npm run verify:full`）与 `npm run check:drift`（见 [verification.md](../verification.md)）。
 
 ## 5. 规划中（当前未实现）
 
-- 通用 Dev Bridge 正式契约与多构建器接入、状态快照/注入增强、开发错误叠加层增强、换装失败完整回滚/恢复策略：**Phase 4 规划**。
-- 细粒度状态保持 HMR、模块依赖图与 accept/dispose、路由/store 保持、样式快刷、DevTools、source map：**Phase 5 规划**。
+- 细粒度状态保持 HMR、模块依赖图与 accept/dispose、路由/store 保持、样式快刷、DevTools、source map：**Phase 5（v0.5）规划**。
+- 生产持久化/storage 包等：**Phase 6 / Backlog**。
 
 详细范围与边界以 [hot-reload.md](../hot-reload.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面。

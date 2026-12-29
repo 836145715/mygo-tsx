@@ -9,7 +9,7 @@
 | 命令 | 模式 | 用途 |
 | --- | --- | --- |
 | `npm run verify` | `fast`（默认） | 日常快速反馈；约十几秒到约一分钟（取决于 Go 包缓存与本机） |
-| `npm run verify:full` | `full` | 发布前完整本地验证（含 `build:examples`、Go 全量无头、Gallery 无头与 `-race`） |
+| `npm run verify:full` | `full` | 发布前完整本地验证（含 `check:drift`、typed-bindings 门禁、`build:examples`、Go 全量无头、Gallery 无头与 `-race`） |
 | `node scripts/verify.mjs <fast\|full> [选项]` | 任意 | 直接调用脚本并传参 |
 
 脚本只使用 Node 标准库与已安装依赖（无新增依赖），通过 `child_process` 设置环境变量，不依赖 shell 专属语法，Windows / macOS 行为一致。任一必需步骤失败即非 0 退出；每步输出 `PASS`/`FAIL`、耗时、失败命令与输出摘要。
@@ -19,6 +19,7 @@
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
 | `typecheck` | `tsc -p tsconfig.json` | 等价 `npm run typecheck:examples`（示例 + core/mygoui 源码） |
+| `typed-bindings-typecheck` | `tsc -p tsconfig.typed-bindings.json` | 等价 `npm run typecheck:typed-bindings`（`skipLibCheck: false` 严格校验生成 `.d.ts` 与示例 TSX） |
 | `core-tests` | `node scripts/test-core.mjs` | `@mygo-tsx/core` 响应式/组件单测 |
 | `mygoui-tests` | `node scripts/test-mygoui.mjs` | 参考组件库 Token/组件行为单测 |
 | `drift-tests` | `node --test scripts/check-drift.test.mjs` | 漂移检查辅助函数自测 |
@@ -32,20 +33,20 @@
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
 | `drift` | `node scripts/check-drift.mjs` | 见第 2 节（含虚拟模块同步、绑定声明、版本、文档计数、相对链接） |
-| `core-tests` / `mygoui-tests` / `typecheck` / `drift-tests` | 同 `fast` | — |
-| `build-examples` | `npm run build:examples` | 构建全部参考示例（含 Gallery、typed-bindings） |
+| `typecheck` / `typed-bindings-typecheck` / `core-tests` / `mygoui-tests` / `drift-tests` / `bindings-check` | 同 `fast` | — |
+| `build-examples` | `npm run build:examples` | 构建全部参考示例（含 `dev-state`、Gallery、typed-bindings） |
 | `go-vet` / `gofmt` | 同 `fast` | — |
 | `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip） |
 | `gallery-headless` | `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s` | Gallery 无头测试单独显式步骤 |
 | `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 较慢；可用 `--skip=go-race` 单独跳过并在报告中注明 |
 
-`full` 结束时打印 opt-in 指标/真实窗口 smoke 提示（脚本不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`）。
+`full` 结束时打印 opt-in 指标/真实窗口 smoke 提示（脚本不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`），包括 Phase 4 混合 Reload 指标与 Launcher/Gallery 指标、真实窗口 smoke 命令。
 
 ### 1.3 参数
 
 ```sh
 node scripts/verify.mjs fast --list
-node scripts/verify.mjs fast --only=bindings-check,go-vet
+node scripts/verify.mjs fast --only=bindings-check,typed-bindings-typecheck,go-vet
 node scripts/verify.mjs fast --skip=go-core-tests
 node scripts/verify.mjs full --skip=go-race,gallery-headless
 node scripts/verify.mjs fast --fail-fast --verbose
@@ -79,7 +80,8 @@ node scripts/verify.mjs fast --fail-fast --verbose
 `verify` 只是对现有本地命令的统一编排，没有替代它们：
 
 - 修改 `packages/core/src` 后仍应运行 `npm run build:core` 并提交 `runtime/*_virtual.js`；`check:drift` 只验证是否已同步。
-- 只构建单个示例仍可用 `npm run build:example` / `build:gallery` / `build:typed-bindings` 等。
+- 只构建单个示例仍可用 `npm run build:example` / `build:dev-state` / `build:gallery` / `build:typed-bindings` 等。
+- `typed-bindings` 声明改动的本地门禁为 `npm run generate:typed-bindings` 后运行 `npm run typecheck:typed-bindings` 与 `npm run check:drift`（或 `npm run verify`，其已包含 `--check` 与严格类型检查）。
 - 真实窗口 smoke（`MYGO_TSX_*_WINDOW=1`）与性能/长稳指标（`MYGO_TSX_*_METRICS=1`）保持 opt-in，命令见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
 - 新增验证/检查脚本在提交前应保持 `npm run verify`、`npm run check:drift` 与 `npm run test:drift` 全部通过。
 

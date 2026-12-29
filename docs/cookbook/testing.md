@@ -120,8 +120,11 @@ CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v -timeout 300s
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run '^TestGalleryHeadless$' -count=1 -v
 
 # 真实窗口 GPU/交互/Reload/IME smoke（需要桌面会话；默认 skip）
-MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindow -count=1 -v -timeout 180s
+MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke -count=1 -v -timeout 180s
 MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s
+
+# Phase 4 混合 Reload 长稳/指标（opt-in；默认全量仍跑 30 轮无泄漏断言）
+MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v -timeout 240s
 ```
 
 PowerShell 用 `$env:MYGO_TSX_SMOKE_WINDOW='1'` 等设置环境变量；真实窗口 smoke 与性能指标默认 `t.Skip`，`go test ./...` 不会挂起。性能/长稳指标（`MYGO_TSX_*_METRICS=1`）的开关与口径见 [testing-and-performance.md](../testing-and-performance.md) 与各示例 README。
@@ -130,13 +133,15 @@ PowerShell 用 `$env:MYGO_TSX_SMOKE_WINDOW='1'` 等设置环境变量；真实�
 
 ```sh
 npm install
-npm run verify          # fast：typecheck、core/mygoui 单测、漂移自测、bindings --check、go vet、gofmt、Go 核心包
-npm run verify:full     # 发布前：含 check:drift、build:examples、go test ./...、Gallery、-race（可 --skip=go-race）
-npm run check:drift     # 只读契约/生成物/文档链接/版本/catalog 计数检查
+npm run verify          # fast：typecheck、typed-bindings 严格类型检查、core/mygoui 单测、漂移自测、bindings --check、go vet、gofmt、Go 核心包
+npm run verify:full     # 发布前：含 check:drift、build:examples（含 dev-state/Gallery/typed-bindings）、go test ./...、Gallery、-race（可 --skip=go-race）
+npm run check:drift     # 只读契约/生成物/文档链接/版本/文档计数检查
 npm run test:drift      # 漂移检查辅助函数自测
+npm run typecheck:typed-bindings  # 生成 .d.ts 的 skipLibCheck=false 严格类型门禁
+npm run generate:typed-bindings   # 修改绑定 Go 源码后重新生成声明
 ```
 
-`fast` 默认不运行 `build:examples`、各示例无头/真实窗口测试、`adapter`/`compiler`/`archive` 与 `-race`；`full` 覆盖这些无头项。逐步骤说明与 `--skip`/`--only`/`--fail-fast`/`--list` 用法见 [verification.md](../verification.md)。**不要运行/等待/触发 GitHub Actions CI**（`ci.yml` 仅手动触发）。
+`fast` 默认不运行 `build:examples`、各示例无头/真实窗口测试、`adapter`/`compiler`/`archive` 与 `-race`；`full` 覆盖这些无头项与 `check:drift`。逐步骤说明与 `--skip`/`--only`/`--fail-fast`/`--list` 用法见 [verification.md](../verification.md)。**不要运行/等待/触发 GitHub Actions CI**（`ci.yml` 仅手动触发）。
 
 ## 4. 限制
 

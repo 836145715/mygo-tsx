@@ -3,6 +3,7 @@
 - 日期：2026-12-29
 - 分支：`836145715/typed-bindings`（worktree 开发；已合并入 `main`，合并与冲突解决见 [`merge-typed-bindings.md`](./merge-typed-bindings.md)；未触发 GitHub Actions CI / `workflow_dispatch`）
 - 使用说明/类型映射/生成器/限制：[`docs/typed-bindings.md`](../typed-bindings.md)
+- 后续独立验证与边界修复（命名指针、`Record` 遮蔽、参数名冲突、非 ASCII 方法名、生命周期文档、严格类型门禁等）见 [`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)；本记录中早期实现描述已按修复后行为以独立验证记录为准。
 
 ## 1. 实现摘要
 
@@ -26,7 +27,7 @@
 
 - `bindinggen/bindinggen.go`：仅标准库 `go list -json` / `go list -deps -export -e -json`、`go/parser`、`go/types`、`go/importer.ForCompiler("gc", ...)`、`go/ast`；**未新增 Go 依赖**（`go.mod`/`go.sum` 未改）。
   - 服务发现：类型 doc 注释 `// mygotsx:service host:<name>` 或 `--bind host:<name>=Type`；重复 specifier、缺失类型、非 struct、重复 marker 报错；无服务报错。
-  - 输出：每个 service 一个 `declare module "host:<name>"`；方法按名排序、interface 按类型名排序、模块按 specifier 排序（输出确定性）；struct interface 递归收集、模块内去重、自引用递归合法；JSON tag→属性名（非法标识符用引号）、`omitempty`→可选属性、pointer→`| null`、`[]T`、`map[string]T`→`Record<string, T>`、`time.Time`→`string`；Go doc→JSDoc + 错误返回附 `@throws`。
+  - 输出：每个 service 一个 `declare module "host:<name>"`；方法按名排序、interface 按类型名排序、模块按 specifier 排序（输出确定性）；struct interface 递归收集、模块内去重、自引用递归合法；JSON tag→属性名（非法标识符用引号）、`omitempty`→可选属性、pointer→`| null`、`[]T`、`map[string]T`→`Record<string, T>`（模块内存在名为 `Record` 的 DTO 时改用等价 `{ [key: string]: T }` 避免遮蔽，见独立验证记录 #3）、`time.Time`→`string`；Go doc→JSDoc + 错误返回附 `@throws`。
   - 不支持类型（channel/func/interface/array/map 非 string key/指针的指针/匿名 struct/跨包 struct/embedded/不支持 tag 选项/重复字段/变参/多非错误返回/无方法/type-check 错误等）返回非 0 错误并指出方法/字段与原因，不生成 `any`。
   - `--check`：不写入，与现有 `--out` 字节比较；一致退出 0，漂移/缺失/不可读退出 1。
 - `cmd/mygotsx-bindings/main.go`：`--pkg` / `--out` / `--check` / 可重复 `--bind`；用法错误退出 2，生成/检查失败退出 1；退出码可测试（`run(args, stdout, stderr) int`）。
@@ -34,7 +35,7 @@
 ### 示例与脚本
 
 - `examples/typed-bindings/`：`bindings/bindings.go`（`Calculator` + `Close`，`Store` + `OnCleanup`）、`main.go`、`src/host-bindings.d.ts`（生成并提交）、`src/ui.tsx`（直接 `import { ... } from "host:calculator" / "host:store"`，类型化调用、struct/slice/map/bool/error/非法参数/列表显示）、`typed_bindings_test.go`（真实 CLI 构建 TSX + `ui.NewTester` 无头验证成功/错误/多实例隔离/Reload/Close 清理）、`README.md`。
-- `package.json`：新增 `build:typed-bindings` 并纳入 `build:examples`；新增 `generate:typed-bindings`；`typecheck:examples` 通过既有 `examples/**/*.d.ts` / `*.tsx` include 覆盖该示例。
+- `package.json`：新增 `build:typed-bindings` 并纳入 `build:examples`；新增 `generate:typed-bindings`；后续独立验证新增 `typecheck:typed-bindings`（`skipLibCheck: false` 严格类型门禁，见独立验证记录）；`typecheck:examples` 通过既有 `examples/**/*.d.ts` / `*.tsx` include 覆盖该示例。
 
 ## 2. 本地验证命令与结果
 

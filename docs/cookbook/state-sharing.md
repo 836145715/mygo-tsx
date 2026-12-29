@@ -58,11 +58,11 @@ export default function App() {
 
 - **组件卸载**：`Show` 分支移除、`For` 行移除或节点卸载时，组件 owner 销毁：组件内创建的 signal 不再被界面引用，`effect` 与 `onCleanup` 注册的清理会执行（组件函数内调用 `onCleanup` 绑定到该组件/节点 owner）。
 - **模块级 store**：同一 Session 内跨页面/组件切换保留；但不要依赖顶层 `effect` 的卸载语义做资源管理。
-- **Reload**：`Instance.Reload` 当前是整 Session 重建。旧 Session 的 signal、模块级变量、闭包、effect 全部丢弃并重置；新 Session 从模块初始值开始。宿主 Go 状态保留；Module/Service 工厂为新 Session 重建（旧 Session 先清理）。
+- **Reload**：`Instance.Reload` 当前是整 Session 重建。旧 Session 的 signal、模块级变量、闭包、effect 全部丢弃并重置；新 Session 从模块初始值开始。宿主 Go 状态保留；Module/Service 工厂为新 Session 重新创建（新 Session 预构建时新 factory 先于旧 Session 清理执行，随后旧实例清理）。
 - **Close**：Session 丢弃，`OnCleanup`/Service `Close`/`Dispose`/Widget `OnDispose` 执行；Engine 级 Stream 与宿主 Go 状态由宿主管理。
 - **原生 UI 状态**：焦点、滚动、输入法组合、展开状态等随节点树重建而重置（除非由 JS signal 显式驱动并在新 Session 重新赋值）。
 
-需要跨 Reload 保留的业务数据放宿主 Go，或由宿主持久化；见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md) 第 3 节。
+需要跨 Reload 保留的业务数据放宿主 Go，或由宿主持久化；开发期还可显式启用 `EnableDevState` + TSX `defineDevState` 恢复声明的粗粒度宿主/JS 状态（默认关闭，不承诺未声明状态或完整 HMR）；见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md) 第 3 节。
 
 ## 3. 跨 Instance 共享：通过宿主 store
 
@@ -104,5 +104,5 @@ TSX 侧用 `declare module "host:app-store"` 声明类型并调用 `get/set`；�
 ## 4. 当前限制
 
 - 尚未内置 **Instance store / Provider**、跨实例 JS store、正式路由/页面栈或内置 **storage** 包；持久化由宿主负责（文件/数据库/偏好等任意 Go 存储）。
-- 没有自动状态快照/注入；Phase 4 规划显式粗粒度状态快照/注入（不等同于细粒度 HMR），Phase 5 规划细粒度状态保持 HMR（见 [hot-reload.md](../hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md)）。
+- 没有自动/隐式状态快照或生产持久化；v0.4 提供可选的显式粗粒度开发期状态快照/注入（`EnableDevState` + `defineDevState`），不等同于细粒度 HMR；Phase 5 规划细粒度状态保持 HMR 与 Instance store/Provider（见 [hot-reload.md](../hot-reload.md) 与 [state-and-persistence.md](../state-and-persistence.md)）。
 - 宿主模块/Service 的 factory 每 Session 调用一次；示例 [`examples/launcher/main.go`](../../examples/launcher/main.go) 用 `sess.ID()` 在同一 Engine 下为两个 Instance 提供隔离数据；[`examples/typed-bindings/bindings/bindings.go`](../../examples/typed-bindings/bindings/bindings.go) 的 `Store` 是每 Session 实例，Reload 后重置，正好用来观察清理/隔离语义。
