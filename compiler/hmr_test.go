@@ -1,0 +1,288 @@
+package compiler_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"mygotsx/compiler"
+	"mygotsx/protocol"
+)
+
+func hmrFiles(files map[string]string) fstest.MapFS {
+	m := make(fstest.MapFS, len(files))
+	for name, content := range files {
+		m[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return m
+}
+
+const hmrCompilerStore = `
+import { signal } from "@mygo-tsx/core";
+export const count = signal(0);
+export function inc() { count.update((n: number) => n + 1); }
+`
+
+func hmrCompilerWidgets(staticText string, withBanner bool) string {
+	bannerImport := ""
+	banner := ""
+	if withBanner {
+		bannerImport = `import { Banner } from "./banner";` + "\n"
+		banner = `<Banner />`
+	}
+	return `
+import { Button, Row, Text } from "@mygo-tsx/core";
+import { count, inc } from "./store";
+` + bannerImport + `
+export function CounterPanel() {
+  return <Row><Button onClick={() => inc()}>Inc</Button><Text>{() => "count=" + count.get()}</Text></Row>;
+}
+export const ArrowPanel = () => <Text>{"arrow"}</Text>;
+export function StaticPanel() {
+  return <Row><Text>{"` + staticText + `"}</Text>` + banner + `</Row>;
+}
+`
+}
+
+const hmrCompilerApp = `
+import { Column } from "@mygo-tsx/core";
+import { CounterPanel, StaticPanel } from "./widgets";
+export default function App() {
+  return <Column><StaticPanel /><CounterPanel /></Column>;
+}
+`
+
+const hmrCompilerBanner = `
+import { Text } from "@mygo-tsx/core";
+export function Banner() { return <Text>{"banner"}</Text>; }
+export function __hmr_dispose() {}
+`
+
+func TestTransformFSHMRMetadataAndDelta(t *testing.T) {
+	ctx := context.Background()
+	base := map[string]string{
+		"src/store.ts":    hmrCompilerStore,
+		"src/widgets.tsx": hmrCompilerWidgets("static-v1", false),
+		"src/ui.tsx":      hmrCompilerApp,
+	}
+	build, err := compiler.TransformFSHMR(ctx, hmrFiles(base), "src/ui.tsx")
+	if err != nil {
+		t.Fatalf("TransformFSHMR: %v", err)
+	}
+	if build.EntryID != "src/ui.tsx" {
+		t.Fatalf("entry id = %q", build.EntryID)
+	}
+	if len(build.Modules) != 3 {
+		t.Fatalf("modules = %d, want 3", len(build.Modules))
+	}
+	// Dependency-topological order: store before widgets before ui.
+	order := []string{build.Modules[0].ID, build.Modules[1].ID, build.Modules[2].ID}
+	wantOrder := []string{"src/store.ts", "src/widgets.tsx", "src/ui.tsx"}
+	for i := range wantOrder {
+		if order[i] != wantOrder[i] {
+			t.Fatalf("module order = %v, want %v", order, wantOrder)
+		}
+	}
+	byID := map[string]compiler.HMRModule{}
+	for _, m := range build.Modules {
+		byID[m.ID] = m
+		if len(m.Hash) != 16 || len(m.InitHash) != 16 || m.Code == "" {
+			t.Fatalf("module %s metadata incomplete: hash=%q init=%q codeLen=%d", m.ID, m.Hash, m.InitHash, len(m.Code))
+		}
+	}
+	store := byID["src/store.ts"]
+	if len(store.Components) != 0 {
+		t.Fatalf("store lowercase functions must not be component metadata: %v", store.Components)
+	}
+	widgets := byID["src/widgets.tsx"]
+	if len(widgets.Deps) != 1 || widgets.Deps[0] != "src/store.ts" {
+		t.Fatalf("widgets deps = %v", widgets.Deps)
+	}
+	for _, name := range []string{"CounterPanel", "StaticPanel", "ArrowPanel"} {
+		if widgets.Components[name] == "" {
+			t.Fatalf("widgets component metadata missing %q: %v", name, widgets.Components)
+		}
+	}
+	if _, exists := widgets.Components["__hmr_dispose"]; exists {
+		t.Fatal("dispose hook treated as component")
+	}
+	app := byID["src/ui.tsx"]
+	if app.Components["default"] == "" {
+		t.Fatalf("default component metadata missing: %v", app.Components)
+	}
+	if app.Deps[0] != "src/widgets.tsx" {
+		t.Fatalf("app deps = %v", app.Deps)
+	}
+
+	meta, found, err := protocol.ParseMeta(build.Bootstrap)
+	if err != nil || !found {
+		t.Fatalf("bootstrap meta found=%v err=%v", found, err)
+	}
+	if meta.Format != protocol.FormatHMR || meta.HMRSchema != 1 || meta.EntryID != "src/ui.tsx" {
+		t.Fatalf("bootstrap meta = %+v", meta)
+	}
+	if !strings.Contains(string(build.Bootstrap), `__mygo_hmr_kernel.module("src/widgets.tsx"`) {
+		t.Fatal("bootstrap missing widgets registry call")
+	}
+
+	// Component-only change: module hash changes, initHash and CounterPanel
+	// segment hash stay identical, StaticPanel hash changes.
+	changed := map[string]string{}
+	for k, v := range base {
+		changed[k] = v
+	}
+	changed["src/widgets.tsx"] = hmrCompilerWidgets("static-v2", false)
+	next, err := compiler.TransformFSHMR(ctx, hmrFiles(changed), "src/ui.tsx")
+	if err != nil {
+		t.Fatalf("second TransformFSHMR: %v", err)
+	}
+	prevWidgets := byID["src/widgets.tsx"]
+	nextWidgets := mapByID(next)["src/widgets.tsx"]
+	if prevWidgets.Hash == nextWidgets.Hash {
+		t.Fatal("module hash did not change")
+	}
+	if prevWidgets.InitHash != nextWidgets.InitHash {
+		t.Fatalf("initHash changed for component-only edit: %q -> %q", prevWidgets.InitHash, nextWidgets.InitHash)
+	}
+	if prevWidgets.Components["CounterPanel"] != nextWidgets.Components["CounterPanel"] {
+		t.Fatal("unchanged CounterPanel component hash changed")
+	}
+	if prevWidgets.Components["StaticPanel"] == nextWidgets.Components["StaticPanel"] {
+		t.Fatal("changed StaticPanel component hash stayed equal")
+	}
+
+	// Delta script carries only the changed module factory and full active list.
+	script, manifestJSON, err := compiler.BuildHMRUpdate(build, next, 2)
+	if err != nil {
+		t.Fatalf("BuildHMRUpdate: %v", err)
+	}
+	scriptText := string(script)
+	if !strings.Contains(scriptText, "__hmr.begin(2,") {
+		t.Fatalf("script missing begin(2): %s", scriptText[:min(len(scriptText), 200)])
+	}
+	if !strings.Contains(scriptText, `__hmr.module("src/widgets.tsx"`) {
+		t.Fatal("script missing changed widgets factory")
+	}
+	if strings.Contains(scriptText, `__hmr.module("src/store.ts"`) || strings.Contains(scriptText, `__hmr.module("src/ui.tsx"`) {
+		t.Fatal("delta script repeated unchanged module factories")
+	}
+	var manifest compiler.HMRManifest
+	if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
+		t.Fatalf("manifest JSON: %v", err)
+	}
+	if manifest.HMRSchema != 1 || manifest.Generation != 2 || manifest.Entry != "src/ui.tsx" {
+		t.Fatalf("manifest = %+v", manifest)
+	}
+	if len(manifest.UpdatedModules) != 1 || manifest.UpdatedModules[0] != "src/widgets.tsx" {
+		t.Fatalf("manifest updated = %v", manifest.UpdatedModules)
+	}
+	if len(manifest.ActiveModuleIDs) != 3 || len(manifest.RemovedModules) != 0 {
+		t.Fatalf("manifest active/removed = %v / %v", manifest.ActiveModuleIDs, manifest.RemovedModules)
+	}
+
+	// Adding Banner: update includes the new module and widgets (import change
+	// changes initHash too).
+	added := map[string]string{}
+	for k, v := range changed {
+		added[k] = v
+	}
+	added["src/banner.tsx"] = hmrCompilerBanner
+	added["src/widgets.tsx"] = hmrCompilerWidgets("static-v2", true)
+	withBanner, err := compiler.TransformFSHMR(ctx, hmrFiles(added), "src/ui.tsx")
+	if err != nil {
+		t.Fatalf("added Banner build: %v", err)
+	}
+	script, manifestJSON, err = compiler.BuildHMRUpdate(next, withBanner, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), `__hmr.module("src/banner.tsx"`) {
+		t.Fatal("added module missing from update script")
+	}
+	if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.UpdatedModules) != 2 {
+		t.Fatalf("added update updatedModules = %v, want banner + widgets", manifest.UpdatedModules)
+	}
+	// Removing Banner lists it in removedModules and active excludes it.
+	removed := map[string]string{}
+	for k, v := range added {
+		removed[k] = v
+	}
+	delete(removed, "src/banner.tsx")
+	removed["src/widgets.tsx"] = hmrCompilerWidgets("static-v2", false)
+	withoutBanner, err := compiler.TransformFSHMR(ctx, hmrFiles(removed), "src/ui.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, manifestJSON, err = compiler.BuildHMRUpdate(withBanner, withoutBanner, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.RemovedModules) != 1 || manifest.RemovedModules[0] != "src/banner.tsx" {
+		t.Fatalf("removed modules = %v", manifest.RemovedModules)
+	}
+	if strings.Contains(string(script), `__hmr.module("src/banner.tsx"`) {
+		t.Fatal("removed module still in update script")
+	}
+	for _, id := range manifest.ActiveModuleIDs {
+		if id == "src/banner.tsx" {
+			t.Fatal("removed module still active")
+		}
+	}
+}
+
+func mapByID(b *compiler.HMRBuild) map[string]compiler.HMRModule {
+	m := map[string]compiler.HMRModule{}
+	for _, mod := range b.Modules {
+		m[mod.ID] = mod
+	}
+	return m
+}
+
+func TestTransformFSHMRErrors(t *testing.T) {
+	ctx := context.Background()
+	// Circular local imports are rejected explicitly in M1.
+	cycle := map[string]string{
+		"a.ts": `import { b } from "./b"; export function A() { return b; }`,
+		"b.ts": `import { a } from "./a"; export function B() { return a; }`,
+	}
+	_, err := compiler.TransformFSHMR(ctx, hmrFiles(cycle), "a.ts")
+	var ce *protocol.CompileError
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "circular") {
+		t.Fatalf("cycle error = %T (%v), want CompileError circular", err, err)
+	}
+	// Syntax errors report structured CompileError.
+	syntax := map[string]string{"ui.tsx": `export default function App() { return <Text>; }`}
+	_, err = compiler.TransformFSHMR(ctx, hmrFiles(syntax), "ui.tsx")
+	if !errors.As(err, &ce) {
+		t.Fatalf("syntax error = %T (%v), want *CompileError", err, err)
+	}
+	// Missing relative import.
+	missing := map[string]string{"ui.tsx": `import { X } from "./nope"; export default function App() { return <Text>{X}</Text>; }`}
+	_, err = compiler.TransformFSHMR(ctx, hmrFiles(missing), "ui.tsx")
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "cannot resolve") {
+		t.Fatalf("missing import error = %T (%v)", err, err)
+	}
+	// Entry change requires Reload instead of BuildHMRUpdate.
+	entryA := hmrFiles(map[string]string{"a.tsx": `export default function App() { return <Text>a</Text>; }`})
+	buildA, err := compiler.TransformFSHMR(ctx, entryA, "a.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entryB := hmrFiles(map[string]string{"b.tsx": `export default function App() { return <Text>b</Text>; }`})
+	buildB, err := compiler.TransformFSHMR(ctx, entryB, "b.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := compiler.BuildHMRUpdate(buildA, buildB, 1); err == nil || !strings.Contains(err.Error(), "entry changed") {
+		t.Fatalf("entry change error = %v", err)
+	}
+}
