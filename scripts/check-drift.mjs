@@ -6,7 +6,8 @@
 //   3. versions: root/core/cli package.json, protocol.EngineVersion, CLI constants,
 //      core __mygo_tsx_meta__, package-lock root metadata, protocol version
 //   4. gallery catalog: structured catalog counts vs docs numbers (CURRENT/README)
-//   5. markdown relative links: docs/**/*.md and README.md
+//   5. export parity: source barrels vs hand-written .d.ts exports (core, jsx-runtime, bridge, mygoui-tsx)
+//   6. markdown relative links: docs/**/*.md and README.md
 //
 // Nothing here writes to the repository; only reads and runs read-only checks.
 import fs from "node:fs";
@@ -14,6 +15,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build, transform } from "esbuild";
+import { checkPackageExportParity, PACKAGE_EXPORT_PARITY_CONFIG } from "./lib/export-parity.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -666,6 +668,11 @@ export async function runDriftChecks({ rootDir = ROOT, log = console.log } = {})
   {
     const { issues, summary } = await checkGalleryCatalog(rootDir);
     record("gallery-catalog", issues, summary || "checked");
+  }
+
+  {
+    const { issues, summary } = checkPackageExportParity(rootDir, PACKAGE_EXPORT_PARITY_CONFIG);
+    record("export-parity", issues, issues.length ? "source/.d.ts mismatch" : summary || "checked");
   }
 
   {

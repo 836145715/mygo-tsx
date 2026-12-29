@@ -46,6 +46,11 @@ export interface DevStateProvider {
  */
 export function defineDevState(provider: DevStateProvider | null): void;
 
+/** @internal Called by the runtime to export the declared JS state snapshot. */
+export function __mygo_export_dev_state(): any;
+/** @internal Called by the runtime with a snapshot before mount or on restore. */
+export function __mygo_restore_dev_state(state: any): void;
+
 export type MaybeGetter<T> = T | (() => T);
 export type Reactive<T> = T | Signal<T> | (() => T);
 

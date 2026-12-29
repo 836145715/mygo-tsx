@@ -1,6 +1,8 @@
 // Type declarations for mygoui-tsx.
 
-import type { EventPayload, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, MenuItemDef, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, StyleSpec } from "@mygo-tsx/core";
+
+export type { ShadowSpec } from "@mygo-tsx/core";
 
 export type Size = "small" | "medium" | "large";
 export type LooseSize = Size | "sm" | "md" | "lg";
@@ -97,6 +99,81 @@ export type BadgeTone =
   | "amber"
   | "green";
 
+export interface SpacingTokens {
+  none: number;
+  xxs: number;
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xl2: number;
+  xl3: number;
+  xl4: number;
+  xl5: number;
+}
+
+export interface IconSizeTokens {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xl2: number;
+}
+
+export interface FocusRingTokens {
+  width: number;
+  offset: number;
+}
+
+export interface Tones {
+  teal: string;
+  sky: string;
+  orchid: string;
+  violet: string;
+  rose: string;
+  amber: string;
+  green: string;
+}
+
+export interface ControlTokens {
+  on: string;
+  glyph: string;
+  track: string;
+  trackHover: string;
+  thumb: string;
+  thumbOn: string;
+  fill: string;
+  onSubtle: string;
+  thumbShadow: ShadowSpec[];
+}
+
+export interface ShadowTokens {
+  resting: ShadowSpec[];
+  raised: ShadowSpec[];
+  floating: ShadowSpec[];
+}
+
+export interface TypographyTokens {
+  xs: number;
+  sm: number;
+  base: number;
+  lg: number;
+  xl: number;
+  xl2: number;
+  xl3: number;
+  xl4: number;
+  xl5: number;
+  trackingDisplay: number;
+  trackingBody: number;
+  leadingDisplay: number;
+  leadingBody: number;
+  bodyWeight: number;
+  labelWeight: number;
+  headingWeight: number;
+}
+
 export interface Tokens {
   dark: boolean;
   background: string;
@@ -116,42 +193,20 @@ export interface Tokens {
   accentSubtle: string;
   accentForeground: string;
   accentBorder: string;
-  control: {
-    on: string;
-    glyph: string;
-    track: string;
-    trackHover: string;
-    thumb: string;
-    thumbOn: string;
-    fill: string;
-    onSubtle: string;
-    thumbShadow: ShadowSpec[];
-  };
+  control: ControlTokens;
   focus: string;
   success: string;
   warning: string;
   danger: string;
   info: string;
-  tones: { teal: string; sky: string; orchid: string; violet: string; rose: string; amber: string; green: string };
-  shadows: { resting: ShadowSpec[]; raised: ShadowSpec[]; floating: ShadowSpec[] };
-  spacing: {
-    none: number;
-    xxs: number;
-    xs: number;
-    sm: number;
-    md: number;
-    lg: number;
-    xl: number;
-    xl2: number;
-    xl3: number;
-    xl4: number;
-    xl5: number;
-  };
-  icons: { xs: number; sm: number; md: number; lg: number; xl: number; xl2: number };
-  focusRing: { width: number; offset: number };
+  tones: Tones;
+  shadows: ShadowTokens;
+  spacing: SpacingTokens;
+  icons: IconSizeTokens;
+  focusRing: FocusRingTokens;
   radius: typeof Radii;
   controlHeight: typeof ControlHeights;
-  typography: typeof TypeScale;
+  typography: TypographyTokens;
 }
 
 export const Accents: readonly AccentName[];
@@ -166,28 +221,9 @@ export const Radii: {
   readonly badge: number;
 };
 export const ControlHeights: { readonly small: number; readonly medium: number; readonly large: number };
-export const Spacing: {
-  readonly none: number;
-  readonly xxs: number;
-  readonly xs: number;
-  readonly sm: number;
-  readonly md: number;
-  readonly lg: number;
-  readonly xl: number;
-  readonly xl2: number;
-  readonly xl3: number;
-  readonly xl4: number;
-  readonly xl5: number;
-};
-export const IconSizes: {
-  readonly xs: number;
-  readonly sm: number;
-  readonly md: number;
-  readonly lg: number;
-  readonly xl: number;
-  readonly xl2: number;
-};
-export const FocusRing: { readonly width: number; readonly offset: number };
+export const Spacing: SpacingTokens;
+export const IconSizes: IconSizeTokens;
+export const FocusRing: FocusRingTokens;
 export const TypeScale: {
   readonly xs: number;
   readonly sm: number;
@@ -218,6 +254,14 @@ export function Palette(isDark: boolean, accent?: AccentName): Tokens;
 export function nativePalette(t: Tokens): Record<string, string | number>;
 export function themedTokens(appearance: Appearance): Tokens;
 
+export interface RGBA {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+export function parseColor(color: string): RGBA;
+export function formatColor(c: RGBA): string;
 export function oklch(l: number, c: number, hDeg: number, alpha?: number): string;
 export function alpha(color: string, amount: number): string;
 export function mix(colorA: string, colorB: string, t: number): string;
@@ -646,7 +690,9 @@ export function uiarcTheme(): UIArcTheme;
 // ---------------------------------------------------------------------------
 // Headless inputs, pickers, disclosure, overlays and display (v0.6.0 parity)
 
-export type ValueModel<T> = {
+// Internal model shape used by HeadlessFieldProps.control (core's shared
+// ValueControlModel from src/headless/hooks.ts is not part of the barrel).
+type ValueControlModel<T> = {
   read: () => T;
   write: (next: T) => void;
   sync: (next: T) => void;
@@ -690,7 +736,7 @@ export interface HeadlessFieldProps {
   controlStyle?: StyleSpec | (() => StyleSpec);
   errorStyle?: StyleSpec | (() => StyleSpec);
   onChange?: (value: string) => void;
-  control?: (model: ValueModel<string>) => unknown;
+  control?: (model: ValueControlModel<string>) => unknown;
   children?: unknown;
 }
 
@@ -1088,14 +1134,6 @@ export interface HeadlessToastProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-export interface MenuItemDef {
-  label: string;
-  value?: string;
-  separator?: boolean;
-  disabled?: boolean;
-  checked?: boolean;
-  danger?: boolean;
-}
 export interface HeadlessMenuProps {
   items: Reactive<MenuItemDef[]>;
   label?: Reactive<string>;
@@ -1117,6 +1155,10 @@ export type MenuItemStyle =
   | StyleSpec
   | (() => StyleSpec)
   | ((item: MenuItemDef) => StyleSpec | (() => StyleSpec));
+export function resolveMenuItemStyle(
+  style: MenuItemStyle | undefined,
+  item: MenuItemDef
+): StyleSpec | (() => StyleSpec) | undefined;
 export interface HeadlessContextMenuProps {
   targetLabel: Reactive<string>;
   items: Reactive<MenuItemDef[]>;
@@ -1254,6 +1296,7 @@ export function HeadlessContextMenu(props: HeadlessContextMenuProps): unknown;
 export function HeadlessMenubar(props: HeadlessMenubarProps): unknown;
 export function HeadlessAvatar(props: HeadlessAvatarProps): unknown;
 export function HeadlessMeter(props: HeadlessMeterProps): unknown;
+export function meterFraction(value: number, min: number, max: number): number;
 export function HeadlessProgress(props: HeadlessProgressProps): unknown;
 export function HeadlessScrollArea(props?: HeadlessScrollAreaProps): unknown;
 export function HeadlessSeparator(props?: HeadlessSeparatorProps): unknown;
