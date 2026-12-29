@@ -48,6 +48,27 @@ func resolveColor(v any) (s.Color, error) {
 	if !ok {
 		return s.Color{}, fmt.Errorf("expected color token or hex string, got %T", v)
 	}
+	// Light/dark pair written by the appearance layer for tokens that follow
+	// the window's appearance without a JS style update (e.g. "ld:#f3f3f3:#222222").
+	if strings.HasPrefix(str, "ld:") {
+		pair := strings.SplitN(str[len("ld:"):], ":", 2)
+		if len(pair) != 2 || pair[0] == "" || pair[1] == "" {
+			return s.Color{}, fmt.Errorf("invalid light/dark color pair %q", str)
+		}
+		light, err := resolveBaseColor(pair[0])
+		if err != nil {
+			return s.Color{}, err
+		}
+		dark, err := resolveBaseColor(pair[1])
+		if err != nil {
+			return s.Color{}, err
+		}
+		return s.LightDark(light, dark), nil
+	}
+	return resolveBaseColor(str)
+}
+
+func resolveBaseColor(str string) (s.Color, error) {
 	if c, ok := colorTokens[str]; ok {
 		return c, nil
 	}

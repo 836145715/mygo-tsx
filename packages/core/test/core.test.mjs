@@ -792,4 +792,40 @@ function reset() {
   assert.ok(styleUpdate && styleUpdate.value !== node.props.style);
 }
 
+// ---------------------------------------------------------------------------
+// Static getter props/styles skip reactive bindings; dynamic ones stay reactive
+{
+  reset();
+  const active = signal(true);
+  function App() {
+    return Column({
+      label: "root",
+      style: () => ({ w: 100 }),
+      children: [
+        Text({ label: "static-text", children: "hello" }),
+        Box({ label: "dyn-style", style: () => (active.get() ? { w: 20 } : { w: 30 }) }),
+        Box({ label: "static-box", style: { w: 5 } }),
+        Button({ label: "static-disabled", disabled: false, children: "go" }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const root = creates.find((o) => o.props.label === "root");
+  const staticText = creates.find((o) => o.props.label === "static-text");
+  const dynStyle = creates.find((o) => o.props.label === "dyn-style");
+  const staticBox = creates.find((o) => o.props.label === "static-box");
+  const button = creates.find((o) => o.props.label === "static-disabled");
+  assert.ok(root && staticText && dynStyle && staticBox && button);
+  for (const node of [root, staticText, staticBox, button]) {
+    assert.deepEqual(node.dynamic, [], "unexpected dynamic binding list");
+  }
+  assert.deepEqual(dynStyle.dynamic, ["style"]);
+  ops.length = 0;
+  active.set(false);
+  __flushForTests();
+  const update = ops.find((o) => o.op === "setProp" && o.id === dynStyle.id && o.key === "style");
+  assert.ok(update && update.value !== dynStyle.props.style);
+}
+
 console.log("core tests passed");

@@ -113,10 +113,14 @@ type NodeRecord struct {
 	events      map[string]uint32
 	props       map[string]any
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
-	propSignals  map[string]*ui.Signal[any]
-	propWatchers map[string][]func(any)
-	disposers    []func()
-	disposed     bool
+	propSignals        map[string]*ui.Signal[any]
+	propWatchers       map[string][]func(any)
+	disposers          []func()
+	disposed           bool
+	dynamic            map[string]bool
+	built              bool
+	hasDisabledBinding bool
+	hasHiddenBinding   bool
 
 	// last* mirror the last value known to be either the initial value or a
 	// JS-driven setProp, so native changes can be reported as change events
@@ -144,14 +148,41 @@ func equalIDs(a, b []uint32) bool {
 	return true
 }
 
+func dynamicSet(names []string) map[string]bool {
+	if names == nil {
+		return nil
+	}
+	m := make(map[string]bool, len(names))
+	for _, name := range names {
+		m[name] = true
+	}
+	return m
+}
+
 func newRecord(id uint32, typ string, gen uint64) *NodeRecord {
 	return &NodeRecord{
-		ID:           id,
-		Type:         typ,
-		Gen:          gen,
-		treeExpanded: ui.NewSet[string](),
-		props:        make(map[string]any),
+		ID:    id,
+		Type:  typ,
+		Gen:   gen,
+		props: make(map[string]any),
 	}
+}
+
+// dyn reports whether key can change after build. A nil dynamic map marks a
+// legacy host module that did not send the Dynamic manifest, so every prop
+// keeps its reactive binding for backwards compatibility.
+func (r *NodeRecord) dyn(key string) bool {
+	if r.dynamic == nil {
+		return true
+	}
+	return r.dynamic[key]
+}
+
+func (r *NodeRecord) expandedSet() *ui.Set[string] {
+	if r.treeExpanded == nil {
+		r.treeExpanded = ui.NewSet[string]()
+	}
+	return r.treeExpanded
 }
 
 func (r *NodeRecord) text() *ui.Signal[string] {
@@ -737,6 +768,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			return nil
 		}
 		rec := newRecord(op.ID, typ, gen)
+		rec.dynamic = dynamicSet(op.Dynamic)
 		a.nodes[op.ID] = rec
 		keys := make([]string, 0, len(op.Props))
 		for k := range op.Props {
@@ -757,6 +789,7 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			return &protocol.RenderError{NodeID: op.ID, Message: "duplicate node record"}
 		}
 		rec := newRecord(op.ID, "Text", a.gen.Load())
+		rec.dynamic = dynamicSet(op.Dynamic)
 		rec.text().Set(op.Text)
 		a.nodes[op.ID] = rec
 		if op.ID == a.rootID.Load() {
@@ -874,6 +907,31 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 	default:
 		return &protocol.BridgeError{Op: op.Op, Reason: "unknown op"}
 	}
+}
+
+// maybeRebuildForBinding schedules a root rebuild when a disabled/hidden prop
+// arrives for a node that was built before the prop existed (its element has
+// no reactive Disabled/Hidden binding yet). Rebuilding binds the new prop;
+// nodes that already carry the prop keep updating through their signals.
+func (a *Adapter) maybeRebuildForBinding(rec *NodeRecord, key string) {
+	if rec == nil || !rec.built {
+		return
+	}
+	switch key {
+	case "disabled":
+		if rec.hasDisabledBinding {
+			return
+		}
+		rec.hasDisabledBinding = true
+	case "hidden":
+		if rec.hasHiddenBinding {
+			return
+		}
+		rec.hasHiddenBinding = true
+	default:
+		return
+	}
+	a.epoch.Set(a.epoch.Peek() + 1)
 }
 
 func (a *Adapter) markRootReady() {
@@ -1168,7 +1226,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	case "sections":
 		rec.sidebarItems().Set(nil)
 	case "expanded":
-		rec.treeExpanded.Replace()
+		rec.expandedSet().Replace()
 	case "columns":
 		if rec.Type == "Grid" {
 			rec.gridCols().Set(s.TrackList{})
@@ -1237,8 +1295,10 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			if b, ok := value.(bool); ok {
 				if key == "disabled" {
 					rec.disabled().Set(b)
+					a.maybeRebuildForBinding(rec, "disabled")
 				} else {
 					rec.hidden().Set(b)
+					a.maybeRebuildForBinding(rec, "hidden")
 				}
 			}
 		}
@@ -1320,6 +1380,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
 		rec.disabled().Set(b)
+		a.maybeRebuildForBinding(rec, "disabled")
 		return nil
 	case "hidden":
 		b, ok := value.(bool)
@@ -1327,6 +1388,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(fmt.Sprintf("expected boolean, got %T", value))
 		}
 		rec.hidden().Set(b)
+		a.maybeRebuildForBinding(rec, "hidden")
 		return nil
 	case "role":
 		str, ok := value.(string)
@@ -1575,7 +1637,7 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail("expanded prop is only supported on Tree")
 		}
 		arr := toStringSlice(value)
-		rec.treeExpanded.Replace(arr...)
+		rec.expandedSet().Replace(arr...)
 		return nil
 	case "columns":
 		if rec.Type == "Grid" {

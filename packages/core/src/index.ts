@@ -6,13 +6,6 @@
 // the virtual __mygo_bridge module which Go resolves at Load time.
 
 import {
-  registerStyles as bridgeRegisterStyles,
-  createNode as bridgeCreateNode,
-  createText as bridgeCreateText,
-  setProp as bridgeSetProp,
-  insertChild as bridgeInsertChild,
-  removeChild as bridgeRemoveChild,
-  addEvent as bridgeAddEvent,
   batchCommit as bridgeBatchCommit,
   reportError as bridgeReportError,
   windowSize as bridgeWindowSize,
@@ -50,16 +43,18 @@ function reportError(err: any): void {
 
 type CleanupFn = () => void;
 
+type Disposable = { dispose(): void };
+
 class Owner {
   disposed = false;
-  cleanups: CleanupFn[] = [];
-  children: Set<Owner> = new Set();
+  cleanups: Array<CleanupFn | Disposable> | null = null;
+  childOwners: Set<Owner> | null = null;
   parent: Owner | null = null;
 
   constructor(parent?: Owner | null) {
     if (parent) {
       this.parent = parent;
-      parent.children.add(this);
+      (parent.childOwners || (parent.childOwners = new Set())).add(this);
     }
   }
 
@@ -72,28 +67,50 @@ class Owner {
       }
       return;
     }
-    this.cleanups.push(fn);
+    (this.cleanups || (this.cleanups = [])).push(fn);
+  }
+
+  addDisposable(target: Disposable): void {
+    if (this.disposed) {
+      try {
+        target.dispose();
+      } catch (err) {
+        reportError(err);
+      }
+      return;
+    }
+    (this.cleanups || (this.cleanups = [])).push(target);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     if (this.parent) {
-      this.parent.children.delete(this);
+      this.parent.childOwners?.delete(this);
       this.parent = null;
     }
-    for (let i = this.cleanups.length - 1; i >= 0; i--) {
-      try {
-        this.cleanups[i]();
-      } catch (err) {
-        reportError(err);
+    const cleanups = this.cleanups;
+    if (cleanups) {
+      this.cleanups = null;
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try {
+          const item = cleanups[i];
+          if (typeof item === "function") item();
+          else item.dispose();
+        } catch (err) {
+          reportError(err);
+        }
       }
+      cleanups.length = 0;
     }
-    this.cleanups.length = 0;
-    for (const child of Array.from(this.children)) {
-      child.dispose();
+    const childOwners = this.childOwners;
+    if (childOwners) {
+      this.childOwners = null;
+      for (const child of childOwners) {
+        child.dispose();
+      }
+      childOwners.clear();
     }
-    this.children.clear();
   }
 }
 
@@ -124,6 +141,11 @@ class SignalImpl<T> {
   }
 
   get(): T {
+    if (capturing) {
+      if (captureDeps === null) captureDeps = new Set();
+      captureDeps.add(this);
+      return this.value;
+    }
     if (currentComputation) {
       currentComputation.deps.add(this);
       this.subs.add(currentComputation);
@@ -146,7 +168,7 @@ class SignalImpl<T> {
   }
 
   notifySubscribers(): void {
-    for (const sub of Array.from(this.subs)) {
+    for (const sub of this.subs) {
       sub.schedule();
     }
     scheduleFlush();
@@ -172,22 +194,86 @@ export function signal<T>(initial: T, opts?: { equals?: (a: T, b: T) => boolean 
 }
 
 let currentComputation: Effect | null = null;
+// Dependency capture used while evaluating initial getter props/styles during
+// mount: records which signals were read without subscribing the mounting
+// effect, and lets static values skip creating a reactive Effect/UI binding.
+let capturing = false;
+let captureDeps: Set<SignalImpl<any>> | null = null;
+
+function captureValue(getter: () => any): { value: any; deps: Set<SignalImpl<any>> | null } {
+  const prevCapturing = capturing;
+  const prevDeps = captureDeps;
+  capturing = true;
+  captureDeps = null;
+  try {
+    const value = getter();
+    return { value, deps: captureDeps };
+  } finally {
+    capturing = prevCapturing;
+    captureDeps = prevDeps;
+  }
+}
+
+function normalizeText(v: any): string {
+  return v === undefined || v === null ? "" : String(v);
+}
+
+function captureText(getter: () => any): { value: string; deps: Set<SignalImpl<any>> | null } {
+  const prevCapturing = capturing;
+  const prevDeps = captureDeps;
+  capturing = true;
+  captureDeps = null;
+  try {
+    const value = normalizeText(getter());
+    return { value, deps: captureDeps };
+  } finally {
+    capturing = prevCapturing;
+    captureDeps = prevDeps;
+  }
+}
+
+function resolveStyleGetter(getter: () => any, animSpec: Record<string, any> | null): any {
+  return mergeAnimStyle(resolveStyleSpec(getter()), animSpec);
+}
+
+function captureStyle(
+  getter: () => any,
+  animSpec: Record<string, any> | null
+): { value: any; deps: Set<SignalImpl<any>> | null } {
+  const prevCapturing = capturing;
+  const prevDeps = captureDeps;
+  capturing = true;
+  captureDeps = null;
+  try {
+    const value = resolveStyleGetter(getter, animSpec);
+    return { value, deps: captureDeps };
+  } finally {
+    capturing = prevCapturing;
+    captureDeps = prevDeps;
+  }
+}
+
 const dirty = new Set<Effect>();
 let microtaskQueued = false;
 let batchDepth = 0;
 
 class Effect implements Subscriber {
-  deps: Set<SignalImpl<any>> = new Set();
+  deps: Set<SignalImpl<any>>;
   owner: Owner;
   runOwner: Owner | null = null;
   disposed = false;
   queued = false;
   fn: () => void;
+  // Simple effects run pure getter/updater bodies that never register
+  // cleanups or child owners, so they skip allocating a per-run Owner.
+  simple: boolean;
 
-  constructor(fn: () => void, owner: Owner) {
+  constructor(fn: () => void, owner: Owner, simple = false, deps?: Set<SignalImpl<any>>) {
     this.fn = fn;
     this.owner = owner;
-    owner.addCleanup(() => this.dispose());
+    this.simple = simple;
+    this.deps = deps || new Set();
+    owner.addDisposable(this);
   }
 
   schedule(): void {
@@ -199,14 +285,14 @@ class Effect implements Subscriber {
 
   run(): void {
     if (this.disposed || this.owner.disposed) return;
-    if (this.runOwner) this.runOwner.dispose();
-    this.runOwner = new Owner(this.owner);
+    if (!this.simple && this.runOwner) this.runOwner.dispose();
+    if (!this.simple) this.runOwner = new Owner(this.owner);
     for (const dep of this.deps) dep.subs.delete(this);
     this.deps.clear();
     const prevComp = currentComputation;
     const prevOwner = currentOwner;
     currentComputation = this;
-    currentOwner = this.runOwner;
+    currentOwner = this.simple ? null : this.runOwner;
     try {
       this.fn();
     } catch (err) {
@@ -235,16 +321,27 @@ export function effect(fn: () => void): void {
   eff.run();
 }
 
-function createOwnedEffect(owner: Owner, fn: () => void): Effect {
+function createOwnedEffect(owner: Owner, fn: () => void, simple = false): Effect {
   const prevOwner = currentOwner;
   currentOwner = owner;
   try {
-    const eff = new Effect(fn, owner);
+    const eff = new Effect(fn, owner, simple);
     eff.run();
     return eff;
   } finally {
     currentOwner = prevOwner;
   }
+}
+
+// Creates a simple effect already subscribed to the dependencies captured
+// during the initial synchronous getter evaluation, skipping a duplicate
+// initial run (and its extra object/style interning allocations).
+function createSeededEffect(owner: Owner, fn: () => void, deps: Set<SignalImpl<any>>): Effect {
+  const eff = new Effect(fn, owner, true, deps);
+  for (const dep of deps) {
+    dep.subs.add(eff);
+  }
+  return eff;
 }
 
 export function memo<T>(fn: () => T): () => T {
@@ -302,46 +399,65 @@ function runFlush(): void {
 // Bridge helpers
 
 let opsPending = false;
+// All protocol operations are buffered and sent as one JSON batch at flush
+// time. Node handles come from a per-runtime monotonic counter; the Go session
+// validates uniqueness and bounds when it applies the batch.
+let bufferedOps: any[] | null = null;
+let nextNodeId = 1;
 
 function markOps(): void {
   opsPending = true;
 }
 
-function opCreateNode(type: string, props: any): number {
+function queueOp(op: any): void {
   markOps();
-  return Number(bridgeCreateNode(type, props === undefined ? {} : props));
+  if (bufferedOps === null) bufferedOps = [];
+  bufferedOps.push(op);
 }
 
-function opCreateText(initial: string): number {
-  markOps();
-  return Number(bridgeCreateText(initial));
+function opCreateNode(type: string, props: any, dynamic?: string[]): any {
+  const id = nextNodeId++;
+  const op: any = { op: "createNode", id, type, props: props === undefined ? {} : props };
+  op.dynamic = dynamic || [];
+  queueOp(op);
+  return op;
+}
+
+function opCreateText(initial: string, dynamic?: string[]): any {
+  const id = nextNodeId++;
+  const op: any = { op: "createText", id, text: initial };
+  op.dynamic = dynamic || [];
+  queueOp(op);
+  return op;
 }
 
 function opSetProp(id: number, key: string, value: any, rev?: number): void {
-  markOps();
-  bridgeSetProp(id, key, value, rev);
+  queueOp({ op: "setProp", id, key, value, rev: rev === undefined || rev === null ? 0 : rev });
 }
 
 function opInsertChild(parent: number, child: number, anchor?: number): void {
-  markOps();
-  bridgeInsertChild(parent, child, anchor === undefined || anchor === 0 ? undefined : anchor);
+  queueOp({ op: "insertChild", parent, child, anchor: anchor === undefined ? 0 : anchor });
 }
 
 function opRemoveChild(parent: number, child: number): void {
-  markOps();
-  bridgeRemoveChild(parent, child);
+  queueOp({ op: "removeChild", parent, child });
 }
 
 function opAddEvent(id: number, event: string, cbId: number): void {
-  markOps();
-  bridgeAddEvent(id, event, cbId);
+  queueOp({ op: "addEvent", id, event, cbId });
 }
 
 function flushOps(): void {
   if (!opsPending) return;
   opsPending = false;
+  const ops = bufferedOps;
+  bufferedOps = null;
   try {
-    bridgeBatchCommit();
+    if (ops !== null && ops.length > 0) {
+      bridgeBatchCommit(ops);
+    } else {
+      bridgeBatchCommit();
+    }
   } catch (err) {
     reportError(err);
   }
@@ -404,8 +520,7 @@ function internStyle(spec: any): number {
   if (existing !== undefined) return existing;
   const id = nextStyleId++;
   styleCache.set(key, id);
-  markOps();
-  bridgeRegisterStyles({ [String(id)]: spec });
+  queueOp({ op: "registerStyles", styles: { [String(id)]: spec } });
   return id;
 }
 
@@ -422,19 +537,8 @@ function isSignalLike(v: any): boolean {
 }
 
 function toTextProp(value: any): any {
-  if (isSignalLike(value)) {
-    const sig = value;
-    return () => {
-      const v = sig.get();
-      return v === undefined || v === null ? "" : String(v);
-    };
-  }
-  if (typeof value === "function") {
-    return () => {
-      const v = value();
-      return v === undefined || v === null ? "" : String(v);
-    };
-  }
+  if (isSignalLike(value)) return value;
+  if (typeof value === "function") return value;
   if (Array.isArray(value)) {
     const parts = value.map(toTextProp);
     if (parts.every((p) => typeof p === "string")) return parts.join("");
@@ -766,61 +870,129 @@ interface Entry {
 
 const CONTROLLED_KEYS = new Set(["value", "checked", "selected", "index", "open", "size"]);
 
-class HostNode {
+class HostNode extends Owner implements Entry {
   id: number;
   type: string;
-  entries: Entry[] = [];
-  synced: number[] = [];
-  mirror: Record<string, any> = {};
-  disposed = false;
-  callbackIds: number[] = [];
+  entries: Entry[] | null = null;
+  synced: number[] | null = null;
+  mirror: Record<string, any> | null = null;
+  mirrorShared = false;
   // Highest native user-edit revision received in a change event payload.
   lastNativeSeq = 0;
+  // Temporary reference to the queued create op so mount can append the
+  // "children" dynamic marker once child descriptors are mounted.
+  createOp: any = null;
+  dynamicChildren = false;
 
-  constructor(type: string, initialProps: Record<string, any>, createText: boolean) {
+  constructor(
+    type: string,
+    initialProps: Record<string, any>,
+    createText: boolean,
+    dynamic?: string[],
+    parentOwner?: Owner
+  ) {
+    super(parentOwner || rootOwner);
     this.type = type;
-    this.mirror = { ...initialProps };
-    if (createText) {
-      this.id = opCreateText(String(initialProps.text ?? ""));
-    } else {
-      this.id = opCreateNode(type, initialProps);
+    // Mirrors back initial props only for dynamic nodes (static nodes never
+    // call setProp, so they avoid allocating/copying a mirror object).
+    if (dynamic !== undefined && dynamic.length > 0) {
+      // Share the initial props object until the first write; the queued
+      // create op is serialized before any later setProp can mutate it.
+      this.mirror = initialProps;
+      this.mirrorShared = true;
     }
+    const op = createText
+      ? opCreateText(String(initialProps.text ?? ""), dynamic)
+      : opCreateNode(type, initialProps, dynamic);
+    this.id = op.id;
+    this.createOp = op;
+  }
+
+  sealCreate(): void {
+    const op = this.createOp;
+    if (op && this.dynamicChildren) {
+      if (op.dynamic) {
+        if (!op.dynamic.includes("children")) op.dynamic.push("children");
+      } else {
+        op.dynamic = ["children"];
+      }
+    }
+    this.createOp = null;
+    this.dynamicChildren = false;
+  }
+
+  collectNodes(out: number[]): void {
+    if (this.disposed) return;
+    out.push(this.id);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    const entries = this.entries;
+    this.entries = null;
+    this.synced = null;
+    if (entries) {
+      for (const entry of entries) entry.disposeTree();
+    }
+    super.dispose();
+  }
+
+  disposeTree(): void {
+    this.dispose();
+  }
+
+  updateMirror(key: string, value: any): void {
+    let mirror = this.mirror;
+    if (mirror === null) {
+      mirror = {};
+      this.mirror = mirror;
+      this.mirrorShared = false;
+    } else if (this.mirrorShared) {
+      mirror = { ...mirror };
+      this.mirror = mirror;
+      this.mirrorShared = false;
+    }
+    mirror[key] = value;
   }
 
   setProp(key: string, value: any, force = false, rev = 0): void {
     if (this.disposed) return;
-    if (!force && Object.prototype.hasOwnProperty.call(this.mirror, key) && Object.is(this.mirror[key], value)) {
+    if (
+      !force &&
+      this.mirror !== null &&
+      Object.prototype.hasOwnProperty.call(this.mirror, key) &&
+      Object.is(this.mirror[key], value)
+    ) {
       return;
     }
-    this.mirror[key] = value;
+    this.updateMirror(key, value);
     opSetProp(this.id, key, value, rev > 0 ? rev : undefined);
   }
 
   syncChildren(): void {
     if (this.disposed) return;
     const desired: number[] = [];
-    for (const entry of this.entries) {
-      entry.collectNodes(desired);
+    if (this.entries) {
+      for (const entry of this.entries) {
+        entry.collectNodes(desired);
+      }
     }
-    // Double-check uniqueness defensively.
-    const seen = new Set<number>();
+    // Double-check uniqueness defensively (children lists are small).
     const unique: number[] = [];
     for (const id of desired) {
-      if (!seen.has(id)) {
-        seen.add(id);
+      if (!unique.includes(id)) {
         unique.push(id);
       }
     }
-    syncNodeChildren(this.id, this.synced, unique);
+    syncNodeChildren(this.id, this.synced || [], unique);
     this.synced = unique;
   }
 }
 
 function syncNodeChildren(parentID: number, prev: number[], desired: number[]): void {
-  const desiredSet = new Set(desired);
   const current = prev.slice();
   for (const id of prev) {
-    if (!desiredSet.has(id)) {
+    if (desired.indexOf(id) < 0) {
       opRemoveChild(parentID, id);
       const idx = current.indexOf(id);
       if (idx >= 0) current.splice(idx, 1);
@@ -842,49 +1014,18 @@ function syncNodeChildren(parentID: number, prev: number[], desired: number[]): 
     }
   }
   for (const id of current) {
-    if (!desiredSet.has(id)) {
+    if (desired.indexOf(id) < 0) {
       opRemoveChild(parentID, id);
     }
   }
 }
 
-class HostNodeEntry implements Entry {
-  owner: Owner;
-  host: HostNode;
-  disposed = false;
-
-  constructor(owner: Owner, host: HostNode) {
-    this.owner = owner;
-    this.host = host;
-  }
-
-  collectNodes(out: number[]): void {
-    if (this.disposed || this.host.disposed) return;
-    out.push(this.host.id);
-  }
-
-  disposeTree(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.host.disposed = true;
-    const entries = this.host.entries;
-    this.host.entries = [];
-    this.host.synced = [];
-    for (const entry of entries) {
-      entry.disposeTree();
-    }
-    this.owner.dispose();
-  }
-}
-
-class CompositeEntry implements Entry {
-  owner: Owner;
+class CompositeEntry extends Owner implements Entry {
   parentHost: HostNode;
   children: Entry[] = [];
-  disposed = false;
 
-  constructor(owner: Owner, parentHost: HostNode) {
-    this.owner = owner;
+  constructor(parentOwner: Owner, parentHost: HostNode) {
+    super(parentOwner);
     this.parentHost = parentHost;
   }
 
@@ -897,22 +1038,19 @@ class CompositeEntry implements Entry {
 
   disposeTree(): void {
     if (this.disposed) return;
-    this.disposed = true;
     const children = this.children;
     this.children = [];
     for (const entry of children) entry.disposeTree();
-    this.owner.dispose();
+    this.dispose();
   }
 }
 
-class ShowEntry implements Entry {
-  owner: Owner;
+class ShowEntry extends Owner implements Entry {
   parentHost: HostNode;
   branch: Entry[] = [];
-  disposed = false;
 
-  constructor(owner: Owner, parentHost: HostNode) {
-    this.owner = owner;
+  constructor(parentOwner: Owner, parentHost: HostNode) {
+    super(parentOwner);
     this.parentHost = parentHost;
   }
 
@@ -923,11 +1061,10 @@ class ShowEntry implements Entry {
 
   disposeTree(): void {
     if (this.disposed) return;
-    this.disposed = true;
     const branch = this.branch;
     this.branch = [];
     for (const entry of branch) entry.disposeTree();
-    this.owner.dispose();
+    this.dispose();
   }
 }
 
@@ -938,14 +1075,12 @@ interface ForRow {
   entries: Entry[];
 }
 
-class ForEntry implements Entry {
-  owner: Owner;
+class ForEntry extends Owner implements Entry {
   parentHost: HostNode;
   rows: ForRow[] = [];
-  disposed = false;
 
-  constructor(owner: Owner, parentHost: HostNode) {
-    this.owner = owner;
+  constructor(parentOwner: Owner, parentHost: HostNode) {
+    super(parentOwner);
     this.parentHost = parentHost;
   }
 
@@ -958,14 +1093,13 @@ class ForEntry implements Entry {
 
   disposeTree(): void {
     if (this.disposed) return;
-    this.disposed = true;
     const rows = this.rows;
     this.rows = [];
     for (const row of rows) {
       for (const entry of row.entries) entry.disposeTree();
       row.owner.dispose();
     }
-    this.owner.dispose();
+    this.dispose();
   }
 }
 
@@ -991,6 +1125,15 @@ function mountChildrenInto(value: any, out: Entry[], parentHost: HostNode): void
     for (const item of value) mountChildrenInto(item, out, parentHost);
     return;
   }
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "function" ||
+    isSignalLike(value)
+  ) {
+    out.push(mountTextValue(value, parentHost, currentOwner || rootOwner));
+    return;
+  }
   const norm = normalizeDescriptor(value);
   if (!norm) return;
   const entry = mountDescriptor(norm, parentHost);
@@ -1000,22 +1143,28 @@ function mountChildrenInto(value: any, out: Entry[], parentHost: HostNode): void
 function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
   const norm = normalizeDescriptor(desc);
   if (!norm) return null;
-  const owner = new Owner(currentOwner || rootOwner);
-  const prevOwner = currentOwner;
-  currentOwner = owner;
-  try {
-    switch (norm.kind) {
-      case "host":
-        return mountHostEntry(norm, parentHost, owner);
-      case "text":
-        return mountTextEntry(norm, parentHost, owner);
-      case "fragment": {
-        const entry = new CompositeEntry(owner, parentHost);
+  const parentOwner = currentOwner || rootOwner;
+  switch (norm.kind) {
+    case "host":
+      return mountHostEntry(norm, parentHost, parentOwner);
+    case "text":
+      return mountTextEntry(norm, parentHost, parentOwner);
+    case "fragment": {
+      const entry = new CompositeEntry(parentOwner, parentHost);
+      const prevOwner = currentOwner;
+      currentOwner = entry;
+      try {
         mountChildrenInto(norm.children, entry.children, parentHost);
-        return entry;
+      } finally {
+        currentOwner = prevOwner;
       }
-      case "component": {
-        const entry = new CompositeEntry(owner, parentHost);
+      return entry;
+    }
+    case "component": {
+      const entry = new CompositeEntry(parentOwner, parentHost);
+      const prevOwner = currentOwner;
+      currentOwner = entry;
+      try {
         let rendered: any = null;
         try {
           rendered = norm.component(norm.props || {});
@@ -1023,19 +1172,19 @@ function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
           reportError(err);
         }
         mountChildrenInto(rendered, entry.children, parentHost);
-        return entry;
+      } finally {
+        currentOwner = prevOwner;
       }
-      case "show":
-        return mountShowEntry(norm, parentHost, owner);
-      case "for":
-        return mountForEntry(norm, parentHost, owner);
-      case "dynamic":
-        return mountDynamicEntry(norm, parentHost, owner);
-      default:
-        return null;
+      return entry;
     }
-  } finally {
-    currentOwner = prevOwner;
+    case "show":
+      return mountShowEntry(norm, parentHost, parentOwner);
+    case "for":
+      return mountForEntry(norm, parentHost, parentOwner);
+    case "dynamic":
+      return mountDynamicEntry(norm, parentHost, parentOwner);
+    default:
+      return null;
   }
 }
 
@@ -1100,31 +1249,71 @@ export function windowSize(): Signal<WindowSize> {
   return sig;
 }
 
-function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
+const ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
+const EMPTY_CONTROLLED: Array<[string, () => any]> = [];
+
+function mergeAnimStyle(sp: any, animSpec: Record<string, any> | null): any {
+  if (animSpec === null) return sp;
+  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+    return { ...sp, ...animSpec };
+  }
+  return { ...animSpec };
+}
+
+function resyncControlledProps(
+  node: HostNode,
+  controlledGetters: Array<[string, () => any]>,
+  payload: any
+): void {
+  if (controlledGetters.length === 0) return;
+  const hasValue =
+    !!payload &&
+    typeof payload === "object" &&
+    Object.prototype.hasOwnProperty.call(payload, "value");
+  const eventValue = hasValue ? payload.value : undefined;
+  for (const [key, getter] of controlledGetters) {
+    let v: any;
+    try {
+      v = getter();
+    } catch (err) {
+      reportError(err);
+      continue;
+    }
+    if (v === undefined) v = null;
+    if (hasValue && Object.is(v, eventValue)) {
+      node.updateMirror(key, v);
+      continue;
+    }
+    node.setProp(key, v, true, node.lastNativeSeq);
+  }
+}
+
+function mountHostEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
   const type: string = desc.type;
   const props: Record<string, any> = desc.props || {};
   const childrenValue = props.children;
   const initial: Record<string, any> = {};
-  const dynamicProps: Array<[string, () => any]> = [];
-  const events: Array<[string, (payload: any) => void]> = [];
+  type DynamicProp = [string, () => any, Set<SignalImpl<any>> | undefined];
+  let dynamicProps: DynamicProp[] | null = null;
+  let events: Array<[string, (payload: any) => void]> | null = null;
   let dynamicStyle: (() => any) | null = null;
+  let dynamicAnim: Record<string, any> | null = null;
+  let styleDeps: Set<SignalImpl<any>> | undefined = undefined;
   // Declarative animation props are compiled into the style bundle (Go maps
   // them to MyGo's Animate/Enter/Exit/Match); they never run frame callbacks
-  // in JS.
-  const animSpec: Record<string, any> = {};
-  for (const k of ["enter", "exit", "animate", "matchId"]) {
-    if (props[k] !== undefined) animSpec[k] = props[k];
-  }
-  const hasAnim = Object.keys(animSpec).length > 0;
-  const mergeAnimStyle = (sp: any): any => {
-    if (sp && typeof sp === "object" && !Array.isArray(sp)) {
-      return hasAnim ? { ...sp, ...animSpec } : sp;
+  // in JS. Only allocate the spec object when an animation prop is present.
+  let animSpec: Record<string, any> | null = null;
+  for (const k of ANIM_PROP_KEYS) {
+    if (props[k] !== undefined) {
+      if (animSpec === null) animSpec = {};
+      animSpec[k] = props[k];
     }
-    return hasAnim ? { ...animSpec } : sp;
-  };
+  }
+  const hasAnim = animSpec !== null;
   let sawStyle = false;
 
-  for (const key of Object.keys(props)) {
+  for (const key in props) {
+    if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
     if (key === "children") continue;
     if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
     let val = props[key];
@@ -1151,283 +1340,367 @@ function mountHostEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
         } else {
           getter = () => val;
         }
-        const wrapped = () => mergeAnimStyle(resolveStyleSpec(getter()));
+        const anim = animSpec;
         let id = 0;
         try {
-          id = internStyle(wrapped());
+          const captured = captureStyle(getter, anim);
+          id = internStyle(captured.value);
+          if (captured.deps) {
+            dynamicStyle = getter;
+            styleDeps = captured.deps;
+          }
         } catch (err) {
           reportError(err);
+          // Retry through a regular effect so later signal changes can recover.
+          dynamicStyle = getter;
+          styleDeps = undefined;
         }
         // style 0 is a valid initial value (no style / later clear).
         initial.style = id;
-        dynamicStyle = wrapped;
+        dynamicAnim = anim;
       } else if (val && typeof val === "object") {
-        const id = internStyle(mergeAnimStyle(val));
+        const id = internStyle(mergeAnimStyle(val, animSpec));
         if (id) initial.style = id;
       } else if (hasAnim) {
-        const id = internStyle(mergeAnimStyle(undefined));
+        const id = internStyle(mergeAnimStyle(undefined, animSpec));
         if (id) initial.style = id;
       }
       continue;
     }
     if (/^on[A-Z]/.test(key) && typeof val === "function") {
+      if (events === null) events = [];
       events.push([key.slice(2).toLowerCase(), val]);
       continue;
     }
     if (key === "text" && typeof val === "function") {
       const getter = val;
-      const wrapped = () => {
-        const v = getter();
-        return v === undefined || v === null ? "" : String(v);
-      };
       let sv = "";
+      let deps: Set<SignalImpl<any>> | undefined = undefined;
+      let tracked = false;
       try {
-        sv = wrapped();
+        const captured = captureText(getter);
+        sv = captured.value;
+        if (captured.deps) {
+          deps = captured.deps;
+          tracked = true;
+        }
       } catch (err) {
         reportError(err);
+        tracked = true;
       }
       initial.text = sv;
-      dynamicProps.push(["text", wrapped]);
+      if (tracked) {
+        if (dynamicProps === null) dynamicProps = [];
+        dynamicProps.push(["text", getter, deps]);
+      }
       continue;
     }
     if (typeof val === "function") {
       let v: any;
+      let deps: Set<SignalImpl<any>> | undefined = undefined;
+      let tracked = false;
       try {
-        v = val();
+        const captured = captureValue(val);
+        v = captured.value;
+        if (captured.deps) {
+          deps = captured.deps;
+          tracked = true;
+        }
       } catch (err) {
         reportError(err);
+        tracked = true;
       }
       if (v !== undefined) initial[key] = v;
-      dynamicProps.push([key, val]);
+      if (tracked) {
+        if (dynamicProps === null) dynamicProps = [];
+        dynamicProps.push([key, val, deps]);
+      }
       continue;
     }
     if (val === undefined) continue;
     initial[key] = val;
   }
   if (!sawStyle && hasAnim) {
-    const id = internStyle(animSpec);
+    const id = internStyle(animSpec!);
     if (id) initial.style = id;
   }
 
-  const node = new HostNode(type, initial, false);
+  let dynamicNames: string[] | null = null;
+  if (dynamicProps !== null) {
+    dynamicNames = [];
+    for (const [key] of dynamicProps) dynamicNames.push(key);
+  }
+  if (dynamicStyle) {
+    if (dynamicNames === null) dynamicNames = [];
+    dynamicNames.push("style");
+  }
+  const node = new HostNode(
+    type,
+    initial,
+    false,
+    dynamicNames !== null ? dynamicNames : undefined,
+    parentOwner
+  );
 
   // Controlled props read their getter again after a change callback: if the
   // JS model rejected or transformed the native edit (including writing back
   // the same old signal value, which schedules no effect), send the
   // authoritative value immediately. If it equals the native event value, just
   // update the mirror so the queued effect does not echo a redundant write.
-  const controlledGetters = dynamicProps.filter(([k]) => CONTROLLED_KEYS.has(k));
-  const resyncControlled = (payload: any): void => {
-    const hasValue = !!payload && typeof payload === "object" && Object.prototype.hasOwnProperty.call(payload, "value");
-    const eventValue = hasValue ? payload.value : undefined;
-    for (const [key, getter] of controlledGetters) {
-      let v: any;
-      try {
-        v = getter();
-      } catch (err) {
-        reportError(err);
-        continue;
+  let controlledGetters: Array<[string, () => any]> = EMPTY_CONTROLLED;
+  if (dynamicProps !== null) {
+    for (const [k, getter] of dynamicProps) {
+      if (CONTROLLED_KEYS.has(k)) {
+        if (controlledGetters === EMPTY_CONTROLLED) controlledGetters = [];
+        controlledGetters.push([k, getter]);
       }
-      if (v === undefined) v = null;
-      if (hasValue && Object.is(v, eventValue)) {
-        node.mirror[key] = v;
-        continue;
-      }
-      node.setProp(key, v, true, node.lastNativeSeq);
     }
-  };
-
-  for (const [event, fn] of events) {
-    const cbId = nextCallbackId++;
-    callbacks.set(cbId, (payload) => {
-      if (!callbacks.has(cbId)) return;
-      const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
-      if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
-      try {
-        fn(payload);
-      } catch (err) {
-        reportError(err);
-      }
-      if (event === "change") resyncControlled(payload);
-    });
-    node.callbackIds.push(cbId);
-    owner.addCleanup(() => {
-      callbacks.delete(cbId);
-    });
-    opAddEvent(node.id, event, cbId);
   }
 
-  if (dynamicStyle) {
-    createOwnedEffect(owner, () => {
-      let spec: any;
-      try {
-        spec = dynamicStyle!();
-      } catch (err) {
-        reportError(err);
-        return;
+  const prevOwner = currentOwner;
+  currentOwner = node;
+  try {
+    if (events !== null) {
+      for (const [event, fn] of events) {
+        const cbId = nextCallbackId++;
+        callbacks.set(cbId, (payload) => {
+          if (!callbacks.has(cbId)) return;
+          const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
+          if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
+          try {
+            fn(payload);
+          } catch (err) {
+            reportError(err);
+          }
+          if (event === "change") resyncControlledProps(node, controlledGetters, payload);
+        });
+        node.addCleanup(() => {
+          callbacks.delete(cbId);
+        });
+        opAddEvent(node.id, event, cbId);
       }
-      const id = internStyle(spec);
-      // Always send the style handle, including 0, so an undefined getter
-      // restores the default (unstyled) state instead of keeping an old style.
-      node.setProp("style", id);
-    });
-  }
-  for (const [key, getter] of dynamicProps) {
-    createOwnedEffect(owner, () => {
-      let v = getter();
-      if (v === undefined) {
-        if (key === "text") {
-          v = "";
+    }
+
+    if (dynamicStyle) {
+      const styleGetter = dynamicStyle;
+      const anim = dynamicAnim;
+      const runStyle = () => {
+        let spec: any;
+        try {
+          spec = resolveStyleGetter(styleGetter, anim);
+        } catch (err) {
+          reportError(err);
+          return;
+        }
+        const id = internStyle(spec);
+        // Always send the style handle, including 0, so an undefined getter
+        // restores the default (unstyled) state instead of keeping an old style.
+        node.setProp("style", id);
+      };
+      if (styleDeps) {
+        createSeededEffect(node, runStyle, styleDeps);
+      } else {
+        createOwnedEffect(node, runStyle, true);
+      }
+    }
+    if (dynamicProps !== null) {
+      for (const [key, getter, deps] of dynamicProps) {
+        const runProp = () => {
+          let v = key === "text" ? normalizeText(getter()) : getter();
+          if (v === undefined) {
+            if (key === "text") {
+              v = "";
+            } else {
+              // undefined restores the component default (adapter resets on null).
+              if (!node.mirror || !Object.prototype.hasOwnProperty.call(node.mirror, key)) return;
+              v = null;
+            }
+          }
+          if (key === "text") v = v === null ? "" : String(v);
+          const rev = CONTROLLED_KEYS.has(key) ? node.lastNativeSeq : 0;
+          node.setProp(key, v, false, rev);
+        };
+        if (deps) {
+          createSeededEffect(node, runProp, deps);
         } else {
-          // undefined restores the component default (adapter resets on null).
-          if (!Object.prototype.hasOwnProperty.call(node.mirror, key)) return;
-          v = null;
+          createOwnedEffect(node, runProp, true);
         }
       }
-      if (key === "text") v = v === null ? "" : String(v);
-      const rev = CONTROLLED_KEYS.has(key) ? node.lastNativeSeq : 0;
-      node.setProp(key, v, false, rev);
-    });
-  }
+    }
 
-  // Container children
-  if (type !== "Text" && type !== "Button" && childrenValue !== undefined) {
-    mountChildrenInto(childrenValue, node.entries, node);
-    node.syncChildren();
+    // Container children
+    if (type !== "Text" && type !== "Button" && childrenValue !== undefined) {
+      const entries: Entry[] = [];
+      node.entries = entries;
+      mountChildrenInto(childrenValue, entries, node);
+      node.syncChildren();
+    }
+  } finally {
+    currentOwner = prevOwner;
   }
+  node.sealCreate();
 
-  return new HostNodeEntry(owner, node);
+  return node;
 }
 
-function mountTextEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
-  const value = desc.value;
+function mountTextEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  return mountTextValue(desc.value, parentHost, parentOwner);
+}
+
+function mountTextValue(rawValue: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  let value = rawValue;
+  if (isSignalLike(value)) {
+    const sig = value;
+    value = () => sig.get();
+  }
   const isGetter = typeof value === "function";
   let initial = "";
+  let deps: Set<SignalImpl<any>> | null = null;
+  let failed = false;
   if (isGetter) {
     try {
-      const v = value();
-      initial = v === undefined || v === null ? "" : String(v);
+      const captured = captureText(value);
+      initial = captured.value;
+      deps = captured.deps;
     } catch (err) {
       reportError(err);
+      failed = true;
     }
   } else {
     initial = value === undefined || value === null ? "" : String(value);
   }
-  const node = new HostNode("Text", { text: initial }, true);
-  if (isGetter) {
-    createOwnedEffect(owner, () => {
+  const tracked = failed || deps !== null;
+  const node = new HostNode("Text", { text: initial }, true, tracked ? ["text"] : undefined, parentOwner);
+  if (tracked) {
+    const runText = () => {
       const v = value();
-      node.setProp("text", v === undefined || v === null ? "" : String(v));
-    });
+      node.setProp("text", normalizeText(v));
+    };
+    if (failed) {
+      createOwnedEffect(node, runText, true);
+    } else {
+      createSeededEffect(node, runText, deps!);
+    }
   }
-  return new HostNodeEntry(owner, node);
+  node.sealCreate();
+  return node;
 }
 
-function mountShowEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
-  const entry = new ShowEntry(owner, parentHost);
+function mountShowEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  parentHost.dynamicChildren = true;
+  const entry = new ShowEntry(parentOwner, parentHost);
   const when = desc.when;
   let initialized = false;
   let last = false;
-  createOwnedEffect(owner, () => {
-    let on = false;
-    if (typeof when === "function") {
-      on = Boolean(when());
-    } else if (when && typeof when === "object" && typeof when.get === "function") {
-      on = Boolean(when.get());
-    } else {
-      on = Boolean(when);
-    }
-    if (initialized && on === last) return;
-    initialized = true;
-    last = on;
-    const old = entry.branch;
-    entry.branch = [];
-    const prevOwner = currentOwner;
-    currentOwner = owner;
-    try {
-      mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
-    } finally {
-      currentOwner = prevOwner;
-    }
-    parentHost.syncChildren();
-    for (const item of old) item.disposeTree();
-  });
+  createOwnedEffect(
+    entry,
+    () => {
+      let on = false;
+      if (typeof when === "function") {
+        on = Boolean(when());
+      } else if (when && typeof when === "object" && typeof when.get === "function") {
+        on = Boolean(when.get());
+      } else {
+        on = Boolean(when);
+      }
+      if (initialized && on === last) return;
+      initialized = true;
+      last = on;
+      const old = entry.branch;
+      entry.branch = [];
+      const prevOwner = currentOwner;
+      currentOwner = entry;
+      try {
+        mountChildrenInto(on ? desc.children : desc.fallback, entry.branch, parentHost);
+      } finally {
+        currentOwner = prevOwner;
+      }
+      parentHost.syncChildren();
+      for (const item of old) item.disposeTree();
+    },
+    true
+  );
   return entry;
 }
 
-function mountForEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
-  const entry = new ForEntry(owner, parentHost);
+function mountForEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  parentHost.dynamicChildren = true;
+  const entry = new ForEntry(parentOwner, parentHost);
   const each = desc.each;
   const keyFn = desc.key;
   const render = desc.render;
-  createOwnedEffect(owner, () => {
-    let items: any[];
-    if (typeof each === "function") {
-      items = each();
-    } else if (each && typeof each === "object" && typeof each.get === "function") {
-      items = each.get();
-    } else {
-      items = each;
-    }
-    if (!Array.isArray(items)) {
-      items = items === null || items === undefined ? [] : Array.from(items as any);
-    }
-    const oldMap = new Map<any, ForRow>();
-    for (const row of entry.rows) oldMap.set(row.key, row);
-    const nextRows: ForRow[] = [];
-    const toDispose: ForRow[] = [];
-    const seenKeys = new Set<any>();
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      let key: any = keyFn ? keyFn(item, i) : i;
-      if (seenKeys.has(key)) {
-        reportError(new Error("For: duplicate key " + String(key)));
-        key = Symbol("duplicate-key");
+  createOwnedEffect(
+    entry,
+    () => {
+      let items: any[];
+      if (typeof each === "function") {
+        items = each();
+      } else if (each && typeof each === "object" && typeof each.get === "function") {
+        items = each.get();
+      } else {
+        items = each;
       }
-      seenKeys.add(key);
-      const existing = oldMap.get(key);
-      if (existing && Object.is(existing.item, item)) {
-        oldMap.delete(key);
-        nextRows.push(existing);
-        continue;
+      if (!Array.isArray(items)) {
+        items = items === null || items === undefined ? [] : Array.from(items as any);
       }
-      if (existing) {
-        oldMap.delete(key);
-        toDispose.push(existing);
+      const oldMap = new Map<any, ForRow>();
+      for (const row of entry.rows) oldMap.set(row.key, row);
+      const nextRows: ForRow[] = [];
+      const toDispose: ForRow[] = [];
+      const seenKeys = new Set<any>();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        let key: any = keyFn ? keyFn(item, i) : i;
+        if (seenKeys.has(key)) {
+          reportError(new Error("For: duplicate key " + String(key)));
+          key = Symbol("duplicate-key");
+        }
+        seenKeys.add(key);
+        const existing = oldMap.get(key);
+        if (existing && Object.is(existing.item, item)) {
+          oldMap.delete(key);
+          nextRows.push(existing);
+          continue;
+        }
+        if (existing) {
+          oldMap.delete(key);
+          toDispose.push(existing);
+        }
+        const rowOwner = new Owner(entry);
+        const prevOwner = currentOwner;
+        currentOwner = rowOwner;
+        let rendered: any = null;
+        try {
+          rendered = typeof render === "function" ? render(item, i) : null;
+        } catch (err) {
+          reportError(err);
+        }
+        const rowEntries: Entry[] = [];
+        try {
+          mountChildrenInto(rendered, rowEntries, parentHost);
+        } catch (err) {
+          reportError(err);
+        }
+        currentOwner = prevOwner;
+        nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
       }
-      const rowOwner = new Owner(owner);
-      const prevOwner = currentOwner;
-      currentOwner = rowOwner;
-      let rendered: any = null;
-      try {
-        rendered = typeof render === "function" ? render(item, i) : null;
-      } catch (err) {
-        reportError(err);
+      for (const row of Array.from(oldMap.values())) toDispose.push(row);
+      entry.rows = nextRows;
+      parentHost.syncChildren();
+      for (const row of toDispose) {
+        for (const e of row.entries) e.disposeTree();
+        row.owner.dispose();
       }
-      const rowEntries: Entry[] = [];
-      try {
-        mountChildrenInto(rendered, rowEntries, parentHost);
-      } catch (err) {
-        reportError(err);
-      }
-      currentOwner = prevOwner;
-      nextRows.push({ key, item, owner: rowOwner, entries: rowEntries });
-    }
-    for (const row of Array.from(oldMap.values())) toDispose.push(row);
-    entry.rows = nextRows;
-    parentHost.syncChildren();
-    for (const row of toDispose) {
-      for (const e of row.entries) e.disposeTree();
-      row.owner.dispose();
-    }
-  });
+    },
+    true
+  );
   return entry;
 }
 
-function mountDynamicEntry(desc: any, parentHost: HostNode, owner: Owner): Entry {
-  const entry = new CompositeEntry(owner, parentHost);
+function mountDynamicEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  const entry = new CompositeEntry(parentOwner, parentHost);
   const prevOwner = currentOwner;
-  currentOwner = owner;
+  currentOwner = entry;
   try {
     let rendered: any = null;
     try {
@@ -1457,11 +1730,15 @@ export function __mountComponent(app: any, props?: any): number {
   const prevOwner = currentOwner;
   currentOwner = topOwner;
   try {
-    host = new HostNode("Box", {}, false);
+    host = new HostNode("Box", {}, false, undefined, topOwner);
     const desc = { kind: "component", component: app, props: mountProps };
+    const entries: Entry[] = [];
+    host.entries = entries;
+    currentOwner = host;
     const child = mountDescriptor(desc, host);
-    if (child) host.entries.push(child);
+    if (child) entries.push(child);
     host.syncChildren();
+    host.sealCreate();
     return host.id;
   } catch (err) {
     reportError(err);

@@ -40,7 +40,10 @@ export function addEvent(id, event, cbId) {
 export function removeEvent(id, event, cbId) {
   ops.push({ op: "removeEvent", id, event, cbId });
 }
-export function batchCommit() {
+export function batchCommit(batch) {
+  if (Array.isArray(batch)) {
+    for (const op of batch) ops.push(op);
+  }
   ops.push({ op: "batchCommit" });
 }
 export function reportError(message, stack) {

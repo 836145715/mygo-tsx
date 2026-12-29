@@ -1,12 +1,5 @@
 // packages/core/src/index.ts
 import {
-  registerStyles as bridgeRegisterStyles,
-  createNode as bridgeCreateNode,
-  createText as bridgeCreateText,
-  setProp as bridgeSetProp,
-  insertChild as bridgeInsertChild,
-  removeChild as bridgeRemoveChild,
-  addEvent as bridgeAddEvent,
   batchCommit as bridgeBatchCommit,
   reportError as bridgeReportError,
   windowSize as bridgeWindowSize,
@@ -32,13 +25,13 @@ function reportError(err) {
 }
 var Owner = class {
   disposed = false;
-  cleanups = [];
-  children = /* @__PURE__ */ new Set();
+  cleanups = null;
+  childOwners = null;
   parent = null;
   constructor(parent) {
     if (parent) {
       this.parent = parent;
-      parent.children.add(this);
+      (parent.childOwners || (parent.childOwners = /* @__PURE__ */ new Set())).add(this);
     }
   }
   addCleanup(fn) {
@@ -50,27 +43,48 @@ var Owner = class {
       }
       return;
     }
-    this.cleanups.push(fn);
+    (this.cleanups || (this.cleanups = [])).push(fn);
+  }
+  addDisposable(target) {
+    if (this.disposed) {
+      try {
+        target.dispose();
+      } catch (err) {
+        reportError(err);
+      }
+      return;
+    }
+    (this.cleanups || (this.cleanups = [])).push(target);
   }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     if (this.parent) {
-      this.parent.children.delete(this);
+      this.parent.childOwners?.delete(this);
       this.parent = null;
     }
-    for (let i = this.cleanups.length - 1; i >= 0; i--) {
-      try {
-        this.cleanups[i]();
-      } catch (err) {
-        reportError(err);
+    const cleanups = this.cleanups;
+    if (cleanups) {
+      this.cleanups = null;
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try {
+          const item = cleanups[i];
+          if (typeof item === "function") item();
+          else item.dispose();
+        } catch (err) {
+          reportError(err);
+        }
       }
+      cleanups.length = 0;
     }
-    this.cleanups.length = 0;
-    for (const child of Array.from(this.children)) {
-      child.dispose();
+    const childOwners = this.childOwners;
+    if (childOwners) {
+      this.childOwners = null;
+      for (const child of childOwners) {
+        child.dispose();
+      }
+      childOwners.clear();
     }
-    this.children.clear();
   }
 };
 var rootOwner = new Owner();

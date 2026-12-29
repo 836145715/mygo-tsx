@@ -41,6 +41,11 @@ type Op struct {
 	Text  string         `json:"text,omitempty"`
 	Key   string         `json:"key,omitempty"`
 	Value any            `json:"value,omitempty"`
+	// Dynamic lists the props (and the virtual "children" entry) whose value
+	// can change via later setProp/child ops, so the UI adapter only creates
+	// reactive bindings for them and can apply static values directly.
+	Dynamic []string `json:"dynamic,omitempty"`
+
 	// Rev is the optional native-change revision a controlled prop write is
 	// answering (0 = initial or external write). The UI adapter drops stale
 	// controlled writes whose Rev is older than the latest native edit on the

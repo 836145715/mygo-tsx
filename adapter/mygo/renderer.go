@@ -156,7 +156,13 @@ func emptyBitmap() *ui.Bitmap {
 // styleAttr builds the dynamic style binding for a record. Style IDs are
 // compiled lazily on first use; lookups happen on the UI thread.
 func (a *Adapter) styleAttr(rec *NodeRecord) s.Attr {
-	return a.styleSignalAttr(rec.styleID())
+	if rec.dyn("style") {
+		return a.styleSignalAttr(rec.styleID())
+	}
+	if attr, ok := a.styles[rec.styleID().Peek()]; ok {
+		return attr
+	}
+	return s.Attr{}
 }
 
 func (a *Adapter) styleSignalAttr(sig *ui.Signal[uint32]) s.Attr {
@@ -207,12 +213,32 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	if !el.Valid() {
 		return el
 	}
-	el = el.Style(a.styleAttr(rec)).
-		Disabled(func() bool { return rec.disabled().Get() }).
-		Hidden(func() bool { return rec.hidden().Get() })
+	el = el.Style(a.styleAttr(rec))
+	if rec.dyn("disabled") {
+		rec.hasDisabledBinding = true
+		el = el.Disabled(func() bool { return rec.disabled().Get() })
+	} else {
+		rec.hasDisabledBinding = false
+		if _, ok := rec.props["disabled"]; ok {
+			el = el.Disabled(rec.disabled().Peek())
+		}
+	}
+	if rec.dyn("hidden") {
+		rec.hasHiddenBinding = true
+		el = el.Hidden(func() bool { return rec.hidden().Get() })
+	} else {
+		rec.hasHiddenBinding = false
+		if _, ok := rec.props["hidden"]; ok {
+			el = el.Hidden(rec.hidden().Peek())
+		}
+	}
 	if withLabel {
 		if _, ok := rec.props["label"]; ok {
-			el = el.Label(func() string { return rec.label().Get() })
+			if rec.dyn("label") {
+				el = el.Label(func() string { return rec.label().Get() })
+			} else {
+				el = el.Label(rec.label().Peek())
+			}
 		}
 	}
 	if raw, ok := rec.props["role"]; ok {
@@ -241,20 +267,40 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		case "Checkbox", "Toggle", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
 			// The native base binds the checked state itself.
 		default:
-			el = el.Checked(func() bool { return rec.checked().Get() })
+			if rec.dyn("checked") {
+				el = el.Checked(func() bool { return rec.checked().Get() })
+			} else {
+				el = el.Checked(rec.checked().Peek())
+			}
 		}
 	}
 	if _, ok := rec.props["mixed"]; ok {
-		el = el.AccessMixed(func() bool { return rec.mixed().Get() })
+		if rec.dyn("mixed") {
+			el = el.AccessMixed(func() bool { return rec.mixed().Get() })
+		} else {
+			el = el.AccessMixed(rec.mixed().Peek())
+		}
 	}
 	if _, ok := rec.props["accessExpanded"]; ok {
-		el = el.Expanded(func() bool { return rec.accessExp().Get() })
+		if rec.dyn("accessExpanded") {
+			el = el.Expanded(func() bool { return rec.accessExp().Get() })
+		} else {
+			el = el.Expanded(rec.accessExp().Peek())
+		}
 	}
 	if _, ok := rec.props["accessSelected"]; ok {
-		el = el.AccessSelected(func() bool { return rec.accessSel().Get() })
+		if rec.dyn("accessSelected") {
+			el = el.AccessSelected(func() bool { return rec.accessSel().Get() })
+		} else {
+			el = el.AccessSelected(rec.accessSel().Peek())
+		}
 	}
 	if _, ok := rec.props["accessHidden"]; ok {
-		el = el.AccessHidden(func() bool { return rec.accessHide().Get() })
+		if rec.dyn("accessHidden") {
+			el = el.AccessHidden(func() bool { return rec.accessHide().Get() })
+		} else {
+			el = el.AccessHidden(rec.accessHide().Peek())
+		}
 	}
 	if _, ok := rec.events["keydown"]; ok {
 		el = el.OnKey(func(k ui.KeyEvent) bool {
@@ -310,6 +356,16 @@ func (a *Adapter) click(rec *NodeRecord, el ui.Element) ui.Element {
 }
 
 func (a *Adapter) buildChildren(rec *NodeRecord) {
+	if !rec.dyn("children") {
+		for _, id := range rec.children().Peek() {
+			child := a.nodes[id]
+			if child == nil || child.disposed {
+				continue
+			}
+			a.buildNode(child)
+		}
+		return
+	}
 	ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
 		child := a.nodes[id]
 		if child == nil || child.disposed {
@@ -339,7 +395,12 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 }
 
 func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
-	panel = panel.Style(a.styleAttr(rec)).Label(func() string { return rec.label().Get() })
+	panel = panel.Style(a.styleAttr(rec))
+	if rec.dyn("label") {
+		panel = panel.Label(func() string { return rec.label().Get() })
+	} else {
+		panel = panel.Label(rec.label().Peek())
+	}
 	if raw, ok := rec.props["role"]; ok {
 		if role, ok := parseAccessRole(propStringAny(raw)); ok {
 			panel = panel.Role(role)
@@ -353,6 +414,7 @@ func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
 // Dynamic or DynamicOn).
 func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	a.buildCount.Add(1)
+	rec.built = true
 	ui.OnCleanup(func() {
 		a.cleanupCount.Add(1)
 	})
@@ -401,11 +463,21 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		el.Children(children)
 		return el
 	case "Text":
-		el := ui.Text(func() string { return rec.text().Get() })
+		var el ui.Element
+		if rec.dyn("text") {
+			el = ui.Text(func() string { return rec.text().Get() })
+		} else {
+			el = ui.Text(rec.text().Peek())
+		}
 		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Button":
-		el := ui.Button(func() string { return rec.text().Get() })
+		var el ui.Element
+		if rec.dyn("text") {
+			el = ui.Button(func() string { return rec.text().Get() })
+		} else {
+			el = ui.Button(rec.text().Peek())
+		}
 		el = a.click(rec, a.common(rec, el))
 		return el
 	case "Input":
@@ -434,7 +506,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		}
 		if propBoolAny(rec.props["multiline"]) {
 			ta := ui.TextArea(rec.value())
-			ta.Placeholder(func() string { return rec.placeholder().Get() })
+			if rec.dyn("placeholder") {
+				ta.Placeholder(func() string { return rec.placeholder().Get() })
+			} else if _, ok := rec.props["placeholder"]; ok {
+				ta.Placeholder(rec.placeholder().Peek())
+			}
 			if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
 				ta.Lines(int(rows), int(rows))
 			}
@@ -450,7 +526,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 			return el
 		}
 		ti := ui.TextInput(rec.value())
-		ti.Placeholder(func() string { return rec.placeholder().Get() })
+		if rec.dyn("placeholder") {
+			ti.Placeholder(func() string { return rec.placeholder().Get() })
+		} else if _, ok := rec.props["placeholder"]; ok {
+			ti.Placeholder(rec.placeholder().Peek())
+		}
 		if _, ok := rec.props["password"]; ok {
 			ti.Password(reactiveBool("password", false))
 		}
@@ -564,7 +644,11 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 		return parts.List
 	case "ComboboxBase":
 		cb := ui.ComboboxBase(rec.value())
-		cb.Input.Placeholder(func() string { return rec.placeholder().Get() })
+		if rec.dyn("placeholder") {
+			cb.Input.Placeholder(func() string { return rec.placeholder().Get() })
+		} else if _, ok := rec.props["placeholder"]; ok {
+			cb.Input.Placeholder(rec.placeholder().Peek())
+		}
 		cb.Popup(func(panel ui.Element) {
 			opts := rec.options().Peek()
 			if len(opts) == 0 {
@@ -675,7 +759,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 					"type": "activate", "target": rec.ID, "value": t.Key, "text": t.Text,
 				})
 			})
-		if rec.treeExpanded.PeekLen() > 0 {
+		if rec.treeExpanded != nil && rec.treeExpanded.PeekLen() > 0 {
 			tree.Expanded(rec.treeExpanded)
 		}
 		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
@@ -825,7 +909,12 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	case "ShaderBox":
 		return a.buildShaderBox(rec)
 	case "Badge":
-		el := ui.Badge(func() string { return rec.text().Get() })
+		var el ui.Element
+		if rec.dyn("text") {
+			el = ui.Badge(func() string { return rec.text().Get() })
+		} else {
+			el = ui.Badge(rec.text().Peek())
+		}
 		el = a.common(rec, el)
 		return el
 	case "Spinner":

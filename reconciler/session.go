@@ -387,7 +387,6 @@ func (s *Session) validateAndTrack(op protocol.Op) error {
 			return &protocol.BridgeError{Op: op.Op, Handle: op.ID, Reason: err.Error(), Err: err}
 		}
 		s.nodeIDs[op.ID] = true
-		s.children[op.ID] = make(map[uint32]bool)
 	case protocol.OpCreateText:
 		if op.ID == 0 {
 			return &protocol.BridgeError{Op: op.Op, Reason: "node ID 0 is reserved"}
@@ -399,7 +398,6 @@ func (s *Session) validateAndTrack(op protocol.Op) error {
 			return &protocol.BridgeError{Op: op.Op, Reason: "node handle limit exceeded"}
 		}
 		s.nodeIDs[op.ID] = true
-		s.children[op.ID] = make(map[uint32]bool)
 	case protocol.OpSetProp:
 		if !s.nodeIDs[op.ID] {
 			return &protocol.BridgeError{Op: op.Op, Handle: op.ID, Reason: "invalid node handle"}
@@ -442,7 +440,9 @@ func (s *Session) validateAndTrack(op protocol.Op) error {
 			p = s.parentOf[p]
 		}
 		if oldParent, ok := s.parentOf[op.Child]; ok {
-			delete(s.children[oldParent], op.Child)
+			if m := s.children[oldParent]; m != nil {
+				delete(m, op.Child)
+			}
 		}
 		s.parentOf[op.Child] = op.Parent
 		if s.children[op.Parent] == nil {
@@ -465,7 +465,9 @@ func (s *Session) validateAndTrack(op protocol.Op) error {
 			delete(s.parentOf, id)
 			delete(s.children, id)
 		}
-		delete(s.children[op.Parent], op.Child)
+		if m := s.children[op.Parent]; m != nil {
+			delete(m, op.Child)
+		}
 		for cbID, ref := range s.callbacks {
 			if removed[ref.node] {
 				delete(s.callbacks, cbID)
@@ -837,6 +839,7 @@ func (s *Session) applyBatchOnUI(batch []protocol.Op) {
 		s.dropped.Add(uint64(len(batch)))
 		return
 	}
+	one := make([]protocol.Op, 1)
 	for i, op := range batch {
 		if s.closed.Load() {
 			s.dropped.Add(uint64(len(batch) - i))
@@ -844,7 +847,8 @@ func (s *Session) applyBatchOnUI(batch []protocol.Op) {
 		}
 		var err error
 		if s.applier != nil {
-			err = s.applier.ApplyBatch([]protocol.Op{op})
+			one[0] = op
+			err = s.applier.ApplyBatch(one)
 		}
 		if err != nil {
 			if !isStructured(err) {
@@ -860,6 +864,12 @@ func (s *Session) applyBatchOnUI(batch []protocol.Op) {
 }
 
 func (s *Session) updateUIMirror(op protocol.Op) {
+	switch op.Op {
+	case protocol.OpInsertChild, protocol.OpRemoveChild, protocol.OpAddEvent, protocol.OpRemoveEvent:
+	default:
+		// Other ops do not change the UI-thread event/child mirror.
+		return
+	}
 	s.uiMu.Lock()
 	defer s.uiMu.Unlock()
 	switch op.Op {

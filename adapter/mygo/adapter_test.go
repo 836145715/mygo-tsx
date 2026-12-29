@@ -281,3 +281,46 @@ func TestParseScrollbarStyle(t *testing.T) {
 		t.Fatalf("backdropStyle id=%d not compiled", id)
 	}
 }
+
+func TestLightDarkPairStyleTokens(t *testing.T) {
+	if _, err := compileStyleSpec(map[string]any{
+		"bg":          "ld:#f3f3f3:#222222",
+		"fg":          "text",
+		"borderColor": "ld:#585858:#b4b4b4",
+	}); err != nil {
+		t.Fatalf("light/dark pair style rejected: %v", err)
+	}
+	for _, bad := range []string{"ld:", "ld:#fff", "ld:#zzzzzz:#222222", "ld:#fff:#222222:x"} {
+		if _, err := compileStyleSpec(map[string]any{"bg": bad}); err == nil {
+			t.Fatalf("invalid light/dark pair %q accepted", bad)
+		}
+	}
+}
+
+func TestLateStaticDisabledHiddenSchedulesRebuild(t *testing.T) {
+	a := NewAdapter(Options{})
+	rec := newRecord(1, "Box", 1)
+	rec.built = true
+	before := a.epoch.Peek()
+	a.maybeRebuildForBinding(rec, "disabled")
+	if !rec.hasDisabledBinding || a.epoch.Peek() <= before {
+		t.Fatalf("late disabled did not schedule rebuild: binding=%v epoch=%d/%d", rec.hasDisabledBinding, before, a.epoch.Peek())
+	}
+	mid := a.epoch.Peek()
+	a.maybeRebuildForBinding(rec, "disabled")
+	if a.epoch.Peek() != mid {
+		t.Fatalf("repeated late disabled bumped epoch twice")
+	}
+	a.maybeRebuildForBinding(rec, "hidden")
+	if !rec.hasHiddenBinding || a.epoch.Peek() <= mid {
+		t.Fatalf("late hidden did not schedule rebuild")
+	}
+	// Unbuilt records and unrelated keys do not rebuild.
+	rec2 := newRecord(2, "Box", 1)
+	epoch := a.epoch.Peek()
+	a.maybeRebuildForBinding(rec2, "disabled")
+	a.maybeRebuildForBinding(rec, "style")
+	if a.epoch.Peek() != epoch {
+		t.Fatalf("unexpected epoch bump")
+	}
+}
