@@ -21,7 +21,7 @@ var bridgeSource []byte
 // Generated ESM bundles of @mygo-tsx/core (packages/core) embedded as
 // built-in virtual modules so modules importing "@mygo-tsx/core" (or
 // "@mygo-tsx/core/jsx-runtime") can be linked without disk node_modules.
-// Regenerate with `npm run build:core` and copy packages/core/dist/*.js here.
+// Regenerate with `go run ./cmd/build-core` (check staleness with `-check`).
 //
 //go:embed core_virtual.js
 var coreSource []byte
