@@ -15,7 +15,12 @@ const coreIndex = path.join(coreDir, "index.ts");
 const coreJsxRuntime = path.join(coreDir, "jsx-runtime.ts");
 const mygouiIndex = path.resolve(__dirname, "../../mygoui-tsx/src/index.ts");
 
-function makePlugin(entryPath) {
+function makePlugin(entryPath, release) {
+  const devExposure = release
+    ? ""
+    : `export function __mygo_devtools_set_enabled(enabled) { return __core.__mygo_devtools_set_enabled(enabled); }
+export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__core.__mygo_core_metrics()), hmr: null }); }
+`;
   return {
     name: "mygo-tsx-cli",
     setup(b) {
@@ -40,9 +45,7 @@ export function __mygo_export_dev_state() { return __core.__mygo_export_dev_stat
 export function __mygo_restore_dev_state(state) { return __core.__mygo_restore_dev_state(state); }
 export function __mygo_store_apply(key, entryJson) { return __core.__mygo_store_apply(key, entryJson); }
 export function __mygo_store_reset(key) { return __core.__mygo_store_reset(key); }
-export function __mygo_devtools_set_enabled(enabled) { return __core.__mygo_devtools_set_enabled(enabled); }
-export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__core.__mygo_core_metrics()), hmr: null }); }
-export default __App;
+${devExposure}export default __App;
 `,
         resolveDir: path.dirname(entryPath),
         loader: "js",
@@ -78,7 +81,10 @@ function formatBuildError(err) {
   return err && err.message ? err.message : String(err);
 }
 
-export async function buildOnce({ entry, outfile, moduleId, hmr }) {
+export async function buildOnce({ entry, outfile, moduleId, hmr, release }) {
+  if (hmr && release) {
+    throw new Error("--hmr and --release are mutually exclusive (HMR artifacts are development-only)");
+  }
   if (hmr) {
     return buildHMROnce({ entry, outfile, moduleId });
   }
@@ -104,7 +110,7 @@ export async function buildOnce({ entry, outfile, moduleId, hmr }) {
       jsx: "automatic",
       jsxImportSource: "@mygo-tsx/core",
       external: ["__mygo_bridge"],
-      plugins: [makePlugin(entry)],
+      plugins: [makePlugin(entry, Boolean(release))],
       logLevel: "silent",
       charset: "utf8",
     });
@@ -131,8 +137,14 @@ export async function runBuild(argv) {
   const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
   const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
   try {
-    const { bytes } = await buildOnce({ entry, outfile, moduleId: args.moduleId, hmr: args.hmr });
-    const mode = args.hmr ? ", HMR schema 1" : "";
+    const { bytes } = await buildOnce({
+      entry,
+      outfile,
+      moduleId: args.moduleId,
+      hmr: args.hmr,
+      release: args.release,
+    });
+    const mode = args.hmr ? ", HMR schema 1 (development)" : args.release ? ", release" : "";
     process.stdout.write(
       `mygo-tsx: built ${path.relative(process.cwd(), outfile)} (${bytes} bytes, protocol ${PROTOCOL_VERSION}${mode})\n`
     );

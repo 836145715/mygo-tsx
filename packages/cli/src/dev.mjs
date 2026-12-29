@@ -2,39 +2,14 @@
 // file watching / polling.
 import fs from "node:fs";
 import path from "node:path";
-import { exec } from "node:child_process";
 import { parseArgs, usage } from "./args.mjs";
 import { buildOnce } from "./build.mjs";
 import { DEV_BRIDGE_SCHEMA, PROTOCOL_VERSION } from "./constants.mjs";
-
-function writeManifest(manifestPath, data) {
-  if (!manifestPath) return;
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  const tmp = `${manifestPath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
-  try {
-    fs.renameSync(tmp, manifestPath);
-  } catch (_) {
-    // Windows rename over an existing file can fail; fall back to a direct
-    // write (readers poll for valid JSON).
-    fs.writeFileSync(manifestPath, JSON.stringify(data, null, 2) + "\n", "utf8");
-    try {
-      fs.rmSync(tmp, { force: true });
-    } catch (_) {}
-  }
-}
+import { runDevHMR } from "./dev-hmr.mjs";
+import { runShellCommand, writeManifest } from "./dev-shared.mjs";
 
 function runReloadCommand(command, env, outfile) {
-  if (!command) return;
-  const child = exec(command, { env, windowsHide: true }, (err, stdout, stderr) => {
-    if (err) {
-      process.stderr.write(`mygo-tsx: reload command failed: ${err.message}\n`);
-      return;
-    }
-    if (stdout) process.stdout.write(stdout);
-    if (stderr) process.stderr.write(stderr);
-  });
-  child.on("error", () => {});
+  runShellCommand(command, env, "reload command failed");
 }
 
 export async function runDev(argv) {
@@ -44,10 +19,7 @@ export async function runDev(argv) {
     return 0;
   }
   if (args.hmr) {
-    process.stderr.write(
-      "mygo-tsx: dev --hmr incremental updates are not implemented yet; use `mygo-tsx build --hmr` and Instance.HotUpdate in Phase 5 M1 (dev HMR transport is planned for M4)\n"
-    );
-    return 1;
+    return runDevHMR(args);
   }
   const entry = path.resolve(process.cwd(), args.entry || "src/ui.tsx");
   const outfile = path.resolve(process.cwd(), args.outfile || "dist/ui.js");
@@ -64,16 +36,7 @@ export async function runDev(argv) {
   let closed = false;
 
   function notify(command, env) {
-    if (!command) return;
-    const child = exec(command, { env, windowsHide: true }, (err, stdout, stderr) => {
-      if (err) {
-        process.stderr.write(`mygo-tsx: build notification command failed: ${err.message}\n`);
-        return;
-      }
-      if (stdout) process.stdout.write(stdout);
-      if (stderr) process.stderr.write(stderr);
-    });
-    child.on("error", () => {});
+    runShellCommand(command, env, "build notification command failed");
   }
 
   async function rebuild(reason) {

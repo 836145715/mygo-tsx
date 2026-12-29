@@ -27,6 +27,7 @@ import (
 	_ "github.com/egoist/mygo/plugins/automation"
 
 	mygotsx "mygotsx"
+	"mygotsx/devbridge"
 	"mygotsx/examples/internal/demo"
 )
 
@@ -162,6 +163,26 @@ func main() {
 	tr.mu.Unlock()
 	tr.event("instance-loaded id=%s loadMs=%.2f", inst.ID(), tr.loadMS)
 
+	// Optional HMR dev-bridge watcher used by the real-window HMR smoke test
+	// (and manual dev runs): watches MYGO_TSX_HMR_MANIFEST and applies events
+	// through devbridge.Host (prefer HotUpdate, fall back to Reload).
+	hmrCtx, hmrCancel := context.WithCancel(context.Background())
+	if hmrManifest := os.Getenv("MYGO_TSX_HMR_MANIFEST"); hmrManifest != "" {
+		host := &devbridge.Host{Instance: inst, ReloadTimeout: 5 * time.Second}
+		host.OnResult = func(res devbridge.Result) {
+			tr.event("hmr-apply generation=%d attempt=%d ok=%t hotUpdated=%t reloaded=%t fallback=%t hotErr=%v err=%v",
+				res.Event.Generation, res.Attempt, res.Event.OK, res.HotUpdated, res.Reloaded, res.Fallback, res.HotUpdateErr, res.Err)
+		}
+		watcher := &devbridge.FileWatcher{
+			Path:     hmrManifest,
+			Interval: 20 * time.Millisecond,
+			OnEvent:  func(ev devbridge.Event) { host.Apply(hmrCtx, ev) },
+		}
+		go func() {
+			_ = watcher.Run(hmrCtx)
+		}()
+	}
+
 	var win *mygo.Window
 	var instMu sync.Mutex
 	withInst := func(fn func(*mygotsx.Instance)) {
@@ -291,6 +312,8 @@ func main() {
 	} else {
 		tr.event("app-run-exit err=<nil>")
 	}
+
+	hmrCancel()
 
 	// When the last window closed, MyGo has already disposed the view and
 	// stopped the UI loop. Close is idempotent and does not wait for a frame;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -14,32 +15,51 @@ import (
 // Loader reads a compiled module artifact for an event outfile.
 type Loader func(path string) (mygotsx.ModuleSource, error)
 
+// ScriptLoader reads a classic-script HMR update payload for an event
+// UpdateFile. Nil uses os.ReadFile.
+type ScriptLoader func(path string) ([]byte, error)
+
 // Result is the outcome of applying one build event on a host.
 type Result struct {
 	Event      Event
 	Attempt    uint64
 	Generation uint64
-	// Reloaded reports whether an ok event reached Instance.Reload. Failed
-	// build events never reload the running UI.
+	// Reloaded reports whether the event called Instance.Reload (legacy,
+	// initial HMR bootstrap, or HotUpdate fallback).
 	Reloaded bool
+	// HotUpdated reports whether the event succeeded through Instance.HotUpdate.
+	HotUpdated bool
+	// Fallback reports that HotUpdate was attempted and failed, and the host
+	// then tried Instance.Reload with Event.Outfile.
+	Fallback bool
+	// HotUpdateErr preserves the original HotUpdate/load failure when Fallback
+	// ran; Err is the final outcome error (nil if fallback Reload succeeded).
+	HotUpdateErr error
+	// HotUpdateResult carries the successful or attempted HotUpdate result.
+	HotUpdateResult mygotsx.HotUpdateResult
 	// Err is nil on success, the build failure (structured CompileError) for
-	// OK=false events, or the error from loading/reloading the artifact.
+	// OK=false events, or the error from loading/updating/reloading the artifact.
 	Err error
 }
 
 // Host adapts Dev Bridge build events to a mygo-tsx Instance. It distinguishes
 // successful artifacts from failed build notifications: OK=false events skip
-// Reload, keep the last good UI/Session, produce a structured CompileError and
-// increment the attempt counter. Apply is safe for concurrent calls (calls to
-// Instance.Reload are serialized there as well).
+// Reload/HotUpdate, keep the last good UI/Session, produce a structured
+// CompileError and increment the attempt counter. For schema v2 HMR update
+// events (UpdateFile set) Apply prefers Instance.HotUpdate and falls back to
+// Instance.Reload(Event.Outfile) on failure or unsupported artifacts; legacy
+// events keep using Instance.Reload. Apply is safe for concurrent calls (calls
+// to Instance.Reload/HotUpdate are serialized there as well).
 type Host struct {
 	// Instance is the target UI instance. Required for ok events.
 	Instance *mygotsx.Instance
 	// LoadSource overrides how ev.Outfile becomes a ModuleSource. Nil uses
 	// mygotsx.FromFile.
 	LoadSource Loader
-	// ReloadTimeout, when > 0, bounds one reload with a derived context
-	// deadline (the caller's earlier deadline still wins).
+	// LoadScript overrides how ev.UpdateFile is read. Nil uses os.ReadFile.
+	LoadScript ScriptLoader
+	// ReloadTimeout, when > 0, bounds one Apply's update/reload work with a
+	// derived context deadline (the caller's earlier deadline still wins).
 	ReloadTimeout time.Duration
 	// OnResult, when set, is called after each Apply with the outcome. It must
 	// not call Apply re-entrantly on the same Host.
@@ -53,8 +73,9 @@ type Host struct {
 }
 
 // Apply processes one build event. For OK=true it loads ev.Outfile and calls
-// Instance.Reload; for OK=false it returns a structured CompileError without
-// touching the Instance.
+// Instance.Reload (or, for schema v2 HMR update events, prefers
+// Instance.HotUpdate and falls back to Reload); for OK=false it returns a
+// structured CompileError without touching the Instance.
 func (h *Host) Apply(ctx context.Context, ev Event) Result {
 	if ctx == nil {
 		ctx = context.Background()
@@ -91,24 +112,98 @@ func (h *Host) apply(ctx context.Context, ev Event) Result {
 		h.store(res, false)
 		return res
 	}
-	load := h.LoadSource
-	if load == nil {
-		load = mygotsx.FromFile
-	}
-	src, err := load(ev.Outfile)
-	if err != nil {
-		res := Result{Event: ev, Attempt: attempt, Generation: ev.Generation, Err: err}
-		h.store(res, false)
-		return res
-	}
 	rctx := ctx
 	if h.ReloadTimeout > 0 {
 		var cancel context.CancelFunc
 		rctx, cancel = context.WithTimeout(ctx, h.ReloadTimeout)
 		defer cancel()
 	}
-	err = h.Instance.Reload(rctx, src)
-	res := Result{Event: ev, Attempt: attempt, Generation: ev.Generation, Reloaded: true, Err: err}
+	if ev.UpdateFile != "" {
+		return h.applyHotUpdate(rctx, ev, attempt)
+	}
+	return h.applyReload(rctx, ev, attempt, false, nil, mygotsx.HotUpdateResult{})
+}
+
+func (h *Host) applyHotUpdate(ctx context.Context, ev Event, attempt uint64) Result {
+	loadScript := h.LoadScript
+	if loadScript == nil {
+		loadScript = os.ReadFile
+	}
+	script, err := loadScript(ev.UpdateFile)
+	var huErr error
+	var huRes mygotsx.HotUpdateResult
+	if err != nil {
+		huErr = fmt.Errorf("devbridge: load update payload %q: %w", ev.UpdateFile, err)
+	} else {
+		gen := ev.HMRGeneration
+		if gen == 0 {
+			gen = ev.Generation
+		}
+		huRes, huErr = h.Instance.HotUpdate(ctx, mygotsx.HotUpdate{
+			Generation: gen,
+			Entry:      ev.Entry,
+			Manifest:   append([]byte(nil), ev.UpdateManifest...),
+			Script:     script,
+		})
+	}
+	if huErr == nil {
+		res := Result{
+			Event:           ev,
+			Attempt:         attempt,
+			Generation:      ev.Generation,
+			HotUpdated:      true,
+			HotUpdateResult: huRes,
+		}
+		h.store(res, true)
+		return res
+	}
+	// Fall back to a full Reload when the update fails or the loaded artifact
+	// does not support HMR. Cancellation/closed sessions do not retry.
+	if ctx.Err() != nil || errors.Is(huErr, protocol.ErrClosed) {
+		res := Result{
+			Event:           ev,
+			Attempt:         attempt,
+			Generation:      ev.Generation,
+			HotUpdateErr:    huErr,
+			HotUpdateResult: huRes,
+			Err:             huErr,
+		}
+		h.store(res, false)
+		return res
+	}
+	return h.applyReload(ctx, ev, attempt, true, huErr, huRes)
+}
+
+func (h *Host) applyReload(ctx context.Context, ev Event, attempt uint64, fallback bool, huErr error, huRes mygotsx.HotUpdateResult) Result {
+	load := h.LoadSource
+	if load == nil {
+		load = mygotsx.FromFile
+	}
+	src, err := load(ev.Outfile)
+	if err != nil {
+		res := Result{
+			Event:           ev,
+			Attempt:         attempt,
+			Generation:      ev.Generation,
+			Fallback:        fallback,
+			HotUpdateErr:    huErr,
+			HotUpdateResult: huRes,
+			Err:             err,
+		}
+		h.store(res, false)
+		return res
+	}
+	err = h.Instance.Reload(ctx, src)
+	res := Result{
+		Event:           ev,
+		Attempt:         attempt,
+		Generation:      ev.Generation,
+		Reloaded:        true,
+		Fallback:        fallback,
+		HotUpdateErr:    huErr,
+		HotUpdateResult: huRes,
+		Err:             err,
+	}
 	h.store(res, err == nil)
 	return res
 }
@@ -145,7 +240,8 @@ func (h *Host) Attempts() uint64 {
 	return h.attempts
 }
 
-// LastGoodGeneration returns the generation of the last successful reload.
+// LastGoodGeneration returns the generation of the last successful update or
+// reload.
 func (h *Host) LastGoodGeneration() uint64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -163,7 +259,9 @@ func (h *Host) LastFailedGeneration() uint64 {
 // FileWatcher polls a JSON manifest/event file and emits validated events when
 // its bytes change. It supports both mygo-tsx dev manifests and custom
 // builders writing the same schema. Malformed/partially written files are
-// skipped until a valid event appears.
+// skipped until a valid event appears; if the manifest disappears and later
+// reappears (for example a dev server restart) watching continues and new
+// events are emitted.
 type FileWatcher struct {
 	// Path is the manifest file to poll.
 	Path string
@@ -194,6 +292,12 @@ func (w *FileWatcher) Run(ctx context.Context) error {
 	scan := func() {
 		data, err := readFile(w.Path)
 		if err != nil {
+			// A vanished manifest is a dev-server connection drop: keep watching
+			// and re-emit the next valid manifest even if its bytes match the
+			// pre-drop manifest.
+			if os.IsNotExist(err) {
+				last = nil
+			}
 			return
 		}
 		if string(data) == string(last) {
@@ -219,7 +323,7 @@ func (w *FileWatcher) Run(ctx context.Context) error {
 	}
 }
 
-// WatchBus connects a FileWatcher to a Bus (RunWatcher helper) so file-based
+// WatchFileToBus connects a FileWatcher to a Bus (RunWatcher helper) so file-based
 // builders and in-process builders share the same subscriber path.
 func WatchFileToBus(ctx context.Context, path string, interval time.Duration, bus *Bus) error {
 	if bus == nil {
@@ -234,11 +338,17 @@ func WatchFileToBus(ctx context.Context, path string, interval time.Duration, bu
 }
 
 // FormatResult is a small helper for host logs: it distinguishes ok/failed
-// build notifications from Reload failures.
+// build notifications from HotUpdate/Reload outcomes and fallbacks.
 func FormatResult(res Result) string {
 	switch {
 	case !res.Event.OK:
 		return fmt.Sprintf("build generation=%d attempt=%d ok=false: %v", res.Event.Generation, res.Attempt, res.Err)
+	case res.HotUpdated && res.Err == nil:
+		return fmt.Sprintf("hot-update generation=%d attempt=%d ok=true", res.Event.Generation, res.Attempt)
+	case res.Fallback && res.Err == nil:
+		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=true hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.HotUpdateErr)
+	case res.Fallback:
+		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=true reloadErr=%v hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.Err, res.HotUpdateErr)
 	case res.Err != nil:
 		return fmt.Sprintf("reload generation=%d attempt=%d ok=true reloadErr=%v", res.Event.Generation, res.Attempt, res.Err)
 	default:

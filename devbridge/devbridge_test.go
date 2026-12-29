@@ -2,6 +2,7 @@ package devbridge_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -51,9 +52,57 @@ func TestEventEncodeDecodeAndValidation(t *testing.T) {
 		t.Fatalf("legacy decode = %+v err=%v", got, err)
 	}
 	// Unsupported schema rejected.
-	_, err = devbridge.Decode([]byte(`{"schema":2,"generation":1,"ok":true,"outfile":"a.js"}`))
+	_, err = devbridge.Decode([]byte(`{"schema":3,"generation":1,"ok":true,"outfile":"a.js"}`))
 	if err == nil || !strings.Contains(err.Error(), "unsupported schema") {
 		t.Fatalf("schema error = %v", err)
+	}
+	// Schema v2 HMR update event roundtrips update payload/manifest/source maps.
+	hmrEv := devbridge.Event{
+		Schema:        2,
+		Mode:          "hmr",
+		Generation:    2,
+		HMRGeneration: 1,
+		OK:            true,
+		Outfile:       "dist/ui.js",
+		Entry:         "src/ui.tsx",
+		UpdateFile:    "dist/ui.js.update.1.js",
+		UpdateManifest: json.RawMessage(
+			`{"hmrSchema":1,"generation":1,"entry":"src/ui.tsx","activeModuleIds":["src/ui.tsx"]}`,
+		),
+		SourceMaps: []devbridge.SourceMapRef{{Module: "src/ui.tsx", Source: "src/ui.tsx", MapFile: "dist/ui.js.map"}},
+	}
+	data, err = json.Marshal(hmrEv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotHMR, err := devbridge.Decode(data)
+	if err != nil {
+		t.Fatalf("decode schema v2: %v", err)
+	}
+	if gotHMR.Schema != 2 || gotHMR.Mode != "hmr" || gotHMR.HMRGeneration != 1 ||
+		gotHMR.UpdateFile == "" || len(gotHMR.UpdateManifest) == 0 || len(gotHMR.SourceMaps) != 1 {
+		t.Fatalf("schema v2 roundtrip = %+v", gotHMR)
+	}
+	// HMR fields require schema v2; updateFile/updateManifest must be paired.
+	bad := hmrEv
+	bad.Schema = 1
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "require schema 2") {
+		t.Fatalf("schema v1 HMR error = %v", err)
+	}
+	bad = hmrEv
+	bad.UpdateManifest = nil
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "together") {
+		t.Fatalf("missing manifest error = %v", err)
+	}
+	bad = hmrEv
+	bad.UpdateManifest = json.RawMessage(`{bad`)
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "valid JSON") {
+		t.Fatalf("bad manifest error = %v", err)
+	}
+	bad = hmrEv
+	bad.SourceMaps = []devbridge.SourceMapRef{{Source: "src/ui.tsx"}}
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "module") {
+		t.Fatalf("source map ref error = %v", err)
 	}
 	// Missing required fields rejected.
 	if err := (devbridge.Event{Generation: 1, OK: true}).Validate(); err == nil {

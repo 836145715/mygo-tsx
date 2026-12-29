@@ -422,6 +422,91 @@ func TestAppDevWatcherReloadsAndReportsFailures(t *testing.T) {
 	}
 }
 
+func TestAppDevWatcherAppliesHMRUpdate(t *testing.T) {
+	fsys := func(text string) fstest.MapFS {
+		return fstest.MapFS{"src/ui.tsx": &fstest.MapFile{Data: []byte(`
+import { Column, Text } from "@mygo-tsx/core";
+export default function App() { return <Column><Text>` + text + `</Text></Column>; }
+`)}}
+	}
+	prev, err := compiler.TransformFSHMR(context.Background(), fsys("qs-hmr-v1"), "src/ui.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := compiler.TransformFSHMR(context.Background(), fsys("qs-hmr-v2"), "src/ui.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, manifestJSON, err := compiler.BuildHMRUpdate(prev, next, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	updatePath := filepath.Join(dir, "ui.update.1.js")
+	if err := os.WriteFile(updatePath, script, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "ui.js")
+	if err := os.WriteFile(outPath, next.Bootstrap, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, "manifest.json")
+	results := make(chan devbridge.Result, 4)
+	app, err := PrepareBytes(prev.Bootstrap, Options{
+		Mount: mygotsx.MountOptions{ID: "qs-dev-hmr"},
+		Dev: &DevOptions{
+			Manifest: manifest,
+			Interval: 5 * time.Millisecond,
+			OnResult: func(res devbridge.Result) { results <- res },
+		},
+	})
+	if err != nil {
+		t.Fatalf("PrepareBytes HMR: %v", err)
+	}
+	tt := ui.NewTester(func() { app.Instance.Render() }, 320, 200)
+	defer func() {
+		_ = app.Close()
+		tt.Frame()
+		tt.Close()
+	}()
+	waitQSRender(t, tt, app.Instance, func() bool {
+		return strings.Contains(strings.Join(tt.Texts(), "|"), "qs-hmr-v1")
+	}, "quickstart initial HMR UI")
+	app.runLoop = func(createWindow func()) error {
+		if err := devbridge.WriteManifest(manifest, devbridge.Event{
+			Schema:         2,
+			Mode:           "hmr",
+			Generation:     2,
+			HMRGeneration:  1,
+			OK:             true,
+			Outfile:        outPath,
+			Entry:          "src/ui.tsx",
+			UpdateFile:     updatePath,
+			UpdateManifest: manifestJSON,
+		}); err != nil {
+			t.Fatalf("write HMR manifest: %v", err)
+		}
+		select {
+		case res := <-results:
+			if res.Err != nil || !res.HotUpdated || res.Reloaded {
+				t.Fatalf("HMR dev result = %+v", res)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for HMR dev event")
+		}
+		waitQSRender(t, tt, app.Instance, func() bool {
+			return strings.Contains(strings.Join(tt.Texts(), "|"), "qs-hmr-v2")
+		}, "quickstart HMR updated UI")
+		if app.Instance.HotUpdateStatus().Successes != 1 {
+			t.Fatalf("HotUpdateStatus = %+v", app.Instance.HotUpdateStatus())
+		}
+		return nil
+	}
+	if err := app.Run(); err != nil {
+		t.Fatalf("App.Run with HMR dev watcher: %v", err)
+	}
+}
+
 func TestExampleSourcesCompileFromDisk(t *testing.T) {
 	rootFS := os.DirFS("..")
 	entries := []string{

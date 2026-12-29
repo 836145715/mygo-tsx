@@ -69,8 +69,11 @@ type Options struct {
 	OnClose func()
 
 	// Dev, when non-nil, watches a Dev Bridge manifest (for example the file
-	// written by `mygo-tsx dev --manifest`) and applies successful build events
-	// as Instance.Reload calls. Failed build events keep the running UI.
+	// written by `mygo-tsx dev --manifest` or `mygo-tsx dev --hmr --manifest`)
+	// and applies successful build events through devbridge.Host.Apply: legacy
+	// Reload events and initial HMR bootstrap events call Instance.Reload, while
+	// schema v2 HMR update events prefer Instance.HotUpdate and fall back to
+	// Reload. Failed build events keep the running UI.
 	Dev *DevOptions
 	// Packages makes bare TSX package roots available to RunSource (for
 	// example "mygoui-tsx": os.DirFS("packages/mygoui-tsx")). Each FS must
@@ -93,7 +96,7 @@ type DevOptions struct {
 	Manifest string
 	// Interval is the FileWatcher polling interval; <= 0 uses the default 50ms.
 	Interval time.Duration
-	// ReloadTimeout, when > 0, bounds each reload.
+	// ReloadTimeout, when > 0, bounds each reload/hot-update Apply call.
 	ReloadTimeout time.Duration
 	// OnResult receives every applied build event result.
 	OnResult func(devbridge.Result)

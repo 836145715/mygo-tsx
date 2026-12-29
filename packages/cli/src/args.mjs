@@ -3,8 +3,8 @@ export function usage() {
   return `mygo-tsx build - compile TSX to a single-file ESM artifact for mygo-tsx
 
 Usage:
-  mygo-tsx build [entry] [--outfile <path>] [--module-id <id>] [--hmr]
-  mygo-tsx dev [entry] [--outfile <path>] [--module-id <id>]
+  mygo-tsx build [entry] [--outfile <path>] [--module-id <id>] [--hmr | --release]
+  mygo-tsx dev [entry] [--outfile <path>] [--module-id <id>] [--hmr]
                [--manifest <path>] [--on-reload <command>]
                [--on-build <command>]
   mygo-tsx --help
@@ -13,24 +13,26 @@ Defaults:
   entry    src/ui.tsx
   outfile  dist/ui.js
 
-build:
-  The default output is a single ESM module (jsx automatic, jsxImportSource
-  "@mygo-tsx/core") with a static protocol metadata header:
+build modes:
+  Default / --release (release artifact): a single ESM module (jsx automatic,
+  jsxImportSource "@mygo-tsx/core") with a static protocol metadata header:
     /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
   and exports __mygo_mount(props) / __mygo_dispatch / __mygo_tsx_meta__.
-  It imports only the virtual __mygo_bridge module resolved by the Go runtime.
+  It imports only the virtual __mygo_bridge module resolved by the Go runtime,
+  embeds no HMR bootstrap/kernel exposure and emits no source maps.
+  --release additionally strips optional devtools/HMR helper exports.
 
-  --hmr (opt-in) emits a Phase 5 HMR bootstrap artifact instead: static header
-  format "mygo-tsx-hmr" with hmrSchema 1/entryId/capabilities plus an embedded
-  module registry (stable relative module IDs, hashes, initHash, component
-  metadata, local deps and CJS-style factories). Load it with Engine.Load and
-  drive same-Session updates with Instance.HotUpdate; default builds and hosts
-  are unchanged. Incremental dev watch updates are planned for a later
-  milestone (dev --hmr is not supported yet).
+  --hmr (opt-in, development only; mutually exclusive with --release) emits a
+  Phase 5 HMR bootstrap artifact instead: static header format "mygo-tsx-hmr"
+  with hmrSchema 1/entryId/capabilities plus an embedded module registry
+  (stable relative module IDs, hashes, initHash, component metadata, local deps
+  and CJS-style factories) and embedded DevMode source maps. Load it with
+  Engine.Load and drive same-Session updates with Instance.HotUpdate; do not
+  ship --hmr artifacts in release builds.
 
 dev:
-  Watches the entry file's directory, rebuilds on changes and writes the
-  artifact. Host notification (documented mechanism for Instance.Reload):
+  Default dev watches the entry file's directory, rebuilds on changes and
+  writes a single ESM release artifact (Instance.Reload flow, unchanged):
     --manifest <path>       write/update JSON
                             {"schema":1,"generation":N,"ok":true,"outfile":...,
                              "entry":...,"moduleId":...,"builtAt":...}
@@ -46,8 +48,23 @@ dev:
                             MYGO_TSX_RELOAD_ERROR (on failure) plus the fields
                             above; suitable for forwarding to a generic Dev
                             Bridge host.
-  A host can watch the manifest or run a reload callback that re-reads the
-  outfile and calls Instance.Reload(ctx, FromFile(...)).
+
+  dev --hmr watches and writes a schema v2 HMR manifest instead:
+    - initial build: HMR bootstrap outfile plus a manifest event with
+      "schema":2, "mode":"hmr", "generation":1, "ok":true, "outfile", "entry"
+      (the HMR entry module ID), "builtAt" and "sourceMaps" notifications;
+      hosts load the bootstrap with Reload.
+    - later builds: updated bootstrap outfile fallback (for Reload fallback),
+      classic-script update payload at "<outfile>.update.<hmrGeneration>.js",
+      embedded "updateManifest" (HMRManifest JSON), "hmrGeneration" and
+      "sourceMaps" (module/source/sidecar mapFile); schema 2 hosts prefer
+      Instance.HotUpdate and fall back to Instance.Reload(outfile).
+    - compile failures write a schema 2 "ok":false event and keep the last good
+      artifact; callbacks receive MYGO_TSX_RELOAD_MODE=hmr plus
+      MYGO_TSX_RELOAD_UPDATE_FILE / _UPDATE_MANIFEST / _HMR_GENERATION /
+      _SOURCE_MAPS when present.
+  A host can watch the manifest (devbridge.FileWatcher / quickstart Dev) or run
+  a callback that forwards the event to devbridge.Host.Apply.
 `;
 }
 
@@ -60,21 +77,22 @@ export function parseArgs(argv) {
     onReload: null,
     onBuild: null,
     hmr: false,
+    release: false,
     help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") args.help = true;
     else if (a === "--hmr") args.hmr = true;
+    else if (a === "--release") args.release = true;
     else if (a === "--outfile" || a === "-o") {
       args.outfile = argv[++i];
       if (!args.outfile) throw new Error("--outfile requires a path");
     } else if (a.startsWith("--outfile=")) args.outfile = a.slice("--outfile=".length);
     else if (a === "--module-id") {
       args.moduleId = argv[++i];
-    } else if (a.startsWith("--module-id=")) {
-      args.moduleId = a.slice("--module-id=".length);
-    } else if (a === "--manifest") {
+    } else if (a.startsWith("--module-id=")) args.moduleId = a.slice("--module-id=".length);
+    else if (a === "--manifest") {
       args.manifest = argv[++i];
     } else if (a.startsWith("--manifest=")) args.manifest = a.slice("--manifest=".length);
     else if (a === "--on-reload") {

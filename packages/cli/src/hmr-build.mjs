@@ -1,14 +1,19 @@
 // HMR build mode (`mygo-tsx build --hmr`): transforms each local module into a
 // CommonJS-style factory and emits a single-file ESM bootstrap containing the
 // @mygo-tsx/core HMR kernel, module registry payload and static metadata header
-// with format "mygo-tsx-hmr". Mirrors compiler.TransformFSHMR. Default build
-// mode is unchanged; incremental dev updates are planned for Phase 5 M4.
+// with format "mygo-tsx-hmr". Mirrors compiler.TransformFSHMR. Also builds the
+// incremental classic-script update payloads used by `mygo-tsx dev --hmr`
+// (mirrors compiler.BuildHMRUpdate). Default build mode is unchanged.
 import fs from "node:fs";
 import path from "node:path";
 import { transform } from "esbuild";
 import { MIN_ENGINE_VERSION, PROTOCOL_VERSION } from "./constants.mjs";
 import { shortContentHash } from "./hmr-meta.mjs";
 import { instrumentHMRSource, scanModuleMetadata } from "./hmr-style.mjs";
+import {
+  ScriptBuilder,
+  hmrStylesObjectJS,
+} from "./hmr-serialize.mjs";
 
 const HMR_FORMAT = "mygo-tsx-hmr";
 const HMR_SCHEMA = 1;
@@ -70,44 +75,7 @@ function formatTransformError(err) {
   return err && err.message ? err.message : String(err);
 }
 
-function metaJSON(meta) {
-  return JSON.stringify(meta);
-}
-
-function moduleMetaJSON(m) {
-  const components = {};
-  for (const key of Object.keys(m.components || {}).sort()) {
-    components[key] = m.components[key];
-  }
-  const obj = { components };
-  if (m.deps && m.deps.length > 0) obj.deps = m.deps;
-  return JSON.stringify(obj);
-}
-
-function countNewlines(text) {
-  let n = 0;
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) n++;
-  return n;
-}
-
-function moduleSourceInfoJSON(m, lineOffset) {
-  return JSON.stringify({
-    sourceName: m.sourceName || m.id,
-    lineOffset,
-    sourceMap: m.sourceMap || "",
-  });
-}
-
-function hmrStylesObjectJS(styles) {
-  const parts = [];
-  for (const st of styles) {
-    const spec = st.spec && st.spec.length > 0 ? st.spec : "null";
-    parts.push(`${JSON.stringify(st.site)}:{hash:${JSON.stringify(st.hash)},spec:${spec}}`);
-  }
-  return "{" + parts.join(",") + "}";
-}
-
-function buildBootstrap(build, moduleId) {
+export function buildHMRBootstrap(build, moduleId) {
   const meta = {
     protocolVersion: PROTOCOL_VERSION,
     minEngineVersion: MIN_ENGINE_VERSION,
@@ -117,57 +85,113 @@ function buildBootstrap(build, moduleId) {
   meta.hmrSchema = HMR_SCHEMA;
   meta.entryId = build.entryId;
   meta.capabilities = ["hmr-module-registry", "hmr-hot-update"];
-  const parts = [];
-  let currentLine = 1;
-  const pushRaw = (text) => {
-    parts.push(text);
-    currentLine += countNewlines(text);
-  };
-  const addLine = (text) => pushRaw(text + "\n");
-  addLine(`/* __MYGO_TSX_META__ ${metaJSON(meta)} */`);
-  addLine(`import * as __mygo_core from "@mygo-tsx/core";`);
+  const out = new ScriptBuilder();
+  out.addLine(`/* __MYGO_TSX_META__ ${JSON.stringify(meta)} */`);
+  out.addLine(`import * as __mygo_core from "@mygo-tsx/core";`);
   build.externals.forEach((spec, i) => {
-    addLine(`import * as __mygo_ext_${i} from ${JSON.stringify(spec)};`);
+    out.addLine(`import * as __mygo_ext_${i} from ${JSON.stringify(spec)};`);
   });
-  addLine("const __mygo_hmr_kernel = __mygo_core.__createHMRKernel(__mygo_core);");
-  addLine("globalThis.__mygo_hmr = __mygo_hmr_kernel;");
+  out.addLine("const __mygo_hmr_kernel = __mygo_core.__createHMRKernel(__mygo_core);");
+  out.addLine("globalThis.__mygo_hmr = __mygo_hmr_kernel;");
   build.externals.forEach((spec, i) => {
-    addLine(`__mygo_hmr_kernel.external(${JSON.stringify(spec)}, __mygo_ext_${i});`);
+    out.addLine(`__mygo_hmr_kernel.external(${JSON.stringify(spec)}, __mygo_ext_${i});`);
   });
   const info = {
     entry: build.entryId,
     active: build.modules.map((m) => m.id),
   };
-  addLine(`__mygo_hmr_kernel.begin(0, ${JSON.stringify(info)});`);
-  addLine("try {");
+  out.addLine(`__mygo_hmr_kernel.begin(0, ${JSON.stringify(info)});`);
+  out.addLine("try {");
   const allStyles = [];
   for (const m of build.modules) {
     for (const st of m.styles || []) allStyles.push(st);
   }
-  if (allStyles.length > 0) addLine(`  __mygo_hmr_kernel.styles(${hmrStylesObjectJS(allStyles)});`);
+  if (allStyles.length > 0) out.addLine(`  __mygo_hmr_kernel.styles(${hmrStylesObjectJS(allStyles)});`);
   for (const m of build.modules) {
-    pushRaw(
-      `  __mygo_hmr_kernel.module(${JSON.stringify(m.id)}, ${JSON.stringify(m.hash)}, ${JSON.stringify(m.initHash)}, ${moduleMetaJSON(m)}, function (module, exports, require) {\n`
-    );
-    const lineOffset = currentLine;
-    const code = m.code.endsWith("\n") ? m.code : m.code + "\n";
-    pushRaw(code);
-    addLine(`  }, ${moduleSourceInfoJSON(m, lineOffset)});`);
+    out.writeModule(m, "__mygo_hmr_kernel", "  ");
   }
-  addLine("  __mygo_hmr_kernel.end();");
-  addLine("} catch (err) { __mygo_hmr_kernel.abort(); throw err; }");
-  addLine("export const __mygo_tsx_meta__ = __mygo_core.__mygo_tsx_meta__;");
-  addLine(`export function __mygo_mount(props) { return __mygo_hmr_kernel.mount(${JSON.stringify(build.entryId)}, props || {}); }`);
-  addLine("export function __mygo_dispatch(cbId, payloadJson) { return __mygo_core.__dispatchEvent(cbId, payloadJson); }");
-  addLine("export function __mygo_export_dev_state() { return __mygo_core.__mygo_export_dev_state(); }");
-  addLine("export function __mygo_restore_dev_state(state) { return __mygo_core.__mygo_restore_dev_state(state); }");
-  addLine("export function __mygo_store_apply(key, entryJson) { return __mygo_core.__mygo_store_apply(key, entryJson); }");
-  addLine("export function __mygo_store_reset(key) { return __mygo_core.__mygo_store_reset(key); }");
-  addLine("export function __mygo_hmr_stats() { return __mygo_hmr_kernel.statsJson(); }");
-  addLine("export function __mygo_hmr_probe(name) { return __mygo_hmr_kernel.probe(name); }");
-  addLine("export function __mygo_devtools_set_enabled(enabled) { return __mygo_core.__mygo_devtools_set_enabled(enabled); }");
-  addLine("export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__mygo_core.__mygo_core_metrics()), hmr: JSON.parse(__mygo_hmr_kernel.statsJson()) }); }");
-  return parts.join("");
+  out.addLine("  __mygo_hmr_kernel.end();");
+  out.addLine("} catch (err) { __mygo_hmr_kernel.abort(); throw err; }");
+  out.addLine("export const __mygo_tsx_meta__ = __mygo_core.__mygo_tsx_meta__;");
+  out.addLine(`export function __mygo_mount(props) { return __mygo_hmr_kernel.mount(${JSON.stringify(build.entryId)}, props || {}); }`);
+  out.addLine("export function __mygo_dispatch(cbId, payloadJson) { return __mygo_core.__dispatchEvent(cbId, payloadJson); }");
+  out.addLine("export function __mygo_export_dev_state() { return __mygo_core.__mygo_export_dev_state(); }");
+  out.addLine("export function __mygo_restore_dev_state(state) { return __mygo_core.__mygo_restore_dev_state(state); }");
+  out.addLine("export function __mygo_store_apply(key, entryJson) { return __mygo_core.__mygo_store_apply(key, entryJson); }");
+  out.addLine("export function __mygo_store_reset(key) { return __mygo_core.__mygo_store_reset(key); }");
+  out.addLine("export function __mygo_hmr_stats() { return __mygo_hmr_kernel.statsJson(); }");
+  out.addLine("export function __mygo_hmr_probe(name) { return __mygo_hmr_kernel.probe(name); }");
+  out.addLine("export function __mygo_devtools_set_enabled(enabled) { return __mygo_core.__mygo_devtools_set_enabled(enabled); }");
+  out.addLine("export function __mygo_devtools_snapshot() { return JSON.stringify({ core: JSON.parse(__mygo_core.__mygo_core_metrics()), hmr: JSON.parse(__mygo_hmr_kernel.statsJson()) }); }");
+  return out.toString();
+}
+
+// buildHMRUpdate mirrors compiler.BuildHMRUpdate: only added/changed module
+// factories and changed style sites are emitted, while active module IDs cover
+// removals. Returns { script, manifest } where manifest is the JSON manifest
+// object embedded in devbridge schema v2 events.
+export function buildHMRUpdate(prev, next, generation) {
+  if (!next) throw new Error("mygo-tsx HMR: nil next build");
+  if (prev && prev.entryId !== next.entryId) {
+    throw new Error(
+      `mygo-tsx HMR: entry changed from "${prev.entryId}" to "${next.entryId}" (use Instance.Reload instead)`
+    );
+  }
+  const prevHash = new Map();
+  const prevStyles = new Map();
+  if (prev) {
+    for (const m of prev.modules) {
+      prevHash.set(m.id, m.hash);
+      for (const st of m.styles || []) prevStyles.set(st.site, st.hash);
+    }
+  }
+  const active = [];
+  const updated = [];
+  for (const m of next.modules) {
+    active.push(m.id);
+    if (!prev || prevHash.get(m.id) !== m.hash) updated.push(m);
+  }
+  const updatedStyles = [];
+  for (const m of next.modules) {
+    for (const st of m.styles || []) {
+      if (!prev || prevStyles.get(st.site) !== st.hash) updatedStyles.push(st);
+    }
+  }
+  const nextIDs = new Set(next.modules.map((m) => m.id));
+  const removed = [];
+  if (prev) {
+    for (const m of prev.modules) {
+      if (!nextIDs.has(m.id)) removed.push(m.id);
+    }
+    removed.sort();
+  }
+  const info = { entry: next.entryId, active };
+  const out = new ScriptBuilder();
+  out.addLine("(function () {");
+  out.addLine("  var __hmr = globalThis.__mygo_hmr;");
+  out.addLine('  if (!__hmr) { throw new Error("mygo-tsx HMR: kernel is not loaded"); }');
+  out.addLine(`  __hmr.begin(${generation}, ${JSON.stringify(info)});`);
+  out.addLine("  try {");
+  if (updatedStyles.length > 0) {
+    out.addLine(`    __hmr.styles(${hmrStylesObjectJS(updatedStyles)});`);
+  }
+  for (const m of updated) out.writeModule(m, "__hmr", "    ");
+  out.addLine("    return JSON.stringify(__hmr.end());");
+  out.addLine("  } catch (err) {");
+  out.addLine("    __hmr.abort();");
+  out.addLine("    throw err;");
+  out.addLine("  }");
+  out.addLine("})()");
+  const manifest = {
+    hmrSchema: HMR_SCHEMA,
+    generation,
+    entry: next.entryId,
+    activeModuleIds: active,
+  };
+  if (updated.length > 0) manifest.updatedModules = updated.map((m) => m.id);
+  if (removed.length > 0) manifest.removedModules = removed;
+  if (updatedStyles.length > 0) manifest.updatedStyles = updatedStyles.map((st) => st.site);
+  return { script: out.toString(), manifest };
 }
 
 export async function buildHMRFromFiles({ entry, cwd = process.cwd() }) {
@@ -279,8 +303,8 @@ export async function buildHMROnce({ entry, outfile, moduleId }) {
     throw new Error(`entry file not found: ${entry}`);
   }
   const build = await buildHMRFromFiles({ entry, cwd: process.cwd() });
-  const code = buildBootstrap(build, moduleId);
+  const code = buildHMRBootstrap(build, moduleId);
   fs.mkdirSync(path.dirname(outfile), { recursive: true });
   fs.writeFileSync(outfile, code, "utf8");
-  return { code, bytes: Buffer.byteLength(code) };
+  return { code, bytes: Buffer.byteLength(code), build };
 }
