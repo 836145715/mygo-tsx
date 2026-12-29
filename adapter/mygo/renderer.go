@@ -2,9 +2,7 @@ package mygo
 
 import (
 	"image"
-	"strings"
 	"sync"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -295,21 +293,6 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 	})
 }
 
-func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
-	panel = panel.Style(a.styleAttr(rec))
-	if rec.dyn("label") {
-		panel = panel.Label(func() string { return rec.label().Get() })
-	} else {
-		panel = panel.Label(rec.label().Peek())
-	}
-	if raw, ok := rec.props["role"]; ok {
-		if role, ok := parseAccessRole(propStringAny(raw)); ok {
-			panel = panel.Role(role)
-		}
-	}
-	return panel
-}
-
 // buildNode is the recursive NodeRecord descriptor renderer. It must run in
 // a MyGo view construction context (view root, Children, For row, Show branch,
 // Dynamic or DynamicOn).
@@ -331,641 +314,85 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 
 	switch rec.Type {
 	case "Box":
-		el := ui.Box()
-		el = a.click(rec, a.common(rec, el))
-		el.Children(children)
-		return el
+		return a.buildBoxNode(rec, children)
 	case "Column":
-		el := ui.Column()
-		el = a.click(rec, a.common(rec, el))
-		el.Children(children)
-		return el
+		return a.buildColumnNode(rec, children)
 	case "Row":
-		el := ui.Row()
-		el = a.click(rec, a.common(rec, el))
-		el.Children(children)
-		return el
+		return a.buildRowNode(rec, children)
 	case "ScrollView":
-		el := ui.ScrollView()
-		el = a.click(rec, a.common(rec, el))
-		if propBoolAny(rec.props["keepScrollbars"]) {
-			el = el.KeepScrollbars(true)
-		}
-		if raw, ok := rec.props["scrollbar"]; ok {
-			if style, ok := parseScrollbarStyle(raw); ok {
-				el = el.ScrollbarStyle(style)
-			}
-		}
-		el.Children(children)
-		return el
+		return a.buildScrollViewNode(rec, children)
 	case "ButtonBase":
-		el := ui.ButtonBase()
-		el = a.click(rec, a.common(rec, el))
-		el.Children(children)
-		return el
+		return a.buildButtonBaseNode(rec, children)
 	case "Text":
-		var el ui.Element
-		if rec.dyn("text") {
-			el = ui.Text(func() string { return rec.text().Get() })
-		} else {
-			el = ui.Text(rec.text().Peek())
-		}
-		el = a.click(rec, a.common(rec, el))
-		return el
+		return a.buildTextNode(rec)
 	case "Button":
-		var el ui.Element
-		if rec.dyn("text") {
-			el = ui.Button(func() string { return rec.text().Get() })
-		} else {
-			el = ui.Button(rec.text().Peek())
-		}
-		el = a.click(rec, a.common(rec, el))
-		return el
+		return a.buildButtonNode(rec)
 	case "Input":
-		reactiveBool := func(key string, fallback bool) func() bool {
-			if _, ok := rec.props[key]; !ok {
-				return func() bool { return fallback }
-			}
-			return func() bool { return propBoolAny(a.propSignal(rec, key).Get()) }
-		}
-		dispatch := func() {
-			rec.lastSelected = rec.value().Peek()
-			rec.nativeSeq++
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type":      "change",
-				"target":    rec.ID,
-				"value":     rec.lastSelected,
-				"nativeSeq": rec.nativeSeq,
-			})
-		}
-		submit := func() {
-			a.dispatchEvent(rec, "submit", map[string]any{
-				"type":   "submit",
-				"target": rec.ID,
-				"value":  rec.value().Peek(),
-			})
-		}
-		if propBoolAny(rec.props["multiline"]) {
-			ta := ui.TextArea(rec.value())
-			if rec.dyn("placeholder") {
-				ta.Placeholder(func() string { return rec.placeholder().Get() })
-			} else if _, ok := rec.props["placeholder"]; ok {
-				ta.Placeholder(rec.placeholder().Peek())
-			}
-			if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
-				ta.Lines(int(rows), int(rows))
-			}
-			if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
-				ta.MaxLength(int(maxLen))
-			}
-			if _, ok := rec.props["readOnly"]; ok {
-				ta.ReadOnly(reactiveBool("readOnly", false))
-			}
-			ta.OnChange(dispatch)
-			ta.OnSubmit(submit)
-			el := a.common(rec, ta.Element)
-			return el
-		}
-		ti := ui.TextInput(rec.value())
-		if rec.dyn("placeholder") {
-			ti.Placeholder(func() string { return rec.placeholder().Get() })
-		} else if _, ok := rec.props["placeholder"]; ok {
-			ti.Placeholder(rec.placeholder().Peek())
-		}
-		if _, ok := rec.props["password"]; ok {
-			ti.Password(reactiveBool("password", false))
-		}
-		if propBoolAny(rec.props["search"]) {
-			ti.Search()
-		}
-		if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
-			ti.MaxLength(int(maxLen))
-		}
-		if _, ok := rec.props["readOnly"]; ok {
-			ti.ReadOnly(reactiveBool("readOnly", false))
-		}
-		ti.OnChange(dispatch)
-		ti.OnSubmit(submit)
-		el := a.common(rec, ti.Element)
-		return el
+		return a.buildInputNode(rec)
 	case "ErrorCard":
-		el := ui.Column().
-			Label("mygo-tsx-error-card").
-			Style(s.Of(
-				s.Padding(12), s.Gap(8),
-				s.Background(s.Palette.Surface),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Danger),
-				s.Radius(6),
-			))
-		el.Children(func() {
-			ui.Text(func() string { return rec.text().Get() })
-		})
-		return el
+		return a.buildErrorCardNode(rec)
 	case "Grid":
-		el := ui.Box()
-		el = a.click(rec, a.common(rec, el))
-		el = el.Style(a.gridAttr(rec))
-		el.Children(children)
-		return el
+		return a.buildGridNode(rec, children)
 	case "Split":
-		first := func() { a.buildPane(rec, 0) }
-		second := func() { a.buildPane(rec, 1) }
-		vertical := strings.EqualFold(propStringAny(rec.props["orientation"]), "vertical") || propBoolAny(rec.props["vertical"])
-		percent := propBoolAny(rec.props["percent"])
-		var split *ui.SplitElement
-		switch {
-		case vertical && percent:
-			split = ui.SplitVerticalPercent(rec.size(), first, second)
-		case vertical:
-			split = ui.SplitVertical(rec.size(), first, second)
-		case percent:
-			split = ui.SplitPercent(rec.size(), first, second)
-		default:
-			split = ui.Split(rec.size(), first, second)
-		}
-		watchNative(rec, a.gen.Load, rec.size(), &rec.lastSize, func(v float32, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
-			})
-		})
-		split.Element = a.common(rec, split.Element)
-		return split.Element
+		return a.buildSplitNode(rec)
 	case "Tabs":
-		a.watchIndexChange(rec)
-		el := ui.Column()
-		el = a.common(rec, el)
-		el.Children(func() {
-			ui.DynamicOnFunc(func() []string { return rec.labels().Get() }, func(labels []string) {
-				tabs := ui.Tabs(rec.index(), labels...)
-				_ = tabs
-			}, equalStrings)
-			ui.Column().Children(func() {
-				ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
-					child := a.nodes[id]
-					if child == nil || child.disposed {
-						return
-					}
-					panel := ui.Box().Hidden(func() bool {
-						cs := rec.children().Get()
-						idx := -1
-						for i, c := range cs {
-							if c == id {
-								idx = i
-								break
-							}
-						}
-						return idx != rec.index().Get()
-					})
-					panel.Children(func() { a.buildNode(child) })
-				})
-			})
-		})
-		return el
+		return a.buildTabsNode(rec)
 	case "TabsBase":
-		a.watchIndexChange(rec)
-		parts := ui.TabsBase(rec.index())
-		parts.List = a.common(rec, parts.List)
-		parts.List = parts.List.Style(s.Of(s.Direction(s.Horizontal), s.Gap(2)))
-		parts.List.Children(func() {
-			ui.For(rec.children(), func(id uint32) uint32 { return id }, func(id uint32) {
-				child := a.nodes[id]
-				if child == nil || child.disposed {
-					return
-				}
-				tab := parts.Tab()
-				tab.Label(func() string {
-					if l := child.label().Peek(); l != "" {
-						return l
-					}
-					return child.text().Peek()
-				})
-				tab.Children(func() { a.buildNode(child) })
-			})
-		})
-		return parts.List
+		return a.buildTabsBaseNode(rec)
 	case "ComboboxBase":
-		cb := ui.ComboboxBase(rec.value())
-		if rec.dyn("placeholder") {
-			cb.Input.Placeholder(func() string { return rec.placeholder().Get() })
-		} else if _, ok := rec.props["placeholder"]; ok {
-			cb.Input.Placeholder(rec.placeholder().Peek())
-		}
-		cb.Popup(func(panel ui.Element) {
-			opts := rec.options().Peek()
-			if len(opts) == 0 {
-				cb.Empty(func() {
-					ui.Text("No options").Style(s.Of(s.TextColor(s.Palette.TextMuted)))
-				})
-				return
-			}
-			for _, opt := range opts {
-				opt := opt
-				cb.Item(opt).Children(func() { ui.Text(opt) })
-			}
-		})
-		watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		cb.Input.Element = a.common(rec, cb.Input.Element)
-		return cb.Input.Element
+		return a.buildComboboxBaseNode(rec)
 	case "Select":
-		el := ui.Select(rec.selected(), func() []string { return rec.options().Peek() })
-		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		el = a.common(rec, el)
-		return el
+		return a.buildSelectNode(rec)
 	case "Sidebar":
-		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		// Sidebar adds itself to the current context, so wrap in a Box to
-		// return a real element and apply common style to the wrapper.
-		wrapper := ui.Box()
-		wrapper = a.common(rec, wrapper)
-		wrapper.Children(func() {
-			ui.DynamicOnFunc(func() []sidebarSectionData { return rec.sidebarItems().Get() },
-				func(secs []sidebarSectionData) {
-					a.buildSidebar(rec, secs)
-				}, equalSidebarSections)
-		})
-		return wrapper
+		return a.buildSidebarNode(rec)
 	case "List":
-		list := ui.List(rec.listItems(), func(it listItem) string { return it.Key }, func(it listItem, _ ui.ListRow) {
-			ui.Column().Style(s.Of(s.Gap(2), s.Padding(4, 8))).Children(func() {
-				ui.Text(it.Text)
-				if it.Detail != "" {
-					ui.Text(it.Detail).Style(s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted)))
-				}
-			})
-		}).Select(rec.selected()).
-			RowLabel(func(it listItem) string { return it.Text }).
-			OnActivate(func(it listItem) {
-				a.dispatchEvent(rec, "activate", map[string]any{
-					"type": "activate", "target": rec.ID, "value": it.Key, "text": it.Text,
-				})
-			})
-		if rh, ok := propFloatAny(rec.props["rowHeight"]); ok && rh > 0 {
-			list.RowHeight(float32(rh))
-		}
-		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		list.Element = a.common(rec, list.Element)
-		return list.Element
+		return a.buildListNode(rec)
 	case "Table":
-		cols := rec.tableCols().Peek()
-		tb := ui.Table(rec.tableItems(), func(it tableItem) string { return it.Key }, cols, func(it tableItem, col int) {
-			txt := ""
-			if col >= 0 && col < len(it.Cells) {
-				txt = it.Cells[col]
-			}
-			ui.Text(txt).Style(s.NoWrap(true))
-		}).Select(rec.selected()).
-			RowLabel(func(it tableItem) string {
-				if len(it.Cells) > 0 {
-					return it.Cells[0]
-				}
-				return it.Key
-			}).
-			OnActivate(func(it tableItem) {
-				a.dispatchEvent(rec, "activate", map[string]any{
-					"type": "activate", "target": rec.ID, "value": it.Key,
-				})
-			})
-		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		tb.Element = a.common(rec, tb.Element)
-		return tb.Element
+		return a.buildTableNode(rec)
 	case "Tree":
-		tree := ui.Tree(rec.treeItems(), func(t treeItem) string { return t.Key },
-			func(t treeItem) []treeItem { return t.Kids },
-			func(t treeItem, _ ui.TreeRow) {
-				ui.Text(t.Text).Style(s.NoWrap(true))
-			}).Select(rec.selected()).
-			RowLabel(func(t treeItem) string { return t.Text }).
-			OnActivate(func(t treeItem) {
-				a.dispatchEvent(rec, "activate", map[string]any{
-					"type": "activate", "target": rec.ID, "value": t.Key, "text": t.Text,
-				})
-			})
-		if rec.treeExpanded != nil && rec.treeExpanded.PeekLen() > 0 {
-			tree.Expanded(rec.treeExpanded)
-		}
-		watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		tree.Element = a.common(rec, tree.Element)
-		return tree.Element
+		return a.buildTreeNode(rec)
 	case "Toggle", "Checkbox", "Switch":
-		label := propStringAny(rec.props["label"])
-		var el ui.Element
-		switch rec.Type {
-		case "Toggle":
-			el = ui.Toggle(rec.checked(), label)
-		case "Checkbox":
-			el = ui.Checkbox(rec.checked(), label)
-		default:
-			el = ui.Switch(rec.checked(), label)
-		}
-		a.watchBoolChange(rec)
-		el = a.common(rec, el)
-		return el
+		return a.buildToggleNode(rec)
 	case "CheckboxBase", "SwitchBase", "ToggleBase":
-		var el ui.Element
-		switch rec.Type {
-		case "CheckboxBase":
-			el = ui.CheckboxBase(rec.checked())
-		case "SwitchBase":
-			el = ui.SwitchBase(rec.checked())
-		default:
-			el = ui.ToggleBase(rec.checked())
-		}
-		a.watchBoolChange(rec)
-		el = a.common(rec, el)
-		el.Children(children)
-		return el
+		return a.buildToggleBaseNode(rec, children)
 	case "RadioGroup":
-		el := ui.RadioGroup(func() { a.buildChildren(rec) })
-		watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		el = a.common(rec, el)
-		return el
+		return a.buildRadioGroupNode(rec)
 	case "RadioBase":
-		group := a.ancestorOf(rec, "RadioGroup")
-		if group == nil {
-			return a.buildInlineError("RadioBase requires an enclosing RadioGroup")
-		}
-		key := propStringAny(rec.props["value"])
-		el := ui.RadioBase(group.value(), key)
-		el = a.common(rec, el)
-		el.Children(children)
-		return el
+		return a.buildRadioBaseNode(rec, children)
 	case "Slider":
-		var lo, hi float64 = 0, 100
-		loFn := a.floatProp(rec, "min", &lo)
-		hiFn := a.floatProp(rec, "max", &hi)
-		opts := ui.SliderOptions{}
-		if o, ok := parseOrientation(propStringAny(rec.props["orientation"])); ok {
-			opts.Orientation = o
-		}
-		if step, ok := propFloatAny(rec.props["step"]); ok && step > 0 {
-			opts.Step = step
-		}
-		el := ui.SliderBase(rec.num(), loFn, hiFn, opts)
-		vertical := opts.Orientation == ui.Vertical
-		el.Draw(func(p *ui.Painter, r ui.Rect) {
-			th := p.Theme()
-			lo, hi := loFn(), hiFn()
-			v := rec.num().Peek()
-			f := float32(0)
-			if hi > lo {
-				f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
-			}
-			const thTrack = float32(6)
-			const thThumb = float32(18)
-			if vertical {
-				x := r.X + r.W/2
-				top := r.Y + thThumb/2
-				bottom := r.Y + r.H - thThumb/2
-				bh := max(bottom-top, 1)
-				p.Fill(ui.Rect{X: x - thTrack/2, Y: top, W: thTrack, H: bh}, th.SurfacePressed, thTrack/2)
-				fillH := bh * f
-				if fillH > 0 {
-					p.Fill(ui.Rect{X: x - thTrack/2, Y: top + bh - fillH, W: thTrack, H: fillH}, th.Accent, thTrack/2)
-				}
-				cy := top + (1-f)*bh
-				p.Fill(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
-				p.Border(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
-			} else {
-				y := r.Y + r.H/2
-				left := r.X + thThumb/2
-				right := r.X + r.W - thThumb/2
-				bw := max(right-left, 1)
-				p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: bw, H: thTrack}, th.SurfacePressed, thTrack/2)
-				fillW := bw * f
-				if fillW > 0 {
-					p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: fillW, H: thTrack}, th.Accent, thTrack/2)
-				}
-				cx := left + f*bw
-				p.Fill(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
-				p.Border(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
-			}
-		})
-		ui.Watch(rec.num().Get, func(_, _ float64) { el.Repaint() })
-		watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		el = a.common(rec, el)
-		return el
+		return a.buildSliderNode(rec)
 	case "Icon":
-		el := ui.Icon(func() *ui.SVG {
-			if svg := rec.svg().Get(); svg != nil {
-				return svg
-			}
-			return emptyIcon()
-		})
-		el = a.common(rec, el)
-		return el
+		return a.buildIconNode(rec)
 	case "Image":
-		img := ui.Image(func() ui.ImageSource {
-			if src := rec.img().Get(); src != nil {
-				return src
-			}
-			return emptyBitmap()
-		})
-		a.applyImageFit(rec, img)
-		el := a.common(rec, img.Element)
-		return el
+		return a.buildImageNode(rec)
 	case "Svg":
-		img := ui.Image(func() ui.ImageSource {
-			if svg := rec.svg().Get(); svg != nil {
-				return svg
-			}
-			return emptyIcon()
-		})
-		a.applyImageFit(rec, img)
-		el := a.common(rec, img.Element)
-		return el
+		return a.buildSvgNode(rec)
 	case "Canvas":
 		return a.buildCanvas(rec)
 	case "ShaderBox":
 		return a.buildShaderBox(rec)
 	case "Badge":
-		var el ui.Element
-		if rec.dyn("text") {
-			el = ui.Badge(func() string { return rec.text().Get() })
-		} else {
-			el = ui.Badge(rec.text().Peek())
-		}
-		el = a.common(rec, el)
-		return el
+		return a.buildBadgeNode(rec)
 	case "Spinner":
-		el := a.common(rec, ui.Spinner())
-		return el
+		return a.buildSpinnerNode(rec)
 	case "Divider":
-		el := a.common(rec, ui.Divider())
-		return el
+		return a.buildDividerNode(rec)
 	case "Progress":
-		el := ui.ProgressBar(func() float64 { return rec.num().Get() })
-		watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
-			a.dispatchEvent(rec, "change", map[string]any{
-				"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
-			})
-		})
-		el = a.common(rec, el)
-		return el
+		return a.buildProgressNode(rec)
 	case "Popover", "PopoverBase":
-		a.watchOpenChange(rec)
-		anchorText := func() string {
-			if v := rec.anchor().Get(); v != "" {
-				return v
-			}
-			if v := rec.label().Get(); v != "" {
-				return v
-			}
-			return "Open"
-		}
-		placements := parsePlacement(rec.props)
-		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled().Get() }).
-			Hidden(func() bool { return rec.hidden().Get() })
-		wrapper.Children(func() {
-			var anchor ui.Element
-			if rec.Type == "PopoverBase" {
-				anchor = ui.ButtonBase().Label(anchorText).Children(func() { ui.Text(anchorText) })
-			} else {
-				anchor = ui.Button(anchorText).Label(anchorText)
-			}
-			anchor = anchor.OnClick(func() { rec.open().Set(!rec.open().Peek()) })
-			if _, ok := rec.props["anchorStyle"]; ok {
-				anchor = anchor.Style(a.styleSignalAttr(rec.anchorStyleID()))
-			}
-			open := rec.open()
-			panelFn := func(panel ui.Element) {
-				panel = a.panelCommon(rec, panel)
-				a.buildChildren(rec)
-			}
-			if rec.Type == "PopoverBase" {
-				ui.PopoverBase(anchor, open, panelFn, placements...)
-			} else {
-				ui.Popover(anchor, open, panelFn, placements...)
-			}
-		})
-		return wrapper
+		return a.buildPopoverNode(rec)
 	case "Dialog":
-		a.watchOpenChange(rec)
-		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled().Get() }).
-			Hidden(func() bool { return rec.hidden().Get() })
-		wrapper.Children(func() {
-			ui.Dialog(rec.open(), func(panel ui.Element) {
-				panel = a.panelCommon(rec, panel)
-				a.buildChildren(rec)
-			})
-		})
-		return wrapper
+		return a.buildDialogNode(rec)
 	case "DialogBase":
-		a.watchOpenChange(rec)
-		wrapper := ui.Box().
-			Disabled(func() bool { return rec.disabled().Get() }).
-			Hidden(func() bool { return rec.hidden().Get() })
-		wrapper.Children(func() {
-			ui.DialogBase(rec.open(), func(backdrop, panel ui.Element) {
-				if _, ok := rec.props["backdropStyle"]; ok {
-					backdrop = backdrop.Style(a.styleSignalAttr(rec.backdropStyleID()))
-				}
-				panel = a.panelCommon(rec, panel)
-				a.buildChildren(rec)
-			})
-		})
-		return wrapper
+		return a.buildDialogBaseNode(rec)
 	case "Menu":
-		a.watchOpenChange(rec)
-		labelFn := func() string {
-			if v := rec.label().Get(); v != "" {
-				return v
-			}
-			if v := rec.anchor().Get(); v != "" {
-				return v
-			}
-			return "Menu"
-		}
-		opts := []ui.PopoverMenuButtonOptions{{Open: rec.open()}}
-		if placements := parsePlacement(rec.props); len(placements) > 0 {
-			opts[0].Placement = placements[0]
-		}
-		btn := ui.Button(labelFn).Label(labelFn)
-		btn.Children(func() {
-			ui.Text("▾").Style(s.Of(s.TextColor(s.Palette.TextMuted), s.FontSize(10), s.NoShrink(true)))
-		})
-		btn = btn.PopoverMenuButton(func(m *ui.Menu) {
-			for _, item := range rec.menuItems().Peek() {
-				item := item
-				if item.Separator {
-					m.Separator()
-					continue
-				}
-				mi := m.Item(item.Label)
-				if item.Disabled {
-					mi.Disabled(true)
-				}
-				if item.Checked {
-					mi.Checked(true)
-				}
-				if item.Danger {
-					mi.Danger()
-				}
-				mi.OnClick(func() {
-					a.dispatchEvent(rec, "select", map[string]any{
-						"type": "select", "target": rec.ID, "value": item.Value, "label": item.Label,
-					})
-				})
-			}
-		}, opts...)
-		btn = a.common(rec, btn)
-		return btn
+		return a.buildMenuNode(rec)
 	case "Toast":
-		wrapper := ui.Box()
-		a.buildToast(rec)
-		return wrapper
+		return a.buildToastNode(rec)
 	case "Shortcut":
-		wrapper := ui.Box()
-		key, mods, err := parseShortcut(rec.props)
-		if err != nil {
-			return a.buildInlineError("shortcut: " + err.Error())
-		}
-		wrapper.Children(func() {
-			ui.Shortcut(mods, key, func() {
-				a.dispatchEvent(rec, "trigger", map[string]any{
-					"type": "trigger", "target": rec.ID,
-				})
-			})
-		})
-		return wrapper
+		return a.buildShortcutNode(rec)
 	case "ThemeProvider":
-		el := ui.Themed(func() *ui.Theme { return rec.theme().Get() })
-		el = a.common(rec, el)
-		el.Children(children)
-		return el
+		return a.buildThemeProviderNode(rec, children)
 	default:
 		return a.buildInlineError("unknown component " + rec.Type)
 	}
@@ -1008,65 +435,4 @@ func (a *Adapter) watchOpenChange(rec *NodeRecord) {
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
-}
-
-func (a *Adapter) buildSidebar(rec *NodeRecord, secs []sidebarSectionData) {
-	ui.Sidebar(rec.selected(), func() {
-		for _, sec := range secs {
-			sec := sec
-			buildItem := func(it sidebarItemData) {
-				var icon *ui.SVG
-				if strings.TrimSpace(it.Icon) != "" {
-					if parsed, err := ui.ParseSVG([]byte(it.Icon)); err == nil {
-						icon = parsed
-					}
-				}
-				label := it.Label
-				if label == "" {
-					label = it.ID
-				}
-				item := ui.SidebarItem(it.ID, icon, label)
-				if it.Badge != "" {
-					item.Children(func() { ui.Badge(it.Badge) })
-				}
-			}
-			if sec.Title == "" {
-				for _, it := range sec.Items {
-					buildItem(it)
-				}
-				continue
-			}
-			open := ui.NewSignal(sec.Open)
-			ui.SidebarSection(sec.Title, open, func() {
-				for _, it := range sec.Items {
-					buildItem(it)
-				}
-			})
-		}
-	})
-}
-
-func (a *Adapter) buildToast(rec *NodeRecord) {
-	c := ui.Current()
-	title := propStringAny(rec.props["title"])
-	if title == "" {
-		title = propStringAny(rec.props["message"])
-	}
-	toast := ui.Toast{
-		ID:          propStringAny(rec.props["id"]),
-		Title:       title,
-		Description: propStringAny(rec.props["description"]),
-		Type:        propStringAny(rec.props["type"]),
-	}
-	if ms, ok := propFloatAny(rec.props["timeout"]); ok && ms != 0 {
-		toast.Timeout = time.Duration(ms) * time.Millisecond
-		if ms < 0 {
-			toast.Timeout = -1
-		}
-	}
-	toast.OnClose = func() {
-		a.dispatchEvent(rec, "close", map[string]any{"type": "close", "target": rec.ID})
-	}
-	id := c.AddToast(toast)
-	rec.disposers = append(rec.disposers, func() { c.CloseToast(id) })
 }
