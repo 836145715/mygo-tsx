@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.4（Phase 0–4 已实施；Phase 5 M1/M2 已实施，M3–M4 规划中） |
+| 版本 | v0.4（Phase 0–4 已实施；Phase 5 M1/M2/M3 已实施，M4 规划中） |
 | 日期 | 2026-12-29 |
-| 状态 | 当前架构已实现并验证；Phase 5 M1/M2 的 opt-in 同 Session HMR 见 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md) 与 [`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md)；详细历史记录见 `docs/notes/` |
+| 状态 | 当前架构已实现并验证；Phase 5 M1/M2/M3 的 opt-in 同 Session HMR/样式快刷/source map/DevTools 见 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md)、[`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md) 与 [`notes/phase5-m3-validation.md`](./notes/phase5-m3-validation.md)；详细历史记录见 `docs/notes/` |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [03-roadmap.md](./03-roadmap.md) · [docs/README.md](./README.md) |
 
 ## 1. 架构目标与原则
@@ -143,7 +143,7 @@ Reload：
 | 运行时编译 | 宿主导入可选子包 `compiler/`，在 Go 内存中用 esbuild API 把 TSX 字符串转译为 ESM 后 `Load`；源码不读取本地文件系统 |
 | 签名归档 | 宿主用 `archive/` 打包并 Ed25519 签名，生成 `.mygopkg`；宿主 `FromPackageFile` / `FromArchiveBytes` 或 `ModuleSource.Archive` + `TrustedKeys` 校验后进入同一加载链路 |
 | 开发期热重载 | `mygo-tsx dev` 监听文件、去抖重建并写 manifest（schema v1）/执行回调；`devbridge/` 提供构建器无关事件、Bus、文件监听与 Host 适配；宿主重读产物后调用 `Instance.Reload(ctx, src)`，当前整 Session 重建并支持暂存回滚与可选粗粒度状态快照 |
-| 同 Session HMR（opt-in） | `mygo-tsx build --hmr` / `compiler.TransformFSHMR` 输出模块注册表 bootstrap；`Instance.HotUpdate` 在同一 Session 内应用经典脚本更新：未变模块 store 状态保持、组件 proxy 选择性重渲、增删模块 dispose、失败事务回滚；`dev --hmr`/DevBridge 优先 HotUpdate 属 M4 |
+| 同 Session HMR（opt-in） | `mygo-tsx build --hmr` / `compiler.TransformFSHMR` 输出模块注册表 bootstrap；`Instance.HotUpdate` 在同一 Session 内应用经典脚本更新：未变模块 store 状态保持、组件 proxy 选择性重渲、增删模块 dispose、失败事务回滚；M3 增补静态样式快刷（style site 绑定与 `__hmr.styles`）、DevMode source map（外部 map + 模块行偏移 + VLQ 反查 → `RuntimeError.Location`/错误卡片）与 opt-in DevTools JSON 快照（仅 DevMode；Release 禁用）；`dev --hmr`/DevBridge 优先 HotUpdate 属 M4 |
 
 ## 5. 仓库结构与包地图
 
@@ -151,8 +151,9 @@ Reload：
 mygo-tsx/
 ├── go.mod / go.sum                 # Go 模块 mygotsx（Runtime Core 不导入 esbuild）
 ├── mygotsx.go                      # 公开 API：Engine / Instance / ModuleSource / MountOptions
-├── protocol/                       # 协议常量、Meta、Op、静态元信息校验、结构化错误
+├── protocol/                       # 协议常量、Meta、Op、静态元信息校验、结构化错误（SourceLocation/ReloadError/HotUpdateError）
 ├── runtime/                        # moejs 封装：编译缓存、虚拟模块 Resolver、事件循环、限额、权限、错误映射
+├── sourcemap/                      # Source Map v3 VLQ 解码与按脚本/模块行偏移反查 JS 栈（无外部依赖）
 ├── reconciler/                     # Session、Handle 表、指令执行、批次调度、事件派发、Close/Done/Wait
 ├── adapter/mygo/                   # MyGo 渲染适配（NodeRecord 渲染器、样式/动画/图形/事件/错误卡片）
 ├── registry/                       # Widget / Module / Service 注册表与 Stream 数据面（多 Engine 隔离）
@@ -713,7 +714,7 @@ TSX 源码字符串（编辑器 / 生成器 / 模型输出）
 
 - **虚拟模块内嵌**：`runtime` Resolver 同时提供 `__mygo_bridge`、`@mygo-tsx/core`、jsx-runtime 与 Engine 注册的宿主模块；core 虚拟源码由 `scripts/build-core.mjs` 同步为 `runtime/*_virtual.js` 并 `go:embed`；CLI 产物内联 core，仅保留 `__mygo_bridge` import。
 - **批处理与静态绑定**：`Op` 包含 `registerStyles`、`dynamic` 清单与受控值 `rev`；core 一次 flush 通过 `batchCommit` 整批提交；adapter 对静态属性直接赋值、仅对动态属性建立 Signal 绑定；`windowSize()` 经原生信号与事件同步。
-- **错误与 DevMode**：错误卡片由 adapter builder 实现（原生摘要、诊断上下文与重新加载按钮），未改用 `ui.Errored`；DevMode 校验未知组件/属性/Token/动画/图形配置并带 `RenderError.Path`；Release 合理降级。
+- **错误与 DevMode**：错误卡片由 adapter builder 实现（原生摘要、诊断上下文与重新加载按钮），未改用 `ui.Errored`；DevMode 校验未知组件/属性/Token/动画/图形配置并带 `RenderError.Path`；HMR DevMode 错误通过 source map 映射为 `RuntimeError.Location`/`MappedStack` 并在错误卡片显示 TSX 位置；Release 合理降级且不映射/不泄露。
 - **扩展机制**：`RegisterWidget` 具备响应式 props、`Emit`、`OnDispose` 与流订阅；`RegisterModule` 按 Session 绑定并在虚拟模块顶层捕获/删除随机全局；`RegisterService` 反射绑定 struct 方法（普通同步 `HostFunc`，首参 `context.Context` 自动异步 `AsyncHostFunc`/Promise 并在 Close/Reload 取消），`cmd/mygotsx-bindings` 生成一致 `.d.ts`（异步方法省略 ctx、返回 `Promise<T>`）；`Stream` 数据面不经过 moejs。
-- **热重载**：`Instance.Reload` 采用两阶段换装（暂存新 Session、失败回滚保留旧 Session/UI、提交后运行期错误进入 Error 态并切回 live error handler）；`mygo-tsx dev` 提供监听、重建、`schema:1` manifest 与 `--on-build`/`--on-reload` 通知；`devbridge/` 提供构建器无关 Dev Bridge；显式粗粒度开发状态快照/注入已支持；Phase 5 M1/M2 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播/回滚）已支持，M3/M4（样式快刷/source map/DevTools/CLI dev --hmr/DevBridge HotUpdate/真机长稳）规划中。
+- **热重载**：`Instance.Reload` 采用两阶段换装（暂存新 Session、失败回滚保留旧 Session/UI、提交后运行期错误进入 Error 态并切回 live error handler）；`mygo-tsx dev` 提供监听、重建、`schema:1` manifest 与 `--on-build`/`--on-reload` 通知；`devbridge/` 提供构建器无关 Dev Bridge；显式粗粒度开发状态快照/注入已支持；Phase 5 M1/M2/M3 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播/静态样式快刷/source map/opt-in DevTools 快照）已支持，M4（CLI dev --hmr/DevBridge HotUpdate/原生 DevTools 面板/真机长稳）规划中。
 - **分发与图形**：`.mygopkg` + Ed25519 校验、`ModuleSource.Archive`/`TrustedKeys`、`mygopkg` CLI 已实现；声明式动画与 `Svg`/`Canvas`/`ShaderBox` 映射已按真实 MyGo API 落地；细节与历史验证见 `docs/notes/phase3-validation.md` 等内部记录。

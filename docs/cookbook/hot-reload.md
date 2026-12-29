@@ -71,8 +71,8 @@ const state = signal(initial);
 
 ## 5. 规划中（当前未实现）
 
-- **Phase 5 M1/M2 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 热替换；M1 提供未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；M2 增加父子组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider 与可序列化路由状态、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败/渲染恢复边界；不改变默认 `build`/`dev`/`Reload`/DevBridge 行为。
-- **仍规划（Phase 5 M3/M4，当前未实现）**：样式快刷、source map、DevTools、CLI `dev --hmr` 增量监听、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、真实窗口跨 HMR 长稳/发布；正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。
+- **Phase 5 M1/M2/M3 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 热替换；M1 提供未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；M2 增加父子组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider 与可序列化路由状态、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败/渲染恢复边界；M3 增加静态内联样式快刷（style site、`__hmr.styles`、只更新节点 style 保留本地 signal；变量/动态/移除回退组件重渲；非法 spec 事务预检回滚）、DevMode HMR source map（错误卡片/`Instance.Err()`/`Diagnostics().Location` 映射回 TSX，Release 不映射/不泄露）与 opt-in DevTools JSON 快照（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`，仅 DevMode，Release 禁用）；不改变默认 `build`/`dev`/`Reload`/DevBridge 行为。
+- **仍规划（Phase 5 M4，当前未实现）**：CLI `dev --hmr` 增量监听、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、真实窗口跨 HMR 长稳/发布收尾、发布 HMR/source map 剥离；原生 DevTools 面板/overlay、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移、变量/动态/跨模块样式提取。
 - 生产持久化/storage 包等：**Phase 6 / Backlog**。
 
 详细范围与边界以 [hot-reload.md](../hot-reload.md)、[state-and-persistence.md](../state-and-persistence.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面（需显式 `createStore`/Instance store 或 DevState 快照）；同 Session HMR 下组件本地 signal 在所属组件重渲/props/key 变化时重置，未变子组件与 state cell/store 按 M2 规则保留。

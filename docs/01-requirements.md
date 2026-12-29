@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.4（Phase 0–4 已实施；Phase 5 M1/M2 已实施，M3–M4 规划中） |
+| 版本 | v0.4（Phase 0–4 已实施；Phase 5 M1/M2/M3 已实施，M4 规划中） |
 | 日期 | 2026-12-29 |
 | 状态 | 当前能力已实现并验证；后续阶段见 [03-roadmap.md](./03-roadmap.md) |
 | 定位文档 | [README.md](./README.md) · [02-architecture.md](./02-architecture.md) |
@@ -55,7 +55,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 
 1. **原生界面的 TSX 开发效率**：用组件、响应式信号与 TypeScript 类型编写 MyGo 原生界面，同时保留原生渲染与原生输入体验。
 2. **运行时 UI 加载**：预编译产物、内存编译源码、签名归档包都经同一加载链路进入沙箱，可按需挂载与销毁。
-3. **开发期热加载与迭代**：文件监听重建后由宿主调用 `Instance.Reload`，当前以整 Session 重建提供稳定的开发闭环；Phase 5 M1/M2 另提供 opt-in 同 Session HMR（`--hmr` + `Instance.HotUpdate`、组件树复用、state cell、Instance store/Provider、依赖传播），样式快刷/source map/DevTools/CLI dev HMR 仍为规划。
+3. **开发期热加载与迭代**：文件监听重建后由宿主调用 `Instance.Reload`，当前以整 Session 重建提供稳定的开发闭环；Phase 5 M1/M2/M3 另提供 opt-in 同 Session HMR（`--hmr` + `Instance.HotUpdate`、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map 反查与 opt-in DevTools 快照），CLI dev HMR 全链路/DevBridge HotUpdate 仍为 M4 规划。
 
 典型应用场景（仅作为通用例子，不构成产品定义）：
 
@@ -125,9 +125,10 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | HR-04 | 通用 Dev Bridge 契约（`mygotsx/devbridge`：Event schema v1、Bus、FileWatcher、Host.Apply），与具体构建器解耦，支持 CLI 与自定义脚本接入 | 已支持（v0.4） |
 | HR-05 | 开发错误叠加层增强（错误类别/组件路径/编译位置/Reload 世代与尝试，DevMode/Release 分级）、显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）、Reload 指标与混合长稳/真实窗口回归测试 | 已支持（v0.4） |
 | HR-06 | 状态保持 HMR：同 Session 模块热替换、组件树复用、顶层 state cell、Instance store/Provider 与路由状态、依赖传播 accept/dispose/data | 已支持（Phase 5 M1/M2，opt-in） |
-| HR-07 | 样式快刷、source map、DevTools、CLI dev --hmr 全链路、DevBridge HotUpdate 适配、真实窗口跨 HMR 长稳 | 规划（Phase 5 M3/M4） |
+| HR-07 | 样式快刷（静态内联 literal）、HMR source map（DevMode 反查 TSX/错误卡片/`RuntimeError.Location`，Release 不泄露）、opt-in DevTools JSON 快照（DevMode/显式 `EnableDevTools`） | 已支持（Phase 5 M3，opt-in HMR；边界见 hot-reload.md） |
+| HR-08 | CLI dev --hmr 全链路、DevBridge HotUpdate 适配、真实窗口跨 HMR 长稳与发布收尾 | 规划（Phase 5 M4） |
 
-> 当前已提供 opt-in 同 Session HMR（M1/M2：组件树复用、state cell、Instance store/Provider、依赖传播）与 store 承载的可序列化路由状态；仍不提供正式路由包、storage 包、通用 Context 框架、样式快刷/source map/DevTools、CLI dev --hmr/DevBridge HotUpdate 与真实窗口跨 HMR 长稳；详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。
+> 当前已提供 opt-in 同 Session HMR（M1/M2/M3：组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map 与 DevTools 快照）与 store 承载的可序列化路由状态；仍不提供正式路由包、storage 包、通用 Context 框架、CLI dev --hmr 全链路/DevBridge HotUpdate 与真实窗口跨 HMR 长稳（M4）；详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。
 
 ### 5.5 状态与生命周期（ST）
 
@@ -236,7 +237,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | C-04 | 引入 esbuild Go API 会增加约 5–8 MB 二进制 | 做成可选子包 `compiler/`，Runtime Core 不导入 |
 | C-05 | 禁止 WebView 与 CGO | 渲染、文本、输入均依赖 MyGo 原生能力 |
 | C-06 | 模块导入路径当前为概念路径 `mygotsx` | 公开 API 与示例按仓库模块路径使用 |
-| C-07 | Reload 为整 Session 重建；M1/M2 opt-in HMR 支持模块级状态保持/组件树复用/state cell/Instance store/Provider/可序列化路由状态；仍无正式路由包/通用 Context/storage/样式快刷/source map/DevTools/CLI dev --hmr 全链路 | 对外文档明确区分已支持与规划，不夸大当前能力 |
+| C-07 | Reload 为整 Session 重建；M1/M2/M3 opt-in HMR 支持模块级状态保持/组件树复用/state cell/Instance store/Provider/可序列化路由状态/静态样式快刷/DevMode source map/opt-in DevTools 快照；仍无正式路由包/通用 Context/storage/原生 DevTools 面板/CLI dev --hmr 全链路（M4） | 对外文档明确区分已支持与规划，不夸大当前能力 |
 
 ## 8. 明确不做（当前范围外）
 
@@ -245,7 +246,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 - 不提供 WebView 渲染路径、DOM/CSS 兼容层或 CSS 字符串/工具类样式语法。
 - 不提供分发服务/商店；归档格式与签名校验是可选的分发基线，公钥信任库、吊销与证书链不在当前范围。
 - 不负责 macOS 公证/签名流程本身。
-- 当前已提供 opt-in 同 Session HMR（M1/M2）与 Instance store/Provider（含可序列化路由状态）；仍不提供正式路由包、通用 Context、storage 包、样式快刷/source map/DevTools、CLI dev HMR 全链路或真实窗口 HMR 长稳；这些属于 Phase 5 M3/M4 或 Phase 6/Backlog 规划。
+- 当前已提供 opt-in 同 Session HMR（M1/M2/M3）与 Instance store/Provider（含可序列化路由状态）；仍不提供正式路由包、通用 Context、storage 包、原生 DevTools 面板/overlay、CLI dev HMR 全链路或真实窗口 HMR 长稳；这些属于 Phase 5 M4 或 Phase 6/Backlog 规划。
 
 ## 9. 整体验收标准
 
@@ -273,6 +274,6 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | Typed Service | 通过 `Engine.RegisterService` 反射绑定的 Go struct 方法模块 |
 | Stream | Engine 持有的高频数据面通道，以整数句柄传入控件 |
 | Dev Bridge | 通用开发期构建/通知/重载契约（`mygotsx/devbridge`，v0.4 已支持） |
-| HMR | opt-in 同 Session 细粒度热更新（M1/M2 已支持；样式快刷/source map/DevTools 等 M3/M4 规划） |
+| HMR | opt-in 同 Session 细粒度热更新（M1/M2/M3 已支持静态样式快刷/DevMode source map/DevTools 快照；CLI dev HMR 全链路/DevBridge HotUpdate 属 M4） |
 | 归档 | 可选 `.mygopkg` 签名分发包格式 |
 | 参考组件库（Reference Component Library） | 独立演进的组件库与示例，依赖运行时但不进入 Runtime Core |

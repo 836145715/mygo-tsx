@@ -94,7 +94,7 @@ export default function App() {
 
 ## 6. 当前限制
 
-- 没有 source map：错误卡片与 `CompileError` 展示的是构建产物/截断 JS 栈定位，不映射回 TSX 源文件行列；source map 与源码级定位属 Phase 5 规划。
+- DevMode HMR 产物可用 source map 将运行期错误栈映射回 TSX `File:Line:Column`（`RuntimeError.Location`/`MappedStack`，错误卡片/`Diagnostics().Location` 显示）；映射失败或旧非 HMR 产物仍展示原 JS 栈，Release（`DevMode:false`）不注册/不映射/不泄露源路径与 `sourcesContent`；默认 legacy `build`/`compiler.TransformFS` 不输出 source map。
 - 内存/超时后的 Runtime 状态不应假设完全可信，恢复优先使用 `Reload` 或重建实例。
 - 归档错误信任策略由宿主显式提供公钥，不包含信任库/吊销；详见 [security.md](../security.md) 第 6 节。
 - `MaxMemoryBytes`/`ExecTimeout` 默认 32 MiB/2s，超限实例进入错误态；资源限制属于同进程隔离，不是 OS 级边界。

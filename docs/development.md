@@ -9,6 +9,7 @@ mygo-tsx/
 ├── mygotsx.go                  # Go 公开 API：Engine / Instance / ModuleSource / MountOptions
 ├── protocol/                   # 协议常量、Meta、Op、静态元信息校验、结构化错误
 ├── runtime/                    # moejs 封装：编译缓存、虚拟模块 Resolver、事件循环、限额、错误映射
+├── sourcemap/                  # Source Map v3 VLQ 解码与按脚本/模块行偏移反查 JS 栈（无外部依赖）
 ├── reconciler/                 # Session、Handle 表、指令校验与批次、事件派发、Close/Done/Wait
 ├── adapter/mygo/               # MyGo 渲染适配：NodeRecord 渲染器、样式/动画/图形/事件/错误卡片
 ├── registry/                   # Widget / Module / Service 注册表与 Stream 数据面
