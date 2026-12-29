@@ -19,4 +19,4 @@ go run ./examples/custom-widget
 CGO_ENABLED=0 go test ./examples/custom-widget -count=1 -v
 ```
 
-测试构建真实 TSX，加载后断言 `probe:0:` → Go `PushString("alpha")` / `PushString("beta")` → `probe:2:beta` → 点击按钮更新 `label` prop → `renamed:2:beta`，并验证 `stream.Pushes()`、`Close`/`Done` 与无实例错误。终端的可选测试默认跳过（`t.Skip` 并在输出中说明原因），与已验证的 custom-widget + stream 直通区分记录在 `docs/notes/phase2-validation.md`。
+测试构建真实 TSX，加载后断言 `probe:0:` → Go `PushString("alpha")` / `PushString("beta")` → `probe:2:beta` → 点击按钮更新 `label` prop → `renamed:2:beta`，并验证 `stream.Pushes()`、`Close`/`Done` 与无实例错误。终端的可选测试默认跳过（`t.Skip` 并在输出中说明原因），与已验证的 custom-widget + stream 直通区分记录见 `docs/notes/README.md` 的历史阶段摘要。

@@ -1,52 +1,47 @@
 # 本地验证入口与漂移检查
 
-本文说明统一的本地验证命令 `go run ./cmd/verify fast|full` 与只读契约检查 `go run ./cmd/check-drift`。仓库已完全 Go-only：不需要 `npm install`、`node_modules`、`tsc` 或 Node 脚本。GitHub Actions `ci.yml` 仅支持手动触发（`workflow_dispatch`），日常开发与发布前以本地验证为准；**不要运行/等待/触发 CI**。
+本文是 `go run ./cmd/verify fast|full` 与只读契约检查 `go run ./cmd/check-drift` 的唯一命令参考。仓库完全 Go-only：不需要 `npm install`、`node_modules`、`tsc` 或 Node 脚本。GitHub Actions `ci.yml` 仅手动触发（`workflow_dispatch`），日常与发布前以本地验证为准；**不要运行/等待/触发 CI**。
 
-逐项命令细节与故障排查仍见 [development.md](./development.md)，测试分层与性能口径见 [testing-and-performance.md](./testing-and-performance.md)，返回文档中心见 [docs/README.md](./README.md)。
+开发流程与故障排查见 [development.md](./development.md)，测试分层与性能口径见 [testing-and-performance.md](./testing-and-performance.md)，文档中心见 [docs/README.md](./README.md)。
 
 ## 1. 一条命令：`go run ./cmd/verify`
 
 | 命令 | 模式 | 用途 |
 | --- | --- | --- |
-| `go run ./cmd/verify` | `fast`（默认） | 日常快速反馈；约十几秒到约一分钟（取决于 Go 包缓存与本机） |
+| `go run ./cmd/verify` | `fast`（默认） | 日常快速反馈；耗时取决于 Go 包缓存与本机 |
 | `go run ./cmd/verify fast` | `fast` | 显式快速模式 |
 | `go run ./cmd/verify full` | `full` | 发布前完整本地验证（含 `check-drift`、typed-bindings 门禁、示例构建检查、Go 全量无头、Gallery 无头与 `-race`） |
 
-验证入口是纯 Go 命令（`cmd/verify` 编排，漂移检查与构建辅助位于 `internal/drift`、`internal/corebuild`），不依赖 Node、shell 专属语法或 npm；任一必需步骤失败即非 0 退出；每步输出 `PASS`/`FAIL`、耗时、失败命令与输出摘要。
+验证入口是纯 Go 命令（`cmd/verify` 编排，漂移检查在 `internal/drift`、构建在 `internal/corebuild`），跨平台通过 `os/exec` 运行；任一选中步骤失败即非 0 退出，每步输出 `PASS`/`FAIL`、耗时、失败命令与截断输出摘要。
 
-### 1.1 `fast` 步骤
+### 1.1 `fast` 步骤（按执行顺序）
 
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
 | `typecheck` | `go tool tsgo -p tsconfig.json` | 示例 + core/mygoui 源码 TSX 类型检查（`tsgo` 由 `go.mod` tool 指令锁定） |
 | `typed-bindings-typecheck` | `go tool tsgo -p tsconfig.typed-bindings.json` | `skipLibCheck: false` 严格校验生成 `.d.ts` 与示例 TSX |
-| `core-tests` | `go test ./packages/core/test -count=1` | `@mygo-tsx/core` 响应式/组件单测（Go + moejs，无 Node） |
-| `mygoui-tests` | `go test ./packages/mygoui-tsx/test -count=1` | 参考组件库 Token/组件行为单测（Go + moejs，无 Node） |
-| `drift-tests` | `go test ./internal/drift/... -count=1` | 漂移检查辅助函数自测 |
-| `bindings-check` | `go run ./cmd/mygotsx-bindings ... --check` | typed-bindings 生成声明门禁（不写入） |
-| `go-vet` | `go vet ./...` | `CGO_ENABLED=0` |
-| `gofmt` | `gofmt -l .` | 期望无输出 |
-| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | 验证 fresh clone 无需预构建即可编译示例入口（嵌入式 TSX 源码） |
-| `go-core-tests` | `go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s` | 核心 Go 包（含公开 API 根包与 `sourcemap`）+ `compiler`/`quickstart`；不覆盖 `adapter/...`、`archive`、`examples/...`（由 `full` 覆盖） |
+| `core-tests` | `go test ./packages/core/test -count=1` | `@mygo-tsx/core` 单测（Go + moejs，`CGO_ENABLED=0`） |
+| `mygoui-tests` | `go test ./packages/mygoui-tsx/test -count=1` | 参考组件库 Token/组件单测（Go + moejs） |
+| `drift-tests` | `go test ./internal/drift/... -count=1` | 漂移检查自测 |
+| `bindings-check` | `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check` | typed-bindings 声明门禁（不写入） |
+| `go-vet` | `CGO_ENABLED=0 go vet ./...` | Go 静态检查 |
+| `gofmt` | `gofmt -l .` | 期望无输出（直接执行 `gofmt`） |
+| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | fresh clone 无需预构建即可编译示例入口 |
+| `go-core-tests` | `go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s` | 核心 Go 包 + `compiler`/`quickstart`；不含 `adapter/...`、`archive`、`devbridge`、`examples/...` |
 
 ### 1.2 `full` 步骤
 
+`full` 由 `drift` + `fast` 的全部步骤（`typecheck`、`typed-bindings-typecheck`、`core-tests`、`mygoui-tests`、`drift-tests`、`bindings-check`、`go-build-examples`、`go-vet`、`gofmt`）+ 下列追加步骤组成（`drift` 排在最前）：
+
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
-| `drift` | `CGO_ENABLED=0 go run ./cmd/check-drift` | 见第 2 节（含虚拟模块同步、绑定声明、版本、文档计数、相对链接） |
-| `typecheck` | `go tool tsgo -p tsconfig.json` | 同 `fast` |
-| `typed-bindings-typecheck` | `go tool tsgo -p tsconfig.typed-bindings.json` | 同 `fast` |
-| `core-tests` / `mygoui-tests` | `go test ./packages/core/test -count=1` / `go test ./packages/mygoui-tsx/test -count=1` | 同 `fast` |
-| `drift-tests` | `go test ./internal/drift/... -count=1` | 同 `fast` |
-| `bindings-check` | `go run ./cmd/mygotsx-bindings ... --check` | 同 `fast` |
-| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | 验证 fresh clone 示例入口可编译 |
-| `go-vet` / `gofmt` | 同 `fast` | `CGO_ENABLED=0 go vet ./...` / `gofmt -l .` 必须为空 |
-| `mygotsx-smoke` | `CGO_ENABLED=0 go run ./cmd/mygotsx --version` | Go CLI 版本冒烟（预期输出 `0.4.0`） |
-| `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（含 `packages/*/test` 的 JS 单测、真实窗口/指标测试默认 skip） |
+| `drift` | `CGO_ENABLED=0 go run ./cmd/check-drift` | 见第 2 节；输出始终显示 |
+| `mygotsx-smoke` | `CGO_ENABLED=0 go run ./cmd/mygotsx --version` | Go CLI 版本冒烟 |
+| `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip） |
 | `gallery-headless` | `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s` | Gallery 无头测试单独显式步骤 |
-| `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 较慢；可用 `--skip=go-race` 单独跳过并在报告中注明 |
+| `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 较慢；可用 `--skip=go-race` 跳过并在报告中注明 |
 
-`full` 结束时打印 opt-in 指标/真实窗口 smoke 提示（`verify` 不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`），包括 Phase 4 混合 Reload 指标与 Launcher/Gallery 指标、真实窗口 smoke 命令。
+`full` 结束时打印 opt-in 检查提示（Phase 4/Launcher/Gallery 指标与真实窗口 smoke；`verify` 不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`，PowerShell 用 `$env:NAME='1'`）。完整 opt-in 命令与口径见 [testing-and-performance.md](./testing-and-performance.md)。
 
 ### 1.3 参数
 
@@ -58,44 +53,44 @@ go run ./cmd/verify full --skip=go-race,gallery-headless
 go run ./cmd/verify fast --fail-fast --verbose
 ```
 
-- `--skip=<step,step>`：跳过指定步骤（步骤名见 `--list`）；跳过必需步骤时请在提交/报告中注明。
-- `--only=<step,step>`：只运行指定步骤。
-- `--fail-fast`：首个失败即停止。
-- `--verbose`：通过步骤也打印命令输出。
-- `--list`：列出当前模式步骤与命令。
-- 未知模式或步骤名会以退出码 2 报错并列出可用步骤。
-
-> 提示：在 PowerShell 中直接运行 `go test` 需要 `$env:CGO_ENABLED='0'`；使用 `go run ./cmd/verify` 时环境变量由验证命令为子进程设置，无需手动切换。
+- `--skip=<step,step>`（或 `--skip <step,step>`）：跳过指定步骤；跳过必需步骤时请在提交/报告中注明。
+- `--only=<step,step>`（或空格形式）：只运行指定步骤；与 `--skip` 同时给出时先按 `--only` 过滤再跳过。
+- `--fail-fast`：首个失败即停止，摘要列出未运行步骤。
+- `--verbose` / `-v`：通过步骤也打印命令输出。
+- `--list`：列出当前所选模式的步骤名与命令。
+- `--help` / `-h`：打印用法。
+- 未知参数、未知步骤或空列表（如 `--only=`）以退出码 2 报错并列出可用步骤；未选中任何步骤时提示 `no steps selected` 并返回 0。
+- 在 PowerShell 直接运行 `go test` 需 `$env:CGO_ENABLED='0'`；`go run ./cmd/verify` 会为子进程设置所需环境变量。
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
 
-`go run ./cmd/check-drift` **只读**，不写入或重写 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时非 0 退出并输出明细。子检查：
+`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 6 项子检查：
 
-| 子检查 | 检查内容 | 失败提示/处理 |
+| 子检查 | 检查内容 | 失败处理 |
 | --- | --- | --- |
-| `core-virtual` | 按与 `cmd/build-core` 相同配置在内存中打包 `packages/core/src/{index,jsx-runtime}.ts`，与 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` 字节比较（也等价于 `go run ./cmd/build-core -check`） | 不一致时运行 `go run ./cmd/build-core` 并提交同步结果 |
-| `typed-bindings` | 运行 `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check` | 不一致时重新运行生成命令（不带 `--check`）并提交 `.d.ts` |
-| `versions` | 动态读取并比较当前引擎版本：`protocol/protocol.go` 的 `EngineVersion`、`cmd/mygotsx` 的 `--version` 输出、`packages/core/src/meta.ts` 的 `__mygo_tsx_meta__.minEngineVersion` 等 Go/core 源定义；协议版本：`protocol.ProtocolVersion`、`packages/core/src/meta.ts` 的 `__mygo_tsx_meta__.protocolVersion` 等。npm 元数据（`package.json` / `package-lock.json`）已删除，不再参与版本检查 | 工具不写死版本号；升级时同步所有真实版本定义，或如实修正检查 |
-| `export-parity` / `gallery-catalog` | 校验组件库导出面/类型声明一致性与 `examples/mygoui-tsx-gallery/src/catalog.ts` 的结构化计数（`TOTAL_*`、Headless/UIArc 页面集合与 `src/pages/controls/*.tsx` 文件集合一致），并核对 `docs/notes/CURRENT.md`、`examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 中记录的已实现/总数 | 同步目录实现标记、页面文件与文档数字 |
-| `markdown-links` | 扫描 `README.md` 与 `docs/**/*.md` 的相对 Markdown 链接（跳过围栏/行内代码、外链、scheme、纯 anchor），解析相对路径并做存在性与大小写敏感检查 | 按 `file:line: target -> resolved` 明细修复链接 |
+| `core-virtual` | 委托 `CGO_ENABLED=0 go run ./cmd/build-core -check`，比较内存打包结果与 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` | 运行 `go run ./cmd/build-core` 并提交同步结果 |
+| `typed-bindings` | 委托 `CGO_ENABLED=0 go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check` | 去掉 `--check` 重新生成并提交 |
+| `versions` | 比较引擎/协议版本源：`protocol/protocol.go`（`EngineVersion`/`ProtocolVersion`）、`packages/core/src/meta.ts`（`minEngineVersion`/`protocolVersion`）、`cmd/mygotsx/workspace.go`（`minEngineVer`/`protocolVersion`）、`cmd/mygotsx/run.go`（`--version` 输出）、`cmd/mygotsx/args.go`（meta 注释）；引擎源彼此一致、协议源彼此一致 | 同步所有真实版本定义（不检查 docs/CHANGELOG 叙述） |
+| `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；校验 `TOTAL_*` 由对应分组 `.reduce()` 派生、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP` 一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
+| `export-parity` | 比较源码 barrel 与手写 `.d.ts`：`@mygo-tsx/core`（`src/index.ts` vs `index.d.ts`，允许仅声明类型清单）、`@mygo-tsx/core/jsx-runtime`（允许 `JSX`）、`@mygo-tsx/core bridge`（`runtime/bridge.js` vs `src/bridge.d.ts`）、`mygoui-tsx`；运行时值导出双向比对 | 同步源码导出与 `.d.ts` |
+| `markdown-links` | 扫描根 `README.md` 与 `docs/**/*.md` 的内联/图片/引用式相对链接；跳过代码、外部 scheme、根绝对路径与纯 `#anchor`；去掉 `#anchor`/`?query` 并 URL 解码后按文件相对解析，逐段大小写敏感检查存在性 | 按 `file:line: target -> resolved (reason)` 修复 |
 
-自测：`go test ./internal/drift/... -count=1` 覆盖缺失目标、大小写不一致、锚点/外链/代码块忽略、引用式链接与版本一致性辅助函数。
+自测：`go test ./internal/drift/... -count=1` 覆盖缺失目标、大小写不一致、锚点/外链/代码块忽略、引用式链接、版本一致性、导出面与 catalog 辅助函数。
 
-## 3. 与既有命令的关系
+## 3. 与其他本地命令的关系
 
-`verify` 只是对现有本地命令的统一编排，没有替代它们：
+`verify` 只是对现有本地命令的统一编排：
 
-- 修改 `packages/core/src` 后仍应运行 `go run ./cmd/build-core` 并提交 `runtime/*_virtual.js`；`check-drift` / `build-core -check` 只验证是否已同步。
-- 构建单个示例可用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（例如 `examples/counter`、`examples/dev-state`、`examples/mygoui-tsx-gallery`、`examples/typed-bindings`）。
-- `typed-bindings` 声明改动的本地门禁为重新运行 `go run ./cmd/mygotsx-bindings ...` 后执行 `go tool tsgo -p tsconfig.typed-bindings.json` 与 `go run ./cmd/check-drift`（或 `go run ./cmd/verify fast`，其已包含 `--check` 与严格类型检查）。
+- 修改 `packages/core/src` 后运行 `go run ./cmd/build-core` 并提交 `runtime/*_virtual.js`；`check-drift` / `build-core -check` 只验证同步。
+- 构建单个示例用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（如 `examples/counter`、`examples/dev-state`、`examples/mygoui-tsx-gallery`、`examples/typed-bindings`）。
+- 修改 typed-bindings Go 源码后重新运行 `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts`，再执行 `go tool tsgo -p tsconfig.typed-bindings.json` 与 `go run ./cmd/check-drift`（或 `go run ./cmd/verify fast`）。
 - 真实窗口 smoke（`MYGO_TSX_*_WINDOW=1`）与性能/长稳指标（`MYGO_TSX_*_METRICS=1`）保持 opt-in，命令见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
-- 新增验证/检查逻辑应接入 Go 命令与测试（`cmd/verify`、`cmd/check-drift`、`internal/drift`），保持 `go run ./cmd/verify fast|full`、`go run ./cmd/check-drift` 与 `go test ./internal/drift/...` 全部通过；不再新增 Node/npm 脚本。
+- 新增检查逻辑接入 Go 命令与测试（`cmd/verify`、`cmd/check-drift`、`internal/drift`），保持 `go run ./cmd/verify fast|full`、`go run ./cmd/check-drift` 与 `go test ./internal/drift/...` 通过；不新增 Node/npm 脚本。
 
 ## 4. 已知边界
 
-- `fast` 的 Go 范围有意排除 `adapter/...`、`archive` 与 `examples/...`（但包含 `compiler` 与 `quickstart` 以覆盖 quickstart/TransformFS，以及 `packages/core/test`、`packages/mygoui-tsx/test` 的 JS 单测）；其余在 `full` 的 `go test ./...` 中覆盖。
-- `gallery-headless` 与 `go-test-all` 都会覆盖 Gallery 包，`full` 保留显式 Gallery 步骤以便在摘要中单独看到结果；可用 `--skip=gallery-headless` 避免重复。
-- 版本检查只覆盖当前仓库真实存在的版本定义；文档正文中的版本叙述与 `CHANGELOG.md` 仍由发布流程人工同步。
-- Markdown 检查只校验相对路径目标存在（含大小写），不校验页面内 anchor 标题是否存在，也不检查外部 URL 可达性。
-- `packages/cli` 与 npm 元数据（`package.json` / `package-lock.json`）已删除；Node 时代的 `scripts/*.mjs` / `package.json` 命令已被 Go 命令取代，历史 notes 中出现的旧命令仅作历史记录。
-- `full` 不再包含 Node 时代的 `build-examples` 步骤；Go CLI 构建链路由 `cmd/mygotsx`、示例 Go 测试及 `go-build-examples` 覆盖（`go test ./...` / `go-race` 会实际调用 Go CLI 构建 TSX）。
+- `fast` 的 Go 范围有意排除 `adapter/...`、`archive`、`devbridge`、`examples/...` 与除 `cmd/mygotsx-bindings` 外的 `cmd/*`（包含 `compiler`/`quickstart` 与 `packages/*/test` JS 单测）；其余由 `full` 的 `go test ./...` 覆盖。
+- `gallery-headless` 与 `go-test-all` 都覆盖 Gallery 包，`full` 保留显式步骤便于单独查看结果；可用 `--skip=gallery-headless` 避免重复。
+- `versions` 只覆盖当前仓库真实存在的版本定义；文档正文与 `CHANGELOG.md` 的版本叙述仍由发布流程人工同步。
+- `markdown-links` 只校验相对路径存在且大小写精确，不校验页面内 anchor 标题，也不检查外部 URL 可达性。
+- `packages/cli` 与 npm 元数据已删除；历史 notes 中的旧命令仅作历史记录。`full` 不含 Node 时代的 `build-examples` 步骤，Go CLI 构建链路由 `cmd/mygotsx`、示例测试及 `go-build-examples` 覆盖。
