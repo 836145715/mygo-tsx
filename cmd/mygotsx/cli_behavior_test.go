@@ -225,7 +225,7 @@ func TestCLIDevInitialFailureRecovers(t *testing.T) {
 	failRec := waitCallback(t, markerBase, ".build", proc.logPath, "initial failure on-build", func(rec callbackEnvRecord) bool {
 		return rec.OK == "0" && rec.Generation == "0" && rec.Error != ""
 	})
-	if failRec.Schema != "1" || failRec.File != outfile || failRec.Entry != entry || failRec.Mode != "" {
+	if failRec.Schema != "1" || failRec.File != outfile || failRec.Entry != entry || failRec.Mode != "reload" {
 		t.Fatalf("initial failure callback env = %+v", failRec)
 	}
 	if recs := readCallbackRecords(markerBase + ".reload"); len(recs) != 0 {
