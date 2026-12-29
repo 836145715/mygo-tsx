@@ -4,10 +4,34 @@ All notable changes to mygo-tsx are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning; the bridge protocol remains v1 across this phase.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-29
+
+Phase 4 — UI 热重载开发闭环（v0.4；协议仍为 v1，`minEngineVersion` 默认 `0.4.0`）。
 
 ### Added
 
+- **Reload 契约、失败回滚与取消（Phase 4）**
+  - `Instance.Reload` 改为“编译/校验 → 暂存新 Session（缓冲调度器）→ 关闭旧 Session → 提交暂存批次”的两阶段换装：源码/归档/元信息/模块/编译/状态/新 Session 创建/Mount 失败均丢弃暂存 Session 并保留旧 Session、旧 Handle 与旧 UI；旧 UI cleanup 仍严格先于新初始批次入队。
+  - Reload 与 Close/其他 Reload 串行化；等待锁与各阶段尊重 `ctx` 取消/超时，取消返回 `*protocol.ReloadError`（stage `cancel`）。
+  - 新结构化错误 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`，透传 `Code()` 且可 `Unwrap`）；阶段常量覆盖 `precheck`/`source`/`archive`/`meta`/`module`/`compile`/`cancel`/`state`/`session`/`mount`/`swap`/`closed`；新增 `protocol.ReloadStageOf(err)`。
+  - 提交后的新 Session 错误回调切回实例 live error handler，运行期错误进入可恢复错误态并正常显示错误卡片。
+- **通用 Dev Bridge（`mygotsx/devbridge`）**
+  - 与具体构建器解耦的 schema v1 构建事件：`schema`/`generation`/`ok`/`outfile`/`entry`/`moduleId`/`builtAt`/`error`；`Event.Validate`、`Decode`/`Encode`、`WriteManifest`。
+  - `Bus` 回调（`OnBuild`）与缓冲通道（`Subscribe`）通知、`FileWatcher` manifest 轮询（忽略半写入/非法 JSON）、`Host.Apply` 将事件转换为 `Instance.Reload` 并区分成功/失败构建产物（失败事件不调用 Reload，返回结构化 `CompileError`）。
+  - `mygo-tsx dev` 升级为首个接入方：manifest `schema:1` 成功/失败完整字段；新增 `--on-build` 双态回调与 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_ERROR`/`_BUILT_AT` 环境变量；`--on-reload` 保持成功后执行并补充新环境变量。
+  - 自定义构建器/无 CLI 路径通过 `TestDevBridgeCustomBuilderWithoutCLI` 与 `devbridge` 包单测验证。
+- **开发错误叠加层增强**
+  - 原生错误卡片新增 Reload 世代/尝试统计（`重载: 世代 N · 尝试 A（成功/失败/回滚）`、最近成功/失败 Reload 阶段）并保留可访问名称；DevMode 显示完整诊断（类别、组件路径/属性、编译位置、阶段/栈、超时/内存、Reload 历史），Release 降级为类别与紧凑 Reload 摘要。
+- **显式粗粒度状态快照/注入（可选开发期）**
+  - Go API：`Instance.EnableDevState(DevStateHooks{ExportHost, ImportHost})`、`DisableDevState`、`ExportDevState`/`RestoreDevState`、`DevStateSnapshot{Host, JS, Generation}`；Reload 在换装前导出/注入显式状态，失败回滚并计入 stage `state`。
+  - `@mygo-tsx/core` 新增 `defineDevState({ snapshot, restore })` 与内部导出/恢复 hook；CLI/compiler 产物导出 `__mygo_export_dev_state`/`__mygo_restore_dev_state`；新示例 `examples/dev-state`。
+  - 明确不承诺模块级 HMR、自动依赖图或未声明状态保留；默认 Reload 仍重置 JS 状态。
+- **指标与泄漏测试**
+  - `InstanceStats` 增补 `Generation`/`ReloadAttempts`/`ReloadSuccesses`/`ReloadFailures`/`ReloadRollbacks`/`LiveShaders`；`InstanceDiagnostics` 增补 `Reload ReloadStatus`，新增 `Instance.ReloadStatus()`。
+  - 新增 `TestPhase4MixedReloadStability`（默认成功/失败/取消混合 30 轮）与 opt-in `TestPhase4MetricsOptIn`（`MYGO_TSX_PHASE4_METRICS=1`）验证 Handle、goroutine、Stream 订阅、Widget disposer、Canvas/Shader 资源无持续增长。
+- **真实窗口验证与文档**
+  - `examples/smoke-window` 增加 `Reload Fail Mount` 回滚、连续重复 Reload、DevMode 错误叠加层上下文与可访问名称断言；Windows 实机 opt-in smoke 通过。
+  - 新增 `docs/notes/phase4-validation.md`；更新 `docs/hot-reload.md`、`docs/getting-started.md`、`docs/development.md`、`docs/state-and-persistence.md`、`docs/extensions.md`、`docs/02-architecture.md`、`docs/testing-and-performance.md`、`README.md` 与 `docs/notes/CURRENT.md`。
 - **Gallery section tabs + responsive layout**
   - `examples/mygoui-tsx-gallery` top bar now mirrors mygoui v0.6.0 `internal/gallery/chrome.go`: 5 section tabs (`Headless`, `UIArc` for source Components, `Blocks`, `Screens`, `Icons`) with `role=tab`/`accessSelected`, stacked second-row tabs below 1000px, and per-section sidebar datasets: Headless 13 groups / 86 examples, UIArc 12 groups / 121 components (8 easy pages wired to real Controls previews + `Foundations`, rest TODO), Blocks 5 groups / 22, Screens 7 groups / 12, Icons placeholder. Switching tabs swaps sidebar data/counts/filter placeholder/highlight while preserving each section's selected page.
   - Responsive shell driven by native `windowSize()` (`ui.Context.Size()` + `ui.Watch` → `__dispatchEvent`, no JS polling/frame loop): phone `<640`, compact drawer + overlay `<780`, icon topbar actions `<=900`, stacked tabs `<1000`, wide sidebar `>=1100`; responsive page spacing/titles/preview cards/stacked API table (<840)/keyboard table/code block; window `MinWidth:360, MinHeight:480` and fill root layout.
@@ -33,8 +57,29 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 
 ### Changed
 
+- **v0.4.0 版本与协议默认**：`protocol.EngineVersion` 与 CLI/compiler 默认 `minEngineVersion` 升级为 `0.4.0`；`@mygo-tsx/core` / `@mygo-tsx/cli` / 根 `package.json` / `package-lock.json` 版本同步 `0.4.0`（桥接协议仍为 v1，`minEngineVersion <= 0.4.0` 的旧产物继续可加载）。`packages/mygoui-tsx` 维持独立版本 `0.1.0`。
+- **`Instance.Reload` 语义更新**：换装提交前的新 Session 创建/Mount/状态失败不再让实例进入错误态，而是回滚保留旧 Session/UI；失败错误为 `*protocol.ReloadError`（旧测试中 `errors.As` 到原始结构化错误仍成立）。`InstanceStats`/`InstanceDiagnostics` 为增量字段（新增 `Reload`/`LiveShaders`/Reload 计数字段）。
+- **错误叠加层 Dev/Release 分级**：DevMode 保留完整结构化诊断并新增 Reload 世代/尝试；Release 错误卡片简化为类别与紧凑 Reload 摘要（不再输出组件路径/属性/阶段/JS 栈/最近成功失败明细）。
+- **`mygo-tsx dev` manifest/回调增量**：manifest 新增 `schema:1`（兼容旧 manifest 读取），失败 manifest 增加 `outfile`/`entry`/`moduleId`/`protocolVersion`/`builtAt`；`--on-reload` 成功回调新增 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_BUILT_AT` 环境变量并保持旧变量。
+- **CLI dev 通知测试稳定性**：`TestCLIDevWatchRebuildNotifyManifest` 改为等待初始/第 2 代回调事件与条件轮询、放宽超时，避免固定 sleep 与慢速/race 时序抖动。
 - **mygoui-tsx / Gallery 前端式多文件拆分**：`packages/mygoui-tsx/src` 拆为 `theme/`（color/tokens）、`appearance.ts`、`types.ts`/`utils.ts`、`components/<name>.tsx`、`headless/controls/<name>.tsx` + shared `hooks.ts`/`utils.ts`/`types.ts`、`uiarc/<name>.tsx` + `icons.tsx`/`styles.ts`/`index.ts`，`index.ts`/`exports.ts` 统一 barrel（`index.tsx`/`theme.ts` 保留兼容）；Gallery `src` 拆为 `ui.tsx`（仅挂载）、`App.tsx`、`catalog.ts`、`signals.ts`、`components/`（TopBar/Sidebar/ControlsPage/PreviewTabs/CodeBlock/ApiTable/KeyboardTable/SectionTitle）、`pages/controls/<id>.tsx`（每示例一文件）、`pages/FoundationsPage.tsx`、`pages/PlaceholderPage.tsx`；CLI/package 入口切到 `src/index.ts`，`tsconfig` include 增加 `src/**/*.ts`；行为保持不变。
 - 新增精简交接入口 `docs/notes/CURRENT.md`（定位/版本/结构/本地验证命令/进度/开发约定/文档链接/延后缺口索引/worker 约定），README 添加入口链接并约定后续任务优先阅读该文件。
+
+### Kept / Not upgraded (v0.4)
+
+- MyGo remains locked to `v1.0.0-beta.17`; moejs remains `v0.1.1`; esbuild `0.28.2` and TypeScript `7.1.2` unchanged.
+- Bridge protocol remains v1; `compiler/` remains optional and not imported by Runtime Core; `devbridge/` only uses the standard library and public Runtime Core API.
+- Phase 4 does **not** implement fine-grained module HMR, dependency graph, accept/dispose, routing/Instance store, storage package, DevTools or source maps (Phase 5/6).
+
+### Migration notes (v0.3.0 → v0.4.0)
+
+- Artifacts built by the updated CLI/compiler declare `minEngineVersion: "0.4.0"` and require engine v0.4.0+; artifacts with `minEngineVersion <= 0.3.0` still load. Rebuild examples with `npm run build:examples`.
+- `Instance.Reload` failures now return `*protocol.ReloadError` wrapping the original structured error. If you compare concrete error values/types directly, use `errors.As`/`protocol.CodeOf`/`protocol.ReloadStageOf`; `protocol.ErrClosed` is still returned unwrapped for a closed instance.
+- New Session creation/mount/state failures preserve the old Session and UI (rollback) instead of transitioning the instance into an error state; runtime errors after a committed swap still show the recoverable error card.
+- `InstanceStats`/`InstanceDiagnostics` only gained additive fields; `Instance.Diagnostics().Stats` remains zeroed after Close while `ReloadStatus()`/`Diagnostics().Reload` retain reload history.
+- Release error cards now omit detailed component paths/props/stacks; enable `EngineOptions{DevMode: true}` for full diagnostics.
+- `mygo-tsx dev` `--on-reload` still runs only after successful rebuilds; use `--on-build` to receive failure notifications with `MYGO_TSX_RELOAD_OK=0` and `MYGO_TSX_RELOAD_ERROR`.
+- `Reload` old-session cleanup still precedes new initial batches; old Handle IDs remain invalid after swap, while failed pre-swap Reload keeps old Handle/session valid.
 
 ## [0.3.0] - 2026-12-28
 

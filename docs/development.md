@@ -14,13 +14,14 @@ mygo-tsx/
 ├── registry/                   # Widget / Module / Service 注册表与 Stream 数据面
 ├── compiler/                   # 可选 Go 子包：esbuild Go API 内存编译
 ├── archive/                    # 可选 Go 子包：.mygopkg 归档与 Ed25519 校验
+├── devbridge/                  # 可选 Go 子包：构建器无关 Dev Bridge（事件/Bus/文件监听/Host）
 ├── bindinggen/ + cmd/mygotsx-bindings/  # typed service 的 .d.ts 生成器
 ├── cmd/mygopkg/                # 归档 pack / verify / keygen
 ├── packages/
 │   ├── core/                   # @mygo-tsx/core：jsx-runtime、响应式、组件、类型
 │   ├── cli/                    # @mygo-tsx/cli：build / dev
 │   └── <reference-lib>/        # 可选参考组件库（独立演进）
-├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / typed-bindings 等）
+├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / dev-state / typed-bindings 等）
 ├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs
 └── docs/                       # 对外文档中心 docs/README.md 与内部记录 docs/notes/
 ```
@@ -72,8 +73,9 @@ npm run build:core                 # 同步 runtime/*_virtual.js（修改 core �
 npm run test:core                  # @mygo-tsx/core 响应式/组件单元测试（Node）
 npm run test:mygoui                # 参考组件库主题 Token 与组件行为单测（Node）
 npm run typecheck:examples         # 示例 + core/mygoui 源码 TSX 类型检查
-npm run build:examples             # 构建全部参考示例（含 typed-bindings 等）
+npm run build:examples             # 构建全部参考示例（含 typed-bindings、dev-state 等）
 npm run build:example              # 只构建 examples/counter
+npm run build:dev-state            # 只构建 examples/dev-state
 npm run build:typed-bindings       # 只构建 examples/typed-bindings
 
 # 同步漂移检查（Windows PowerShell 可用 git diff 对比）
@@ -97,6 +99,11 @@ CGO_ENABLED=0 go test ./bindinggen ./cmd/mygotsx-bindings ./examples/typed-bindi
 # 示例无头测试
 CGO_ENABLED=0 go test ./examples/counter -count=1 -v
 CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
+
+# Phase 4 Dev Bridge / Reload 契约 / 状态快照 / 混合长稳指标（opt-in）
+CGO_ENABLED=0 go test ./devbridge -count=1 -v
+CGO_ENABLED=0 go test . -run 'TestReload|TestDevState|TestPhase4|TestDevBridge|TestCLIDev' -count=1 -v -timeout 180s
+MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v -timeout 240s
 ```
 
 真实窗口 smoke 与指标基准默认 opt-in（需要桌面环境或显式环境变量），命令与边界见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
@@ -111,20 +118,22 @@ node packages/cli/bin/mygo-tsx.mjs build <entry.tsx> --outfile dist/ui.js [--mod
 
 - 使用 esbuild（锁定 `0.28.2`）打包 TSX，`jsx: automatic`，`jsxImportSource: "@mygo-tsx/core"`；
 - 内联 `@mygo-tsx/core`；`__mygo_bridge` 与裸说明符保持 external，运行时解析；
-- 产物首行注入静态协议头 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */`；
-- 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__` 与默认导出。
+- 产物首行注入静态协议头 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`；
+- 产物导出 `__mygo_mount` / `__mygo_dispatch` / `__mygo_tsx_meta__`、默认导出，以及可选的开发状态 hook `__mygo_export_dev_state` / `__mygo_restore_dev_state`。
 
 ### 5.2 开发监听
 
 ```sh
 node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
-  [--module-id <id>] [--manifest dist/manifest.json] [--on-reload "<command>"]
+  [--module-id <id>] [--manifest dist/manifest.json] \
+  [--on-reload "<command>"] [--on-build "<command>"]
 ```
 
 - 监听入口所在目录（支持时递归包含本地模块），去抖重建；
-- 失败保留上次成功产物并写 manifest `{ok:false, error}`；成功写 `{generation, ok:true, outfile, entry, moduleId, builtAt}`；
-- 成功重建后执行 `--on-reload` 命令，环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID`；
-- 宿主重读产物并调用 `Instance.Reload(ctx, src)`；当前为整 Session 重建，失败/回滚语义与 Phase 4/5 规划见 [hot-reload.md](./hot-reload.md)。
+- 失败保留上次成功产物并写 manifest `{schema:1, generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；
+- 成功写 `{schema:1, generation, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
+- `--on-build` 每次构建尝试都执行（成功/失败）并设置 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_ERROR`（失败）/`_FILE`/`_GENERATION`/`_ENTRY`/`_BUILT_AT`/可选 `_MODULE_ID`；`--on-reload` 仅成功后执行；
+- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或自行读取 manifest/回调）驱动 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md)。
 
 ### 5.3 运行时内存编译
 
@@ -133,8 +142,9 @@ node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --outfile dist/ui.js \
 ## 6. 调试与脚本
 
 - **DevMode**：`EngineOptions{DevMode: true}` 时未知组件/属性/Token/动画/图形配置返回 `*protocol.RenderError`（含组件路径）；Release 模式合理降级。
-- **错误卡片**：运行期错误会显示在实例区域（摘要、诊断上下文、“重新加载”按钮）；原生错误卡片不依赖 JS 仍可工作。
-- **诊断快照**：`Instance.Diagnostics()`（`ID`/`State`/`ErrCode`/`Error`/`Stats`）与 `Instance.Stats()`（Handle 计数、`AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases` 等）适合日志与回归断言；`protocol.CodeOf(err)` 可分类结构化错误。
+- **错误卡片/叠加层**：运行期错误会显示在实例区域（标题/消息/诊断上下文/Reload 世代与尝试/“重新加载”按钮）；DevMode 显示完整上下文（类别、组件路径、属性、编译位置、阶段/栈、最近成功/失败 Reload），Release 降级为类别与紧凑 Reload 摘要；卡片不依赖 JS 仍可工作。
+- **诊断快照**：`Instance.Diagnostics()`（`ID`/`State`/`ErrCode`/`Error`/`Stats`/`Reload`）、`Instance.ReloadStatus()` 与 `Instance.Stats()`（Handle 计数、`AppliedOps`、`Builds`、`Cleanups`、`Reloads`、`CanvasDraws`、`LiveCanvases`、`LiveShaders`、`Generation`、`ReloadAttempts/Successes/Failures/Rollbacks`）适合日志与回归断言；`protocol.CodeOf(err)` 与 `protocol.ReloadStageOf(err)` 可分类结构化错误与 Reload 阶段。
+- **状态快照/注入（开发期）**：`Instance.EnableDevState` + `DevStateHooks` 与 TSX `defineDevState`；仅在开发重载后恢复显式声明的粗粒度状态，不是完整 HMR（示例 `examples/dev-state`）。
 - **参考示例数据文件**：示例支持 `MYGO_TSX_UI=/path/to/ui.js` 加载指定产物；真实窗口示例自带 watchdog/超时环境变量，具体见各示例 README。
 - **脚本**：
   - `scripts/build-core.mjs`：构建 `@mygo-tsx/core` 并同步 `runtime/core_virtual.js`、`runtime/jsx_runtime_virtual.js`；
@@ -159,6 +169,8 @@ go run ./cmd/mygopkg verify --package visuals.mygopkg --key public.pem
 | 修改 `packages/core/src` 后运行行为未变 | 未运行 `npm run build:core` 同步内嵌虚拟模块 |
 | 自定义控件 `label` 没有作为无障碍名称 | 控件 `label` prop 是控件自身数据；需要显式无障碍名时在返回元素上 `.Label(...)` |
 | 点击/输入后界面未更新 | 检查属性是否为 getter/`Signal`；确认 UI 批次已应用（真实窗口需下一帧；无头 Tester 调用 `Frame()`）；查看 `Instance.Err()` |
-| 热重载后 JS 状态丢失 | 当前 `Reload` 为整 Session 重建，JS 状态默认重置；把跨重载数据放宿主状态/服务或持久化存储，见 [state-and-persistence.md](./state-and-persistence.md) |
+| 热重载后 JS 状态丢失 | 默认 `Reload` 为整 Session 重建，JS 状态重置；把跨重载数据放宿主状态/服务或持久化存储，或开发期使用 `EnableDevState` + `defineDevState` 显式恢复；见 [state-and-persistence.md](./state-and-persistence.md) |
+| 热重载失败如何区分阶段 | 失败返回 `*protocol.ReloadError`；`protocol.ReloadStageOf(err)` 为 `source`/`archive`/`meta`/`module`/`compile`/`cancel`/`state`/`session`/`mount`/`swap` 之一；提交前失败保留旧 Session，见 [hot-reload.md](./hot-reload.md) |
+| 构建失败通知到了但界面没变 | `devbridge.Host` 对 `ok:false` 事件不调用 Reload 并返回 `CompileError`；这是预期行为，旧界面保持 |
 | 多个实例相同快捷键只有部分生效 | 同一窗口相同 `Shortcut` 由 MyGo 最后注册项匹配；改用聚焦控件键盘事件或条件挂载 `Shortcut` |
 | 真实窗口 smoke 被跳过 | 需要设置对应 `MYGO_TSX_*_WINDOW=1` 并在有桌面显示环境运行；默认 `go test ./...` 会自动 skip |

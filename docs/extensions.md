@@ -13,6 +13,7 @@ mygo-tsx 的 Runtime Core 是微内核：宿主通过 `Engine` 注册表按需�
 | 内存编译器（可选） | Go 导入 `mygotsx/compiler` | `compiler.TransformTSX` / `LoadTSX` | 运行时把 TSX 字符串编译加载 |
 | 签名归档（可选） | `mygotsx/archive` / `mygopkg` CLI | `FromPackageFile` / `ModuleSource.Archive` | 产物完整性与来源校验基线 |
 | 类型绑定生成器（可选） | `go run ./cmd/mygotsx-bindings` | ambient `.d.ts` | 为 typed service 生成声明并与运行时保持一致 |
+| 开发期 Dev Bridge（可选） | `mygotsx/devbridge` | 宿主监听 `Event`/manifest 并 `Host.Apply` | 将任意构建器/脚本的构建结果转换为 `Instance.Reload` |
 
 ## 2. 宿主能力模块：`RegisterModule`
 
@@ -228,7 +229,7 @@ import (
 
 // 打包/签名（构建工具侧；私钥不进入归档）
 pkg, err := archive.Create(archive.CreateMeta{
-    ModuleID: "demo.panel", Name: "Demo", Version: "1.0.0", MinEngineVersion: "0.3.0",
+    ModuleID: "demo.panel", Name: "Demo", Version: "1.0.0", MinEngineVersion: "0.4.0",
 }, jsBytes, map[string][]byte{"icons/a.svg": svgBytes})
 err = pkg.Sign(privateKey) // ed25519.PrivateKey
 err = pkg.WriteFile("demo.mygopkg")
@@ -249,9 +250,39 @@ inst, err := engine.Load(ctx, src, mygotsx.MountOptions{})
   go run ./cmd/mygopkg verify --package demo.mygopkg --key public.pem
   ```
 
-## 8. 安全边界与命名约定
+## 8. 开发期 Dev Bridge 与状态快照（v0.4）
 
-### 8.1 安全边界
+### 8.1 `mygotsx/devbridge`
+
+`devbridge` 是构建器无关的开发期通知契约与宿主适配包（只依赖标准库与 Runtime Core 公共 API，不依赖 esbuild 或具体 CLI）：
+
+```go
+import "mygotsx/devbridge"
+
+host := &devbridge.Host{Instance: inst}          // LoadSource 默认 mygotsx.FromFile
+bus := devbridge.NewBus()
+unsub := bus.OnBuild(func(ev devbridge.Event) {
+    res := host.Apply(ctx, ev)                   // ok=true -> Instance.Reload；ok=false -> CompileError
+    _ = res
+})
+defer unsub()
+
+watcher := &devbridge.FileWatcher{Path: "dist/manifest.json", OnEvent: func(ev devbridge.Event) { _ = bus.Publish(ev) }}
+go func() { _ = watcher.Run(ctx) }()
+```
+
+- 事件 schema v1：`schema`、`generation`、`ok`、`outfile`、`entry`、`moduleId`、`builtAt`、`error`（成功/失败字段校验见 `Event.Validate`/`Decode`/`Encode`/`WriteManifest`）。
+- `Bus` 提供 `OnBuild` 回调与 `Subscribe(buffer)` 通道（慢消费者保留最新事件）；`FileWatcher` 轮询 manifest 并忽略半写入/非法 JSON。
+- `Host.Apply` 区分成功/失败产物：失败事件不触碰 `Instance`，返回 `Result{Reloaded:false, Err:*protocol.CompileError}`；成功事件读产物并调用 `Instance.Reload`，可设 `ReloadTimeout` 与 `OnResult`。
+- `mygo-tsx dev` 是首个接入方（manifest + `--on-build`/`--on-reload` 环境变量）；其他构建器/脚本可写同 schema manifest 或直接发布 `Event`。完整说明与测试见 [hot-reload.md](./hot-reload.md)。
+
+### 8.2 显式粗粒度开发状态快照/注入
+
+`Instance.EnableDevState(DevStateHooks{ExportHost, ImportHost})` 启用显式宿主状态导出/注入，配合 `@mygo-tsx/core` 的 `defineDevState({ snapshot, restore })`（以及手动 `Instance.ExportDevState` / `RestoreDevState`）在开发期 Reload 后恢复声明过的部分状态；`DisableDevState` 恢复默认重置。该能力只恢复显式声明字段，不承诺模块级 HMR 或自动依赖图；详细边界见 [state-and-persistence.md](./state-and-persistence.md) 与示例 [`examples/dev-state`](../examples/dev-state/README.md)。
+
+## 9. 安全边界与命名约定
+
+### 9.1 安全边界
 
 - 宿主能力**显式暴露**：沙箱默认无文件系统/网络/子进程全局；`RegisterModule`/`RegisterService` 注册的 specifier 才会被 Resolver 解析。
 - **最小权限**：`HostFunc` 与服务方法自行校验参数、调用方身份（可用 `HostSession.ID()`）与路径/资源范围；不要在宿主函数中无条件转发任意路径/命令。
@@ -261,7 +292,7 @@ inst, err := engine.Load(ctx, src, mygotsx.MountOptions{})
 - **归档信任**：`TrustedKeys` 必须由宿主显式提供，空集合拒绝加载；签名只证明完整性与来源，不提供运行时沙箱权限。
 - **图形控制**：自定义 `ShaderBox` 源码仅 `EngineOptions.TrustCustomShaders=true` 时编译（≤16 KiB）；优先使用白名单预设与安全 Uniforms。
 
-### 8.2 命名与工程约定
+### 9.2 命名与工程约定
 
 | 项 | 约定 |
 | --- | --- |

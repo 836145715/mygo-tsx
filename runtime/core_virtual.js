@@ -7,7 +7,7 @@ import {
 } from "__mygo_bridge";
 var __mygo_tsx_meta__ = {
   protocolVersion: 1,
-  minEngineVersion: "0.3.0"
+  minEngineVersion: "0.4.0"
 };
 var Fragment = /* @__PURE__ */ Symbol.for("mygo-tsx.fragment");
 function reportError(err) {

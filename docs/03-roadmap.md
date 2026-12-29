@@ -3,11 +3,13 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 当前版本 | v0.3（Phase 0–3 已完成） |
+| 当前版本 | v0.4（Phase 0–4 已完成；Phase 5 规划中） |
 | 日期 | 2026-12-29 |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [hot-reload.md](./hot-reload.md) |
 
-本文档描述平台主线阶段：历史阶段简要归档，当前主线聚焦“通用 UI 热重载开发闭环”（Phase 4）与“状态保持 HMR 与开发体验”（Phase 5）。每个阶段写明范围、交付物与退出标准（Exit Criteria）；参考组件库与参考应用的自身进度独立记录，不阻塞平台阶段。
+本文档描述平台主线阶段：历史阶段简要归档，当前主线聚焦“通用 UI 热重载开发闭环（Phase 4）”与“状态保持 HMR 与开发体验（Phase 5）”。每个阶段写明范围、交付物与退出标准（Exit Criteria）；参考组件库与参考应用的自身进度独立记录，不阻塞平台阶段。
+
+> Phase 4（v0.4）已完成并通过 Windows 真实窗口与本地无头/竞态/长稳验证，逐项证据与未验证边界见 [`phase4-validation.md`](./notes/phase4-validation.md)。
 
 ---
 
@@ -21,6 +23,7 @@
 | **Phase 1** | 最小闭环 MVP | `Engine`/`Instance` 公开 API、协议 v1、moejs 沙箱封装、Session/Handle 表、NodeRecord 渲染器、`@mygo-tsx/core` + `@mygo-tsx/cli build`、最小示例与无头测试 | [`phase1-validation.md`](./notes/phase1-validation.md) |
 | **Phase 2** | 组件体系、扩展与热重载基础 | 布局/表单/数据/叠加/反馈组件、`RegisterWidget`/`RegisterModule`、Stream 数据面、`compiler/` 可选内存编译、`Instance.Reload` 基础重建、`cli dev` 监听与 manifest/回调、DevMode/错误卡片 | [`phase2-validation.md`](./notes/phase2-validation.md) |
 | **Phase 3** | 视觉增强、诊断与分发基线 | 声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、`.mygopkg` 归档与 Ed25519 校验、结构化错误叠层、`Instance.Diagnostics()` / 扩展 `Stats()`、v0.3.0 发布 | [`phase3-validation.md`](./notes/phase3-validation.md) |
+| **Phase 4** | UI 热重载开发闭环 | `Instance.Reload` 契约/失败矩阵/暂存回滚/取消与并发；通用 `devbridge`（Event/Bus/FileWatcher/Host）+ CLI `--on-build`；开发错误叠加层 Reload 世代/尝试与 DevMode/Release 分级；显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）；Reload 指标与混合长稳泄漏测试；Windows 真实窗口 Reload/回滚/恢复验证；v0.4.0 | [`phase4-validation.md`](./notes/phase4-validation.md) |
 | **v0.3 之后** | 绑定能力与质量/性能整理 | Typed Go Service Bindings（`RegisterService` + `cmd/mygotsx-bindings`）、参考组件库与参考示例扩展、性能优化轮次、简化清理与合并验证（均不改变协议 v1 与核心语义） | [`typed-bindings-validation.md`](./notes/typed-bindings-validation.md) · [`code-quality-performance-round2.md`](./notes/code-quality-performance-round2.md) · [`simplification-round3.md`](./notes/simplification-round3.md) · [`merge-typed-bindings.md`](./notes/merge-typed-bindings.md) |
 
 当前已实现能力与边界见 [01-requirements.md](./01-requirements.md)、[02-architecture.md](./02-architecture.md) 与 [hot-reload.md](./hot-reload.md)。
@@ -29,7 +32,7 @@
 
 ## 2. 当前主线
 
-### Phase 4（v0.4）· UI 热重载开发闭环
+### Phase 4（v0.4）· UI 热重载开发闭环（已完成）
 
 **目标**：把现有 `Instance.Reload` 与 `mygo-tsx dev` 整理为**通用、可验证、可接入任意构建器**的 UI 热重载开发闭环，补齐稳定性、开发错误叠加层与状态快照/注入能力。本阶段仍是整 Session/整视图级别的重载，不实现细粒度模块状态保持 HMR（属 Phase 5）。
 

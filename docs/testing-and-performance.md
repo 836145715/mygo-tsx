@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Go 单元测试 | `CGO_ENABLED=0 go test ./...` | protocol/元信息校验、runtime 限额与错误映射、reconciler Handle/批次/Close、registry/service/stream、adapter 映射、archive、bindinggen、Go 服务绑定 | 真实窗口与 GPU 合成 |
 | Core / 参考组件库单测 | `npm run test:core`、`npm run test:mygoui` | JSX runtime、signal/memo/effect/batch、Show/For/Dynamic、受控事件、虚拟 bridge 行为、主题 Token | MyGo 原生渲染、真实输入法 |
-| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 CLI 构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload/错误卡片/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
+| 无头集成测试 | `CGO_ENABLED=0 go test ./...`（`ui.NewTester`） | 真实 CLI 构建 TSX → 加载 → 渲染断言 → 点击/输入/滚动/键盘 → 清理；动画 `Advance/Settle`；Canvas 像素/缓存/释放；ShaderBox 帧与 reduced-motion；Reload 契约/失败矩阵/回滚/取消/并发/错误叠加层/Dev Bridge/显式状态快照/多实例隔离 | 真实 GPU 帧率、OS 输入法、窗口合成、主线程循环、系统级内存 |
 | 真实窗口 smoke（opt-in） | 设置 `MYGO_TSX_*_WINDOW=1` 运行指定测试 | 真实 `mygo.App.Run()` 窗口、GPU 截图、真实 pointer/wheel/key/text 输入、Windows `SendInput`/中文 IME、Reload/错误卡/Close 路径、窗口 resize/抽屉 | 所有平台（当前 Windows 实机验证为主）；默认 CI/本地全量测试中自动 skip |
 | 性能/长稳指标（opt-in） | 设置 `MYGO_TSX_*_METRICS=1` 运行指定测试 | Session 内存、页面/主题切换延迟、流/输入延迟、Reload/Load-Close 长稳、Handle/goroutine 清理 | 不能替代真实窗口 GPU 帧耗时；不覆盖所有界面形态 |
 
@@ -59,6 +59,7 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke
 | 高频 Stream 推送 → 控件 UI 更新 p95 | 约 0.5 ms（200 次） | < 5 ms：满足 |
 | Input `onChange` → JS → UI p95 | 约 0.5 ms（200 次） | < 5 ms：满足 |
 | 100 次 Reload / 50 次 Load-Close | Handle 22/11/7 稳定、PendingOps=0；goroutine 稳定；无 stream/handle/goroutine 泄漏 | 长稳通过；heap 有 GC 边界波动需看趋势 |
+| Phase 4 混合 Reload（200 轮：84 成功 / 120 失败 / 40 取消） | 5 cycles 节点稳定 5→5；Widget created/disposed 85/85；结束及 Close 后 Stream 订阅/Canvas/Shader/Handle 归零；goroutine 3→2 | `MYGO_TSX_PHASE4_METRICS=1 go test . -run TestPhase4MetricsOptIn`；取消计入失败，回滚 40；无持续资源增长 |
 
 ### 2.3 真实窗口记录（Windows 实机，opt-in smoke）
 
@@ -67,8 +68,8 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke
 | 进程启动 → automation 可连接 | 约 128 ms | 包含 MyGo 窗口/引擎初始化与环境启动 |
 | 启动 → 首帧可查询 | 约 148–176 ms | 首次加载/首帧渲染/首次查询累计 |
 | `Instance.Load` | 约 9–12 ms | 真实窗口进程内日志，不含窗口创建/GPU 首帧 |
-| Reload（成功） | 约 1.6–2.1 ms（菜单触发观测 35 ms 含 automation idle 等待） | 真实窗口内 `Instance.Reload` 计时 |
-| 空闲进程内存/CPU | 约 91.5 MiB（私有约 124 MiB）；1.5s 空闲 CPU 约 0% | 含 MyGo/GPU/OS 资源，不等于 Session 边际内存 |
+| Reload（成功） | 约 1.6–3.2 ms（菜单触发观测含 automation idle 等待） | 真实窗口内 `Instance.Reload` 计时；Phase 4 DevMode 暂存回滚 smoke 实测 3.24 ms |
+| 空闲进程内存/CPU | 约 91.5–100.5 MiB（私有约 124–130 MiB）；1.5s 空闲 CPU 约 0–10.4% | 含 MyGo/GPU/OS 资源，不等于 Session 边际内存；系统负载会影响空闲 CPU 采样 |
 | 未 strip 示例二进制 | 约 30 MiB | 含 MyGo UI + moejs + 内联 core；不含 esbuild 时显著更小 |
 
 ### 2.4 已知性能边界
@@ -98,6 +99,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 ### 3.2 指标基准（opt-in）
 
 - 性能/长稳测试默认 skip，仅在设置对应 `MYGO_TSX_*_METRICS=1` 时运行；具体测试名与命令见根 [README.md](../README.md) 与对应示例 README。
+- Phase 4 混合 Reload 长稳指标：`MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v`，输出 `PHASE4_MIXED_RELOAD` 行（成功/失败/取消、世代、回滚、Widget created/disposed、goroutine、节点数）；默认全量测试仍运行 30 轮无泄漏断言。
 - 参考测试包括：Session 边际内存（N=1/2/4 差值）、内存分项归因（no-ui / no-tester-tree / full）、主题/页面切换延迟分布（多轮 p50/p95）、单页节点/样式/回调/内存成本、Reload 与 Load/Close 长稳（Handle/goroutine/订阅清理）。
 - opt-in 选项支持 heap profile（如 `MYGO_TSX_*_PPROF=<文件>` 形式的示例级开关，详见示例 README/notes）；记录结果时应注明 N、GC 次数、测量前后是否同进程及是否有系统负载干扰。
 
@@ -120,7 +122,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 | 单次更新延迟 | 无头场景目标 p95 < 5 ms（NFR-P3） | 以同机同口径的页面/主题/输入/流操作对照；避免把单次峰值或系统抖动当稳定回归 |
 | Session 内存 | 常规界面目标 < 2 MiB（NFR-P4）；大型参考界面按当前预算记录趋势 | 优化后同时跑内存/延迟/功能回归，记录 N=1/4 边际值与归因 |
 | 单页/新增组件成本 | 参考预算约 ≤0.8 MiB/页、≤30 nodes（大型展示页） | 减少冗余包装节点与动态 signal；新增组件页做成本测量 |
-| 生命周期 | 重复 Reload/Close 后 Handle 计数稳定、goroutine 不增长、stream/Canvas/Widget disposer 清理；`LiveCanvases` 归零 | 混合成功/失败/取消 Reload，覆盖 Phase 4 目标 |
+| 生命周期 | 重复 Reload/Close 后 Handle 计数稳定、goroutine 不增长、stream/Canvas/Shader/Widget disposer 清理；`LiveCanvases`/`LiveShaders` 归零 | 混合成功/失败/取消 Reload，覆盖 Phase 4 目标（`TestPhase4MixedReloadStability`/`TestPhase4MetricsOptIn`） |
 | 资源上限 | 保证内存/超时/动态源码/归档/图形参数上限的负例回归 | 新增入口/渲染/导入能力时同步补安全负例 |
 | 真实窗口 | 每次涉及窗口/输入/GPU/Reload 的改动在 Windows 实机跑 opt-in smoke；跨平台改动记录未验证边界 | 不要求/不等待 CI 自动执行 |
 

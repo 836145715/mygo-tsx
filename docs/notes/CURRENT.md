@@ -16,7 +16,7 @@
 | moejs | `v0.1.1` |
 | esbuild | `0.28.2` |
 | TypeScript | `7.1.2` |
-| 协议 / 核心版本 | 协议 v1 / `v0.3.0`（`CHANGELOG.md`；`minEngineVersion` 默认 `0.3.0`） |
+| 协议 / 核心版本 | 协议 v1 / `v0.4.0`（`CHANGELOG.md`；`minEngineVersion` 默认 `0.4.0`） |
 
 ## 3. 目录结构与职责
 
@@ -25,6 +25,7 @@ mygotsx.go / adapter/ / reconciler/ / protocol/ / runtime/ / registry/
   Runtime Core：公开 API、MyGo 适配器、Session 协调、协议、沙箱运行时、扩展注册表
 compiler/                 Official Extension：可选 esbuild 内存编译
 archive/                  Official Extension：.mygopkg 归档格式与 Ed25519 校验
+devbridge/                Official Extension：构建器无关 Dev Bridge（Event/Bus/FileWatcher/Host）
 cmd/mygopkg/              .mygopkg pack|verify|keygen
 bindinggen/ + cmd/mygotsx-bindings/
                           typed Go service → ambient .d.ts 生成库/命令
@@ -32,7 +33,7 @@ packages/core/            @mygo-tsx/core：TSX 运行时、响应式、host 原�
 packages/cli/             @mygo-tsx/cli：build/dev（esbuild 打包、监听、manifest/回调）
 packages/mygoui-tsx/      可选参考组件库（独立版本；Theme/Appearance、Headless 行为层、UIArc 样式层、归属声明）
 examples/                 counter / workbench / custom-widget / smoke-window / launcher /
-                          visuals / mygoui-tsx-gallery / typed-bindings（独立演进）
+                          visuals / dev-state / mygoui-tsx-gallery / typed-bindings（独立演进）
 scripts/                  build-core（同步 runtime/*_virtual.js）、test-core、test-mygoui
 docs/                     对外文档中心 + 规范/指南 + notes（内部记录）
 ```
@@ -63,6 +64,11 @@ CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
 CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
 
+# Phase 4 契约 / Dev Bridge / 状态快照 / 混合长稳
+CGO_ENABLED=0 go test ./devbridge ./examples/dev-state -count=1
+CGO_ENABLED=0 go test . -run 'TestReload|TestDevState|TestPhase4|TestDevBridge|TestCLIDev' -count=1 -v -timeout 180s
+MYGO_TSX_PHASE4_METRICS=1 CGO_ENABLED=0 go test . -run 'TestPhase4MetricsOptIn|TestPhase4MixedReloadStability' -count=1 -v -timeout 240s
+
 # 真实窗口/指标 opt-in（有桌面环境时；默认 skip）
 MYGO_TSX_SMOKE_WINDOW=1 CGO_ENABLED=0 go test ./examples/smoke-window -run TestRealWindowSmoke -count=1 -v -timeout 180s
 MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s
@@ -72,13 +78,16 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 ## 5. 当前能力与阶段
 
-- **已完成**：Phase 0–3（v0.3.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并、性能优化轮次 2、简化轮次 3；详见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
+- **已完成**：Phase 0–4（v0.4.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并、性能优化轮次 2、简化轮次 3；Phase 4 验证记录见 [`phase4-validation.md`](./phase4-validation.md)，历史记录见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - **当前能力（对外口径）**：
   - 运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档/扩展（Widget/Module/Service/Stream）已支持；
-  - `Instance.Reload` 当前整 Session 重建（预校验/编译错误保留旧 Session；换装后运行期失败进入错误态，不回滚旧视图）；`mygo-tsx dev` 监听 + manifest + `--on-reload`；
+  - `Instance.Reload` 当前整 Session 重建：暂存新 Session 后提交换装，源码/归档/元信息/模块/编译/取消/状态/新 Session 创建/Mount 失败均回滚保留旧 Session 与旧 UI；提交后运行期错误进入可恢复错误态；Reload/Close 串行化并支持 `ctx` 取消；错误返回 `*protocol.ReloadError`（含阶段/尝试/世代）；
+  - 通用 Dev Bridge（`mygotsx/devbridge`：Event schema v1、Bus、FileWatcher、Host.Apply）已提供；`mygo-tsx dev` 为首个接入方（`schema:1` manifest、`--on-build` 双态回调、`--on-reload` 成功回调）；
+  - 开发错误叠加层显示错误类别/组件路径/编译位置/最近成功失败 Reload 世代与尝试（DevMode 详细诊断；Release 降级）；
+  - 可选显式粗粒度开发状态快照/注入：`Instance.EnableDevState`/`DevStateHooks`/`ExportDevState`/`RestoreDevState` + TSX `defineDevState`（默认 Reload 仍重置 JS 状态；非 HMR）；示例 `examples/dev-state`；
+  - 指标：`Stats()` 增补 Reload 成功/失败/回滚计数与世代、`LiveShaders`；`Diagnostics().Reload`/`ReloadStatus()`；混合成功/失败/取消长稳测试无泄漏；真机 Windows smoke 已验证 Reload/回滚/错误卡/重复 Reload/Close；
   - typed service 仅同步、JSON 形状，无 Promise/context/事件订阅；
-  - 无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map。
-- **正在规划 Phase 4（v0.4）**：UI 热重载开发闭环——热加载契约、通用 Dev Bridge/任意构建器接入、Reload 稳定性与错误回滚、开发错误叠加层、粗粒度状态快照/注入、指标与重复 Reload 泄漏测试、真实窗口验证。入口：[`docs/03-roadmap.md`](../03-roadmap.md)、[`docs/hot-reload.md`](../hot-reload.md)。
+  - 无细粒度状态保持 HMR、模块依赖图、accept/dispose、正式路由、Instance store/Provider、storage 包、DevTools、source map。
 - **后续 Phase 5（v0.5）**：细粒度状态保持 HMR、模块依赖图/accept-dispose、Instance store/Provider 与路由/store 保持、样式快刷、DevTools、source map；前置依赖与退出标准见路线图。
 - **参考实现**（独立演进，不阻塞平台主线）：`packages/mygoui-tsx`（Theme/Appearance + Headless 行为层 + UIArc 样式层，39/86 Headless 页、35/121 UIArc 预览页）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 30 组件）；其他参考示例见根 README。性能轮次 2 后参考 Gallery 完整 Session 边际内存约 3.26 MiB（仍超 2 MiB），主题/p95 1.5–2.0 ms、accent 0.57–1.0 ms、页面 3.1–3.75 ms；Launcher UI 边际 356.2 KiB。缺口细节见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md) 与各验证记录。
 
@@ -93,7 +102,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 ## 7. 关键历史与缺口链接
 
-- 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)
+- 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)、[`phase4-validation.md`](./phase4-validation.md)
 - 真实窗口/长稳：[`real-window-smoke.md`](./real-window-smoke.md)、[`dogfooding.md`](./dogfooding.md)
 - 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)
 - 参考组件库/示例记录：[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)、[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)、[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)、[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)、[`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)

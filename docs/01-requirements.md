@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.3（Phase 0–3 已实施；Phase 4/5 规划中） |
+| 版本 | v0.4（Phase 0–4 已实施；Phase 5 规划中） |
 | 日期 | 2026-12-29 |
 | 状态 | 当前能力已实现并验证；后续阶段见 [03-roadmap.md](./03-roadmap.md) |
 | 定位文档 | [README.md](./README.md) · [02-architecture.md](./02-architecture.md) |
@@ -74,7 +74,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 
 ## 5. 平台能力需求
 
-优先级说明：**已支持** 表示当前 v0.3 已实现并有验证；**规划** 表示已列入路线图但当前未实现。
+优先级说明：**已支持** 表示当前 v0.4 已实现并有验证；**规划** 表示已列入路线图但当前未实现。
 
 ### 5.1 运行时、渲染与响应式（RT）
 
@@ -119,11 +119,11 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 
 | 编号 | 需求 | 状态 |
 | --- | --- | --- |
-| HR-01 | `Instance.Reload(ctx, src)` 替换运行中的源码：当前实现整 Session 重建（旧 Handle 立即失效、旧 UI 清理先于新视图挂载、JS 状态重置） | 已支持 |
-| HR-02 | 静态元信息/编译阶段失败时保留旧 Session 与当前 UI；换装后的运行期失败进入错误态并显示原生错误卡片 | 已支持 |
-| HR-03 | `mygo-tsx dev` 监听入口目录、去抖重建、失败时保留上次成功产物并写 manifest；成功后触发 `--on-reload` 命令与 `MYGO_TSX_RELOAD_*` 环境变量 | 已支持 |
-| HR-04 | 通用 Dev Bridge 契约：与具体构建器解耦的构建/通知/重载接口，使任意打包器或开发服务器可接入 | 规划（Phase 4） |
-| HR-05 | 开发错误叠加层增强、状态快照/注入、完整重载回滚、重复 Reload 泄漏与真实窗口回归测试 | 规划（Phase 4） |
+| HR-01 | `Instance.Reload(ctx, src)` 替换运行中的源码：当前实现整 Session 重建（旧 Handle 立即失效、旧 UI 清理先于新初始批次入队、JS 状态默认重置）；提交前失败回滚保留旧 Session/UI，串行化并支持 `ctx` 取消 | 已支持（v0.4） |
+| HR-02 | 静态元信息/归档/模块/编译/状态/暂存 Session/Mount 失败时保留旧 Session 与当前 UI；提交换装后的运行期失败进入错误态并显示原生错误卡片且可重新加载恢复 | 已支持（v0.4） |
+| HR-03 | `mygo-tsx dev` 监听入口目录、去抖重建、失败时保留上次成功产物并写 `schema:1` manifest；成功/失败构通知支持 `--on-build`，成功后触发 `--on-reload` 命令与 `MYGO_TSX_RELOAD_*` 环境变量 | 已支持（v0.4） |
+| HR-04 | 通用 Dev Bridge 契约（`mygotsx/devbridge`：Event schema v1、Bus、FileWatcher、Host.Apply），与具体构建器解耦，支持 CLI 与自定义脚本接入 | 已支持（v0.4） |
+| HR-05 | 开发错误叠加层增强（错误类别/组件路径/编译位置/Reload 世代与尝试，DevMode/Release 分级）、显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）、Reload 指标与混合长稳/真实窗口回归测试 | 已支持（v0.4） |
 | HR-06 | 状态保持 HMR：细粒度模块热替换、依赖图与 accept/dispose、状态与路由/store 保持、样式快刷、source map 与 DevTools | 规划（Phase 5） |
 
 > 当前不提供细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools 或 source map；详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。
@@ -135,7 +135,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | ST-01 | 每个 `Instance` 拥有独立 Session：Handle 空间（NodeID / StyleID / CallbackID）单调递增、Session 内有效、关闭后全部失效 | 已支持 |
 | ST-02 | 节点/控件/模块/服务的清理统一登记，随节点卸载、Session 关闭或 Reload 触发；支持 `OnDispose`、`OnCleanup`、`Close`/`Dispose` 生命周期钩子 | 已支持 |
 | ST-03 | 明确四层状态模型（原生 UI 状态、Session JS 状态、宿主状态、持久化状态）与 Reload/Close 下的行为；运行时默认不持久化应用状态 | 已支持（规则见 [state-and-persistence.md](./state-and-persistence.md)） |
-| ST-04 | 持久化由宿主负责；可选的通用 storage/状态快照能力与 Instance store 作为后续阶段评估 | 规划（Phase 4/6） |
+| ST-04 | 持久化由宿主负责；开发期显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）已提供；通用 storage 包与 Instance store 作为后续阶段评估 | 部分支持（v0.4 显式开发期契约）/规划（Phase 5/6） |
 
 ### 5.6 组件、样式、动画与图形（UI）
 
@@ -206,7 +206,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 
 - 目标平台：Windows（首要）、macOS（首要）、Linux（尽力支持）；移动端不在当前范围。
 - 依赖锁定：MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`、Go 1.27.3；Node 23/npm 仅构建或运行 CLI 时需要，运行时不需要 Node 或 `node_modules`。
-- 协议兼容：`protocolVersion` 主版本不兼容时明确拒绝；`minEngineVersion` 阻止旧引擎加载新产物；当前协议 v1、引擎版本 `0.3.0`。
+- 协议兼容：`protocolVersion` 主版本不兼容时明确拒绝；`minEngineVersion` 阻止旧引擎加载新产物；当前协议 v1、引擎版本 `0.4.0`。
 - 版本策略：引擎遵循语义化版本 `v0.x.y`；v0.x 阶段允许破坏性变更，但必须在 `CHANGELOG.md` 与迁移说明中标注。
 
 ### 6.3 安全与隐私
@@ -244,11 +244,11 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 - 不提供 WebView 渲染路径、DOM/CSS 兼容层或 CSS 字符串/工具类样式语法。
 - 不提供分发服务/商店；归档格式与签名校验是可选的分发基线，公钥信任库、吊销与证书链不在当前范围。
 - 不负责 macOS 公证/签名流程本身。
-- 当前版本不提供细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools 或 source map；这些属于 Phase 4/5 或 Backlog 规划。
+- 当前版本不提供细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools 或 source map；这些属于 Phase 5/6 或 Backlog 规划。
 
 ## 9. 整体验收标准
 
-当前平台基线（v0.3）满足以下条件：
+当前平台基线（v0.4）满足以下条件：
 
 1. 最小参考示例可在 Windows 上以纯 Go（`CGO_ENABLED=0`）构建运行，支持点击计数、条件显示与输入；对应无头测试通过。
 2. 通过 `ui.NewTester` 的自动化测试验证挂载、响应式更新、受控输入、控制流切换、`Close()` 后 Handle 归零且无 goroutine 泄漏。
@@ -271,7 +271,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | 编译产物 | `@mygo-tsx/cli` 或 `compiler/` 生成的单文件 ESM（通常为 `dist/ui.js`） |
 | Typed Service | 通过 `Engine.RegisterService` 反射绑定的 Go struct 方法模块 |
 | Stream | Engine 持有的高频数据面通道，以整数句柄传入控件 |
-| Dev Bridge | 规划中的通用开发期构建/通知/重载契约（Phase 4） |
+| Dev Bridge | 通用开发期构建/通知/重载契约（`mygotsx/devbridge`，v0.4 已支持） |
 | HMR | 规划中的细粒度状态保持热更新（Phase 5） |
 | 归档 | 可选 `.mygopkg` 签名分发包格式 |
 | 参考组件库（Reference Component Library） | 独立演进的组件库与示例，依赖运行时但不进入 Runtime Core |

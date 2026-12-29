@@ -81,7 +81,7 @@ npm run build:examples       # 构建全部参考示例
 - 首行写入静态协议元信息：
 
 ```text
-/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.3.0"} */
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
 ```
 
 - 导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_tsx_meta__` 与默认导出；
@@ -163,54 +163,72 @@ CGO_ENABLED=0 go test ./examples/counter -count=1 -v
 
 ## 5. 错误、关闭与诊断
 
-- `inst.Err()` 返回最近一次结构化错误；`protocol.CodeOf(err)` 可分类（`compile` / `protocol` / `runtime` / `timeout` / `memory_limit` / `bridge` / `render` / `archive` / `closed`）。
-- 运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片（摘要 + 诊断上下文 + “重新加载”按钮），其他实例不受影响。
+- `inst.Err()` 返回最近一次结构化错误；`protocol.CodeOf(err)` 可分类（`compile` / `protocol` / `runtime` / `timeout` / `memory_limit` / `bridge` / `render` / `archive` / `closed`）。Reload 失败会返回 `*protocol.ReloadError`，`Stage` 标明阶段且 `errors.As`/`protocol.CodeOf` 可取出原始结构化错误。
+- 运行期错误（回调抛错、超时、内存超限、渲染错误）在实例区域显示原生错误卡片（标题/消息 + 结构化诊断上下文 + Reload 世代/尝试 + “重新加载”按钮），其他实例不受影响；DevMode 显示完整上下文，Release 降级省略路径/栈等内部细节。
 - `inst.Close()`：立即失效该实例的 Handle、终止 JS 事件循环，并异步投递 UI 清理；在无头 Tester 中调用 `tt.Frame()` 后 `Done()` 完成；宿主可用 `inst.Wait(ctx)` 等待 UI 清理完成。不要在 JS 回调中调用 `Close()`/`Reload()`。
-- `inst.Stats()` / `inst.Diagnostics()`：获取节点/样式/回调计数、批次/应用 op、Builds/Cleanups/Reloads/Canvas 统计与状态/错误码快照。
+- `inst.Stats()` / `inst.Diagnostics()` / `inst.ReloadStatus()`：获取节点/样式/回调计数、批次/应用 op、Builds/Cleanups/Reloads/Canvas/Shader 统计、Reload 成功/失败/回滚次数与世代，以及状态/错误码快照。
 
-## 6. 热重载的基本用法
+## 6. 热重载的基本用法（v0.4）
 
-开发期由 CLI 监听文件并重建，宿主在收到通知后调用 `Instance.Reload`：
+开发期由 CLI 或任意自定义构建器产生构建通知，宿主将其转换为 `Instance.Reload(ctx, src)`。
+
+### 6.1 使用 `mygo-tsx dev`（CLI 接入）
 
 ```sh
 node packages/cli/bin/mygo-tsx.mjs dev examples/counter/src/ui.tsx \
   --outfile examples/counter/dist/ui.js \
   --manifest examples/counter/dist/manifest.json \
+  --on-build "echo build event" \
   --on-reload "echo rebuilt"
 ```
 
 CLI dev：
 
 - 监听入口所在目录（支持递归时包含本地模块），去抖后重建；
-- 构建失败时保留上次成功产物，并向 manifest 写入 `{ "ok": false, "error": "..." }`；
-- 构建成功后写入 `{ "generation": N, "ok": true, "outfile": ..., "entry": ..., "moduleId": ..., "builtAt": ... }`；
-- 每次成功重建后执行 `--on-reload <command>`，并设置环境变量 `MYGO_TSX_RELOAD_FILE`、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`（以及可选的 `MYGO_TSX_RELOAD_MODULE_ID`）。
+- 构建失败时保留上次成功产物，并向 manifest 写入 `{"schema":1,"generation":N,"ok":false,"error":"...","outfile":...,"entry":...,"builtAt":...}`；
+- 构建成功后写入 `{"schema":1,"generation":N,"ok":true,"outfile":...,"entry":...,"moduleId":...,"builtAt":...}`；
+- `--on-build` 每次构建尝试后执行并设置 `MYGO_TSX_RELOAD_SCHEMA`/`MYGO_TSX_RELOAD_OK`（`1`/`0`）、`MYGO_TSX_RELOAD_ERROR`（失败时）、`MYGO_TSX_RELOAD_FILE`、`MYGO_TSX_RELOAD_GENERATION`、`MYGO_TSX_RELOAD_ENTRY`、`MYGO_TSX_RELOAD_BUILT_AT`（以及可选 `MYGO_TSX_RELOAD_MODULE_ID`）；`--on-reload` 仅在成功重建后执行且带同样的成功环境变量。
 
-宿主侧在收到文件变化/回调通知后重读产物并升级：
+### 6.2 通用 Dev Bridge 与自定义构建器
+
+`mygotsx/devbridge` 定义与构建器解耦的通知契约（`Event` schema v1、`Bus`、`FileWatcher`、`Host`）：
 
 ```go
-func reloadFrom(ctx context.Context, inst *mygotsx.Instance, uiPath string) error {
-    src, err := mygotsx.FromFile(uiPath)
-    if err != nil {
-        return err
-    }
-    return inst.Reload(ctx, src)
+host := &devbridge.Host{Instance: inst} // LoadSource 默认 mygotsx.FromFile
+watcher := &devbridge.FileWatcher{
+    Path: "dist/manifest.json",
+    OnEvent: func(ev devbridge.Event) {
+        _ = host.Apply(ctx, ev) // ok=false 不 Reload，返回 CompileError
+    },
 }
+go func() { _ = watcher.Run(ctx) }()
 ```
 
-当前 `Instance.Reload` 的语义：
+自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload；失败事件会被 `Host` 区分且保留旧界面。
 
-- **整 Session 重建**：旧 Handle 立即失效、旧 UI 清理先于新初始批次入队、新视图替换旧视图；
-- **JS 局部状态默认重置**（无细粒度状态保持 HMR）；宿主侧状态保留；
-- **预校验/归档校验/编译错误**返回错误并保留旧 Session 与当前 UI；
-- 进入换装阶段后的运行期失败会让实例进入错误态并显示错误卡片，之后可再次 `Reload` 修复。
+### 6.3 Reload 契约与可选状态恢复
 
-通用 Dev Bridge 契约与状态保持 HMR 属 Phase 4/5 规划，当前未实现；完整说明见 [hot-reload.md](./hot-reload.md)。
+`Instance.Reload` 的当前语义：
+
+- **整 Session 重建**：旧 Handle 立即失效、旧 UI cleanup 先于新初始批次入队、新视图替换旧视图；
+- **失败回滚**：源码/归档/元信息/模块/编译/状态/新 Session 创建/Mount 失败均保留旧 Session 与旧 UI（返回 `*protocol.ReloadError` 含阶段）；只有成功提交后才关闭旧 Session；
+- **串行化/取消**：与 Close/其他 Reload 串行，等待锁和阶段尊重 `ctx` 取消/超时；
+- **运行期失败**：提交后的 JS 回调错误进入可恢复错误态并显示错误卡片，“重新加载”或新的 Reload 可恢复；
+- **JS 局部状态默认重置**；宿主状态保留。需要开发期保留显式声明的粗粒度状态时，可启用：
+
+```go
+inst.EnableDevState(mygotsx.DevStateHooks{
+    ExportHost: func() (map[string]any, error) { return hostState, nil },
+    ImportHost: func(state map[string]any) error { hostState = state; return nil },
+})
+```
+
+并在 TSX 中用 `defineDevState({ snapshot, restore })` 声明 JS 快照；也可手动 `inst.ExportDevState(ctx)` / `inst.RestoreDevState(ctx, snap)`。这只是显式、粗粒度的开发期能力，不等同于 Phase 5 的模块级 HMR；完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
 
 ## 7. 下一步
 
 - 概念与线程/生命周期模型：[concepts.md](./concepts.md)；
-- 扩展能力（自定义控件、宿主模块、typed service、数据面流）：[extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)；
+- 扩展能力（自定义控件、宿主模块、typed service、数据面流、Dev Bridge、状态快照）：[extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)；
 - 组件与样式契约：[AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)；
 - 开发与验证命令：[development.md](./development.md)、[testing-and-performance.md](./testing-and-performance.md)；
 - 状态与持久化：[state-and-persistence.md](./state-and-persistence.md)；

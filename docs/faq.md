@@ -31,7 +31,7 @@ A：未在宿主 `RegisterModule` / `RegisterService` 注册该 specifier，或�
 A：可以。每个 `Instance` 有独立 Session、JS 状态与 Handle 表，互不影响；共享的只有不可变代码/编译缓存。见 [concepts.md](./concepts.md)。
 
 **Q：如何获取错误与诊断信息？**  
-A：`Instance.Err()` 返回结构化错误，`protocol.CodeOf(err)` 分类；`Instance.Diagnostics()` 返回状态/错误码/统计快照；`Instance.Stats()` 返回节点/样式/回调计数与 `AppliedOps`/`Builds`/`Cleanups`/`Reloads`/`CanvasDraws`/`LiveCanvases`。开发期开启 `DevMode: true` 获得更严格校验与组件路径。
+A：`Instance.Err()` 返回结构化错误，`protocol.CodeOf(err)` 分类、`protocol.ReloadStageOf(err)` 返回 Reload 阶段；`Instance.Diagnostics()` 返回状态/错误码/统计/`Reload` 快照，`Instance.ReloadStatus()` 单独获取 Reload 历史；`Instance.Stats()` 返回节点/样式/回调计数与 `AppliedOps`/`Builds`/`Cleanups`/`Reloads`/`CanvasDraws`/`LiveCanvases`/`LiveShaders` 及 Reload 计数/世代。开发期开启 `DevMode: true` 获得更严格校验与组件路径。
 
 ## 状态、热重载与持久化
 
@@ -39,19 +39,19 @@ A：`Instance.Err()` 返回结构化错误，`protocol.CodeOf(err)` 分类；`In
 A：默认不会。当前是整 Session 重建，JS 里的 signal/组件状态/模块变量会重置，原生临时状态（滚动/焦点等）随节点树重建重置；宿主 Go 状态保留，service/module 在新 Session 重建。详见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
 
 **Q：Reload 失败时旧界面还在吗？**  
-A：协议元信息错误、归档校验错误、编译错误及模块/服务构建错误发生在关闭旧 Session 之前，会保留旧 Session 与当前 UI 并返回错误。进入换装阶段后的运行期失败（新 Session 创建/挂载失败）会使界面进入错误态，可再次 `Reload` 恢复；当前不会自动回滚旧视图（Phase 4 规划完善）。
+A：协议元信息/归档/编译/模块构建错误会保留旧 Session 与当前 UI；v0.4 起新 Session 创建/状态恢复/Mount 失败也会回滚丢弃暂存 Session 并保留旧 Session/UI（返回 `*protocol.ReloadError` 含阶段）。只有成功提交换装后的运行期 JS 错误会使新 Session 进入可恢复错误态并显示错误卡片，可点击“重新加载”或再次 `Reload` 恢复。详见 [hot-reload.md](./hot-reload.md)。
 
 **Q：如何跨 Reload 保留数据？**  
-A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。当前没有自动 JS 状态快照/持久化 API；Phase 4 规划显式粗粒度快照/注入，Phase 5 规划细粒度状态保持 HMR。
+A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。v0.4 提供可选的显式粗粒度开发期快照/注入（`EnableDevState` + `defineDevState`，只恢复声明过的宿主/JS 状态）；它不是自动快照或完整 HMR，细粒度状态保持 HMR 属 Phase 5 规划。见 [state-and-persistence.md](./state-and-persistence.md)。
 
 **Q：有路由、storage 包、DevTools 或 source map 吗？**  
 A：当前没有。它们分别列在 Phase 5/6 或 Backlog 规划中；文档不会把它们写成已支持。
 
 **Q：`mygo-tsx dev` 如何通知宿主？**  
-A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID`），并更新 `--manifest <path>` 的 JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败 `{ok:false, error}` 且保留上次产物）。宿主监听 manifest 或由回调通知后重读产物并调用 `Instance.Reload`。通用 Dev Bridge 在 Phase 4 规划中。
+A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID` / `_OK` 等），`--on-build <command>` 每次构建成功/失败都执行（`MYGO_TSX_RELOAD_OK=1|0`，失败带 `MYGO_TSX_RELOAD_ERROR`），并更新 `--manifest <path>` 的 `schema:1` JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败含 `error`/`outfile`/`entry`/`builtAt` 且保留上次产物）。通用 Dev Bridge `mygotsx/devbridge`（Event/Bus/FileWatcher/Host.Apply）已支持，CLI 是首个接入方；自定义构建器可写同 schema manifest 或直接发布事件。
 
 **Q：开发期如何看到更严格的报错？**  
-A：设置 `EngineOptions{DevMode: true}`。运行期错误会在实例区域显示原生错误卡片（摘要、组件路径/属性/编译位置等诊断、“重新加载”按钮），其他实例不受影响。
+A：设置 `EngineOptions{DevMode: true}`。运行期错误会在实例区域显示原生错误卡片（错误类别、组件路径/属性、编译位置、阶段/栈、Reload 世代与尝试、紧凑最近成功/失败信息与“重新加载”按钮），其他实例不受影响；Release 模式降级为类别与紧凑 Reload 摘要。
 
 ## 样式、组件与类型
 

@@ -2,15 +2,16 @@
 
 **面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：基于 MyGo 1.0（纯 Go GPU 自绘 UI）与 moejs（纯 Go JS 沙箱引擎），为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。
 
-当前版本 **v0.3.0**（协议 v1，`minEngineVersion: 0.3.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–3 已完成；Phase 4（热重载开发闭环）与 Phase 5（状态保持 HMR）规划见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
+当前版本 **v0.4.0**（协议 v1，`minEngineVersion: 0.4.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–4 已完成；Phase 5（细粒度状态保持 HMR 与开发体验）规划见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
 
 ## 核心特性
 
 - **原生性能与最小运行时**：零浏览器内核、零 CGO、无 WebView；细粒度响应式直驱（无 Virtual DOM Diff）；控制面与数据面分离（高频交互、IME、滚动与数据流留在原生/Go 侧）；Session 级 Handle 隔离与回收。
 - **TSX 开发效率**：`@mygo-tsx/core` 提供 automatic JSX runtime、`signal`/`memo`/`effect`/`batch`/`onCleanup` 响应式原语、组件集合与完整 TypeScript 类型；`@mygo-tsx/cli` 打包为单文件 ESM 并注入协议元信息；可选 `compiler/` 提供内存 TSX 编译。
 - **可插拔扩展机制**：`RegisterModule`（宿主能力模块）、`RegisterService` + `cmd/mygotsx-bindings`（typed Go service 绑定与 `.d.ts` 生成）、`RegisterWidget`（自定义原生控件）、`NewStream`（高频数据面直通控件）。
-- **UI 热加载与开发流程**：`Instance.Reload` 当前以整 Session 重建替换视图（预校验/编译错误保留旧 Session，旧 Handle 立即失效）；`mygo-tsx dev` 提供文件监听、去抖重建、manifest 与 `--on-reload` 通知。通用 Dev Bridge、状态快照/注入与细粒度状态保持 HMR 在 Phase 4/5 规划中，当前未实现。
+- **UI 热加载与开发闭环（v0.4）**：`Instance.Reload` 暂存新 Session 后提交换装，预校验/归档/元信息/模块/编译/状态/新 Session/Mount 失败均回滚保留旧 Session 与 UI；支持串行化与 `ctx` 取消、结构化 `ReloadError` 阶段、开发错误叠加层（错误类别/组件路径/编译位置/Reload 世代与尝试；DevMode 详细诊断、Release 降级）、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 Reload 指标/混合长稳测试。`mygo-tsx dev` 提供文件监听、`schema:1` manifest 与 `--on-build`/`--on-reload` 通知；`mygotsx/devbridge` 定义构建器无关事件、Bus、文件监听与 `Host.Apply` 适配，任意自定义构建器可接入。
 - **视觉与分发基础**：声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、主题 Token、可选 `.mygopkg` Ed25519 签名归档与校验、结构化错误叠层与诊断快照。
+- **边界**：尚无细粒度模块 HMR、依赖图、路由/Instance store、storage 包、DevTools 或 source map（规划见 Phase 5/6）。
 
 ## 快速开始
 
@@ -75,8 +76,10 @@ export default function App() {
 ```sh
 node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
 node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --outfile dist/ui.js \
-  --manifest dist/manifest.json --on-reload "node scripts/reload.mjs"
+  --manifest dist/manifest.json --on-build "node scripts/notify.mjs"
 ```
+
+宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知并调用 `Instance.Reload`；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态（非完整 HMR）。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)，示例见 [`examples/dev-state`](./examples/dev-state/README.md)。
 
 更多接入细节见 [`docs/getting-started.md`](./docs/getting-started.md)，全部文档见 [`docs/README.md`](./docs/README.md)。
 
@@ -117,14 +120,15 @@ CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
 - [`examples/smoke-window`](./examples/smoke-window/README.md) — 真实窗口 + automation 端到端 smoke（opt-in）
 - [`examples/launcher`](./examples/launcher/README.md) — 多实例宿主集成、宿主模块/控件/流、Reload 与性能长稳参考
 - [`examples/visuals`](./examples/visuals/README.md) — 声明式动画、`Svg`、离屏 `Canvas`、`ShaderBox`
+- [`examples/dev-state`](./examples/dev-state/README.md) — 显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 Dev Bridge 宿主集成
 - [`examples/mygoui-tsx-gallery`](./examples/mygoui-tsx-gallery/README.md) — 参考组件库展示（分区导航、响应式外壳、部分页面实装）
 - [`examples/typed-bindings`](./examples/typed-bindings/README.md) — `RegisterService` + `mygotsx-bindings` 绑定示例
 - [`packages/mygoui-tsx`](./packages/mygoui-tsx/README.md) — 可选参考组件库（主题 Token / Headless 行为层 / UIArc 样式层，独立版本，含归属声明）
 
 ## 当前状态与限制
 
-- **版本**：`v0.3.0`，协议 v1，`minEngineVersion` 默认 `0.3.0`；依赖锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`、Go 1.27.3。
-- **热重载**：当前 `Instance.Reload` 为整 Session 重建，JS 局部状态默认重置；预校验/编译错误保留旧 Session，换装后的运行期失败进入错误态。无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools 或 source map（规划见 Phase 4/5）。
+- **版本**：`v0.4.0`，协议 v1，`minEngineVersion` 默认 `0.4.0`；依赖锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`、Go 1.27.3。
+- **热重载**：`Instance.Reload` 为整 Session 重建；提交前失败（源码/归档/元信息/模块/编译/状态/新 Session/Mount）保留旧 Session 与旧 UI，提交后运行期失败进入可恢复错误态；JS 局部状态默认重置，可选 `EnableDevState` + `defineDevState` 恢复显式声明的粗粒度状态；通用 Dev Bridge 支持 CLI 与自定义构建器。无细粒度模块 HMR、模块依赖图、正式路由、Instance store/Provider、storage 包、DevTools 或 source map（规划见 Phase 5/6）。
 - **类型绑定**：`RegisterService` 仅支持同步调用与 JSON 形状类型；不支持 Promise / `context.Context` / 事件订阅；不支持签名在 Load/Reload 明确报错。详见 [`docs/typed-bindings.md`](./docs/typed-bindings.md)。
 - **样式与图形**：只支持原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不支持 CSS 字符串/class/Tailwind；动画为声明式（无 JS 逐帧 rAF/关键帧编排/Draggable）；`Image` 只接受 `data:` URL 或 SVG 标记，不读取本地路径；`ShaderBox` 默认仅白名单预设，自定义 Kage 源码需宿主显式 `TrustCustomShaders`。
 - **归档**：`.mygopkg` 签名校验以宿主显式提供的 Ed25519 公钥集合为准，不含信任库/证书链/吊销；私钥不入包。

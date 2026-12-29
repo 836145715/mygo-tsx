@@ -47,13 +47,14 @@ Engine.Load(ctx, src, MountOptions)
 
 `inst.Reload(ctx, newSrc)` 当前采用**整 Session 重建**：
 
-1. 读取并校验新源码（协议元信息、归档签名、模块/服务构建、编译）；此阶段失败返回错误，**旧 Session 与界面保持不变**。
-2. 关闭旧 Session：逻辑 Handle 立即失效、丢弃后续事件/op、终止旧 JS 事件循环；旧 UI 清理任务入队。
-3. 创建并挂载新 Session：新根视图初始化批次在旧清理之后入队；替换根节点。
-4. 旧 JS 状态（signal、模块变量、事件监听）默认全部重置；宿主侧 Go 状态不受影响（但 `RegisterService`/模块工厂会为新 Session 重新创建实例并先运行旧清理）。
-5. 换装阶段（新 Session 创建/挂载）若发生运行期失败，实例进入 Error 态并显示错误卡片，可用新的 `Reload` 恢复；当前不会回滚到旧 Session。
+1. 读取并校验新源码（协议元信息、归档签名、模块/服务构建、编译）并在启用时导出显式开发状态；此阶段失败返回 `*protocol.ReloadError`，**旧 Session 与界面保持不变**。
+2. 在缓冲调度器上暂存新 Session（可选注入显式状态）并 Mount；失败丢弃暂存 Session、清理临时资源并保留旧 Session/UI。
+3. 关闭旧 Session：逻辑 Handle 立即失效、丢弃后续事件/op、终止旧 JS 事件循环；旧 UI 清理任务入队，旧宿主清理运行。
+4. 切换 generation 并提交暂存的新初始批次（在旧清理之后入队）；替换根节点并重新推送窗口尺寸。
+5. 旧 JS 状态（signal、模块变量、事件监听）默认全部重置；启用 `EnableDevState` 时仅恢复 `defineDevState`/`DevStateHooks` 显式声明部分；宿主侧 Go 状态不受影响（`RegisterService`/模块工厂为新 Session 重新创建实例并先运行旧清理）。
+6. 提交后新 Session 的运行期错误切回实例 live error handler，进入 Error 态并显示错误卡片，可用“重新加载”或新的 `Reload` 恢复。
 
-完整语义、失败矩阵与 Phase 4/5 规划见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
+完整契约、失败矩阵、Dev Bridge、开发状态快照与 Phase 5 边界见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
 
 ### Close
 
