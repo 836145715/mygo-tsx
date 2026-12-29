@@ -141,6 +141,16 @@ const bindingsCheckStep = {
   timeoutMs: 180000,
 };
 
+const goBuildExamplesStep = {
+  name: "go-build-examples",
+  description: "compile all example entry points from embedded TSX sources (no dist/npm build required)",
+  command: GO,
+  args: ["build", "./examples/..."],
+  commandText: "CGO_ENABLED=0 go build ./examples/...",
+  env: CGO_OFF,
+  timeoutMs: 240000,
+};
+
 const FAST_STEPS = [
   sharedSteps[2], // typecheck
   typedBindingsTypecheckStep,
@@ -150,9 +160,10 @@ const FAST_STEPS = [
   bindingsCheckStep,
   sharedSteps[4], // go-vet
   sharedSteps[5], // gofmt
+  goBuildExamplesStep,
   {
     name: "go-core-tests",
-    description: "Go core packages (root + protocol/runtime/reconciler/registry/bindinggen/cmd)",
+    description: "Go core packages (root + protocol/runtime/reconciler/registry/bindinggen/cmd/compiler/quickstart)",
     command: GO,
     args: [
       "test",
@@ -163,12 +174,14 @@ const FAST_STEPS = [
       "./registry",
       "./bindinggen",
       "./cmd/mygotsx-bindings",
+      "./compiler",
+      "./quickstart",
       "-count=1",
       "-timeout",
       "240s",
     ],
     commandText:
-      "go test . ./protocol ./runtime ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings -count=1 -timeout 240s",
+      "go test . ./protocol ./runtime ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s",
     env: CGO_OFF,
     timeoutMs: 360000,
   },
@@ -190,6 +203,7 @@ const FULL_STEPS = [
   sharedSteps[1],
   sharedSteps[3],
   bindingsCheckStep,
+  goBuildExamplesStep,
   {
     name: "build-examples",
     description: "build all reference examples (dev-state, gallery, typed-bindings, ...)",
@@ -236,9 +250,10 @@ function usage() {
 Modes:
   fast (default)  quick feedback: typecheck, typed-bindings strict typecheck,
                   core/mygoui tests, drift self-tests, typed-bindings --check,
-                  go vet, gofmt, Go core packages
+                  go vet, gofmt, fresh example build, Go core + compiler/quickstart
   full            release preflight: check:drift, typecheck, typed-bindings checks,
-                  build:examples, go vet/gofmt, go test ./..., Gallery headless, -race
+                  fresh example build, build:examples, go vet/gofmt, go test ./...,
+                  Gallery headless, -race
 
 Options:
   --skip=<a,b>    skip comma-separated step names
