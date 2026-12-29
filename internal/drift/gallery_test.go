@@ -89,6 +89,47 @@ func TestCheckGalleryCatalogFixture(t *testing.T) {
 	}
 }
 
+func TestCheckGalleryCatalogEvaluatesTotalValues(t *testing.T) {
+	root := makeGalleryFixture(t)
+	src := strings.Replace(
+		galleryFixtureCatalog,
+		"export const TOTAL_HEADLESS = HEADLESS_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);",
+		"export const TOTAL_HEADLESS = HEADLESS_GROUPS.reduce((n, grp) => n + grp.pages.length, 1);",
+		1,
+	)
+	catalogPath := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts")
+	if err := os.WriteFile(catalogPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, _ := CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, "catalog.ts TOTAL_HEADLESS evaluates to 3, want 2") {
+		t.Fatalf("wrong evaluated TOTAL_HEADLESS not reported:\n%s", joined)
+	}
+}
+
+func TestCheckGalleryCatalogReportsMalformedExpression(t *testing.T) {
+	root := makeGalleryFixture(t)
+	src := strings.Replace(
+		galleryFixtureCatalog,
+		"export const TOTAL_SCREENS = SCREEN_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);",
+		"export const TOTAL_SCREENS = SCREEN_GROUPS.length;",
+		1,
+	)
+	catalogPath := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts")
+	if err := os.WriteFile(catalogPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, _ := CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, "TOTAL_SCREENS is not a simple .reduce()") {
+		t.Fatalf("malformed TOTAL_SCREENS not reported:\n%s", joined)
+	}
+	if strings.Contains(joined, "cannot evaluate catalog.ts") {
+		t.Fatalf("valid TS catalog should evaluate:\n%s", joined)
+	}
+}
+
 func TestCheckGalleryCatalogReportsMissingPage(t *testing.T) {
 	root := makeGalleryFixture(t)
 	if err := os.Remove(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "controls", "button.tsx")); err != nil {

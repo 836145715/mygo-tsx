@@ -261,6 +261,36 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			issues = append(issues, fmt.Sprintf("catalog.ts %s is derived from %s, expected %s", item.total, m[1], item.array))
 		}
 	}
+	moduleMap := map[string]string{}
+	if mapBody, ok := extractObjectLiteral(src, "UIARC_MODULE_MAP"); ok {
+		for _, m := range galleryObjEntryRE.FindAllStringSubmatch(mapBody, -1) {
+			moduleMap[m[1]] = m[2]
+		}
+	}
+	evaluated, evalErr := evaluateGalleryCatalog(src)
+	if evalErr != nil {
+		issues = append(issues, fmt.Sprintf("cannot evaluate catalog.ts: %v", evalErr))
+	} else {
+		wantTotals := map[string]int{
+			"TOTAL_HEADLESS": h.Total,
+			"TOTAL_UIARC":    u.Total,
+			"TOTAL_BLOCKS":   b.Total,
+			"TOTAL_SCREENS":  s.Total,
+		}
+		for _, name := range []string{"TOTAL_HEADLESS", "TOTAL_UIARC", "TOTAL_BLOCKS", "TOTAL_SCREENS"} {
+			if got := evaluated.Totals[name]; got != wantTotals[name] {
+				issues = append(issues, fmt.Sprintf("catalog.ts %s evaluates to %d, want %d", name, got, wantTotals[name]))
+			}
+		}
+		for key, want := range moduleMap {
+			if got := evaluated.UIARCModuleIDs[key]; got != want {
+				issues = append(issues, fmt.Sprintf("catalog.ts uiarcModuleId(%q) evaluates to %q, want %q", key, got, want))
+			}
+		}
+		if evaluated.UnknownUIARCPage != "__drift_unknown_page__" {
+			issues = append(issues, fmt.Sprintf("catalog.ts uiarcModuleId fallback evaluates to %q", evaluated.UnknownUIARCPage))
+		}
+	}
 	expectedSections := map[string]string{
 		"headless": "HEADLESS_GROUPS",
 		"uiarc":    "UIARC_GROUPS",
@@ -320,12 +350,6 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		}
 	}
 
-	moduleMap := map[string]string{}
-	if mapBody, ok := extractObjectLiteral(src, "UIARC_MODULE_MAP"); ok {
-		for _, m := range galleryObjEntryRE.FindAllStringSubmatch(mapBody, -1) {
-			moduleMap[m[1]] = m[2]
-		}
-	}
 	uiarcPages := arrays[sectionVars["uiarc"]]
 	var uiarcImplemented []string
 	for _, group := range uiarcPages {
