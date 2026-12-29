@@ -18,7 +18,7 @@
 
 ## Guides
 
-- [UI 热加载与开发工作流](./hot-reload.md)：v0.4 Reload 契约/失败矩阵/回滚/取消、通用 Dev Bridge（Event/Bus/FileWatcher/Host）、CLI dev 通知、开发错误叠加层、显式状态快照/注入、指标/长稳、Phase 5 边界与验证清单。
+- [UI 热加载与开发工作流](./hot-reload.md)：v0.4 Reload 契约/失败矩阵/回滚/取消、Phase 5 M1 opt-in 同 Session 叶子模块 HMR（`--hmr` / `Instance.HotUpdate` / 模块格式/状态与失败边界）、通用 Dev Bridge（Event/Bus/FileWatcher/Host），CLI dev 通知、开发错误叠加层、显式状态快照/注入、指标/长稳、Phase 5 M2–M4 边界与验证清单。
 - [开发指南](./development.md)：工程结构、多文件编写约定、tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程、调试与脚本。
 - [本地验证入口与漂移检查](./verification.md)：`npm run verify` / `verify:full` 统一验证、`npm run check:drift` 只读契约/生成物/版本/文档计数/相对链接检查与参数说明。
 - [测试与性能](./testing-and-performance.md)：无头 Tester 与真实窗口 smoke 的边界、性能基线摘要与测量口径、预算/回归建议、已知限制。

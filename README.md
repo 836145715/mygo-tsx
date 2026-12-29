@@ -2,7 +2,7 @@
 
 **面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：基于 MyGo 1.0（纯 Go GPU 自绘 UI）与 moejs（纯 Go JS 沙箱引擎），为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。
 
-当前版本 **v0.4.0**（协议 v1，`minEngineVersion: 0.4.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–4 已完成；Phase 5（细粒度状态保持 HMR 与开发体验）规划见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
+当前版本 **v0.4.0**（协议 v1，`minEngineVersion: 0.4.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–4 已完成；Phase 5 **M1**（基础运行时与模块内核 / opt-in 同 Session HMR）已完成并通过本地无头/竞态/全量验证（见 [`docs/notes/phase5-m1-validation.md`](./docs/notes/phase5-m1-validation.md)）；Phase 5 M2–M4（组件树复用/Instance store/依赖传播、样式快刷/source map/DevTools、CLI dev HMR/真机长稳）规划见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
 
 ## 核心特性
 
@@ -10,8 +10,9 @@
 - **TSX 开发效率**：`@mygo-tsx/core` 提供 automatic JSX runtime、`signal`/`memo`/`effect`/`batch`/`onCleanup` 响应式原语、组件集合与完整 TypeScript 类型；`@mygo-tsx/cli` 打包为单文件 ESM 并注入协议元信息；可选 `compiler/` 提供内存 TSX 编译。
 - **可插拔扩展机制**：`RegisterModule`（宿主能力模块）、`RegisterService` + `cmd/mygotsx-bindings`（typed Go service 绑定与 `.d.ts` 生成）、`RegisterWidget`（自定义原生控件）、`NewStream`（高频数据面直通控件）。
 - **UI 热加载与开发闭环（v0.4）**：`Instance.Reload` 暂存新 Session 后提交换装，预校验/归档/元信息/模块/编译/状态/新 Session/Mount 失败均回滚保留旧 Session 与 UI；支持串行化与 `ctx` 取消、结构化 `ReloadError` 阶段、开发错误叠加层（错误类别/组件路径/编译位置/Reload 世代与尝试；DevMode 详细诊断、Release 降级）、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 Reload 指标/混合长稳测试。`mygo-tsx dev` 提供文件监听、`schema:1` manifest 与 `--on-build`/`--on-reload` 通知；`mygotsx/devbridge` 定义构建器无关事件、Bus、文件监听与 `Host.Apply` 适配，任意自定义构建器可接入。
+- **同 Session 模块 HMR（Phase 5 M1，opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 输出带模块注册表的 HMR bootstrap（meta `format:"mygo-tsx-hmr"`, `hmrSchema:1`）；`compiler.BuildHMRUpdate` 生成增量 classic-script 负载与 manifest；`Instance.HotUpdate` / `Session.ApplyHotUpdate` 在同一 Session 内更新：未变模块 store 状态保持、仅签名变化的叶子组件 proxy 重渲（旧 effect/`onCleanup`/节点清理）、模块增删与 `__hmr_dispose`、模块求值失败事务回滚保留旧 UI；`Script.RunClassicScript` 使用 Go 编译经典脚本（无 `eval`/`new Function`，`DisableDynamicCode` 可用）；旧 ESM 产物返回 capability 失败并继续使用 `Reload`；`Stats()`/`Diagnostics().HotUpdate` 提供 HMR 世代/计数。M1 边界：父组件重渲仍重挂子树（本地 signal 重置，共享状态放独立 store 模块），无依赖图 accept 传播、Instance store、样式快刷、source map、DevTools、`dev --hmr`/DevBridge HotUpdate 适配。
 - **视觉与分发基础**：声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、主题 Token、可选 `.mygopkg` Ed25519 签名归档与校验、结构化错误叠层与诊断快照。
-- **边界**：尚无细粒度模块 HMR、依赖图、路由/Instance store、storage 包、DevTools 或 source map（规划见 Phase 5/6）。
+- **边界**：已完成 M1 叶子模块 HMR 基础；仍无完整父子实例树复用、依赖图 accept/dispose 传播、Instance store/Provider 与路由、样式快刷、source map、DevTools、CLI dev --hmr 全链路或 storage 包（规划见 Phase 5 M2–M4 / Phase 6）。
 
 ## 快速开始
 
@@ -106,9 +107,12 @@ export default function App() {
 node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --module-id demo
 node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx --outfile dist/ui.js \
   --manifest dist/manifest.json --on-build "node scripts/notify.mjs"
+
+# Phase 5 M1 opt-in：HMR bootstrap 产物（加载后可用 Instance.HotUpdate 应用增量 script/manifest）
+node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --hmr
 ```
 
-宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知并调用 `Instance.Reload`；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态（非完整 HMR）。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)，示例见 [`examples/dev-state`](./examples/dev-state/README.md)。
+宿主可用 `mygotsx/devbridge`（`FileWatcher`/`Bus`/`Host.Apply`）消费 manifest/通知并调用 `Instance.Reload`；`--on-reload` 保持成功后回调，`--on-build` 同时接收失败事件。开发期可选 `Instance.EnableDevState` + TSX `defineDevState` 恢复显式声明的粗粒度状态（非完整 HMR）。M1 同 Session HMR 为 opt-in：`mygo-tsx build --hmr` + `compiler.TransformFSHMR` / `compiler.BuildHMRUpdate` + `Instance.HotUpdate`（增量负载应用；`dev --hmr` 与 DevBridge `HotUpdate` 适配属 M4）。完整说明见 [`docs/hot-reload.md`](./docs/hot-reload.md)，M1 边界与证据见 [`docs/notes/phase5-m1-validation.md`](./docs/notes/phase5-m1-validation.md)，示例见 [`examples/dev-state`](./examples/dev-state/README.md)。
 
 更多接入细节见 [`docs/getting-started.md`](./docs/getting-started.md) 与 [`docs/quickstart.md`](./docs/quickstart.md)，全部文档见 [`docs/README.md`](./docs/README.md)。
 
@@ -158,7 +162,7 @@ npm run build:examples             # 构建全部参考示例（含 dev-state、
 ## 当前状态与限制
 
 - **版本**：`v0.4.0`，协议 v1，`minEngineVersion` 默认 `0.4.0`；依赖锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`、Go 1.27.3。
-- **热重载**：`Instance.Reload` 为整 Session 重建；提交前失败（源码/归档/元信息/模块/编译/状态/新 Session/Mount）保留旧 Session 与旧 UI，提交后运行期失败进入可恢复错误态；JS 局部状态默认重置，可选 `EnableDevState` + `defineDevState` 恢复显式声明的粗粒度状态；通用 Dev Bridge 支持 CLI 与自定义构建器。无细粒度模块 HMR、模块依赖图、正式路由、Instance store/Provider、storage 包、DevTools 或 source map（规划见 Phase 5/6）。
+- **热重载**：`Instance.Reload` 为整 Session 重建；提交前失败（源码/归档/元信息/模块/编译/状态/新 Session/Mount）保留旧 Session 与旧 UI，提交后运行期失败进入可恢复错误态；JS 局部状态默认重置，可选 `EnableDevState` + `defineDevState` 恢复显式声明的粗粒度状态；通用 Dev Bridge 支持 CLI 与自定义构建器。Phase 5 M1 提供 opt-in 同 Session HMR（`--hmr` + `Instance.HotUpdate`）：叶子模块 store 状态保持、组件 proxy 选择性重渲、模块增删 dispose、失败事务回滚与 `DisableDynamicCode` 场景；M1 父重渲仍重挂子树，完整父子复用/依赖传播/Instance store/样式快刷/source map/DevTools/CLI dev --hmr/正式路由/storage 包仍属后续里程碑。
 - **类型绑定**：`RegisterService` 默认支持同步 JSON 形状方法；首个参数为 `context.Context` 的方法自动异步返回 Promise（独立 goroutine 在 Session JS goroutine 安全 settle，Close/Reload 取消 ctx，Go error/panic reject）；事件订阅仍不支持；不支持签名在 Load/Reload 明确报错。详见 [`docs/typed-bindings.md`](./docs/typed-bindings.md)。
 - **样式与图形**：只支持原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不支持 CSS 字符串/class/Tailwind；动画为声明式（无 JS 逐帧 rAF/关键帧编排/Draggable）；`Image` 只接受 `data:` URL 或 SVG 标记，不读取本地路径；`ShaderBox` 默认仅白名单预设，自定义 Kage 源码需宿主显式 `TrustCustomShaders`。
 - **归档**：`.mygopkg` 签名校验以宿主显式提供的 Ed25519 公钥集合为准，不含信任库/证书链/吊销；私钥不入包。

@@ -1,6 +1,6 @@
-# 热重载（当前实现 v0.4）
+# 热重载（当前实现 v0.4 + Phase 5 M1 opt-in HMR）
 
-适用于：开发期修改 TSX 后重建产物、由宿主调用 `Instance.Reload` 替换界面，或通过 Dev Bridge 把构建结果通知接入宿主；了解失败时旧 Session 是否保留、状态会丢什么。
+适用于：开发期修改 TSX 后重建产物、由宿主调用 `Instance.Reload` 替换界面，或通过 Dev Bridge 把构建结果通知接入宿主；了解失败时旧 Session 是否保留、状态会丢什么；以及 Phase 5 M1 opt-in 的同 Session 叶子模块热替换（`--hmr` + `Instance.HotUpdate`）。
 
 完整语义、失败矩阵与规划见 [hot-reload.md](../hot-reload.md)；状态归属见 [state-and-persistence.md](../state-and-persistence.md) 与 [state-sharing.md](./state-sharing.md)。
 
@@ -47,7 +47,7 @@ engine := mygotsx.NewEngine(mygotsx.EngineOptions{
 3. 新 Session 挂载成功后提交换装：旧 Handle 立即失效，旧 JS 事件循环终止，旧 `OnCleanup` / Service `Close`/`Dispose` 清理与旧 UI 清理先入队，然后把新 Session 初始批次替换根视图；`Reload`/Close 与并发 Reload 串行化并支持 `ctx` 取消/超时。
 4. 只有成功提交后才关闭旧 Session；提交后的新 Session 运行期 JS 错误进入可恢复错误态并显示错误卡片，再次 `Reload` 或点击“重新加载”可恢复。
 
-失败（除关闭后返回 `protocol.ErrClosed` 外）包装为 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`），`protocol.ReloadStageOf(err)` 返回阶段，`protocol.CodeOf(err)` 透传原始类别。其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload`/`Close` 被拒绝；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。
+失败（除关闭后返回 `protocol.ErrClosed` 外）包装为 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`），`protocol.ReloadStageOf(err)` 返回阶段，`protocol.CodeOf(err)` 透传原始类别。其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload`/`Close` 被拒绝；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。HMR 产物则可在同一 Session 使用 `Instance.HotUpdate(ctx, mygotsx.HotUpdate{Generation, Entry, Manifest, Script})` 应用 `compiler.BuildHMRUpdate` 生成的变化模块经典脚本；M1 保持未变模块 store 状态与签名未变组件实例，父组件重渲仍重挂子树（本地 signal 重置），失败事务回滚保留旧 UI，旧 ESM 产物返回 capability 失败并继续使用 Reload。详见 [hot-reload.md](../hot-reload.md) §1.1 与 [`docs/notes/phase5-m1-validation.md`](../notes/phase5-m1-validation.md)。
 
 ## 3. 状态与恢复
 
@@ -71,7 +71,8 @@ const state = signal(initial);
 
 ## 5. 规划中（当前未实现）
 
-- 细粒度状态保持 HMR、模块依赖图与 accept/dispose、路由/store 保持、样式快刷、DevTools、source map：**Phase 5（v0.5）规划**。
+- **Phase 5 M1 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 叶子模块热替换（store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`）；不改变默认 `build`/`dev`/`Reload`/DevBridge 行为。
+- **仍规划（Phase 5 M2–M4，当前未实现）**：完整父子组件/节点复用、Instance store/Provider 与路由/store 保持、依赖图失效传播与 `hot.accept/dispose/data`、顶层状态单元、样式快刷、DevTools、source map、CLI `dev --hmr` 增量监听、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、真实窗口跨 HMR 长稳。
 - 生产持久化/storage 包等：**Phase 6 / Backlog**。
 
-详细范围与边界以 [hot-reload.md](../hot-reload.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面。
+详细范围与边界以 [hot-reload.md](../hot-reload.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面；M1 下组件本地 signal 在所属组件重渲时重置，父重渲会重挂子组件。

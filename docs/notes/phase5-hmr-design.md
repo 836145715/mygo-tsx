@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 日期 | 2026-12-29 |
-| 阶段 | Phase 5（v0.5）实现前预研 / Spike；**不是已交付能力** |
+| 阶段 | Phase 5（v0.5）：预研/Spike 设计；**M1 已按此实现**（落地偏差与证据见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)）；M2–M4 规划中 |
 | 环境 | Windows 11 amd64；Go 1.27.3；moejs `v0.1.1`；MyGo `v1.0.0-beta.17`；esbuild Go `0.28.2` |
-| 实验位置 | [`experiments/phase5/`](../../experiments/phase5/README.md)（可重复 `go test`） |
+| 实验位置 | [`experiments/phase5/`](../../experiments/phase5/README.md)（可重复 `go test`；Spike 保持为预研记录） |
 | 关联文档 | [`03-roadmap.md`](../03-roadmap.md)、[`hot-reload.md`](../hot-reload.md)、[`state-and-persistence.md`](../state-and-persistence.md)、[`notes/phase4-validation.md`](./phase4-validation.md) |
 
 ## 1. 结论摘要
@@ -351,6 +351,17 @@ const session = createStore("app/session", () => ({ route: "/", count: 0 }), { v
 | **M4 工作流、真机与文档发布** | CLI dev/HMR 模板、DevBridge 回退、多实例隔离、真实窗口 smoke 与长稳通过；文档/CHANGELOG/迁移说明完成 | CLI `dev --hmr` 增量负载/manifest/sourcemap 通知；DevBridge schema 扩展与 `Host.Apply` 优先 HotUpdate/失败回退 Reload；连接断开/重建/多 Instance 隔离；Windows 真实窗口 smoke（HMR 成功/失败回滚/焦点滚动/输入法回归）与长稳/内存 opt-in 指标；示例与对外文档（hot-reload、roadmap、state、CHANGELOG、notes/phase5-validation）更新 | 2–4 天 |
 | **合计** | Phase 5 退出标准（路线图 §Phase 5） | 建议按 M1→M2→M3→M4 顺序验收；M2 的父/子树复用与状态单元是最大不确定性，若评审后工作量超预期，可先交付“叶子组件 HMR + 显式 store”并保留 Reload/整树替换回退 | 约 11–18 天 |
 
+## 8.1 M1 落地偏差摘要（2026-12-29）
+
+M1 已按本节目标在**生产路径**实现（`compiler.TransformFSHMR`/`BuildHMRUpdate`、`packages/cli build --hmr`、`runtime.Script.RunClassicScript`、`reconciler.Session.ApplyHotUpdate`、`Instance.HotUpdate`、core HMR kernel/组件 proxy/实例重渲、动态 children 标记、基础 `__hmr_dispose`、测试/指标/文档）。详细证据与边界见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)。与设计原文的主要偏差：
+
+1. 动态 children 采用 create op 写入 `dynamic:["children"]`（core 在挂载 HMR 组件时标记直接宿主父节点），未新增 `setDynamic` 协议 op。
+2. 组件元数据采用 compiler/CLI 共享的词法声明段扫描器（默认/大写函数声明与大写箭头 const，`initHash` 去除组件段后的源码 hash），未接入 esbuild AST/JSX 插件；循环本地依赖明确 `CompileError`，参考组件包未纳入 HMR 打包。
+3. 增量脚本只发送新增/变化模块 factory + 全量 active 模块 ID；依赖图向上失效传播与 `hot.accept/dispose/data` 仍按计划留 M2（M1 仅 `__hmr_dispose`）。
+4. 组件渲染抛错的 M1 策略为：保留旧分支、上报错误（`RenderFailures>0`）、事务本身提交；后续修复更新重渲成功后清理错误态恢复；不实现失败更新的 UI 原子回滚。
+5. 顶层 `initHash` 稳定 state cell 未实现（M2）；M1 状态保持约定为独立 store 模块与签名未变 proxy 实例，父组件重渲仍重挂子树（原设计已列为 M2 风险项）。
+6. `dev --hmr` 增量监听与 DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload 尚未实现（M4；当前 CLI `dev --hmr` 明确报错，DevBridge 保持 Reload）；M1 未新增真实窗口 HMR smoke（仅无头/race，真机跨 HMR 验证归 M4）。
+
 ## 9. 风险与回退策略
 
 1. **父组件重渲染子树重挂 / 本地状态丢失（已命中）**：Spike 已证实。缓解：M2 组件实例树复用；在此之前文档明确“本地 signal 随所属组件重渲染重置，共享状态放 store/Instance store”。回退：若复用实现导致协议/渲染复杂度失控，路线图允许回退到“模块级整树替换 + 显式 store 保持”，不承诺自动 signal 保留。
@@ -365,11 +376,11 @@ const session = createStore("app/session", () => ({ route: "/", count: 0 }), { v
 
 ## 10. 现有文档一致性建议
 
-- [`docs/03-roadmap.md`](../03-roadmap.md) Phase 5 前置项/风险检查点与本设计一致；建议在 Phase 5 段增加本设计链接，并把“父组件/子树复用与状态单元”标为 M2 风险验证项（已在分支做小幅引用更新）。
-- [`docs/hot-reload.md`](../hot-reload.md) §8 仍正确声明 v0.4 不支持 Phase 5；建议追加本预研链接与关键边界（同 Session HMR 需先完成 core 组件实例复用与 Instance store；不是当前已支持），不改写 v0.4 现状（已在分支做小幅引用更新）。
-- [`docs/notes/CURRENT.md`](./CURRENT.md) 可补充本设计链接作为 Phase 5 交接入口（已在分支做小幅更新）。
-- 状态边界与 `defineDevState` 文档（`state-and-persistence.md`）在 Phase 5 M2 实现 Instance store 后需要同步更新；当前保持“显式粗粒度 Reload 快照”的既有表述，不提前写为已支持 Store API。
-- `docs/hot-reload.md` 中“旧 Session 重建”是 Reload 路径契约，与 HMR 同 Session 路径不冲突；Phase 5 实现应明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（模块）两条路径及 DevBridge 选择规则。
+- [`docs/03-roadmap.md`](../03-roadmap.md) Phase 5 前置项/风险检查点与本设计一致；已在 Phase 5 段增加本设计与 M1 验证链接，并把“父组件/子树复用与状态单元”标为 M2 风险验证项。
+- [`docs/hot-reload.md`](../hot-reload.md) 已按 M1 落地更新 §1.1/Phase 5 边界/验证清单：默认 Reload 契约保持，M1 HMR 为 opt-in 并注明叶子模块与父重渲边界；M2–M4 能力仍明确标未支持。
+- [`docs/notes/CURRENT.md`](./CURRENT.md) 已记录 M1 完成、当前能力与 M2–M4 遗留，并链接本设计与 [`phase5-m1-validation.md`](./phase5-m1-validation.md)。
+- 状态边界与 `defineDevState` 文档（`state-and-persistence.md`）仍保持“显式粗粒度 Reload 快照”表述；Instance store/Provider API 留待 M2 实现后再同步。
+- `docs/hot-reload.md` 已明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（同 Session 模块）两条路径；DevBridge 选择规则待 M4 实现时更新。
 
 ## 11. 本地验证记录（分支）
 

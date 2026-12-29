@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.4（Phase 0–4 已实施；Phase 5 规划中） |
+| 版本 | v0.4（Phase 0–4 已实施；Phase 5 M1 已实施，M2–M4 规划中） |
 | 日期 | 2026-12-29 |
-| 状态 | 当前架构已实现并验证；详细历史记录见 `docs/notes/` |
+| 状态 | 当前架构已实现并验证；Phase 5 M1 的 opt-in 同 Session HMR 见 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md)；详细历史记录见 `docs/notes/` |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [03-roadmap.md](./03-roadmap.md) · [docs/README.md](./README.md) |
 
 ## 1. 架构目标与原则
@@ -51,7 +51,7 @@ Examples & Reference Libraries: examples/* / packages/mygoui-tsx
 ```
 
 - 运行时数据流单向：JS → Session → UI 线程；UI 事件只入队 JS 事件循环。
-- 编译与工具链能力不改变运行时协议语义：预编译产物、内存编译产物与归档包最终都交给同一 `Engine.Load` / `Instance.Reload` 链路。
+- 编译与工具链能力不改变运行时协议语义：预编译产物、内存编译产物与归档包最终都交给同一 `Engine.Load` / `Instance.Reload` 链路；Phase 5 M1 的 `--hmr` 产物仍通过 `Engine.Load` 加载，后续同 Session 更新走 opt-in `Instance.HotUpdate`（旧产物回退 `Reload`）。
 - 核心二进制不包含 esbuild：只有导入 `mygotsx/compiler` 时才进入二进制（见 `docs/notes/phase2-validation.md`）。
 - `archive/` 仅使用 Go 标准库密码学与 ZIP 能力，可由宿主或 CLI 按需使用。
 
@@ -116,6 +116,15 @@ Reload：
      ──▶ 关闭旧 Session（逻辑 Handle 立即失效、终止 loop、旧 UI cleanup 入队）
      ──▶ 新 generation + 提交暂存初始批次（在旧 cleanup 之后入队）──▶ 替换根视图
 
+同 Session HMR（Phase 5 M1，opt-in）：
+  构建器 ──build --hmr / TransformFSHMR──▶ ESM bootstrap（core + HMR kernel + 模块注册表，meta format=mygo-tsx-hmr）
+  宿主 ──HotUpdate(ctx, {Generation, Entry, Manifest, Script})──▶ 生命周期锁（与 Reload/Close 串行）
+     ──▶ Script.RunClassicScript（Go CompileScriptWith + 同 eventloop RunScript，无 eval/new Function）
+     ──▶ kernel 事务 begin/module/end（未变模块按 hash 跳过；变化模块重求值；live facade + 组件稳定 proxy）
+     ──▶ 只重渲签名变化的 mounted proxy 实例（旧 renderOwner/子树 dispose，新子树挂载；dynamic children 标记）
+     ──▶ flushOps → 既有 batchCommit/UI 线程路径；失败在 JS 事务 abort 回滚并保留旧 UI
+  能力不支持/旧 ESM 产物 ──▶ HotUpdate 返回 stage capability ──▶ 继续走 Instance.Reload
+
 销毁：
   Instance.Close() ──▶ 标记 closed，立即失效 Handle / 丢弃后续事件/op
      ──▶ Loop.Terminate（中断并等待 JS goroutine 结束）──▶ 清空 JS 侧 Runtime 引用
@@ -132,6 +141,7 @@ Reload：
 | 运行时编译 | 宿主导入可选子包 `compiler/`，在 Go 内存中用 esbuild API 把 TSX 字符串转译为 ESM 后 `Load`；源码不读取本地文件系统 |
 | 签名归档 | 宿主用 `archive/` 打包并 Ed25519 签名，生成 `.mygopkg`；宿主 `FromPackageFile` / `FromArchiveBytes` 或 `ModuleSource.Archive` + `TrustedKeys` 校验后进入同一加载链路 |
 | 开发期热重载 | `mygo-tsx dev` 监听文件、去抖重建并写 manifest（schema v1）/执行回调；`devbridge/` 提供构建器无关事件、Bus、文件监听与 Host 适配；宿主重读产物后调用 `Instance.Reload(ctx, src)`，当前整 Session 重建并支持暂存回滚与可选粗粒度状态快照 |
+| 同 Session HMR（opt-in） | `mygo-tsx build --hmr` / `compiler.TransformFSHMR` 输出模块注册表 bootstrap；`Instance.HotUpdate` 在同一 Session 内应用经典脚本更新：未变模块 store 状态保持、组件 proxy 选择性重渲、增删模块 dispose、失败事务回滚；`dev --hmr`/DevBridge 优先 HotUpdate 属 M4 |
 
 ## 5. 仓库结构与包地图
 
@@ -144,7 +154,7 @@ mygo-tsx/
 ├── reconciler/                     # Session、Handle 表、指令执行、批次调度、事件派发、Close/Done/Wait
 ├── adapter/mygo/                   # MyGo 渲染适配（NodeRecord 渲染器、样式/动画/图形/事件/错误卡片）
 ├── registry/                       # Widget / Module / Service 注册表与 Stream 数据面（多 Engine 隔离）
-├── compiler/                       # 可选 Go 子包：esbuild Go API 内存编译（TransformTSX / TransformFS / LoadTSX）
+├── compiler/                       # 可选 Go 子包：esbuild Go API 内存编译（TransformTSX / TransformFS / LoadTSX / HMR TransformFSHMR + BuildHMRUpdate）
 ├── archive/                        # 可选 Go 子包：.mygopkg 归档格式、Ed25519 签名/校验、CLI 实现
 ├── devbridge/                      # 可选 Go 子包：构建器无关开发期通知（Event/Bus/FileWatcher/Host）
 ├── quickstart/                     # 可选 Go 子包：高层几行启动入口（RunSource/RunBytes/Run*E/Prepare*/Dev 监听），依赖 MyGo/compiler/devbridge
@@ -154,8 +164,8 @@ mygo-tsx/
 │   ├── mygopkg/                    # mygopkg pack | verify | keygen
 │   └── mygotsx-bindings/           # mygotsx-bindings --pkg --out [--check] [--bind]
 ├── packages/
-│   ├── core/                       # @mygo-tsx/core：jsx-runtime、响应式、组件、类型声明
-│   ├── cli/                        # @mygo-tsx/cli：build / dev（esbuild 打包与文件监听）
+│   ├── core/                       # @mygo-tsx/core：jsx-runtime、响应式、组件、类型声明、HMR kernel/proxy 实例
+│   ├── cli/                        # @mygo-tsx/cli：build/dev（esbuild 打包、--hmr bootstrap、文件监听）
 │   └── mygoui-tsx/                 # 可选参考组件库（独立版本与归属声明，不进入 Runtime Core）
 ├── examples/                       # 参考示例集合（独立演进；按场景见各示例 README）
 ├── scripts/                        # build-core（同步内嵌虚拟模块）、test-core、test-mygoui
@@ -187,6 +197,7 @@ mygo-tsx/
 | D10 | 当前 `Instance.Reload` 默认整 Session 重建 | Session/Handle 隔离语义简单可靠，旧 Handle 立即失效，旧原生资源与 JS 状态不会串入新版本；v0.4 用暂存 Session + 缓冲调度器在提交前保留旧 Session，失败可回滚，并仅恢复显式声明的粗粒度开发状态 | JS 局部状态默认重置、无细粒度 HMR；状态保持 HMR 需要模块依赖图、Instance store/Provider 与路由等前置能力（Phase 5） |
 | D11 | `RegisterService` 默认同步 JSON 形状方法，首参 `context.Context` 自动异步 Promise | 同步方法保持与 Session 事件循环串行，避免重入/死锁；异步方法在独立 goroutine 运行并通过 eventloop 线程安全 settle，ctx 随 Close/Reload/Session 结束取消；长耗时/推送仍可使用模块、流与自定义控件 | 异步方法可与同步/清理并发，共享状态需宿主同步；事件订阅仍不支持，需要生成器与 `.d.ts` 同步 Promise 签名 |
 | D12 | 归档格式与校验使用标准库 Ed25519 + ZIP | 零额外依赖、宿主显式信任公钥集合、JS 执行前校验 | 不提供信任库/证书链/吊销与多入口包 |
+| D13 | Phase 5 M1 HMR 采用**同 Runtime 模块注册表 + 组件稳定 proxy + Go 编译 classic script**，由 `--hmr` opt-in | moejs 每个 Runtime 只允许一个 ESM Module；`CompileScriptWith`/`RunScript` 不依赖 `eval`/`new Function`（`DisableDynamicCode` 安全），注册表/facade 支持模块级状态保持与事务回滚；组件 proxy 只重渲签名变化实例 | 需要模块元数据/依赖列表与旧产品 opt-in capability；M1 无父子实例树复用、依赖图 accept 传播、顶层 state cell；失败顶层 JS 副作用不可撤销；默认 Reload 仍保留为回退 |
 
 ## 7. 模块设计
 
@@ -195,10 +206,9 @@ mygo-tsx/
 职责：定义与平台无关的协议常量、类型与执行前校验。
 
 - `ProtocolVersion = 1`、`EngineVersion = "0.4.0"`；
-- 指令 `Op`（见第 8 节）与 `Meta{ProtocolVersion, MinEngineVersion, ModuleID}`；
-- `ValidateSource(source, override)` 在任何 Compile/Link/Load 之前扫描源码头部的 `/* __MYGO_TSX_META__ ... */` 或使用 `ModuleSource.Meta` sidecar；两者同时存在且冲突时报 `ProtocolError`；
+- 指令 `Op`（见第 8 节）与 `Meta{ProtocolVersion, MinEngineVersion, ModuleID, Format, HMRSchema, EntryID, Capabilities}`；`Format` 为空表示旧 ESM 产物，`FormatHMR="mygo-tsx-hmr"` 要求 `hmrSchema==1` 且非空 `entryId`；`ValidateSource(source, override)` 在任何 Compile/Link/Load 之前扫描源码头部的 `/* __MYGO_TSX_META__ ... */` 或使用 `ModuleSource.Meta` sidecar；两者同时存在且冲突时报 `ProtocolError`；
 - 源码导出 `__mygo_tsx_meta__` 仅用于诊断，不作为执行前校验依据；
-- 结构化错误类型与 `CodeOf(err)`：`compile`、`protocol`、`runtime`、`timeout`、`memory_limit`、`bridge`、`render`、`archive`、`closed`；`ReloadError` 包装 Reload 阶段（`source`/`archive`/`meta`/`module`/`compile`/`cancel`/`state`/`session`/`mount`/`swap`/`precheck`）与尝试/世代信息，`CodeOf` 透传内部错误类别，`ReloadStageOf` 返回阶段；
+- 结构化错误类型与 `CodeOf(err)`：`compile`、`protocol`、`runtime`、`timeout`、`memory_limit`、`bridge`、`render`、`archive`、`closed`、`hot_update`；`ReloadError` 包装 Reload 阶段（`source`/`archive`/`meta`/`module`/`compile`/`cancel`/`state`/`session`/`mount`/`swap`/`precheck`）与尝试/世代信息，`CodeOf` 透传内部错误类别，`ReloadStageOf` 返回阶段；`HotUpdateError` 包装 HMR 阶段（`precheck`/`source`/`capability`/`compile`/`script`/`cancel`/`closed`）与上次成功世代，`HotUpdateStageOf` 返回阶段；
 - `RenderError` 携带 `NodeType` / `NodeID` / `Prop` / `Path`（如 `Column > Row > Button`），`CompileError` 携带文件/行列/消息，`TimeoutError` / `MemoryLimitError` 携带阶段与限额信息。
 
 ### 7.2 runtime/
@@ -214,6 +224,7 @@ mygo-tsx/
   - 动态代码：`DisableEval` 映射 `moejs.Options.DisableDynamicCode`；`MaxDynamicSource` 映射动态源码长度上限（默认遵循 moejs 1 MiB 默认，负值不限）。
   - 事件队列与指令数上限防止事件风暴打满内存；批次/队列越界记录结构化错误并进入错误策略。
 - **权限模型**：默认不安装 `webapi` / `node` 包；只有 JS 标准库与宿主安装的全局。宿主能力经 `RegisterModule` / `RegisterService` 显式注入。由于同一 Engine 的已注册 specifier 在链接期仍对模块可见，最终权限边界由宿主函数/服务方法按 Session 身份校验。
+- **Script 经典脚本执行（Phase 5 M1）**：`Script.RunClassicScript(ctx, name, source)` 用 `moejs.CompileScriptWith` 编译并 `Runtime.RunScript` 在同一 Runtime/eventloop 执行，返回 completion 值 `ToGo`；不经过 `eval`/`new Function`，在 `DisableDynamicCode=true` 下可用；语法错误映射 `*protocol.CompileError` 不污染 Script，运行时异常映射 `*protocol.RuntimeError`，timeout/memory 为 fatal sticky；与 `Call` 共用超时/ctx 取消/中断/错误映射。
 - **错误映射**：把 moejs 语法错误、解析错误、JS 异常、超时/内存中断、内部错误映射为本项目结构化错误；`Runtime.StackTrace` 保留截断后的 JS 栈用于错误卡片与 `Instance.Err()`。
 
 ### 7.3 reconciler/
@@ -230,6 +241,7 @@ mygo-tsx/
 - **错误隔离**：校验失败产生结构化错误并使实例进入错误态，不发生 panic；`OnError` 记录最近错误并通知适配器显示错误卡片。
 - **生命周期**：`Close()` 立即失效逻辑 Handle、终止并等待事件循环，随后经 UI 调度器异步清理；`Done()` / `Wait(ctx)` 在 UI 清理排空后完成；`Mount(ctx)` 在指定上下文下执行挂载；提供 `NodeCount/StyleCount/CallbackCount/PendingOps/DroppedOps/Batches/AppliedOps` 统计供 `Instance.Stats()` 暴露。
 - `Session.ExportDevState` / `Session.RestoreDevState` 调用模块可选显式开发状态 hook（缺失时不是错误）；`Session.SetOnError` 允许暂存 Reload 在提交后把错误回调切回实例级 handler。
+- **同 Session HMR（M1）**：`Session.ApplyHotUpdate(ctx, entry, manifest, script)` 校验 manifest（hmrSchema/entry）、通过 `Script.RunClassicScript` 执行已编译热脚本（kernel 事务），保持 Handle 表/eventloop/回调不变，解析 kernel JSON 结果；失败返回 `*protocol.HotUpdateError` 且不写 Session `Err`（旧 UI 可交互）；维护 Session 级 HMR 世代/尝试/成功/失败/回滚计数；`Session.ClearError()` 供成功 HMR 清理可恢复错误态。`Close`/`Mount`/`Dispatch*` 与旧 Reload 路径不变。
 
 ### 7.4 adapter/mygo/
 
@@ -241,7 +253,7 @@ mygo-tsx/
 
 - `type` 与对应控件映射表条目（builder、可动态绑定的属性、事件名映射）；
 - **属性 Signal**：按需持有 `ui.Signal[T]`，覆盖可动态绑定的文本、`disabled` / `hidden`、样式 bundle/ID、输入值、`streamId` 等；静态节点直接写常量/静态属性，只有 `Op.Dynamic` 声明的动态属性才建立响应式绑定（内存与桥接优化）；
-- **子节点列表 Signal**：有序子节点 ID 列表；`insertChild` / `removeChild` 只修改该列表；动态 children 用响应式 `ui.For` 监听，静态 children 直接构建；
+- **子节点列表 Signal**：有序子节点 ID 列表；`insertChild` / `removeChild` 只修改该列表；动态 children 用响应式 `ui.For` 监听，静态 children 直接构建；Phase 5 M1 的 HMR 组件在其 create op 中以 `dynamic: ["children"]` 标记直接宿主父节点，使组件重渲替换子树时适配器可用 `ui.For` 更新子列表（复用既有协议字段，无新 op）；
 - **事件表**：事件名 → 当前 `callbackId` 与原生监听注册信息；节点挂载前后都可更新，原生回调按 `NodeID` 查当前表；
 - **清理登记**：节点/行卸载时执行的清理（解绑事件、释放 Canvas、关闭 Widget 流、Session disposer 等）。
 
@@ -284,13 +296,14 @@ mygo-tsx/
 - **受控值**：`Input`、`Select`、`Toggle/Checkbox/Switch`、`Tabs`、`Sidebar/List/Table/Tree`、`Split`、`Popover/Dialog/Menu` 的原生交互经 `change` 事件携带 revision 回写 JS，JS 更新 signal 后回流原生；支持第一次设置初始值。
 - **控制流**：`Show`（`when` + `fallback`）、`For`（`each` + `key`，JSX 与函数写法等价，按 key 复用、item 引用变化时重建该行）、`Dynamic`（组件类型变化替换子树）。
 - **组件与类型**：核心组件集合及完整 `index.d.ts` / `jsx-runtime.d.ts`；`windowSize()` 原生窗口尺寸信号；`widget("Name")` 声明自定义控件标签；`ThemeProvider` 映射原生主题覆盖；动画/图形 props 归并到样式与组件契约。
+- **HMR 组件实例（M1，`packages/core/src/hmr/` + `host/mount.ts`）**：仅带 kernel 标记的组件 proxy 进入 HMR 路径；实例记录 proxy/props/签名/独立 `renderOwner`，旧实例 dispose 执行 effect/`onCleanup`/事件/节点清理；`rerenderHmrChangedInstances` 仅重渲签名变化实例（旧分支在组件函数抛错时保留，错误上报，后续修复签名变化可恢复）；删除模块时清理残留实例；非 HMR 路径无行为变化。M2 才实现父子实例/节点复用与完整状态单元/store。
 - **桥接批量**：JS 侧在本地维护节点镜像与操作缓冲，一次 flush 通过 `batchCommit(ops)` 整批提交；控制面与数据面分离，数据面不经过 JS。
-- **协议元信息**：导出 `__mygo_tsx_meta__` 仅作诊断，执行前校验由源码头部 magic comment 或 `ModuleSource.Meta` 完成。
+- **协议元信息**：导出 `__mygo_tsx_meta__` 仅作诊断，执行前校验由源码头部 magic comment 或 `ModuleSource.Meta` 完成；HMR bootstrap 另含 `format/hmrSchema/entryId/capabilities`。
 
 ### 7.7 @mygo-tsx/cli
 
-- `build [entry] [--outfile <path>] [--module-id <id>]`：esbuild（锁定 `0.28.2`）打包 TSX，`jsx: automatic` + `jsxImportSource: "@mygo-tsx/core"`，输出单文件 ESM；内联 core；`__mygo_bridge` 与裸说明符保留 external；源码首行写入 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`；导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_export_dev_state`、`__mygo_restore_dev_state`、`__mygo_tsx_meta__` 与默认导出。
-- `dev [entry] [--outfile <path>] [--module-id <id>] [--manifest <path>] [--on-reload <command>] [--on-build <command>]`：监听入口目录（递归包含本地模块）、去抖重建；失败保留上次成功产物并写 `schema:1` manifest `{generation, ok:false, error, outfile, entry, moduleId, builtAt}`；成功后写完整 manifest `{schema:1, generation, ok:true, ...}`；`--on-build` 在每次构建尝试后执行（`MYGO_TSX_RELOAD_OK=1|0`、`_ERROR` 等环境变量），`--on-reload` 仅成功后执行。宿主可监听 manifest（`devbridge.FileWatcher`）或通过回调转成 `devbridge.Event` 交给 `devbridge.Host.Apply` 调用 `Instance.Reload`。
+- `build [entry] [--outfile <path>] [--module-id <id>] [--hmr]`：默认 esbuild（锁定 `0.28.2`）打包 TSX，`jsx: automatic` + `jsxImportSource: "@mygo-tsx/core"`，输出单文件 ESM；内联 core；`__mygo_bridge` 与裸说明符保留 external；源码首行写入 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`；导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_export_dev_state`、`__mygo_restore_dev_state`、`__mygo_tsx_meta__` 与默认导出。`--hmr`（opt-in）改为把各本地模块转换为 CJS factory 并输出带 HMR meta（`format:"mygo-tsx-hmr"`, `hmrSchema:1`, `entryId`）的 bootstrap（内嵌 core HMR kernel + 注册表负载 + host externals imports）；默认构建不变。
+- `dev [entry] [--outfile <path>] [--module-id <id>] [--manifest <path>] [--on-reload <command>] [--on-build <command>]`：监听入口目录（递归包含本地模块）、去抖重建；失败保留上次成功产物并写 `schema:1` manifest `{generation, ok:false, error, outfile, entry, moduleId, builtAt}`；成功后写完整 manifest `{schema:1, generation, ok:true, ...}`；`--on-build` 在每次构建尝试后执行（`MYGO_TSX_RELOAD_OK=1|0`、`_ERROR` 等环境变量），`--on-reload` 仅成功后执行。宿主可监听 manifest（`devbridge.FileWatcher`）或通过回调转成 `devbridge.Event` 交给 `devbridge.Host.Apply` 调用 `Instance.Reload`。`dev --hmr` 增量监听/HMR 通知尚未实现（M4，当前明确报错）。
 - 多文件组织：相对静态 import 被 esbuild 打包进单文件；支持解析 workspace 参考组件库的 TSX 源码。
 
 ### 7.8 compiler/（可选 Go 子包）
@@ -299,13 +312,14 @@ mygo-tsx/
 - `TransformTSXContext(ctx, filename, source)`：`TransformTSX` + `ctx` 取消 + 源码大小限制。
 - `TransformFS(ctx, fsys, entry, packages...)`：从 `fs.FS` 读取 TSX 入口并在内存编译；相对 import 只在传入的 `fsys` 内解析（不读取宿主机任意路径），`@mygo-tsx/core` 内建虚拟模块，`PackageSource` 可为裸说明符（如工作区 `mygoui-tsx`）提供包根 `fs.FS` + 入口；其余裸说明符保持 external 交由运行时，绝对路径/URL scheme 被拒绝；每个文件受 2 MiB 上限约束。
 - `LoadTSX(ctx, engine, filename, source, opts)`：编译后交给 `Engine.Load`；编译失败返回结构化 `*protocol.CompileError` 与 `[]Diagnostic`（File/Line/Column/Text），不改动 Engine 状态。
+- **HMR 构建（Phase 5 M1）**：`TransformFSHMR(ctx, fsys, entry)` 在 `fs.FS` 内递归解析本地相对 import，按模块输出 `HMRModule{ID(相对路径), Hash, InitHash, Deps, Components, Code(CJS factory)}` 与拓扑顺序，生成单文件 ESM `Bootstrap`（meta format=`mygo-tsx-hmr`、schema 1、entryId/capabilities、core HMR kernel、初始注册表负载、裸 host module externals imports）。组件元数据由词法声明段扫描（`hmr_meta.go`）给出组件段 hash 与 `initHash`；循环本地 import 明确返回 `CompileError`；不解析 `PackageSource`（参考包视为 host external）。`BuildHMRUpdate(prev, next, generation)` 只发送新增/变化模块 factory，返回经典脚本与 JSON `HMRManifest`（active/updated/removed）；入口变化要求改为 Reload。
 - 核心包不导入 esbuild：`go list -deps` 对 Runtime Core 包不包含 esbuild/compiler；需要内存编译的宿主才引入 `compiler/`。
 
 ### 7.9 archive/ 与 bindinggen/（可选扩展与工具）
 
 - `archive/`：`.mygopkg` ZIP 格式（`manifest.json`、`ui.js`、可选 `resources/`、`signature.json`）；Ed25519 签名覆盖 `mygo-tsx-package-v1\n || manifest.json 原始字节`；`Create` / `Sign` / `Bytes` / `Write` / `WriteFile` / `Read` / `ReadFile` / `Verify` / `Open` 与 `cmd/mygopkg` CLI（`pack` / `verify` / `keygen`）；`ModuleSource.Archive` + `TrustedKeys` 在 Load/Reload 执行前校验；不存储私钥、不内嵌信任库/证书链/吊销；错误码 `archive`。
 - `bindinggen/` + `cmd/mygotsx-bindings`：标准库 `go list` + `go/parser` + `go/types` + `go/importer` 扫描同包 struct 方法，生成 ambient `declare module "host:<name>"` `.d.ts`；支持源码标记 `// mygotsx:service host:<name>` 或 `--bind`，支持 `--check` 确定性校验；不支持类型明确报错，不降级为 `any`；运行时反射绑定与生成器共享类型映射规则。详见 [typed-bindings.md](./typed-bindings.md)。
-- `devbridge/`（可选扩展，仅依赖标准库与 Runtime Core 公共 API）：构建器无关的 Dev Bridge 事件 schema v1、`Bus` 回调/订阅、`FileWatcher` manifest 轮询与 `Host.Apply` 适配 `Instance.Reload`；`mygo-tsx dev` 是首个接入方，自定义构建器可直接发布同 schema 事件。详见 [hot-reload.md](./hot-reload.md)。
+- `devbridge/`（可选扩展，仅依赖标准库与 Runtime Core 公共 API）：构建器无关的 Dev Bridge 事件 schema v1、`Bus` 回调/订阅、`FileWatcher` manifest 轮询与 `Host.Apply` 适配 `Instance.Reload`；`mygo-tsx dev` 是首个接入方，自定义构建器可直接发布同 schema 事件。Phase 5 M1 保持此 `Reload` 路径不变（回归测试通过），`Host.Apply` 优先 `HotUpdate`/失败回退 `Reload` 与 CLI 增量 HMR 通知属 M4。详见 [hot-reload.md](./hot-reload.md)。
 
 ### 7.10 quickstart/（可选便利层）
 
@@ -388,7 +402,7 @@ UI → JS 的事件对象为只读普通对象：`{ type, target, value?, x?, y?
 3. **JS → UI 不同步**：桥接函数（含 `batchCommit`）只把批次交给 `UIDispatcher.Post` 后返回，不阻塞等待 UI 线程完成，避免互相等待死锁。
 4. **重入规则**：JS 回调中可同步调用宿主模块/服务函数；宿主函数若需回到 UI，必须通过 UI 调度器异步投递。禁止在 JS goroutine / 回调中调用 `Instance.Close()` 或 `Instance.Reload()`（返回结构化 `BridgeError` 或拒绝）。
 5. **关闭顺序**：`Close()` 可从任意非 JS goroutine 调用，采用“逻辑失效 + 异步 UI 清理”：标记 closed → 失效 Handle/丢弃新事件与 op → 终止事件循环 → UI 线程逆序执行 disposer、卸载节点、清空 NodeRecord/样式表 → 释放 Runtime 与 Go 引用。`Done()` / `Wait(ctx)` 供宿主等待 UI 清理完成；不要在 UI 线程回调内阻塞等待。
-6. **Load / Reload / Close 串行化**：同一 Instance 同一时刻只允许一个 Load/Reload/Close 进行，使用实例级互斥保护；`Content()` / `Render()` 必须在 MyGo view 构建上下文（主线程、`ui.Current()` 有效）调用。
+6. **Load / Reload / HotUpdate / Close 串行化**：同一 Instance 同一时刻只允许一个 Load/Reload/HotUpdate/Close 操作进行，使用实例级生命周期锁；`HotUpdate` 在现有 Session 内执行、与 Reload/Close 串行且可在 JS 回调中拒绝；`Content()` / `Render()` 必须在 MyGo view 构建上下文（主线程、`ui.Current()` 有效）调用。
 7. **Reload 顺序**：先校验/模块/编译新源码并可选导出/注入显式开发状态（失败保留旧 Session）；随后在缓冲调度器上暂存新 Session 并 Mount（失败丢弃暂存、保留旧 Session/UI）→ 关闭旧 Session（旧 Handle 失效、旧 cleanup 入队）→ 切换新 generation 并提交暂存初始批次（在旧 cleanup 之后入队）→ 替换根视图；提交后的运行期失败进入 Error 态，错误回调切回实例 live error handler。
 
 ### 9.3 一次更新的时序
@@ -424,7 +438,8 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
 
 - `Error` 状态下实例保留挂载区域并显示原生错误卡片；宿主可 `Reload` 或 `Close`。
 - `Closed` 后调用任何方法返回 `ErrClosed`（或幂等语义，按 API 约定）。
-- `Instance.Diagnostics()` 返回 `{ID, State, ErrCode, Error, Stats, Reload}` 一致快照；`Reload` 为 `ReloadStatus`；`Stats()` 在 Close 后归零（`ReloadStatus()` 仍可读取历史）。
+- `Instance.Diagnostics()` 返回 `{ID, State, ErrCode, Error, Stats, Reload, HotUpdate}` 一致快照；`Reload` 为 `ReloadStatus`、`HotUpdate` 为 `HotUpdateStatus`；`Stats()` 在 Close 后归零（`ReloadStatus()`/`HotUpdateStatus()` 仍可读取历史）。
+- **HMR 状态**：M1 中 `Instance.HotUpdate` 不重建 Session/Handle；`Generation` 为单调 HMR 世代（首次成功更新=1；初始 0），失败不推进；`Stats()`/`Diagnostics()` 暴露 HMR 计数；`Reload` 成功重置 HMR 状态并按新源码 meta 更新 capability；旧 ESM 产物调用 `HotUpdate` 返回 stage capability 且可用 `Reload`。`Error` 态在成功且无组件渲染失败的 HMR 更新后清理并恢复（`Adapter.ClearError` + `Session.ClearError`）。
 
 ### 10.3 内存上限与回收
 
