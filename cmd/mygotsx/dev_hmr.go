@@ -97,6 +97,9 @@ func runDevHMR(ctx context.Context, args parsedArgs, cwd string, stdout, stderr 
 					var parsed compiler.HMRManifest
 					if uerr := json.Unmarshal(updateManifest, &parsed); uerr != nil {
 						err = uerr
+					} else if parsed.Generation != nextHMRGeneration || parsed.BaseGeneration != hmrGeneration || parsed.PrevHashes == nil {
+						err = fmt.Errorf("mygo-tsx dev --hmr: update manifest baseline mismatch (generation=%d base=%d want base=%d)",
+							parsed.Generation, parsed.BaseGeneration, hmrGeneration)
 					} else {
 						updated := make(map[string]bool, len(parsed.UpdatedModules))
 						for _, id := range parsed.UpdatedModules {

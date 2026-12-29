@@ -72,20 +72,27 @@ type HMRBuild struct {
 
 // HMRManifest describes one HMR update payload for Session.ApplyHotUpdate /
 // Instance.HotUpdate. ActiveModuleIDs is the complete set of module IDs after
-// the update; UpdatedModules/RemovedModules summarize the delta.
+// the update; UpdatedModules/RemovedModules summarize the delta. BaseGeneration
+// and PrevHashes capture the committed baseline the delta was built from so the
+// runtime kernel/Host can reject missing, mismatched or skipped updates instead
+// of applying them to stale module state.
 type HMRManifest struct {
-	HMRSchema       int      `json:"hmrSchema"`
-	Generation      uint64   `json:"generation"`
-	Entry           string   `json:"entry"`
-	ActiveModuleIDs []string `json:"activeModuleIds"`
-	UpdatedModules  []string `json:"updatedModules,omitempty"`
-	RemovedModules  []string `json:"removedModules,omitempty"`
-	UpdatedStyles   []string `json:"updatedStyles,omitempty"`
+	HMRSchema       int               `json:"hmrSchema"`
+	Generation      uint64            `json:"generation"`
+	BaseGeneration  uint64            `json:"baseGeneration"`
+	Entry           string            `json:"entry"`
+	ActiveModuleIDs []string          `json:"activeModuleIds"`
+	UpdatedModules  []string          `json:"updatedModules,omitempty"`
+	RemovedModules  []string          `json:"removedModules,omitempty"`
+	UpdatedStyles   []string          `json:"updatedStyles,omitempty"`
+	PrevHashes      map[string]string `json:"prevHashes"`
 }
 
 type hmrInfo struct {
-	Entry  string   `json:"entry"`
-	Active []string `json:"active"`
+	Entry          string             `json:"entry"`
+	Active         []string           `json:"active"`
+	BaseGeneration *uint64            `json:"baseGeneration,omitempty"`
+	PrevHashes     *map[string]string `json:"prevHashes,omitempty"`
 }
 
 type hmrModuleMeta struct {
@@ -315,13 +322,22 @@ func transformLoader(l api.Loader) api.Loader {
 // modules are transmitted; unchanged module factories and their state stay in
 // the runtime registry. All next active module IDs are listed so removed
 // modules can be disposed. prev may be nil to send a full graph.
+//
+// The update carries BaseGeneration=generation-1 and the previous module hash
+// set (PrevHashes) in both the manifest and the classic-script begin info; the
+// runtime kernel checks them against its committed baseline before executing
+// any delta code.
 func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, manifest []byte, err error) {
 	if next == nil {
 		return nil, nil, fmt.Errorf("mygo-tsx HMR: nil next build")
 	}
+	if generation == 0 {
+		return nil, nil, fmt.Errorf("mygo-tsx HMR: update generation must be >= 1")
+	}
 	if prev != nil && prev.EntryID != next.EntryID {
 		return nil, nil, fmt.Errorf("mygo-tsx HMR: entry changed from %q to %q (use Instance.Reload instead)", prev.EntryID, next.EntryID)
 	}
+	baseGeneration := generation - 1
 	prevHash := map[string]string{}
 	if prev != nil {
 		for _, m := range prev.Modules {
@@ -365,7 +381,12 @@ func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, man
 		}
 		sort.Strings(removed)
 	}
-	infoJSON, _ := json.Marshal(hmrInfo{Entry: next.EntryID, Active: active})
+	infoJSON, _ := json.Marshal(hmrInfo{
+		Entry:          next.EntryID,
+		Active:         active,
+		BaseGeneration: &baseGeneration,
+		PrevHashes:     &prevHash,
+	})
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "(function () {\n  var __hmr = globalThis.__mygo_hmr;\n")
 	fmt.Fprintf(&b, "  if (!__hmr) { throw new Error(\"mygo-tsx HMR: kernel is not loaded\"); }\n")
@@ -382,11 +403,13 @@ func BuildHMRUpdate(prev, next *HMRBuild, generation uint64) (script []byte, man
 	manifestStruct := HMRManifest{
 		HMRSchema:       HMRSchemaVersion,
 		Generation:      generation,
+		BaseGeneration:  baseGeneration,
 		Entry:           next.EntryID,
 		ActiveModuleIDs: active,
 		UpdatedModules:  moduleIDs(updated),
 		RemovedModules:  removed,
 		UpdatedStyles:   styleSites(updatedStyles),
+		PrevHashes:      prevHash,
 	}
 	mbytes, merr := json.Marshal(manifestStruct)
 	if merr != nil {

@@ -280,9 +280,9 @@ func TestHMRHotUpdatePreservesStateAndRerendersOnlyChangedComponents(t *testing.
 	// Compile failure of an invalid classic hot script: registry/UI/generation
 	// untouched, compile failure counted without a rollback.
 	_, err = ins.HotUpdate(context.Background(), mygotsx.HotUpdate{
-		Generation: 99,
+		Generation: 4,
 		Entry:      "src/ui.tsx",
-		Script:     []byte("globalThis.__mygo_hmr.begin(99, []); function("),
+		Script:     []byte("globalThis.__mygo_hmr.begin(4, []); function("),
 	})
 	if err == nil {
 		t.Fatal("syntax-broken hot script succeeded")
@@ -303,13 +303,14 @@ func TestHMRHotUpdatePreservesStateAndRerendersOnlyChangedComponents(t *testing.
 		t.Fatalf("compile failure status = %+v", status)
 	}
 
-	// g5: remove Banner module and its import. Removed module __hmr_dispose and
+	// g4: remove Banner module and its import. Removed module __hmr_dispose and
 	// component cleanups run before the rerender displays their store effects;
-	// store state still survives.
+	// store state still survives. The failed update above did not commit a
+	// generation, so this retry is the next generation (4).
 	delete(sources, "src/banner.tsx")
 	sources["src/widgets.tsx"] = hmrWidgets("static-v4", "counter-v2:", false)
 	next5 := hmrBuild(t, sources, "src/ui.tsx")
-	upd, err = hmrUpdate(next3, next5, 5)
+	upd, err = hmrUpdate(next3, next5, 4)
 	if err != nil {
 		t.Fatalf("g5 update payload: %v", err)
 	}
@@ -338,7 +339,7 @@ func TestHMRHotUpdatePreservesStateAndRerendersOnlyChangedComponents(t *testing.
 			st.Nodes, initialNodes, st.Callbacks, initialCallbacks)
 	}
 	diag := ins.Diagnostics()
-	if diag.HotUpdate.Generation != 5 || diag.HotUpdate.Successes != 4 || diag.HotUpdate.Failures != 2 {
+	if diag.HotUpdate.Generation != 4 || diag.HotUpdate.Successes != 4 || diag.HotUpdate.Failures != 2 {
 		t.Fatalf("final diagnostics.HotUpdate = %+v", diag.HotUpdate)
 	}
 	t.Logf("PHASE5_HMR main flow nodes=%d (initial %d) callbacks=%d (initial %d) status=%+v",

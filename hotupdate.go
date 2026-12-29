@@ -157,13 +157,13 @@ func (ins *Instance) HotUpdate(ctx context.Context, upd HotUpdate) (HotUpdateRes
 		}, HotUpdateResult{}, false)
 	}
 	status := ins.HotUpdateStatus()
-	if upd.Generation == 0 || upd.Generation <= status.Generation {
+	if upd.Generation == 0 || upd.Generation != status.Generation+1 {
 		return fail(protocol.HotUpdateStagePrecheck, &protocol.BridgeError{
 			Op:     "hotUpdate",
-			Reason: fmt.Sprintf("hot update generation %d must be >= 1 and exceed last successful generation %d", upd.Generation, status.Generation),
+			Reason: fmt.Sprintf("hot update generation %d must equal next generation %d after last successful generation %d", upd.Generation, status.Generation+1, status.Generation),
 		}, HotUpdateResult{}, false)
 	}
-	res, err := cur.ApplyHotUpdate(ctx, upd.Entry, upd.Manifest, upd.Script)
+	res, err := cur.ApplyHotUpdateForGeneration(ctx, upd.Generation, upd.Entry, upd.Manifest, upd.Script)
 	if err != nil {
 		stage := protocol.HotUpdateStageOf(err)
 		if stage == "" {

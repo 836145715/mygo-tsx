@@ -50,14 +50,16 @@ type HotUpdateStatus struct {
 }
 
 // HotUpdate is one same-Session hot module replacement payload. Generation is
-// the monotonic HMR generation (must be >= 1 and greater than the last
-// successful update generation; it should match the Generation passed to
-// BuildHMRUpdate and carried by Manifest). Entry is the entry module ID (may be
-// left empty when Manifest carries it), Manifest is the JSON HMRManifest
-// metadata (optional but recommended), and Script is the classic-script payload
-// produced by BuildHMRUpdate / `mygo-tsx build --hmr` dev updates. HotUpdate is
-// opt-in: it requires an artifact built in HMR format; legacy ESM artifacts
-// fail with stage "capability" and continue to use Instance.Reload.
+// the monotonic HMR generation and must equal the next generation after the
+// last successful update (generation jump/skip is rejected); it must also match
+// the Generation and BaseGeneration/PrevHashes baseline in Manifest and the
+// generation returned by the kernel script. Entry is the entry module ID (may
+// be left empty when Manifest carries it), Manifest is the JSON HMRManifest
+// metadata (optional for low-level script callers, recommended for updates),
+// and Script is the classic-script payload produced by BuildHMRUpdate /
+// `mygo-tsx build --hmr` dev updates. HotUpdate is opt-in: it requires an
+// artifact built in HMR format; legacy ESM artifacts fail with stage
+// "capability" and continue to use Instance.Reload.
 type HotUpdate struct {
 	Generation uint64
 	Entry      string
