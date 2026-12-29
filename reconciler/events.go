@@ -1,0 +1,96 @@
+package reconciler
+
+import (
+	"encoding/json"
+
+	"mygotsx/protocol"
+)
+
+func (s *Session) hostWindowSize(args []any) (any, error) {
+	w, h, ok := float64(0), float64(0), false
+	if s.opts.WindowSize != nil {
+		w, h, ok = s.opts.WindowSize()
+	}
+	data, err := json.Marshal(map[string]any{
+		"width": w, "height": h, "ready": ok,
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func (s *Session) hostSubscribeWindowSize(args []any) (any, error) {
+	if len(args) == 0 {
+		return nil, &protocol.BridgeError{Op: "subscribeWindowSize", Reason: "missing callback id"}
+	}
+	cb, err := argUint32(args, 0)
+	if err != nil || cb == 0 {
+		return nil, &protocol.BridgeError{Op: "subscribeWindowSize", Reason: "invalid callback id"}
+	}
+	s.windowCb.Store(cb)
+	return nil, nil
+}
+
+func (s *Session) hostReportError(args []any) (any, error) {
+	msg, _ := argString(args, 0)
+	stack, _ := argString(args, 1)
+	s.reportError(&protocol.RuntimeError{Message: msg, Stack: stack, Phase: "js"})
+	return nil, nil
+}
+
+// DispatchWindowSize posts a window content size update to the JS
+// windowSize() signal. It is safe to call from the UI thread and never blocks.
+func (s *Session) DispatchWindowSize(width, height float32) bool {
+	cb := s.windowCb.Load()
+	if cb == 0 || s.closed.Load() {
+		return false
+	}
+	data, err := json.Marshal(map[string]any{"width": float64(width), "height": float64(height)})
+	if err != nil {
+		return false
+	}
+	script := s.script
+	if script == nil {
+		return false
+	}
+	return script.PostCall("__mygo_dispatch", []any{int64(cb), string(data)}, s.reportError)
+}
+
+// DispatchEvent is called from the native UI thread when a node event fires.
+// It looks up the registered callbackId and asynchronously posts the event to
+// the JS event loop; it never blocks the UI thread. It returns false if the
+// session is closed or no handler is registered.
+func (s *Session) DispatchEvent(nodeID uint32, event string, payload any) bool {
+	if s.closed.Load() {
+		s.dropped.Add(1)
+		return false
+	}
+	s.uiMu.Lock()
+	var cbID uint32
+	if m := s.uiEvents[nodeID]; m != nil {
+		cbID = m[event]
+	}
+	s.uiMu.Unlock()
+	if cbID == 0 {
+		return false
+	}
+	if payload == nil {
+		payload = map[string]any{"type": event, "target": nodeID}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.reportError(&protocol.BridgeError{Op: "dispatchEvent", Handle: nodeID, Reason: "cannot marshal payload", Err: err})
+		return false
+	}
+	script := s.script
+	if script == nil {
+		return false
+	}
+	ok := script.PostCall("__mygo_dispatch", []any{int64(cbID), string(data)}, s.reportError)
+	if !ok {
+		s.dropped.Add(1)
+		return false
+	}
+	return true
+}
