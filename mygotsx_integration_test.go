@@ -48,24 +48,6 @@ export function __mygo_dispatch(cbId, payloadJson) {
 }
 `
 
-func waitFrameUntil(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		tt.Frame()
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: instance error: %v", what, err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
 func TestRootFixtureMountClick(t *testing.T) {
 	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: time.Second})
 	ins, err := eng.Load(context.Background(), mygotsx.FromBytes([]byte(fixtureModule)), mygotsx.MountOptions{})
@@ -74,11 +56,11 @@ func TestRootFixtureMountClick(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 400, 300)
 	defer tt.Close()
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "initial UI")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "initial UI")
 	if err := tt.Click("Increment"); err != nil {
 		t.Fatalf("Click: %v", err)
 	}
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 1") }, "click update")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 1") }, "click update")
 	if err := ins.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -201,7 +183,7 @@ func loadAndTrigger(t *testing.T, eng *mygotsx.Engine, action string) (*mygotsx.
 		t.Fatalf("Load: %v", err)
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 400, 300)
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("Trigger") }, "trigger button")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("Trigger") }, "trigger button")
 	if err := tt.Click("Trigger"); err != nil {
 		t.Fatalf("Click Trigger: %v", err)
 	}
@@ -343,7 +325,7 @@ export function __mygo_mount() {
 		t.Fatalf("HostSession.ID = %q, want host-test-1", seenID)
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 400, 200)
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("result: 42") }, "host module result")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("result: 42") }, "host module result")
 	if err := ins.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +379,7 @@ export function __mygo_mount() {
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 300, 200)
 	defer tt.Close()
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("badge:ok") }, "custom widget")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("badge:ok") }, "custom widget")
 	if err := ins.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +415,7 @@ export function __mygo_mount() {
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 320, 240)
 	defer tt.Close()
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("inside-scroll") }, "ScrollView content")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("inside-scroll") }, "ScrollView content")
 	if err := ins.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -3,8 +3,6 @@ package mygotsx_test
 import (
 	"bytes"
 	"context"
-	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +10,6 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/compiler"
-	"mygotsx/protocol"
 )
 
 func pixel4(tt *ui.Tester, x, y int) [4]uint8 {
@@ -298,39 +295,3 @@ export default function App() {
 		}
 	})
 }
-
-func waitRenderError(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, want string) *protocol.RenderError {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		tt.Frame()
-		err := ins.Err()
-		if err != nil {
-			var re *protocol.RenderError
-			if !errors.As(err, &re) {
-				t.Fatalf("err = %T (%v), want *RenderError", err, err)
-			}
-			if !strings.Contains(re.Message, want) {
-				t.Fatalf("RenderError.Message = %q, want substring %q", re.Message, want)
-			}
-			return re
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for RenderError %q; texts=%q", want, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func waitFind(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, label string) (ui.Rect, bool) {
-	t.Helper()
-	waitCond(t, tt, ins, func() bool {
-		_, ok := tt.Find(label)
-		return ok
-	}, "find "+label)
-	r, ok := tt.Find(label)
-	return r, ok
-}
-
-// keep protocol used in helper signature
-var _ *protocol.RenderError

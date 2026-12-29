@@ -277,7 +277,7 @@ func TestServiceReloadEagerFactoryBeforeOldCleanup(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 400, 300)
 	defer tt.Close()
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "initial UI")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "initial UI")
 
 	mu.Lock()
 	initial := append([]string(nil), events...)
@@ -289,7 +289,7 @@ func TestServiceReloadEagerFactoryBeforeOldCleanup(t *testing.T) {
 	if err := ins.Reload(context.Background(), src); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "reloaded UI")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "reloaded UI")
 	mu.Lock()
 	afterReload := append([]string(nil), events...)
 	mu.Unlock()
