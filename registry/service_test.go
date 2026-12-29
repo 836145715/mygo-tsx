@@ -3,8 +3,10 @@ package registry
 import (
 	"errors"
 	"math"
+	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -459,7 +461,13 @@ func TestServiceUnsupportedSignatures(t *testing.T) {
 		{"chan-return", &badChanReturn{}, []string{`method "ReturnChan"`, "return value", "channel"}},
 		{"bad-struct-field", &badStructParam{}, []string{`method "WithStruct"`, "parameter 1.bad", "channel"}},
 		{"embedded", &badEmbeddedParam{}, []string{`method "WithEmbedded"`, "embedded field"}},
+		{"unexported-embedded", &badUnexportedEmbeddedParam{}, []string{`method "WithEmbedded"`, "parameter 1", "embedded field", `"unexportedEmbedBase"`}},
 		{"bad-json-option", &badTagOptionParam{}, []string{`method "WithTagOption"`, `json tag option "string"`}},
+		{"anonymous-struct", &badAnonParam{}, []string{`method "WithAnon"`, "parameter 1", "anonymous struct"}},
+		{"external-struct", &badExternalURLParam{}, []string{`method "WithURL"`, "parameter 1", "unsupported external type", "net/url.URL"}},
+		{"external-basic", &badExternalDurationParam{}, []string{`method "WithDuration"`, "parameter 1", "unsupported external type", "time.Duration"}},
+		{"generic-dto", &badGenericParam{}, []string{`method "WithGeneric"`, "parameter 1", "generic type"}},
+		{"non-ascii-method", &badUnicodeMethod{}, []string{`service "host:bad"`, `"Café"`, "valid JS identifier"}},
 	}
 	// Additional invalid services must be constructed as separate values.
 	for _, tc := range cases {
@@ -556,6 +564,46 @@ type badTagOptionParam struct{}
 
 func (s *badTagOptionParam) WithTagOption(v tagOptionStruct) {}
 
+type unexportedEmbedBase struct {
+	Name string `json:"name"`
+}
+
+type badUnexportedEmbeddedDTO struct {
+	unexportedEmbedBase
+	Age int `json:"age"`
+}
+
+type badUnexportedEmbeddedParam struct{}
+
+func (s *badUnexportedEmbeddedParam) WithEmbedded(v badUnexportedEmbeddedDTO) {}
+
+type badAnonParam struct{}
+
+func (s *badAnonParam) WithAnon(v struct {
+	X int `json:"x"`
+}) {
+}
+
+type badExternalURLParam struct{}
+
+func (s *badExternalURLParam) WithURL(v url.URL) {}
+
+type badExternalDurationParam struct{}
+
+func (s *badExternalDurationParam) WithDuration(v time.Duration) {}
+
+type genericDTO[T any] struct {
+	Value T `json:"value"`
+}
+
+type badGenericParam struct{}
+
+func (s *badGenericParam) WithGeneric(v genericDTO[int]) {}
+
+type badUnicodeMethod struct{}
+
+func (s *badUnicodeMethod) Café() string { return "" }
+
 func TestServiceDuplicateJSONFieldRejected(t *testing.T) {
 	// Build the struct type dynamically so `go vet`'s structtag analyzer does
 	// not reject this intentional duplicate-tag fixture at compile time.
@@ -563,8 +611,8 @@ func TestServiceDuplicateJSONFieldRejected(t *testing.T) {
 		{Name: "A", Type: reflect.TypeOf(""), Tag: `json:"same"`},
 		{Name: "B", Type: reflect.TypeOf(0), Tag: `json:"same"`},
 	})
-	b := newServiceBuilder("host:bad")
-	err := b.validateType(typ, "parameter 1")
+	b := newServiceBuilder("host:bad", "")
+	err := b.validateStruct(typ, "parameter 1")
 	if err == nil || !strings.Contains(err.Error(), "duplicate json field name") {
 		t.Fatalf("duplicate json field err = %v", err)
 	}
@@ -704,3 +752,145 @@ func (s *numberService) In8(v int8) int8       { return v }
 func (s *numberService) U8(v uint8) uint8      { return v }
 func (s *numberService) F32(v float32) float32 { return v }
 func (s *numberService) I64(v int64) int64     { return v }
+
+type optionalText *string
+
+type namedPointerDTO struct {
+	Maybe optionalText `json:"maybe,omitempty"`
+}
+
+type namedPointerService struct{}
+
+func (s *namedPointerService) Echo(v optionalText) optionalText {
+	if v == nil {
+		return nil
+	}
+	suffix := *v + "!"
+	return optionalText(&suffix)
+}
+
+func (s *namedPointerService) EchoDTO(v namedPointerDTO) namedPointerDTO {
+	return v
+}
+
+func TestServiceNestingDepthLimit(t *testing.T) {
+	r := New()
+	if err := r.RegisterService("host:depth", func(HostSession) any { return &testService{} }); err != nil {
+		t.Fatal(err)
+	}
+	mods, _, err := r.BuildHostModules(&testHostSession{id: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var nested any = map[string]any{"name": "leaf"}
+	for i := 0; i < maxServiceDepth+5; i++ {
+		nested = map[string]any{"name": "n", "next": nested}
+	}
+	_, err = mods[0].Host["Node"]([]any{nested})
+	if err == nil || !strings.Contains(err.Error(), "nesting exceeds") {
+		t.Fatalf("deep input err = %v, want nesting limit error", err)
+	}
+	// A shallow value still works after rejecting the deep one.
+	if out, err := mods[0].Host["Node"]([]any{map[string]any{"name": "root"}}); err != nil {
+		t.Fatalf("shallow Node after deep rejection: %v", err)
+	} else if node, ok := out.(map[string]any); !ok || node["name"] != "ROOT" {
+		t.Fatalf("shallow Node = %#v", out)
+	}
+}
+
+func TestServiceNamedPointerTypes(t *testing.T) {
+	r := New()
+	if err := r.RegisterService("host:namedptr", func(HostSession) any { return &namedPointerService{} }); err != nil {
+		t.Fatal(err)
+	}
+	mods, _, err := r.BuildHostModules(&testHostSession{id: "s"})
+	if err != nil {
+		t.Fatalf("BuildHostModules with named pointer types: %v", err)
+	}
+	host := mods[0].Host
+	if out, err := host["Echo"]([]any{nil}); err != nil || out != nil {
+		t.Fatalf("Echo(nil) = %#v, %v", out, err)
+	}
+	if out, err := host["Echo"]([]any{"hi"}); err != nil || out != "hi!" {
+		t.Fatalf("Echo(hi) = %#v, %v", out, err)
+	}
+	if out, err := host["EchoDTO"]([]any{map[string]any{}}); err != nil {
+		t.Fatalf("EchoDTO(empty) err = %v", err)
+	} else if dto, ok := out.(map[string]any); !ok || len(dto) != 0 {
+		t.Fatalf("EchoDTO(empty) = %#v", out)
+	}
+	if out, err := host["EchoDTO"]([]any{map[string]any{"maybe": "yes"}}); err != nil {
+		t.Fatalf("EchoDTO(maybe) err = %v", err)
+	} else if dto, ok := out.(map[string]any); !ok || dto["maybe"] != "yes" {
+		t.Fatalf("EchoDTO(maybe) = %#v", out)
+	}
+}
+
+func TestServiceConcurrentCallsWithLockedHost(t *testing.T) {
+	svc := &lockedService{}
+	r := New()
+	if err := r.RegisterService("host:locked", func(HostSession) any { return svc }); err != nil {
+		t.Fatal(err)
+	}
+	mods, _, err := r.BuildHostModules(&testHostSession{id: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := mods[0].Host["Put"]
+	var wg sync.WaitGroup
+	errCh := make(chan error, 32)
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				if _, err := fn([]any{int64(i), int64(j)}); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent call failed: %v", err)
+	}
+	if _, err := fn([]any{int64(1), int64(2), int64(3)}); err == nil {
+		t.Fatal("unexpected success with wrong arity after concurrent calls")
+	}
+}
+
+func TestServiceSpecifierEscapedInVirtualModule(t *testing.T) {
+	spec := "host:quo'te\n// injected"
+	r := New()
+	if err := r.RegisterService(spec, func(HostSession) any { return &testService{} }); err != nil {
+		t.Fatal(err)
+	}
+	_, virtuals, err := r.BuildHostModules(&testHostSession{id: "s"})
+	if err != nil {
+		t.Fatalf("BuildHostModules: %v", err)
+	}
+	src := string(virtuals[spec])
+	if strings.Contains(src, "host:quo'te\n// injected is not installed") {
+		t.Fatalf("specifier broke the generated JS string literal:\n%s", src)
+	}
+	if !strings.Contains(src, `host:quo'te\n// injected is not installed`) {
+		t.Fatalf("generated JS source did not escape the specifier:\n%s", src)
+	}
+}
+
+type lockedService struct {
+	mu     sync.Mutex
+	counts map[int]int
+}
+
+func (s *lockedService) Put(k, v int) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.counts == nil {
+		s.counts = make(map[int]int)
+	}
+	s.counts[k] += v
+	return s.counts[k]
+}

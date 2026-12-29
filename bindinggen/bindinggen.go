@@ -145,6 +145,13 @@ func loadGoListTarget(opts Options) (*goListPackage, error) {
 	if runErr != nil {
 		return nil, fmt.Errorf("bindings: go list %s: %v: %s", opts.Pkg, runErr, strings.TrimSpace(stderr.String()))
 	}
+	var extra goListPackage
+	switch err := dec.Decode(&extra); {
+	case err == nil:
+		return nil, fmt.Errorf("bindings: package pattern %s matched multiple packages; pass a single package", opts.Pkg)
+	case !errors.Is(err, io.EOF):
+		return nil, fmt.Errorf("bindings: decode go list output for %s: %w", opts.Pkg, err)
+	}
 	if pkg.Dir == "" || len(pkg.GoFiles) == 0 {
 		return nil, fmt.Errorf("bindings: package %s has no Go files", opts.Pkg)
 	}
@@ -332,14 +339,17 @@ type tsField struct {
 
 type typeMapper struct {
 	targetPkg    *types.Package
+	avoidRecord  bool
 	structs      map[string]*types.Named
 	structFields map[string][]tsField
 	structDocs   map[string]string
 }
 
 func newTypeMapper(pkg *types.Package, docs *typeDocs) *typeMapper {
+	_, hasRecord := pkg.Scope().Lookup("Record").(*types.TypeName)
 	return &typeMapper{
 		targetPkg:    pkg,
+		avoidRecord:  hasRecord,
 		structs:      make(map[string]*types.Named),
 		structFields: make(map[string][]tsField),
 		structDocs:   docs.types,
@@ -381,13 +391,17 @@ func (m *typeMapper) tsType(t types.Type, where string) (string, error) {
 			return m.sliceType(u, where)
 		case *types.Map:
 			return m.mapType(u, where)
+		case *types.Pointer:
+			// Named single-level pointer types share the underlying pointer
+			// mapping; pointer-to-pointer is still rejected below.
+			return m.tsType(u, where)
 		default:
 			return "", fmt.Errorf("%s: named type %s with underlying %s is not supported", where, t, tt.Underlying())
 		}
 	case *types.Basic:
 		return basicTS(tt, where)
 	case *types.Pointer:
-		if _, ok := types.Unalias(tt.Elem()).(*types.Pointer); ok {
+		if isPointerType(tt.Elem()) {
 			return "", fmt.Errorf("%s: pointer-to-pointer type %s is not supported", where, t)
 		}
 		elem, err := m.tsType(tt.Elem(), where)
@@ -417,6 +431,14 @@ func (m *typeMapper) tsType(t types.Type, where string) (string, error) {
 	default:
 		return "", fmt.Errorf("%s: unsupported type %s", where, t)
 	}
+}
+
+func isPointerType(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := types.Unalias(t).Underlying().(*types.Pointer)
+	return ok
 }
 
 func basicTS(b *types.Basic, where string) (string, error) {
@@ -457,6 +479,11 @@ func (m *typeMapper) mapType(mp *types.Map, where string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if m.avoidRecord {
+		// A same-module interface named Record would shadow TypeScript's
+		// built-in generic Record<K, V>; an index signature stays equivalent.
+		return "{ [key: string]: " + val + " }", nil
+	}
 	return "Record<string, " + val + ">", nil
 }
 
@@ -471,11 +498,11 @@ func (m *typeMapper) collectStruct(named *types.Named, where string) error {
 	seenNames := make(map[string]bool, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
-		if !f.Exported() {
-			continue
-		}
 		if f.Anonymous() {
 			return fmt.Errorf("%s: embedded field %q (%s) is not supported; use a named field", where, f.Name(), f.Type())
+		}
+		if !f.Exported() {
+			continue
 		}
 		tag := reflect.StructTag(st.Tag(i)).Get("json")
 		if tag == "-" {
@@ -612,17 +639,22 @@ func buildModule(pkg *types.Package, spec serviceSpec, docs *typeDocs) (moduleDe
 		if isLifecycleMethod(fn.Name(), sig, errType) {
 			continue
 		}
+		if !tsIdentPattern.MatchString(fn.Name()) {
+			return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: name is not a valid ASCII JavaScript export identifier", spec.specifier, fn.Name())
+		}
 		if sig.Variadic() {
 			return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: variadic parameters are not supported", spec.specifier, fn.Name())
 		}
 		params := make([]string, sig.Params().Len())
+		usedParamNames := make(map[string]bool, sig.Params().Len())
 		for p := 0; p < sig.Params().Len(); p++ {
 			pv := sig.Params().At(p)
 			ts, terr := mapper.tsType(pv.Type(), fmt.Sprintf("parameter %d", p+1))
 			if terr != nil {
 				return moduleDecl{}, fmt.Errorf("bindings: service %q: method %q: %w", spec.specifier, fn.Name(), terr)
 			}
-			name := tsParamName(pv.Name(), p)
+			name := tsParamName(pv.Name(), p, usedParamNames)
+			usedParamNames[name] = true
 			params[p] = name + ": " + ts
 		}
 		ret := "void"
@@ -697,11 +729,16 @@ func tsPropertyName(name string) string {
 
 var tsIdentPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
-func tsParamName(name string, index int) string {
-	if tsIdentPattern.MatchString(name) && !tsReservedWords[name] {
+func tsParamName(name string, index int, used map[string]bool) string {
+	if name != "_" && tsIdentPattern.MatchString(name) && !tsReservedWords[name] && !used[name] {
 		return name
 	}
-	return fmt.Sprintf("arg%d", index)
+	base := fmt.Sprintf("arg%d", index+1)
+	candidate := base
+	for suffix := 1; used[candidate] || tsReservedWords[candidate] || candidate == "_"; suffix++ {
+		candidate = fmt.Sprintf("%s_%d", base, suffix)
+	}
+	return candidate
 }
 
 var tsReservedWords = map[string]bool{

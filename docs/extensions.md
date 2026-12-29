@@ -93,10 +93,10 @@ export default function App() {
 
 核心规则（完整类型映射、校验细节与限制见 [typed-bindings.md](./typed-bindings.md)）：
 
-- **命名**：JS 导出名 = Go 导出方法名原样（PascalCase）；未导出方法与字段忽略；需要 lowerCamel 可在 TSX 中 `import { Add as add }` 重命名。
-- **类型形状**：支持 `string`、`bool`、整数/浮点、`[]T`、`map[string]T`、同包 json-tag struct、单层指针 `*T`、`time.Time`，以及无返回值 / `T` / `error` / `(T, error)`。不支持的类型（channel、func、interface/any、数组、非 string key map、`**T`、匿名/跨包 struct、embedded、变参、泛型等）在 Load/Reload 与生成阶段明确报错，不静默跳过或降级为 `any`。
+- **命名**：JS 导出名 = Go 导出方法名原样（PascalCase，且必须是 ASCII JS 标识符）；未导出方法与字段忽略；需要 lowerCamel 可在 TSX 中 `import { Add as add }` 重命名。
+- **类型形状**：支持 `string`、`bool`、整数/浮点、`[]T`、`map[string]T`、同包 json-tag struct、单层指针 `*T`（含命名指针类型）、`time.Time`，以及无返回值 / `T` / `error` / `(T, error)`。不支持的类型（channel、func、interface/any、数组、非 string key map、`**T`、匿名/跨包具名类型、泛型实例化、embedded（含未导出匿名嵌入）、变参、非 ASCII 方法名等）在 Load/Reload 与生成阶段明确报错，不静默跳过或降级为 `any`。
 - **参数校验**：参数数量精确匹配；类型不匹配、越界、非整数传整数参数、`NaN/Inf`、未知/缺失字段等返回明确错误，JS 侧可 `try/catch`。
-- **生命周期**：factory 每 Session 调用一次；实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()` 的实例在 Session 关闭或 Reload 时自动清理（优先 `Close`），这些生命周期钩子不导出给 JS；也可用 `sess.OnCleanup`。
+- **生命周期**：factory 每 Session 调用一次（会实例化所有已注册 service，包括未 import 的）；实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()` 的实例在 Session 关闭或 Reload 时自动清理（优先 `Close`，清理中的 panic 被 recover，返回的 `error` 被忽略），这些生命周期钩子不导出给 JS；也可用 `sess.OnCleanup`。Reload 时新 service factory 先于旧 Session 清理执行（详见 [typed-bindings.md](./typed-bindings.md) §2.2）。
 - **同步限制**：调用是同步且串行的；不支持 Promise/async、`context.Context` 取消、事件订阅/回调或长耗时任务抢占（Go 方法进入后 `ExecTimeout` 无法抢占）。耗时/推送场景使用 `RegisterModule` + `Stream` + `RegisterWidget`。
 - **冲突与多实例**：specifier 与 Module 共用命名空间；不同 Engine 隔离；推荐 factory 返回 `*T` 且每次新建实例（若 factory 返回共享对象，宿主需自行处理并发与状态隔离）。
 - **声明生成**：

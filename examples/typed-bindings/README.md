@@ -19,6 +19,7 @@ npm ci
 npm run generate:typed-bindings     # go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts
 npm run build:typed-bindings        # 已包含在 npm run build:examples
 npm run typecheck:examples
+npm run typecheck:typed-bindings   # skipLibCheck=false 严格校验生成的 .d.ts 与 ui.tsx
 CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
 
 # 生成结果与仓库提交的 .d.ts 一致时退出 0

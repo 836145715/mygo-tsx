@@ -43,6 +43,119 @@ func TestExampleDeclarationUpToDate(t *testing.T) {
 	}
 }
 
+func TestGenerateAdversarialShapes(t *testing.T) {
+	source := `package badpkg
+
+type Record struct {
+	ID string ` + "`json:\"id\"`" + `
+}
+
+type MaybeText *string
+
+type Tagged struct {
+	Default  string     ` + "`json:\"default\"`" + `
+	Dash     string     ` + "`json:\"a-b\"`" + `
+	Optional int        ` + "`json:\"optional,omitempty\"`" + `
+	Nullable MaybeText  ` + "`json:\"nullable\"`" + `
+}
+
+// mygotsx:service host:edge
+type Edge struct{}
+
+func (e *Edge) Blanks(_ string, _ int) string { return "" }
+func (e *Edge) Map(v map[string]Record) Record { return Record{} }
+func (e *Edge) NamedPtr(v MaybeText) string { return "" }
+func (e *Edge) Nested(v []MaybeText) []MaybeText { return v }
+func (e *Edge) Params(arg2 string, _ int) string { return arg2 }
+func (e *Edge) Tags(v Tagged) Tagged { return v }
+`
+	dir := writeTempPackage(t, source)
+	got, err := Generate(Options{Dir: dir, Pkg: "."})
+	if err != nil {
+		t.Fatalf("Generate adversarial shapes: %v", err)
+	}
+	text := string(got)
+	for _, want := range []string{
+		"export interface Record {\n    id: string;\n  }",
+		"export interface Tagged {\n    \"default\": string;\n    \"a-b\": string;\n    optional?: number;\n    nullable: string | null;\n  }",
+		"export function Blanks(arg1: string, arg2: number): string;",
+		"export function Map(v: { [key: string]: Record }): Record;",
+		"export function NamedPtr(v: string | null): string;",
+		"export function Nested(v: (string | null)[]): (string | null)[];",
+		"export function Params(arg2: string, arg2_1: number): string;",
+		"export function Tags(v: Tagged): Tagged;",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Record<") {
+		t.Fatalf("Record interface collides with built-in Record<K, V>:\n%s", text)
+	}
+	again, err := Generate(Options{Dir: dir, Pkg: "."})
+	if err != nil {
+		t.Fatalf("Generate second run: %v", err)
+	}
+	if string(again) != text {
+		t.Fatal("adversarial generation is not deterministic")
+	}
+}
+
+func TestGenerateMultiFilePackage(t *testing.T) {
+	dir := writeTempPackage(t, `package badpkg
+
+// mygotsx:service host:multi
+type Service struct{}
+
+func (s *Service) Echo(d DTO) DTO { return d }
+`)
+	if err := os.WriteFile(filepath.Join(dir, "dto.go"), []byte(`package badpkg
+
+// DTO is documented in a second file.
+type DTO struct {
+	Value string `+"`json:\"value\"`"+`
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Generate(Options{Dir: dir, Pkg: "."})
+	if err != nil {
+		t.Fatalf("Generate multi-file package: %v", err)
+	}
+	text := string(got)
+	for _, want := range []string{
+		`declare module "host:multi" {`,
+		"/** DTO is documented in a second file. */",
+		"export interface DTO {\n    value: string;\n  }",
+		"export function Echo(d: DTO): DTO;",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestGenerateRejectsMultiPackagePattern(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module multipkg\n\ngo 1.27\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a", "b"} {
+		sub := filepath.Join(dir, name)
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		source := "package " + name + "\n\ntype Service struct{}\n"
+		if err := os.WriteFile(filepath.Join(sub, "bindings.go"), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := Generate(Options{Dir: dir, Pkg: "./..."})
+	if err == nil || !strings.Contains(err.Error(), "matched multiple packages") {
+		t.Fatalf("multi-package pattern err = %v", err)
+	}
+}
+
 func TestGenerateBindFlagAndManualPackage(t *testing.T) {
 	if _, err := Generate(Options{Pkg: "./testdata/manual"}); err == nil || !strings.Contains(err.Error(), "no services found") {
 		t.Fatalf("manual package without --bind err = %v", err)
@@ -186,6 +299,57 @@ type Service struct{}
 func (s *Service) WithEmbedded(v Embedded) {}
 `,
 			want: []string{`method "WithEmbedded"`, "embedded field"},
+		},
+		{
+			name: "unexported-embedded-field",
+			source: `package badpkg
+type base struct { Name string ` + "`json:\"name\"`" + ` }
+type Embedded struct { base; Age int ` + "`json:\"age\"`" + ` }
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) WithEmbedded(v Embedded) {}
+`,
+			want: []string{`method "WithEmbedded"`, "embedded field", `"base"`},
+		},
+		{
+			name: "named-pointer-to-pointer",
+			source: `package badpkg
+type Maybe *string
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) WithNamedPtrPtr(v *Maybe) {}
+`,
+			want: []string{`method "WithNamedPtrPtr"`, "parameter 1", "pointer-to-pointer"},
+		},
+		{
+			name: "defined-pointer-to-pointer",
+			source: `package badpkg
+type Maybe *string
+type MaybePtr *Maybe
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) WithDefinedPtrPtr(v MaybePtr) {}
+`,
+			want: []string{`method "WithDefinedPtrPtr"`, "parameter 1", "pointer-to-pointer"},
+		},
+		{
+			name: "generic-dto",
+			source: `package badpkg
+type Box[T any] struct { Value T ` + "`json:\"value\"`" + ` }
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) WithGeneric(v Box[int]) {}
+`,
+			want: []string{`method "WithGeneric"`, "parameter 1", "generic type"},
+		},
+		{
+			name: "non-ascii-method",
+			source: `package badpkg
+// mygotsx:service host:bad
+type Service struct{}
+func (s *Service) Café() string { return "" }
+`,
+			want: []string{`service "host:bad"`, `method "Café"`, "ASCII JavaScript export identifier"},
 		},
 		{
 			name: "json-tag-option",
