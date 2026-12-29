@@ -78,6 +78,7 @@ type moduleEntry struct {
 	factory ModuleFactory
 	source  []byte
 	exports []string
+	kind    string // "module" or "service" (for diagnostics/errors)
 }
 
 var fallbackGlobalSeq atomic.Uint64
@@ -168,17 +169,65 @@ func (r *Registry) RegisterModule(specifier string, factory ModuleFactory) error
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.modules[specifier]; exists {
+	if existing, exists := r.modules[specifier]; exists {
+		if existing.kind == "service" {
+			return fmt.Errorf("registry: module %q conflicts with an already registered service", specifier)
+		}
 		return fmt.Errorf("registry: module %q already registered", specifier)
 	}
 	r.nextMod++
 	entry := &moduleEntry{
+		kind:    "module",
 		factory: factory,
 		source:  []byte(fmt.Sprintf("// mygo-tsx host module %s: source is generated per Load\n", specifier)),
 	}
 	// The compiled virtual module source depends on export names, which are
 	// only known when the factory is called per Session; main source is
 	// finalized in BuildHostModules.
+	r.modules[specifier] = entry
+	return nil
+}
+
+// RegisterService registers a typed Go service under specifier. The factory is
+// called once per Session and must return a struct or pointer to a struct;
+// its exported methods become the exports of the virtual JS module. The same
+// specifier cannot be registered twice or conflict with RegisterModule.
+func (r *Registry) RegisterService(specifier string, factory ServiceFactory) error {
+	if specifier == "" {
+		return fmt.Errorf("registry: service specifier is empty")
+	}
+	if factory == nil {
+		return fmt.Errorf("registry: service %q has nil factory", specifier)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if existing, exists := r.modules[specifier]; exists {
+		if existing.kind == "service" {
+			return fmt.Errorf("registry: service %q already registered", specifier)
+		}
+		return fmt.Errorf("registry: service %q conflicts with an already registered module", specifier)
+	}
+	r.nextMod++
+	entry := &moduleEntry{
+		kind: "service",
+		factory: func(sess HostSession) (map[string]runtime.HostFunc, error) {
+			var service any
+			var panicErr error
+			func() {
+				defer func() {
+					if rec := recover(); rec != nil {
+						panicErr = fmt.Errorf("service %q: factory panicked: %v", specifier, rec)
+					}
+				}()
+				service = factory(sess)
+			}()
+			if panicErr != nil {
+				return nil, panicErr
+			}
+			return buildServiceExports(specifier, sess, service)
+		},
+		source: []byte(fmt.Sprintf("// mygo-tsx host service %s: source is generated per Load\n", specifier)),
+	}
 	r.modules[specifier] = entry
 	return nil
 }
@@ -225,6 +274,9 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 		entry := entries[i]
 		exports, err := entry.factory(sess)
 		if err != nil {
+			if entry.kind == "service" {
+				return nil, nil, fmt.Errorf("registry: %w", err)
+			}
 			return nil, nil, fmt.Errorf("registry: module %q factory: %w", spec, err)
 		}
 		names := make([]string, 0, len(exports))
