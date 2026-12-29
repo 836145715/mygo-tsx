@@ -13,6 +13,7 @@
     "paths": {
       "@mygo-tsx/core": ["./packages/core/index.d.ts"],
       "@mygo-tsx/core/jsx-runtime": ["./packages/core/jsx-runtime.d.ts"],
+      "@mygo-tsx/core/hmr": ["./packages/core/hmr.d.ts"],
       "mygoui-tsx": ["./packages/mygoui-tsx/index.d.ts"]
     }
   },

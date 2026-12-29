@@ -151,6 +151,64 @@ func TestRepositoryPackageExportParity(t *testing.T) {
 	}
 }
 
+func TestHMRExportParityCoverage(t *testing.T) {
+	apiSource := strings.Join([]string{
+		"export interface HotContext { data: any }",
+		"export interface HotAcceptContext { moduleId: string }",
+		"export const hot: HotContext;",
+	}, "\n")
+	hmrDecl := strings.Join([]string{
+		"export interface HotContext { data: any }",
+		"export interface HotAcceptContext { moduleId: string }",
+		"export const hot: HotContext;",
+	}, "\n")
+	cleanFiles := map[string]string{
+		"packages/core/src/hmr/api.ts": apiSource,
+		"packages/core/hmr.d.ts":       hmrDecl,
+		"src/index.ts":                 `export * from "@mygo-tsx/core/hmr";`,
+	}
+	cleanRoot := makeParityFixture(t, cleanFiles)
+	// The source/declaration external module maps must resolve
+	// @mygo-tsx/core/hmr so a barrel re-export is followed.
+	exports, errs := CollectModuleExports(cleanRoot, "src/index.ts", CollectOptions{Mode: "source"})
+	if len(errs) != 0 {
+		t.Fatalf("hmr source export collection errors = %#v", errs)
+	}
+	for _, name := range []string{"hot", "HotContext", "HotAcceptContext"} {
+		if exports[name] == "" {
+			t.Fatalf("@mygo-tsx/core/hmr re-export %q not resolved: %#v", name, exports)
+		}
+	}
+	config := []PackageParityConfig{{
+		Name:        "@mygo-tsx/core/hmr",
+		Source:      "packages/core/src/hmr/api.ts",
+		Declaration: "packages/core/hmr.d.ts",
+	}}
+	if issues, _ := CheckPackageExportParity(cleanRoot, config); len(issues) != 0 {
+		t.Fatalf("clean hmr parity issues = %#v", issues)
+	}
+	driftFiles := map[string]string{}
+	for k, v := range cleanFiles {
+		driftFiles[k] = v
+	}
+	driftFiles["packages/core/hmr.d.ts"] = "export interface HotContext { data: any }\n"
+	driftIssues, _ := CheckPackageExportParity(makeParityFixture(t, driftFiles), config)
+	if joined := strings.Join(driftIssues, "\n"); !strings.Contains(joined, "missing in packages/core/hmr.d.ts: hot") {
+		t.Fatalf("hmr declaration drift not reported:\n%s", joined)
+	}
+	// The repository parity configuration must include the hmr entry.
+	found := false
+	for _, cfg := range PackageExportParityConfig {
+		if cfg.Name == "@mygo-tsx/core/hmr" && cfg.Source == "packages/core/src/hmr/api.ts" && cfg.Declaration == "packages/core/hmr.d.ts" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("@mygo-tsx/core/hmr missing from PackageExportParityConfig")
+	}
+}
+
 func findRepoRootForTest(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()

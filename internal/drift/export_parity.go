@@ -397,10 +397,12 @@ var defaultExternalModules = map[string]externalModuleMap{
 	"source": {
 		"@mygo-tsx/core":             "packages/core/src/index.ts",
 		"@mygo-tsx/core/jsx-runtime": "packages/core/src/jsx-runtime.ts",
+		"@mygo-tsx/core/hmr":         "packages/core/src/hmr/api.ts",
 	},
 	"declaration": {
 		"@mygo-tsx/core":             "packages/core/index.d.ts",
 		"@mygo-tsx/core/jsx-runtime": "packages/core/jsx-runtime.d.ts",
+		"@mygo-tsx/core/hmr":         "packages/core/hmr.d.ts",
 	},
 }
 
@@ -776,6 +778,11 @@ var PackageExportParityConfig = []PackageParityConfig{
 		Source:                 "packages/core/src/jsx-runtime.ts",
 		Declaration:            "packages/core/jsx-runtime.d.ts",
 		AllowedDeclarationOnly: []string{"JSX"},
+	},
+	{
+		Name:        "@mygo-tsx/core/hmr",
+		Source:      "packages/core/src/hmr/api.ts",
+		Declaration: "packages/core/hmr.d.ts",
 	},
 	{
 		Name:        "@mygo-tsx/core bridge",
