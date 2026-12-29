@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "skipLibCheck": false
+  },
+  "include": [
+    "examples/typed-bindings/src/**/*.tsx",
+    "examples/typed-bindings/src/**/*.d.ts",
+    "packages/core/*.d.ts",
+    "packages/core/src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/dist"
+  ]
+}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -282,6 +283,9 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 		names := make([]string, 0, len(exports))
 		for name := range exports {
 			if !jsIdent.MatchString(name) {
+				if entry.kind == "service" {
+					return nil, nil, fmt.Errorf("registry: service %q: export %q is not a valid JS identifier", spec, name)
+				}
 				return nil, nil, fmt.Errorf("registry: module %q export %q is not a valid JS identifier", spec, name)
 			}
 			names = append(names, name)
@@ -290,7 +294,7 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 		globalName := randomGlobalName()
 		var b strings.Builder
 		fmt.Fprintf(&b, "const host = globalThis[%q];\n", globalName)
-		fmt.Fprintf(&b, "if (!host) throw new Error('mygo-tsx host module %s is not installed');\n", spec)
+		fmt.Fprintf(&b, "if (!host) throw new Error(%s);\n", strconv.Quote("mygo-tsx host module "+spec+" is not installed"))
 		fmt.Fprintf(&b, "delete globalThis[%q];\n", globalName)
 		for _, name := range names {
 			fmt.Fprintf(&b, "export function %s(...args) { return host.%s(...args); }\n", name, name)

@@ -48,16 +48,18 @@ type structMeta struct {
 }
 
 type serviceBuilder struct {
-	specifier string
-	meta      map[reflect.Type]*structMeta
-	visiting  map[reflect.Type]bool
+	specifier  string
+	servicePkg string
+	meta       map[reflect.Type]*structMeta
+	visiting   map[reflect.Type]bool
 }
 
-func newServiceBuilder(specifier string) *serviceBuilder {
+func newServiceBuilder(specifier, servicePkg string) *serviceBuilder {
 	return &serviceBuilder{
-		specifier: specifier,
-		meta:      make(map[reflect.Type]*structMeta),
-		visiting:  make(map[reflect.Type]bool),
+		specifier:  specifier,
+		servicePkg: servicePkg,
+		meta:       make(map[reflect.Type]*structMeta),
+		visiting:   make(map[reflect.Type]bool),
 	}
 }
 
@@ -129,7 +131,15 @@ func buildServiceExports(specifier string, sess HostSession, service any) (map[s
 			return nil, fmt.Errorf("service %q: %w", specifier, err)
 		}
 	}
-	b := newServiceBuilder(specifier)
+	servicePkg := ""
+	serviceType := rv.Type()
+	if serviceType.Kind() == reflect.Ptr {
+		serviceType = serviceType.Elem()
+	}
+	if serviceType.Name() != "" {
+		servicePkg = serviceType.PkgPath()
+	}
+	b := newServiceBuilder(specifier, servicePkg)
 	exports := make(map[string]runtime.HostFunc)
 	typ := rv.Type()
 	for i := 0; i < typ.NumMethod(); i++ {
@@ -236,7 +246,7 @@ func (b *serviceBuilder) bindMethod(name string, method reflect.Value, mt reflec
 		defer func() {
 			if rec := recover(); rec != nil {
 				out = nil
-				err = fmt.Errorf("service %q: method %q panicked: %v", b.specifier, name, rec)
+				err = fmt.Errorf("service %q: method %q: panicked: %v", b.specifier, name, rec)
 			}
 		}()
 		if len(args) != len(params) {
@@ -278,6 +288,17 @@ func (b *serviceBuilder) validateType(t reflect.Type, where string) error {
 	}
 	if t == timeType {
 		return nil
+	}
+	if t.Name() != "" {
+		if strings.Contains(t.Name(), "[") {
+			return fmt.Errorf("%s: generic type %s is not supported", where, t)
+		}
+		if pkgPath := t.PkgPath(); pkgPath != "" && pkgPath != b.servicePkg {
+			return fmt.Errorf("%s: unsupported external type %s.%s (only time.Time is supported across packages)", where, pkgPath, t.Name())
+		}
+	}
+	if t.Kind() == reflect.Struct && t.Name() == "" {
+		return fmt.Errorf("%s: anonymous struct type is not supported; declare a named struct type", where)
 	}
 	switch t.Kind() {
 	case reflect.Bool, reflect.String,
@@ -332,11 +353,11 @@ func (b *serviceBuilder) validateStruct(t reflect.Type, where string) error {
 	seenNames := make(map[string]bool)
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		if f.PkgPath != "" {
-			continue // unexported
-		}
 		if f.Anonymous {
 			return fmt.Errorf("%s: embedded field %q (%s) is not supported; use a named field", where, f.Name, f.Type)
+		}
+		if f.PkgPath != "" {
+			continue // unexported
 		}
 		tag := f.Tag.Get("json")
 		if tag == "-" {
@@ -416,7 +437,7 @@ func (b *serviceBuilder) decodeValue(v any, t reflect.Type, path string, depth i
 		}
 		out := reflect.New(t.Elem())
 		out.Elem().Set(elem)
-		return out, nil
+		return out.Convert(t), nil
 	case reflect.Bool:
 		x, ok := v.(bool)
 		if !ok {

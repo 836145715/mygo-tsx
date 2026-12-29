@@ -22,7 +22,8 @@
     "test:core": "node scripts/test-core.mjs",
     "test:mygoui": "node scripts/test-mygoui.mjs",
     "typecheck:example": "tsc -p tsconfig.json",
-    "typecheck:examples": "tsc -p tsconfig.json"
+    "typecheck:examples": "tsc -p tsconfig.json",
+    "typecheck:typed-bindings": "tsc -p tsconfig.typed-bindings.json"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

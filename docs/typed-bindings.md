@@ -28,6 +28,8 @@ npm run build:typed-bindings
 
 # 类型检查（tsconfig 已包含 examples/**/*.d.ts 与 tsx）
 npm run typecheck:examples
+# 严格校验生成的 .d.ts（skipLibCheck=false；typecheck:examples 默认跳过 .d.ts 内部检查）
+npm run typecheck:typed-bindings
 
 # 无头测试（真实 CLI 构建 TSX + ui.NewTester）
 CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
@@ -113,7 +115,7 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 // ServiceFactory = func(sess HostSession) any
 ```
 
-- **factory 每个 Session 调用一次**：每个 `Instance`（以及每次 `Instance.Reload`）都会得到独立 service 实例；多实例互不污染。factory 返回 `nil`、非 struct 值、nil 指针，或值 struct 缺少指针接收者方法时会得到明确错误（见 §2.4）。
+- **factory 每个 Session 调用一次**：每个 `Instance`（以及每次 `Instance.Reload`）都会调用 factory；多实例互不污染。每次 Session 创建会实例化 Engine 中**所有**已注册 service（包括 UI 未 import 的），并在 Session 清理时关闭。factory 返回 `nil`、非 struct 值、nil 指针，或值 struct 缺少指针接收者导出方法时会得到明确错误（见 §2.4）。
 - **命名规则**：JS 导出名 = **Go 导出方法名原样**（PascalCase，例如 `Add`、`Divide`），生成器与运行时完全一致。未导出方法（`hidden`）与所有字段均忽略。当前不提供 lowerCamel 配置，避免生成器与运行时命名漂移；如需不同 JS 名字请在 TSX 侧 `import { Add as add } from "host:calculator"` 重命名。
 - **同 specifier 冲突**：`RegisterService` 与 `RegisterModule` 共用 specifier 空间。重复注册 service、或同一 specifier 已注册为 module/service 会立即返回错误（错误信息说明冲突类型）；注册 module 遇到已注册 service 同样报错。不同 Engine 的注册表互相隔离。
 - **自动绑定校验**：factory 返回实例后立即反射扫描方法；任何不支持签名都会让 `Load` / `Reload` 失败并返回包含 `service "host:xxx"`、`method "Name"` 与原因的错误，不会静默跳过方法。
@@ -123,10 +125,10 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 
 - **实例创建**：`Instance.Load` 和 `Instance.Reload` 生成新 Session 时调用一次 factory。
 - **清理**：
-  - 若 service 实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()`，运行时在 Session 关闭或 Reload 时自动调用（优先 `Close`，其次 `Dispose`；重复调用有 recover 保护）。
+  - 若 service 实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()`，运行时在 Session 关闭或 Reload 时自动调用（优先 `Close`，其次 `Dispose`；清理回调中的 panic 有 recover 保护，`Close`/`Dispose` 返回的 `error` 在清理路径被忽略）。
   - factory 也可调用 `sess.OnCleanup(fn)` 注册额外清理；清理按 Session `OnCleanup` 栈的后进先出顺序执行。
   - **生命周期钩子不导出给 JS**：精确为 `Close()`、`Close() error`、`Dispose()`、`Dispose() error` 的方法不会被绑定为模块导出，避免 JS 提前关闭或重复清理；需要可调用的关闭操作请另命名（例如 `Shutdown`）。其他签名同名方法（例如 `Close(reason string)`）按普通方法绑定。
-- **Reload 顺序**：旧 Session 停止/清理（旧 service 清理运行）→ 新 Session 创建（factory 重新调用）→ 新 UI 挂载；旧实例状态不泄漏到新实例。`Close` 后再次调用返回错误，`Done()` 在 UI 清理排空后关闭。
+- **Reload 与清理顺序**：Reload 先为新 Session 预构建 host modules（此时所有 service factory 已重新调用、新实例已创建），再停止并清理旧 Session（旧 service 的 `Close`/`Dispose`/`OnCleanup` 运行），最后挂载新 UI。因此不要假设“旧资源已释放”后新 factory 才执行；如需独占资源交接，请在宿主 factory 中显式协调。若新 service 绑定校验或模块编译失败，旧 Session 保持运行，已创建的新 service 会被清理。旧实例状态不泄漏到新实例。`Instance.Close` 幂等（重复调用返回 `nil`），`Close` 后调用 `Reload` 返回 `ErrClosed`，`Done()` 在 UI 清理排空后关闭。
 - **首次清理失败处理**：若 factory 返回的 service 绑定校验失败且实现了清理接口，会在返回错误前尝试清理已创建实例；factory 自身 panic 会转换为明确错误（不会导致 Go 进程 panic）。
 
 ### 2.3 同步执行与线程模型
@@ -140,8 +142,8 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 
 - **未注册的 `host:*` 不可 import**：与 `RegisterModule` 相同，Resolver 仅在 Engine 注册表中解析说明符；未注册模块在链接期返回 `CompileError`。
 - **导出边界**：只绑定 struct 的导出方法；字段永不暴露为 JS 数据；未导出方法/字段忽略。JS 无法访问 Go 对象、指针或函数值本身，只得到经校验/序列化的 JSON 形状值。
-- **权限仍由 service 承担**：和宿主模块一致，同一 Engine 所有已注册 specifier 在链接期可见，模块权限边界最终由 service 方法自身的参数/身份校验（例如 `sess.ID()` 或宿主捕获的权限策略）负责；不要依赖“未被 import 就绝对不可调用”。运行时只为实际 import 的模块临时安装随机全局名并在模块顶层删除。
-- **JS → Go 校验**：参数数量必须精确匹配（缺失/多余参数报错）；类型不匹配、`null`/`undefined` 用于非 nullable 目标、非整数传给整数参数、超出目标整数范围、超出 JS 安全整数范围、NaN/Inf、数组/对象/未知字段/缺失必填字段等均返回明确错误。所有错误在 JS 侧都是可 `try/catch` 的异常（`Error.message` 含 `service "..."`、`method "..."` 与原因）；`HostFunc`/反射调用 panic 也被 recover 并转换为异常，不会导致 Go 进程 panic。
+- **权限仍由 service 承担**：和宿主模块一致，同一 Engine 所有已注册 specifier 在链接期可见，模块权限边界最终由 service 方法自身的参数/身份校验（例如 `sess.ID()` 或宿主捕获的权限策略）负责；不要依赖“未被 import 就绝对不可调用”。运行时只为实际 import 的模块临时安装随机全局名；虚拟模块顶层捕获并删除该全局，运行时随后将其重置为 `undefined`（该属性名可能仍以 `undefined` 值残留，但已无能力对象），未 import 的模块不会安装全局。
+- **JS → Go 校验**：参数数量必须精确匹配（缺失/多余参数报错）；类型不匹配、`null`/`undefined` 用于非 nullable 目标、非整数传给整数参数、超出目标整数范围、超出 JS 安全整数范围、NaN/Inf、数组/对象/未知字段/缺失必填字段等均返回明确错误。Go 侧 service/参数校验、`error` 返回与方法 panic 在 JS 侧都是可 `try/catch` 的异常（`Error.message` 含 `service "..."`、`method "..."` 与原因）；若 JS 侧参数转换阶段就失败（如对象 getter / Proxy trap 抛错），会以桥接异常 `bridge error (<Method>): invalid argument <0-based>: ...` 抛出（可捕获，但不含 `service` 前缀、索引为 0 起始）。`HostFunc`/反射调用 panic 也被 recover 并转换为异常，不会导致 Go 进程 panic。
 - **Go `error` 返回**：非 nil `error` 在 JS 侧作为异常抛出（同样带 service/method 上下文），`(T, error)` 出错时不返回 T；`error`-only 方法成功返回 `undefined`（TS `void`）。无返回值方法返回 `undefined`。
 - **返回转换**：由运行时安全转换为 JSON 兼容值后经 moejs `FromGo` 写入 JS，不会把 Go 指针/函数/channel 带过桥。
 
@@ -157,11 +159,11 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 | `uint` / `uint8` / `uint16` / `uint32` / `uint64` / `uintptr` | `number` | 同上，且必须非负；范围按目标位宽检查 |
 | `float32` / `float64` | `number` | 接受任意有限 number；拒绝 NaN/Inf；`float32` 溢出报错 |
 | `[]T`（T 可递归） | `T[]` | 接受 JS 数组；`null`/`undefined` 接受为 nil slice；越界元素校验错误带索引；返回值 nil slice 规范化为 `[]` |
-| `map[string]T`（T 可递归） | `Record<string, T>` | 只支持 string key（含底层 string 的命名类型）；接受 JS 普通对象；`null` 接受为 nil map；返回值 nil map 规范化为 `{}` |
-| `*T`（单层指针） | `T \| null` | `null`/`undefined` 接受为 nil 指针；非 nil 递归校验 `T`；返回 nil 指针序列化为 `null`。指针的指针（`**T`）不支持，明确报错 |
+| `map[string]T`（T 可递归） | `Record<string, T>`（模块内存在名为 `Record` 的 DTO 时用等价的 `{ [key: string]: T }`） | 只支持 string key（含底层 string 的命名类型）；接受 JS 普通对象；`null` 接受为 nil map；返回值 nil map 规范化为 `{}` |
+| `*T`（单层指针，含底层为 `*T` 的命名类型） | `T \| null` | `null`/`undefined` 接受为 nil 指针；非 nil 递归校验 `T`；返回 nil 指针序列化为 `null`。指针的指针（`**T` 或 `*P` 其中 `P` 为命名指针类型）不支持，明确报错 |
 | `time.Time` | `string` | 参数接受 RFC3339 / RFC3339Nano 字符串，也接受 JS `Date`（moejs 导出为 `time.Time`）；返回值格式化为 RFC3339Nano 字符串（保留时区偏移） |
 | Go struct（具名、同包） | `interface`（导出在本模块内） | 字段按 `json` tag 映射：`json:"name"` → 属性 `name`；无 tag 用 Go 字段名；`json:"-"` 跳过；未导出字段跳过；嵌套 struct/pointer/slice/map 递归生成并去重（递归 struct 生成自引用 interface） |
-| 匿名 struct、其他包 struct | — | 明确报错（跨包仅支持 `time.Time`；请在绑定包声明本地 DTO struct） |
+| 匿名 struct、其他包具名类型、泛型实例化类型 | — | 明确报错（跨包仅支持 `time.Time`；泛型实例化如 `Box[int]` 不支持；请在绑定包声明本地非泛型 DTO struct） |
 
 ### 3.1 struct 字段、json tag 与 `omitempty`
 
@@ -171,9 +173,10 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 - 无 `omitempty` 的字段：
   - TS 为必填属性；输入必须存在该 key（可为 `null` 仅当类型是 pointer/slice/map），缺失报 `missing required field "..."`。
   - 返回值必输出该 key；nil slice/map 输出 `[]`/`{}`（见上表）。
-- 未知输入字段报 `unknown field "..."`；`json` tag 只支持 `omitempty` 选项，`string` 等其他选项明确报错；同一 struct 中重复的 JSON 字段名报错；embedded（匿名）字段不支持并明确报错（请改为具名字段）。
-- 命名类型（`type UserID string`、`type Scores map[string]int` 等）按底层类型映射为 `string` / `Record<...>` / 数组等；具名 struct 按结构生成 interface。
-- 参数名：生成器保留 Go 参数名（非法/保留字时退化为 `argN`）；不影响运行时。
+- 未知输入字段报 `unknown field "..."`；`json` tag 只支持 `omitempty` 选项，`string` 等其他选项明确报错；同一 struct 中重复的 JSON 字段名报错；embedded（匿名）字段不支持（包括未导出的匿名嵌入）并明确报错（请改为具名字段）。
+- 命名类型（`type UserID string`、`type Scores map[string]int`、`type MaybeName *string` 等）按底层类型映射为 `string` / `Record<...>` / 数组 / 可空指针等；具名 struct 按结构生成 interface。注意本地定义的 `type MyTime time.Time` 不会自动按 `time.Time` 处理，而是按 struct 字段（通常为空 interface）映射；需要时间类型请直接使用 `time.Time`。
+- JSON tag 属性名不是合法 TS 标识符或是 TS 保留字时，生成器在 `.d.ts` 中加引号（例如 `"a-b"`、`"default"`）；运行时按原始字符串键收发。
+- 参数名：生成器保留 Go 参数名；空白 `_`、非法/保留字或重名时退化为 `arg1`、`arg2`…（若仍冲突则追加 `_1` 等后缀保证唯一）；不影响运行时。
 
 ### 3.2 返回值形态
 
@@ -191,10 +194,10 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 - `chan`、`func`、`interface` / `any`（仅允许末尾 `error` 返回）、`complex64/128`、`unsafe.Pointer`
 - 固定长度数组 `[N]T`（请用 `[]T`）
 - `map[K]T` 且 K 不是 string
-- 指针的指针 `**T`
-- 匿名 struct、其他包 struct（`time.Time` 除外）
-- 变参方法（`func (s *S) M(args ...T)`）、泛型类型参数
-- 结构体字段中的 embedded 匿名嵌入、不支持的 json tag 选项、重复 json 字段名
+- 指针的指针 `**T`（包括 `*P` 其中 `P` 为命名指针类型）
+- 匿名 struct、其他包具名类型（包括 `time.Duration`、`url.URL` 等；仅 `time.Time` 例外）、泛型类型参数与泛型实例化 DTO（如 `Box[int]`）
+- 变参方法（`func (s *S) M(args ...T)`）、方法名含非 ASCII 字符（无法作为 JS 导出标识符）
+- 结构体字段中的 embedded 匿名嵌入（含未导出匿名嵌入）、不支持的 json tag 选项、重复 json 字段名
 
 错误示例：
 
@@ -221,7 +224,7 @@ go run ./cmd/mygotsx-bindings \
 
 | 参数 | 说明 |
 | --- | --- |
-| `--pkg <go-package>` | 必填；传给 `go list` 的包（相对路径如 `./bindings` 或 `./examples/.../bindings`） |
+| `--pkg <go-package>` | 必填；传给 `go list` 的单个包（相对路径如 `./bindings` 或 `./examples/.../bindings`；匹配多个包的 pattern 如 `./...` 报错） |
 | `--out <file.d.ts>` | 必填；输出路径（自动创建父目录） |
 | `--check` | 不写入；比较生成结果与现有 `--out` 文件，完全一致退出 0，不一致或文件缺失/不可读退出非 0（便于 dev/CI 门禁） |
 | `--bind host:name=Type` | 可选、可重复；手动映射 specifier → 同包 struct 类型（可写 `*Type`）；与源码标记合并，重复 specifier 报错 |
@@ -246,7 +249,7 @@ type Calculator struct{}
 - 每个 service 输出一个 `declare module "host:<name>" { ... }`；模块按 specifier 排序，方法按方法名排序，interface 按类型名排序，输出确定性（重复生成字节一致，`--check` 可靠）。
 - 方法声明：`export function Method(param: Type, ...): ReturnType;`，名称 = Go 导出方法名原样。
 - 相关 struct interface 按需递归收集并在**模块内去重**（同一 module 内多个方法共用的 struct 只生成一次；递归 struct 生成自引用 interface）。每个模块只包含它用到/递归引用的 struct。
-- JSON tag → 属性名与运行时一致；`omitempty` → 可选 `?`；pointer → `T | null`；`swagger` 等非 `json` tag 忽略；`json:"-"` 与未导出字段不生成。
+- JSON tag → 属性名与运行时一致；`omitempty` → 可选 `?`；pointer → `T | null`（含命名指针类型）；`swagger` 等非 `json` tag 忽略；`json:"-"` 与未导出字段不生成；非标识符/保留字属性名加引号；模块内存在名为 `Record` 的 struct 时 map 类型用等价的 `{ [key: string]: T }` 避免遮蔽全局 `Record`。
 - Go doc comment 转为 JSDoc；带 `error` 返回的方法额外附 `@throws {Error} When the Go method returns a non-nil error.`。
 - 类型映射见 §3；遇到不支持的 Go 类型/签名直接返回非 0 错误并指出 service、方法、字段路径/类型，**不会降级为 `any`**。
 - 实现只使用 Go 标准库：`go list -json`（目标包与 `-deps -export` 导出数据）、`go/parser`、`go/types`、`go/importer.ForCompiler("gc", ...)`、`go/ast`；**未新增任何 Go 模块依赖**（`go.mod` 不变）。
@@ -254,6 +257,7 @@ type Calculator struct{}
 ### 4.3 接入 TSX / 类型检查
 
 - 在 entry TSX 顶部加 `/// <reference path="./host-bindings.d.ts" />`（或确保 tsconfig `include` 覆盖该 `.d.ts`，本仓库 `tsconfig.json` 已包含 `examples/**/*.d.ts`）。
+- 注意本仓库 `tsconfig.json` 默认 `skipLibCheck: true`（`typecheck:examples` 不会检查 `.d.ts` 内部错误）；可用 `npm run typecheck:typed-bindings`（`tsconfig.typed-bindings.json`，设置 `skipLibCheck: false`）严格校验生成的声明与示例 TSX。
 - 生成文件为 ambient module declaration，`import { Method } from "host:calculator"` 与 `import type { Operation, Result } from "host:calculator"` 均可获得类型；`@mygo-tsx/cli`/`compiler/` 将 `host:*` 裸说明符保留为 external，由运行时解析，`import type` 在构建时被剥离。
 - `--check` 示例：
 
@@ -278,11 +282,13 @@ go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out exa
 
 - 仅同步方法调用；不支持返回 Promise/异步结果、`context.Context` 注入/取消、长耗时任务抢占或批量 RPC。
 - 不支持事件订阅/回调（`on*`）、Go 侧主动推送（如需高频/推送请使用 `Engine.NewStream()` + 自定义 Widget / `RegisterModule`）。
-- 命名固定为 Go 导出方法名原样，暂无 lowerCamel 配置开关。
-- struct 仅支持同包本地 DTO（`time.Time` 例外）；不支持 embedded 字段、跨包 struct、匿名 struct、`encoding/json` 的 `string` tag 选项等。
+- 命名固定为 Go 导出方法名原样，暂无 lowerCamel 配置开关；方法名必须是 ASCII JS 标识符（非 ASCII 导出方法生成器/运行时都明确报错）。
+- struct 仅支持同包本地 DTO（`time.Time` 例外）；不支持 embedded 字段、跨包具名类型、匿名 struct、泛型实例化、`encoding/json` 的 `string` tag 选项等。
 - 大整数：JS number 精度上限为 ±2^53-1；整数参数超出安全范围明确拒绝，返回值中的大整数仍按 JS number 呈现（可能损失精度）。
+- 参数/返回值经 struct/slice/map/pointer 的嵌套深度上限为 64 层（递归数据也受此限制），超出时调用返回明确错误；建议拆分过深的 DTO。
 - `time.Time` 仅按 RFC3339Nano 字符串/Date 互通，不做自定义时区/格式转换。
 - 生成器一次处理单个 Go 包；不生成 TS wrapper 模块（TSX 直接 `import` 函数即可；类型声明为 ambient `.d.ts`）。
+- 每个 Session 会实例化全部已注册 service（即使 UI 未 import），且 Reload 时新 service factory 先于旧 Session 清理执行；资源成本高或独占资源的 service 请在宿主侧协调或延迟分配资源。
 
 后续可考虑（按优先级）：
 
