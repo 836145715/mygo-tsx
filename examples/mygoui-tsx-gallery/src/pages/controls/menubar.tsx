@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcMenubar } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const menubarMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Navigate several command menus in one row.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -27,9 +27,7 @@ export const menubarMeta: ControlMeta = {
   ],
   accessibility: "The row has role=menubar with menubutton triggers reporting aria-expanded; open panels have role=menu with focusable menu items.",
   related: ["Menu", "Context Menu", "Menubar (UIArc)"],
-};
-
-export function MenubarPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const openMenu = signal("");
@@ -78,4 +76,4 @@ export function MenubarPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

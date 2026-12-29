@@ -1,11 +1,11 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcScrollArea } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 const EVENTS = Array.from({ length: 24 }, (_, i) => "Event " + (i + 1) + " · build log line");
 
-export const scrollAreaMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Compose a viewport with native wheel, drag and visible scrollbars.",
   code: [
     'import { UIArcScrollArea } from "mygoui-tsx";',
@@ -26,9 +26,7 @@ export const scrollAreaMeta: ControlMeta = {
   ],
   accessibility: "The native ScrollView exposes role=scroll with a named region; scroll bars are drag targets and keyboard focus scrolls items into view.",
   related: ["Scroll bar in Gallery", "Scroll area (UIArc)", "Separator"],
-};
-
-export function ScrollAreaPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   return (
@@ -49,4 +47,4 @@ export function ScrollAreaPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>scroll-area: wheel or drag the visible scrollbar</Text>
     </Column>
   );
-}
+});

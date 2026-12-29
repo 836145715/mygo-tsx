@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcPasswordField } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const passwordFieldMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Reveal or mask a password with a linked toggle.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -25,9 +25,7 @@ export const passwordFieldMeta: ControlMeta = {
   ],
   accessibility: "The native password flag hides bullets from copy/cut and assistive technology until revealed; the toggle announces aria-expanded.",
   related: ["Input", "Field", "Password input (UIArc)"],
-};
-
-export function PasswordFieldPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const secret = signal("hunter2");
@@ -56,4 +54,4 @@ export function PasswordFieldPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

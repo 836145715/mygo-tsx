@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcPopover } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const popoverMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Compare anchored floating panels on a trigger.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -28,9 +28,7 @@ export const popoverMeta: ControlMeta = {
   ],
   accessibility: "MyGo PopoverBase gives the panel native popup semantics and dismisses on outside press/Escape; the trigger label is limited to text with anchorStyle (G31).",
   related: ["Tooltip", "Preview Card", "Popover (UIArc)"],
-};
-
-export function PopoverPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -51,4 +49,4 @@ export function PopoverPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

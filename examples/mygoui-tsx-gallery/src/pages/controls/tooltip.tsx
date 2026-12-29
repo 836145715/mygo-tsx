@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcTooltip } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const tooltipMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Attach a short hint to a named control.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const tooltipMeta: ControlMeta = {
   ],
   accessibility: "The hint panel has role=tooltip named by its text; the trigger keeps its own action label. Hover-only timing needs pointer-enter events not yet exposed, so focus and activation drive visibility.",
   related: ["Popover", "Preview Card", "Tooltip (UIArc)"],
-};
-
-export function TooltipPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -51,4 +49,4 @@ export function TooltipPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "tooltip: " + (open.get() ? "open" : "closed")}</Text>
     </Column>
   );
-}
+});

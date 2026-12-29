@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcCollapsible } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const collapsibleMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Show a panel only while its trigger is expanded.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -27,9 +27,7 @@ export const collapsibleMeta: ControlMeta = {
   ],
   accessibility: "The trigger announces aria-expanded and names the panel region.",
   related: ["Accordion", "Tabs", "Collapsible (UIArc)"],
-};
-
-export function CollapsiblePreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -54,4 +52,4 @@ export function CollapsiblePreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

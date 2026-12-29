@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcMenu } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const menuMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Present commands or mutually exclusive choices in a popup.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -31,9 +31,7 @@ export const menuMeta: ControlMeta = {
   ],
   accessibility: "MyGo's native popup menu supplies menu/menuitem keyboard handling, checked/disabled/danger items and Escape/outside dismissal; panel visuals follow the native theme palette.",
   related: ["Context Menu", "Menubar", "Menu (UIArc)"],
-};
-
-export function MenuPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const last = signal("none");
@@ -63,4 +61,4 @@ export function MenuPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

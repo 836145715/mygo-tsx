@@ -1,10 +1,10 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import { UIArcButton, UIArcIcon, UIARC_ICONS } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const buttonMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Style a single action and respond to activation with OnClick.",
   code: [
     'import { UIArcButton, UIArcIcon, UIARC_ICONS, Palette, signal } from "mygoui-tsx";',
@@ -36,9 +36,7 @@ export const buttonMeta: ControlMeta = {
   keyboard: [{ keys: "Enter / Space", description: "Run the action." }],
   accessibility: "Give icon-only buttons an action name.",
   related: ["Button (UIArc)", "Toolbar", "Toggle"],
-};
-
-export function ButtonPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { t, reduce, stateStyle } = previewContext(app);
 
@@ -129,4 +127,4 @@ export function ButtonPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

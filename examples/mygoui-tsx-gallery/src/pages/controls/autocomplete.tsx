@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcAutocomplete } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const autocompleteMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Suggest completions while allowing free text.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const autocompleteMeta: ControlMeta = {
   ],
   accessibility: "The editor is a combobox whose value may remain arbitrary free text; suggestions are listbox options. Escape is not consumable yet (G25).",
   related: ["Combobox", "Select", "Autocomplete (UIArc)"],
-};
-
-export function AutocompletePreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const country = signal("Ar");
@@ -53,4 +51,4 @@ export function AutocompletePreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

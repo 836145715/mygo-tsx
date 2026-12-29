@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcInput } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const inputMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Edit a single line of text using a native editor.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -31,9 +31,7 @@ export const inputMeta: ControlMeta = {
   ],
   accessibility: "Native TextInput owns role=textbox, caret, selection and IME; keep the label stable after typing.",
   related: ["Field", "Password Field", "Text input (UIArc)"],
-};
-
-export function InputPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const name = signal("Coastal trails");
@@ -56,4 +54,4 @@ export function InputPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

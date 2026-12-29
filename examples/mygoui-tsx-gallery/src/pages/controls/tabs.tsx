@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcTabs } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const tabsMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Switch panels while preserving their local state.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const tabsMeta: ControlMeta = {
   ],
   accessibility: "Tabs have role=tab with selected state; panels have role=tabpanel named by the active tab. Arrow focus does not auto-activate yet (G25).",
   related: ["Accordion", "Document tabs (UIArc)", "Tabs (UIArc)"],
-};
-
-export function TabsPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const tab = signal("account");
@@ -52,4 +50,4 @@ export function TabsPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

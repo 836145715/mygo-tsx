@@ -1,10 +1,10 @@
 import { Column, Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import { UIArcButton, UIArcToggle, UIArcToolbar, alpha } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const toolbarMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Group actions and toggles into a keyboard-navigable row.",
   code: [
     '<UIArcToolbar label="Text formatting">',
@@ -22,9 +22,7 @@ export const toolbarMeta: ControlMeta = {
   keyboard: [{ keys: "Arrow keys · Home / End", description: "Move between tools; Tab enters and leaves once." }],
   accessibility: "Name individual tools by the action they perform; role=toolbar exposes a single Tab stop.",
   related: ["Button", "Toggle", "Toggle Group"],
-};
-
-export function ToolbarPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { t, reduce, stateStyle } = previewContext(app);
 
@@ -98,4 +96,4 @@ export function ToolbarPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

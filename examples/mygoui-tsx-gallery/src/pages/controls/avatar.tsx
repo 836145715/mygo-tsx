@@ -1,12 +1,12 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcAvatar, UIArcButton, avatarInitials } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 const PHOTO =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#7747ff"/><circle cx="20" cy="18" r="8" fill="#ffffff"/></svg>';
 
-export const avatarMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Display an image or initials based on loading state.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -28,9 +28,7 @@ export const avatarMeta: ControlMeta = {
   ],
   accessibility: "The root is a named group carrying the person's name; decorative initials are hidden from assistive technology so the name is announced once.",
   related: ["Badge", "Avatar & Group (UIArc)", "Status dot (UIArc)"],
-};
-
-export function AvatarPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const status = signal<"loading" | "loaded" | "error">("loading");
@@ -62,4 +60,4 @@ export function AvatarPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

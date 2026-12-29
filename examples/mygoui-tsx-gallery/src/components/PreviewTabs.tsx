@@ -44,39 +44,52 @@ export function PreviewTabs(props: PreviewTabsProps) {
     active: () => boolean,
     label: string,
     icon: "Eye" | "Code"
-  ) => (
-    <>
-      <Row style={() => ({ direction: "horizontal", align: "center", gap: 6 })}>
-        <UIArcIcon
-          name={icon}
-          size={14}
+  ) => {
+    const fg = () => (active() ? t().foreground : t().textSecondary);
+    return (
+      <>
+        <Row style={() => ({ direction: "horizontal", align: "center", gap: 6 })}>
+          <UIArcIcon name={icon} size={14} style={() => ({ fg: fg() })} />
+          <Text
+            style={() => ({
+              fg: fg(),
+              fontSize: 14,
+              fontWeight: 500,
+              noWrap: true,
+            })}
+          >
+            {label}
+          </Text>
+        </Row>
+        <Box
           style={() => ({
-            fg: active() ? t().foreground : t().textSecondary,
+            w: "fill",
+            h: 2,
+            radius: 1,
+            shrink: 0,
+            bg: active() ? t().foreground : "#00000000",
+            animate: { colors: true },
           })}
         />
-        <Text
-          style={() => ({
-            fg: active() ? t().foreground : t().textSecondary,
-            fontSize: 14,
-            fontWeight: 500,
-            noWrap: true,
-          })}
-        >
-          {label}
-        </Text>
-      </Row>
-      <Box
-        style={() => ({
-          w: "fill",
-          h: 2,
-          radius: 1,
-          shrink: 0,
-          bg: active() ? t().foreground : "#00000000",
-          animate: { colors: true },
-        })}
-      />
-    </>
-  );
+      </>
+    );
+  };
+
+  const renderTab = (id: string, label: string, icon: "Eye" | "Code") => {
+    const active = () => activeTab.get() === id;
+    return (
+      <ButtonBase
+        key={id}
+        label={label}
+        role="tab"
+        accessSelected={active}
+        onClick={() => activeTab.set(id)}
+        style={tabStyle(active)}
+      >
+        {tabContent(active, label, icon)}
+      </ButtonBase>
+    );
+  };
 
   return (
     <Column style={{ w: "fill", gap: 14 }}>
@@ -92,24 +105,8 @@ export function PreviewTabs(props: PreviewTabsProps) {
           shrink: 0,
         })}
       >
-        <ButtonBase
-          label="Preview"
-          role="tab"
-          accessSelected={() => activeTab.get() === "preview"}
-          onClick={() => activeTab.set("preview")}
-          style={tabStyle(() => activeTab.get() === "preview")}
-        >
-          {tabContent(() => activeTab.get() === "preview", "Preview", "Eye")}
-        </ButtonBase>
-        <ButtonBase
-          label="Code"
-          role="tab"
-          accessSelected={() => activeTab.get() === "code"}
-          onClick={() => activeTab.set("code")}
-          style={tabStyle(() => activeTab.get() === "code")}
-        >
-          {tabContent(() => activeTab.get() === "code", "Code", "Code")}
-        </ButtonBase>
+        {renderTab("preview", "Preview", "Eye")}
+        {renderTab("code", "Code", "Code")}
       </Row>
 
       <Show when={() => activeTab.get() === "preview"}>

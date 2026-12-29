@@ -1,9 +1,9 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcDialog, UIArcField } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const dialogMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Open a modal surface with a backdrop and focus management.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -33,9 +33,7 @@ export const dialogMeta: ControlMeta = {
   ],
   accessibility: "MyGo's native modal layer exposes role=dialog named by the title, traps focus, hides background content from assistive technology and restores focus on close.",
   related: ["Alert Dialog", "Drawer", "Popover"],
-};
-
-export function DialogPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -55,4 +53,4 @@ export function DialogPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "dialog: " + (open.get() ? "open" : "closed")}</Text>
     </Column>
   );
-}
+});

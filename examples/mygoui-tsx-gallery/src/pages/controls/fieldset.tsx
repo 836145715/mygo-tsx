@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcField, UIArcFieldset } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const fieldsetMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Give related fields a shared legend.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -27,9 +27,7 @@ export const fieldsetMeta: ControlMeta = {
   ],
   accessibility: "The fieldset is a named group carrying the legend; label each field independently.",
   related: ["Field", "Form", "Form & Field (UIArc)"],
-};
-
-export function FieldsetPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const city = signal("Lisbon");
@@ -54,4 +52,4 @@ export function FieldsetPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcProgress } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const progressMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Report completion of an ongoing task.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -24,9 +24,7 @@ export const progressMeta: ControlMeta = {
   ],
   accessibility: "The root exposes role=progressbar named by the label; visible percentage text carries the value. Native value/range binding is pending (G15).",
   related: ["Meter", "Spinner", "Progress & Meter (UIArc)"],
-};
-
-export function ProgressPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const progress = signal(0.35);
@@ -58,4 +56,4 @@ export function ProgressPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

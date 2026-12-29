@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcField } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const fieldMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Connect a label, editor and validation feedback.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -32,9 +32,7 @@ export const fieldMeta: ControlMeta = {
   ],
   accessibility: "The field group is named by its label and errors use role=alert; MyGo has no LabelledBy yet (G15), so association is name-based.",
   related: ["Fieldset", "Form", "Input"],
-};
-
-export function FieldPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const username = signal("ri");
@@ -61,4 +59,4 @@ export function FieldPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

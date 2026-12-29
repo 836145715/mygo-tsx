@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcContextMenu } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const contextMenuMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Attach contextual actions to a target element.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -29,9 +29,7 @@ export const contextMenuMeta: ControlMeta = {
   ],
   accessibility: "The target is a button with aria-expanded; the panel has role=menu and items carry menuitem/menuitemcheckbox/separator roles. Escape dismissal is not available yet (G25).",
   related: ["Menu", "Menubar", "Context menu (UIArc)"],
-};
-
-export function ContextMenuPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const last = signal("none");
@@ -61,4 +59,4 @@ export function ContextMenuPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

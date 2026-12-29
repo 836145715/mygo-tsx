@@ -1,9 +1,9 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcDrawer } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const drawerMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Present a dismissible panel at the edge of the window.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -28,9 +28,7 @@ export const drawerMeta: ControlMeta = {
   ],
   accessibility: "The drawer uses the native modal layer with role=dialog named by the title, focus containment and backdrop/Escape dismissal. Swipe gestures are not wired yet (G31).",
   related: ["Dialog", "Alert Dialog", "Sheet (UIArc)"],
-};
-
-export function DrawerPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -50,4 +48,4 @@ export function DrawerPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "drawer: " + (open.get() ? "open" : "closed")}</Text>
     </Column>
   );
-}
+});

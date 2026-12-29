@@ -1,9 +1,9 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
 import { UIArcSeparator } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const separatorMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Divide related content with a horizontal or vertical rule.",
   code: [
     'import { UIArcSeparator } from "mygoui-tsx";',
@@ -21,9 +21,7 @@ export const separatorMeta: ControlMeta = {
   ],
   accessibility: "Exposes role=separator with its axis; use headings when each section also needs a name.",
   related: ["Scroll Area", "Badge", "Separator (UIArc)"],
-};
-
-export function SeparatorPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { bodyStyle } = previewContext(app);
   return (
@@ -40,4 +38,4 @@ export function SeparatorPreview(props: ControlPreviewProps): unknown {
       <Text style={bodyStyle}>Below the rule</Text>
     </Column>
   );
-}
+});

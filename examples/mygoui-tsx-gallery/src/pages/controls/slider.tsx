@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcSlider } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const sliderMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Drag a thumb along a track to adjust a numeric value.",
   code: [
     "<UIArcSlider",
@@ -27,9 +27,7 @@ export const sliderMeta: ControlMeta = {
   ],
   accessibility: "Include the unit in the label or value text; role=slider exposes min/max/now.",
   related: ["Progress (placeholder)", "Meter (placeholder)", "Toggle Group"],
-};
-
-export function SliderPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -48,4 +46,4 @@ export function SliderPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

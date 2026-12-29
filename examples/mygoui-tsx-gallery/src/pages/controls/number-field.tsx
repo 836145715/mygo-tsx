@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcNumberField } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const numberFieldMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Edit a bounded number with stepper buttons.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -29,9 +29,7 @@ export const numberFieldMeta: ControlMeta = {
   ],
   accessibility: "The group is named by the label; stepper buttons are labelled Decrease/Increase and the editor is a textbox.",
   related: ["Slider", "Input", "Number input (UIArc)"],
-};
-
-export function NumberFieldPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const quantity = signal(2);
@@ -56,4 +54,4 @@ export function NumberFieldPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

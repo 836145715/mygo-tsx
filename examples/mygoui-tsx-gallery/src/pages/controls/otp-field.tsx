@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcOTPField } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const otpFieldMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Enter or paste a code into a row of linked inputs.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -25,9 +25,7 @@ export const otpFieldMeta: ControlMeta = {
   ],
   accessibility: "Each slot is a textbox named Digit N; the group is named by the label.",
   related: ["Input", "Password Field", "OTP input (UIArc)"],
-};
-
-export function OTPFieldPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const code = signal("");
@@ -46,4 +44,4 @@ export function OTPFieldPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

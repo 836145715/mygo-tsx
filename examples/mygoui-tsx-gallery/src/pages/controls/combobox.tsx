@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcCombobox } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const comboboxMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Filter choices while keeping the query separate from the selected value.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -28,9 +28,7 @@ export const comboboxMeta: ControlMeta = {
   ],
   accessibility: "The editor is a combobox; the filtered list is a named listbox with selectable options. Escape dismissal is not available yet (G25).",
   related: ["Select", "Autocomplete", "Combobox (UIArc)"],
-};
-
-export function ComboboxPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const framework = signal("");
@@ -62,4 +60,4 @@ export function ComboboxPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

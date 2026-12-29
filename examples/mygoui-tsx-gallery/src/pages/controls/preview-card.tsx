@@ -1,9 +1,9 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcPreviewCard } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const previewCardMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Show a short preview beside an existing element.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -29,9 +29,7 @@ export const previewCardMeta: ControlMeta = {
   ],
   accessibility: "The trigger reports aria-expanded and the preview panel is a named group; hover-open timing needs pointer-enter events not yet exposed, so activation is explicit.",
   related: ["Popover", "Tooltip", "Hover card (UIArc)"],
-};
-
-export function PreviewCardPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -48,4 +46,4 @@ export function PreviewCardPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "preview: " + (open.get() ? "open" : "closed")}</Text>
     </Column>
   );
-}
+});

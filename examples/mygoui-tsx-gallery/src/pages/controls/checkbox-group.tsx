@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcCheckboxGroup } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const checkboxGroupMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Select individual items or change all visible items together.",
   code: [
     '<UIArcCheckboxGroup',
@@ -22,9 +22,7 @@ export const checkboxGroupMeta: ControlMeta = {
   keyboard: [{ keys: "Space / Enter", description: "Toggle the focused checkbox." }],
   accessibility: "Parent reports a mixed state for partial selection.",
   related: ["Checkbox", "Toggle Group", "Toolbar"],
-};
-
-export function CheckboxGroupPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -50,4 +48,4 @@ export function CheckboxGroupPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

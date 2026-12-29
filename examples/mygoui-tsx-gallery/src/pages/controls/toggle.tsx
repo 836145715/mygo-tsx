@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcToggle } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const toggleMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Keep a button pressed until the next activation.",
   code: [
     '<UIArcToggle label="Pin note" checked={pinned}>',
@@ -18,9 +18,7 @@ export const toggleMeta: ControlMeta = {
   keyboard: [{ keys: "Space / Enter", description: "Change the pressed state." }],
   accessibility: "Use a stable label so the pressed state (role=togglebutton) carries the change.",
   related: ["Toggle Group", "Button", "Toolbar"],
-};
-
-export function TogglePreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -32,4 +30,4 @@ export function TogglePreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

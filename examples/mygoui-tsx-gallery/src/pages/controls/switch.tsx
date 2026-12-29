@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcSwitch } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const switchMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Turn a setting on or off with a custom track and thumb.",
   code: [
     '<UIArcSwitch',
@@ -21,9 +21,7 @@ export const switchMeta: ControlMeta = {
   keyboard: [{ keys: "Space / Enter", description: "Change the setting." }],
   accessibility: "Keep the name stable as the value changes; role=switch reports on/off.",
   related: ["Checkbox", "Toggle"],
-};
-
-export function SwitchPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -39,4 +37,4 @@ export function SwitchPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

@@ -56,6 +56,24 @@ export function ControlsPage(props: ControlsPageProps) {
     const module = CONTROL_PAGES[id];
     return module ? module.Preview({ signals, app }) : null;
   };
+  const metaSection = (title: string, children: unknown) => (
+    <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+      <SectionTitle text={title} fg={() => t().foreground} />
+      {children}
+    </Column>
+  );
+  const crumb = (text: () => string, strong = false) => (
+    <Text
+      style={() => ({
+        fg: strong ? t().textSecondary : t().textMuted,
+        fontSize: 12,
+        fontWeight: strong ? 500 : 400,
+        noWrap: true,
+      })}
+    >
+      {text}
+    </Text>
+  );
 
   return (
     <Column
@@ -86,38 +104,11 @@ export function ControlsPage(props: ControlsPageProps) {
             wrap: true,
           })}
         >
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 12,
-              fontWeight: 400,
-              noWrap: true,
-            })}
-          >
-            {() => sectionLabel()}
-          </Text>
-          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 12,
-              fontWeight: 400,
-              noWrap: true,
-            })}
-          >
-            {() => groupTitle()}
-          </Text>
-          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
-          <Text
-            style={() => ({
-              fg: t().textSecondary,
-              fontSize: 12,
-              fontWeight: 500,
-              noWrap: true,
-            })}
-          >
-            {() => pageTitle()}
-          </Text>
+          {crumb(sectionLabel)}
+          {crumb(() => "/")}
+          {crumb(groupTitle)}
+          {crumb(() => "/")}
+          {crumb(pageTitle, true)}
         </Row>
 
         <Text
@@ -161,18 +152,12 @@ export function ControlsPage(props: ControlsPageProps) {
         filename={filename}
       />
 
-      <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-        <SectionTitle text="API reference" fg={() => t().foreground} />
-        <ApiTable rows={apiRows} t={t} />
-      </Column>
+      {metaSection("API reference", <ApiTable rows={apiRows} t={t} />)}
 
-      <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-        <SectionTitle text="Keyboard interactions" fg={() => t().foreground} />
-        <KeyboardTable rows={keyboardRows} t={t} />
-      </Column>
+      {metaSection("Keyboard interactions", <KeyboardTable rows={keyboardRows} t={t} />)}
 
-      <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-        <SectionTitle text="Accessibility" fg={() => t().foreground} />
+      {metaSection(
+        "Accessibility",
         <Row
           style={() => ({
             w: "fill",
@@ -206,10 +191,10 @@ export function ControlsPage(props: ControlsPageProps) {
             {() => accessibility()}
           </Text>
         </Row>
-      </Column>
+      )}
 
-      <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-        <SectionTitle text="Related" fg={() => t().foreground} />
+      {metaSection(
+        "Related",
         <Row
           style={() => ({
             direction: "horizontal",
@@ -228,7 +213,7 @@ export function ControlsPage(props: ControlsPageProps) {
             )}
           </For>
         </Row>
-      </Column>
+      )}
     </Column>
   );
 }

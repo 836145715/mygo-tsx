@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcListbox } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const listboxMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Navigate a persistent list of selectable options.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const listboxMeta: ControlMeta = {
   ],
   accessibility: "The container is a named listbox; each option has role=option and reports selected state.",
   related: ["Select", "Combobox", "Listbox (UIArc)"],
-};
-
-export function ListboxPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const size = signal("Medium");
@@ -48,4 +46,4 @@ export function ListboxPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

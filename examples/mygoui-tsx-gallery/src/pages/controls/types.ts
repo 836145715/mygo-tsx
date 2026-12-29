@@ -26,3 +26,20 @@ export interface ControlPreviewProps {
   signals: GallerySignals;
   app: Appearance;
 }
+
+export interface ControlPageModule {
+  meta: ControlMeta;
+  Preview: (props: ControlPreviewProps) => unknown;
+}
+
+/**
+ * Defines a Gallery control page from its metadata and preview renderer.
+ * Each page file only declares its unique copy, code sample and preview; the
+ * module shell/registration shape stays uniform across the catalog.
+ */
+export function defineControlPage(
+  meta: ControlMeta,
+  Preview: (props: ControlPreviewProps) => unknown
+): ControlPageModule {
+  return { meta, Preview };
+}

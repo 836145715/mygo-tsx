@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcMeter } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const meterMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Show a measured quantity within a known range.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -24,9 +24,7 @@ export const meterMeta: ControlMeta = {
   ],
   accessibility: "The root exposes role=meter named by the label; the visible text carries value and unit. Native numeric range binding is pending (G15).",
   related: ["Progress", "Slider", "Progress & Meter (UIArc)"],
-};
-
-export function MeterPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const used = signal(72);
@@ -58,4 +56,4 @@ export function MeterPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcAccordion, UIArcButton } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const accordionMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Expand related sections using a shared selection model.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const accordionMeta: ControlMeta = {
   ],
   accessibility: "Triggers expose aria-expanded; panels are named regions matching their section title.",
   related: ["Collapsible", "Tabs", "Accordion (UIArc)"],
-};
-
-export function AccordionPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(["shipping"]);
@@ -62,4 +60,4 @@ export function AccordionPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcToggleGroup } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const toggleGroupMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Combine related toggles with one keyboard entry point.",
   code: [
     '<UIArcToggleGroup',
@@ -25,9 +25,7 @@ export const toggleGroupMeta: ControlMeta = {
   ],
   accessibility: "Give the group (role=group) a name describing the choice; each item is role=togglebutton.",
   related: ["Toggle", "Toolbar", "Radio Group"],
-};
-
-export function ToggleGroupPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -50,4 +48,4 @@ export function ToggleGroupPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

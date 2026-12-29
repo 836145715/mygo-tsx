@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcToast } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const toastMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Show a transient notification over the window with automatic or manual dismissal.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -26,9 +26,7 @@ export const toastMeta: ControlMeta = {
   ],
   accessibility: "The toast is presented by MyGo's native toast layer; the card look follows the active palette rather than custom UIArc card styling (documented limitation).",
   related: ["Alert", "Dialog", "Toast stack (UIArc)"],
-};
-
-export function ToastPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -55,4 +53,4 @@ export function ToastPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "toast: " + (open.get() ? "open" : "closed")}</Text>
     </Column>
   );
-}
+});

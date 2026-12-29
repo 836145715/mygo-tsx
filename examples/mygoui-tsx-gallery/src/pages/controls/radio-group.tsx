@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcRadioGroup } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const radioGroupMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Choose one value from a named set of options.",
   code: [
     '<UIArcRadioGroup',
@@ -21,9 +21,7 @@ export const radioGroupMeta: ControlMeta = {
   keyboard: [{ keys: "Arrow keys · Home / End", description: "Move and select an option." }],
   accessibility: "Name each item as well as the group; radios use one Tab stop and arrow selection.",
   related: ["Toggle Group", "Switch", "Select (placeholder)"],
-};
-
-export function RadioGroupPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -44,4 +42,4 @@ export function RadioGroupPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcCheckbox, UIArcTriStateCheckbox } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const checkboxMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Bind a custom check mark to a boolean signal.",
   code: [
     '<UIArcCheckbox',
@@ -24,9 +24,7 @@ export const checkboxMeta: ControlMeta = {
   keyboard: [{ keys: "Space / Enter", description: "Toggle the check mark." }],
   accessibility: "Use UIArcTriStateCheckbox to announce a mixed selection.",
   related: ["Checkbox Group", "Switch", "Toggle"],
-};
-
-export function CheckboxPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
 
@@ -50,4 +48,4 @@ export function CheckboxPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

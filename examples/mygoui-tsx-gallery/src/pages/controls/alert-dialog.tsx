@@ -1,9 +1,9 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcAlertDialog } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const alertDialogMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Ask for an explicit decision before a consequential action.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -33,9 +33,7 @@ export const alertDialogMeta: ControlMeta = {
   ],
   accessibility: "The modal exposes role=alertdialog named by the title; Escape closes without confirming.",
   related: ["Dialog", "Drawer", "Alert dialog (UIArc)"],
-};
-
-export function AlertDialogPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
@@ -56,4 +54,4 @@ export function AlertDialogPreview(props: ControlPreviewProps): unknown {
       <Text style={stateStyle}>{() => "alert: " + result.get()}</Text>
     </Column>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcSelect } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const selectMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Open a list and choose a value without editing text.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -27,9 +27,7 @@ export const selectMeta: ControlMeta = {
   ],
   accessibility: "The trigger is a combobox with aria-expanded; the panel is a named listbox and options report selected. Escape is not consumable from JS yet (G25).",
   related: ["Listbox", "Combobox", "Select (UIArc)"],
-};
-
-export function SelectPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const accent = signal("Violet");
@@ -54,4 +52,4 @@ export function SelectPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});

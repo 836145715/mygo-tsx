@@ -1,9 +1,9 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcField, UIArcForm } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const formMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Validate a group of fields and handle submission.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -30,9 +30,7 @@ export const formMeta: ControlMeta = {
   ],
   accessibility: "The form is a named form region; errors use role=alert and the outcome uses live status semantics.",
   related: ["Field", "Fieldset", "Bound form (UIArc)"],
-};
-
-export function FormPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const email = signal("");
@@ -66,4 +64,4 @@ export function FormPreview(props: ControlPreviewProps): unknown {
       </Text>
     </Column>
   );
-}
+});

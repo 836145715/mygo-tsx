@@ -1,7 +1,7 @@
-import { Palette, type Appearance } from "mygoui-tsx";
+import { themedTokens, type Appearance } from "mygoui-tsx";
 
 export function previewContext(app: Appearance) {
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const reduce = () => app.reduceMotion.get();
   const bodyStyle = () => ({
     fg: t().textSecondary,

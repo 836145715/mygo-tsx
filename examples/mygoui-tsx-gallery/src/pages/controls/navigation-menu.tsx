@@ -1,9 +1,9 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcNavigationMenu } from "mygoui-tsx";
-import type { ControlMeta, ControlPreviewProps } from "./types";
+import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-export const navigationMenuMeta: ControlMeta = {
+export default defineControlPage({
   summary: "Combine direct links with grouped navigation panels.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
@@ -27,9 +27,7 @@ export const navigationMenuMeta: ControlMeta = {
   ],
   accessibility: "The region is named navigation; triggers are menubuttons with aria-expanded and grouped panels contain menuitem links. Escape is not consumable yet (G25).",
   related: ["Menubar", "Tabs", "Navigation menu (UIArc)"],
-};
-
-export function NavigationMenuPreview(props: ControlPreviewProps): unknown {
+}, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const active = signal("home");
@@ -77,4 +75,4 @@ export function NavigationMenuPreview(props: ControlPreviewProps): unknown {
       </Row>
     </Column>
   );
-}
+});
