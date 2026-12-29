@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testwait"
 )
 
 func repoRoot(t *testing.T) string {
@@ -39,20 +40,7 @@ func buildVisualsUI(t *testing.T) string {
 
 func waitFor(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		tt.Frame()
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: instance error: %v", what, err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	testwait.Wait(t, tt, ins, 4*time.Second, cond, what)
 }
 
 func TestVisualsHeadless(t *testing.T) {
@@ -136,9 +124,5 @@ func TestVisualsHeadless(t *testing.T) {
 
 func waitForCloseDone(t *testing.T, ins *mygotsx.Instance) {
 	t.Helper()
-	select {
-	case <-ins.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("Done timeout")
-	}
+	testwait.WaitClose(t, ins)
 }

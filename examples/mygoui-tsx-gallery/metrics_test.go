@@ -269,24 +269,6 @@ func reportGalleryLatency(t *testing.T, name string, ds []time.Duration) {
 		name, len(ds), galleryAvg(ds), galleryPercentile(ds, 0.50), p95, galleryPercentile(ds, 0.99), ds[len(ds)-1])
 }
 
-func waitGalleryLatency(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
-	t.Helper()
-	frames := 0
-	for {
-		tt.Frame()
-		frames++
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: %v", what, err)
-		}
-		if frames > 10000 {
-			t.Fatalf("waiting for %s: too many frames; texts=%q", what, tt.Texts())
-		}
-	}
-}
-
 func TestGalleryMetricsLatency(t *testing.T) {
 	requireGalleryMetrics(t)
 	uiPath := buildGalleryUI(t)
@@ -316,14 +298,14 @@ func TestGalleryMetricsLatency(t *testing.T) {
 			want += "light"
 		}
 		want += " / accent: Violet / reduce-motion: off"
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(want) }, "warmup theme")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "warmup theme")
 	}
 	// Ensure light theme at start.
 	if !tt.HasExactText(galleryThemeLight) {
 		if err := tt.Click("Toggle theme"); err != nil {
 			t.Fatal(err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(galleryThemeLight) }, "restore light")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(galleryThemeLight) }, "restore light")
 	}
 
 	const themeSamples = 60
@@ -339,7 +321,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click("Toggle theme"); err != nil {
 			t.Fatalf("click Toggle theme: %v", err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(want) }, "theme toggle")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "theme toggle")
 		themeDurations = append(themeDurations, time.Since(start))
 	}
 	// Return to light/Violet before accent/page measurements.
@@ -347,7 +329,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click("Toggle theme"); err != nil {
 			t.Fatal(err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(galleryThemeLight) }, "restore light after samples")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(galleryThemeLight) }, "restore light after samples")
 	}
 	reportGalleryLatency(t, "theme toggle", themeDurations)
 
@@ -360,7 +342,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click("Next accent"); err != nil {
 			t.Fatalf("warmup click accent: %v", err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool {
+		waitGalleryFrames(t, tt, ins, func() bool {
 			return tt.HasExactText(want)
 		}, "warmup accent cycle")
 	}
@@ -374,7 +356,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click("Next accent"); err != nil {
 			t.Fatalf("click Next accent: %v", err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(want) }, "accent toggle")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "accent toggle")
 		accentDurations = append(accentDurations, time.Since(start))
 	}
 	reportGalleryLatency(t, "accent toggle", accentDurations)
@@ -388,11 +370,11 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click("nav-input"); err != nil {
 			t.Fatalf("warmup nav-input: %v", err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(galleryInputSum) }, "warmup nav-input")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(galleryInputSum) }, "warmup nav-input")
 		if err := tt.Click("nav-button"); err != nil {
 			t.Fatalf("warmup nav-button: %v", err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(galleryButtonSum) }, "warmup nav-button")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(galleryButtonSum) }, "warmup nav-button")
 	}
 	const pageSamples = 40
 	pageDurations := make([]time.Duration, 0, pageSamples)
@@ -405,7 +387,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		if err := tt.Click(wantNav); err != nil {
 			t.Fatalf("click %s: %v", wantNav, err)
 		}
-		waitGalleryLatency(t, tt, ins, func() bool { return tt.HasExactText(wantText) }, "page switch")
+		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(wantText) }, "page switch")
 		pageDurations = append(pageDurations, time.Since(start))
 	}
 	reportGalleryLatency(t, "page switch Button<->Input", pageDurations)

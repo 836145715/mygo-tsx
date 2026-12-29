@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testwait"
 )
 
 func repoRoot(t *testing.T) string {
@@ -39,20 +40,7 @@ func buildWorkbenchUI(t *testing.T) string {
 
 func waitFor(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		tt.Frame()
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: instance error: %v", what, err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	testwait.Wait(t, tt, ins, 3*time.Second, cond, what)
 }
 
 // TestWorkbenchHeadless is the Phase 2 exit-criteria workbench demo test: it

@@ -26,49 +26,6 @@ func loadTSX(t *testing.T, eng *mygotsx.Engine, tsx string, opts mygotsx.MountOp
 	return ins, tt
 }
 
-func waitCond(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		tt.Frame()
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: instance error: %v", what, err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func clickAndWait(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, label string, cond func() bool, what string) {
-	t.Helper()
-	if err := tt.Click(label); err != nil {
-		t.Fatalf("Click %q: %v (texts=%q)", label, err, tt.Texts())
-	}
-	waitCond(t, tt, ins, cond, what)
-}
-
-func closeAndDone(t *testing.T, ins *mygotsx.Instance, tt *ui.Tester) {
-	t.Helper()
-	if err := ins.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	tt.Frame()
-	select {
-	case <-ins.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("Done timeout")
-	}
-	if ins.Err() != nil {
-		t.Fatalf("unexpected instance error: %v", ins.Err())
-	}
-	tt.Close()
-}
-
 func TestPhase2Components(t *testing.T) {
 	const svgA = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000"/></svg>`
 	const svgB = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10" fill="#00ff00"/></svg>`

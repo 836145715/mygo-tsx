@@ -46,32 +46,6 @@ export function __mygo_dispatch(cbId, payloadJson) {
 
 const fixtureMetaForTests = `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */` + "\n"
 
-func waitCondInternal(t *testing.T, tt *ui.Tester, ins *Instance, cond func() bool, what string) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		tt.Frame()
-		if cond() {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("waiting for %s: instance error: %v", what, err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; texts=%q", what, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func clickWaitInternal(t *testing.T, tt *ui.Tester, ins *Instance, label string, cond func() bool, what string) {
-	t.Helper()
-	if err := tt.Click(label); err != nil {
-		t.Fatalf("Click %q: %v (texts=%q)", label, err, tt.Texts())
-	}
-	waitCondInternal(t, tt, ins, cond, what)
-}
-
 func TestReloadRebuildsSessionReplaceViewAndInvalidatesOldHandles(t *testing.T) {
 	eng := NewEngine(EngineOptions{ExecTimeout: 2 * time.Second})
 	ins, err := eng.Load(context.Background(), FromBytes([]byte(reloadFixture("old"))), MountOptions{ID: "reload"})

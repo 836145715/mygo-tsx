@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os/exec"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,21 +10,6 @@ import (
 
 	mygotsx "mygotsx"
 )
-
-func buildLabUI(t *testing.T) string {
-	t.Helper()
-	root := repoRoot(t)
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
-	entry := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "lab.tsx")
-	out := filepath.Join(t.TempDir(), "lab.js")
-	cmd := exec.Command("node", cli, "build", entry, "--outfile", out)
-	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("CLI build lab failed: %v\n%s", err, output)
-	}
-	return out
-}
 
 func openLabPage(t *testing.T, uiPath, page string) (*mygotsx.Instance, *ui.Tester) {
 	t.Helper()
