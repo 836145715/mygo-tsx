@@ -542,3 +542,240 @@ func TestPostCallAsyncErrorReported(t *testing.T) {
 		t.Fatal("async error not reported")
 	}
 }
+
+func TestAsyncHostModulePromiseLifecycle(t *testing.T) {
+	c := runtime.NewCompiler()
+	spec := "host:async"
+	src := []byte(`
+const host = globalThis["__host_async"];
+delete globalThis["__host_async"];
+export function delayed(v) { return host.delayed(v); }
+export function fail() { return host.fail(); }
+export function panicAsync() { return host.panicAsync(); }
+export function badArg() { return host.delayed({ get boom() { throw new Error("getter-boom"); } }); }
+`)
+	entry := `
+import { delayed, fail, panicAsync, badArg } from "host:async";
+const log = [];
+function record(label, p) {
+  p.then(function (v) { log.push(label + "=ok:" + String(v)); },
+         function (e) { log.push(label + "=err:" + String(e && e.message ? e.message : e)); });
+}
+export function start() {
+  record("d1", delayed("a"));
+  record("d2", delayed("b"));
+  record("fail", fail());
+  record("panic", panicAsync());
+  record("bad", badArg());
+  return typeof delayed("probe").then;
+}
+export function snapshot() { return log.join("|"); }
+`
+	mod := compileTestModule(t, c, entry, map[string][]byte{spec: src})
+	script := runtime.NewScript(c, runtime.SessionOptions{
+		ExecTimeout: 2 * time.Second,
+		Modules: []runtime.HostModule{{
+			Specifier: spec,
+			Global:    "__host_async",
+			Source:    src,
+			AsyncHost: map[string]runtime.AsyncHostFunc{
+				"delayed": func(ctx context.Context, args []any) (any, error) {
+					s, _ := args[0].(string)
+					delay := 20 * time.Millisecond
+					if s == "b" {
+						delay = 5 * time.Millisecond
+					}
+					select {
+					case <-time.After(delay):
+						return "val:" + s, nil
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					}
+				},
+				"fail": func(ctx context.Context, args []any) (any, error) {
+					return nil, errors.New("async-boom")
+				},
+				"panicAsync": func(ctx context.Context, args []any) (any, error) {
+					panic("async-panic")
+				},
+			},
+		}},
+	})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer script.Close()
+	res, err := script.Call(context.Background(), "start")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if res != "function" {
+		t.Fatalf("start result = %#v, want function", res)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	var snap string
+	for {
+		v, err := script.Call(context.Background(), "snapshot")
+		if err != nil {
+			t.Fatalf("snapshot: %v", err)
+		}
+		snap, _ = v.(string)
+		if strings.Contains(snap, "d1=ok:val:a") &&
+			strings.Contains(snap, "d2=ok:val:b") &&
+			strings.Contains(snap, "fail=err:async-boom") &&
+			strings.Contains(snap, "panic=err:") &&
+			strings.Contains(snap, "async-panic") &&
+			strings.Contains(snap, "bad=err:bridge error (delayed): invalid argument 0") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for async settlements: %q", snap)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAsyncHostModuleCloseReleasesGoroutines(t *testing.T) {
+	c := runtime.NewCompiler()
+	spec := "host:async"
+	src := []byte(`
+const host = globalThis["__host_async"];
+delete globalThis["__host_async"];
+export function waitCancel() { return host.waitCancel(); }
+`)
+	entry := `
+import { waitCancel } from "host:async";
+export function start() { waitCancel(); }
+`
+	mod := compileTestModule(t, c, entry, map[string][]byte{spec: src})
+	var completed atomic.Int64
+	before := goroutineCount()
+	for i := 1; i <= 20; i++ {
+		script := runtime.NewScript(c, runtime.SessionOptions{
+			ExecTimeout: 2 * time.Second,
+			Modules: []runtime.HostModule{{
+				Specifier: spec,
+				Global:    "__host_async",
+				Source:    src,
+				AsyncHost: map[string]runtime.AsyncHostFunc{
+					"waitCancel": func(ctx context.Context, args []any) (any, error) {
+						<-ctx.Done()
+						completed.Add(1)
+						return nil, ctx.Err()
+					},
+				},
+			}},
+		})
+		if err := script.Start(context.Background(), mod); err != nil {
+			t.Fatalf("Start #%d: %v", i, err)
+		}
+		if _, err := script.Call(context.Background(), "start"); err != nil {
+			t.Fatalf("start #%d: %v", i, err)
+		}
+		if err := script.Close(); err != nil {
+			t.Fatalf("Close #%d: %v", i, err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for completed.Load() < int64(i) {
+			if time.Now().After(deadline) {
+				t.Fatalf("async context call #%d did not cancel", i)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	after := goroutineCount()
+	if after > before+2 {
+		t.Fatalf("goroutine leak after async close: before=%d after=%d", before, after)
+	}
+}
+
+func TestAsyncHostModuleCancelAndLateSettleAfterClose(t *testing.T) {
+	c := runtime.NewCompiler()
+	spec := "host:async"
+	src := []byte(`
+const host = globalThis["__host_async"];
+delete globalThis["__host_async"];
+export function waitCancel() { return host.waitCancel(); }
+export function lateSettle() { return host.lateSettle(); }
+`)
+	entry := `
+import { waitCancel, lateSettle } from "host:async";
+let ticks = 0;
+export function startCancel() { waitCancel(); }
+export function startLate() { lateSettle(); }
+export function tick() { ticks++; return ticks; }
+`
+	mod := compileTestModule(t, c, entry, map[string][]byte{spec: src})
+	canceled := make(chan struct{}, 1)
+	lateStarted := make(chan struct{}, 1)
+	lateDone := make(chan struct{}, 1)
+	release := make(chan struct{})
+	script := runtime.NewScript(c, runtime.SessionOptions{
+		ExecTimeout: 2 * time.Second,
+		Modules: []runtime.HostModule{{
+			Specifier: spec,
+			Global:    "__host_async",
+			Source:    src,
+			AsyncHost: map[string]runtime.AsyncHostFunc{
+				"waitCancel": func(ctx context.Context, args []any) (any, error) {
+					<-ctx.Done()
+					select {
+					case canceled <- struct{}{}:
+					default:
+					}
+					return nil, ctx.Err()
+				},
+				"lateSettle": func(ctx context.Context, args []any) (any, error) {
+					select {
+					case lateStarted <- struct{}{}:
+					default:
+					}
+					<-release
+					lateDone <- struct{}{}
+					return "late", nil
+				},
+			},
+		}},
+	})
+	if err := script.Start(context.Background(), mod); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if _, err := script.Call(context.Background(), "startCancel"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := script.Call(context.Background(), "startLate"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-lateStarted:
+	case <-time.After(time.Second):
+		t.Fatal("lateSettle did not start")
+	}
+	// The event loop keeps accepting JS calls while async Go calls are pending.
+	if v, err := script.Call(context.Background(), "tick"); err != nil || v != int64(1) {
+		t.Fatalf("tick while pending = %#v, %v", v, err)
+	}
+	select {
+	case <-canceled:
+		t.Fatal("context canceled before Close")
+	case <-time.After(30 * time.Millisecond):
+	}
+	if err := script.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("context was not canceled on Close")
+	}
+	close(release)
+	select {
+	case <-lateDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("lateSettle did not finish")
+	}
+	// Give the late goroutine time to call the dropped settle callback; a late
+	// settle after Terminate must be a no-op without touching the runtime.
+	time.Sleep(20 * time.Millisecond)
+}

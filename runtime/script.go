@@ -22,18 +22,30 @@ import (
 // recovered and converted to structured errors.
 type HostFunc func(args []any) (any, error)
 
+// AsyncHostFunc is the asynchronous counterpart of HostFunc. A JavaScript call
+// returns a Promise immediately. Arguments are converted from JS on the
+// event-loop goroutine (conversion failures reject the Promise). fn runs on a
+// dedicated goroutine per call with ctx, which is canceled when the Script is
+// closed (Application/Instance close, Reload or Session end). The returned
+// value is converted on the event-loop goroutine and resolves the Promise; a
+// non-nil error rejects it with the Error JavaScript would catch from a
+// throwing host function. Panics are recovered and reject the Promise.
+type AsyncHostFunc func(ctx context.Context, args []any) (any, error)
+
 // HostModule declares an extra virtual JS module injected into the Resolver
 // for a Session. Source must read its host functions from
 // globalThis[Global] at module top level and delete that global afterwards.
 // The runtime only installs Global when the linked artifact's static import
 // graph references Specifier, so unimported modules never expose their table
 // on globalThis; imported dependency modules evaluate before the user entry
-// body, which removes the global before any user code runs.
+// body, which removes the global before any user code runs. AsyncHost entries
+// are exported on the same host object and return Promises.
 type HostModule struct {
 	Specifier string
 	Global    string
 	Source    []byte
 	Host      map[string]HostFunc
+	AsyncHost map[string]AsyncHostFunc
 }
 
 // SessionOptions configures one runtime Script session.
@@ -75,10 +87,11 @@ type Script struct {
 	opts     SessionOptions
 	mod      *Module
 
-	mu     sync.Mutex
-	loop   *eventloop.Loop
-	rt     *moejs.Runtime
-	failed error
+	mu         sync.Mutex
+	loop       *eventloop.Loop
+	rt         *moejs.Runtime
+	callCancel context.CancelFunc
+	failed     error
 
 	closed  atomic.Bool
 	started atomic.Bool
@@ -111,11 +124,16 @@ func (s *Script) setFailed(err error) {
 	if err == nil {
 		return
 	}
+	var cancel context.CancelFunc
 	s.mu.Lock()
 	if s.failed == nil {
 		s.failed = err
+		cancel = s.callCancel
 	}
 	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // Failed returns the sticky runtime failure (timeout, memory limit, ...), if
@@ -133,41 +151,110 @@ func (s *Script) InLoop() bool {
 	return gid != 0 && goroutineID() == gid
 }
 
+func wrapHostFunc(opName, key string, fn HostFunc) any {
+	return moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (v moejs.Value, err error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				v = moejs.Undefined()
+				err = panicError(rec, opName+"."+key)
+			}
+		}()
+		goArgs := make([]any, len(args))
+		for i, a := range args {
+			x, terr := r.ToGoStrict(a)
+			if terr != nil {
+				return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: fmt.Sprintf("invalid argument %d", i), Err: terr}
+			}
+			goArgs[i] = x
+		}
+		res, ferr := fn(goArgs)
+		if ferr != nil {
+			return moejs.Undefined(), ferr
+		}
+		if res == nil {
+			return moejs.Undefined(), nil
+		}
+		outVal, cerr := r.FromGo(res)
+		if cerr != nil {
+			return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: "cannot convert result", Err: cerr}
+		}
+		return outVal, nil
+	})
+}
+
 func wrapHostFuncs(opName string, funcs map[string]HostFunc) map[string]any {
 	out := make(map[string]any, len(funcs))
 	for name, fn := range funcs {
-		fn := fn
-		key := name
-		out[name] = moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (v moejs.Value, err error) {
-			defer func() {
-				if rec := recover(); rec != nil {
-					v = moejs.Undefined()
-					err = panicError(rec, opName+"."+key)
-				}
-			}()
-			goArgs := make([]any, len(args))
-			for i, a := range args {
-				x, terr := r.ToGoStrict(a)
-				if terr != nil {
-					return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: fmt.Sprintf("invalid argument %d", i), Err: terr}
-				}
-				goArgs[i] = x
-			}
-			res, ferr := fn(goArgs)
-			if ferr != nil {
-				return moejs.Undefined(), ferr
-			}
-			if res == nil {
-				return moejs.Undefined(), nil
-			}
-			outVal, cerr := r.FromGo(res)
-			if cerr != nil {
-				return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: "cannot convert result", Err: cerr}
-			}
-			return outVal, nil
-		})
+		out[name] = wrapHostFunc(opName, name, fn)
 	}
 	return out
+}
+
+// wrapAsyncHostFunc turns an AsyncHostFunc into a NativeFunc that returns a
+// pending Promise created on the event loop. The Go function runs on its own
+// goroutine and settles the Promise through eventloop.Loop.NewPromise's
+// thread-safe settle function, which posts result conversion and settlement
+// back to the loop goroutine. A Script close/reload cancels callCtx and
+// terminates the loop; late settles after termination are no-ops.
+func wrapAsyncHostFunc(opName, key string, loop *eventloop.Loop, callCtx context.Context, fn AsyncHostFunc) any {
+	return moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (v moejs.Value, err error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				v = moejs.Undefined()
+				err = panicError(rec, opName+"."+key)
+			}
+		}()
+		p, settle := loop.NewPromise()
+		reject := func(rerr error) {
+			settle(func(*moejs.Runtime) (moejs.Value, error) {
+				return moejs.Undefined(), rerr
+			})
+		}
+		goArgs := make([]any, len(args))
+		for i, a := range args {
+			x, terr := r.ToGoStrict(a)
+			if terr != nil {
+				reject(&protocol.BridgeError{Op: key, Reason: fmt.Sprintf("invalid argument %d", i), Err: terr})
+				return p, nil
+			}
+			goArgs[i] = x
+		}
+		go func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					reject(panicError(rec, opName+"."+key))
+				}
+			}()
+			res, ferr := fn(callCtx, goArgs)
+			if ferr != nil {
+				reject(ferr)
+				return
+			}
+			if res == nil {
+				settle(nil)
+				return
+			}
+			settle(func(rt *moejs.Runtime) (moejs.Value, error) {
+				outVal, cerr := rt.FromGo(res)
+				if cerr != nil {
+					return moejs.Undefined(), &protocol.BridgeError{Op: key, Reason: "cannot convert result", Err: cerr}
+				}
+				return outVal, nil
+			})
+		}()
+		return p, nil
+	})
+}
+
+func wrapModuleHostFuncs(opName string, loop *eventloop.Loop, callCtx context.Context, host map[string]HostFunc, async map[string]AsyncHostFunc) (map[string]any, error) {
+	out := wrapHostFuncs(opName, host)
+	for name, fn := range async {
+		if _, exists := out[name]; exists {
+			return nil, fmt.Errorf("host module %q: duplicate synchronous and asynchronous export %q", opName, name)
+		}
+		out[name] = wrapAsyncHostFunc(opName, name, loop, callCtx, fn)
+	}
+	return out, nil
 }
 
 // Start creates the JS runtime and event loop, loads mod and leaves the
@@ -208,9 +295,11 @@ func (s *Script) Start(ctx context.Context, mod *Module) error {
 		s.started.Store(false)
 		return MapError(err, "load", s.opts.ExecTimeout)
 	}
+	callCtx, callCancel := context.WithCancel(context.Background())
 	s.mu.Lock()
 	s.loop = loop
 	s.rt = rt
+	s.callCancel = callCancel
 	s.mu.Unlock()
 
 	if err := loop.Start(); err != nil {
@@ -221,7 +310,7 @@ func (s *Script) Start(ctx context.Context, mod *Module) error {
 
 	err = s.runOnLoopSync(ctx, "load", func(rt *moejs.Runtime) error {
 		s.loopGID.Store(goroutineID())
-		return s.setupGlobalsAndLoad(rt)
+		return s.setupGlobalsAndLoad(rt, loop, callCtx)
 	})
 	if err != nil {
 		s.closed.Store(true)
@@ -231,7 +320,7 @@ func (s *Script) Start(ctx context.Context, mod *Module) error {
 	return nil
 }
 
-func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime) error {
+func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime, loop *eventloop.Loop, callCtx context.Context) error {
 	var installed []string
 	// Install only the capabilities the linked artifact actually imports;
 	// unimported host modules are never exposed on globalThis. Each virtual
@@ -247,7 +336,11 @@ func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime) error {
 		if hm.Global == "" || !s.mod.requires(hm.Specifier) {
 			continue
 		}
-		if err := rt.SetGlobal(hm.Global, wrapHostFuncs(hm.Specifier, hm.Host)); err != nil {
+		fns, err := wrapModuleHostFuncs(hm.Specifier, loop, callCtx, hm.Host, hm.AsyncHost)
+		if err != nil {
+			return err
+		}
+		if err := rt.SetGlobal(hm.Global, fns); err != nil {
 			return err
 		}
 		installed = append(installed, hm.Global)
@@ -562,9 +655,14 @@ func (s *Script) release() {
 	s.mu.Lock()
 	loop := s.loop
 	rt := s.rt
+	cancel := s.callCancel
 	s.loop = nil
 	s.rt = nil
+	s.callCancel = nil
 	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	if loop != nil {
 		loop.Terminate()
 	}
