@@ -20,7 +20,22 @@ type Meta struct {
 	ProtocolVersion  int    `json:"protocolVersion"`
 	MinEngineVersion string `json:"minEngineVersion,omitempty"`
 	ModuleID         string `json:"moduleId,omitempty"`
+	// Format identifies non-default artifact formats. Empty (or "esm") is the
+	// legacy single-file ESM artifact; FormatHMR is the Phase 5 module-registry
+	// HMR bootstrap produced by `mygo-tsx build --hmr` / compiler HMR builds.
+	Format string `json:"format,omitempty"`
+	// HMRSchema is the HMR module-registry protocol version (1 when Format is
+	// FormatHMR).
+	HMRSchema    int      `json:"hmrSchema,omitempty"`
+	EntryID      string   `json:"entryId,omitempty"`
+	Capabilities []string `json:"capabilities,omitempty"`
 }
+
+// FormatHMR is the static Meta.Format value of an HMR bootstrap artifact.
+const FormatHMR = "mygo-tsx-hmr"
+
+// HMRSchemaVersion is the current HMR module-registry payload schema version.
+const HMRSchemaVersion = 1
 
 // MetaMarker is the token identifying the static metadata comment.
 const MetaMarker = "__MYGO_TSX_META__"
@@ -180,6 +195,21 @@ func Validate(meta Meta) error {
 			Reason:          "unsupported protocolVersion",
 			ExpectedVersion: ProtocolVersion,
 			ActualVersion:   meta.ProtocolVersion,
+		}
+	}
+	if meta.Format != "" && meta.Format != FormatHMR {
+		return &ProtocolError{Reason: "unsupported artifact format", Source: meta.Format}
+	}
+	if meta.Format == FormatHMR {
+		if meta.HMRSchema != HMRSchemaVersion {
+			return &ProtocolError{
+				Reason:          "unsupported HMR schema",
+				ExpectedVersion: HMRSchemaVersion,
+				ActualVersion:   meta.HMRSchema,
+			}
+		}
+		if meta.EntryID == "" {
+			return &ProtocolError{Reason: "HMR artifact missing entryId"}
 		}
 	}
 	if meta.MinEngineVersion != "" {

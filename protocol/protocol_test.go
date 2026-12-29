@@ -2,6 +2,7 @@ package protocol_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestMetaHeaderRoundTrip(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("ParseMeta found=%v err=%v", found, err)
 	}
-	if got != meta {
+	if !reflect.DeepEqual(got, meta) {
 		t.Fatalf("meta = %+v, want %+v", got, meta)
 	}
 	if _, err := protocol.ValidateSource([]byte(src), nil); err != nil {

@@ -18,6 +18,7 @@ const (
 	CodeRender      = "render"
 	CodeArchive     = "archive"
 	CodeClosed      = "closed"
+	CodeHotUpdate   = "hot_update"
 )
 
 // ErrClosed is returned by Instance operations after Close.
@@ -302,6 +303,69 @@ const (
 	ReloadStageCancel   = "cancel"
 	ReloadStageClosed   = "closed"
 )
+
+// HotUpdateError wraps a failure from Session.ApplyHotUpdate /
+// Instance.HotUpdate with the update stage and last successful HMR
+// generation. It unwraps to the original structured error so errors.As still
+// reaches *protocol.CompileError / *protocol.RuntimeError / *protocol.TimeoutError.
+type HotUpdateError struct {
+	// Stage is one of the HotUpdateStage* constants.
+	Stage string
+	// Generation is the last successful HMR generation when the update failed.
+	Generation uint64
+	Err        error
+}
+
+// HotUpdate stages reported in HotUpdateError.Stage and diagnostics.
+const (
+	HotUpdateStagePrecheck   = "precheck"
+	HotUpdateStageSource     = "source"
+	HotUpdateStageCapability = "capability"
+	HotUpdateStageCompile    = "compile"
+	HotUpdateStageScript     = "script"
+	HotUpdateStageCancel     = "cancel"
+	HotUpdateStageClosed     = "closed"
+)
+
+func (e *HotUpdateError) Code() string {
+	if e == nil || e.Err == nil {
+		return CodeHotUpdate
+	}
+	if code := CodeOf(e.Err); code != "" {
+		return code
+	}
+	return CodeHotUpdate
+}
+func (e *HotUpdateError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	stage := e.Stage
+	if stage == "" {
+		stage = "unknown"
+	}
+	msg := "hot update failed (" + stage + ")"
+	if e.Err != nil {
+		msg += ": " + e.Err.Error()
+	}
+	return msg
+}
+func (e *HotUpdateError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// HotUpdateStageOf returns the hot-update stage of err when it wraps a
+// HotUpdateError.
+func HotUpdateStageOf(err error) string {
+	var he *HotUpdateError
+	if errors.As(err, &he) {
+		return he.Stage
+	}
+	return ""
+}
 
 func (e *ReloadError) Code() string {
 	if e == nil || e.Err == nil {
