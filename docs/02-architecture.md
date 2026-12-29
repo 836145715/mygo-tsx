@@ -184,7 +184,7 @@ mygo-tsx/
 | D8 | 运行时 TSX 编译放在可选子包 `compiler/` | 保持 Runtime Core 二进制精简；需要内存编译的宿主按需引入 | 引入 esbuild 约 +5–8 MB 体积 |
 | D9 | adapter 采用 **NodeRecord 描述符渲染器**：通用属性 Signal + 子节点列表 Signal + 递归 `buildNode`，每控件保留声明式映射表 | MyGo 1.0 是 retained + signals 架构：属性/样式接受值、`*ui.Signal`、`*ui.Memo` 或 `func() T`，每绑定只跟随读到的 Signal；`s.Dynamic`/`s.When`、`ui.For`、`ui.OnCleanup` 等能力使通用渲染器可行 | 递归 `buildNode`、`ui.For` key 复用与 `s.Dynamic` 重跑需契约测试；当前控制流仍走 JS 子节点列表协议（原生特化属可选优化，未证明收益前不推进） |
 | D10 | 当前 `Instance.Reload` 默认整 Session 重建 | Session/Handle 隔离语义简单可靠，旧 Handle 立即失效，旧原生资源与 JS 状态不会串入新版本；v0.4 用暂存 Session + 缓冲调度器在提交前保留旧 Session，失败可回滚，并仅恢复显式声明的粗粒度开发状态 | JS 局部状态默认重置、无细粒度 HMR；状态保持 HMR 需要模块依赖图、Instance store/Provider 与路由等前置能力（Phase 5） |
-| D11 | `RegisterService` 仅同步调用 JSON 形状方法 | 与 Session 事件循环串行执行，避免重入/死锁；长耗时与推送继续使用模块、流与自定义控件 | 不支持 Promise / context / 事件订阅，需要生成器与 `.d.ts` 保持一致 |
+| D11 | `RegisterService` 默认同步 JSON 形状方法，首参 `context.Context` 自动异步 Promise | 同步方法保持与 Session 事件循环串行，避免重入/死锁；异步方法在独立 goroutine 运行并通过 eventloop 线程安全 settle，ctx 随 Close/Reload/Session 结束取消；长耗时/推送仍可使用模块、流与自定义控件 | 异步方法可与同步/清理并发，共享状态需宿主同步；事件订阅仍不支持，需要生成器与 `.d.ts` 同步 Promise 签名 |
 | D12 | 归档格式与校验使用标准库 Ed25519 + ZIP | 零额外依赖、宿主显式信任公钥集合、JS 执行前校验 | 不提供信任库/证书链/吊销与多入口包 |
 
 ## 7. 模块设计
@@ -206,7 +206,7 @@ mygo-tsx/
 
 - **模块编译缓存**：`runtime.Compiler` 按源码内容哈希缓存编译结果，同一 `dist/ui.js` 被多实例加载时只编译一次；`Engine` 另按内容哈希在有限 LRU 中共享重载源码字节（16 项 / 8 MiB 上限）。
 - **虚拟模块 Resolver**：`moejs.Link(entry, Resolver)` 的 Resolver 只返回 JS 模块；`__mygo_bridge`、`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime` 由宿主侧编译为虚拟模块注入；宿主模块/服务由 `Engine` 注册表按 specifier 生成虚拟 JS 模块包装，运行时只为入口静态 import 图中实际引用的模块临时安装按 Session 随机命名的全局能力对象，模块顶层捕获并删除该全局；未 import 的模块不会出现在 `globalThis` 上。
-- **每 Session 一个事件循环**：使用 `github.com/MoeForge/moejs/eventloop` 在专属 goroutine 上运行 Runtime。API 包含 `New`、`Run`、`Start`、`Stop`、`Terminate`、`Interrupt`、`RunOnLoop` 等；`Start` 运行期间 Runtime 只能经 `RunOnLoop`（或事件循环任务）使用。宿主函数（`__mygo_bridge`）仅在 JS goroutine 上同步执行，只读写 Session 内存状态与 op 缓冲，不直接触碰 MyGo。禁止在 loop 自身调用 `Stop`/`Terminate`。
+- **每 Session 一个事件循环**：使用 `github.com/MoeForge/moejs/eventloop` 在专属 goroutine 上运行 Runtime。API 包含 `New`、`Run`、`Start`、`Stop`、`Terminate`、`Interrupt`、`RunOnLoop`、`Hold`、`NewPromise` 等；`Start` 运行期间 Runtime 只能经 `RunOnLoop`（或事件循环任务）使用。宿主函数（`__mygo_bridge`）仅在 JS goroutine 上同步执行，只读写 Session 内存状态与 op 缓冲，不直接触碰 MyGo；`AsyncHostFunc`（typed service 首参 `context.Context`）在调用时通过 `Loop.NewPromise` 返回 Promise，Go 方法在独立 goroutine 运行，settle 回调从任意 goroutine 投递回事件循环完成结果/错误转换与 Promise settle；Script 关闭/Reload 取消其 Session context 并终止 loop。禁止在 loop 自身调用 `Stop`/`Terminate`。
 - **资源限制**：
   - `moejs.Options.MemoryLimit`：`EngineOptions.MaxMemoryBytes` 映射到单实例 JS 内存上限（默认 32 MiB；`0` 使用默认值；负值不限）；超限返回 `*moejs.InterruptedError` 内含 `*moejs.MemoryLimitError`（`errors.Is(err, moejs.ErrMemoryLimit)`），JS `try/catch` 无法吞掉；事件循环默认跨任务 rebase 分配量；超限后实例进入 Error 态，建议丢弃旧 Runtime 重建。
   - 执行超时：`EngineOptions.ExecTimeout`（默认 2s）约束单次同步任务与回调；通过 `RunContext` 或事件循环中断实现；超时后实例进入 Error 态。
@@ -272,7 +272,7 @@ mygo-tsx/
 
 - **WidgetFactory**：注册自定义原生控件；工厂在 view 构建期（`ui.Current()` 有效）被调用并返回 builder `func() Element`。`WidgetContext` 提供 `NodeID`、`Prop`、`PropString`、`PropInt`、`PropSignal`（稳定的 `*ui.Signal[any]`）、`OnProp`、`Emit`、`OnDispose`、`Stream`、`SubscribeStream`；响应式 props 在 UI 线程写入，事件经 `Emit` 回到 JS `on*`，卸载/关闭运行 `OnDispose`。
 - **ModuleFactory**：为每个 Session 生成宿主能力全局对象与虚拟 JS 模块；工厂签名 `func(HostSession) (map[string]HostFunc, error)`；`HostSession` 提供 `ID()` 与 `OnCleanup(fn)`；导出函数只接受/返回 JSON 兼容值。
-- **ServiceFactory**：`RegisterService(specifier, func(HostSession) any)`；每 Session 调用一次 factory 得到 struct 指针/值，扫描导出方法并校验 JSON 形状签名，包装为 `HostFunc`；`Close`/`Dispose` 生命周期钩子不导出并由 Session 清理自动调用；不支持签名在 Load/Reload 报错；specifier 与 Module/Service 共用命名空间并拒绝冲突。
+- **ServiceFactory**：`RegisterService(specifier, func(HostSession) any)`；每 Session 调用一次 factory 得到 struct 指针/值，扫描导出方法并校验 JSON 形状签名，普通方法包装为 `HostFunc`，首个参数为 `context.Context` 的方法包装为 `AsyncHostFunc`（`HostModule.AsyncHost`，JS 返回 Promise；ctx 由 Script 按 Session 生命周期取消，异步结果在 event loop 上转换/settle）；`Close`/`Dispose` 生命周期钩子不导出并由 Session 清理自动调用；不支持签名（含非首参/返回值/DTO 中的 `context.Context`）在 Load/Reload 报错；specifier 与 Module/Service 共用命名空间并拒绝冲突。
 - **Stream**：`Engine.NewStream()` 创建 Engine 私有高频通道；`ID()` 从 1 递增；`Push`/`PushString` 可任意 goroutine 调用；`Subscribe` 回调在调用者 goroutine 同步执行（Widget 侧 `SubscribeStream` 经 UI 调度器投递到 UI 线程）；`Close` 丢弃订阅并使后续推送无操作；订阅 panic 被 recover。
 - **隔离**：注册表归属 `Engine`，不同 Engine 的 Widget / Module / Service / Stream 相互隔离。
 
@@ -689,6 +689,6 @@ TSX 源码字符串（编辑器 / 生成器 / 模型输出）
 - **虚拟模块内嵌**：`runtime` Resolver 同时提供 `__mygo_bridge`、`@mygo-tsx/core`、jsx-runtime 与 Engine 注册的宿主模块；core 虚拟源码由 `scripts/build-core.mjs` 同步为 `runtime/*_virtual.js` 并 `go:embed`；CLI 产物内联 core，仅保留 `__mygo_bridge` import。
 - **批处理与静态绑定**：`Op` 包含 `registerStyles`、`dynamic` 清单与受控值 `rev`；core 一次 flush 通过 `batchCommit` 整批提交；adapter 对静态属性直接赋值、仅对动态属性建立 Signal 绑定；`windowSize()` 经原生信号与事件同步。
 - **错误与 DevMode**：错误卡片由 adapter builder 实现（原生摘要、诊断上下文与重新加载按钮），未改用 `ui.Errored`；DevMode 校验未知组件/属性/Token/动画/图形配置并带 `RenderError.Path`；Release 合理降级。
-- **扩展机制**：`RegisterWidget` 具备响应式 props、`Emit`、`OnDispose` 与流订阅；`RegisterModule` 按 Session 绑定并在虚拟模块顶层捕获/删除随机全局；`RegisterService` 反射绑定 struct 方法，`cmd/mygotsx-bindings` 生成一致 `.d.ts`；`Stream` 数据面不经过 moejs。
+- **扩展机制**：`RegisterWidget` 具备响应式 props、`Emit`、`OnDispose` 与流订阅；`RegisterModule` 按 Session 绑定并在虚拟模块顶层捕获/删除随机全局；`RegisterService` 反射绑定 struct 方法（普通同步 `HostFunc`，首参 `context.Context` 自动异步 `AsyncHostFunc`/Promise 并在 Close/Reload 取消），`cmd/mygotsx-bindings` 生成一致 `.d.ts`（异步方法省略 ctx、返回 `Promise<T>`）；`Stream` 数据面不经过 moejs。
 - **热重载**：`Instance.Reload` 采用两阶段换装（暂存新 Session、失败回滚保留旧 Session/UI、提交后运行期错误进入 Error 态并切回 live error handler）；`mygo-tsx dev` 提供监听、重建、`schema:1` manifest 与 `--on-build`/`--on-reload` 通知；`devbridge/` 提供构建器无关 Dev Bridge；显式粗粒度开发状态快照/注入已支持；细粒度状态保持 HMR 属于 Phase 5 规划。
 - **分发与图形**：`.mygopkg` + Ed25519 校验、`ModuleSource.Archive`/`TrustedKeys`、`mygopkg` CLI 已实现；声明式动画与 `Svg`/`Canvas`/`ShaderBox` 映射已按真实 MyGo API 落地；细节与历史验证见 `docs/notes/phase3-validation.md` 等内部记录。

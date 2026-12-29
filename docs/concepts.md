@@ -131,7 +131,7 @@ JS 侧不直接操作 MyGo 对象，只发送协议指令：
 | --- | --- | --- | --- |
 | 自定义原生控件 | `Engine.RegisterWidget(name, factory)` | `widget("Name")` 标签 | 需要 MyGo 原生绘制/输入或高频流的控件 |
 | 宿主能力模块 | `Engine.RegisterModule(specifier, factory)` | `import { fn } from "host:xxx"` | 暴露受控宿主函数、异步业务调用 |
-| Typed Go Service | `Engine.RegisterService(specifier, factory)` | `import { Method } from "host:xxx"` | 普通 Go struct 方法直接类型化调用（同步/JSON 形状） |
+| Typed Go Service | `Engine.RegisterService(specifier, factory)` | `import { Method } from "host:xxx"` | 普通 Go struct 方法直接类型化调用（同步 JSON 形状；首参 `context.Context` 自动异步 Promise） |
 | 高频数据面 | `Engine.NewStream()` | 控件接收 `streamId`/`sourceId` 整数 | 大流量、低延迟、不经过 moejs 的推送 |
 | 可选编译器 | `mygotsx/compiler` | `TransformTSX` / `LoadTSX` | 运行期把 TSX 字符串编译并加载 |
 | 签名归档 | `archive/` + `ModuleSource.Archive` | `FromPackageFile` 等 | 分发产物的完整性与来源基线 |

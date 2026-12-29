@@ -104,6 +104,6 @@ export default function App() {
 - **权限边界**：同一 Engine 已注册的 specifier 在链接期都可见，不要依赖“未被 import 即不可调用”；必须在 `HostFunc` 内做参数、身份（例如 `HostSession.ID()`）与范围校验。不要无条件转发任意路径、命令或 URL。
 - **线程/重入**：`HostFunc` 在所属 Session 的 JS 事件循环 goroutine 上同步执行；共享 Go 数据要加锁。不要在宿主函数中调用 `Instance.Close()` / `Instance.Reload()`；耗时或高频推送走宿主异步队列 + [自定义控件与 Stream](./custom-widget-streams.md) 或宿主自身调度。
 - **命名**：Module 与 Service 共用 specifier 命名空间，重复或跨类型冲突在注册时报错；`host:add` 等裸说明符由 CLI/compiler 保留为 external。
-- **与 typed bindings 的选择**：只需要少量动态函数/异步宿主能力时用 `RegisterModule`；普通 struct 同步方法想自动获得 `.d.ts` 类型时用 [Typed Go Service Bindings](./typed-bindings.md)（不支持 Promise/上下文取消/事件订阅）。
+- **与 typed bindings 的选择**：只需要少量动态函数/宿主自由调度时用 `RegisterModule`；普通 struct 方法想自动获得 `.d.ts` 类型（含首参 `context.Context` 自动异步 Promise 与取消）时用 [Typed Go Service Bindings](./typed-bindings.md)。
 
 真实可运行参考：[`examples/launcher/main.go`](../../examples/launcher/main.go)（`registerHostModule`）与 [`examples/launcher/src/host-launcher.d.ts`](../../examples/launcher/src/host-launcher.d.ts)；状态归属与跨 Instance 共享见 [state-sharing.md](./state-sharing.md)。

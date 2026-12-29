@@ -110,7 +110,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | --- | --- | --- |
 | EX-01 | `Engine.RegisterWidget(name, factory)` 注册自定义原生控件；TSX 侧 `widget("Name")` 作为标签使用，支持响应式 props、事件上报、卸载清理 | 已支持 |
 | EX-02 | `Engine.RegisterModule(specifier, factory)` 按 Session 绑定宿主能力模块；TSX 以裸说明符 import；`HostSession.OnCleanup` 注册清理 | 已支持 |
-| EX-03 | `Engine.RegisterService(specifier, factory)` 将普通 Go struct 的导出方法反射绑定为 `host:*` 虚拟模块导出；支持 JSON 形状参数/返回值、Go `error` 转 JS 异常与生命周期钩子 | 已支持 |
+| EX-03 | `Engine.RegisterService(specifier, factory)` 将普通 Go struct 的导出方法反射绑定为 `host:*` 虚拟模块导出；支持 JSON 形状参数/返回值、Go `error` 转 JS 异常（异步方法 reject Promise）、首参 `context.Context` 自动异步 Promise 与生命周期取消、以及生命周期钩子 | 已支持 |
 | EX-04 | `cmd/mygotsx-bindings` 从 Go 源码生成对应 ambient `.d.ts`，支持 `--bind` 映射与 `--check` 门禁 | 已支持 |
 | EX-05 | `Engine.NewStream()` 提供高频数据面通道：整数 `streamId`/`sourceId` 句柄，Go 直推控件，不经过 moejs | 已支持 |
 | EX-06 | 注册表与流归属 `Engine`，不同 Engine 相互隔离；Module 与 Service 共用 specifier 命名空间并拒绝冲突 | 已支持 |
@@ -235,7 +235,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | C-04 | 引入 esbuild Go API 会增加约 5–8 MB 二进制 | 做成可选子包 `compiler/`，Runtime Core 不导入 |
 | C-05 | 禁止 WebView 与 CGO | 渲染、文本、输入均依赖 MyGo 原生能力 |
 | C-06 | 模块导入路径当前为概念路径 `mygotsx` | 公开 API 与示例按仓库模块路径使用 |
-| C-07 | 当前 Reload 为整 Session 重建，无细粒度 HMR / 路由 / Instance store / storage / DevTools / 异步 typed bindings | 对外文档明确区分已支持与规划，不夸大当前能力 |
+| C-07 | 当前 Reload 为整 Session 重建，无细粒度 HMR / 路由 / Instance store / storage / DevTools | 对外文档明确区分已支持与规划，不夸大当前能力 |
 
 ## 8. 明确不做（当前范围外）
 

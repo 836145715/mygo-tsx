@@ -14,7 +14,7 @@ A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听�
 A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
 
 **Q：v0.4 的主要限制是什么？**  
-A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map（Phase 5/6 或 Backlog）；typed service 仅同步调用；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
+A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map（Phase 5/6 或 Backlog）；typed service 支持同步方法与首参 `context.Context` 异步 Promise（仍不支持事件订阅/回调）；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
 
 ## 接入与加载
 
@@ -76,10 +76,10 @@ A：这是 MyGo 当前全局快捷键的限制（同一窗口最后注册的匹�
 ## 扩展与后端调用
 
 **Q：怎么调用 Go 方法？**  
-A：简单动态能力用 `RegisterModule` 暴露函数（JSON 参数/返回值、可异步）；普通 Go struct 的同步方法用 `RegisterService` 反射绑定（支持 JSON 形状类型、Go `error` 转 JS 异常、`Close`/`Dispose` 自动清理），并用 `mygotsx-bindings` 生成 `.d.ts`。详见 [extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)。
+A：简单动态能力用 `RegisterModule` 暴露函数（JSON 参数/返回值、可异步）；普通 Go struct 方法用 `RegisterService` 反射绑定（支持 JSON 形状类型、Go `error` 转 JS 异常、首个 `context.Context` 参数自动异步 Promise、`Close`/`Dispose` 自动清理），并用 `mygotsx-bindings` 生成 `.d.ts`。详见 [extensions.md](./extensions.md) 与 [typed-bindings.md](./typed-bindings.md)。
 
-**Q：为什么 typed service 不支持 Promise / context / 事件订阅？**  
-A：service 方法在 Session JS 事件循环 goroutine 上同步串行执行，不支持抢占或异步完成回调；耗时/推送场景请使用 `RegisterModule`、`Engine.NewStream()` 与自定义控件。异步/Promise 与 `context` 属于后续 Backlog。
+**Q：typed service 支持 Promise / context 吗？事件订阅呢？**  
+A：首个参数为 `context.Context` 的方法自动绑定为异步：TSX 调用立即返回 Promise，Go 方法在独立 goroutine 运行，结果/错误（含 Go `error` 与 panic）在 Session JS goroutine settle；`Instance.Close`/`Reload`/Session 结束取消其 ctx（协作式），同步方法保持原同步串行行为。事件订阅/回调仍不支持；高频推送场景请使用 `Engine.NewStream()` 与自定义控件。
 
 **Q：能否让 Go 高频推送数据给界面？**  
 A：使用 `engine.NewStream()` 创建 Engine 级流，TSX 只传整数 `streamId`/`sourceId`，Widget 通过 `SubscribeStream` 在 UI 线程接收；载荷为 `[]byte`，不经过 moejs。也可用宿主模块/服务的普通调用。详见 [extensions.md](./extensions.md)。

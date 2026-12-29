@@ -50,7 +50,7 @@
 
 ## Design Notes
 
-- [设计取舍与技术选型](./design-rationale.md)：MyGo + moejs、响应式模型、为何不用 Tailwind、Goja 取舍、无 WebView、Reload 默认重建、typed service 同步调用等。
+- [设计取舍与技术选型](./design-rationale.md)：MyGo + moejs、响应式模型、为何不用 Tailwind、Goja 取舍、无 WebView、Reload 默认重建、typed service 同步/异步边界等。
 - [常见问题（FAQ）](./faq.md)：接入、状态、热重载、样式、类型、安全与平台相关的常见问答。
 
 ## 当前能力与规划速览
@@ -59,6 +59,6 @@
 | --- | --- | --- |
 | TSX 组件、响应式、控制流、动画、图形 | 已支持 | 更多组件/生态见 Phase 6 |
 | 预编译产物 / 内存编译 / 签名归档 | 已支持 | 密钥/分发增强见 Backlog |
-| Widget / Module / Service / Stream 扩展 | 已支持 | 异步 typed bindings 见 Backlog |
+| Widget / Module / Service / Stream 扩展 | 已支持（typed service 首参 `context.Context` 自动异步 Promise） | 事件订阅/超时策略见 Backlog |
 | `Instance.Reload` 整 Session 重建 + 暂存回滚/取消/指标 + 通用 Dev Bridge + 显式粗粒度状态快照/注入 | 已支持（v0.4） | 更强的 provider/store 与迁移策略见 Phase 5 |
 | 细粒度状态保持 HMR、依赖图、accept/dispose、路由、Instance store、storage、DevTools、source map | 未实现 | Phase 5 / Phase 6 |

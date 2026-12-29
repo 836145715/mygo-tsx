@@ -42,7 +42,7 @@ docs/                     对外文档中心 + 规范/指南 + notes（内部记
 示例结构速查（详见各示例 README）：
 
 - `examples/mygoui-tsx-gallery/src/`：`ui.tsx` 仅挂载 `<App />`；`App.tsx` 布局/分区/响应式；`catalog.ts` 5 分区导航数据；`components/` 通用 UI；`pages/controls/<id>.tsx` 每页一文件（`defineControlPage` 工厂）；`lab.tsx` 30 新组件 lab；`windowSize()` 响应式与 `ScrollView keepScrollbars`。
-- `examples/typed-bindings/`：`bindings/` 两个 service、`main.go` `RegisterService`、`src/host-bindings.d.ts` 生成提交、`src/ui.tsx` 直接 import、`typed_bindings_test.go` 无头覆盖。
+- `examples/typed-bindings/`：`bindings/` 两个 service、`main.go` `RegisterService`、`src/host-bindings.d.ts` 生成提交、`src/ui.tsx` 直接 import、`typed_bindings_test.go` 无头覆盖（含异步 `FetchGreeting`/`SlowGreeting` Promise 与 Reload/Close 取消）。
 - 通用多文件约定：每个展示组件/Headless 控件/UIArc 控件独立 `.tsx`；共享 hooks/utils/types 归位；相对静态 import + barrel；`@mygo-tsx/cli` 自动打包为单文件 `ui.js`；`index.d.ts` 随导出同步。
 
 ## 4. 本地验证命令（不要运行/等待/触发 CI）
@@ -86,7 +86,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 ## 5. 当前能力与阶段
 
-- **已完成**：Phase 0–4（v0.4.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并与独立验证修复、性能优化轮次 2、简化轮次 3、统一验证/漂移检查/Cookbook；Phase 4 验证记录见 [`phase4-validation.md`](./phase4-validation.md)，本次合并记录见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)，历史记录见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
+- **已完成**：Phase 0–4（v0.4.0，协议 v1）及 v0.3 之后的 typed Go Service Bindings 合并与独立验证修复、typed bindings v2（首参 `context.Context` 异步 Promise）、性能优化轮次 2、简化轮次 3、统一验证/漂移检查/Cookbook；Phase 4 验证记录见 [`phase4-validation.md`](./phase4-validation.md)，本次合并记录见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)，历史记录见 [`CHANGELOG.md`](../../CHANGELOG.md)、[`typed-bindings.md`](../typed-bindings.md)、[`typed-bindings-validation.md`](./typed-bindings-validation.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`typed-bindings-v2-validation.md`](./typed-bindings-v2-validation.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)。
 - **当前能力（对外口径）**：
   - 运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档/扩展（Widget/Module/Service/Stream）已支持；
   - `Instance.Reload` 当前整 Session 重建：暂存新 Session 后提交换装，源码/归档/元信息/模块/编译/取消/状态/新 Session 创建/Mount 失败均回滚保留旧 Session 与旧 UI；提交后运行期错误进入可恢复错误态；Reload/Close 串行化并支持 `ctx` 取消；错误返回 `*protocol.ReloadError`（含阶段/尝试/世代）；
@@ -94,7 +94,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
   - 开发错误叠加层显示错误类别/组件路径/编译位置/最近成功失败 Reload 世代与尝试（DevMode 详细诊断；Release 降级）；
   - 可选显式粗粒度开发状态快照/注入：`Instance.EnableDevState`/`DevStateHooks`/`ExportDevState`/`RestoreDevState` + TSX `defineDevState`（默认 Reload 仍重置 JS 状态；非 HMR）；示例 `examples/dev-state`；
   - 指标：`Stats()` 增补 Reload 成功/失败/回滚计数与世代、`LiveShaders`；`Diagnostics().Reload`/`ReloadStatus()`；混合成功/失败/取消长稳测试无泄漏；真机 Windows smoke 已验证 Reload/回滚/错误卡/重复 Reload/Close；
-  - typed service 仅同步、JSON 形状，无 Promise/context/事件订阅；
+  - typed service 支持同步 JSON 形状方法与首参 `context.Context` 自动异步 Promise（独立 goroutine、在 Session JS goroutine settle、Go error/panic reject、Close/Reload/Session 结束取消 ctx）；仍无事件订阅/回调；生成器 `.d.ts` 输出 `Promise<R>`/`Promise<void>`；验证记录见 [`typed-bindings-v2-validation.md`](./typed-bindings-v2-validation.md)；
   - 无细粒度状态保持 HMR、模块依赖图、accept/dispose、正式路由、Instance store/Provider、storage 包、DevTools、source map。
 - **后续 Phase 5（v0.5）**：细粒度状态保持 HMR、模块依赖图/accept-dispose、Instance store/Provider 与路由/store 保持、样式快刷、DevTools、source map；前置依赖与退出标准见路线图。
 - **参考实现**（独立演进，不阻塞平台主线）：`packages/mygoui-tsx`（Theme/Appearance + Headless 行为层 + UIArc 样式层，39/86 Headless 页、35/121 UIArc 预览页）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 30 组件）；其他参考示例见根 README。性能轮次 2 后参考 Gallery 完整 Session 边际内存约 3.26 MiB（仍超 2 MiB），主题/p95 1.5–2.0 ms、accent 0.57–1.0 ms、页面 3.1–3.75 ms；Launcher UI 边际 356.2 KiB。缺口细节见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md) 与各验证记录。
@@ -113,7 +113,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 - 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)、[`phase4-validation.md`](./phase4-validation.md)
 - 真实窗口/长稳：[`real-window-smoke.md`](./real-window-smoke.md)、[`dogfooding.md`](./dogfooding.md)
-- 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)
+- 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)、[`typed-bindings-independent-verification.md`](./typed-bindings-independent-verification.md)、[`typed-bindings-v2-validation.md`](./typed-bindings-v2-validation.md)、[`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)
 - 参考组件库/示例记录：[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)、[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)、[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)、[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)、[`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)
 - 依赖/API：[`dependencies.md`](./dependencies.md)、[`mygo-api-check.md`](./mygo-api-check.md)、[`p1-5a-renderer-spike.md`](./p1-5a-renderer-spike.md)
 
@@ -124,7 +124,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - **高频交互下沉原生**：滚动/拖动/滑块/键盘/焦点/无障碍由 MyGo 原生控件或 base 承担；JS 只声明状态/style/animate 目标，不写逐帧 `requestAnimationFrame`。
 - **测试**：组件示例用真实 `@mygo-tsx/cli build` 产物 + `ui.NewTester`；运行时改动加 Go/Node 回归；真实窗口 smoke 仅 opt-in。
 - **归属**：mygoui/UIArc 设计 Token 与 Headless 行为参考 `Cyenoch/mygoui` v0.6.0（MIT，保留 `packages/mygoui-tsx/{LICENSE,NOTICE}.md`）；不得大段照搬 Go 源码、不引入 mygoui Go 运行时依赖。
-- **Typed service**：Go 侧 `RegisterService` 注册普通 struct（推荐指针，导出名原样）；TS 声明由 `cmd/mygotsx-bindings` 生成并提交，修改绑定源码后运行 `npm run generate:typed-bindings` 并保持 `--check` 通过；只支持 JSON 形状同步方法。
+- **Typed service**：Go 侧 `RegisterService` 注册普通 struct（推荐指针，导出名原样）；首参 `context.Context` 自动异步 Promise（ctx 省略于 TS 签名、Close/Reload 取消），其他方法同步；TS 声明由 `cmd/mygotsx-bindings` 生成并提交，修改绑定源码后运行 `npm run generate:typed-bindings` 并保持 `--check` 通过；只支持 JSON 形状与协作式 ctx 取消。
 - **文档**：对外文档使用通用平台视角，不写内部代号/防御性句式；已支持与规划严格区分；更新对外文档后检查相对链接与命令/版本/API 一致性。
 - **提交**：小步 Conventional Commits，修改 core 同步 `runtime/*_virtual.js`，依赖升级单独提交；只做当前任务，不启动 helper、不触发 CI；分阶段提交并 `git push origin main`。主工作区原有未提交的 `package.json` `packageManager` 行保持不动/不提交。
 

@@ -78,7 +78,7 @@
 ### 4.1 当前已支持
 
 - **宿主完全负责持久化**：宿主可使用任意 Go 存储方式（文件、数据库、系统配置等）保存业务数据。
-- **通过宿主能力暴露给 TSX**：宿主用 `RegisterModule`（普通函数，可异步由宿主调度）或 `RegisterService`（同步 JSON 形状方法）读写持久化数据并返回给界面。
+- **通过宿主能力暴露给 TSX**：宿主用 `RegisterModule`（普通函数，可异步由宿主调度）或 `RegisterService`（JSON 形状方法；首参 `context.Context` 自动异步 Promise 并在 Reload/Close 取消）读写持久化数据并返回给界面。
 - **初始数据注入**：`MountOptions.Props` 传入 JSON 初始值；`Load` 前宿主自行读取存储。
 - **开发期显式状态快照/注入（v0.4，可选）**：`EnableDevState` + `DevStateHooks` + `defineDevState`，以及手动 `ExportDevState`/`RestoreDevState` 与 `DevStateSnapshot`；仅用于开发重载后恢复显式声明的粗粒度状态，不是生产持久化或完整 HMR。
 - **错误与诊断不自动落盘**：运行时不会自动记录用户输入或界面状态到日志/磁盘；宿主按需记录错误摘要。

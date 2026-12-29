@@ -7,7 +7,7 @@ mygo-tsx 的 Runtime Core 是微内核：宿主通过 `Engine` 注册表按需�
 | 扩展点 | 注册/创建 | TSX 侧使用 | 主要用途 |
 | --- | --- | --- | --- |
 | 宿主能力模块 | `Engine.RegisterModule(specifier, factory)` | `import { fn } from "host:..."` | 暴露受控 Go 函数；异步调用、宿主业务能力 |
-| Typed Go Service | `Engine.RegisterService(specifier, factory)` | `import { Method } from "host:..."` | 普通 Go struct 方法直接类型化调用（同步、JSON 形状） |
+| Typed Go Service | `Engine.RegisterService(specifier, factory)` | `import { Method } from "host:..."` | 普通 Go struct 方法直接类型化调用（同步或首参 `context.Context` 自动异步 Promise、JSON 形状） |
 | 自定义原生控件 | `Engine.RegisterWidget(name, factory)` | `const W = widget("Name"); <W ... />` | 接入 MyGo 原生控件、自定义绘制/输入/高频数据 |
 | 高频数据面 | `Engine.NewStream()` | 控件接收整数 `streamId`/`sourceId` | 大流量、低延迟推送，不经过 moejs |
 | 内存编译器（可选） | Go 导入 `mygotsx/compiler` | `compiler.TransformTSX` / `LoadTSX` | 运行时把 TSX 字符串编译加载 |
@@ -71,6 +71,11 @@ func (c *Calculator) Divide(a, b float64) (float64, error) {
     return a / b, nil
 }
 
+// FetchGreeting 首参是 context.Context，自动绑定为异步方法（JS 返回 Promise）。
+func (c *Calculator) FetchGreeting(ctx context.Context, name string) (string, error) {
+    return c.fetch(ctx, name)
+}
+
 // Close 是生命周期钩子：不导出，Reload/Close 时自动调用。
 func (c *Calculator) Close() error { return nil }
 
@@ -84,9 +89,12 @@ TSX：
 
 ```tsx
 /// <reference path="./host-bindings.d.ts" />
-import { Add, Divide } from "host:calculator";
+import { Add, Divide, FetchGreeting } from "host:calculator";
 
 export default function App() {
+  const greet = (name: string) => {
+    FetchGreeting(name).then((text) => { /* 更新 signal */ });
+  };
   return <Text>{String(Add(2, 3))}</Text>;
 }
 ```
@@ -94,10 +102,11 @@ export default function App() {
 核心规则（完整类型映射、校验细节与限制见 [typed-bindings.md](./typed-bindings.md)）：
 
 - **命名**：JS 导出名 = Go 导出方法名原样（PascalCase，且必须是 ASCII JS 标识符）；未导出方法与字段忽略；需要 lowerCamel 可在 TSX 中 `import { Add as add }` 重命名。
-- **类型形状**：支持 `string`、`bool`、整数/浮点、`[]T`、`map[string]T`、同包 json-tag struct、单层指针 `*T`（含命名指针类型）、`time.Time`，以及无返回值 / `T` / `error` / `(T, error)`。不支持的类型（channel、func、interface/any、数组、非 string key map、`**T`、匿名/跨包具名类型、泛型实例化、embedded（含未导出匿名嵌入）、变参、非 ASCII 方法名等）在 Load/Reload 与生成阶段明确报错，不静默跳过或降级为 `any`。
-- **参数校验**：参数数量精确匹配；类型不匹配、越界、非整数传整数参数、`NaN/Inf`、未知/缺失字段等返回明确错误，JS 侧可 `try/catch`。
-- **生命周期**：factory 每 Session 调用一次（会实例化所有已注册 service，包括未 import 的）；实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()` 的实例在 Session 关闭或 Reload 时自动清理（优先 `Close`，清理中的 panic 被 recover，返回的 `error` 被忽略），这些生命周期钩子不导出给 JS；也可用 `sess.OnCleanup`。Reload 时新 service factory 先于旧 Session 清理执行（详见 [typed-bindings.md](./typed-bindings.md) §2.2）。
-- **同步限制**：调用是同步且串行的；不支持 Promise/async、`context.Context` 取消、事件订阅/回调或长耗时任务抢占（Go 方法进入后 `ExecTimeout` 无法抢占）。耗时/推送场景使用 `RegisterModule` + `Stream` + `RegisterWidget`。
+- **类型形状**：支持 `string`、`bool`、整数/浮点、`[]T`、`map[string]T`、同包 json-tag struct、单层指针 `*T`（含命名指针类型）、`time.Time`，以及无返回值 / `T` / `error` / `(T, error)`。不支持的类型（channel、func、interface/any、数组、非 string key map、`**T`、匿名/跨包具名类型、泛型实例化、embedded（含未导出匿名嵌入）、变参、非 ASCII 方法名等，以及非首参/返回值/DTO 中的 `context.Context`）在 Load/Reload 与生成阶段明确报错，不静默跳过或降级为 `any`。
+- **参数校验**：参数数量精确匹配；类型不匹配、越界、非整数传整数参数、`NaN/Inf`、未知/缺失字段等返回明确错误；同步方法抛 JS 异常，异步方法 reject Promise。
+- **异步与取消**：方法**首个参数类型为 `context.Context`**（按类型而非参数名；含别名）时自动绑定为异步：TSX 调用立即返回 Promise，Go 方法在独立 goroutine 运行，不阻塞 JS 事件循环；结果/错误/panic 在所属 Session 的 JS goroutine settle——成功 resolve 为转换值，Go `error`/panic/参数校验/JS 参数转换失败 reject 为 JS `Error`。注入的 ctx 省略于 TS 签名；`Instance.Close`/`Reload`（旧 Session）/Session 结束时取消在途调用 ctx，迟到结果安全丢弃；取消是协作式的（方法应监听 `ctx.Done()`）。同步方法保持原同步串行行为；异步调用可并发，共享可变状态需宿主同步。生成器同步省略 `ctx` 参数并把返回类型变为 `Promise<R>`（无返回值/error-only 为 `Promise<void>`）。详见 [typed-bindings.md](./typed-bindings.md) §2.3、§3.2。
+- **生命周期**：factory 每 Session 调用一次（会实例化所有已注册 service，包括未 import 的）；实现 `Close() error` / `Close()` / `Dispose() error` / `Dispose()` 的实例在 Session 关闭或 Reload 时自动清理（优先 `Close`，清理中的 panic 被 recover，返回的 `error` 被忽略），这些生命周期钩子不导出给 JS；也可用 `sess.OnCleanup`。Reload 时新 service factory 先于旧 Session 清理执行；取消发生在旧 Session 关闭时，清理可能等待或与异步方法协作退出（详见 [typed-bindings.md](./typed-bindings.md) §2.2–§2.3）。
+- **限制**：不支持事件订阅/回调（`onX`）、Go 侧主动推送、每调用级超时 API（可在 Go 内使用 `context.WithTimeout`）、强制抢占忽略 ctx 的 Go 方法；高频/推送/流式场景使用 `RegisterModule` + `Stream` + `RegisterWidget`。
 - **冲突与多实例**：specifier 与 Module 共用命名空间；不同 Engine 隔离；推荐 factory 返回 `*T` 且每次新建实例（若 factory 返回共享对象，宿主需自行处理并发与状态隔离）。
 - **声明生成**：
 

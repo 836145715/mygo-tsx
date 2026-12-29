@@ -130,7 +130,7 @@ npm run build:examples             # 构建全部参考示例（含 dev-state、
 
 - **版本**：`v0.4.0`，协议 v1，`minEngineVersion` 默认 `0.4.0`；依赖锁定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、TypeScript `7.1.2`、Go 1.27.3。
 - **热重载**：`Instance.Reload` 为整 Session 重建；提交前失败（源码/归档/元信息/模块/编译/状态/新 Session/Mount）保留旧 Session 与旧 UI，提交后运行期失败进入可恢复错误态；JS 局部状态默认重置，可选 `EnableDevState` + `defineDevState` 恢复显式声明的粗粒度状态；通用 Dev Bridge 支持 CLI 与自定义构建器。无细粒度模块 HMR、模块依赖图、正式路由、Instance store/Provider、storage 包、DevTools 或 source map（规划见 Phase 5/6）。
-- **类型绑定**：`RegisterService` 仅支持同步调用与 JSON 形状类型；不支持 Promise / `context.Context` / 事件订阅；不支持签名在 Load/Reload 明确报错。详见 [`docs/typed-bindings.md`](./docs/typed-bindings.md)。
+- **类型绑定**：`RegisterService` 默认支持同步 JSON 形状方法；首个参数为 `context.Context` 的方法自动异步返回 Promise（独立 goroutine 在 Session JS goroutine 安全 settle，Close/Reload 取消 ctx，Go error/panic reject）；事件订阅仍不支持；不支持签名在 Load/Reload 明确报错。详见 [`docs/typed-bindings.md`](./docs/typed-bindings.md)。
 - **样式与图形**：只支持原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不支持 CSS 字符串/class/Tailwind；动画为声明式（无 JS 逐帧 rAF/关键帧编排/Draggable）；`Image` 只接受 `data:` URL 或 SVG 标记，不读取本地路径；`ShaderBox` 默认仅白名单预设，自定义 Kage 源码需宿主显式 `TrustCustomShaders`。
 - **归档**：`.mygopkg` 签名校验以宿主显式提供的 Ed25519 公钥集合为准，不含信任库/证书链/吊销；私钥不入包。
 - **平台**：Windows 真实窗口/GPU/系统中文 IME 已在实机验证；macOS/Linux 真实窗口未在本地验证，仅无头回归覆盖。真实窗口测试默认 opt-in，CI 仅手动触发。

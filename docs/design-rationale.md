@@ -50,11 +50,12 @@
 - **状态策略明确**：JS 状态默认重置，宿主状态保留；需要跨重载的数据应放在宿主状态/服务/持久化中，或开发期使用 v0.4 的显式粗粒度快照/注入（`EnableDevState` + `defineDevState`）。
 - **细粒度 HMR 是另一层能力**：需要模块依赖图、稳定模块 ID、accept/dispose、Instance store/Provider 与路由/store 保持等前置能力，列为 Phase 5；在此之前不承诺“保留 JS 局部状态”的热更新，避免半成品语义误导使用者。
 
-## 8. 为什么 typed Go Service 只支持同步、JSON 形状？
+## 8. 为什么 typed Go Service 默认同步、按需异步？
 
-- **执行模型**：service 方法在 Session 的 JS 事件循环 goroutine 上同步执行，与同一 Session 的 JS 调用天然串行，避免重入、互等与死锁；`context` 取消无法抢占已进入的 Go 方法，因此不假装支持。
-- **边界清晰**：只允许可安全映射为 JSON 的类型（基础类型、`[]T`、`map[string]T`、同包 json-tag struct、单层指针、`time.Time`），Go `error` 统一转为 JS 可捕获异常；运行时与生成器共用映射表，不支持签名在 Load/Reload 明确报错而不是静默跳过。
-- **长耗时/推送怎么办**：继续使用 `RegisterModule`（自由函数/异步宿主调度）、`Engine.NewStream()` 高频数据面与 `RegisterWidget` 原生控件；异步/Promise 与 context 绑定列为后续 Backlog。
+- **默认执行模型**：普通 service 方法在 Session 的 JS 事件循环 goroutine 上同步执行，与同一 Session 的 JS 调用天然串行，避免重入、互等与死锁，保持可预测的低开销；`ExecTimeout` 仍无法抢占已进入的 Go 方法。
+- **显式异步**：首个参数为 `context.Context` 的方法自动异步：TSX 立即拿到 Promise，Go 方法在独立 goroutine 运行，结果经 eventloop 的线程安全 settle 回到 Session JS goroutine；panic/`error`/参数错误 reject 为 JS `Error`。ctx 随 `Instance.Close`/`Reload`/Session 结束取消，但取消是协作式的，不强制终止忽略 ctx 的 Go 方法；异步方法可与同步方法/清理并发，共享状态由宿主同步。
+- **边界清晰**：只允许可安全映射为 JSON 的类型（基础类型、`[]T`、`map[string]T`、同包 json-tag struct、单层指针、`time.Time`），Go `error` 在同步方法抛异常、在异步方法 reject Promise；运行时与生成器共用映射表与 `context.Context` 首参识别，不支持签名在 Load/Reload 明确报错而不是静默跳过。
+- **长耗时/推送怎么办**：继续使用 `RegisterModule`（自由函数/异步宿主调度）、`Engine.NewStream()` 高频数据面与 `RegisterWidget` 原生控件；事件订阅/回调与每调用级超时列为后续 Backlog。
 - **代价**：生成器仅处理单个 Go 包、不生成 wrapper；方法名固定 Go 导出名原样（可在 TS 侧重命名）。
 
 ## 9. 为什么 `compiler/` 是可选子包？
