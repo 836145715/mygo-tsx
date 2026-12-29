@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as core from "../src/index.ts";
 import { ops, errors, __resetBridge, __resetStores, storeEntries, storeDiagnosticsLog } from "./bridge-stub.mjs";
+import { beginUpdate } from "./hmr-helpers.mjs";
 
 const {
   __createHMRKernel,
@@ -148,7 +149,7 @@ export function runHmrM2CoreTests() {
     assert.ok(leafRow);
     clearOps();
 
-    kernel.begin(1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -216,7 +217,7 @@ export function runHmrM2CoreTests() {
 
     // Props change only for a: a rerenders/resets local; b unchanged stays.
     const cols2 = { a: { label: "a2" }, b: { label: "b" } };
-    kernel.begin(1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -234,7 +235,7 @@ export function runHmrM2CoreTests() {
 
     // Key change remounts that child; unchanged key keeps state.
     clearOps();
-    kernel.begin(2, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 2, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-3",
@@ -265,7 +266,7 @@ export function runHmrM2CoreTests() {
     clickButton("b-inc");
     assert.ok(findTextProp(undefined, "b local=3"));
     clearOps();
-    kernel.begin(3, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 3, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-4",
@@ -284,7 +285,7 @@ export function runHmrM2CoreTests() {
     // Remove key b: its cleanup runs and row removed; a2 preserved.
     const cleanupsBefore = globalThis.__cleanups;
     clearOps();
-    kernel.begin(4, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 4, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-5",
@@ -358,7 +359,7 @@ export function runHmrM2CoreTests() {
 
     // Parent update with same Show condition and For items: branch/rows
     // reconcile and preserve nested Leaf local state.
-    kernel.begin(1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["leaf.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -459,7 +460,7 @@ export function runHmrM2CoreTests() {
     clearOps();
 
     // Component-only edit: initHash same, deps same -> cell preserved.
-    kernel.begin(1, { entry: "cell.tsx", active: ["cell.tsx"] });
+    beginUpdate(kernel, 1, { entry: "cell.tsx", active: ["cell.tsx"] });
     kernel.module(
       "cell.tsx",
       "cell-2",
@@ -473,7 +474,7 @@ export function runHmrM2CoreTests() {
     assert.equal(JSON.parse(kernel.statsJson()).stateCells, 1);
 
     // Top-level init change: initHash changes -> cell resets.
-    kernel.begin(2, { entry: "cell.tsx", active: ["cell.tsx"] });
+    beginUpdate(kernel, 2, { entry: "cell.tsx", active: ["cell.tsx"] });
     kernel.module(
       "cell.tsx",
       "cell-3",
@@ -518,7 +519,7 @@ export function runHmrM2CoreTests() {
     __flushForTests();
     assert.ok(findTextProp(undefined, "dep=99"));
     clearOps();
-    depKernel.begin(1, { entry: "entry.tsx", active: ["dep.ts", "consumer.tsx", "entry.tsx"] });
+    beginUpdate(depKernel, 1, { entry: "entry.tsx", active: ["dep.ts", "consumer.tsx", "entry.tsx"] });
     depKernel.module("dep.ts", "dep-2", "dep-i1", { components: {}, deps: [] }, depFactory(2));
     const depRes = depKernel.end();
     __flushForTests();
@@ -528,7 +529,7 @@ export function runHmrM2CoreTests() {
     assert.ok(findTextProp(undefined, "dep=2"));
 
     // Failed module update restores old transaction state (existing cell kept).
-    kernel.begin(3, { entry: "cell.tsx", active: ["cell.tsx"] });
+    beginUpdate(kernel, 3, { entry: "cell.tsx", active: ["cell.tsx"] });
     let boom = false;
     try {
       kernel.module(
@@ -600,7 +601,7 @@ export function runHmrM2CoreTests() {
     kernel.end();
     // Generation 0 initial end must not reset resetOn:"hmr" stores.
     assert.equal(hmrStore.peek(), 4);
-    kernel.begin(1, { entry: "mod.tsx", active: ["mod.tsx"] });
+    beginUpdate(kernel, 1, { entry: "mod.tsx", active: ["mod.tsx"] });
     kernel.module(
       "mod.tsx",
       "mod-2",
@@ -617,7 +618,7 @@ export function runHmrM2CoreTests() {
     assert.equal(keepStore.peek(), 6, "resetOn never preserved across HMR");
 
     // A failed module factory that creates/mutates stores rolls back.
-    kernel.begin(2, { entry: "mod.tsx", active: ["mod.tsx"] });
+    beginUpdate(kernel, 2, { entry: "mod.tsx", active: ["mod.tsx"] });
     let threw = false;
     try {
       kernel.module(
@@ -735,7 +736,7 @@ export function runHmrM2CoreTests() {
     // widgets/app are NOT re-evaluated and accept callback fires; app/widget
     // keep live facade access to store.
     clearOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
     kernel.module("store.ts", "store-2", "store-i1", { components: {}, deps: [] }, storeFactory(5));
     const res1 = kernel.end();
     __flushForTests();
@@ -756,7 +757,7 @@ export function runHmrM2CoreTests() {
     // dispose old generation runs with data that new generation sees, accept
     // callback fires with self=true.
     clearOps();
-    kernel.begin(2, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
+    beginUpdate(kernel, 2, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
     kernel.module(
       "widgets.tsx",
       "widgets-2",
@@ -781,7 +782,7 @@ export function runHmrM2CoreTests() {
     // dependency propagation (app has no accept boundary).
     clearOps();
     globalThis.__acceptLog.length = 0;
-    kernel.begin(3, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
+    beginUpdate(kernel, 3, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
     kernel.module(
       "widgets.tsx",
       "widgets-3",
@@ -800,7 +801,7 @@ export function runHmrM2CoreTests() {
     // Failed self-accepting update rolls back handlers/cells/stores and does
     // not call old dispose.
     const disposesBefore = globalThis.__disposeLog.length;
-    kernel.begin(4, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
+    beginUpdate(kernel, 4, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
     let failed = false;
     try {
       kernel.module(
@@ -824,7 +825,7 @@ export function runHmrM2CoreTests() {
 
     // Removed module dispose runs once and component instance is disposed.
     clearOps();
-    kernel.begin(4, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
+    beginUpdate(kernel, 4, { entry: "app.tsx", active: ["store.ts", "widgets.tsx", "app.tsx"] });
     kernel.module("store.ts", "store-4", "store-i1", { components: {}, deps: [] }, storeFactory(6));
     kernel.end();
     __flushForTests();

@@ -63,6 +63,7 @@ import { runHmrTests } from "./hmr.test.mjs";
 import { runHmrM2CoreTests } from "./hmr-m2.test.mjs";
 import { runHmrM3CoreTests } from "./hmr-m3.test.mjs";
 import { runP0RegressionTests } from "./p0-regressions.test.mjs";
+import { runP1HardeningTests } from "./p1-hardening.test.mjs";
 
 function reset() {
   __resetBridge();
@@ -866,4 +867,5 @@ runHmrTests();
 runHmrM2CoreTests();
 runHmrM3CoreTests();
 runP0RegressionTests();
+runP1HardeningTests();
 console.log("core tests passed");

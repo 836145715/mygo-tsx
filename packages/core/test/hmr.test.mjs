@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as core from "../src/index.ts";
 import { __resetBridge } from "./bridge-stub.mjs";
+import { beginUpdate } from "./hmr-helpers.mjs";
 
 const { __createHMRKernel, jsx, Row, Button, Text, signal, onCleanup, __flushForTests } = core;
 
@@ -110,7 +111,7 @@ export function runHmrTests() {
   // Update only StaticPanel code (component hash changes, initHash same,
   // store/extra untouched). Only StaticPanel rerenders; its old owner cleanup
   // runs; unchanged modules keep state and eval counts.
-  kernel.begin(1, {
+  beginUpdate(kernel, 1, {
     entry: "app.tsx",
     active: ["store.ts", "extra.tsx", "widgets.tsx", "app.tsx"],
   });
@@ -150,7 +151,7 @@ export function runHmrTests() {
   // and does not rerender (no generation advance). The old module still has
   // __hmr_dispose uncalled on rollback.
   const disposalsBeforeFailure = globalThis.__coreHmrDisposes;
-  kernel.begin(2, {
+  beginUpdate(kernel, 2, {
     entry: "app.tsx",
     active: ["store.ts", "extra.tsx", "widgets.tsx", "app.tsx"],
   });
@@ -193,7 +194,7 @@ export function runHmrTests() {
 
   // Next successful update works: remove extra module so its __hmr_dispose is
   // called once and its mounted Banner instance is disposed.
-  kernel.begin(2, {
+  beginUpdate(kernel, 2, {
     entry: "app.tsx",
     active: ["store.ts", "widgets.tsx", "app.tsx"],
   });

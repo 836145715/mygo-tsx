@@ -15,6 +15,7 @@ import { __mountComponent } from "../entry";
 import {
   rerenderHmrChangedInstances,
   disposeHmrModuleComponents,
+  hmrFailedInstances,
 } from "../host/reconcile";
 import {
   createHmrProxy,
@@ -138,6 +139,7 @@ interface AcceptNotification {
  * the bootstrap (`__createHMRKernel(__core)`).
  */
 export function createHMRKernel(core: any): any {
+  const kernelToken = {};
   const modules = new Map<string, ModuleRecord>();
   const externals: Record<string, any> = Object.create(null);
   let txn: Transaction | null = null;
@@ -459,7 +461,7 @@ export function createHMRKernel(core: any): any {
       if (typeof value === "function" && isComponent) {
         let proxy = rec.proxies.get(key);
         if (!proxy) {
-          proxy = createHmrProxy(rec.id + "#" + key);
+          proxy = createHmrProxy(rec.id + "#" + key, kernelToken);
           rec.proxies.set(key, proxy);
         }
         proxy.__mygoHmrTarget = value;
@@ -519,6 +521,71 @@ export function createHMRKernel(core: any): any {
     txn.snapshots.set(rec.id, snap);
   }
 
+  function verifyUpdateBaseline(generation: number, info: any): void {
+    if (!info || typeof info !== "object") {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing baseline info (baseGeneration/prevHashes)"
+      );
+    }
+    const base = info.baseGeneration;
+    if (typeof base !== "number" || !Number.isInteger(base) || base < 0) {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing baseGeneration baseline"
+      );
+    }
+    if (base !== stats.generation) {
+      throw new Error(
+        "HMR: baseline generation mismatch: update expects base " +
+          base +
+          " but kernel is at generation " +
+          stats.generation
+      );
+    }
+    if (generation !== base + 1) {
+      throw new Error(
+        "HMR: generation jump/skip: update generation " +
+          generation +
+          " must be " +
+          (base + 1) +
+          " after base generation " +
+          base
+      );
+    }
+    const prev = info.prevHashes;
+    if (!prev || typeof prev !== "object" || Array.isArray(prev)) {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing prevHashes baseline"
+      );
+    }
+    const prevKeys = Object.keys(prev).sort();
+    const currentKeys = Array.from(modules.keys()).sort();
+    if (prevKeys.length !== currentKeys.length) {
+      throw new Error(
+        "HMR: prevHashes baseline mismatch: update expects " +
+          prevKeys.length +
+          " modules but kernel has " +
+          currentKeys.length
+      );
+    }
+    for (const id of currentKeys) {
+      if (!Object.prototype.hasOwnProperty.call(prev, id)) {
+        throw new Error("HMR: prevHashes baseline mismatch: missing module '" + id + "'");
+      }
+      const rec = modules.get(id)!;
+      const expected = String(prev[id]);
+      if (expected !== rec.hash) {
+        throw new Error(
+          "HMR: prevHashes baseline mismatch for module '" +
+            id +
+            "': update expects hash " +
+            expected +
+            " but kernel has " +
+            rec.hash
+        );
+      }
+    }
+  }
+
   function begin(generation: number, info: any): void {
     if (txn) throw new Error("HMR: overlapping update transaction");
     const gen = Number(generation) || 0;
@@ -526,6 +593,9 @@ export function createHMRKernel(core: any): any {
       throw new Error(
         "HMR: update generation " + gen + " must exceed last generation " + stats.generation
       );
+    }
+    if (gen > 0) {
+      verifyUpdateBaseline(gen, info);
     }
     const active = info && Array.isArray(info.active) ? info.active : null;
     beginStoreTransaction();
@@ -1010,7 +1080,7 @@ export function createHMRKernel(core: any): any {
       }
     });
     const preserved = Math.max(0, beforeInstances - rerendered);
-    const renderFailures = postCommitValue("failed-instances", 0, () => hmrFailedInstanceCount());
+    const renderFailures = postCommitValue("failed-instances", 0, () => hmrFailedInstances(kernelToken));
     stats.lastChangedInstances = rerendered;
     stats.lastReevaluated = reevalIDs.size;
     stats.lastAccepted = accepted.length;
@@ -1118,7 +1188,7 @@ export function createHMRKernel(core: any): any {
       lastReevaluated: stats.lastReevaluated,
       lastAccepted: stats.lastAccepted,
       lastAppliedStyles: stats.lastAppliedStyles,
-      failedInstances: hmrFailedInstanceCount(),
+      failedInstances: hmrFailedInstanceCount(kernelToken),
       stateCells: hmrStateCellCount(),
       styles: hmrStyleSiteStats(),
       stores: storeRegistrySnapshot(),

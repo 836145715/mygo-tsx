@@ -16,3 +16,21 @@ export function reportError(err: any): void {
     bridgeReportError(message, stack);
   } catch (_) {}
 }
+
+// Render-path errors are counted separately from background errors so the HMR
+// kernel can report RenderFailures for Show/For branches and plain function
+// components (not only HMR component proxies).
+let renderFailureCount = 0;
+
+export function reportRenderError(err: any): void {
+  renderFailureCount++;
+  reportError(err);
+}
+
+export function resetRenderFailures(): void {
+  renderFailureCount = 0;
+}
+
+export function renderFailureTotal(): number {
+  return renderFailureCount;
+}
