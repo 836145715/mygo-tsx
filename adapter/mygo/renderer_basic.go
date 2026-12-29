@@ -1,0 +1,184 @@
+package mygo
+
+import (
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *Adapter) buildSimpleContainer(el ui.Element, rec *NodeRecord, children func()) ui.Element {
+	el = a.click(rec, a.common(rec, el))
+	el.Children(children)
+	return el
+}
+
+func (a *Adapter) buildBoxNode(rec *NodeRecord, children func()) ui.Element {
+	return a.buildSimpleContainer(ui.Box(), rec, children)
+}
+
+func (a *Adapter) buildColumnNode(rec *NodeRecord, children func()) ui.Element {
+	return a.buildSimpleContainer(ui.Column(), rec, children)
+}
+
+func (a *Adapter) buildRowNode(rec *NodeRecord, children func()) ui.Element {
+	return a.buildSimpleContainer(ui.Row(), rec, children)
+}
+
+func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Element {
+	el := ui.ScrollView()
+	el = a.click(rec, a.common(rec, el))
+	if propBoolAny(rec.props["keepScrollbars"]) {
+		el = el.KeepScrollbars(true)
+	}
+	if raw, ok := rec.props["scrollbar"]; ok {
+		if style, ok := parseScrollbarStyle(raw); ok {
+			el = el.ScrollbarStyle(style)
+		}
+	}
+	el.Children(children)
+	return el
+}
+
+func (a *Adapter) buildButtonBaseNode(rec *NodeRecord, children func()) ui.Element {
+	return a.buildSimpleContainer(ui.ButtonBase(), rec, children)
+}
+
+func (a *Adapter) buildTextNode(rec *NodeRecord) ui.Element {
+	var el ui.Element
+	if rec.dyn("text") {
+		el = ui.Text(func() string { return rec.text().Get() })
+	} else {
+		el = ui.Text(rec.text().Peek())
+	}
+	el = a.click(rec, a.common(rec, el))
+	return el
+}
+
+func (a *Adapter) buildButtonNode(rec *NodeRecord) ui.Element {
+	var el ui.Element
+	if rec.dyn("text") {
+		el = ui.Button(func() string { return rec.text().Get() })
+	} else {
+		el = ui.Button(rec.text().Peek())
+	}
+	el = a.click(rec, a.common(rec, el))
+	return el
+}
+
+func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
+	reactiveBool := func(key string, fallback bool) func() bool {
+		if _, ok := rec.props[key]; !ok {
+			return func() bool { return fallback }
+		}
+		return func() bool { return propBoolAny(a.propSignal(rec, key).Get()) }
+	}
+	dispatch := func() {
+		rec.lastSelected = rec.value().Peek()
+		rec.nativeSeq++
+		a.dispatchEvent(rec, "change", map[string]any{
+			"type":      "change",
+			"target":    rec.ID,
+			"value":     rec.lastSelected,
+			"nativeSeq": rec.nativeSeq,
+		})
+	}
+	submit := func() {
+		a.dispatchEvent(rec, "submit", map[string]any{
+			"type":   "submit",
+			"target": rec.ID,
+			"value":  rec.value().Peek(),
+		})
+	}
+	if propBoolAny(rec.props["multiline"]) {
+		ta := ui.TextArea(rec.value())
+		if rec.dyn("placeholder") {
+			ta.Placeholder(func() string { return rec.placeholder().Get() })
+		} else if _, ok := rec.props["placeholder"]; ok {
+			ta.Placeholder(rec.placeholder().Peek())
+		}
+		if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
+			ta.Lines(int(rows), int(rows))
+		}
+		if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
+			ta.MaxLength(int(maxLen))
+		}
+		if _, ok := rec.props["readOnly"]; ok {
+			ta.ReadOnly(reactiveBool("readOnly", false))
+		}
+		ta.OnChange(dispatch)
+		ta.OnSubmit(submit)
+		el := a.common(rec, ta.Element)
+		return el
+	}
+	ti := ui.TextInput(rec.value())
+	if rec.dyn("placeholder") {
+		ti.Placeholder(func() string { return rec.placeholder().Get() })
+	} else if _, ok := rec.props["placeholder"]; ok {
+		ti.Placeholder(rec.placeholder().Peek())
+	}
+	if _, ok := rec.props["password"]; ok {
+		ti.Password(reactiveBool("password", false))
+	}
+	if propBoolAny(rec.props["search"]) {
+		ti.Search()
+	}
+	if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
+		ti.MaxLength(int(maxLen))
+	}
+	if _, ok := rec.props["readOnly"]; ok {
+		ti.ReadOnly(reactiveBool("readOnly", false))
+	}
+	ti.OnChange(dispatch)
+	ti.OnSubmit(submit)
+	el := a.common(rec, ti.Element)
+	return el
+}
+
+func (a *Adapter) buildErrorCardNode(rec *NodeRecord) ui.Element {
+	el := ui.Column().
+		Label("mygo-tsx-error-card").
+		Style(s.Of(
+			s.Padding(12), s.Gap(8),
+			s.Background(s.Palette.Surface),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Danger),
+			s.Radius(6),
+		))
+	el.Children(func() {
+		ui.Text(func() string { return rec.text().Get() })
+	})
+	return el
+}
+
+func (a *Adapter) buildGridNode(rec *NodeRecord, children func()) ui.Element {
+	el := ui.Box()
+	el = a.click(rec, a.common(rec, el))
+	el = el.Style(a.gridAttr(rec))
+	el.Children(children)
+	return el
+}
+
+func (a *Adapter) buildSplitNode(rec *NodeRecord) ui.Element {
+	first := func() { a.buildPane(rec, 0) }
+	second := func() { a.buildPane(rec, 1) }
+	vertical := strings.EqualFold(propStringAny(rec.props["orientation"]), "vertical") || propBoolAny(rec.props["vertical"])
+	percent := propBoolAny(rec.props["percent"])
+	var split *ui.SplitElement
+	switch {
+	case vertical && percent:
+		split = ui.SplitVerticalPercent(rec.size(), first, second)
+	case vertical:
+		split = ui.SplitVertical(rec.size(), first, second)
+	case percent:
+		split = ui.SplitPercent(rec.size(), first, second)
+	default:
+		split = ui.Split(rec.size(), first, second)
+	}
+	watchNative(rec, a.gen.Load, rec.size(), &rec.lastSize, func(v float32, seq uint64) {
+		a.dispatchEvent(rec, "change", map[string]any{
+			"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
+		})
+	})
+	split.Element = a.common(rec, split.Element)
+	return split.Element
+}
