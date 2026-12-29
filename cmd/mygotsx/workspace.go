@@ -39,18 +39,63 @@ func relativePath(base, p string) string {
 	return rel
 }
 
-// compileFS chooses the fs.FS root and slash-separated entry path used for
-// compiler.TransformFS/TransformFSHMR. Entries under the working directory are
-// addressed relative to cwd so module IDs stay stable; entries elsewhere fall
-// back to their volume root so absolute entry paths still build.
-func compileFS(cwd, entryAbs string) (fsys fs.FS, entryRel string) {
-	cleanCwd := filepath.Clean(cwd)
-	cleanEntry := filepath.Clean(entryAbs)
-	if rel, err := filepath.Rel(cleanCwd, cleanEntry); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return os.DirFS(cleanCwd), filepath.ToSlash(rel)
+// projectMarkerNames are the files that identify an explicit TS/JS project
+// root for compileFS. The nearest marker above the entry wins.
+var projectMarkerNames = []string{"tsconfig.json", "jsconfig.json"}
+
+// findProjectRoot walks up from start looking for a project marker file.
+func findProjectRoot(start string) string {
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return ""
 	}
-	root := filepath.VolumeName(cleanEntry) + string(filepath.Separator)
-	rel := strings.TrimPrefix(cleanEntry, root)
+	for {
+		for _, marker := range projectMarkerNames {
+			if st, err := os.Stat(filepath.Join(dir, marker)); err == nil && !st.IsDir() {
+				return dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// projectRootForEntry chooses the explicit filesystem boundary for a build:
+//  1. the nearest ancestor of the entry containing tsconfig.json or
+//     jsconfig.json (the standard TS/JS project root);
+//  2. otherwise the working directory when it contains the entry;
+//  3. otherwise the entry's own directory.
+//
+// It never falls back to the volume root, so absolute entries outside the
+// working directory cannot read arbitrary files on the volume.
+func projectRootForEntry(cwd, entryAbs string) string {
+	cleanEntry := filepath.Clean(entryAbs)
+	if root := findProjectRoot(filepath.Dir(cleanEntry)); root != "" {
+		return root
+	}
+	cleanCwd := filepath.Clean(cwd)
+	if rel, err := filepath.Rel(cleanCwd, cleanEntry); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return cleanCwd
+	}
+	return filepath.Dir(cleanEntry)
+}
+
+// compileFS chooses the fs.FS root and slash-separated entry path used for
+// compiler.TransformFS/TransformFSHMR. The root is an explicit project root
+// (see projectRootForEntry): relative imports must stay inside that root and
+// imports above it are rejected by the compiler. Module IDs are relative to
+// the selected root so they stay stable across absolute/relative entry forms.
+func compileFS(cwd, entryAbs string) (fsys fs.FS, entryRel string) {
+	cleanEntry := filepath.Clean(entryAbs)
+	root := projectRootForEntry(cwd, cleanEntry)
+	rel, err := filepath.Rel(root, cleanEntry)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		root = filepath.Dir(cleanEntry)
+		rel = filepath.Base(cleanEntry)
+	}
 	return os.DirFS(root), filepath.ToSlash(rel)
 }
 
