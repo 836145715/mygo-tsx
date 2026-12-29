@@ -88,7 +88,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
   - 指标：`Stats()` 增补 Reload 成功/失败/回滚计数与世代、`LiveShaders`；`Diagnostics().Reload`/`ReloadStatus()`；混合成功/失败/取消长稳测试无泄漏；真机 Windows smoke 已验证 Reload/回滚/错误卡/重复 Reload/Close；
   - typed service 仅同步、JSON 形状，无 Promise/context/事件订阅；
   - 无细粒度状态保持 HMR、模块依赖图、accept/dispose、正式路由、Instance store/Provider、storage 包、DevTools、source map。
-- **后续 Phase 5（v0.5）**：细粒度状态保持 HMR、模块依赖图/accept-dispose、Instance store/Provider 与路由/store 保持、样式快刷、DevTools、source map；前置依赖与退出标准见路线图。
+- **后续 Phase 5（v0.5）**：细粒度状态保持 HMR、模块依赖图/accept-dispose、Instance store/Provider 与路由/store 保持、样式快刷、DevTools、source map；前置依赖与退出标准见路线图。实现前预研与 Spike 见 [`phase5-hmr-design.md`](./phase5-hmr-design.md)（推荐同 Runtime 模块注册表 + 组件 proxy；父组件子树复用/状态单元列为 M2 待验证）。
 - **参考实现**（独立演进，不阻塞平台主线）：`packages/mygoui-tsx`（Theme/Appearance + Headless 行为层 + UIArc 样式层，39/86 Headless 页、35/121 UIArc 预览页）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 30 组件）；其他参考示例见根 README。性能轮次 2 后参考 Gallery 完整 Session 边际内存约 3.26 MiB（仍超 2 MiB），主题/p95 1.5–2.0 ms、accent 0.57–1.0 ms、页面 3.1–3.75 ms；Launcher UI 边际 356.2 KiB。缺口细节见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md) 与各验证记录。
 
 ## 6. 对外文档索引（新增/重构）
@@ -102,7 +102,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 
 ## 7. 关键历史与缺口链接
 
-- 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)、[`phase4-validation.md`](./phase4-validation.md)
+- 阶段验证：[`phase0-validation.md`](./phase0-validation.md)、[`phase1-validation.md`](./phase1-validation.md)、[`phase2-validation.md`](./phase2-validation.md)、[`phase3-validation.md`](./phase3-validation.md)、[`phase4-validation.md`](./phase4-validation.md)、[`phase5-hmr-design.md`](./phase5-hmr-design.md)（Phase 5 预研/Spike）
 - 真实窗口/长稳：[`real-window-smoke.md`](./real-window-smoke.md)、[`dogfooding.md`](./dogfooding.md)
 - 质量与性能：[`code-quality-review.md`](./code-quality-review.md)、[`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)、[`code-quality-performance-round2.md`](./code-quality-performance-round2.md)、[`simplification-round3.md`](./simplification-round3.md)、[`merge-typed-bindings.md`](./merge-typed-bindings.md)
 - 参考组件库/示例记录：[`mygoui-tsx-slice-validation.md`](./mygoui-tsx-slice-validation.md)、[`mygoui-tsx-controls-parity.md`](./mygoui-tsx-controls-parity.md)、[`mygoui-tsx-uiarc-controls-alignment.md`](./mygoui-tsx-uiarc-controls-alignment.md)、[`mygoui-tsx-gallery-nav-responsive.md`](./mygoui-tsx-gallery-nav-responsive.md)、[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)、[`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)

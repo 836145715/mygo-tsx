@@ -71,6 +71,7 @@
 - **Dev Bridge 与 Reload 契约**：依赖 Phase 4 的通知、世代、失败回滚与状态快照/注入机制；
 - **source map 链路**：构建工具输出 TSX → JS 的映射，运行时错误栈可反查源码位置；
 - **accept/dispose 模块 API**：模块级热替换接受者与清理契约，确保旧模块 effect/资源释放。
+- **Phase 5 预研**：同 Runtime 模块注册表 + 组件 proxy 的设计、moejs `v0.1.1` 能力证据与最小 Spike 见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)；其中父组件重渲染的子树复用/状态提升是 M2 风险验证项。
 
 #### 范围与交付物
 
