@@ -1,9 +1,9 @@
-import { Box, Column, Row, Show, Text } from "@mygo-tsx/core";
-import { Palette } from "mygoui-tsx";
+import { Box, Column, For, Row, Show, Text } from "@mygo-tsx/core";
+import type { Tokens } from "mygoui-tsx";
 import type { ApiRow } from "../pages/controls/types";
 import { pageLayout, useViewport } from "../responsive";
 
-export function ApiTable(props: { rows: ApiRow[]; t: () => ReturnType<typeof Palette> }) {
+export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
   const { rows, t } = props;
   const vp = useViewport();
   const stacked = () => pageLayout(vp.width()).tableStacked;
@@ -13,8 +13,10 @@ export function ApiTable(props: { rows: ApiRow[]; t: () => ReturnType<typeof Pal
       ? { prop: 96, type: 112, def: 88 }
       : { prop: 112, type: 136, def: 108 };
   };
+  const rowAt = (i: number) => rows()[i];
+  const rowCount = () => rows().length;
 
-  const monoPill = (text: string, muted = false) => (
+  const monoPill = (value: () => string, muted = false) => (
     <Box
       style={() => ({
         w: "fit",
@@ -37,7 +39,7 @@ export function ApiTable(props: { rows: ApiRow[]; t: () => ReturnType<typeof Pal
           noWrap: false,
         })}
       >
-        {text}
+        {() => value() || ""}
       </Text>
     </Box>
   );
@@ -85,14 +87,57 @@ export function ApiTable(props: { rows: ApiRow[]; t: () => ReturnType<typeof Pal
           </Text>
         </Row>
       </Show>
-      {rows.map((row, i) => (
-        <>
-          <Box key={"sep-" + i} style={() => ({ w: "fill", h: 1, shrink: 0, bg: t().borderSubtle })} />
-          <Show when={() => stacked()}>
-            <Column style={() => ({ w: "fill", minW: 0, p: 12, px: 14, gap: 8 })}>
-              <Row style={() => ({ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 6, wrap: true })}>
+      <For each={() => Array.from({ length: rowCount() }, (_, i) => i)} key={(i: number) => i}>
+        {(i: number) => (
+          <>
+            <Box style={() => ({ w: "fill", h: 1, shrink: 0, bg: t().borderSubtle })} />
+            <Show when={() => stacked()}>
+              <Column style={() => ({ w: "fill", minW: 0, p: 12, px: 14, gap: 8 })}>
+                <Row style={() => ({ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 6, wrap: true })}>
+                  <Text
+                    style={() => ({
+                      fg: t().foreground,
+                      fontSize: 12.5,
+                      fontWeight: 500,
+                      fontFamily: "monospace",
+                      lineHeight: 1.4,
+                      noWrap: false,
+                    })}
+                  >
+                    {() => rowAt(i)?.name || ""}
+                  </Text>
+                  {monoPill(() => rowAt(i)?.type || "")}
+                  {rowAt(i)?.defaultValue ? monoPill(() => rowAt(i)?.defaultValue || "", true) : null}
+                </Row>
                 <Text
                   style={() => ({
+                    fg: t().textSecondary,
+                    fontSize: 14,
+                    lineHeight: 1.48,
+                    noWrap: false,
+                  })}
+                >
+                  {() => rowAt(i)?.description || ""}
+                </Text>
+              </Column>
+            </Show>
+            <Show when={() => !stacked()}>
+              <Row
+                style={() => ({
+                  w: "fill",
+                  minW: 0,
+                  direction: "horizontal",
+                  p: 12,
+                  px: 14,
+                  gap: 10,
+                  align: "start",
+                  bg: t().surface,
+                })}
+              >
+                <Text
+                  style={() => ({
+                    w: cols().prop,
+                    shrink: 0,
                     fg: t().foreground,
                     fontSize: 12.5,
                     fontWeight: 500,
@@ -101,73 +146,31 @@ export function ApiTable(props: { rows: ApiRow[]; t: () => ReturnType<typeof Pal
                     noWrap: false,
                   })}
                 >
-                  {row.name}
+                  {() => rowAt(i)?.name || ""}
                 </Text>
-                {monoPill(row.type)}
-                {row.defaultValue ? monoPill(row.defaultValue, true) : null}
+                <Box style={() => ({ w: cols().type, shrink: 0, align: "start", direction: "vertical" })}>
+                  {monoPill(() => rowAt(i)?.type || "")}
+                </Box>
+                <Box style={() => ({ w: cols().def, shrink: 0, align: "start", direction: "vertical" })}>
+                  {monoPill(() => rowAt(i)?.defaultValue || "", true)}
+                </Box>
+                <Text
+                  style={() => ({
+                    grow: 1,
+                    minW: 0,
+                    fg: t().textSecondary,
+                    fontSize: 14,
+                    lineHeight: 1.48,
+                    noWrap: false,
+                  })}
+                >
+                  {() => rowAt(i)?.description || ""}
+                </Text>
               </Row>
-              <Text
-                style={() => ({
-                  fg: t().textSecondary,
-                  fontSize: 14,
-                  lineHeight: 1.48,
-                  noWrap: false,
-                })}
-              >
-                {row.description}
-              </Text>
-            </Column>
-          </Show>
-          <Show when={() => !stacked()}>
-            <Row
-              key={"row-" + i}
-              style={() => ({
-                w: "fill",
-                minW: 0,
-                direction: "horizontal",
-                p: 12,
-                px: 14,
-                gap: 10,
-                align: "start",
-                bg: t().surface,
-              })}
-            >
-              <Text
-                style={() => ({
-                  w: cols().prop,
-                  shrink: 0,
-                  fg: t().foreground,
-                  fontSize: 12.5,
-                  fontWeight: 500,
-                  fontFamily: "monospace",
-                  lineHeight: 1.4,
-                  noWrap: false,
-                })}
-              >
-                {row.name}
-              </Text>
-              <Box style={() => ({ w: cols().type, shrink: 0, align: "start", direction: "vertical" })}>
-                {monoPill(row.type)}
-              </Box>
-              <Box style={() => ({ w: cols().def, shrink: 0, align: "start", direction: "vertical" })}>
-                {monoPill(row.defaultValue, true)}
-              </Box>
-              <Text
-                style={() => ({
-                  grow: 1,
-                  minW: 0,
-                  fg: t().textSecondary,
-                  fontSize: 14,
-                  lineHeight: 1.48,
-                  noWrap: false,
-                })}
-              >
-                {row.description}
-              </Text>
-            </Row>
-          </Show>
-        </>
-      ))}
+            </Show>
+          </>
+        )}
+      </For>
     </Column>
   );
 }

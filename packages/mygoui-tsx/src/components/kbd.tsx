@@ -1,6 +1,6 @@
 import { Row, Text } from "@mygo-tsx/core";
-import { activeAppearance } from "../appearance";
-import { Palette, Radii, TypeScale } from "../theme";
+import { activeAppearance, themedTokens } from "../appearance";
+import { Radii, TypeScale } from "../theme";
 import type { ComponentBaseProps } from "../types";
 import { labelProp, mergeStyle, propText, type TextSource } from "../utils";
 import type { StyleSpec } from "@mygo-tsx/core";
@@ -17,7 +17,7 @@ export function Kbd(props: KbdProps = {}): unknown {
   const text = propText(props, "");
   const subtle = Boolean(props.subtle);
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     const visual = {
       direction: "horizontal" as const,
       align: "center" as const,

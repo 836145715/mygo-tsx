@@ -1,20 +1,21 @@
-import { Box, ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
-import { Palette, UIArcIcon, mixOklab, type Appearance } from "mygoui-tsx";
+import { UIArcIcon, mixOklab, themedTokens, type Appearance } from "mygoui-tsx";
 import { CodeBlock } from "./CodeBlock";
 import { pageLayout, useViewport } from "../responsive";
 
 export interface PreviewTabsProps {
-  code: string;
+  code: () => string;
   activeTab: Signal<string>;
   app: Appearance;
-  preview: unknown;
-  filename?: string;
+  previewKey: () => string;
+  renderPreview: (moduleId: string) => unknown;
+  filename?: () => string;
 }
 
 export function PreviewTabs(props: PreviewTabsProps) {
-  const { app, activeTab, code, preview, filename } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const { app, activeTab, previewKey, renderPreview, filename } = props;
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const layout = () => pageLayout(vp.width());
 
@@ -133,18 +134,26 @@ export function PreviewTabs(props: PreviewTabsProps) {
             };
           }}
         >
-          <Column style={{ w: "fill", minW: 0, gap: 14 }}>{preview}</Column>
+          <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+            <For each={() => [previewKey()]} key={(id: string) => id}>
+              {(id: string) => renderPreview(id)}
+            </For>
+          </Column>
         </Column>
       </Show>
 
       <Show when={() => activeTab.get() === "code"}>
-        <CodeBlock
-          app={app}
-          code={code}
-          filename={filename || "example.tsx"}
-          language="tsx"
-          caption="Equivalent TSX (mygoui-tsx UIArc)"
-        />
+        <For each={() => [props.code()]} key={(code: string) => code}>
+          {(code: string) => (
+            <CodeBlock
+              app={app}
+              code={code}
+              filename={filename ? filename() : "example.tsx"}
+              language="tsx"
+              caption="Equivalent TSX (mygoui-tsx UIArc)"
+            />
+          )}
+        </For>
       </Show>
     </Column>
   );

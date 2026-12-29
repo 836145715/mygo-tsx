@@ -1,6 +1,6 @@
 import { Box } from "@mygo-tsx/core";
-import { activeAppearance } from "../appearance";
-import { Palette } from "../theme";
+import { activeAppearance, themedTokens } from "../appearance";
+
 import type { ComponentBaseProps } from "../types";
 import { mergeStyle } from "../utils";
 import type { StyleSpec } from "@mygo-tsx/core";
@@ -18,7 +18,7 @@ export function Separator(props: SeparatorProps = {}): unknown {
   const app = activeAppearance;
   const orientation = props.orientation;
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     const axis: StyleSpec =
       orientation === "horizontal"
         ? { h: 1 }

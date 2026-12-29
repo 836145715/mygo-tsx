@@ -1,8 +1,8 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activeAppearance, tokenStyle } from "../appearance";
+import { activeAppearance, tokenStyle, themedTokens } from "../appearance";
 import { boolOf } from "../headless/utils";
-import { Palette, Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
+import { Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { mergeStyle, normalizeSize, propText } from "../utils";
 import { Spinner } from "../components/spinner";
@@ -133,7 +133,7 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
   const loading = (): boolean => boolOf(props.loading);
   const isDisabled = (): boolean => loading() || boolOf(props.disabled);
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     const reduce = app.reduceMotion.get();
     const face = buttonFace(variant, t);
     const pressedScale = reduce ? 1 : 0.97;

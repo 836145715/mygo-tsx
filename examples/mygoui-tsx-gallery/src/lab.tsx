@@ -1,5 +1,5 @@
 import { Column, Text } from "@mygo-tsx/core";
-import { Palette, ThemeProvider, createAppearance } from "mygoui-tsx";
+import { themedTokens, ThemeProvider, createAppearance } from "mygoui-tsx";
 import { CONTROL_PAGES } from "./pages/controls";
 import { createGallerySignals } from "./signals";
 
@@ -11,7 +11,7 @@ export default function Lab(props: any = {}) {
   const signals = createGallerySignals();
   const pageId = String(props.page || "input");
   const page = CONTROL_PAGES[pageId];
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   return (
     <ThemeProvider appearance={app}>
       <Column

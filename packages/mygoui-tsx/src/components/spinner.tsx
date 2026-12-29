@@ -1,7 +1,7 @@
 import { Spinner as CoreSpinner } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activeAppearance } from "../appearance";
-import { Palette } from "../theme";
+import { activeAppearance, themedTokens } from "../appearance";
+
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { mergeStyle, normalizeSize } from "../utils";
 
@@ -23,7 +23,7 @@ export function Spinner(props: SpinnerProps = {}): unknown {
   const dim = size === "small" ? 14 : size === "large" ? 24 : 18;
   const label = props.label !== undefined ? props.label : "Loading";
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     return { w: dim, h: dim, fg: t.textMuted, shrink: 0 };
   };
   const style = mergeStyle(baseStyle, props.style);

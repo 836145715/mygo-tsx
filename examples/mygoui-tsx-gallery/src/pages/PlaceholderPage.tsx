@@ -1,6 +1,6 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
 import type { Signal } from "@mygo-tsx/core";
-import { Badge, Palette, Separator, type Appearance } from "mygoui-tsx";
+import { Badge, themedTokens, Separator, type Appearance } from "mygoui-tsx";
 import {
   TOTAL_BLOCKS,
   TOTAL_HEADLESS,
@@ -21,7 +21,7 @@ export interface PlaceholderProps {
 
 export function PlaceholderPage(props: PlaceholderProps) {
   const { app } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const layout = () => pageLayout(vp.width());
   const section = () => findSection(props.sectionId.get()) || findSection("headless")!;

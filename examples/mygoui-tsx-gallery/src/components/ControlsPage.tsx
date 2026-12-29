@@ -1,8 +1,13 @@
-import { Column, Row, Text } from "@mygo-tsx/core";
+import { Column, For, Row, Text } from "@mygo-tsx/core";
 import type { Signal } from "@mygo-tsx/core";
-import { Badge, Palette, type Appearance } from "mygoui-tsx";
+import { Badge, themedTokens, type Appearance } from "mygoui-tsx";
 import type { GallerySignals } from "../signals";
 import { CONTROL_PAGES } from "../pages/controls";
+import {
+  findPage,
+  uiarcModuleId,
+  type SectionId,
+} from "../catalog";
 import { ApiTable } from "./ApiTable";
 import { KeyboardTable } from "./KeyboardTable";
 import { PreviewTabs } from "./PreviewTabs";
@@ -11,23 +16,47 @@ import { pageLayout, useViewport } from "../responsive";
 
 export interface ControlsPageProps {
   key?: string | number;
-  pageId: string;
-  sectionLabel: string;
-  groupTitle: string;
-  pageTitle: string;
+  activeSection: Signal<SectionId>;
+  activeGroup: Signal<string>;
+  activePage: Signal<string>;
   app: Appearance;
   signals: GallerySignals;
   activeTab: Signal<string>;
 }
 
 export function ControlsPage(props: ControlsPageProps) {
-  const { app, activeTab, pageId } = props;
-  const page = CONTROL_PAGES[pageId];
-  const meta = page.meta;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const { app, activeTab, signals, activeSection, activeGroup, activePage } = props;
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const layout = () => pageLayout(vp.width());
-  const preview = page.Preview({ signals: props.signals, app });
+
+  const current = () => {
+    const sectionId = activeSection.get();
+    const groupId = activeGroup.get();
+    const pageId = activePage.get();
+    const found = findPage(sectionId, groupId, pageId);
+    if (!found) return null;
+    const moduleId = sectionId === "uiarc" ? uiarcModuleId(pageId) : pageId;
+    const module = CONTROL_PAGES[moduleId];
+    if (!module) return null;
+    return { found, moduleId, module };
+  };
+  const meta = () => current()?.module.meta;
+  const sectionLabel = () => current()?.found.section.label || "";
+  const groupTitle = () => current()?.found.group.title || "";
+  const pageTitle = () => current()?.found.page.title || "";
+  const summary = () => meta()?.summary || "";
+  const accessibility = () => meta()?.accessibility || "";
+  const apiRows = () => meta()?.api || [];
+  const keyboardRows = () => meta()?.keyboard || [];
+  const relatedRows = () => meta()?.related || [];
+  const moduleId = () => current()?.moduleId || "";
+  const filename = () => moduleId() + ".tsx";
+  const renderPreview = (id: string) => {
+    const module = CONTROL_PAGES[id];
+    return module ? module.Preview({ signals, app }) : null;
+  };
+
   return (
     <Column
       label="page-content"
@@ -65,7 +94,7 @@ export function ControlsPage(props: ControlsPageProps) {
               noWrap: true,
             })}
           >
-            {props.sectionLabel}
+            {() => sectionLabel()}
           </Text>
           <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
           <Text
@@ -76,7 +105,7 @@ export function ControlsPage(props: ControlsPageProps) {
               noWrap: true,
             })}
           >
-            {props.groupTitle}
+            {() => groupTitle()}
           </Text>
           <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
           <Text
@@ -87,7 +116,7 @@ export function ControlsPage(props: ControlsPageProps) {
               noWrap: true,
             })}
           >
-            {props.pageTitle}
+            {() => pageTitle()}
           </Text>
         </Row>
 
@@ -105,7 +134,7 @@ export function ControlsPage(props: ControlsPageProps) {
             };
           }}
         >
-          {props.pageTitle}
+          {() => pageTitle()}
         </Text>
         <Text
           style={() => {
@@ -119,26 +148,27 @@ export function ControlsPage(props: ControlsPageProps) {
             };
           }}
         >
-          {meta.summary}
+          {() => summary()}
         </Text>
       </Column>
 
       <PreviewTabs
-        code={meta.code}
+        code={() => meta()?.code || ""}
         activeTab={activeTab}
         app={app}
-        preview={preview}
-        filename={pageId + ".tsx"}
+        previewKey={moduleId}
+        renderPreview={renderPreview}
+        filename={filename}
       />
 
       <Column style={{ w: "fill", minW: 0, gap: 14 }}>
         <SectionTitle text="API reference" fg={() => t().foreground} />
-        <ApiTable rows={meta.api} t={t} />
+        <ApiTable rows={apiRows} t={t} />
       </Column>
 
       <Column style={{ w: "fill", minW: 0, gap: 14 }}>
         <SectionTitle text="Keyboard interactions" fg={() => t().foreground} />
-        <KeyboardTable rows={meta.keyboard} t={t} />
+        <KeyboardTable rows={keyboardRows} t={t} />
       </Column>
 
       <Column style={{ w: "fill", minW: 0, gap: 14 }}>
@@ -173,7 +203,7 @@ export function ControlsPage(props: ControlsPageProps) {
               noWrap: false,
             })}
           >
-            {meta.accessibility}
+            {() => accessibility()}
           </Text>
         </Row>
       </Column>
@@ -190,11 +220,13 @@ export function ControlsPage(props: ControlsPageProps) {
             wrap: true,
           })}
         >
-          {meta.related.map((rel) => (
-            <Badge key={rel} tone="neutral" size="small" label={"related-" + rel}>
-              {rel}
-            </Badge>
-          ))}
+          <For each={relatedRows} key={(rel: string) => rel}>
+            {(rel: string) => (
+              <Badge tone="neutral" size="small" label={"related-" + rel}>
+                {rel}
+              </Badge>
+            )}
+          </For>
         </Row>
       </Column>
     </Column>

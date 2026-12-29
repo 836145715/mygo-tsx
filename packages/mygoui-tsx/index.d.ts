@@ -216,6 +216,7 @@ export const MotionTokens: {
 
 export function Palette(isDark: boolean, accent?: AccentName): Tokens;
 export function nativePalette(t: Tokens): Record<string, string | number>;
+export function themedTokens(appearance: Appearance): Tokens;
 
 export function oklch(l: number, c: number, hDeg: number, alpha?: number): string;
 export function alpha(color: string, amount: number): string;

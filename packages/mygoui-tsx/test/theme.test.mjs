@@ -14,6 +14,12 @@ import {
   nativePalette,
   Accents,
 } from "../src/theme.ts";
+import {
+  activateAppearance,
+  createAppearance,
+  markNativeTheme,
+  themedTokens,
+} from "../src/appearance.ts";
 
 function parseHex(h) {
   const s = h.replace(/^#/, "");
@@ -81,6 +87,40 @@ for (const key of ["background", "surface", "surfaceHover", "surfacePressed", "b
   if (typeof pal[key] !== "string" || !/^#[0-9a-f]{6,8}$/.test(pal[key])) {
     throw new Error("native palette key " + key + " = " + String(pal[key]));
   }
+}
+
+// Native theme tokens (inside ThemeProvider) follow the MyGo palette and
+// resolve kernel colors without JS signal reads; standalone remains concrete.
+{
+  const app = createAppearance({ dark: false, accent: "Violet" });
+  const before = themedTokens(app);
+  if (before.foreground !== Palette(false, "Violet").foreground) {
+    throw new Error("standalone themedTokens must return concrete palette colors");
+  }
+  activateAppearance(app);
+  markNativeTheme(app);
+  const t = themedTokens(app);
+  if (t.foreground !== "text" || t.background !== "background" || t.accent !== "accent") {
+    throw new Error("native token mapping drifted");
+  }
+  const concrete = Palette(false, "Violet");
+  if (t.borderSubtle !== "ld:" + concrete.borderSubtle + ":" + Palette(true, "Violet").borderSubtle) {
+    throw new Error("borderSubtle light/dark pair drifted: " + t.borderSubtle);
+  }
+  if (t.tones && typeof t.tones.violet !== "string") throw new Error("tone pair missing");
+  if (!Array.isArray(t.shadows.raised) || t.shadows.raised.length !== 2) {
+    throw new Error("shadows must resolve for current appearance");
+  }
+  // Color math accepts token names / ld pairs inside style getters and matches
+  // the concrete palette result for the current light appearance.
+  near(
+    mix(t.foreground, t.background, 0.09),
+    mix(concrete.foreground, concrete.background, 0.09),
+    0
+  );
+  near(alpha(t.accent, 0.22), alpha(concrete.accent, 0.22), 0);
+  // Keep the default active appearance for subsequent tests.
+  activateAppearance(createAppearance());
 }
 
 console.log("mygoui-tsx theme tests passed");

@@ -1,6 +1,6 @@
 import { ThemeProvider as CoreThemeProvider } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activateAppearance, currentAppearance, type Appearance } from "../appearance";
+import { activateAppearance, currentAppearance, markNativeTheme, type Appearance } from "../appearance";
 import { Palette, nativePalette } from "../theme";
 
 export interface ThemeProviderProps {
@@ -19,6 +19,7 @@ export interface ThemeProviderProps {
 export function ThemeProvider(props: ThemeProviderProps): unknown {
   const app = props.appearance || currentAppearance();
   activateAppearance(app);
+  markNativeTheme(app);
   const theme = () => (app.dark.get() ? "dark" : "light");
   const palette = () => nativePalette(Palette(app.dark.get(), app.accent.get()));
   const spacing = () => app.spacing.get();

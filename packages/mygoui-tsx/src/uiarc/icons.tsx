@@ -4,8 +4,8 @@
 
 import { Icon } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activeAppearance } from "../appearance";
-import { IconSizes, Palette, type IconSizeTokens, type Tokens } from "../theme";
+import { activeAppearance, themedTokens } from "../appearance";
+import { IconSizes, type IconSizeTokens, type Tokens } from "../theme";
 import type { ComponentBaseProps } from "../types";
 
 const svg = (body: string) =>
@@ -135,7 +135,7 @@ export function UIArcIcon(props: UIArcIconProps = {}): unknown {
   const app = activeAppearance;
   const size = sizeOf(props.size);
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     const fg = toneColor(t, props.tone || "inherit");
     const visual: StyleSpec = { w: size, h: size, shrink: 0 };
     return fg ? { ...visual, fg } : visual;

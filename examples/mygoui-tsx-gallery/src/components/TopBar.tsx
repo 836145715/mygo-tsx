@@ -4,8 +4,7 @@ import {
   Accents,
   Badge,
   Kbd,
-  Palette,
-  UIArc,
+  themedTokens, UIArc,
   UIArcButton,
   UIArcIcon,
   UIARC_ICONS,
@@ -26,7 +25,7 @@ export interface TopBarProps {
 
 export function TopBar(props: TopBarProps) {
   const { app, activeSection, sidebarOpen, onToggleSidebar, onSelectSection, onHome } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const vp = useViewport();
 
   const tabStyle = (active: () => boolean) => (): StyleSpec => {

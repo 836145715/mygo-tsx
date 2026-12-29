@@ -7,6 +7,22 @@ import type { EasingSpec, ShadowSpec, SpringOptionsSpec } from "@mygo-tsx/core";
 // style.Oklch in MyGo). Colors are carried as #rrggbb / #rrggbbaa strings
 // because hex with alpha is already supported by the mygo-tsx style core.
 
+// Optional resolver for theme token names (for example "surface" or the
+// light/dark pair wire format "ld:#light:#dark") passed into the color math
+// helpers while building style specs. Registered by the appearance layer;
+// concrete #hex inputs never consult it.
+let themeColorResolver: ((color: string) => string | undefined) | null = null;
+
+export function __setThemeColorResolver(fn: ((color: string) => string | undefined) | null): void {
+  themeColorResolver = fn;
+}
+
+function resolveColorInput(color: string): string {
+  if (!themeColorResolver || color.startsWith("#")) return color;
+  const resolved = themeColorResolver(color);
+  return resolved === undefined ? color : resolved;
+}
+
 export interface RGBA {
   r: number;
   g: number;
@@ -23,7 +39,7 @@ function byte(v: number): number {
 }
 
 export function parseColor(color: string): RGBA {
-  let h = color.trim();
+  let h = resolveColorInput(color).trim();
   if (h.startsWith("#")) h = h.slice(1);
   if (h.length === 3 || h.length === 4) {
     h = h

@@ -1,6 +1,6 @@
-import { Box, ButtonBase, Column, Input, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Input, Row, ScrollView, Show, Text, effect, signal } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
-import { Palette, UIArcIcon, type Appearance } from "mygoui-tsx";
+import { themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
 import {
   FOUNDATIONS_PAGE,
   type GroupEntry,
@@ -21,13 +21,36 @@ export interface SidebarProps {
 
 export function Sidebar(props: SidebarProps) {
   const { app, section, activeGroup, activePage, onNavigate } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const query = signal("");
   const openState: Record<string, Signal<boolean>> = {};
   for (const group of section.groups) {
     openState[group.id] = signal(group.open);
   }
+  // Per-page active flags keep navigation item style effects scoped to the
+  // previously/currently active items instead of re-running every sidebar row
+  // style getter on each page switch.
+  const activeState: Record<string, Signal<boolean>> = {};
+  const pageKey = (groupId: string, pageId: string) => groupId + ":" + pageId;
+  for (const group of section.groups) {
+    for (const page of group.pages) {
+      activeState[pageKey(group.id, page.id)] = signal(false);
+    }
+  }
+  const foundationsActive = signal(false);
+  effect(() => {
+    const groupId = activeGroup.get();
+    const pageId = activePage.get();
+    foundationsActive.set(groupId === "foundations" && pageId === FOUNDATIONS_PAGE);
+    for (const group of section.groups) {
+      for (const page of group.pages) {
+        const sig = activeState[pageKey(group.id, page.id)];
+        const on = groupId === group.id && pageId === page.id;
+        if (sig.peek() !== on) sig.set(on);
+      }
+    }
+  });
 
   const go = (groupId: string, pageId: string) => {
     onNavigate(section.id, groupId, pageId);
@@ -53,8 +76,11 @@ export function Sidebar(props: SidebarProps) {
   const totalVisible = () =>
     section.groups.reduce((n, group) => n + visiblePages(group).length, 0);
 
-  const isActive = (groupId: string, pageId: string) => () =>
-    activeGroup.get() === groupId && activePage.get() === pageId;
+  const isItemActive = (groupId: string, pageId: string) => {
+    const sig = activeState[pageKey(groupId, pageId)];
+    return () => (sig ? sig.get() : false);
+  };
+  const visibleGroups = () => section.groups.filter((group) => groupVisible(group));
 
   const itemStyle = (active: () => boolean) => (): StyleSpec => {
     const tk = t();
@@ -217,9 +243,7 @@ export function Sidebar(props: SidebarProps) {
               <ButtonBase
                 label="nav-foundations"
                 onClick={() => go("foundations", FOUNDATIONS_PAGE)}
-                style={itemStyle(
-                  () => activeGroup.get() === "foundations" && activePage.get() === FOUNDATIONS_PAGE
-                )}
+                style={itemStyle(() => foundationsActive.get())}
               >
                 <Row style={{ gap: 8, align: "center", minW: 0 }}>
                   <UIArcIcon name="Eye" size={14} tone="inherit" />
@@ -229,8 +253,8 @@ export function Sidebar(props: SidebarProps) {
             </Column>
           ) : null}
 
-          {section.groups.map((group: GroupEntry) => (
-            <Show when={() => groupVisible(group)}>
+          <For each={visibleGroups} key={(group: GroupEntry) => group.id}>
+            {(group: GroupEntry) => (
               <Column style={{ w: "fill", gap: 2, pt: 2 }}>
                 <ButtonBase
                   label={"nav-group-" + group.title}
@@ -258,31 +282,29 @@ export function Sidebar(props: SidebarProps) {
                   >
                     {group.title}
                   </Text>
-                  <Box
+                  <Text
                     label={"nav-count-" + group.id}
-                    style={() => ({ shrink: 0, direction: "horizontal", align: "center" })}
+                    style={() => ({
+                      alignSelf: "center",
+                      shrink: 0,
+                      fg: t().textMuted,
+                      fontSize: 12,
+                      fontWeight: 400,
+                      fontFeatures: "tnum",
+                      noWrap: true,
+                    })}
                   >
-                    <Text
-                      style={() => ({
-                        fg: t().textMuted,
-                        fontSize: 12,
-                        fontWeight: 400,
-                        fontFeatures: "tnum",
-                        noWrap: true,
-                      })}
-                    >
-                      {() => String(visiblePages(group).length)}
-                    </Text>
-                  </Box>
+                    {() => String(visiblePages(group).length)}
+                  </Text>
                 </ButtonBase>
                 <Show when={() => isOpen(group)}>
                   <Column style={{ w: "fill", gap: 1, pl: 10 }}>
-                    {group.pages.map((page) => (
-                      <Show when={() => matches(group, page)}>
+                    <For each={() => visiblePages(group)} key={(page: PageEntry) => page.id}>
+                      {(page: PageEntry) => (
                         <ButtonBase
                           label={"nav-" + page.id}
                           onClick={() => go(group.id, page.id)}
-                          style={itemStyle(isActive(group.id, page.id))}
+                          style={itemStyle(isItemActive(group.id, page.id))}
                         >
                           <Text style={{ fontSize: 14, noWrap: true, grow: 1, minW: 0 }}>
                             {page.title}
@@ -301,13 +323,13 @@ export function Sidebar(props: SidebarProps) {
                             </Text>
                           )}
                         </ButtonBase>
-                      </Show>
-                    ))}
+                      )}
+                    </For>
                   </Column>
                 </Show>
               </Column>
-            </Show>
-          ))}
+            )}
+          </For>
         </Column>
       </ScrollView>
 

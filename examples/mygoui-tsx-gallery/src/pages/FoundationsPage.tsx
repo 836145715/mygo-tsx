@@ -4,12 +4,13 @@ import {
   Badge,
   Button,
   Kbd,
-  Palette,
   Separator,
+  themedTokens,
   Spinner,
   type Appearance,
   type BadgeTone,
   type ButtonVariant,
+  type Tokens,
 } from "mygoui-tsx";
 import { pageLayout, useViewport } from "../responsive";
 
@@ -28,7 +29,7 @@ const badgeTones: BadgeTone[] = [
 
 const variants: ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
 
-const tokenSwatches: Array<{ key: string; pick: (t: ReturnType<typeof Palette>) => string }> = [
+const tokenSwatches: Array<{ key: string; pick: (t: Tokens) => string }> = [
   { key: "accent", pick: (t) => t.accent },
   { key: "accentStrong", pick: (t) => t.accentStrong },
   { key: "accentSubtle", pick: (t) => t.accentSubtle },
@@ -54,7 +55,7 @@ export interface FoundationsProps {
 
 export function FoundationsPage(props: FoundationsProps) {
   const { app, count, loading } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const layout = () => pageLayout(vp.width());
   const heading = () => ({

@@ -1,5 +1,5 @@
 import { Box, Column, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
-import { Badge, Palette, UIArcIcon, type Appearance } from "mygoui-tsx";
+import { Badge, themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
 import { useViewport } from "../responsive";
 
 export interface CodeBlockProps {
@@ -12,7 +12,7 @@ export interface CodeBlockProps {
 
 export function CodeBlock(props: CodeBlockProps) {
   const { app, code, filename, language, caption } = props;
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
   const vp = useViewport();
   const phone = () => vp.isPhone();
   const compact = () => vp.isCompact();

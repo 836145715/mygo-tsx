@@ -1,6 +1,6 @@
 import type { Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
-import { currentAppearance } from "../appearance";
-import { Palette, type Tokens } from "../theme";
+import { currentAppearance, themedTokens } from "../appearance";
+import type { Tokens } from "../theme";
 import type { HeadlessControlState, HeadlessTriStateControlState } from "./types";
 
 export function isSignalLike<T>(v: unknown): v is Signal<T> {
@@ -74,7 +74,7 @@ export function tokensOf(): { app: ReturnType<typeof currentAppearance>; t: () =
   const app = currentAppearance();
   return {
     app,
-    t: () => Palette(app.dark.get(), app.accent.get()),
+    t: () => themedTokens(app),
   };
 }
 

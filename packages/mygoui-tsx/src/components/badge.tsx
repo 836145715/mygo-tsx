@@ -1,6 +1,6 @@
 import { Box, Row, Text } from "@mygo-tsx/core";
-import { activeAppearance, tokenStyle } from "../appearance";
-import { MotionTokens, Palette, Radii, TypeScale, mixOklab, type BadgeTone, type Tokens } from "../theme";
+import { activeAppearance, tokenStyle, themedTokens } from "../appearance";
+import { MotionTokens, Radii, TypeScale, mixOklab, type BadgeTone, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize, Size } from "../types";
 import { labelProp, mergeStyle, normalizeSize, propText, type TextSource } from "../utils";
 import type { StyleSpec } from "@mygo-tsx/core";
@@ -113,7 +113,7 @@ export function Badge(props: BadgeProps = {}): unknown {
   const m = badgeMetrics(size, pill);
   const padStart = dot ? Math.max(m.padX - 1, 4) : m.padX;
   const baseStyle = (): StyleSpec => {
-    const t = Palette(app.dark.get(), app.accent.get());
+    const t = themedTokens(app);
     const c = badgeColors(t, tone, outline);
     return {
       direction: "horizontal",

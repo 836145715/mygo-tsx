@@ -1,7 +1,7 @@
 import { Box, ButtonBase, Column, Row, ScrollView, Show, effect, signal } from "@mygo-tsx/core";
 import {
-  Palette,
   ThemeProvider,
+  themedTokens,
   UIArcIcon,
   createAppearance,
 } from "mygoui-tsx";
@@ -9,9 +9,7 @@ import {
   FOUNDATIONS_PAGE,
   SECTIONS,
   findPage,
-  findSection,
   firstPage,
-  uiarcModuleId,
   type SectionDef,
   type SectionId,
 } from "./catalog";
@@ -20,17 +18,8 @@ import { Sidebar } from "./components/Sidebar";
 import { ControlsPage } from "./components/ControlsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { FoundationsPage } from "./pages/FoundationsPage";
-import { CONTROL_PAGES } from "./pages/controls";
 import { createGallerySignals } from "./signals";
 import { drawerWidthFor, useViewport } from "./responsive";
-
-const IMPLEMENTED = SECTIONS.flatMap((section) =>
-  section.groups.flatMap((group) =>
-    group.pages
-      .filter((page) => page.implemented)
-      .map((page) => ({ section: section.id, group: group.id, page: page.id }))
-  )
-);
 
 export default function App() {
   const app = createAppearance({ dark: false, accent: "Violet" });
@@ -44,7 +33,7 @@ export default function App() {
   const signals = createGallerySignals();
   const count = signal(0);
   const loading = signal(false);
-  const t = () => Palette(app.dark.get(), app.accent.get());
+  const t = () => themedTokens(app);
 
   const saved: Record<SectionId, { group: string; page: string }> = {
     headless: firstPage("headless"),
@@ -97,25 +86,6 @@ export default function App() {
   const isImplementedCurrent = () => {
     const found = findPage(activeSection.get(), activeGroup.get(), activePage.get());
     return Boolean(found && found.page.implemented);
-  };
-
-  const controlsPage = (sectionId: string, groupId: string, pageId: string) => {
-    const found = findPage(sectionId, groupId, pageId);
-    if (!found) return null;
-    const moduleId = sectionId === "uiarc" ? uiarcModuleId(pageId) : pageId;
-    if (!CONTROL_PAGES[moduleId]) return null;
-    return (
-      <ControlsPage
-        key={sectionId + ":" + groupId + ":" + pageId}
-        pageId={moduleId}
-        sectionLabel={found.section.label}
-        groupTitle={found.group.title}
-        pageTitle={found.page.title}
-        app={app}
-        signals={signals}
-        activeTab={activeTab}
-      />
-    );
   };
 
   const sidebarBranches = (drawer: boolean) => (
@@ -202,17 +172,16 @@ export default function App() {
               <Show when={isFoundations}>
                 <FoundationsPage app={app} count={count} loading={loading} />
               </Show>
-              {IMPLEMENTED.map((item) => (
-                <Show
-                  when={() =>
-                    activeSection.get() === item.section &&
-                    activeGroup.get() === item.group &&
-                    activePage.get() === item.page
-                  }
-                >
-                  {controlsPage(item.section, item.group, item.page)}
-                </Show>
-              ))}
+              <Show when={() => !isFoundations() && isImplementedCurrent()}>
+                <ControlsPage
+                  activeSection={activeSection}
+                  activeGroup={activeGroup}
+                  activePage={activePage}
+                  app={app}
+                  signals={signals}
+                  activeTab={activeTab}
+                />
+              </Show>
               <Show when={() => !isFoundations() && !isImplementedCurrent()}>
                 <PlaceholderPage
                   activeGroup={activeGroup}
