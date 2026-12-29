@@ -8,8 +8,7 @@ import (
 	"syscall"
 )
 
-// shellCommand builds cmd.exe /d /s /c "<command>" like Node's
-// child_process.exec with shell: true.
+// shellCommand builds cmd.exe /d /s /c "<command>" for dev callback commands.
 func shellCommand(command string) *exec.Cmd {
 	comspec := os.Getenv("ComSpec")
 	if comspec == "" {

@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// parsedArgs holds the parsed build/dev command-line arguments. The shape and
-// defaults mirror packages/cli/src/args.mjs.
+// parsedArgs holds the parsed build/dev command-line arguments. Its shape and
+// defaults define the Go CLI flag contract.
 type parsedArgs struct {
 	entry    string
 	outfile  string

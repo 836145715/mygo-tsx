@@ -10,9 +10,8 @@ import (
 )
 
 // runShellCommand runs command through the platform shell asynchronously,
-// merging overrides into the current process environment. It mirrors the Node
-// CLI's child_process.exec callback behavior: success output is forwarded to
-// stdout/stderr, while a non-zero exit is reported as
+// merging overrides into the current process environment. Success output is
+// forwarded to stdout/stderr, while a non-zero exit is reported as
 // "mygo-tsx: <failurePrefix>: ...".
 func runShellCommand(command string, overrides map[string]string, failurePrefix string, stdout, stderr io.Writer) {
 	if command == "" {

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestParseArgsMirrorsNodeCLI(t *testing.T) {
+func TestParseArgs(t *testing.T) {
 	args, err := parseArgs([]string{
 		"src/ui.tsx",
 		"--outfile", "dist/a.js",
