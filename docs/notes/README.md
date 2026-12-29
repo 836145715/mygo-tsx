@@ -4,7 +4,7 @@
 
 ## 如何找回删除的记录
 
-删除提交：<!-- REMOVAL_COMMIT -->
+删除提交：`0149207`（`docs: slim notes index and remove historical records`）。
 
 对任意文件名 `<name>`（如 `phase5-m2-validation.md`）：
 
