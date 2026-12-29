@@ -3,180 +3,144 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.3（Phase 3 已实施） |
-| 日期 | 2026-12-28 |
-| 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) |
+| 当前版本 | v0.3（Phase 0–3 已完成） |
+| 日期 | 2026-12-29 |
+| 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [hot-reload.md](./hot-reload.md) |
 
-本文档按软件工程阶段组织工作：先做风险验证（Phase 0），再交付最小闭环（Phase 1），然后补齐复杂工作台与扩展生态（Phase 2），最后做视觉增强与分发（Phase 3）。每个阶段都有明确的交付物与退出标准（Exit Criteria），未满足不进入下一阶段。
+本文档描述平台主线阶段：历史阶段简要归档，当前主线聚焦“通用 UI 热重载开发闭环”（Phase 4）与“状态保持 HMR 与开发体验”（Phase 5）。每个阶段写明范围、交付物与退出标准（Exit Criteria）；参考组件库与参考应用的自身进度独立记录，不阻塞平台阶段。
 
 ---
 
-## Phase 0 · 技术验证与契约确认
+## 1. 已完成里程碑（Phase 0–3）
 
-**目标**：在写大量代码前，用最小实验验证架构中依赖的关键假设，锁定依赖版本与真实 API。
+历史阶段的完整工作项、验证命令、偏差与证据保留在 `docs/notes/` 与 [`CHANGELOG.md`](../CHANGELOG.md)，本文件不再重复过程细节。
 
-### 工作项
+| 阶段 | 主题 | 关键成果 | 详细记录 |
+| --- | --- | --- | --- |
+| **Phase 0** | 技术验证与契约确认 | 锁定 MyGo `v1.0.0-beta.17` / moejs `v0.1.1` / Go 1.27.3 / esbuild 版本；核对真实 API、事件循环/内存限制/虚拟模块注入/`ui.NewTester`/静态元信息/异步关闭结论 | [`phase0-validation.md`](./notes/phase0-validation.md) · [`dependencies.md`](./notes/dependencies.md) · [`mygo-api-check.md`](./notes/mygo-api-check.md) |
+| **Phase 1** | 最小闭环 MVP | `Engine`/`Instance` 公开 API、协议 v1、moejs 沙箱封装、Session/Handle 表、NodeRecord 渲染器、`@mygo-tsx/core` + `@mygo-tsx/cli build`、最小示例与无头测试 | [`phase1-validation.md`](./notes/phase1-validation.md) |
+| **Phase 2** | 组件体系、扩展与热重载基础 | 布局/表单/数据/叠加/反馈组件、`RegisterWidget`/`RegisterModule`、Stream 数据面、`compiler/` 可选内存编译、`Instance.Reload` 基础重建、`cli dev` 监听与 manifest/回调、DevMode/错误卡片 | [`phase2-validation.md`](./notes/phase2-validation.md) |
+| **Phase 3** | 视觉增强、诊断与分发基线 | 声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、`.mygopkg` 归档与 Ed25519 校验、结构化错误叠层、`Instance.Diagnostics()` / 扩展 `Stats()`、v0.3.0 发布 | [`phase3-validation.md`](./notes/phase3-validation.md) |
+| **v0.3 之后** | 绑定能力与质量/性能整理 | Typed Go Service Bindings（`RegisterService` + `cmd/mygotsx-bindings`）、参考组件库与参考示例扩展、性能优化轮次、简化清理与合并验证（均不改变协议 v1 与核心语义） | [`typed-bindings-validation.md`](./notes/typed-bindings-validation.md) · [`code-quality-performance-round2.md`](./notes/code-quality-performance-round2.md) · [`simplification-round3.md`](./notes/simplification-round3.md) · [`merge-typed-bindings.md`](./notes/merge-typed-bindings.md) |
 
-| 编号 | 任务 | 产出 |
+当前已实现能力与边界见 [01-requirements.md](./01-requirements.md)、[02-architecture.md](./02-architecture.md) 与 [hot-reload.md](./hot-reload.md)。
+
+---
+
+## 2. 当前主线
+
+### Phase 4（v0.4）· UI 热重载开发闭环
+
+**目标**：把现有 `Instance.Reload` 与 `mygo-tsx dev` 整理为**通用、可验证、可接入任意构建器**的 UI 热重载开发闭环，补齐稳定性、开发错误叠加层与状态快照/注入能力。本阶段仍是整 Session/整视图级别的重载，不实现细粒度模块状态保持 HMR（属 Phase 5）。
+
+#### 范围与交付物
+
+| 工作项 | 内容 | 交付物 |
 | --- | --- | --- |
-| P0-1 | 锁定依赖：MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、Go 1.27.3、esbuild 版本 | `go.mod` / `package.json` 草案，依赖说明 |
-| P0-2 | 核对 MyGo 源码与 `ui/doc.go`：容器、`ui.Signal`、`s.Of`、`s.Palette`、`ui.NewTester`、`ui.NewCanvas`、`ui.Spring`、`Transition.Match`、`plugins/terminal` 等真实签名 | `docs/notes/mygo-api-check.md` |
-| P0-3 | 最小实验：Go 宿主嵌入一个 MyGo 视图，moejs 在独立 goroutine 运行一个脚本，通过一个测试用 host 函数修改一个文本 Signal | 可运行的 spike 分支 / 结论记录 |
-| P0-4 | 验证 moejs：`Compile → Link → Load`、Resolver 注入虚拟模块、`eventloop.Start/Stop/Interrupt`、`MemoryLimit` 触发、`Interrupt` 超时 | 实验记录 + 基准初值 |
-| P0-5 | 验证线程模型：JS goroutine → UI 调度队列 → UI 线程应用批次；`Close()` 时序无死锁 | 时序验证记录 |
-| P0-6 | 验证 `ui.NewTester` 能驱动嵌入实例的点击、输入、Show/For 变化 | 可行性结论 |
-| P0-7 | 修正架构文档中的 API 名称与不实假设 | 更新 `02-architecture.md` 第 12 / 17 节 |
+| **热加载契约** | 明确并固化 `Instance.Reload` 契约：预校验/编译失败保留旧 Session；换装阶段失败的恢复策略；旧 Handle 失效时序、旧 UI cleanup 与新初始批次的顺序；Reload 与 Load/Close 的串行化与取消语义；开发期与发布期的错误策略 | [hot-reload.md](./hot-reload.md) 契约章节 + Go 文档注释与回归测试 |
+| **通用 Dev Bridge** | 定义与具体构建器解耦的开发期桥接契约：构建结果通知（generation / ok / error / outfile / entry / moduleId / builtAt）、回调或订阅通道、宿主侧适配层（把通知转换为 `Instance.Reload`）；`mygo-tsx dev` 作为首个接入方，验证第二种构建器/脚本接入路径（例如自定义构建脚本或无 CLI 场景） | 协议/接口文档、宿主适配参考代码与无头/集成测试 |
+| **Reload 稳定性与错误回滚** | 覆盖元信息错误、归档校验错误、编译错误、模块/服务构建错误、新 Session 创建失败、Mount 失败等失败矩阵；完善换装阶段错误回滚或隔离错误态后的可恢复性；重复 Reload、并发 Reload/Close 竞态与取消测试 | 失败矩阵测试、结构化错误诊断（含 Reload 阶段信息） |
+| **开发错误叠加层** | 在现有原生错误卡片基础上增强开发期叠加层：错误类别、组件路径、编译位置、最近一次成功/失败 Reload 世代与尝试计数、可访问名称保持；区分 DevMode 详细诊断与 Release 降级 | 适配器实现、无头断言与真实窗口截图验证 |
+| **状态快照/注入** | 提供开发期可选的粗粒度状态快照与注入契约：宿主可导出/注入显式声明的状态（例如宿主状态与明确的 JS 快照），用于重建后恢复部分开发状态；不承诺模块级热点保留、自动依赖图或细粒度信号保留 | 状态快照/注入 API 契约、示例与测试；与 [state-and-persistence.md](./state-and-persistence.md) 对齐 |
+| **指标与泄漏测试** | `Instance.Stats()` / `Diagnostics()` 补充 Reload 成功率、失败/回滚计数、世代等可观测指标（按需增量扩展）；重复 Reload（成功/失败/取消混合）与长稳测试验证 Handle、goroutine、stream、Canvas/Shader/Widget disposer 无泄漏 | opt-in 指标命令/记录与长稳测试 |
+| **真实窗口验证** | 真实 MyGo 窗口中验证 Reload 成功、编译失败保留、换装失败恢复/错误卡、错误卡重新加载、重复 Reload、Close 与 IME/交互不回归；Windows 实机验证，并明确 macOS/Linux 的真实窗口验证条件 | 真实窗口 smoke 测试与验证记录（`docs/notes/`） |
 
-### 退出标准
+#### 退出标准
 
-- 上述 6 个假设逐项有「验证通过 / 修正方案 / 放弃」结论，并记录在 `docs/notes/`。
-- 明确 MyGo 与 moejs 的最小依赖边界，确认 `CGO_ENABLED=0` 可构建。
-- 若关键假设（尤其是 P0-3、P0-5）失败，先调整架构再进入 Phase 1。
-
-> Phase 0 完成记录：结论、基准初值与遗留风险见 [docs/notes/phase0-validation.md](./notes/phase0-validation.md)，依赖锁定见 [docs/notes/dependencies.md](./notes/dependencies.md)，MyGo API 核对见 [docs/notes/mygo-api-check.md](./notes/mygo-api-check.md)。
-
----
-
-## Phase 1 · 最小闭环（MVP）
-
-**目标**：跑通「TSX → 编译 → 沙箱加载 → 原生渲染 → 交互更新 → 销毁回收」的完整链路，可用于真实宿主集成验证。
-
-### 工作项
-
-| 编号 | 模块 | 任务 |
-| --- | --- | --- |
-| P1-1 | 仓库 | Monorepo 骨架：`go.mod`、`protocol/`、`runtime/`、`reconciler/`、`adapter/mygo/`、`registry/`、`packages/{core,cli}`、`examples/counter` |
-| P1-2 | protocol | 定义 `ProtocolVersion = 1`、Op 结构、Meta、错误类型；版本校验逻辑 |
-| P1-3 | runtime | moejs 封装：Module 编译缓存、虚拟模块 Resolver、每 Session 事件循环、内存上限、执行超时与中断、错误映射、`context` 取消 |
-| P1-4 | reconciler | Session 与 Handle 表、指令执行、op 缓冲 / `batchCommit`、锚点插入 / 子树移除、事件注册与派发、完整 `Close()` |
-| P1-5 | adapter/mygo | NodeRecord 描述符渲染器（基于 P1-5a 实测结论）：递归 `buildNode`、每控件声明式映射表（builder + prop/event 映射）、属性 `func() T`/`*ui.Signal` 绑定、子节点列表 Signal + keyed `ui.For`、`s.Dynamic`/`s.When` 样式；第一批组件：`Box`、`Column`、`Row`、`Text`、`Button`、`Input`、`ScrollView`；核心样式映射（`s.Of` + `s.Palette` + 交互态）；原生错误降级卡片（最小版） |
-| P1-5a | adapter/mygo | **渲染器 spike（P1-5 前置，`ui.NewTester`）**：验证递归 `buildNode` 在 view / `ui.For` row 上下文执行；子节点列表 Signal 的增删与锚点移动（key=NodeID 的复用/销毁）；属性绑定（文本、`disabled`、样式等）；`s.Dynamic(func() s.Attr)` 动态样式及重跑；`ui.OnCleanup` 清理时机；`ui.TextInput(*Signal[string])` 值托管与 `OnChange`；事件表在节点挂载后增删回调 | 实测记录与确定的 NodeRecord / `buildNode` 形态；不明确 API 名称与回退方案写入 `docs/notes/` |
-| P1-6 | core | `jsx-runtime`（automatic）、`signal` / `memo` / `effect` / `batch`、`Show` / `For`、首批组件、`__mygo_tsx_meta__` |
-| P1-7 | cli | `build` 命令：esbuild 打包 TSX → 单文件 ESM |
-| P1-8 | 公开 API | `Engine` / `EngineOptions` / `Load` / `Instance.View/Reload/Close/Err`；`RegisterWidget` / `RegisterModule` 接口先行可空实现或基础实现 |
-| P1-9 | 示例 | `examples/counter`：计数、条件显示、输入框（验证 IME 与事件） |
-| P1-10 | 测试 | 协议单测、core 响应式单测、`ui.NewTester` 集成测试、反复 Load/Close 泄漏测试、错误与超时测试 |
-| P1-11 | 文档 | 架构实施回填、README 构建与运行说明、API 注释 |
-
-### 交付物
-
-- 可构建运行的 `examples/counter`（Windows 优先，macOS 同步验证）。
-- `@mygo-tsx/core`、`@mygo-tsx/cli` 最小可用版本。
-- 测试套件与 CI 工作流草稿。
-
-### 退出标准
-
-- 满足 SRS 第 9 节全部 5 条整体验收标准中适用于 Phase 1 的部分：
-  1. `examples/counter` 可用 `CGO_ENABLED=0` 构建运行，点击 / 条件显示 / 输入正常。
-  2. `ui.NewTester` 测试通过；`Close()` 后 Handle 表归零、无 goroutine 泄漏（`-race` 通过）。
-  3. 语法错误、协议版本错误、回调抛错、死循环、内存超限均返回结构化错误且不崩溃。
-  4. 同一编译产物双实例状态隔离。
-  5. NodeRecord 渲染器 spike（P1-5a）验收通过：递归 `buildNode`、子列表 Signal 的 key 复用/增删/移动、属性绑定、`s.Dynamic` 样式、`ui.OnCleanup`、`ui.TextInput` 值均经 `ui.NewTester` 验证，未匹配项与回退方案已记录。
-- 性能基线记录：首次加载耗时、单次更新桥接延迟、单实例内存（回填 SRS 6.1 指标）。
-
-> Phase 1 完成记录（2026-12-28）：全部 P1-1 ~ P1-11 及退出标准已满足并复跑验证；P1-5a 渲染器 spike 结论见 [docs/notes/p1-5a-renderer-spike.md](./notes/p1-5a-renderer-spike.md)，实施偏差、测试命令/结果与性能基线见 [docs/notes/phase1-validation.md](./notes/phase1-validation.md)。Phase 1 遗留边界：`Reload`/`cli dev`/`Dynamic` 响应式组件切换/自定义控件数据流/真实窗口 GPU-IME 冒烟留待 Phase 2 或人工平台验证。
+1. **契约可验证**：`Instance.Reload` 的失败矩阵（元信息/编译/模块/运行期创建与挂载）均有自动化测试覆盖，文档描述与实际行为一致；预校验/编译错误保留旧 Session 与 UI，换装后失败有明确且可恢复的隔离/回滚策略。
+2. **通用接入**：Dev Bridge 契约不依赖单一 CLI 实现；至少验证 `mygo-tsx dev` 与另一条独立构建/通知路径，宿主可将通知稳定转换为 Reload 且能区分成功与失败产物。
+3. **无泄漏与可观测**：混合 Reload 长稳（含成功与失败场景）后 Handle 表、goroutine、stream 订阅与图形/控件 disposer 无持续增长；开发期可观测 Reload 世代与失败计数。
+4. **开发诊断清晰**：开发错误叠加层在无头与真实窗口测试中可展示结构化错误上下文并保留可访问名称；“重新加载”可恢复到最近成功源码。
+5. **状态快照/注入有边界**：文档明确快照/注入是粗粒度、显式声明的开发期能力，并验证至少一组宿主状态与 JS 状态恢复；不将其描述为完整 HMR。
+6. **真实窗口与文档**：Windows 真实窗口 Reload/错误恢复验证通过；相关示例、快速开始、热加载文档与验证记录同步更新；未验证的平台/边界明确标注。
 
 ---
 
-## Phase 2 · 复杂工作台与扩展生态
+### Phase 5（v0.5）· 状态保持 HMR 与开发体验
 
-**目标**：支撑启动器 / 模块化工作台的真实重型插件 UI，开放自定义控件与宿主模块。
+**目标**：在 Phase 4 的整 Session Reload 之上引入**细粒度模块热替换（HMR）**与开发体验能力：只更新变化模块对应的界面，保留未受影响模块/实例的 JS 状态、store 与路由状态，提供样式快刷、source map 与基础 DevTools。本阶段明确需要新增运行时与工具链前置能力，未实现前不得在文档中写成已支持。
 
-### 工作项
+#### 前置依赖
 
-| 编号 | 任务 | 说明 |
-| --- | --- | --- |
-| P2-1 | 复杂与虚拟化组件 | `Grid`、`Split`、`Tabs`、`Sidebar`、`List`、`Table`、`Tree`、`Select`、`Toggle`、`Icon`、`Image`、`Badge`、`Divider`、`Progress` |
-| P2-2 | 叠加与反馈 | `Popover`、`Dialog`、`Menu`、`Toast`、`Shortcut` |
-| P2-3 | 无样式原语 | `ButtonBase`、`TabsBase`、`ComboboxBase`、`PopoverBase`、`DialogBase`；`ThemeProvider` |
-| P2-4 | 扩展机制 | `RegisterWidget` 完整实现；`RegisterModule` 按 Session 绑定；多 Engine 隔离 |
-| P2-5 | 数据面直通 | `Widget` 的 `streamId` / `sourceId` 通道；`examples/custom-widget` 挂接 MyGo 终端控件验证 PTY 直通 |
-| P2-6 | 热重载 | `cli dev` 文件监听 + 重载通知；`Instance.Reload` 完整实现（Session 重建、视图替换） |
-| P2-7 | 错误与诊断 | 原生 ErrorBoundary 完整版、DevMode 严格校验（未知组件 / 属性 / Token）、结构化错误全面覆盖 |
-| P2-8 | AI 契约 | `docs/AI_COMPONENT_SPEC.md`（组件数克制、语义 Token）+ 完整 `.d.ts` |
-| P2-9 | 运行时编译（可选） | `compiler/` 子包：esbuild Go API `TransformTSX` / `LoadTSX`，虚拟 `@mygo-tsx/core`；编译错误结构化回传；体积增量测量 |
-| P2-10 | 测试 | 新组件单测与 `ui.NewTester` 集成测试；热重载与扩展测试；性能回归 |
-| P2-11（可选） | 控制流原生特化 | 在 NodeRecord 渲染器稳定后，将 `Show` / `For` / `Dynamic` 映射优化为 MyGo 原生 `ui.Show` / `ui.For` / `ui.DynamicOn`（按实测收益决定） |
+- **Instance store / Provider**：跨 Reload/热替换的实例级状态容器与 Provider 契约（明确哪些状态保留、何时重置、宿主如何注入/读取）；
+- **模块依赖图与稳定模块标识**：CLI/compiler 输出模块边界、稳定模块 ID 与依赖关系（多文件 TSX 拆分后可按模块热替换）；
+- **路由/导航抽象**：若需要保持路由状态，需先定义正式路由/页面栈或由 Instance store 承载可序列化的导航状态（当前无正式路由包）；
+- **Dev Bridge 与 Reload 契约**：依赖 Phase 4 的通知、世代、失败回滚与状态快照/注入机制；
+- **source map 链路**：构建工具输出 TSX → JS 的映射，运行时错误栈可反查源码位置；
+- **accept/dispose 模块 API**：模块级热替换接受者与清理契约，确保旧模块 effect/资源释放。
 
-### 退出标准
+#### 范围与交付物
 
-- 用 mygo-tsx 实现一个真实工作台界面（例如包含侧边栏、Tab、列表、弹窗与自定义控件的 demo），并通过交互测试。
-- 外部开发者可按文档编写并热重载自己的插件 TSX。
-- 自定义控件可接收 Go 侧数据流，JS 不参与高频路径。
-- `compiler/` 可把 TSX 字符串直接编译并挂载；核心包不引入 esbuild。
-
-> **Phase 2 后 CI 与 Launcher dogfooding（2026-12-28）**：已新增 Windows + macOS GitHub Actions workflow（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)）并实测双平台绿；新增 [`examples/launcher`](../../examples/launcher/README.md) 最小启动器/插件宿主示例（双实例隔离、`RegisterModule`、`RegisterWidget` + stream 直通、`Reload`、真实窗口 automation smoke 与 opt-in 指标测试）。dogfooding 修复 `<For key>` JSX 传参丢失（`10b1e90`）与自定义控件 `label` prop 覆盖无障碍名（`381b9a1`），新增 `Instance.Stats()` 句柄快照（`5143aa0`）；实测完整 Session 内存、更新延迟 p95 与 100 次 Reload / 50 轮 Load-Close 长稳数据、剩余问题（含 MyGo 多实例全局 `Shortcut` 仅最后注册者生效的边界）见 [`docs/notes/dogfooding.md`](./notes/dogfooding.md)。
-
-> Phase 2 完成记录（2026-12-28）：P2-1 ~ P2-10 已完成，P2-11 评估后留待 Phase 3；退出标准已由 `examples/workbench` 无头交互测试、`TestCLIDevWatchRebuildNotifyManifest` + `Reload` 测试、`examples/custom-widget` stream 测试与 `compiler/` 测试覆盖。完成项、命令证据、退出标准逐条核对、真实终端/GPU/IME 等未验证边界、性能与体积基线和偏差见 [docs/notes/phase2-validation.md](./notes/phase2-validation.md)。
->
-> **Phase 3 前真实窗口验证（2026-12-28，Windows 10 amd64 桌面实机）**：已通过 `examples/smoke-window` + MyGo `plugins/automation` 在真实 `mygo.App.Run()` 窗口完成 GPU 截图、pointer/wheel/key/text 交互、`Context.Post` 批次、Reload（成功/失败/错误卡重新加载）、两条 Close 路径、真实 OS 中文键入（`SendInput`）与 Microsoft Pinyin 拼音上屏（`ceshi`→`测试`）；启动/空闲资源实测见 [docs/notes/real-window-smoke.md](./notes/real-window-smoke.md)。修复 1 个真实窗口/无障碍问题（错误卡片可访问名称）。macOS/Linux、终端运行期与长稳/深色/高 DPI 等仍留待 Phase 3 跨平台回归（P3-5）。
-
----
-
-## Phase 3 · 视觉增强、开发者体验与分发
-
-**目标**：补齐动效、图形能力与插件分发基础设施。
-
-### 工作项
-
-| 编号 | 任务 |
+| 工作项 | 内容 |
 | --- | --- |
-| P3-1 | 声明式动画：`enter` / `exit`、`animate`（spring / duration / easing）、`matchId` 共享元素过渡 |
-| P3-2 | 图形逃生舱：`Svg`、`Canvas`（含离屏缓存）、受控 `ShaderBox` 预设与白名单 |
-| P3-3 | 归档包与 Ed25519 签名校验模块（类似 `.nshpkg` 思路），为插件市场分发做准备 |
-| P3-4 | 开发者体验：更好的错误叠加、性能指标、可选的调试工具 |
-| P3-5 | 稳定化：升级 MyGo / moejs 到更稳定的版本，完成跨平台回归 |
+| **细粒度模块热替换** | 模块依赖图；按模块边界执行 accept/dispose；仅替换受影响组件/模块；未受影响实例、节点与状态保留 |
+| **状态与路由/store 保持** | 保留显式声明的 signal/store/Instance store 状态与可序列化路由状态；明确默认重置项与迁移/版本冲突处理规则；提供 opt-out/重置入口 |
+| **样式快刷** | 仅样式/Token 变化时快速替换样式 bundle 与主题，不重建节点树与 JS 状态 |
+| **DevTools（基础）** | 组件树/节点统计、signal 与 effect 概览、实例状态/错误/Reload 历史、性能与资源计数查看（开发期 opt-in，不默认进入发布构建） |
+| **Source map** | 编译产物输出 source map；错误卡片与 `Instance.Err()` 栈支持映射回 TSX 文件/行列；IDE/调试工作流文档 |
+| **开发工作流完善** | 开发服务器/构建器接入模板、HMR 失败回退、连接断开恢复、多实例热替换隔离、编辑器保存与快速刷新流程 |
+| **测试与长稳** | HMR 循环（编辑-接受-清理）无泄漏；状态保持/重置边界回归；样式快刷与 DevTools 无头测试；真实窗口验证 |
 
-### 退出标准
+#### 退出标准
 
-- 动画与图形组件在 Windows / macOS 实测帧率与内存达标。
-- 签名归档包可校验通过 / 拒绝篡改产物。
-- 发布 v0.3（或按语义化版本确定）并整理迁移说明。
-
-> Phase 3 完成记录（2026-12-28）：P3-1 ~ P3-5 已完成并发布 v0.3.0（协议 v1 不变，`minEngineVersion` 默认 `0.3.0`，见 [`CHANGELOG.md`](../CHANGELOG.md)）。完成项、测试命令/结果、退出标准逐条核对、性能/内存影响、未验证边界与遗留问题见 [`docs/notes/phase3-validation.md`](./notes/phase3-validation.md)。Phase 3 落地摘要：
-> - P3-1 声明式动画：`enter`/`exit`/`animate`/`matchId` → MyGo `ui.Animate`/`s.Enter`/`s.Exit`/`Transition.Match`（`ui.NewTester` 无头推进/Settle/清理/match 过渡验证；`examples/visuals` 真窗口 opt-in）。
-> - P3-2 图形逃生舱：`Svg`/`Canvas`（离屏缓存与清理）/`ShaderBox`（白名单预设 + 安全 Uniforms + 受信任自定义源码开关）。
-> - P3-3 归档与签名：`.mygopkg` + Ed25519（`archive` 包、`mygopkg` CLI、`ModuleSource.Archive`/`TrustedKeys`、`FromArchiveBytes`/`FromPackageFile`），篡改/缺签名/不受信任公钥拒绝加载。
-> - P3-4 开发者体验：错误叠层诊断上下文、`Instance.Diagnostics()`、`Instance.Stats()` 扩展、完整 `.d.ts`/AI 规范更新。
-> - P3-5 稳定化：MyGo/moejs 仍锁定 `v1.0.0-beta.17` / `v0.1.1`（上游无更新稳定版，证据见验证记录）；P2-11 原生控制流特化再次评估后继续延后（收益未证明、风险高）；Windows 真实窗口回归（smoke-window + visuals）通过；macOS 真实窗口帧率/内存数据仍受无显示 CI 限制，仅无头回归通过。
+1. **模块级更新生效**：修改叶子模块时仅替换受影响组件/界面子树，未受影响实例及显式声明的状态保持；accept/dispose 在替换前后各执行一次且无旧 effect/订阅残留。
+2. **状态边界明确**：实例 store/Provider、signal/store、路由状态与样式快刷均有文档化保留/重置规则，并有自动化测试覆盖；默认重置项行为与 Phase 4 兼容。
+3. **样式快刷**：仅样式变化不重建 JS 状态与节点树，主题/Token 变化可快速刷新。
+4. **调试与定位**：source map 将至少 JS 运行时错误栈与编译错误/位置映射回 TSX 源文件；DevTools 基础面板可在开发模式打开并展示节点/状态/错误/性能摘要。
+5. **稳定性**：连续 HMR 循环（含失败后回退）无 Handle、goroutine、订阅与图形资源泄漏；Windows 真实窗口验证通过，并明确 macOS/Linux 的验证条件。
+6. **文档与发布**：HMR 与开发体验文档、迁移说明与 `CHANGELOG.md` 更新；明确哪些能力是稳定 API、哪些仍是开发期实验能力。
 
 ---
 
-## 质量门禁与日常工程流程
+### Phase 6 与 Backlog（独立主题）
 
-1. **需求 / 设计变更**：先改文档（SRS / SAD / 本路线图），再写代码。
+以下主题作为独立方向规划，不占用 Phase 4/5 核心主线，也不阻塞当前平台阶段：
+
+| 主题 | 说明 |
+| --- | --- |
+| 可选路由与导航 | 页面/路由栈、历史与转场（可由核心之外的独立包提供） |
+| 持久化与 storage 包 | 声明式设置/偏好持久化、状态快照序列化；运行时默认仍由宿主负责持久化 |
+| DevTools 进阶 | 性能火焰图/时间线、节点树编辑、热重载时间线与误差分析 |
+| 更多组件与生态 | 参考组件库覆盖扩展、第三方组件库接入约定、主题与国际化约定 |
+| 分发生态增强 | 签名密钥轮换/吊销策略、多入口/依赖图归档、分发服务集成（核心保留格式与校验基线） |
+| 类型绑定增强 | 异步/Promise、`context.Context` 取消、事件订阅与生成器配置化 |
+| 可选运行时优化 | 原生控制流特化（`ui.Show`/`ui.For`/`ui.DynamicOn`）、动态绑定与内存进一步压缩（以可重复基准证明收益后实施） |
+| 跨平台真实验证 | macOS/Linux 真实窗口、GPU 帧率与长稳自动化验证环境 |
+
+---
+
+## 3. 质量门禁与日常工程流程
+
+1. **需求 / 设计变更**：先更新文档（需求 / 架构 / 路线图 / 相关指南），再改代码；不把规划能力写成已支持。
 2. **分支与提交**：小步提交，提交信息遵循 Conventional Commits（`feat:`、`fix:`、`docs:`、`refactor:`、`test:`、`chore:`）。
-3. **合并前检查**：
-   - `gofmt` / `go vet`
-   - 受影响模块的单测与集成测试
-   - 涉及桥接协议时同步更新 TS 类型与 fixture
-   - 涉及并发时运行 `go test -race`
-4. **依赖升级单独提交**：升级 MyGo / moejs 必须通过完整 adapter 集成测试，并在 CHANGELOG 说明。
-5. **文档同步**：每个 Phase 完成后更新 README 状态与架构 / 路线图中的偏差。
+3. **合并前本地检查**：
+   - `gofmt` / `go vet`；
+   - 受影响包的单测与集成测试；涉及并发时运行 `go test -race`；
+   - TSX 类型检查与示例构建；
+   - 涉及桥接协议时同步更新 TS 类型、协议校验与文档；
+   - 涉及文档时检查相对链接、命令/包名/版本与代码一致。
+4. **依赖升级**：MyGo / moejs / esbuild / TypeScript 升级单独提交并通过完整契约测试，在 `CHANGELOG.md` 说明。
+5. **CI 定位**：GitHub Actions CI 仅支持手动触发（`workflow_dispatch`），用于跨平台无头回归；日常开发与发布前按本地命令验证，不要求或等待 CI 自动运行。
+6. **阶段收尾**：每个 Phase 完成后更新 README 状态、相关指南、路线图偏差与 `docs/notes/` 验证记录。
 
-> Phase 3 依赖评估（2026-12-28）：`go list -m -versions` / `go list -m -u` / `git ls-remote --tags` 显示 MyGo 最新为 `v1.0.0-beta.17`（仍 beta，无更新版本可升），moejs 最新稳定为 `v0.1.1`、`v0.2.0` 仅 alpha 预发布；按不追 alpha/beta 原则保持锁定 `v1.0.0-beta.17` / `v0.1.1`，esbuild `0.28.2` 与 TypeScript `7.1.2` 亦无稳定升级需求。结论与命令记录见 [`docs/notes/phase3-validation.md`](./notes/phase3-validation.md) 与 [`docs/notes/dependencies.md`](./notes/dependencies.md)。
+## 4. 风险检查点
 
-## mygoui-tsx 最小垂直切片（v0.4 前置验证，2026-12-28）
+- **Phase 4 开始前**：确认通用 Dev Bridge 契约与宿主接入方式不绑定特定构建器；完善失败矩阵测试基线。
+- **Phase 4 中期**：若换装阶段失败回滚与并发/取消测试复杂度超出预期，优先保证“失败可恢复、不泄漏、诊断清晰”，不牺牲预校验安全。
+- **Phase 4 结束前**：混合 Reload 长稳与真实窗口 reload/错误恢复未通过时，不进入 Phase 5。
+- **Phase 5 开始前**：Instance store/Provider、模块依赖图、source map 与路由前置设计就绪；明确不兼容破坏性的状态保持边界。
+- **Phase 5 中期**：若细粒度 HMR 导致生命周期/状态泄漏或语义不可控，回退到模块级整树替换 + 显式 store 保持，不承诺自动信号保留。
+- **持续**：大型参考界面的内存预算与性能基准需每次性能改动后复测；不把局部无头结果外推为所有场景保证。
 
-**目标**：用 mygo-tsx 的 TSX 方式重写 `Cyenoch/mygoui`（MIT）UIArc 风格的主题底座与最小基础组件，验证运行时并补齐/登记缺口。
+---
 
-- 已完成：workspace 包 [`packages/mygoui-tsx`](../packages/mygoui-tsx/README.md)（UIArc light/dark Appearance、8 accent、Oklch 中性色、明暗语义 Token、阴影/圆角/字号/动效预设、`ThemeProvider` + 原生 `palette` 覆盖；`Badge` / `Separator` / `Kbd` / `Spinner` / `Button` 5 个组件）；Gallery [`examples/mygoui-tsx-gallery`](../examples/mygoui-tsx-gallery/README.md)（真实 CLI 构建 + 无头 `ui.NewTester` 像素/交互/主题/清理测试 + 截图临时证据 + opt-in 真实窗口 smoke）。
-- 补齐运行时缺口（已带回归测试）：`shadow`、`fontWeight`、长度关键字 `w/h:"fit"|"fill"|...`、`alignSelf`、`overflow`、`noWrap`、`focusVisible` 状态、核心原生 `Spinner`（持续旋转，`ui.Spinner`）、`ThemeProvider.palette` 语义色与焦点环覆盖、CLI 解析 `mygoui-tsx` workspace TSX 包。
-- 延后：通用 JS 声明的 `loop/keyframes` 无限动画、`Appearance.reduceMotion` 接入 MyGo `MotionSystem`、嵌套 `ThemeScope`/JSX Context、通用 role/aria props、`compiler.LoadTSX` 解析 workspace TSX 包，以及 mygoui 其余组件（本切片范围外）。
-- 验证记录与缺口逐条登记见 [`docs/notes/mygoui-tsx-slice-validation.md`](./notes/mygoui-tsx-slice-validation.md) 与 [`docs/notes/mygoui-tsx-gaps.md`](./notes/mygoui-tsx-gaps.md)。
+## 5. 附录 · 参考实现与示例（独立演进）
 
-## 里程碑总览
+以下内容用于验证与展示平台能力，**不属于平台核心路线图，不阻塞 Phase 4/5**；其组件覆盖、示例进度与缺口由各自 README 与 `docs/notes/` 记录。
 
-| 里程碑 | 对应 Phase | 标志 |
-| --- | --- | --- |
-| M0 · 假设验证 | Phase 0 | 关键 API 与线程模型实验通过，架构修订完成 |
-| M1 · 最小闭环 | Phase 1 | `examples/counter` + 自动化测试通过，可嵌入宿主 |
-| M2 · 可用工作台 | Phase 2 | 重型组件、扩展机制、热重载、自定义控件直通跑通 |
-| M3 · 视觉与分发 | Phase 3 | 动画 / 图形 / 签名归档完成 |
+- **参考组件库**：[`packages/mygoui-tsx`](../packages/mygoui-tsx/README.md)（独立版本与归属声明）：主题 Token / Appearance / `ThemeProvider`、基础展示组件、Headless 行为层与 UIArc 样式层；作为可选组件库独立演进。
+- **参考展示示例**：[`examples/mygoui-tsx-gallery`](../examples/mygoui-tsx-gallery/README.md)：展示参考组件库的分区导航、Headless/UIArc 页面、响应式外壳、滚动与主题切换（页面覆盖为部分实现，剩余占位）。
+- **宿主集成参考示例**：[`examples/launcher`](../examples/launcher/README.md)：多实例、宿主模块、自定义控件 + stream、Popover、Reload 与性能/长稳 dogfooding。
+- **其他参考示例**：[`examples/counter`](../examples/counter/README.md)、[`examples/workbench`](../examples/workbench/README.md)、[`examples/custom-widget`](../examples/custom-widget/README.md)、[`examples/smoke-window`](../examples/smoke-window/README.md)、[`examples/visuals`](../examples/visuals/README.md)、[`examples/typed-bindings`](../examples/typed-bindings/README.md)。
 
-## 风险检查点
-
-- **Phase 0 结束**：若 MyGo 嵌入与线程调度实验不通过，暂停编码，重新评估 adapter 方案。
-- **Phase 1 中期**：若单次更新桥接延迟显著高于 NFR-P3，优先优化批次合并与局部更新，不增加组件数量。
-- **Phase 1 结束**：若内存回收测试不达标，不进入 Phase 2；先解决 Handle / goroutine 泄漏。
-- **Phase 2 开始前**：用启动器真实需求复核组件优先级，避免过度实现。
+这些参考实现发现的能力缺口记录在 `docs/notes/`（如缺口登记与验证记录）；平台主线优先补齐通用契约、稳定性与开发者体验，参考实现的页面覆盖与业务功能按其自身节奏推进。
