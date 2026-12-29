@@ -59,6 +59,9 @@ type (
 	WidgetContext = registry.WidgetContext
 	// ModuleFactory builds a Session-bound host JS module's exports.
 	ModuleFactory = registry.ModuleFactory
+	// ServiceFactory builds one per-Session typed Go service instance for
+	// Engine.RegisterService. It must return a struct or pointer to a struct.
+	ServiceFactory = registry.ServiceFactory
 	// HostSession is the per-Session identity passed to ModuleFactory.
 	HostSession = registry.HostSession
 	// HostFunc is a Go function exposed to JS via a virtual module.
@@ -153,6 +156,24 @@ func (e *Engine) RegisterWidget(name string, factory WidgetFactory) error {
 // accessible only through an injected per-Session host object.
 func (e *Engine) RegisterModule(specifier string, factory ModuleFactory) error {
 	return e.reg.RegisterModule(specifier, factory)
+}
+
+// RegisterService registers a typed Go service as a Session-bound virtual JS
+// module under specifier (for example "host:calculator"). factory is called
+// once per Session (each Instance gets its own service instance; Reload
+// creates a fresh one and Close/Reload run its cleanup). The returned value
+// must be a struct or non-nil pointer to a struct. Its exported methods are
+// reflected into JS exports with their exact Go method names; unexported
+// methods/fields are ignored. Supported signatures use JSON-shaped types
+// (string, bool, integers, floats, []T, map[string]T, json-tagged structs,
+// pointers, time.Time) plus an optional trailing error; unsupported methods
+// fail Load/Reload with a clear error instead of being skipped. Lifecycle
+// hooks Close()/Dispose() (with or without an error result) are not exported
+// and run automatically when the Session closes or reloads; factories may
+// also use HostSession.OnCleanup. A service specifier conflicts with an
+// existing module or service registration of the same specifier.
+func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error {
+	return e.reg.RegisterService(specifier, factory)
 }
 
 // NewStream creates an Engine-owned data-plane stream for custom widgets. The
@@ -379,7 +400,7 @@ func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, er
 	return name, data, nil
 }
 
-func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, dev bool, opts MountOptions) (*reconciler.Session, error) {
+func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, opts MountOptions) (*reconciler.Session, error) {
 	memLimit := ins.engine.opts.MaxMemoryBytes
 	if memLimit < 0 {
 		memLimit = 0
@@ -450,7 +471,7 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	inst := &Instance{engine: e, id: id, adapter: adapter, lastOpts: opts}
 	inst.cleanups = append(inst.cleanups, hs.runCleanups)
 
-	sess, err := inst.newSession(ctx, mod, mods, hs, e.opts.DevMode, opts)
+	sess, err := inst.newSession(ctx, mod, mods, hs, opts)
 	if err != nil {
 		inst.runCleanupsLocked()
 		return nil, err
@@ -691,7 +712,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	}
 	ins.runCleanupsLocked()
 
-	sess, err := ins.newSession(ctx, mod, mods, hs, ins.engine.opts.DevMode, ins.lastOpts)
+	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts)
 	if err != nil {
 		hs.runCleanups()
 		ins.session = nil

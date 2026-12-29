@@ -24,10 +24,12 @@
 mygotsx.go / adapter/ / reconciler/ / protocol/ / runtime/ / registry/ / compiler/ / archive/
   Go 运行时、MyGo 适配器（样式/组件/事件/无障碍映射）、响应式协调器、协议、沙箱运行时、注册表、可选 esbuild 编译器、.mygopkg 归档
 cmd/mygopkg/             .mygopkg pack|verify|keygen 工具
+cmd/mygotsx-bindings/    typed Go service → .d.ts 生成器（--pkg/--out/--check/--bind）
+bindinggen/              typed service TS 声明生成库（标准库 go list + parser/types/importer，无新依赖）
 packages/core/           @mygo-tsx/core：TSX 运行时、响应式、core host 组件（含 Headless 原语 CheckboxBase/SwitchBase/ToggleBase/RadioGroup/RadioBase/Slider）、类型
 packages/mygoui-tsx/     mygoui-tsx（非官方 MIT 重写）：theme/ Token（含 Spacing/IconSizes/FocusRing）、appearance.ts、components/<name>.tsx（Badge/Button 别名/Kbd/Separator/Spinner/ThemeProvider）、headless/{controls,inputs,pickers,disclosure,overlays,display}/<name>.tsx（10 既有 Controls + 30 新增 Headless 纯行为组件 + hooks/utils/types）、uiarc/<name>.tsx + icons/styles/index（11 既有 + 30 新增 UIArc 组件 + UIArc 命名空间 + 30 个内联 SVG 图标）、index.ts/exports.ts barrel（index.tsx/theme.ts 兼容）、index.d.ts
 packages/cli/            @mygo-tsx/cli：build/dev，esbuild 打包 TSX（相对 import 静态内联；解析 mygoui-tsx → src/index.ts）
-examples/                counter / workbench / custom-widget / smoke-window / launcher / visuals / mygoui-tsx-gallery
+examples/                counter / workbench / custom-widget / smoke-window / launcher / visuals / mygoui-tsx-gallery / typed-bindings
 scripts/                 build-core（同步 runtime/core_virtual.js）、test-core、test-mygoui
 docs/                    规格/架构/路线图/组件规范/notes 验证与交接文档
 ```
@@ -42,8 +44,12 @@ npm run build:core                 # 修改 core src 后必须同步 runtime/*_v
 npm run test:core
 npm run test:mygoui
 npm run typecheck:examples
-npm run build:examples             # 含 build:gallery
+npm run build:examples             # 含 build:gallery 与 build:typed-bindings
 go vet ./... && gofmt -l .         # 期望无输出
+
+# Typed Go service bindings 生成器/示例（不触发 CI）
+go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check
+CGO_ENABLED=0 go test ./bindinggen ./cmd/mygotsx-bindings ./examples/typed-bindings -count=1
 
 # PowerShell: $env:CGO_ENABLED='0' / $env:CGO_ENABLED='1'
 CGO_ENABLED=0 go test ./... -count=1 -timeout 300s
@@ -59,6 +65,7 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 ## 5. 当前进度快照
 
 - **Phase 0 / 1 / 2 / 3** 完成；当前核心版本 `v0.3.0`（协议 v1；详见 `CHANGELOG.md`）。
+- **Typed Go Service Bindings（Wails 风格）**：`Engine.RegisterService` 将普通 Go struct 导出方法反射绑定为 `host:<name>` 虚拟模块函数（导出名原样；JSON 形状参数/返回值严格校验；Go `error` → JS 可捕获异常；不支持签名在 Load/Reload 报 service/method/原因），每 Session 一次 factory（实例隔离），`Close()/Dispose()` 生命周期钩子不导出并自动清理（也可 `HostSession.OnCleanup`），同 specifier 与 Module/Service 冲突报错。`cmd/mygotsx-bindings`（`--pkg/--out/--check/--bind`，源码标记 `// mygotsx:service host:<name>`）用标准库 `go list`+`go/parser`+`go/types`+`go/importer` 生成 ambient `.d.ts`（递归/去重 interface、json tag/omitempty/pointer/time.Time 映射、JSDoc/@throws，不支持类型明确报错）。`examples/typed-bindings` 含示例服务、生成声明与无头测试（成功/error/非法参数/多实例/Reload/Close）；`npm run build:typed-bindings` 纳入 `build:examples`，`npm run generate:typed-bindings` 重新生成。规则/映射/同步限制见 [`typed-bindings.md`](../typed-bindings.md)，证据与后续见 [`typed-bindings-validation.md`](./typed-bindings-validation.md)。
 - **代码质量审查修复轮次 1**：High H-1~H-5、M-1/M-2 与文档/CI 漂移已修复并加回归测试；逐项说明、验证证据、遗留未修 Medium/Low 见 [`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md) 与 [`code-quality-review.md`](./code-quality-review.md)。
 - **性能优化轮次 2（2026-12-29）**：Gallery 完整 Session 边际内存 7.33 → **3.26 MiB**（−55.5%，仍超 2 MiB，拆解/预算见记录），主题 p95 6.0 → **1.5–2.0 ms**、accent p95 5.0 → **0.57–1.0 ms**、页面 p95 10.5 → **3.1–3.75 ms**（三项延迟均 <5 ms）；Launcher 边际 544.5 → **356.2 KiB**、stress UI 1.76 → **0.69 MiB**，launcher 延迟/重载稳定。改动：adapter 节点信号懒分配、mygoui 原生主题 Token/`ld:` 颜色对与 token 感知颜色数学、@mygo-tsx/core 单批 bridgeCommit + 本地 node ID + Dynamic 清单静态绑定裁剪 + 核心对象精简、Gallery 持久 ControlsPage 壳/响应式 For 预览与表格/Sidebar 可见行 For + 每项 active signal、Engine 共享 reload 源码缓存。可重复 opt-in 基准：`TestGalleryMetrics*`（memory/breakdown/latency/page cost），详细基线/优化/归因/验证/提交见 [`code-quality-performance-round2.md`](./code-quality-performance-round2.md)。
 - **mygoui-tsx 最小垂直切片**：主题底座（Appearance/ThemeProvider/Token/Oklch）+ `Badge`/`Separator`/`Kbd`/`Spinner`/`Button` 完成；Gallery 的 `UIArc → Foundations` 页保留回归展示。
@@ -92,11 +99,13 @@ MYGO_TSX_GALLERY_WINDOW=1 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -r
 - **高频交互下沉原生**：滚动/拖动/滑块/键盘/焦点/无障碍等由 MyGo 原生控件或 base 承担；JS 只声明状态/style/animate 目标，禁止 JS 逐帧 `requestAnimationFrame`。
 - **测试**：组件示例用真实 `@mygo-tsx/cli build` 产物 + `ui.NewTester`（无头、可重复、不依赖显示器）验证挂载/点击/键盘/无障碍/像素/主题切换/清理；运行时改动加 Go/Node 回归测试；真实窗口 smoke 仅 opt-in。
 - **归属**：mygoui/UIArc 设计 Token 与 Headless 行为参考 `Cyenoch/mygoui` v0.6.0（MIT，Copyright (c) 2026 JGBingZi；Arc tokens Elia Kuratli MIT）；不得大段照搬 Go 源码、不引入 mygoui Go 运行时依赖，保留 `packages/mygoui-tsx/{LICENSE,NOTICE}.md`。
+- **Typed service 绑定约定**：Go 侧用 `Engine.RegisterService` 注册普通 struct 方法（导出名原样，推荐返回指针）；TS 声明由 `cmd/mygotsx-bindings` 生成并提交（`// mygotsx:service host:<name>` 标记或 `--bind`），修改绑定源码后运行 `npm run generate:typed-bindings` 并保持 `--check` 通过；参数/返回值只用 JSON 形状类型，不支持类型明确报错，不静默降级。同步限制与类型映射见 `docs/typed-bindings.md`。
 
 ## 7. 关键文档链接
 
 - 项目总览：[`README.md`](../../README.md)、[`CHANGELOG.md`](../../CHANGELOG.md)
 - 需求/架构/路线图/组件规范：[`docs/01-requirements.md`](../01-requirements.md)、[`docs/02-architecture.md`](../02-architecture.md)、[`docs/03-roadmap.md`](../03-roadmap.md)、[`docs/AI_COMPONENT_SPEC.md`](../AI_COMPONENT_SPEC.md)
+- Typed Go service bindings：[`docs/typed-bindings.md`](../typed-bindings.md)、[`docs/notes/typed-bindings-validation.md`](./typed-bindings-validation.md)
 - 类型入口：[`packages/core/index.d.ts`](../../packages/core/index.d.ts)、[`packages/mygoui-tsx/index.d.ts`](../../packages/mygoui-tsx/index.d.ts)
 - mygoui-tsx 组件/约定：[`packages/mygoui-tsx/README.md`](../../packages/mygoui-tsx/README.md)、Gallery：[`examples/mygoui-tsx-gallery/README.md`](../../examples/mygoui-tsx-gallery/README.md)
 - 本轮滚动条 + 30 新组件对照/测试证据：[`mygoui-tsx-components-expansion.md`](./mygoui-tsx-components-expansion.md)
