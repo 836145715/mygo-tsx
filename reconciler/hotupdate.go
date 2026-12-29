@@ -11,14 +11,19 @@ import (
 
 // HotUpdateManifest is the JSON metadata passed alongside a classic-script
 // hot update payload. It mirrors the compiler HMRManifest shape; the kernel
-// script carries the same active module list in its begin() transaction call.
+// script carries the same active module list and baseline in its begin()
+// transaction call. BaseGeneration and PrevHashes are required for update
+// manifests; absent baseline fields are rejected instead of applied silently.
 type HotUpdateManifest struct {
-	HMRSchema       int      `json:"hmrSchema,omitempty"`
-	Generation      uint64   `json:"generation,omitempty"`
-	Entry           string   `json:"entry,omitempty"`
-	ActiveModuleIDs []string `json:"activeModuleIds,omitempty"`
-	UpdatedModules  []string `json:"updatedModules,omitempty"`
-	RemovedModules  []string `json:"removedModules,omitempty"`
+	HMRSchema       int               `json:"hmrSchema,omitempty"`
+	Generation      uint64            `json:"generation,omitempty"`
+	BaseGeneration  *uint64           `json:"baseGeneration,omitempty"`
+	Entry           string            `json:"entry,omitempty"`
+	ActiveModuleIDs []string          `json:"activeModuleIds,omitempty"`
+	UpdatedModules  []string          `json:"updatedModules,omitempty"`
+	RemovedModules  []string          `json:"removedModules,omitempty"`
+	UpdatedStyles   []string          `json:"updatedStyles,omitempty"`
+	PrevHashes      map[string]string `json:"prevHashes,omitempty"`
 }
 
 // HotUpdateResult is the outcome of one same-Session HMR transaction.
@@ -67,7 +72,24 @@ type kernelHotResult struct {
 // roll back in the JS kernel (RolledBack=true) and are not reported as Session
 // errors (the old UI stays live). Fatal runtime failures (timeout/memory limit)
 // mark the Session Script failed and require Instance.Reload.
+// ApplyHotUpdate runs the classic-script hot update payload without an
+// external requested-generation ledger check (kept for low-level callers that
+// pass nil metadata). Instance.HotUpdate uses ApplyHotUpdateForGeneration so
+// the requested generation is validated against the manifest and kernel result.
 func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, script []byte) (HotUpdateResult, error) {
+	return s.applyHotUpdate(ctx, 0, entry, manifest, script)
+}
+
+// ApplyHotUpdateForGeneration runs one hot update for an explicitly requested
+// generation. It validates that the requested generation is the next
+// generation after the committed one, agrees with the update manifest and
+// baseline, and matches the generation returned by the JS kernel transaction.
+// Mismatches fail before UI/state commit and keep the prior generation intact.
+func (s *Session) ApplyHotUpdateForGeneration(ctx context.Context, generation uint64, entry string, manifest, script []byte) (HotUpdateResult, error) {
+	return s.applyHotUpdate(ctx, generation, entry, manifest, script)
+}
+
+func (s *Session) applyHotUpdate(ctx context.Context, expectedGeneration uint64, entry string, manifest, script []byte) (HotUpdateResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -96,8 +118,15 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 	if len(script) == 0 {
 		return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "empty hot update script"}, false)
 	}
+	if expectedGeneration > 0 && expectedGeneration != gen+1 {
+		return fail(protocol.HotUpdateStagePrecheck, &protocol.BridgeError{
+			Op:     "hotUpdate",
+			Reason: "requested generation " + strconv.FormatUint(expectedGeneration, 10) + " is not the next generation after committed generation " + strconv.FormatUint(gen, 10),
+		}, false)
+	}
 	var man HotUpdateManifest
-	if len(manifest) > 0 {
+	manProvided := len(manifest) > 0
+	if manProvided {
 		if err := json.Unmarshal(manifest, &man); err != nil {
 			return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "invalid hot update manifest JSON", Err: err}, false)
 		}
@@ -109,6 +138,38 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 		}
 		if entry == "" {
 			entry = man.Entry
+		}
+		if expectedGeneration > 0 && man.Generation != expectedGeneration {
+			return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{
+				Op:     "hotUpdate",
+				Reason: "manifest generation " + strconv.FormatUint(man.Generation, 10) + " does not match requested generation " + strconv.FormatUint(expectedGeneration, 10),
+			}, false)
+		}
+		if man.Generation > 0 {
+			if man.BaseGeneration == nil {
+				return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "manifest missing baseGeneration baseline"}, false)
+			}
+			if man.PrevHashes == nil {
+				return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "manifest missing prevHashes baseline"}, false)
+			}
+			if *man.BaseGeneration != gen {
+				return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{
+					Op:     "hotUpdate",
+					Reason: "manifest baseline generation " + strconv.FormatUint(*man.BaseGeneration, 10) + " does not match committed generation " + strconv.FormatUint(gen, 10),
+				}, false)
+			}
+			if man.Generation != *man.BaseGeneration+1 {
+				return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{
+					Op:     "hotUpdate",
+					Reason: "generation jump/skip: manifest generation " + strconv.FormatUint(man.Generation, 10) + " must follow baseline generation " + strconv.FormatUint(*man.BaseGeneration, 10),
+				}, false)
+			}
+			if man.Generation != gen+1 {
+				return fail(protocol.HotUpdateStagePrecheck, &protocol.BridgeError{
+					Op:     "hotUpdate",
+					Reason: "manifest generation " + strconv.FormatUint(man.Generation, 10) + " is not the next generation after committed generation " + strconv.FormatUint(gen, 10),
+				}, false)
+			}
 		}
 	}
 	scriptName := "hot-update.js"
@@ -157,6 +218,22 @@ func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, sc
 		s.rollbackHotUpdateBuffers(buffers)
 		s.endHMRScript(false, nil, nil)
 		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{Op: "hotUpdate", Reason: "invalid hot update result JSON", Err: err}, false)
+	}
+	if expectedGeneration > 0 && kr.Generation != expectedGeneration {
+		s.rollbackHotUpdateBuffers(buffers)
+		s.endHMRScript(false, nil, nil)
+		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{
+			Op:     "hotUpdate",
+			Reason: "kernel returned generation " + strconv.FormatUint(kr.Generation, 10) + ", expected requested generation " + strconv.FormatUint(expectedGeneration, 10),
+		}, false)
+	}
+	if manProvided && man.Generation > 0 && kr.Generation != man.Generation {
+		s.rollbackHotUpdateBuffers(buffers)
+		s.endHMRScript(false, nil, nil)
+		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{
+			Op:     "hotUpdate",
+			Reason: "kernel returned generation " + strconv.FormatUint(kr.Generation, 10) + ", expected manifest generation " + strconv.FormatUint(man.Generation, 10),
+		}, false)
 	}
 	result := HotUpdateResult{
 		Generation:           kr.Generation,

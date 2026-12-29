@@ -1,10 +1,12 @@
 // Ambient declarations for the virtual "__mygo_bridge" host module injected by
 // the Go runtime (see runtime/bridge.js). Used only for source type checking;
-// the CLI/esbuild build resolves the virtual module at runtime.
+// the CLI/esbuild build resolves the virtual module at runtime. Keep these
+// signatures aligned with runtime/bridge.js (JSON/string marshalling is done
+// by the bridge wrapper) and the Go bridge host table in reconciler/bridge.go.
 
 declare module "__mygo_bridge" {
   export function registerStyles(styles: Record<number, unknown>): void;
-  export function createNode(type: string, props?: string): number;
+  export function createNode(type: string, props?: unknown): number;
   export function createText(initial: string): number;
   export function setProp(id: number, key: string, value: unknown, rev?: number): void;
   export function insertChild(parent: number, child: number, anchor?: number): void;
@@ -20,7 +22,8 @@ declare module "__mygo_bridge" {
     mapJSON: string
   ): void;
   export function hmrValidateStyle(specJson: string): void;
-  export function windowSize(): { width: number; height: number };
+  /** Returns JSON `{width, height, ready}` as a string (parsed by core window.ts). */
+  export function windowSize(): string;
   export function subscribeWindowSize(cbId: number): void;
   export function storeSnapshot(): string;
   export function storeContext(): string;

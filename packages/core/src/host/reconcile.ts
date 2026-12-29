@@ -10,7 +10,7 @@
 // matched without remounting. Show/For/Provider entries reconcile their
 // branches/rows scopes. Removed entries are disposed after the new list is
 // assembled.
-import { reportError } from "../errors";
+import { reportError, reportRenderError, resetRenderFailures, renderFailureTotal } from "../errors";
 import {
   Owner,
   getCurrentOwner,
@@ -71,16 +71,19 @@ interface ReconcileOptions {
 
 let updatePassActive = false;
 let updateRerenderCount = 0;
+let lastRenderFailureCount = 0;
 
 function beginUpdatePass(): void {
   updatePassActive = true;
   updateRerenderCount = 0;
+  resetRenderFailures();
 }
 
 function endUpdatePass(): number {
   const count = updateRerenderCount;
   updatePassActive = false;
   updateRerenderCount = 0;
+  lastRenderFailureCount = renderFailureTotal();
   return count;
 }
 
@@ -177,7 +180,7 @@ export function renderHmrInstance(inst: HmrInstance): boolean {
   } catch (err) {
     failed = true;
     inst.failed = true;
-    reportError(err);
+    reportRenderError(err);
   } finally {
     setCurrentProviderScope(prevScope);
     setCurrentOwner(prevOwner);
@@ -208,7 +211,7 @@ export function renderHmrInstance(inst: HmrInstance): boolean {
   } catch (err) {
     mountFailed = true;
     inst.failed = true;
-    reportError(err);
+    reportRenderError(err);
     for (const child of created) {
       try {
         if (!child.disposed) child.disposeTree();
@@ -509,7 +512,7 @@ function tryReusePlainComponent(
     rendered = old.componentFn(newProps);
   } catch (err) {
     failed = true;
-    reportError(err);
+    reportRenderError(err);
   } finally {
     setCurrentOwner(prevOwner);
   }
@@ -701,7 +704,7 @@ function updateForEntry(entry: ForEntry, norm: any, parentHost: HostNode): Entry
         setCurrentOwner(renderOwner);
         rendered = typeof nextRender === "function" ? nextRender(item, i) : null;
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       } finally {
         setCurrentOwner(prevRowOwner);
       }
@@ -882,8 +885,10 @@ export function disposeHmrModuleComponents(moduleId: string): number {
   return disposed;
 }
 
-export function hmrFailedInstances(): number {
-  return hmrFailedInstanceCount();
+export function hmrFailedInstances(owner?: any): number {
+  // Include render errors from Show/For branches and plain function components
+  // captured during the update pass, not only failed HMR proxy instances.
+  return Math.max(lastRenderFailureCount, hmrFailedInstanceCount(owner));
 }
 
 export { withProviderScope };

@@ -208,6 +208,9 @@ func TestCLIDevHMRIncrementalManifestUpdateAndRollback(t *testing.T) {
 	if uMan.HMRSchema != 1 || uMan.Generation != ev2.HMRGeneration || uMan.Entry != "src/ui.tsx" {
 		t.Fatalf("updateManifest = %+v", uMan)
 	}
+	if uMan.BaseGeneration != ev2.HMRGeneration-1 || uMan.PrevHashes == nil || len(uMan.PrevHashes) == 0 {
+		t.Fatalf("updateManifest baseline = %+v (event hmrGeneration=%d)", uMan, ev2.HMRGeneration)
+	}
 	if _, err := os.Stat(ev2.UpdateFile); err != nil {
 		t.Fatalf("update payload missing: %v", err)
 	}
@@ -271,17 +274,21 @@ func TestCLIDevHMRIncrementalManifestUpdateAndRollback(t *testing.T) {
 		t.Fatalf("failed HMR rollback UI state: %q err=%v", hmrTexts(tt), ins.Err())
 	}
 
-	// Fix after failed update: HMR applies again from the last good Session.
+	// Fix after failed update: the failed runtime update never committed HMR
+	// generation 3 on the Session, while the next CLI build advanced to
+	// hmrGeneration 4 from the broken build. The stale baseline delta must be
+	// rejected and the host must fall back to a full Reload of the v4 bootstrap
+	// instead of executing modules against an outdated baseline.
 	v4 := strings.Replace(cliHMRDevV1, "cli-dev-hmr-v1", "cli-dev-hmr-v4", 1)
 	writeCLIHMRDevFile(t, dir, "src/ui.tsx", v4)
 	ev4 := nextDevEvent(t, events, "post-rollback HMR event", func(ev devbridge.Event) bool {
 		return ev.OK && ev.UpdateFile != "" && ev.HMRGeneration > evBroken.HMRGeneration
 	})
 	res4 := host.Apply(context.Background(), ev4)
-	if res4.Err != nil || !res4.HotUpdated || res4.Fallback {
+	if res4.Err != nil || res4.HotUpdated || !res4.Reloaded || !res4.Fallback || res4.HotUpdateErr == nil {
 		t.Fatalf("post-rollback apply = %+v", res4)
 	}
-	waitHMRContains(t, tt, ins, "cli-dev-hmr-v4 count=1", "cli HMR v4 recovered state")
+	waitHMRContains(t, tt, ins, "cli-dev-hmr-v4 count=0", "cli HMR v4 full reload fallback")
 }
 
 func readFileOrEmpty(path string) string {

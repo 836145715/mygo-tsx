@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as core from "../src/index.ts";
 import { ops, __resetBridge } from "./bridge-stub.mjs";
+import { beginUpdate } from "./hmr-helpers.mjs";
 
 const { __createHMRKernel, jsx, Box, Button, Column, Text, __dispatchEvent, __flushForTests } = core;
 
@@ -84,7 +85,7 @@ export function runHmrM3CoreTests() {
     // Style-only update: no module call, no component rerender, only the bound
     // node's style prop changes to the new interned style ID.
     const mark = ops.length;
-    kernel.begin(1, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.styles({
       "app.tsx#App#style0": { hash: "s2", spec: { w: 200, bg: "accent" } },
     });
@@ -113,7 +114,7 @@ export function runHmrM3CoreTests() {
 
     // Removing the style definition (null spec) clears only the bound node style.
     const mark2 = ops.length;
-    kernel.begin(2, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 2, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.styles({ "app.tsx#App#style0": { hash: "s3", spec: null } });
     kernel.end();
     __flushForTests();
@@ -129,7 +130,7 @@ export function runHmrM3CoreTests() {
     const mark3 = ops.length;
     let failed = false;
     try {
-      kernel.begin(4, { entry: "app.tsx", active: ["app.tsx"] });
+      beginUpdate(kernel, 3, { entry: "app.tsx", active: ["app.tsx"] });
       kernel.styles({ "app.tsx#App#style0": { hash: "s4", spec: { w: 999 } } });
       kernel.module("app.tsx", "app-h2", "app-i1", meta, function () {
         throw new Error("style-txn-boom");
@@ -150,7 +151,7 @@ export function runHmrM3CoreTests() {
 
     // A later valid update recovers and applies styles.
     const mark4 = ops.length;
-    kernel.begin(5, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 3, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.styles({ "app.tsx#App#style0": { hash: "s5", spec: { w: 300 } } });
     kernel.end();
     __flushForTests();

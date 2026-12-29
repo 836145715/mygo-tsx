@@ -13,13 +13,14 @@ export interface HmrProxy {
   __mygoHmrTarget: any;
   __mygoHmrSignature: string;
   __mygoHmrRenders: number;
+  __mygoHmrOwner?: any;
 }
 
 export function isHmrProxy(value: any): value is HmrProxy {
   return typeof value === "function" && value.__mygoHmrProxy === true;
 }
 
-export function createHmrProxy(id: string): HmrProxy {
+export function createHmrProxy(id: string, owner?: any): HmrProxy {
   const proxy = function (this: any, ...args: any[]) {
     proxy.__mygoHmrRenders = (proxy.__mygoHmrRenders || 0) + 1;
     return proxy.__mygoHmrTarget.apply(this, args);
@@ -29,6 +30,7 @@ export function createHmrProxy(id: string): HmrProxy {
   proxy.__mygoHmrTarget = null;
   proxy.__mygoHmrSignature = "";
   proxy.__mygoHmrRenders = 0;
+  proxy.__mygoHmrOwner = owner;
   return proxy;
 }
 
@@ -74,9 +76,10 @@ export function hmrInstanceCount(): number {
   return instances.size;
 }
 
-export function hmrFailedInstanceCount(): number {
+export function hmrFailedInstanceCount(owner?: any): number {
   let count = 0;
   for (const inst of instances) {
+    if (owner !== undefined && inst.proxy.__mygoHmrOwner !== owner) continue;
     if (inst.failed) count++;
   }
   return count;

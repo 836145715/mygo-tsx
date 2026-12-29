@@ -179,6 +179,12 @@ func TestTransformFSHMRMetadataAndDelta(t *testing.T) {
 	if len(manifest.UpdatedModules) != 1 || manifest.UpdatedModules[0] != "src/widgets.tsx" {
 		t.Fatalf("manifest updated = %v", manifest.UpdatedModules)
 	}
+	if manifest.BaseGeneration != 1 || len(manifest.PrevHashes) != 3 || manifest.PrevHashes["src/widgets.tsx"] != prevWidgets.Hash {
+		t.Fatalf("manifest baseline = base %d prevHashes %v, want base 1 and widgets hash %s", manifest.BaseGeneration, manifest.PrevHashes, prevWidgets.Hash)
+	}
+	if !strings.Contains(scriptText, `"baseGeneration":1`) || !strings.Contains(scriptText, `"prevHashes"`) {
+		t.Fatalf("update script missing baseline metadata: %s", scriptText)
+	}
 	if len(manifest.ActiveModuleIDs) != 3 || len(manifest.RemovedModules) != 0 {
 		t.Fatalf("manifest active/removed = %v / %v", manifest.ActiveModuleIDs, manifest.RemovedModules)
 	}
@@ -245,6 +251,59 @@ func mapByID(b *compiler.HMRBuild) map[string]compiler.HMRModule {
 		m[mod.ID] = mod
 	}
 	return m
+}
+
+func TestBuildHMRUpdateBaselineMetadata(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{
+		"src/store.ts":    hmrCompilerStore,
+		"src/widgets.tsx": hmrCompilerWidgets("static-v1", false),
+		"src/ui.tsx":      hmrCompilerApp,
+	}
+	prev, err := compiler.TransformFSHMR(ctx, hmrFiles(files), "src/ui.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["src/widgets.tsx"] = hmrCompilerWidgets("static-v2", false)
+	next, err := compiler.TransformFSHMR(ctx, hmrFiles(files), "src/ui.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, manifestJSON, err := compiler.BuildHMRUpdate(prev, next, 1)
+	if err != nil {
+		t.Fatalf("BuildHMRUpdate: %v", err)
+	}
+	var manifest compiler.HMRManifest
+	if err := json.Unmarshal(manifestJSON, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.BaseGeneration != 0 || len(manifest.PrevHashes) != len(prev.Modules) {
+		t.Fatalf("baseline manifest = base %d prevHashes %v", manifest.BaseGeneration, manifest.PrevHashes)
+	}
+	for _, m := range prev.Modules {
+		if manifest.PrevHashes[m.ID] != m.Hash {
+			t.Fatalf("prevHashes[%s] = %q, want %q", m.ID, manifest.PrevHashes[m.ID], m.Hash)
+		}
+	}
+	if !strings.Contains(string(script), `"baseGeneration":0`) || !strings.Contains(string(script), `"prevHashes":{`) {
+		t.Fatalf("script missing baseline info:\n%s", script)
+	}
+	// nil prev sends a full graph with an empty baseline hash set (a runtime
+	// kernel with any committed module will reject it as a missing baseline).
+	_, nilManifestJSON, err := compiler.BuildHMRUpdate(nil, next, 1)
+	if err != nil {
+		t.Fatalf("BuildHMRUpdate(nil prev): %v", err)
+	}
+	var nilManifest compiler.HMRManifest
+	if err := json.Unmarshal(nilManifestJSON, &nilManifest); err != nil {
+		t.Fatal(err)
+	}
+	if nilManifest.BaseGeneration != 0 || nilManifest.PrevHashes == nil || len(nilManifest.PrevHashes) != 0 {
+		t.Fatalf("nil-prev baseline = base %d prevHashes %#v", nilManifest.BaseGeneration, nilManifest.PrevHashes)
+	}
+	if _, _, err := compiler.BuildHMRUpdate(prev, next, 0); err == nil || !strings.Contains(err.Error(), "generation") {
+		t.Fatalf("zero generation error = %v", err)
+	}
 }
 
 func TestTransformFSHMRStateCellInstrumentation(t *testing.T) {

@@ -8,6 +8,7 @@ import {
   storeEntries,
   storeDiagnosticsLog,
 } from "./bridge-stub.mjs";
+import { beginUpdate } from "./hmr-helpers.mjs";
 
 const {
   __createHMRKernel,
@@ -120,7 +121,7 @@ export function runP0RegressionTests() {
       },
     ]);
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -178,7 +179,7 @@ export function runP0RegressionTests() {
       },
     ]);
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -251,7 +252,7 @@ export function runP0RegressionTests() {
     ]);
     assert.ok(h.allHasText("p0-cell=1"));
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["dep.ts", "consumer.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["dep.ts", "consumer.tsx", "app.tsx"] });
     kernel.module(
       "dep.ts",
       "dep-2",
@@ -334,7 +335,7 @@ export function runP0RegressionTests() {
     h.click("ProvInc");
     assert.ok(h.hasText("p0-prov local=1"));
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["child.tsx", "app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["child.tsx", "app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -421,7 +422,7 @@ export function runP0RegressionTests() {
     ]);
     assert.ok(h.allHasText("SHOWN"));
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",
@@ -487,7 +488,7 @@ export function runP0RegressionTests() {
     ]);
     assert.ok(h.allHasText("p0-item-a"));
     h.markOps();
-    kernel.begin(1, { entry: "app.tsx", active: ["app.tsx"] });
+    beginUpdate(kernel, 1, { entry: "app.tsx", active: ["app.tsx"] });
     kernel.module(
       "app.tsx",
       "app-2",

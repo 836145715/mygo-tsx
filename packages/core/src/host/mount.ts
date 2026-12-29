@@ -3,7 +3,7 @@
 // flow. Under HMR trees (isHmrMountActive) host children are created with the
 // dynamic "children" marker and plain components get a separate render owner
 // so host/reconcile.ts can reuse entries without remounting them.
-import { reportError } from "../errors";
+import { reportError, reportRenderError } from "../errors";
 import { isSignalLike } from "../text";
 import {
   Owner,
@@ -149,7 +149,7 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
         try {
           rendered = norm.component(norm.props || {});
         } catch (err) {
-          reportError(err);
+          reportRenderError(err);
         }
       } finally {
         setCurrentOwner(prevOwner);
@@ -250,32 +250,36 @@ export function installShowEffect(entry: ShowEntry, parentHost: HostNode): void 
   entry.effect = createOwnedEffect(
     entry,
     () => {
-      let on = false;
-      if (typeof entry.when === "function") {
-        on = Boolean(entry.when());
-      } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
-        on = Boolean(entry.when.get());
-      } else {
-        on = Boolean(entry.when);
-      }
-      if (entry.hasBranch && on === entry.lastOn) return;
-      entry.lastOn = on;
-      entry.hasBranch = true;
-      const old = entry.branch;
-      entry.branch = [];
-      const prevOwner = getCurrentOwner();
-      const prevScope = setCurrentProviderScope(entry.providerScope);
-      setCurrentOwner(entry);
-      if (entry.reconcileCapable) enterHmrMount();
       try {
-        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
-      } finally {
-        if (entry.reconcileCapable) leaveHmrMount();
-        setCurrentOwner(prevOwner);
-        setCurrentProviderScope(prevScope);
+        let on = false;
+        if (typeof entry.when === "function") {
+          on = Boolean(entry.when());
+        } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
+          on = Boolean(entry.when.get());
+        } else {
+          on = Boolean(entry.when);
+        }
+        if (entry.hasBranch && on === entry.lastOn) return;
+        entry.lastOn = on;
+        entry.hasBranch = true;
+        const old = entry.branch;
+        entry.branch = [];
+        const prevOwner = getCurrentOwner();
+        const prevScope = setCurrentProviderScope(entry.providerScope);
+        setCurrentOwner(entry);
+        if (entry.reconcileCapable) enterHmrMount();
+        try {
+          mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
+        } finally {
+          if (entry.reconcileCapable) leaveHmrMount();
+          setCurrentOwner(prevOwner);
+          setCurrentProviderScope(prevScope);
+        }
+        parentHost.syncChildren();
+        for (const item of old) item.disposeTree();
+      } catch (err) {
+        reportRenderError(err);
       }
-      parentHost.syncChildren();
-      for (const item of old) item.disposeTree();
     },
     true
   );
@@ -315,13 +319,13 @@ export function createForRow(
     setCurrentOwner(renderOwner || rowOwner);
     rendered = typeof entry.render === "function" ? entry.render(item, index) : null;
   } catch (err) {
-    reportError(err);
+    reportRenderError(err);
   }
   try {
     setCurrentOwner(rowOwner);
     mountChildrenInto(rendered, row.entries, parentHost);
   } catch (err) {
-    reportError(err);
+    reportRenderError(err);
   } finally {
     if (reconcile) leaveHmrMount();
     setCurrentOwner(prevOwner);
@@ -344,46 +348,50 @@ export function installForEffect(entry: ForEntry, parentHost: HostNode): void {
   entry.effect = createOwnedEffect(
     entry,
     () => {
-      let items: any[];
-      if (typeof entry.each === "function") {
-        items = entry.each();
-      } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
-        items = entry.each.get();
-      } else {
-        items = entry.each;
-      }
-      if (!Array.isArray(items)) {
-        items = items === null || items === undefined ? [] : Array.from(items as any);
-      }
-      const oldMap = new Map<any, ForRow>();
-      for (const row of entry.rows) oldMap.set(row.key, row);
-      const nextRows: ForRow[] = [];
-      const toDispose: ForRow[] = [];
-      const seenKeys = new Set<any>();
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        let key: any = entry.keyFn ? entry.keyFn(item, i) : i;
-        if (seenKeys.has(key)) {
-          reportError(new Error("For: duplicate key " + String(key)));
-          key = Symbol("duplicate-key");
+      try {
+        let items: any[];
+        if (typeof entry.each === "function") {
+          items = entry.each();
+        } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
+          items = entry.each.get();
+        } else {
+          items = entry.each;
         }
-        seenKeys.add(key);
-        const existing = oldMap.get(key);
-        if (existing && Object.is(existing.item, item)) {
-          oldMap.delete(key);
-          nextRows.push(existing);
-          continue;
+        if (!Array.isArray(items)) {
+          items = items === null || items === undefined ? [] : Array.from(items as any);
         }
-        if (existing) {
-          oldMap.delete(key);
-          toDispose.push(existing);
+        const oldMap = new Map<any, ForRow>();
+        for (const row of entry.rows) oldMap.set(row.key, row);
+        const nextRows: ForRow[] = [];
+        const toDispose: ForRow[] = [];
+        const seenKeys = new Set<any>();
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          let key: any = entry.keyFn ? entry.keyFn(item, i) : i;
+          if (seenKeys.has(key)) {
+            reportError(new Error("For: duplicate key " + String(key)));
+            key = Symbol("duplicate-key");
+          }
+          seenKeys.add(key);
+          const existing = oldMap.get(key);
+          if (existing && Object.is(existing.item, item)) {
+            oldMap.delete(key);
+            nextRows.push(existing);
+            continue;
+          }
+          if (existing) {
+            oldMap.delete(key);
+            toDispose.push(existing);
+          }
+          nextRows.push(createForRow(entry, parentHost, item, i, key));
         }
-        nextRows.push(createForRow(entry, parentHost, item, i, key));
+        for (const row of Array.from(oldMap.values())) toDispose.push(row);
+        entry.rows = nextRows;
+        parentHost.syncChildren();
+        for (const row of toDispose) disposeForRow(row);
+      } catch (err) {
+        reportRenderError(err);
       }
-      for (const row of Array.from(oldMap.values())) toDispose.push(row);
-      entry.rows = nextRows;
-      parentHost.syncChildren();
-      for (const row of toDispose) disposeForRow(row);
     },
     true
   );
@@ -419,13 +427,13 @@ export function mountDynamicEntry(desc: any, parentHost: HostNode, parentOwner: 
         );
         if (child) entry.children.push(child);
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       }
     } else {
       try {
         mountChildrenInto(desc.component, entry.children, parentHost);
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       }
     }
   } finally {

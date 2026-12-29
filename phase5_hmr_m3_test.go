@@ -312,10 +312,12 @@ export default function App() {
 	if ins2.Err() != nil {
 		t.Fatalf("failed rolled-back style update set instance error: %v", ins2.Err())
 	}
-	// Fixing the spec recovers and applies the style without losing state.
+	// Fixing the spec recovers and applies the style without losing state. The
+	// failed update above rolled back without committing a generation, so the
+	// recovery delta is still generation 1 from the committed staticPrev build.
 	staticSources["src/ui.tsx"] = hmrM3StyleApp(`{ bg: "accent", p: 20, w: 200 }`)
 	good := hmrBuild(t, staticSources, "src/ui.tsx")
-	updGood, err := hmrUpdate(bad, good, 2)
+	updGood, err := hmrUpdate(staticPrev, good, 1)
 	if err != nil {
 		t.Fatalf("good style payload: %v", err)
 	}
@@ -323,7 +325,7 @@ export default function App() {
 	if err != nil {
 		t.Fatalf("good style HotUpdate: %v", err)
 	}
-	if len(resGood.UpdatedStyles) != 1 || ins2.HotUpdateStatus().Generation != 2 {
+	if len(resGood.UpdatedStyles) != 1 || ins2.HotUpdateStatus().Generation != 1 {
 		t.Fatalf("recovery result = %+v status=%+v", resGood, ins2.HotUpdateStatus())
 	}
 	tt2.Frame()

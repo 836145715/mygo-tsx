@@ -42,6 +42,13 @@ type Result struct {
 	Err error
 }
 
+// ErrStaleEvent reports a successful build event whose generation is not newer
+// than the last successfully applied generation. Stale/duplicate events (for
+// example a replayed manifest after a FileWatcher reconnect) are skipped
+// without touching the Instance so they cannot overwrite newer UI or regress
+// LastGoodGeneration.
+var ErrStaleEvent = errors.New("devbridge: stale event")
+
 // Host adapts Dev Bridge build events to a mygo-tsx Instance. It distinguishes
 // successful artifacts from failed build notifications: OK=false events skip
 // Reload/HotUpdate, keep the last good UI/Session, produce a structured
@@ -49,8 +56,12 @@ type Result struct {
 // (Mode "hmr" with UpdateFile set) Apply prefers Instance.HotUpdate and falls
 // back to Instance.Reload(Event.Outfile) on failure or unsupported artifacts;
 // events without UpdateFile (Reload builds and the initial HMR bootstrap) use
-// Instance.Reload. Apply is safe for concurrent calls (calls to
-// Instance.Reload/HotUpdate are serialized there as well).
+// Instance.Reload.
+//
+// Apply calls are serialized and successful events are filtered by monotonic
+// Generation, so concurrent or out-of-order deliveries cannot let an older
+// event (or its fallback Reload) overwrite newer UI; LastGoodGeneration never
+// regresses.
 type Host struct {
 	// Instance is the target UI instance. Required for ok events.
 	Instance *mygotsx.Instance
@@ -65,6 +76,8 @@ type Host struct {
 	// OnResult, when set, is called after each Apply with the outcome. It must
 	// not call Apply re-entrantly on the same Host.
 	OnResult func(Result)
+
+	applyMu sync.Mutex
 
 	mu         sync.Mutex
 	attempts   uint64
@@ -81,7 +94,11 @@ func (h *Host) Apply(ctx context.Context, ev Event) Result {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// Serialize the full validate/apply/store sequence so concurrent events
+	// cannot interleave Instance.HotUpdate/Reload calls or counter updates.
+	h.applyMu.Lock()
 	res := h.apply(ctx, ev)
+	h.applyMu.Unlock()
 	if h.OnResult != nil {
 		h.OnResult(res)
 	}
@@ -91,6 +108,21 @@ func (h *Host) Apply(ctx context.Context, ev Event) Result {
 func (h *Host) apply(ctx context.Context, ev Event) Result {
 	if err := ev.Validate(); err != nil {
 		return Result{Event: ev, Attempt: h.nextAttempt(), Err: err}
+	}
+	if ev.OK {
+		h.mu.Lock()
+		lastGood := h.lastGood
+		h.mu.Unlock()
+		if lastGood > 0 && ev.Generation <= lastGood {
+			res := Result{
+				Event:      ev,
+				Attempt:    h.nextAttempt(),
+				Generation: ev.Generation,
+				Err:        fmt.Errorf("%w: generation %d is not newer than last applied generation %d", ErrStaleEvent, ev.Generation, lastGood),
+			}
+			h.store(res, false)
+			return res
+		}
 	}
 	attempt := h.nextAttempt()
 	if !ev.OK {
@@ -216,7 +248,9 @@ func (h *Host) store(res Result, good bool) {
 	h.mu.Lock()
 	h.lastResult = res
 	if good {
-		h.lastGood = res.Generation
+		if res.Generation > h.lastGood {
+			h.lastGood = res.Generation
+		}
 	} else if !res.Event.OK {
 		h.lastFailed = res.Generation
 	}
@@ -335,19 +369,24 @@ func WatchFileToBus(ctx context.Context, path string, interval time.Duration, bu
 }
 
 // FormatResult is a small helper for host logs: it distinguishes ok/failed
-// build notifications from HotUpdate/Reload outcomes and fallbacks.
+// build notifications from HotUpdate/Reload outcomes and fallbacks. Any
+// Result with a non-nil Err is always rendered with ok=false.
 func FormatResult(res Result) string {
 	switch {
 	case !res.Event.OK:
 		return fmt.Sprintf("build generation=%d attempt=%d ok=false: %v", res.Event.Generation, res.Attempt, res.Err)
-	case res.HotUpdated && res.Err == nil:
-		return fmt.Sprintf("hot-update generation=%d attempt=%d ok=true", res.Event.Generation, res.Attempt)
-	case res.Fallback && res.Err == nil:
-		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=true hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.HotUpdateErr)
-	case res.Fallback:
-		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=true reloadErr=%v hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.Err, res.HotUpdateErr)
+	case res.Err != nil && res.Fallback:
+		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=false reloadErr=%v hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.Err, res.HotUpdateErr)
+	case res.Err != nil && res.HotUpdated:
+		return fmt.Sprintf("hot-update generation=%d attempt=%d ok=false hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.Err)
+	case res.Err != nil && errors.Is(res.Err, ErrStaleEvent):
+		return fmt.Sprintf("stale generation=%d attempt=%d ok=false: %v", res.Event.Generation, res.Attempt, res.Err)
 	case res.Err != nil:
-		return fmt.Sprintf("reload generation=%d attempt=%d ok=true reloadErr=%v", res.Event.Generation, res.Attempt, res.Err)
+		return fmt.Sprintf("reload generation=%d attempt=%d ok=false reloadErr=%v", res.Event.Generation, res.Attempt, res.Err)
+	case res.HotUpdated:
+		return fmt.Sprintf("hot-update generation=%d attempt=%d ok=true", res.Event.Generation, res.Attempt)
+	case res.Fallback:
+		return fmt.Sprintf("reload fallback generation=%d attempt=%d ok=true hotUpdateErr=%v", res.Event.Generation, res.Attempt, res.HotUpdateErr)
 	default:
 		return fmt.Sprintf("reload generation=%d attempt=%d ok=true", res.Event.Generation, res.Attempt)
 	}

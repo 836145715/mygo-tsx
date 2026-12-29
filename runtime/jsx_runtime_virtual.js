@@ -82,6 +82,20 @@ var Owner = class {
     }
     (this.cleanups || (this.cleanups = [])).push(target);
   }
+  // removeDisposable detaches an explicitly disposed disposable (for example a
+  // Show/For effect replaced on HMR reconcile) so owner cleanups and active
+  // cleanup metrics do not accumulate stale disposable references until the
+  // owner unmounts.
+  removeDisposable(target) {
+    const cleanups = this.cleanups;
+    if (!cleanups) return;
+    const idx = cleanups.indexOf(target);
+    if (idx < 0) return;
+    cleanups.splice(idx, 1);
+    if (runtimeMetrics.enabled && runtimeMetrics.activeCleanups > 0) {
+      runtimeMetrics.activeCleanups--;
+    }
+  }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;

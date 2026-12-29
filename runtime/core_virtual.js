@@ -24,6 +24,17 @@ function reportError(err) {
   } catch (_) {
   }
 }
+var renderFailureCount = 0;
+function reportRenderError(err) {
+  renderFailureCount++;
+  reportError(err);
+}
+function resetRenderFailures() {
+  renderFailureCount = 0;
+}
+function renderFailureTotal() {
+  return renderFailureCount;
+}
 
 // packages/core/src/bridge-ops.ts
 import { batchCommit as bridgeBatchCommit } from "__mygo_bridge";
@@ -213,6 +224,20 @@ var Owner = class {
     }
     (this.cleanups || (this.cleanups = [])).push(target);
   }
+  // removeDisposable detaches an explicitly disposed disposable (for example a
+  // Show/For effect replaced on HMR reconcile) so owner cleanups and active
+  // cleanup metrics do not accumulate stale disposable references until the
+  // owner unmounts.
+  removeDisposable(target) {
+    const cleanups = this.cleanups;
+    if (!cleanups) return;
+    const idx = cleanups.indexOf(target);
+    if (idx < 0) return;
+    cleanups.splice(idx, 1);
+    if (runtimeMetrics.enabled && runtimeMetrics.activeCleanups > 0) {
+      runtimeMetrics.activeCleanups--;
+    }
+  }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
@@ -391,6 +416,7 @@ var Effect = class {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.owner.removeDisposable(this);
     if (runtimeMetrics.enabled && runtimeMetrics.activeEffects > 0) {
       runtimeMetrics.activeEffects--;
     }
@@ -2053,7 +2079,7 @@ function bindTextNode(node, prep) {
 function isHmrProxy(value) {
   return typeof value === "function" && value.__mygoHmrProxy === true;
 }
-function createHmrProxy(id) {
+function createHmrProxy(id, owner) {
   const proxy = function(...args) {
     proxy.__mygoHmrRenders = (proxy.__mygoHmrRenders || 0) + 1;
     return proxy.__mygoHmrTarget.apply(this, args);
@@ -2063,6 +2089,7 @@ function createHmrProxy(id) {
   proxy.__mygoHmrTarget = null;
   proxy.__mygoHmrSignature = "";
   proxy.__mygoHmrRenders = 0;
+  proxy.__mygoHmrOwner = owner;
   return proxy;
 }
 function functionText(target) {
@@ -2088,9 +2115,10 @@ function hmrInstanceSnapshot() {
 function hmrInstanceCount() {
   return instances.size;
 }
-function hmrFailedInstanceCount() {
+function hmrFailedInstanceCount(owner) {
   let count = 0;
   for (const inst of instances) {
+    if (owner !== void 0 && inst.proxy.__mygoHmrOwner !== owner) continue;
     if (inst.failed) count++;
   }
   return count;
@@ -2099,14 +2127,17 @@ function hmrFailedInstanceCount() {
 // packages/core/src/host/reconcile.ts
 var updatePassActive = false;
 var updateRerenderCount = 0;
+var lastRenderFailureCount = 0;
 function beginUpdatePass() {
   updatePassActive = true;
   updateRerenderCount = 0;
+  resetRenderFailures();
 }
 function endUpdatePass() {
   const count = updateRerenderCount;
   updatePassActive = false;
   updateRerenderCount = 0;
+  lastRenderFailureCount = renderFailureTotal();
   return count;
 }
 function shallowEqualProps(a, b) {
@@ -2194,7 +2225,7 @@ function renderHmrInstance(inst) {
   } catch (err) {
     failed = true;
     inst.failed = true;
-    reportError(err);
+    reportRenderError(err);
   } finally {
     setCurrentProviderScope(prevScope);
     setCurrentOwner(prevOwner);
@@ -2222,7 +2253,7 @@ function renderHmrInstance(inst) {
   } catch (err) {
     mountFailed = true;
     inst.failed = true;
-    reportError(err);
+    reportRenderError(err);
     for (const child of created) {
       try {
         if (!child.disposed) child.disposeTree();
@@ -2485,7 +2516,7 @@ function tryReusePlainComponent(old, norm, parentHost) {
     rendered = old.componentFn(newProps);
   } catch (err) {
     failed = true;
-    reportError(err);
+    reportRenderError(err);
   } finally {
     setCurrentOwner(prevOwner);
   }
@@ -2657,7 +2688,7 @@ function updateForEntry(entry, norm, parentHost) {
         setCurrentOwner(renderOwner);
         rendered = typeof nextRender === "function" ? nextRender(item, i) : null;
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       } finally {
         setCurrentOwner(prevRowOwner);
       }
@@ -2823,6 +2854,9 @@ function disposeHmrModuleComponents(moduleId) {
   if (disposed > 0) flushOps();
   return disposed;
 }
+function hmrFailedInstances(owner) {
+  return Math.max(lastRenderFailureCount, hmrFailedInstanceCount(owner));
+}
 
 // packages/core/src/host/mount.ts
 function normalizeDescriptor(desc) {
@@ -2920,7 +2954,7 @@ function mountDescriptor(desc, parentHost) {
         try {
           rendered = norm.component(norm.props || {});
         } catch (err) {
-          reportError(err);
+          reportRenderError(err);
         }
       } finally {
         setCurrentOwner(prevOwner);
@@ -3005,32 +3039,36 @@ function installShowEffect(entry, parentHost) {
   entry.effect = createOwnedEffect(
     entry,
     () => {
-      let on = false;
-      if (typeof entry.when === "function") {
-        on = Boolean(entry.when());
-      } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
-        on = Boolean(entry.when.get());
-      } else {
-        on = Boolean(entry.when);
-      }
-      if (entry.hasBranch && on === entry.lastOn) return;
-      entry.lastOn = on;
-      entry.hasBranch = true;
-      const old = entry.branch;
-      entry.branch = [];
-      const prevOwner = getCurrentOwner();
-      const prevScope = setCurrentProviderScope(entry.providerScope);
-      setCurrentOwner(entry);
-      if (entry.reconcileCapable) enterHmrMount();
       try {
-        mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
-      } finally {
-        if (entry.reconcileCapable) leaveHmrMount();
-        setCurrentOwner(prevOwner);
-        setCurrentProviderScope(prevScope);
+        let on = false;
+        if (typeof entry.when === "function") {
+          on = Boolean(entry.when());
+        } else if (entry.when && typeof entry.when === "object" && typeof entry.when.get === "function") {
+          on = Boolean(entry.when.get());
+        } else {
+          on = Boolean(entry.when);
+        }
+        if (entry.hasBranch && on === entry.lastOn) return;
+        entry.lastOn = on;
+        entry.hasBranch = true;
+        const old = entry.branch;
+        entry.branch = [];
+        const prevOwner = getCurrentOwner();
+        const prevScope = setCurrentProviderScope(entry.providerScope);
+        setCurrentOwner(entry);
+        if (entry.reconcileCapable) enterHmrMount();
+        try {
+          mountChildrenInto(on ? entry.childrenDesc : entry.fallbackDesc, entry.branch, parentHost);
+        } finally {
+          if (entry.reconcileCapable) leaveHmrMount();
+          setCurrentOwner(prevOwner);
+          setCurrentProviderScope(prevScope);
+        }
+        parentHost.syncChildren();
+        for (const item of old) item.disposeTree();
+      } catch (err) {
+        reportRenderError(err);
       }
-      parentHost.syncChildren();
-      for (const item of old) item.disposeTree();
     },
     true
   );
@@ -3062,13 +3100,13 @@ function createForRow(entry, parentHost, item, index, key) {
     setCurrentOwner(renderOwner || rowOwner);
     rendered = typeof entry.render === "function" ? entry.render(item, index) : null;
   } catch (err) {
-    reportError(err);
+    reportRenderError(err);
   }
   try {
     setCurrentOwner(rowOwner);
     mountChildrenInto(rendered, row.entries, parentHost);
   } catch (err) {
-    reportError(err);
+    reportRenderError(err);
   } finally {
     if (reconcile) leaveHmrMount();
     setCurrentOwner(prevOwner);
@@ -3089,46 +3127,50 @@ function installForEffect(entry, parentHost) {
   entry.effect = createOwnedEffect(
     entry,
     () => {
-      let items;
-      if (typeof entry.each === "function") {
-        items = entry.each();
-      } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
-        items = entry.each.get();
-      } else {
-        items = entry.each;
-      }
-      if (!Array.isArray(items)) {
-        items = items === null || items === void 0 ? [] : Array.from(items);
-      }
-      const oldMap = /* @__PURE__ */ new Map();
-      for (const row of entry.rows) oldMap.set(row.key, row);
-      const nextRows = [];
-      const toDispose = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        let key = entry.keyFn ? entry.keyFn(item, i) : i;
-        if (seenKeys.has(key)) {
-          reportError(new Error("For: duplicate key " + String(key)));
-          key = /* @__PURE__ */ Symbol("duplicate-key");
+      try {
+        let items;
+        if (typeof entry.each === "function") {
+          items = entry.each();
+        } else if (entry.each && typeof entry.each === "object" && typeof entry.each.get === "function") {
+          items = entry.each.get();
+        } else {
+          items = entry.each;
         }
-        seenKeys.add(key);
-        const existing = oldMap.get(key);
-        if (existing && Object.is(existing.item, item)) {
-          oldMap.delete(key);
-          nextRows.push(existing);
-          continue;
+        if (!Array.isArray(items)) {
+          items = items === null || items === void 0 ? [] : Array.from(items);
         }
-        if (existing) {
-          oldMap.delete(key);
-          toDispose.push(existing);
+        const oldMap = /* @__PURE__ */ new Map();
+        for (const row of entry.rows) oldMap.set(row.key, row);
+        const nextRows = [];
+        const toDispose = [];
+        const seenKeys = /* @__PURE__ */ new Set();
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          let key = entry.keyFn ? entry.keyFn(item, i) : i;
+          if (seenKeys.has(key)) {
+            reportError(new Error("For: duplicate key " + String(key)));
+            key = /* @__PURE__ */ Symbol("duplicate-key");
+          }
+          seenKeys.add(key);
+          const existing = oldMap.get(key);
+          if (existing && Object.is(existing.item, item)) {
+            oldMap.delete(key);
+            nextRows.push(existing);
+            continue;
+          }
+          if (existing) {
+            oldMap.delete(key);
+            toDispose.push(existing);
+          }
+          nextRows.push(createForRow(entry, parentHost, item, i, key));
         }
-        nextRows.push(createForRow(entry, parentHost, item, i, key));
+        for (const row of Array.from(oldMap.values())) toDispose.push(row);
+        entry.rows = nextRows;
+        parentHost.syncChildren();
+        for (const row of toDispose) disposeForRow(row);
+      } catch (err) {
+        reportRenderError(err);
       }
-      for (const row of Array.from(oldMap.values())) toDispose.push(row);
-      entry.rows = nextRows;
-      parentHost.syncChildren();
-      for (const row of toDispose) disposeForRow(row);
     },
     true
   );
@@ -3162,13 +3204,13 @@ function mountDynamicEntry(desc, parentHost, parentOwner) {
         );
         if (child) entry.children.push(child);
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       }
     } else {
       try {
         mountChildrenInto(desc.component, entry.children, parentHost);
       } catch (err) {
-        reportError(err);
+        reportRenderError(err);
       }
     }
   } finally {
@@ -3268,6 +3310,7 @@ function reportHmrSourceMap(moduleId, sourceName, lineOffset, sourceMap) {
 
 // packages/core/src/hmr/kernel.ts
 function createHMRKernel(core) {
+  const kernelToken = {};
   const modules = /* @__PURE__ */ new Map();
   const externals = /* @__PURE__ */ Object.create(null);
   let txn = null;
@@ -3553,7 +3596,7 @@ function createHMRKernel(core) {
       if (typeof value === "function" && isComponent) {
         let proxy = rec.proxies.get(key);
         if (!proxy) {
-          proxy = createHmrProxy(rec.id + "#" + key);
+          proxy = createHmrProxy(rec.id + "#" + key, kernelToken);
           rec.proxies.set(key, proxy);
         }
         proxy.__mygoHmrTarget = value;
@@ -3611,6 +3654,54 @@ function createHMRKernel(core) {
     };
     txn.snapshots.set(rec.id, snap);
   }
+  function verifyUpdateBaseline(generation, info) {
+    if (!info || typeof info !== "object") {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing baseline info (baseGeneration/prevHashes)"
+      );
+    }
+    const base = info.baseGeneration;
+    if (typeof base !== "number" || !Number.isInteger(base) || base < 0) {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing baseGeneration baseline"
+      );
+    }
+    if (base !== stats.generation) {
+      throw new Error(
+        "HMR: baseline generation mismatch: update expects base " + base + " but kernel is at generation " + stats.generation
+      );
+    }
+    if (generation !== base + 1) {
+      throw new Error(
+        "HMR: generation jump/skip: update generation " + generation + " must be " + (base + 1) + " after base generation " + base
+      );
+    }
+    const prev = info.prevHashes;
+    if (!prev || typeof prev !== "object" || Array.isArray(prev)) {
+      throw new Error(
+        "HMR: update generation " + generation + " is missing prevHashes baseline"
+      );
+    }
+    const prevKeys = Object.keys(prev).sort();
+    const currentKeys = Array.from(modules.keys()).sort();
+    if (prevKeys.length !== currentKeys.length) {
+      throw new Error(
+        "HMR: prevHashes baseline mismatch: update expects " + prevKeys.length + " modules but kernel has " + currentKeys.length
+      );
+    }
+    for (const id of currentKeys) {
+      if (!Object.prototype.hasOwnProperty.call(prev, id)) {
+        throw new Error("HMR: prevHashes baseline mismatch: missing module '" + id + "'");
+      }
+      const rec = modules.get(id);
+      const expected = String(prev[id]);
+      if (expected !== rec.hash) {
+        throw new Error(
+          "HMR: prevHashes baseline mismatch for module '" + id + "': update expects hash " + expected + " but kernel has " + rec.hash
+        );
+      }
+    }
+  }
   function begin(generation, info) {
     if (txn) throw new Error("HMR: overlapping update transaction");
     const gen = Number(generation) || 0;
@@ -3618,6 +3709,9 @@ function createHMRKernel(core) {
       throw new Error(
         "HMR: update generation " + gen + " must exceed last generation " + stats.generation
       );
+    }
+    if (gen > 0) {
+      verifyUpdateBaseline(gen, info);
     }
     const active = info && Array.isArray(info.active) ? info.active : null;
     beginStoreTransaction();
@@ -4033,7 +4127,7 @@ function createHMRKernel(core) {
       }
     });
     const preserved = Math.max(0, beforeInstances - rerendered);
-    const renderFailures = postCommitValue("failed-instances", 0, () => hmrFailedInstanceCount());
+    const renderFailures = postCommitValue("failed-instances", 0, () => hmrFailedInstances(kernelToken));
     stats.lastChangedInstances = rerendered;
     stats.lastReevaluated = reevalIDs.size;
     stats.lastAccepted = accepted.length;
@@ -4139,7 +4233,7 @@ function createHMRKernel(core) {
       lastReevaluated: stats.lastReevaluated,
       lastAccepted: stats.lastAccepted,
       lastAppliedStyles: stats.lastAppliedStyles,
-      failedInstances: hmrFailedInstanceCount(),
+      failedInstances: hmrFailedInstanceCount(kernelToken),
       stateCells: hmrStateCellCount(),
       styles: hmrStyleSiteStats(),
       stores: storeRegistrySnapshot(),
