@@ -6,6 +6,7 @@ package mygotsx
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -279,6 +280,146 @@ type MountOptions struct {
 	Props map[string]any
 }
 
+// ctxLock is a context-aware mutex used to serialize Load/Reload/Close on an
+// Instance. A waiting Reload can give up when its context is canceled instead
+// of blocking behind a long-running Close/Reload.
+type ctxLock struct {
+	ch chan struct{}
+}
+
+func newCtxLock() *ctxLock {
+	ch := make(chan struct{}, 1)
+	ch <- struct{}{}
+	return &ctxLock{ch: ch}
+}
+
+func (l *ctxLock) Lock(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-l.ch:
+		if err := ctx.Err(); err != nil {
+			l.ch <- struct{}{}
+			return err
+		}
+		return nil
+	}
+}
+
+func (l *ctxLock) LockBackground() { _ = l.Lock(context.Background()) }
+
+func (l *ctxLock) Unlock() { l.ch <- struct{}{} }
+
+// stagedDispatcher buffers Session callbacks (initial UI batches) until a
+// Reload swap commits. It lets a new Session be created and mounted while the
+// old Session is still live, so a failure during Swapping can discard the
+// staged Session and keep the old Session and UI completely intact. On Commit
+// every buffered callback is forwarded to the real UI dispatcher in FIFO order
+// after the old Session's cleanup has been posted.
+type stagedDispatcher struct {
+	mu         sync.Mutex
+	target     reconciler.Dispatcher
+	queue      []func()
+	forwarding bool
+	aborted    bool
+}
+
+func newStagedDispatcher(target reconciler.Dispatcher) *stagedDispatcher {
+	return &stagedDispatcher{target: target}
+}
+
+func (s *stagedDispatcher) Post(fn func()) {
+	if fn == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.aborted {
+		s.mu.Unlock()
+		return
+	}
+	if s.forwarding {
+		target := s.target
+		s.mu.Unlock()
+		target.Post(fn)
+		return
+	}
+	s.queue = append(s.queue, fn)
+	s.mu.Unlock()
+}
+
+// Commit switches to passthrough and flushes queued callbacks in order while
+// holding the lock so concurrent Post calls cannot overtake queued work.
+func (s *stagedDispatcher) Commit() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.aborted {
+		s.queue = nil
+		return
+	}
+	s.forwarding = true
+	for len(s.queue) > 0 {
+		q := s.queue
+		s.queue = nil
+		for _, fn := range q {
+			s.target.Post(fn)
+		}
+	}
+}
+
+// Abort discards all buffered callbacks and ignores later posts.
+func (s *stagedDispatcher) Abort() {
+	s.mu.Lock()
+	s.aborted = true
+	s.queue = nil
+	s.mu.Unlock()
+}
+
+// stagedErrorRecorder captures errors from a Session that is being staged for
+// a Reload swap without touching the live instance error state or error card.
+type stagedErrorRecorder struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (r *stagedErrorRecorder) record(err error) {
+	if err == nil {
+		return
+	}
+	r.mu.Lock()
+	if r.err == nil {
+		r.err = err
+	}
+	r.mu.Unlock()
+}
+
+func (r *stagedErrorRecorder) take() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	err := r.err
+	r.err = nil
+	return err
+}
+
+// ReloadStatus is a point-in-time snapshot of an Instance's reload history.
+// Generation starts at 1 for the initial Load and increments after each
+// successful Reload; Attempts counts every Reload call that started while the
+// instance was open (including validation/compile failures and cancellations).
+type ReloadStatus struct {
+	Generation            uint64
+	Attempts              uint64
+	Successes             uint64
+	Failures              uint64
+	Rollbacks             uint64
+	LastSuccessAttempt    uint64
+	LastSuccessGeneration uint64
+	LastFailureAttempt    uint64
+	LastFailureStage      string
+	LastOK                bool
+}
+
 // Instance is one loaded module mounted into a UI area. It owns an isolated
 // Session (handles, event loop, memory limit).
 type Instance struct {
@@ -286,17 +427,20 @@ type Instance struct {
 	id      string
 	adapter *mygo.Adapter
 
-	lifecycleMu sync.Mutex
-	session     *reconciler.Session
-	active      atomic.Pointer[reconciler.Session]
-	lastOpts    MountOptions
-	lastSrc     ModuleSource
-	hasLastSrc  bool
-	cleanups    []func()
+	lifecycle  *ctxLock
+	session    *reconciler.Session
+	active     atomic.Pointer[reconciler.Session]
+	lastOpts   MountOptions
+	lastSrc    ModuleSource
+	hasLastSrc bool
+	cleanups   []func()
 
 	closed atomic.Bool
 	errMu  sync.Mutex
 	err    error
+
+	reloadMu     sync.Mutex
+	reloadStatus ReloadStatus
 }
 
 type hostSession struct {
@@ -400,7 +544,13 @@ func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, er
 	return name, data, nil
 }
 
-func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, opts MountOptions) (*reconciler.Session, error) {
+func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, opts MountOptions, dispatcher reconciler.Dispatcher, onError func(error)) (*reconciler.Session, error) {
+	if dispatcher == nil {
+		dispatcher = ins.adapter
+	}
+	if onError == nil {
+		onError = ins.recordError
+	}
 	memLimit := ins.engine.opts.MaxMemoryBytes
 	if memLimit < 0 {
 		memLimit = 0
@@ -408,7 +558,7 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 	sess, err := reconciler.NewSession(ctx, reconciler.Options{
 		Compiler:           ins.engine.compiler,
 		Module:             mod,
-		Dispatcher:         ins.adapter,
+		Dispatcher:         dispatcher,
 		Applier:            ins.adapter,
 		MemoryLimit:        memLimit,
 		ExecTimeout:        ins.engine.opts.ExecTimeout,
@@ -421,7 +571,7 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 			w, h, ok := ins.adapter.WindowSize()
 			return float64(w), float64(h), ok
 		},
-		OnError: ins.recordError,
+		OnError: onError,
 	})
 	if err != nil {
 		return nil, err
@@ -468,10 +618,12 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 		Streams:        e.reg,
 		TrustedShaders: e.opts.TrustCustomShaders,
 	})
-	inst := &Instance{engine: e, id: id, adapter: adapter, lastOpts: opts}
+	inst := &Instance{engine: e, id: id, adapter: adapter, lifecycle: newCtxLock(), lastOpts: opts}
+	inst.reloadStatus = ReloadStatus{Generation: 1, LastSuccessGeneration: 1, LastOK: true}
+	adapter.SetReloadInfo(inst.adapterReloadInfo())
 	inst.cleanups = append(inst.cleanups, hs.runCleanups)
 
-	sess, err := inst.newSession(ctx, mod, mods, hs, opts)
+	sess, err := inst.newSession(ctx, mod, mods, hs, opts, nil, nil)
 	if err != nil {
 		inst.runCleanupsLocked()
 		return nil, err
@@ -581,17 +733,86 @@ type InstanceStats struct {
 	// of offscreen Canvas resources retained by live node records.
 	CanvasDraws  uint64
 	LiveCanvases int
+
+	// Generation is the current successful session generation (1 after the
+	// initial Load, incremented by each successful Reload). ReloadAttempts,
+	// ReloadSuccesses, ReloadFailures and ReloadRollbacks are instance-level
+	// reload counters, reported only while the instance is open.
+	Generation      uint64
+	ReloadAttempts  uint64
+	ReloadSuccesses uint64
+	ReloadFailures  uint64
+	ReloadRollbacks uint64
 }
 
 // InstanceDiagnostics is a public point-in-time snapshot for host logging and
 // AI repair loops. Error remains the original structured error (use
-// protocol.CodeOf to classify).
+// protocol.CodeOf to classify). Reload carries the cumulative reload history
+// (success/failure/rollback counts, generation and last failure stage).
 type InstanceDiagnostics struct {
 	ID      string
 	State   string // "active", "error", "closed" or "idle"
 	ErrCode string
 	Error   error
 	Stats   InstanceStats
+	Reload  ReloadStatus
+}
+
+// ReloadStatus returns a point-in-time snapshot of the instance's reload
+// history.
+func (ins *Instance) ReloadStatus() ReloadStatus {
+	ins.reloadMu.Lock()
+	defer ins.reloadMu.Unlock()
+	return ins.reloadStatus
+}
+
+func (ins *Instance) adapterReloadInfo() mygo.ReloadInfo {
+	st := ins.ReloadStatus()
+	return mygo.ReloadInfo{
+		Generation:            st.Generation,
+		Attempts:              st.Attempts,
+		Successes:             st.Successes,
+		Failures:              st.Failures,
+		Rollbacks:             st.Rollbacks,
+		LastSuccessAttempt:    st.LastSuccessAttempt,
+		LastSuccessGeneration: st.LastSuccessGeneration,
+		LastFailureAttempt:    st.LastFailureAttempt,
+		LastFailureStage:      st.LastFailureStage,
+	}
+}
+
+func (ins *Instance) syncReloadInfo() {
+	ins.adapter.SetReloadInfo(ins.adapterReloadInfo())
+}
+
+func (ins *Instance) nextReloadAttempt() uint64 {
+	ins.reloadMu.Lock()
+	defer ins.reloadMu.Unlock()
+	ins.reloadStatus.Attempts++
+	ins.reloadStatus.LastOK = false
+	return ins.reloadStatus.Attempts
+}
+
+func (ins *Instance) finishReloadAttempt(attempt uint64, stage string, err error, rolledBack bool) {
+	ins.reloadMu.Lock()
+	st := &ins.reloadStatus
+	if err == nil {
+		st.Successes++
+		st.Generation++
+		st.LastSuccessAttempt = attempt
+		st.LastSuccessGeneration = st.Generation
+		st.LastOK = true
+	} else {
+		st.Failures++
+		if rolledBack {
+			st.Rollbacks++
+		}
+		st.LastFailureAttempt = attempt
+		st.LastFailureStage = stage
+		st.LastOK = false
+	}
+	ins.reloadMu.Unlock()
+	ins.syncReloadInfo()
 }
 
 // Diagnostics returns a consistent snapshot of the instance's state, last
@@ -613,28 +834,47 @@ func (ins *Instance) Diagnostics() InstanceDiagnostics {
 		ErrCode: protocol.CodeOf(err),
 		Error:   err,
 		Stats:   ins.Stats(),
+		Reload:  ins.ReloadStatus(),
 	}
 }
 
 // Stats returns a snapshot of the active Session's handles and counters.
 func (ins *Instance) Stats() InstanceStats {
-	sess := ins.active.Load()
-	if sess == nil {
+	if ins.closed.Load() {
 		return InstanceStats{}
 	}
+	sess := ins.active.Load()
+	if sess == nil {
+		// During a swap or after an unrecoverable failure there is no active
+		// Session, but reload counters remain observable.
+		st := ins.ReloadStatus()
+		return InstanceStats{
+			Generation:      st.Generation,
+			ReloadAttempts:  st.Attempts,
+			ReloadSuccesses: st.Successes,
+			ReloadFailures:  st.Failures,
+			ReloadRollbacks: st.Rollbacks,
+		}
+	}
+	st := ins.ReloadStatus()
 	return InstanceStats{
-		Nodes:        sess.NodeCount(),
-		Styles:       sess.StyleCount(),
-		Callbacks:    sess.CallbackCount(),
-		PendingOps:   sess.PendingOps(),
-		DroppedOps:   sess.DroppedOps(),
-		Batches:      sess.Batches(),
-		AppliedOps:   sess.AppliedOps(),
-		Builds:       ins.adapter.BuildCount(),
-		Cleanups:     ins.adapter.CleanupCount(),
-		Reloads:      ins.adapter.ReloadCount(),
-		CanvasDraws:  ins.adapter.CanvasDrawCount(),
-		LiveCanvases: int(ins.adapter.LiveCanvases()),
+		Nodes:           sess.NodeCount(),
+		Styles:          sess.StyleCount(),
+		Callbacks:       sess.CallbackCount(),
+		PendingOps:      sess.PendingOps(),
+		DroppedOps:      sess.DroppedOps(),
+		Batches:         sess.Batches(),
+		AppliedOps:      sess.AppliedOps(),
+		Builds:          ins.adapter.BuildCount(),
+		Cleanups:        ins.adapter.CleanupCount(),
+		Reloads:         ins.adapter.ReloadCount(),
+		CanvasDraws:     ins.adapter.CanvasDrawCount(),
+		LiveCanvases:    int(ins.adapter.LiveCanvases()),
+		Generation:      st.Generation,
+		ReloadAttempts:  st.Attempts,
+		ReloadSuccesses: st.Successes,
+		ReloadFailures:  st.Failures,
+		ReloadRollbacks: st.Rollbacks,
 	}
 }
 
@@ -666,77 +906,195 @@ func (ins *Instance) Render() Element {
 //
 // Reload is serialized with Load/Close on the Instance and must not be called
 // from a JS callback (returns *protocol.BridgeError).
+func reloadSourceStage(err error) string {
+	var ae *archive.Error
+	if errors.As(err, &ae) {
+		return protocol.ReloadStageArchive
+	}
+	var pe *protocol.ProtocolError
+	if errors.As(err, &pe) {
+		return protocol.ReloadStageMeta
+	}
+	return protocol.ReloadStageSource
+}
+
+func cancelReloadError(ctx context.Context, inner error) error {
+	if ctx == nil {
+		return &protocol.TimeoutError{Stage: "reload", Err: context.Canceled}
+	}
+	if inner != nil {
+		var te *protocol.TimeoutError
+		if errors.As(inner, &te) {
+			return inner
+		}
+	}
+	return &protocol.TimeoutError{Stage: "reload", Err: ctx.Err()}
+}
+
+// Reload replaces the running Session and root view with a fresh Session
+// built from src. The default state strategy is a full rebuild: JS state,
+// handles and native nodes of the old Session are discarded and the new
+// module starts from its initial state.
+//
+// Contract (v0.4):
+//   - Serialization: Reload is serialized with Close and other Reload calls on
+//     the Instance. Waiting for the lifecycle lock honors ctx; a canceled ctx
+//     returns a *protocol.ReloadError wrapping *protocol.TimeoutError with
+//     stage "cancel" without touching the old Session.
+//   - Pre-check failures: source/archive/meta/module-build/compile failures
+//     happen before the swap begins and leave the old Session, its handles and
+//     the current UI untouched. The returned error is a *protocol.ReloadError
+//     with the failing stage and the underlying structured error unwrapped.
+//   - Staged swap and rollback: a new Session is created and mounted against a
+//     staging dispatcher that buffers its UI callbacks while the old Session
+//     stays live. A failure during new Session creation, state restore or Mount
+//     discards the staged Session and returns a ReloadError with stage
+//     "session"/"mount"/"state" (rollback counted); the old Session and UI
+//     remain active and interactive. Only after the staged Session mounted
+//     successfully is the old Session closed; its UI cleanup is queued before
+//     the staged Session's initial batch so old Handle IDs can never address
+//     new nodes and old cleanup always runs before new UI work.
+//   - Runtime failures after the swap: once the swap commits, JS runtime errors
+//     in callbacks enter the recoverable error state (native error card; the
+//     last successful source stays available for the "重新加载" button and a
+//     later Reload). The returned error is wrapped with stem stage "swap" only
+//     when closing the old Session itself fails; a new Reload can recover.
+//   - Must not be called from a JS callback (returns a *protocol.BridgeError
+//     wrapped in a ReloadError with stage "precheck").
 func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	ins.lifecycleMu.Lock()
-	defer ins.lifecycleMu.Unlock()
 	if ins.closed.Load() {
 		return protocol.ErrClosed
 	}
+	attempt := ins.nextReloadAttempt()
+	if err := ins.lifecycle.Lock(ctx); err != nil {
+		timeout := &protocol.TimeoutError{Stage: "reload", Err: err}
+		gen := ins.ReloadStatus().Generation
+		ins.finishReloadAttempt(attempt, protocol.ReloadStageCancel, timeout, false)
+		return &protocol.ReloadError{Stage: protocol.ReloadStageCancel, Attempt: attempt, Generation: gen, Err: timeout}
+	}
+	defer ins.lifecycle.Unlock()
+	if ins.closed.Load() {
+		ins.finishReloadAttempt(attempt, protocol.ReloadStageClosed, protocol.ErrClosed, false)
+		return protocol.ErrClosed
+	}
+	fail := func(stage string, err error, rolledBack bool) error {
+		gen := ins.ReloadStatus().Generation
+		ins.finishReloadAttempt(attempt, stage, err, rolledBack)
+		if err == nil {
+			err = errors.New("reload failed")
+		}
+		if re, ok := err.(*protocol.ReloadError); ok {
+			re.Stage = stage
+			re.Attempt = attempt
+			re.Generation = gen
+			return re
+		}
+		return &protocol.ReloadError{Stage: stage, Attempt: attempt, Generation: gen, Err: err}
+	}
 	if cur := ins.active.Load(); cur != nil {
 		if sc := cur.Script(); sc != nil && sc.InLoop() {
-			return &protocol.BridgeError{Op: "reload", Reason: "Reload must not be called from a JS callback"}
+			return fail(protocol.ReloadStagePrecheck, &protocol.BridgeError{Op: "reload", Reason: "Reload must not be called from a JS callback"}, false)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, false)
 	}
 	// Validate/compile before disturbing the current Session.
 	name, data, err := ins.readAndValidateSource(src)
 	if err != nil {
-		return err
+		return fail(reloadSourceStage(err), err, false)
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, false)
 	}
 	hs := &hostSession{id: ins.id}
 	mods, virtuals, err := ins.engine.reg.BuildHostModules(hs)
 	if err != nil {
 		hs.runCleanups()
-		return &protocol.RuntimeError{Message: err.Error(), Phase: "module"}
+		return fail(protocol.ReloadStageModule, &protocol.RuntimeError{Message: err.Error(), Phase: "module"}, false)
 	}
 	mod, err := ins.engine.compiler.Compile(ctx, name, data, virtuals)
 	if err != nil {
 		hs.runCleanups()
-		return err
+		if ctx.Err() != nil {
+			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), false)
+		}
+		return fail(protocol.ReloadStageCompile, err, false)
+	}
+	if err := ctx.Err(); err != nil {
+		hs.runCleanups()
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, false)
 	}
 
-	// Stop the old Session first: Close invalidates its logical handles,
-	// terminates its event loop and posts adapter cleanup to the UI queue.
+	// Stage the new Session against a buffering dispatcher while the old
+	// Session remains live. Nothing touches the adapter until commit.
+	stagedDisp := newStagedDispatcher(ins.adapter)
+	errRec := &stagedErrorRecorder{}
+	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts, stagedDisp, errRec.record)
+	if err != nil {
+		stagedDisp.Abort()
+		hs.runCleanups()
+		if ctx.Err() != nil {
+			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), true)
+		}
+		return fail(protocol.ReloadStageSession, err, true)
+	}
+	rootID, err := sess.Mount(ctx)
+	if err != nil {
+		_ = sess.Close()
+		stagedDisp.Abort()
+		hs.runCleanups()
+		if ctx.Err() != nil {
+			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, err), true)
+		}
+		return fail(protocol.ReloadStageMount, err, true)
+	}
+	if pending := errRec.take(); pending != nil {
+		_ = sess.Close()
+		stagedDisp.Abort()
+		hs.runCleanups()
+		if ctx.Err() != nil {
+			return fail(protocol.ReloadStageCancel, cancelReloadError(ctx, pending), true)
+		}
+		return fail(protocol.ReloadStageMount, pending, true)
+	}
+	if err := ctx.Err(); err != nil {
+		_ = sess.Close()
+		stagedDisp.Abort()
+		hs.runCleanups()
+		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, true)
+	}
+
+	// Commit: close the old Session first (invalidates old handles, posts old
+	// UI cleanup), run old host cleanups, then hand the staged Session to the
+	// adapter and flush its initial batches after the old cleanup.
 	old := ins.session
 	ins.active.Store(nil)
 	if old != nil {
 		if err := old.Close(); err != nil {
-			if ce, ok := err.(*protocol.BridgeError); ok {
-				hs.runCleanups()
-				ins.active.Store(old)
-				return ce
-			}
+			ins.active.Store(old)
+			_ = sess.Close()
+			stagedDisp.Abort()
+			hs.runCleanups()
+			return fail(protocol.ReloadStageSwap, err, true)
 		}
 	}
 	ins.runCleanupsLocked()
-
-	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts)
-	if err != nil {
-		hs.runCleanups()
-		ins.session = nil
-		ins.recordError(err)
-		return err
-	}
 	ins.session = sess
 	ins.cleanups = append(ins.cleanups, hs.runCleanups)
+	ins.adapter.SetRoot(rootID)
 	ins.adapter.BeginSession(sess)
 	ins.active.Store(sess)
-
-	rootID, err := sess.Mount(ctx)
-	if err != nil {
-		_ = sess.Close()
-		ins.active.Store(nil)
-		ins.recordError(err)
-		return err
-	}
-	ins.adapter.SetRoot(rootID)
+	stagedDisp.Commit()
 	ins.adapter.PushWindowSize()
 	ins.errMu.Lock()
 	ins.err = nil
 	ins.errMu.Unlock()
 	ins.storeLastSource(mod.Hash(), src, data)
+	ins.finishReloadAttempt(attempt, "", nil, false)
 	return nil
 }
 
@@ -760,8 +1118,8 @@ func (ins *Instance) Err() error {
 // is rejected with a structured BridgeError without deadlocking or closing
 // the instance.
 func (ins *Instance) Close() error {
-	ins.lifecycleMu.Lock()
-	defer ins.lifecycleMu.Unlock()
+	ins.lifecycle.LockBackground()
+	defer ins.lifecycle.Unlock()
 	if ins.closed.Load() {
 		return nil
 	}

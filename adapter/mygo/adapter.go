@@ -450,6 +450,21 @@ func (r *NodeRecord) children() *ui.Signal[[]uint32] {
 	return r.childrenSig
 }
 
+// ReloadInfo is the reload history shown by the native error overlay when the
+// adapter is in DevMode or Release mode. The engine copies its ReloadStatus
+// into this shape so adapter does not import the root package.
+type ReloadInfo struct {
+	Generation            uint64
+	Attempts              uint64
+	Successes             uint64
+	Failures              uint64
+	Rollbacks             uint64
+	LastSuccessAttempt    uint64
+	LastSuccessGeneration uint64
+	LastFailureAttempt    uint64
+	LastFailureStage      string
+}
+
 // Adapter implements reconciler.Applier and reconciler.Dispatcher on the UI
 // side. It is owned by the UI thread except for rootID/queue/gen binding which
 // are synchronized.
@@ -476,6 +491,12 @@ type Adapter struct {
 	errorText   *ui.Signal[string]
 	errorDetail *ui.Signal[string]
 	epoch       *ui.Signal[uint64]
+
+	// overlayMu protects the last error and reload metadata read when the
+	// error overlay is refreshed from any goroutine.
+	overlayMu  sync.Mutex
+	lastError  error
+	reloadInfo ReloadInfo
 
 	// Dispatcher binding (safe from any goroutine until context is bound).
 	dispMu sync.Mutex
@@ -650,11 +671,38 @@ func (a *Adapter) ShowError(err error) {
 		return
 	}
 	msg := err.Error()
-	detail := formatErrorDetail(err)
 	a.Post(func() {
+		a.overlayMu.Lock()
+		a.lastError = err
+		info := a.reloadInfo
+		a.overlayMu.Unlock()
 		a.errorText.Set(msg)
-		a.errorDetail.Set(detail)
+		a.errorDetail.Set(formatErrorDetail(err, a.opts.DevMode, info))
 	})
+}
+
+// SetReloadInfo updates the reload history shown in the development error
+// overlay (and when a card is already visible). It is safe to call from any
+// goroutine.
+func (a *Adapter) SetReloadInfo(info ReloadInfo) {
+	a.overlayMu.Lock()
+	a.reloadInfo = info
+	a.overlayMu.Unlock()
+	a.Post(func() { a.refreshErrorDetail() })
+}
+
+// refreshErrorDetail recomputes the error card detail from the last error and
+// current reload history. Must run on the UI thread.
+func (a *Adapter) refreshErrorDetail() {
+	a.overlayMu.Lock()
+	err := a.lastError
+	info := a.reloadInfo
+	a.overlayMu.Unlock()
+	if err == nil {
+		a.errorDetail.Set("")
+		return
+	}
+	a.errorDetail.Set(formatErrorDetail(err, a.opts.DevMode, info))
 }
 
 // Render builds the adapter's root UI in the current MyGo view context and
@@ -2199,6 +2247,9 @@ func (a *Adapter) Cleanup() {
 		}
 	}
 	a.rootReady.Set(false)
+	a.overlayMu.Lock()
+	a.lastError = nil
+	a.overlayMu.Unlock()
 	a.errorText.Set("")
 	a.errorDetail.Set("")
 	a.nodes = make(map[uint32]*NodeRecord)

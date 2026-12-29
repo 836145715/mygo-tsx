@@ -90,7 +90,7 @@ export default function App() {
 	})
 
 	t.Run("runtime_error_stack_excerpt", func(t *testing.T) {
-		eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
+		eng := mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: true, ExecTimeout: 2 * time.Second})
 		ins, tt := loadTSX(t, eng, `
 import { signal, Column, Button, Text } from "@mygo-tsx/core";
 export default function App() {

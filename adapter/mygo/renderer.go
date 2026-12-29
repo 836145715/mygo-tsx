@@ -1442,62 +1442,89 @@ func (a *Adapter) buildErrorCard() {
 	})
 }
 
-// formatErrorDetail renders structured error context (category, component
-// path/prop, JS stack excerpt, timeout/memory details) for the native error
+// formatErrorDetail renders structured error context for the native error
 // overlay without changing the structured error returned by Instance.Err.
-func formatErrorDetail(err error) string {
+// In DevMode it includes category, node/component path/prop, compile location,
+// runtime phase/stack excerpt, timeout/memory summaries and the latest
+// successful/failed Reload generation and attempt counters. In Release mode it
+// degrades to the category and a compact reload summary, omitting internal
+// paths, props, phases and JS stacks.
+func formatErrorDetail(err error, devMode bool, info ReloadInfo) string {
 	if err == nil {
 		return ""
 	}
-	lines := make([]string, 0, 8)
+	lines := make([]string, 0, 12)
 	if code := protocol.CodeOf(err); code != "" {
 		lines = append(lines, "错误类型: "+code)
 	}
-	var re *protocol.RenderError
-	if errors.As(err, &re) {
-		if re.NodeType != "" || re.NodeID != 0 {
-			lines = append(lines, fmt.Sprintf("节点: %s (#%d)", re.NodeType, re.NodeID))
+	if devMode {
+		var re *protocol.RenderError
+		if errors.As(err, &re) {
+			if re.NodeType != "" || re.NodeID != 0 {
+				lines = append(lines, fmt.Sprintf("节点: %s (#%d)", re.NodeType, re.NodeID))
+			}
+			if re.Path != "" {
+				lines = append(lines, "组件路径: "+re.Path)
+			}
+			if re.Prop != "" {
+				lines = append(lines, "属性: "+re.Prop)
+			}
 		}
-		if re.Path != "" {
-			lines = append(lines, "组件路径: "+re.Path)
+		var rte *protocol.RuntimeError
+		if errors.As(err, &rte) {
+			if rte.Phase != "" {
+				lines = append(lines, "阶段: "+rte.Phase)
+			}
+			if stack := trimStack(rte.Stack, 12); stack != "" {
+				lines = append(lines, "调用栈:\n"+stack)
+			}
 		}
-		if re.Prop != "" {
-			lines = append(lines, "属性: "+re.Prop)
+		var ce *protocol.CompileError
+		if errors.As(err, &ce) {
+			if ce.File != "" {
+				loc := ce.File
+				if ce.Line > 0 {
+					loc += fmt.Sprintf(":%d", ce.Line)
+					if ce.Column > 0 {
+						loc += fmt.Sprintf(":%d", ce.Column)
+					}
+				}
+				lines = append(lines, "位置: "+loc)
+			}
+		}
+		var te *protocol.TimeoutError
+		if errors.As(err, &te) {
+			detail := "任务: " + te.Stage
+			if te.Duration > 0 {
+				detail += fmt.Sprintf(" (超时 %s)", te.Duration)
+			}
+			lines = append(lines, detail)
+		}
+		var mle *protocol.MemoryLimitError
+		if errors.As(err, &mle) {
+			lines = append(lines, fmt.Sprintf("内存: 上限 %d 字节 / 存活 %d 字节 / 已分配 %d 字节", mle.Limit, mle.Live, mle.Allocated))
 		}
 	}
-	var rte *protocol.RuntimeError
-	if errors.As(err, &rte) {
-		if rte.Phase != "" {
-			lines = append(lines, "阶段: "+rte.Phase)
-		}
-		if stack := trimStack(rte.Stack, 12); stack != "" {
-			lines = append(lines, "调用栈:\n"+stack)
-		}
-	}
-	var ce *protocol.CompileError
-	if errors.As(err, &ce) {
-		if ce.File != "" {
-			loc := ce.File
-			if ce.Line > 0 {
-				loc += fmt.Sprintf(":%d", ce.Line)
-				if ce.Column > 0 {
-					loc += fmt.Sprintf(":%d", ce.Column)
+	if info.Generation != 0 || info.Attempts != 0 {
+		if devMode {
+			lines = append(lines, fmt.Sprintf("重载: 世代 %d · 尝试 %d（成功 %d / 失败 %d / 回滚 %d）",
+				info.Generation, info.Attempts, info.Successes, info.Failures, info.Rollbacks))
+			if info.LastSuccessGeneration != 0 {
+				if info.LastSuccessAttempt > 0 {
+					lines = append(lines, fmt.Sprintf("最近成功重载: 世代 %d（第 %d 次尝试）", info.LastSuccessGeneration, info.LastSuccessAttempt))
+				} else {
+					lines = append(lines, fmt.Sprintf("最近成功重载: 初始加载（世代 %d）", info.LastSuccessGeneration))
 				}
 			}
-			lines = append(lines, "位置: "+loc)
+			if info.Failures > 0 {
+				lines = append(lines, fmt.Sprintf("最近失败重载: 第 %d 次尝试（阶段 %s，保留世代 %d）",
+					info.LastFailureAttempt, info.LastFailureStage, info.Generation))
+			} else {
+				lines = append(lines, "最近失败重载: 无")
+			}
+		} else {
+			lines = append(lines, fmt.Sprintf("重载: 世代 %d · 尝试 %d · 失败 %d", info.Generation, info.Attempts, info.Failures))
 		}
-	}
-	var te *protocol.TimeoutError
-	if errors.As(err, &te) {
-		detail := "任务: " + te.Stage
-		if te.Duration > 0 {
-			detail += fmt.Sprintf(" (超时 %s)", te.Duration)
-		}
-		lines = append(lines, detail)
-	}
-	var mle *protocol.MemoryLimitError
-	if errors.As(err, &mle) {
-		lines = append(lines, fmt.Sprintf("内存: 上限 %d 字节 / 存活 %d 字节 / 已分配 %d 字节", mle.Limit, mle.Live, mle.Allocated))
 	}
 	return strings.Join(lines, "\n")
 }

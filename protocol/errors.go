@@ -271,6 +271,77 @@ func (e *RenderError) Unwrap() error {
 	return e.Err
 }
 
+// ReloadError wraps a failure from Instance.Reload with the reload stage,
+// attempt number and last successful generation. It implements
+// StructuredError by delegating Code() to the wrapped error and Unwrap()
+// exposes the original structured error for errors.As/errors.Is.
+type ReloadError struct {
+	// Stage is one of the ReloadStage* constants describing where the reload
+	// stopped (for example "meta", "compile", "session" or "mount").
+	Stage string
+	// Attempt is the monotonic reload attempt counter for the instance.
+	Attempt uint64
+	// Generation is the last successful session generation at the time of
+	// the failure (the old generation is retained when rollback succeeds).
+	Generation uint64
+	Err        error
+}
+
+// Reload stages reported in ReloadError.Stage and Instance diagnostics.
+const (
+	ReloadStagePrecheck = "precheck"
+	ReloadStageSource   = "source"
+	ReloadStageArchive  = "archive"
+	ReloadStageMeta     = "meta"
+	ReloadStageModule   = "module"
+	ReloadStageCompile  = "compile"
+	ReloadStageState    = "state"
+	ReloadStageSession  = "session"
+	ReloadStageMount    = "mount"
+	ReloadStageSwap     = "swap"
+	ReloadStageCancel   = "cancel"
+	ReloadStageClosed   = "closed"
+)
+
+func (e *ReloadError) Code() string {
+	if e == nil || e.Err == nil {
+		return ""
+	}
+	return CodeOf(e.Err)
+}
+func (e *ReloadError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	stage := e.Stage
+	if stage == "" {
+		stage = "unknown"
+	}
+	msg := "reload failed"
+	if stage != "" {
+		msg += " (" + stage + ")"
+	}
+	if e.Err != nil {
+		msg += ": " + e.Err.Error()
+	}
+	return msg
+}
+func (e *ReloadError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// ReloadStageOf returns the reload stage of err when it wraps a ReloadError.
+func ReloadStageOf(err error) string {
+	var re *ReloadError
+	if errors.As(err, &re) {
+		return re.Stage
+	}
+	return ""
+}
+
 // CodeOf returns the structured error code of err (or "" when err is not a
 // StructuredError).
 func CodeOf(err error) string {
