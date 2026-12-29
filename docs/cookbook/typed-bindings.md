@@ -76,7 +76,7 @@ go run ./cmd/mygotsx-bindings \
   --out src/host-bindings.d.ts --check
 ```
 
-仓库示例的等价脚本：`npm run generate:typed-bindings`、`npm run build:typed-bindings`；漂移检查 `npm run check:drift` 会运行上面的 `--check`，`npm run verify` / `verify:full` 还包含严格类型门禁 `npm run typecheck:typed-bindings`（`tsconfig.typed-bindings.json`，`skipLibCheck: false`）。生成的 `.d.ts` 应提交到源码库，修改绑定 Go 源码后重新生成。异步方法在声明中省略 ctx 参数并生成 `Promise<T>`（无返回值/error-only 为 `Promise<void>`）。
+仓库 Go 命令：示例声明生成等价于 `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts`；示例产物构建为 `go run ./cmd/mygotsx build examples/typed-bindings/src/ui.tsx --outfile examples/typed-bindings/dist/ui.js`；漂移检查 `go run ./cmd/check-drift` 会运行上面的 `--check`，`go run ./cmd/verify fast` / `full` 还包含严格类型门禁 `go tool tsgo -p tsconfig.typed-bindings.json`（`skipLibCheck: false`）。生成的 `.d.ts` 应提交到源码库，修改绑定 Go 源码后重新生成。异步方法在声明中省略 ctx 参数并生成 `Promise<T>`（无返回值/error-only 为 `Promise<void>`）。
 
 ## 4. TSX 类型化调用
 

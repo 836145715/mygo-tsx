@@ -7,7 +7,7 @@ Phase 2 自定义控件与数据面直通示例：
 
 ## 运行
 
-嵌入式 TSX 源码在启动时编译，`OnEngine` 创建 `Engine.NewStream()` 并通过 `MountProps` 把 `streamId` 传给 TSX，`OnClose` 停止 ticker；`MYGO_TSX_UI` 可覆盖为 CLI 预编译产物：
+嵌入式 TSX 源码在启动时编译，`OnEngine` 创建 `Engine.NewStream()` 并通过 `MountProps` 把 `streamId` 传给 TSX，`OnClose` 停止 ticker；`MYGO_TSX_UI` 可覆盖为 Go CLI（`go run ./cmd/mygotsx build`）预编译产物：
 
 ```sh
 go run ./examples/custom-widget

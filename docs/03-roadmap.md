@@ -22,7 +22,7 @@
 | 阶段 | 主题 | 关键成果 | 详细记录 |
 | --- | --- | --- | --- |
 | **Phase 0** | 技术验证与契约确认 | 锁定 MyGo `v1.0.0-beta.17` / moejs `v0.1.1` / Go 1.27.3 / esbuild 版本；核对真实 API、事件循环/内存限制/虚拟模块注入/`ui.NewTester`/静态元信息/异步关闭结论 | [`phase0-validation.md`](./notes/phase0-validation.md) · [`dependencies.md`](./notes/dependencies.md) · [`mygo-api-check.md`](./notes/mygo-api-check.md) |
-| **Phase 1** | 最小闭环 MVP | `Engine`/`Instance` 公开 API、协议 v1、moejs 沙箱封装、Session/Handle 表、NodeRecord 渲染器、`@mygo-tsx/core` + `@mygo-tsx/cli build`、最小示例与无头测试 | [`phase1-validation.md`](./notes/phase1-validation.md) |
+| **Phase 1** | 最小闭环 MVP | `Engine`/`Instance` 公开 API、协议 v1、moejs 沙箱封装、Session/Handle 表、NodeRecord 渲染器、`@mygo-tsx/core` + TSX 构建 CLI（Node 时代的 `@mygo-tsx/cli` 已由 Go CLI `cmd/mygotsx` 取代）、最小示例与无头测试 | [`phase1-validation.md`](./notes/phase1-validation.md) |
 | **Phase 2** | 组件体系、扩展与热重载基础 | 布局/表单/数据/叠加/反馈组件、`RegisterWidget`/`RegisterModule`、Stream 数据面、`compiler/` 可选内存编译、`Instance.Reload` 基础重建、`cli dev` 监听与 manifest/回调、DevMode/错误卡片 | [`phase2-validation.md`](./notes/phase2-validation.md) |
 | **Phase 3** | 视觉增强、诊断与分发基线 | 声明式动画（`enter`/`exit`/`animate`/`matchId`）、`Svg`/`Canvas`/`ShaderBox`、`.mygopkg` 归档与 Ed25519 校验、结构化错误叠层、`Instance.Diagnostics()` / 扩展 `Stats()`、v0.3.0 发布 | [`phase3-validation.md`](./notes/phase3-validation.md) |
 | **Phase 4** | UI 热重载开发闭环 | `Instance.Reload` 契约/失败矩阵/暂存回滚/取消与并发；通用 `devbridge`（Event/Bus/FileWatcher/Host）+ CLI `--on-build`；开发错误叠加层 Reload 世代/尝试与 DevMode/Release 分级；显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）；Reload 指标与混合长稳泄漏测试；Windows 真实窗口 Reload/回滚/恢复验证；v0.4.0 | [`phase4-validation.md`](./notes/phase4-validation.md) |
@@ -36,14 +36,14 @@
 
 ### Phase 4（v0.4）· UI 热重载开发闭环（已完成）
 
-**目标**：把现有 `Instance.Reload` 与 `mygo-tsx dev` 整理为**通用、可验证、可接入任意构建器**的 UI 热重载开发闭环，补齐稳定性、开发错误叠加层与状态快照/注入能力。本阶段仍是整 Session/整视图级别的重载，不实现细粒度模块状态保持 HMR（属 Phase 5）。
+**目标**：把现有 `Instance.Reload` 与 `mygotsx dev`（Go CLI `cmd/mygotsx dev`）整理为**通用、可验证、可接入任意构建器**的 UI 热重载开发闭环，补齐稳定性、开发错误叠加层与状态快照/注入能力。本阶段仍是整 Session/整视图级别的重载，不实现细粒度模块状态保持 HMR（属 Phase 5）。
 
 #### 范围与交付物
 
 | 工作项 | 内容 | 交付物 |
 | --- | --- | --- |
 | **热加载契约** | 明确并固化 `Instance.Reload` 契约：预校验/编译失败保留旧 Session；换装阶段失败的恢复策略；旧 Handle 失效时序、旧 UI cleanup 与新初始批次的顺序；Reload 与 Load/Close 的串行化与取消语义；开发期与发布期的错误策略 | [hot-reload.md](./hot-reload.md) 契约章节 + Go 文档注释与回归测试 |
-| **通用 Dev Bridge** | 定义与具体构建器解耦的开发期桥接契约：构建结果通知（generation / ok / error / outfile / entry / moduleId / builtAt）、回调或订阅通道、宿主侧适配层（把通知转换为 `Instance.Reload`）；`mygo-tsx dev` 作为首个接入方，验证第二种构建器/脚本接入路径（例如自定义构建脚本或无 CLI 场景） | 协议/接口文档、宿主适配参考代码与无头/集成测试 |
+| **通用 Dev Bridge** | 定义与具体构建器解耦的开发期桥接契约：构建结果通知（generation / ok / error / outfile / entry / moduleId / builtAt）、回调或订阅通道、宿主侧适配层（把通知转换为 `Instance.Reload`）；`mygotsx dev`（Go CLI）作为首个接入方，验证第二种构建器/脚本接入路径（例如自定义构建脚本或无 CLI 场景） | 协议/接口文档、宿主适配参考代码与无头/集成测试 |
 | **Reload 稳定性与错误回滚** | 覆盖元信息错误、归档校验错误、编译错误、模块/服务构建错误、新 Session 创建失败、Mount 失败等失败矩阵；完善换装阶段错误回滚或隔离错误态后的可恢复性；重复 Reload、并发 Reload/Close 竞态与取消测试 | 失败矩阵测试、结构化错误诊断（含 Reload 阶段信息） |
 | **开发错误叠加层** | 在现有原生错误卡片基础上增强开发期叠加层：错误类别、组件路径、编译位置、最近一次成功/失败 Reload 世代与尝试计数、可访问名称保持；区分 DevMode 详细诊断与 Release 降级 | 适配器实现、无头断言与真实窗口截图验证 |
 | **状态快照/注入** | 提供开发期可选的粗粒度状态快照与注入契约：宿主可导出/注入显式声明的状态（例如宿主状态与明确的 JS 快照），用于重建后恢复部分开发状态；不承诺模块级热点保留、自动依赖图或细粒度信号保留 | 状态快照/注入 API 契约、示例与测试；与 [state-and-persistence.md](./state-and-persistence.md) 对齐 |
@@ -53,7 +53,7 @@
 #### 退出标准
 
 1. **契约可验证**：`Instance.Reload` 的失败矩阵（元信息/编译/模块/运行期创建与挂载）均有自动化测试覆盖，文档描述与实际行为一致；预校验/编译错误保留旧 Session 与 UI，换装后失败有明确且可恢复的隔离/回滚策略。
-2. **通用接入**：Dev Bridge 契约不依赖单一 CLI 实现；至少验证 `mygo-tsx dev` 与另一条独立构建/通知路径，宿主可将通知稳定转换为 Reload 且能区分成功与失败产物。
+2. **通用接入**：Dev Bridge 契约不依赖单一 CLI 实现；至少验证 `mygotsx dev` 与另一条独立构建/通知路径，宿主可将通知稳定转换为 Reload 且能区分成功与失败产物。
 3. **无泄漏与可观测**：混合 Reload 长稳（含成功与失败场景）后 Handle 表、goroutine、stream 订阅与图形/控件 disposer 无持续增长；开发期可观测 Reload 世代与失败计数。
 4. **开发诊断清晰**：开发错误叠加层在无头与真实窗口测试中可展示结构化错误上下文并保留可访问名称；“重新加载”可恢复到最近成功源码。
 5. **状态快照/注入有边界**：文档明确快照/注入是粗粒度、显式声明的开发期能力，并验证至少一组宿主状态与 JS 状态恢复；不将其描述为完整 HMR。
@@ -120,13 +120,14 @@
 
 1. **需求 / 设计变更**：先更新文档（需求 / 架构 / 路线图 / 相关指南），再改代码；不把规划能力写成已支持。
 2. **分支与提交**：小步提交，提交信息遵循 Conventional Commits（`feat:`、`fix:`、`docs:`、`refactor:`、`test:`、`chore:`）。
-3. **合并前本地检查**：
+3. **合并前本地检查**（全部 Go-only 工具链）：
+   - `go run ./cmd/verify fast`（或按需 `go run ./cmd/verify full`）；
    - `gofmt` / `go vet`；
-   - 受影响包的单测与集成测试；涉及并发时运行 `go test -race`；
-   - TSX 类型检查与示例构建；
+   - 受影响包的单测与集成测试；JS 单测用 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`；涉及并发时运行 `go test -race`；
+   - TSX 类型检查（`go tool tsgo -p tsconfig.json` / `tsconfig.typed-bindings.json`）与示例构建（`go build ./examples/...` 或 `go run ./cmd/mygotsx build ...`）；
    - 涉及桥接协议时同步更新 TS 类型、协议校验与文档；
-   - 涉及文档时检查相对链接、命令/包名/版本与代码一致。
-4. **依赖升级**：MyGo / moejs / esbuild / TypeScript 升级单独提交并通过完整契约测试，在 `CHANGELOG.md` 说明。
+   - 涉及文档时检查相对链接、命令/包名/版本与代码一致（`go run ./cmd/check-drift`）。
+4. **依赖升级**：MyGo / moejs / esbuild Go module / `tsgo` tool 升级单独提交并通过完整契约测试，在 `CHANGELOG.md` 说明。
 5. **CI 定位**：GitHub Actions CI 仅支持手动触发（`workflow_dispatch`），用于跨平台无头回归；日常开发与发布前按本地命令验证，不要求或等待 CI 自动运行。
 6. **阶段收尾**：每个 Phase 完成后更新 README 状态、相关指南、路线图偏差与 `docs/notes/` 验证记录。
 

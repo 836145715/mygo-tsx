@@ -15,23 +15,20 @@ import { Add, Divide, Format, FetchGreeting } from "host:calculator";
 `examples/typed-bindings` 是完整可运行示例（包含同步方法、struct/slice/map DTO、Go error、异步 `FetchGreeting`/`SlowGreeting` 与 Reload/Close 取消）：
 
 ```sh
-# 安装依赖（仅第一次）
-npm ci
+# 仓库为 Go-only 工具链，无需 npm install / node_modules。
 
 # 从 Go 源码生成 TS 声明（输出到示例 src/host-bindings.d.ts）
 go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts
-# 或 npm run generate:typed-bindings
 
-# 构建 TSX 产物
-npm run build:typed-bindings
-# 或包含在 npm run build:examples 中
+# 构建 TSX 产物（按需预编译；示例入口默认启动时编译嵌入式源码）
+go run ./cmd/mygotsx build examples/typed-bindings/src/ui.tsx --outfile examples/typed-bindings/dist/ui.js
 
-# 类型检查（tsconfig 已包含 examples/**/*.d.ts 与 tsx）
-npm run typecheck:examples
-# 严格校验生成的 .d.ts（skipLibCheck=false；typecheck:examples 默认跳过 .d.ts 内部检查）
-npm run typecheck:typed-bindings
+# 类型检查（tsconfig 已包含 examples/**/*.d.ts 与 tsx；tsgo 由 go.mod tool 指令锁定）
+go tool tsgo -p tsconfig.json
+# 严格校验生成的 .d.ts（skipLibCheck=false；typecheck 默认跳过 .d.ts 内部检查）
+go tool tsgo -p tsconfig.typed-bindings.json
 
-# 无头测试（真实 CLI 构建 TSX + ui.NewTester）
+# 无头测试（Go CLI 构建 TSX + ui.NewTester）
 CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
 ```
 
@@ -140,7 +137,7 @@ func (e *Engine) RegisterService(specifier string, factory ServiceFactory) error
 - **命名规则**：JS 导出名 = **Go 导出方法名原样**（PascalCase，例如 `Add`、`Divide`），生成器与运行时完全一致。未导出方法（`hidden`）与所有字段均忽略。当前不提供 lowerCamel 配置，避免生成器与运行时命名漂移；如需不同 JS 名字请在 TSX 侧 `import { Add as add } from "host:calculator"` 重命名。
 - **同 specifier 冲突**：`RegisterService` 与 `RegisterModule` 共用 specifier 空间。重复注册 service、或同一 specifier 已注册为 module/service 会立即返回错误（错误信息说明冲突类型）；注册 module 遇到已注册 service 同样报错。不同 Engine 的注册表互相隔离。
 - **自动绑定校验**：factory 返回实例后立即反射扫描方法；任何不支持签名都会让 `Load` / `Reload` 失败并返回包含 `service "host:xxx"`、`method "Name"` 与原因的错误，不会静默跳过方法。首个参数为 `context.Context` 的方法自动绑定为异步（`AsyncHostFunc`），其余方法保持同步（`HostFunc`）。
-- **JS 虚拟模块导出**：模块导出为直接函数，参数/返回值按 §3 转换；同步方法直接返回结果/抛异常，异步方法立即返回 Promise。TSX 通过裸说明符 `import { Method } from "host:xxx"` 调用（`@mygo-tsx/cli` 将裸说明符保留为 external，由运行时解析）。
+- **JS 虚拟模块导出**：模块导出为直接函数，参数/返回值按 §3 转换；同步方法直接返回结果/抛异常，异步方法立即返回 Promise。TSX 通过裸说明符 `import { Method } from "host:xxx"` 调用（Go CLI `cmd/mygotsx` / `compiler/` 将裸说明符保留为 external，由运行时解析；注意 `@mygo-tsx/core` 等核心说明符是编译器内嵌虚拟模块，不是 npm 包）。
 
 ### 2.2 生命周期与清理
 
@@ -287,8 +284,8 @@ type Calculator struct{}
 ### 4.3 接入 TSX / 类型检查
 
 - 在 entry TSX 顶部加 `/// <reference path="./host-bindings.d.ts" />`（或确保 tsconfig `include` 覆盖该 `.d.ts`，本仓库 `tsconfig.json` 已包含 `examples/**/*.d.ts`）。
-- 注意本仓库 `tsconfig.json` 默认 `skipLibCheck: true`（`typecheck:examples` 不会检查 `.d.ts` 内部错误）；可用 `npm run typecheck:typed-bindings`（`tsconfig.typed-bindings.json`，设置 `skipLibCheck: false`）严格校验生成的声明与示例 TSX（包含 `Promise<T>` 异步签名）。
-- 生成文件为 ambient module declaration，`import { Method } from "host:calculator"` 与 `import type { Operation, Result } from "host:calculator"` 均可获得类型；`@mygo-tsx/cli`/`compiler/` 将 `host:*` 裸说明符保留为 external，由运行时解析，`import type` 在构建时被剥离。
+- 注意本仓库 `tsconfig.json` 默认 `skipLibCheck: true`（普通类型检查不会检查 `.d.ts` 内部错误）；可用 `go tool tsgo -p tsconfig.typed-bindings.json`（设置 `skipLibCheck: false`）严格校验生成的声明与示例 TSX（包含 `Promise<T>` 异步签名）。
+- 生成文件为 ambient module declaration，`import { Method } from "host:calculator"` 与 `import type { Operation, Result } from "host:calculator"` 均可获得类型；Go CLI `cmd/mygotsx`/`compiler/` 将 `host:*` 裸说明符保留为 external，由运行时解析，`import type` 在构建时被剥离。
 - `--check` 示例：
 
 ```sh
@@ -304,7 +301,7 @@ go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out exa
 - `src/host-bindings.d.ts`：由 `cmd/mygotsx-bindings` 生成并提交；`bindinggen` 测试会检查它与源码保持同步。
 - `src/ui.tsx`：直接 `import { Add, Describe, Divide, FetchGreeting, Format, SlowGreeting, Sum } from "host:calculator"`、`import { ... } from "host:store"` 与 `import type { Operation, Result, Item }`；展示同步成功调用、struct/slice/map/bool、错误传播（`try/catch`）、异步成功/错误（`Promise.then` 更新 UI）、SlowGreeting 加载态、非法参数校验与清理后的状态重置。
 - `typed_bindings_test.go`：真实 CLI 构建 TSX + `ui.NewTester` 无头验证：初始成功调用、`Put`/`Describe`/`Remove`/`Clear`、`Divide` error 传播、非法参数异常、两个实例状态隔离、Reload 重置旧 service 并调用 `Close`/`OnCleanup`、Close 清理与计数、`FetchGreeting` Promise resolve/reject、`SlowGreeting` 在 Reload 与 Close 时取消在途 context、实例无错误残留。
-- 脚本：`npm run build:typed-bindings`（已纳入 `npm run build:examples`）、`npm run generate:typed-bindings`。
+- 命令：声明生成 `go run ./cmd/mygotsx-bindings ...`；示例构建 `go run ./cmd/mygotsx build examples/typed-bindings/src/ui.tsx --outfile examples/typed-bindings/dist/ui.js`；类型检查 `go tool tsgo -p tsconfig.json` / `go tool tsgo -p tsconfig.typed-bindings.json`。
 
 ## 6. 限制与后续
 

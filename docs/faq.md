@@ -7,8 +7,8 @@
 **Q：mygo-tsx 是什么？是某个特定应用的附属吗？**  
 A：mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链，提供原生 TSX 界面开发、运行时 UI 加载与热加载。它不绑定某一种应用形态；桌面工具、可扩展应用、IDE/工作台面板、AI 辅助生成的界面等都只是典型场景。详见 [01-requirements.md](./01-requirements.md)。
 
-**Q：运行时需要 Node.js 或 `node_modules` 吗？**  
-A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听时需要；预编译产物是单文件 ESM，运行时由 Go 侧加载，`@mygo-tsx/core` 已内联，宿主能力由 Go `RegisterModule`/`RegisterService` 提供。
+**Q：运行时或构建时需要 Node.js、npm 或 `node_modules` 吗？**
+A：都不需要。仓库已完全 Go-only：构建用 Go CLI（`go run ./cmd/mygotsx build|dev`），类型检查用 `go tool tsgo`，测试/验证由 Go 执行；没有 `package.json`/`package-lock.json`/`packages/cli`。`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`@mygo-tsx/core/hmr` 与 `mygoui-tsx` 是虚拟模块 / tsconfig `paths` 类型别名说明符，不是 npm 包，编译时由 Go 编译器内联虚拟模块或工作区源码。预编译产物是单文件 ESM，运行时由 Go 侧加载，宿主能力由 Go `RegisterModule`/`RegisterService` 提供。
 
 **Q：支持哪些平台？**  
 A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
@@ -47,7 +47,7 @@ A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿
 **Q：有路由、storage 包、DevTools 或 source map 吗？**  
 A：当前不内置正式路由包、通用 Context 框架或 storage 包；路由/页面栈可先用 Instance store + `StoreProvider` 承载可序列化状态。Phase 5 M3 已提供 opt-in HMR 的静态内联样式快刷、DevMode source map（错误栈映射回 TSX 位置，Release 不映射/不泄露）与仅 DevMode 显式启用的 DevTools JSON 快照 API（`EnableDevTools`/`DevToolsSnapshot`/`DevToolsJSON`；无原生面板/overlay）；M4 已提供 CLI `dev --hmr` 增量链路、DevBridge schema v1 `Host.Apply` 优先 HotUpdate/回退 Reload、发布产物剥离（默认/`--release` 不含 HMR bootstrap/source map，`--hmr` 仅开发期）与 opt-in 真实窗口 HMR smoke。文档不会把规划能力写成已支持。
 
-**Q：`mygo-tsx dev` 如何通知宿主？**  
+**Q：`mygotsx dev`（`go run ./cmd/mygotsx dev`）如何通知宿主？**
 A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID` / `_OK` 等），`--on-build <command>` 每次构建成功/失败都执行（`MYGO_TSX_RELOAD_OK=1|0`，失败带 `MYGO_TSX_RELOAD_ERROR`），并更新 `--manifest <path>` 的 `schema:1` JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败含 `error`/`outfile`/`entry`/`builtAt` 且保留上次产物）。`dev --hmr` 则写 schema v1 HMR manifest（初始 bootstrap 事件、后续 `updateFile`/`updateManifest`/`sourceMaps` 通知、`MYGO_TSX_RELOAD_MODE=hmr` 等回调 env），宿主 `Host.Apply` 优先 `HotUpdate`/失败回退 `Reload`。通用 Dev Bridge `mygotsx/devbridge`（Event 单一 schema v1、Bus、FileWatcher、Host.Apply）已支持，CLI 是首个接入方；自定义构建器可写同 schema manifest 或直接发布事件。
 
 **Q：开发期如何看到更严格的报错？**  
@@ -104,13 +104,13 @@ A：Ed25519 签名覆盖清单及所有资源哈希；宿主显式提供 `Truste
 ## 开发与验证
 
 **Q：本地怎么验证？要跑 CI 吗？**  
-A：优先运行统一入口 `npm run verify`（fast）或 `npm run verify:full` 与只读检查 `npm run check:drift`（自测 `npm run test:drift`），也可按 [development.md](./development.md) / [verification.md](./verification.md) 单独运行 `npm run test:core`、`npm run test:mygoui`、`npm run typecheck:examples`、`npm run typecheck:typed-bindings`、`npm run build:examples`、`gofmt`/`go vet`、`CGO_ENABLED=0 go test ./...` 与 `-race`。GitHub Actions CI 仅 `workflow_dispatch` 手动触发，不随 push/PR 自动运行；不要触发/等待 CI。
+A：优先运行统一入口 `go run ./cmd/verify fast` 或 `go run ./cmd/verify full` 与只读检查 `go run ./cmd/check-drift`（自测 `go test ./internal/drift/... -count=1`），也可按 [development.md](./development.md) / [verification.md](./verification.md) 单独运行 `go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`、`go tool tsgo -p tsconfig.json`、`go tool tsgo -p tsconfig.typed-bindings.json`、`go run ./cmd/mygotsx build ...`、`gofmt`/`go vet`、`CGO_ENABLED=0 go test ./...` 与 `-race`。GitHub Actions CI 仅 `workflow_dispatch` 手动触发，不随 push/PR 自动运行；不要触发/等待 CI。
 
 **Q：真实窗口测试为什么被 skip？**  
 A：真实窗口/GPU/IME smoke 与指标基准默认 opt-in，需要桌面显示环境并设置对应 `MYGO_TSX_*_WINDOW=1` / `MYGO_TSX_*_METRICS=1`；无头 `go test ./...` 会自动 skip，不影响功能回归。详见 [testing-and-performance.md](./testing-and-performance.md)。
 
 **Q：修改 `packages/core/src` 后示例为什么还是旧行为？**  
-A：运行时内嵌的 `runtime/core_virtual.js` 需要由 `npm run build:core` 从 core 源码同步；修改 core 后先运行该脚本再测试/构建。
+A：运行时内嵌的 `runtime/core_virtual.js` 需要由 `go run ./cmd/build-core` 从 core 源码同步；修改 core 后先运行该命令（可用 `go run ./cmd/build-core -check` 校验）再测试/构建。
 
 **Q：打开示例 TSX 时 VS Code 报 `TS2875` 怎么办？**  
 A：确认使用仓库根 `tsconfig.json`（已设置 `jsx: react-jsx`、`jsxImportSource: @mygo-tsx/core` 与 `paths` 映射到 core 的 `.d.ts`）；宿主模块需要 ambient `.d.ts` 与 `/// <reference path>`。详见 [development.md](./development.md)。

@@ -40,8 +40,8 @@
 ## 6. 为什么 TSX 而不是 JSON UI 或直接写绘图 API？
 
 - **复杂交互表达力**：TSX 支持组件、条件/列表控制流、类型检查与组合复用；JSON UI 难以表达复杂逻辑与自定义组件，直接调用绘图 API 则偏底层、重复劳动多。
-- **类型与工具友好**：TypeScript 类型声明 + VS Code 解析 + `tsc` 类型检查；esbuild 打包产物是可审计的单文件 ESM；生成的 TSX 也便于结构化校验与错误回传。
-- **代价**：需要实现 JSX runtime 与响应式运行时，并提供构建工具（CLI/可选 compiler）；已在 `@mygo-tsx/core` 与 `packages/cli`/`compiler/` 中解决。
+- **类型与工具友好**：TypeScript 类型声明 + VS Code 解析 + `go tool tsgo` 类型检查（无需 npm）；Go 编译器内嵌 esbuild Go API 打包产物是可审计的单文件 ESM；生成的 TSX 也便于结构化校验与错误回传。
+- **代价**：需要实现 JSX runtime 与响应式运行时，并提供构建工具（Go CLI `cmd/mygotsx`/可选 `compiler/`）；已在 `@mygo-tsx/core`（虚拟模块/`.d.ts` 类型契约，不是 npm 包）与 `compiler/` 中解决，仓库保持纯 Go 工具链。
 
 ## 7. 为什么 `Instance.Reload` 默认整 Session 重建？
 

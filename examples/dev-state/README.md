@@ -6,9 +6,9 @@ Optional coarse-grained development state snapshot/injection example for
 - `src/ui.tsx` declares explicit JS state with `defineDevState({ snapshot, restore })`
   (count + note).
 - `main.go` + `devmenu.go` — quickstart host (`//go:embed src/*.tsx` + `quickstart.RunSource`): `OnReady` enables `Instance.EnableDevState` with explicit host state hooks (`ExportHost` / `ImportHost`) and adds menu actions to Reload with or without restoring declared state; the menu reloads embedded source via `quickstart.ReloadSource` (or `MYGO_TSX_UI` when set).
-- `devstate_test.go` runs a headless `ui.NewTester` test with the real CLI
-  build: state is kept across Reload with `EnableDevState` and reset after
-  `DisableDevState`.
+- `devstate_test.go` runs a headless `ui.NewTester` test with the real Go CLI
+  (`cmd/mygotsx`) build: state is kept across Reload with `EnableDevState` and
+  reset after `DisableDevState`.
 
 ## Build & run
 
@@ -17,7 +17,7 @@ go run ./examples/dev-state
 ```
 
 The embedded TSX source is compiled at startup; `MYGO_TSX_UI` can override it
-with a CLI-built artifact (`node packages/cli/bin/mygo-tsx.mjs build examples/dev-state/src/ui.tsx --outfile examples/dev-state/dist/ui.js`).
+with a Go CLI-built artifact (`go run ./cmd/mygotsx build examples/dev-state/src/ui.tsx --outfile examples/dev-state/dist/ui.js`).
 
 Headless verification:
 

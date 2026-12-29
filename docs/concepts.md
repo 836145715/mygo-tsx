@@ -10,10 +10,10 @@
 | **Engine** | Go 运行时 | 承载配置（内存上限、超时、DevMode 等）、编译缓存与扩展注册表；不同 Engine 的 Widget/Module/Service/Stream 相互隔离 |
 | **Instance** | Go 运行时 | 一次模块加载得到的挂载实例；拥有独立 Session、根视图与错误/统计状态；一个 Engine 可同时加载多个 Instance |
 | **Session** | 协调层 | Instance 内部的隔离与回收单元：Handle 表、事件表、JS 事件循环、op 缓冲与原生资源清理 |
-| **模块（Module/Service）** | 宿主能力 | 通过裸说明符 import 的虚拟 JS 模块：`RegisterModule` 导出普通宿主函数，`RegisterService` 反射导出 Go struct 方法 |
+| **模块（Module/Service）** | 宿主能力 | 通过裸说明符 import 的虚拟 JS 模块：`RegisterModule` 导出普通宿主函数，`RegisterService` 反射导出 Go struct 方法；TSX 中的 `@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`mygoui-tsx` 同样是虚拟模块 / tsconfig `paths` 说明符，不是 npm 包 |
 | **Widget** | 原生控件 | 宿主通过 `RegisterWidget` 注册的自定义原生控件；TSX 用 `widget("Name")` 声明标签，控件由 Go 构建并返回 MyGo 元素 |
 | **Stream** | 数据面 | Engine 持有的高频数据通道；TSX 只接收整数 `streamId`/`sourceId`，Go 直接推送给控件，不经过 JS 引擎 |
-| **Artifact / 模块源码** | 工具链 | CLI 或 `compiler/` 生成的单文件 ESM（通常 `dist/ui.js`），或 `.mygopkg` 签名归档，或内存字节 |
+| **Artifact / 模块源码** | 工具链 | Go CLI（`cmd/mygotsx`）或 `compiler/` 生成的单文件 ESM（通常 `dist/ui.js`），或 `.mygopkg` 签名归档，或内存字节 |
 
 ### 一次加载的链路
 

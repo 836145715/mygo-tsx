@@ -28,7 +28,7 @@
 ### 2.1 默认没有的全局能力
 
 - 不安装 moejs 的 `webapi` / `node` 包；JS 仅拥有 ECMAScript 标准库与宿主安装的全局。
-- 默认**没有** `fetch`、文件系统、子进程、环境变量、网络 socket 等能力；不内置 Node.js 运行时，运行期不解析 npm 依赖。
+- 默认**没有** `fetch`、文件系统、子进程、环境变量、网络 socket 等能力；不内置 Node.js 运行时，也不存在运行期 npm 依赖解析（`@mygo-tsx/core`、`mygoui-tsx` 等是虚拟模块 / tsconfig `paths` 说明符，不是 npm 包）。
 - 运行时只向 JS 注入薄内置桥接模块 `__mygo_bridge`（经原生函数封装）与宿主显式注册的虚拟模块/服务。
 
 ### 2.2 宿主能力注入的隔离机制
@@ -85,7 +85,7 @@
 - `compiler.TransformFS` / `quickstart.RunSource` 额外支持从调用方提供的 `fs.FS` 解析相对 import 与显式 `PackageSource`（例如工作区 `mygoui-tsx`），仍不访问宿主机任意路径；每个文件读取上限为 `MaxTransformSourceBytes = 2 MiB`，路径越界/绝对路径/scheme/不支持的扩展名返回结构化 `CompileError`。
 - 源码大小上限 `MaxTransformSourceBytes = 2 MiB`；`TransformTSXContext` / `TransformFS` / `LoadTSX` 尊重 `ctx` 取消。
 - 编译失败返回 `[]Diagnostic`（文件/行/列/文本）与 `*protocol.CompileError`，不修改 Engine 状态。
-- CLI 构建期在开发机本地使用 esbuild 解析相对源码文件是预期行为；运行时加载的是单文件产物，不需要本地源文件或 `node_modules`。
+- Go CLI（`cmd/mygotsx`）构建期在开发机本地使用 esbuild Go API 解析相对源码文件是预期行为；运行时加载的是单文件产物，不需要本地源文件、Node 或 `node_modules`。
 
 ## 5. 图形与 Shader 信任边界
 

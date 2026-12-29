@@ -1,12 +1,12 @@
 # mygo-tsx 文档中心
 
-**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Phase 0–4 已完成；Phase 5 M1–M4 opt-in HMR 已支持：模块 HMR/组件树复用/state cell/Instance store、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 增量链路、DevBridge schema v1 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke），Phase 6 等后续方向在路线图与各指南中明确区分。
+**mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。当前版本 v0.4.0（协议 v1，Go-only 工具链：无需 npm/Node/`node_modules`/`tsc`，`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`mygoui-tsx` 是虚拟模块/tsconfig `paths` 说明符而非 npm 包；Phase 0–4 已完成；Phase 5 M1–M4 opt-in HMR 已支持：模块 HMR/组件树复用/state cell/Instance store、静态样式快刷、DevMode source map、opt-in DevTools 快照、Go CLI `dev --hmr` 增量链路、DevBridge schema v1 `Host.Apply` 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 HMR smoke），Phase 6 等后续方向在路线图与各指南中明确区分。
 
 > 文档约定：对外正文以通用平台视角描述；`docs/notes/` 是内部开发记录（历史验证、性能/审查记录、缺口登记与任务记录），用于追溯，不构成对外契约。
 
 ## Getting Started
 
-- [快速开始 / 从零接入](./getting-started.md)：Go 宿主 + TSX 页面 + CLI 构建 + `Engine.Load` / `Render` / `Content` + 基础热重载流程。
+- [快速开始 / 从零接入](./getting-started.md)：Go 宿主 + TSX 页面 + Go CLI（`go run ./cmd/mygotsx`）构建 + `Engine.Load` / `Render` / `Content` + 基础热重载流程。
 - [高层入口 quickstart](./quickstart.md)：`mygotsx/quickstart` 的几行启动入口（嵌入式 TSX 源码或预编译产物）、Options、无窗口测试、Dev manifest 监听与源码/预编译取舍。
 - [README](../README.md)：项目定位、核心特性、快速命令、示例与参考组件库入口、当前状态与限制。
 
@@ -19,8 +19,8 @@
 ## Guides
 
 - [UI 热加载与开发工作流](./hot-reload.md)：v0.4 Reload 契约/失败矩阵/回滚/取消、Phase 5 M1–M4 opt-in 同 Session HMR（`--hmr` / `Instance.HotUpdate` / `dev --hmr` / 组件树复用 / state cell / Instance store/Provider / `hot.accept/dispose/data` 依赖传播 / 静态样式快刷 / DevMode source map / opt-in DevTools 快照 / 状态与失败边界）、通用 Dev Bridge schema v1（Event/Bus/FileWatcher/Host.Apply 优先 HotUpdate/回退 Reload）、CLI dev 通知、构建模式与发布剥离、开发错误叠加层、显式状态快照/注入、指标/长稳、真机 smoke 与验证清单。
-- [开发指南](./development.md)：工程结构、多文件编写约定、tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程、调试与脚本。
-- [本地验证入口与漂移检查](./verification.md)：`npm run verify` / `verify:full` 统一验证、`npm run check:drift` 只读契约/生成物/版本/文档计数/相对链接检查与参数说明。
+- [开发指南](./development.md)：Go-only 工程结构、多文件编写约定、虚拟模块/tsconfig 与 VS Code 类型解析、本地验证命令、构建/热重载流程与调试。
+- [本地验证入口与漂移检查](./verification.md)：`go run ./cmd/verify fast|full` 统一验证、`go run ./cmd/check-drift` 只读契约/生成物/版本/文档计数/相对链接检查与参数说明。
 - [测试与性能](./testing-and-performance.md)：无头 Tester 与真实窗口 smoke 的边界、性能基线摘要与测量口径、预算/回归建议、已知限制。
 - [安全模型](./security.md)：威胁模型、沙箱默认权限、内存/超时、宿主能力暴露与校验、compiler 导入限制、Shader 信任、归档签名与限制。
 
@@ -45,7 +45,7 @@
 
 ## Development
 
-- [开发指南](./development.md)：构建同步、示例构建、类型检查、Go/Node 测试、竞态与 smoke 开关、常见问题排查。
+- [开发指南](./development.md)：Go 工具链构建同步、示例构建、tsgo 类型检查、Go+moejs 单测、竞态与 smoke 开关、常见问题排查。
 - [测试与性能](./testing-and-performance.md)：测试分层、命令与性能测量方法。
 - [内部开发记录（notes）](./notes/CURRENT.md)：当前交接入口；历史验证、性能/质量记录、缺口与本次文档重构映射见 [`docs/notes/`](./notes/)。
 

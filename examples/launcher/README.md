@@ -10,18 +10,19 @@
   - `Engine.RegisterModule("host:launcher", ...)` 按 `HostSession.ID()` 为每个插件注入独立的条目目录、`openPath(key, path)` 宿主函数与 `OnCleanup` 清理钩子；返回值（`{ok, message, seq, plugin}`）回传 JS，同时 `PushString` 到该实例的数据面流；
   - `Engine.RegisterWidget("StatusFeed", ...)` 订阅整数 `streamId` 流并绑定响应式 `label`，由 Go 直接更新 UI 线程信号，不经过 moejs；
   - 真实 MyGo 窗口并排渲染两个实例；`Launcher` 菜单提供 `Reload Commands` / `Reload Files`（`Instance.Reload`）/ `Focus Window` / `Quit`；默认 60s watchdog 可用 `MYGO_TSX_LAUNCHER_TIMEOUT_MS` 覆盖；预留 `MYGO_TSX_UI` 覆盖产物路径。
-- `launcher_test.go` — 默认无头自动化：`ui.NewTester` + 真实 CLI 构建，覆盖双实例隔离、搜索过滤、无结果 fallback、Input Enter 提交打开详情、`Popover`、`List` 原生键盘 Up/Down、`RegisterModule` 返回值与 `OnCleanup`、`RegisterWidget` + stream 直通、双插件分别 `Reload` 后的状态/订阅/句柄稳定性与 `Close`。
+- `launcher_test.go` — 默认无头自动化：`ui.NewTester` + 真实 Go CLI（`cmd/mygotsx`）构建，覆盖双实例隔离、搜索过滤、无结果 fallback、Input Enter 提交打开详情、`Popover`、`List` 原生键盘 Up/Down、`RegisterModule` 返回值与 `OnCleanup`、`RegisterWidget` + stream 直通、双插件分别 `Reload` 后的状态/订阅/句柄稳定性与 `Close`。
 - `smoke_test.go` — opt-in 真实窗口 smoke（`MYGO_TSX_LAUNCHER_WINDOW=1`）：自建 launcher 二进制并连接 MyGo `plugins/automation` Unix socket，验证真实窗口/GPU 截图、点击、真实输入过滤、键盘、Popover、宿主函数、stream 更新、菜单 Reload 与干净退出。
 - `metrics_test.go` — opt-in 指标测量（`MYGO_TSX_LAUNCHER_METRICS=1`）：完整 Session 常驻内存（launcher 小界面 & 40 行 For+List 压力界面）、更新/桥接延迟 p95、100 次 Reload 与 50 轮多实例 Load/Close 长稳。
 
 ## 构建与运行
 
 ```sh
-npm install
-npm run build:launcher
+go run ./cmd/mygotsx build examples/launcher/src/ui.tsx --outfile examples/launcher/dist/ui.js
 CGO_ENABLED=0 go run ./examples/launcher     # 真实桌面窗口（2 个实例并排），默认 60s watchdog
 # 或：CGO_ENABLED=0 go build -o bin/launcher ./examples/launcher
 ```
+
+仓库为 Go-only 工具链，不需要 npm install / Node；`@mygo-tsx/core` 等是虚拟模块说明符而非 npm 包。
 
 真实窗口内可搜索/过滤（输入 `src`、`docs` 等）、点击或方向键选择结果、`Details <plugin>` 打开 Popover、`Open <plugin>` 调宿主 `openPath`，并用菜单 `Launcher > Reload Commands/Files` 热重载单个插件。
 

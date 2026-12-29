@@ -9,7 +9,7 @@ Phase 3 视觉增强示例：一个真实 MyGo 窗口，UI 由 TSX 编写并动�
 
 ## 构建与运行
 
-嵌入式 TSX 源码在启动时编译；`OnReady` 配置 Visuals 菜单，watchdog 仍由 `MYGO_TSX_VISUALS_TIMEOUT_MS` 控制（默认 60s）。`MYGO_TSX_UI` 可覆盖为 CLI 预编译产物：
+嵌入式 TSX 源码在启动时编译；`OnReady` 配置 Visuals 菜单，watchdog 仍由 `MYGO_TSX_VISUALS_TIMEOUT_MS` 控制（默认 60s）。`MYGO_TSX_UI` 可覆盖为 Go CLI（`go run ./cmd/mygotsx build`）预编译产物：
 
 ```sh
 CGO_ENABLED=0 go run ./examples/visuals
@@ -20,7 +20,7 @@ Windows PowerShell: `$env:CGO_ENABLED='0'`。
 ## 测试
 
 ```sh
-# 无头交互/像素/缓存测试（自动用 @mygo-tsx/cli 构建 TSX，ui.NewTester 驱动）
+# 无头交互/像素/缓存测试（自动用 Go CLI cmd/mygotsx 构建 TSX，ui.NewTester 驱动）
 CGO_ENABLED=0 go test ./examples/visuals -count=1 -v
 
 # 真实窗口 GPU 截图 + 点击交互 + 干净退出（需要桌面显示环境，opt-in）

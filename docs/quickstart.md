@@ -62,11 +62,11 @@ func main() {
 go run .
 ```
 
-这条路径不需要先运行 `npm run build:examples`，也不需要 Node 或 `node_modules` 才能启动示例；新克隆的仓库可以直接 `go build` / `go test`。仓库中的 `examples/counter`、`workbench`、`custom-widget`、`visuals`、`dev-state`、`typed-bindings` 都使用嵌入式 TSX 源码；同时继续支持 `MYGO_TSX_UI=/path/to/ui.js` 覆盖为 CLI 预编译产物。
+这条路径不需要预先构建 TSX 产物，也不需要 npm / Node / `node_modules` 才能启动示例；新克隆的仓库可以直接 `go build` / `go test`。仓库中的 `examples/counter`、`workbench`、`custom-widget`、`visuals`、`dev-state`、`typed-bindings` 都使用嵌入式 TSX 源码；同时继续支持 `MYGO_TSX_UI=/path/to/ui.js` 覆盖为 Go CLI 预编译产物。
 
 ## 2. 预编译产物入口
 
-生产或已有构建流水线时，直接加载 `@mygo-tsx/cli build` 生成的 `dist/ui.js`：
+生产或已有构建流水线时，直接加载 Go CLI（`go run ./cmd/mygotsx build`）生成的 `dist/ui.js`：
 
 ```go
 //go:embed dist/ui.js
@@ -152,12 +152,12 @@ defer tt.Close()
 
 ### 4.1 启动时编译（嵌入式源码）
 
-- 示例入口使用 `//go:embed src/*.tsx` + `quickstart.RunSource`；`go run ./examples/counter` 即可运行，无需先 `npm install` / `npm run build:example`。
-- `RunSource` 复用 `mygotsx/compiler` 的 Go esbuild：内建 `@mygo-tsx/core` 虚拟模块，相对 import 从传入的 `fs.FS` 读取（不读取宿主机任意路径），裸说明符（如 `host:calculator`）保持 external 交给运行时。`Options.Packages` 可显式提供工作区包，例如：
+- 示例入口使用 `//go:embed src/*.tsx` + `quickstart.RunSource`；`go run ./examples/counter` 即可运行，无需预先构建产物，也不依赖 Node/npm。
+- `RunSource` 复用 `mygotsx/compiler` 的 Go esbuild：内建 `@mygo-tsx/core` 虚拟模块，相对 import 从传入的 `fs.FS` 读取（不读取宿主机任意路径），裸说明符（如 `host:calculator`）保持 external 交给运行时。`@mygo-tsx/core`、`@mygo-tsx/core/jsx-runtime`、`@mygo-tsx/core/hmr` 与 `mygoui-tsx` 是虚拟模块/工作区包说明符而不是 npm 包。`Options.Packages` 可显式提供工作区包，例如：
   ```go
   Packages: map[string]fs.FS{"mygoui-tsx": os.DirFS("packages/mygoui-tsx")},
   ```
-- 取舍：启动时编译让仓库示例 fresh clone 可编译/运行，不需要提交 `dist/`；代价是二进制包含 esbuild（约 +5–8 MB）且每次启动有一小段编译时间。`quickstart` 包本身链接了 `compiler`，因此即便使用 `RunBytes`/`RunFile` 也会带入同样的依赖；对体积/启动时间敏感的生产宿主可在构建阶段用 `@mygo-tsx/cli build` 预编译，并直接使用底层 `mygotsx` API，或继续用 `quickstart` 接受该体积。
+- 取舍：启动时编译让仓库示例 fresh clone 可编译/运行，不需要提交 `dist/`；代价是二进制包含 esbuild（约 +5–8 MB）且每次启动有一小段编译时间。`quickstart` 包本身链接了 `compiler`，因此即便使用 `RunBytes`/`RunFile` 也会带入同样的依赖；对体积/启动时间敏感的生产宿主可在构建阶段用 `go run ./cmd/mygotsx build` 预编译，并直接使用底层 `mygotsx` API，或继续用 `quickstart` 接受该体积。
 - 源码编译只在启动时执行一次；`mygotsx/compiler` 的导入限制（不读本地任意路径、源码上限 2 MiB）同样适用于 FS 模式，只在提供的 `fsys` 内解析相对模块。
 
 ### 4.2 预编译 + 开发监听（v0.4 Dev Bridge）
@@ -165,7 +165,7 @@ defer tt.Close()
 需要文件监听热重载时，用 CLI dev 生成产物与 manifest，`quickstart` 可在 `Dev` 中直接消费 manifest：
 
 ```sh
-node packages/cli/bin/mygo-tsx.mjs dev src/ui.tsx \
+go run ./cmd/mygotsx dev src/ui.tsx \
   --outfile dist/ui.js --manifest dist/manifest.json
 ```
 
