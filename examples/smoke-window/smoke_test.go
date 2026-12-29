@@ -705,14 +705,94 @@ func TestRealWindowSmoke(t *testing.T) {
 		t.Logf("broken reload error: %s", line)
 	})
 
+	// --- Reload Fail Mount via host menu rolls back ----------------------
+	step("Reload Fail Mount (mount error) rolls back and keeps old session/UI", func() {
+		client.click(t, "button", "Reset")
+		client.waitTree(t, "count 0 before mount-fail reload", func(tr *autoTree) bool {
+			return tr.hasExact("Count: 0")
+		}, 5*time.Second)
+		client.click(t, "button", "Increment")
+		client.waitTree(t, "count 1 before mount-fail reload", func(tr *autoTree) bool {
+			return tr.hasExact("Count: 1")
+		}, 5*time.Second)
+		client.menu(t, "Smoke", "Reload Fail Mount")
+		if err := logs.waitContains("reload-broken-mount", 3*time.Second); err != nil {
+			dumpLogs()
+			t.Fatal(err)
+		}
+		line := firstLineContaining(logs.String(), "reload-broken-mount")
+		if strings.Contains(line, "err=<nil>") {
+			t.Fatalf("mount-fail reload unexpectedly succeeded: %s", line)
+		}
+		if !strings.Contains(line, "real-window mount boom") {
+			t.Logf("mount-fail reload error line: %s", line)
+		}
+		client.waitTree(t, "old view intact after mount-fail rollback", func(tr *autoTree) bool {
+			return tr.hasExact("mygo-tsx Real Window Smoke") &&
+				tr.hasExact("Count: 1") && !tr.hasExact("界面渲染错误")
+		}, 5*time.Second)
+		// Interaction continues on the preserved old Session.
+		client.click(t, "button", "Reset")
+		client.waitTree(t, "old session still interactive after rollback", func(tr *autoTree) bool {
+			return tr.hasExact("Count: 0") && tr.hasExact("还没有点击")
+		}, 5*time.Second)
+	})
+
+	// --- Repeated Reload Good ---------------------------------------------
+	step("Repeated Reload Good succeeds with reset state each time", func() {
+		for i := 0; i < 3; i++ {
+			client.click(t, "button", "Increment")
+			client.waitTree(t, fmt.Sprintf("count 1 before repeated reload %d", i), func(tr *autoTree) bool {
+				return tr.hasExact("Count: 1")
+			}, 5*time.Second)
+			client.menu(t, "Smoke", "Reload Good")
+			client.waitTree(t, fmt.Sprintf("reset after repeated reload %d", i), func(tr *autoTree) bool {
+				return tr.hasExact("Count: 0") && tr.hasExact("还没有点击") && !tr.hasExact("Count: 1")
+			}, 5*time.Second)
+			if !strings.Contains(logs.String(), "reload-good") {
+				t.Fatal("reload-good log missing")
+			}
+		}
+		// Post-reload interaction still works.
+		client.click(t, "button", "Increment")
+		client.waitTree(t, "interaction after repeated reload", func(tr *autoTree) bool {
+			return tr.hasExact("Count: 1")
+		}, 5*time.Second)
+		client.click(t, "button", "Reset")
+		client.waitTree(t, "reset after interaction check", func(tr *autoTree) bool {
+			return tr.hasExact("Count: 0")
+		}, 5*time.Second)
+	})
+
 	// --- Error card + reload button ---------------------------------------
-	step("runtime error card shown and 重新加载 recovers", func() {
+	step("runtime error card shown with dev overlay context and 重新加载 recovers", func() {
 		client.click(t, "button", "Throw error")
 		tr := client.waitTree(t, "error card shown", func(tr *autoTree) bool {
 			return tr.hasExact("界面渲染错误") &&
 				tr.find("button", "重新加载") != nil &&
 				tr.containsSubstring("real-window smoke boom")
 		}, 5*time.Second)
+		// DevMode overlay includes structured context and reload generation /
+		// attempt metadata while preserving accessible names.
+		waitOverlay := time.Now().Add(3 * time.Second)
+		for {
+			tr, _ = client.tree(smokeWin)
+			if tr != nil &&
+				tr.containsSubstring("错误类型: runtime") &&
+				tr.containsSubstring("重载: 世代") &&
+				tr.containsSubstring("最近成功重载:") &&
+				tr.containsSubstring("最近失败重载:") {
+				break
+			}
+			if time.Now().After(waitOverlay) {
+				s := ""
+				if tr != nil {
+					s = tr.labelsSummary()
+				}
+				t.Fatalf("dev error overlay context missing; nodes=%s", s)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		capture("06-error-card", "01-initial")
 		if tr.find("button", "重新加载") == nil {
 			t.Fatalf("reload button missing on error card")
@@ -844,6 +924,9 @@ func TestRealWindowSmoke(t *testing.T) {
 		}
 		if ar.ReloadBrokenErr == "" {
 			t.Fatal("Reload Broken did not report an error")
+		}
+		if ar.ReloadBrokenMountErr == "" || !strings.Contains(ar.ReloadBrokenMountErr, "mount") {
+			t.Fatalf("Reload Fail Mount did not report a structured mount error: %q", ar.ReloadBrokenMountErr)
 		}
 		if ar.InstanceCloseErr != "" || ar.InstanceWaitErr != "" {
 			t.Fatalf("Instance.Close/Wait reported errors: close=%q wait=%q", ar.InstanceCloseErr, ar.InstanceWaitErr)
@@ -1403,22 +1486,23 @@ type smokeReport struct {
 }
 
 type appReport struct {
-	StartedAt        string   `json:"startedAt"`
-	UI               string   `json:"ui"`
-	LoadMs           float64  `json:"loadMs"`
-	WindowMs         float64  `json:"windowMs"`
-	ReloadGoodMs     float64  `json:"reloadGoodMs"`
-	ReloadGoodErr    string   `json:"reloadGoodErr"`
-	ReloadBrokenErr  string   `json:"reloadBrokenErr"`
-	InstanceCloseErr string   `json:"instanceCloseErr"`
-	InstanceWaitErr  string   `json:"instanceWaitErr"`
-	PostRunCloseMs   float64  `json:"postRunCloseMs"`
-	PostRunCloseErr  string   `json:"postRunCloseErr"`
-	WindowClosed     bool     `json:"windowClosed"`
-	TimedOut         bool     `json:"timedOut"`
-	AppRunErr        string   `json:"appRunErr"`
-	FinalInstanceErr string   `json:"finalInstanceErr"`
-	EventLog         []string `json:"eventLog"`
+	StartedAt            string   `json:"startedAt"`
+	UI                   string   `json:"ui"`
+	LoadMs               float64  `json:"loadMs"`
+	WindowMs             float64  `json:"windowMs"`
+	ReloadGoodMs         float64  `json:"reloadGoodMs"`
+	ReloadGoodErr        string   `json:"reloadGoodErr"`
+	ReloadBrokenErr      string   `json:"reloadBrokenErr"`
+	ReloadBrokenMountErr string   `json:"reloadBrokenMountErr"`
+	InstanceCloseErr     string   `json:"instanceCloseErr"`
+	InstanceWaitErr      string   `json:"instanceWaitErr"`
+	PostRunCloseMs       float64  `json:"postRunCloseMs"`
+	PostRunCloseErr      string   `json:"postRunCloseErr"`
+	WindowClosed         bool     `json:"windowClosed"`
+	TimedOut             bool     `json:"timedOut"`
+	AppRunErr            string   `json:"appRunErr"`
+	FinalInstanceErr     string   `json:"finalInstanceErr"`
+	EventLog             []string `json:"eventLog"`
 }
 
 func (a *appReport) ReloadGoodMsMeasured() bool { return a.ReloadGoodMs > 0 }

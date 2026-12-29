@@ -1300,6 +1300,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	ins.cleanups = append(ins.cleanups, hs.runCleanups)
 	ins.adapter.SetRoot(rootID)
 	ins.adapter.BeginSession(sess)
+	sess.SetOnError(ins.recordError)
 	ins.active.Store(sess)
 	stagedDisp.Commit()
 	ins.adapter.PushWindowSize()

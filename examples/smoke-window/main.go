@@ -35,6 +35,12 @@ import { createNode } from "__mygo_bridge";
 export function __mygo_mount( { return 0; }
 `
 
+const brokenMountTSX = `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.1.0"} */
+import { batchCommit } from "__mygo_bridge";
+export function __mygo_mount() { throw new Error("real-window mount boom"); }
+export function __mygo_dispatch() {}
+`
+
 type timing struct {
 	mu              sync.Mutex
 	logMu           sync.Mutex
@@ -47,6 +53,7 @@ type timing struct {
 	reloadMS        float64
 	reloadErr       string
 	brokenErr       string
+	brokenMountErr  string
 	closeErr        string
 	waitErr         string
 	postRunCloseMS  float64
@@ -81,22 +88,23 @@ func (t *timing) writeReport(path string) {
 	}
 	t.mu.Lock()
 	rep := map[string]any{
-		"startedAt":        t.startedAt,
-		"ui":               t.uiPath,
-		"loadMs":           t.loadMS,
-		"windowMs":         t.windowMS,
-		"eventLog":         append([]string(nil), t.log...),
-		"reloadGoodMs":     t.reloadMS,
-		"reloadGoodErr":    t.reloadErr,
-		"reloadBrokenErr":  t.brokenErr,
-		"instanceCloseErr": t.closeErr,
-		"instanceWaitErr":  t.waitErr,
-		"postRunCloseMs":   t.postRunCloseMS,
-		"postRunCloseErr":  t.postRunCloseErr,
-		"windowClosed":     t.closed,
-		"timedOut":         t.timedOut,
-		"appRunErr":        t.runErr,
-		"finalInstanceErr": t.finalErr,
+		"startedAt":            t.startedAt,
+		"ui":                   t.uiPath,
+		"loadMs":               t.loadMS,
+		"windowMs":             t.windowMS,
+		"eventLog":             append([]string(nil), t.log...),
+		"reloadGoodMs":         t.reloadMS,
+		"reloadGoodErr":        t.reloadErr,
+		"reloadBrokenErr":      t.brokenErr,
+		"reloadBrokenMountErr": t.brokenMountErr,
+		"instanceCloseErr":     t.closeErr,
+		"instanceWaitErr":      t.waitErr,
+		"postRunCloseMs":       t.postRunCloseMS,
+		"postRunCloseErr":      t.postRunCloseErr,
+		"windowClosed":         t.closed,
+		"timedOut":             t.timedOut,
+		"appRunErr":            t.runErr,
+		"finalInstanceErr":     t.finalErr,
 	}
 	t.mu.Unlock()
 	data, err := json.MarshalIndent(rep, "", "  ")
@@ -168,7 +176,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	engine := mygotsx.NewEngine(mygotsx.EngineOptions{})
+	engine := mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: true})
 	inst, err := engine.Load(context.Background(), src, mygotsx.MountOptions{ID: "smoke-window"})
 	if err != nil {
 		log.Fatal(err)
@@ -216,6 +224,18 @@ func main() {
 		tr.mu.Unlock()
 		tr.event("reload-broken ms=%.2f err=%v", float64(time.Since(startReload).Microseconds())/1000, rerr)
 	}
+	reloadFailMount := func() {
+		startReload := time.Now()
+		srcBrokenMount := mygotsx.FromBytesNamed("broken-mount.js", []byte(brokenMountTSX))
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		var rerr error
+		withInst(func(in *mygotsx.Instance) { rerr = in.Reload(ctx, srcBrokenMount) })
+		tr.mu.Lock()
+		tr.brokenMountErr = errText(rerr)
+		tr.mu.Unlock()
+		tr.event("reload-broken-mount ms=%.2f err=%v", float64(time.Since(startReload).Microseconds())/1000, rerr)
+	}
 	closeInstance := func() {
 		tr.event("instance-close-start")
 		go func() {
@@ -249,6 +269,7 @@ func main() {
 		{Label: "Smoke", Submenu: []*mygo.MenuItem{
 			{Label: "Reload Good", Click: func(*mygo.MenuItem, *mygo.Window) { reloadGood() }},
 			{Label: "Reload Broken", Click: func(*mygo.MenuItem, *mygo.Window) { reloadBroken() }},
+			{Label: "Reload Fail Mount", Click: func(*mygo.MenuItem, *mygo.Window) { reloadFailMount() }},
 			{Label: "Close Instance", Click: func(*mygo.MenuItem, *mygo.Window) { closeInstance() }},
 			mygo.Separator(),
 			{Label: "Focus Window", Click: func(_ *mygo.MenuItem, w *mygo.Window) {

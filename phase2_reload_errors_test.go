@@ -658,7 +658,7 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		}
 		return m
 	}
-	waitFile("initial dev build", 15*time.Second, func() bool {
+	waitFile("initial dev build", 30*time.Second, func() bool {
 		m := readJSON()
 		if m == nil {
 			return false
@@ -668,19 +668,32 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		b, _ := os.ReadFile(outfile)
 		return ok && gen >= 1 && strings.Contains(string(b), "watch-v1")
 	})
-	// Let the initial build/callback settle, then touch the entry: the watcher
-	// (plus the CLI's content poll) must rebuild and notify both manifest and
-	// callback. A retry write is used only if the first save was swallowed
-	// during startup on a slow race-instrumented machine.
-	time.Sleep(200 * time.Millisecond)
+	// Wait for the initial notification callback as an event boundary instead
+	// of sleeping a fixed amount before touching the entry; this avoids racing
+	// the rebuild/callback of the initial build on slow/race-instrumented runs.
+	waitFile("initial on-reload callback", 30*time.Second, func() bool {
+		b, err := os.ReadFile(marker)
+		if err != nil || !strings.Contains(string(b), "ui.js") {
+			return false
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "1:") {
+				return true
+			}
+		}
+		return false
+	})
+	// Touch the entry: the watcher (plus the CLI's content poll) must rebuild
+	// and notify both manifest and callback. A retry write is used only if the
+	// first save was swallowed during startup on a slow/race machine.
 	v2 := `import { Column, Text } from "@mygo-tsx/core"; export default function App(){ return <Column><Text>watch-v2-updated</Text></Column>; }`
 	if err := os.WriteFile(entry, []byte(v2), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rebuildStart := time.Now()
 	retried := false
-	waitFile("rebuild on change", 15*time.Second, func() bool {
-		if !retried && time.Since(rebuildStart) > 4*time.Second {
+	waitFile("rebuild on change", 30*time.Second, func() bool {
+		if !retried && time.Since(rebuildStart) > 5*time.Second {
 			retried = true
 			_ = os.WriteFile(entry, []byte(v2+"\n// retry\n"), 0o644)
 		}
@@ -693,9 +706,17 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		b, _ := os.ReadFile(outfile)
 		return ok && gen >= 2 && strings.Contains(string(b), "watch-v2")
 	})
-	waitFile("on-reload callback", 10*time.Second, func() bool {
+	waitFile("on-reload generation 2 callback", 30*time.Second, func() bool {
 		b, err := os.ReadFile(marker)
-		return err == nil && strings.Contains(string(b), ":") && strings.Contains(string(b), "ui.js")
+		if err != nil {
+			return false
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(line, "2:") && strings.Contains(line, "ui.js") {
+				return true
+			}
+		}
+		return false
 	})
 	_ = cmd.Process.Kill()
 	done := make(chan error, 1)

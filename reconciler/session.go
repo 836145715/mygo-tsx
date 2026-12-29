@@ -101,6 +101,9 @@ type Session struct {
 	errMu sync.Mutex
 	err   error
 
+	onErrorMu sync.Mutex
+	onError   func(error)
+
 	closeOnce sync.Once
 	doneCh    chan struct{}
 }
@@ -132,6 +135,7 @@ func NewSession(ctx context.Context, opts Options) (*Session, error) {
 		uiEvents:   make(map[uint32]map[string]uint32),
 		uiChildren: make(map[uint32]map[uint32]bool),
 		doneCh:     make(chan struct{}),
+		onError:    opts.OnError,
 	}
 	script := runtime.NewScript(opts.Compiler, runtime.SessionOptions{
 		MemoryLimit:        opts.MemoryLimit,
@@ -187,6 +191,22 @@ func (s *Session) Err() error {
 	return s.err
 }
 
+// SetOnError replaces the callback receiving async errors from this Session.
+// It is safe to call from any goroutine and is used after a staged Reload swap
+// to route future errors to the live Instance error handler/card.
+func (s *Session) SetOnError(fn func(error)) {
+	s.onErrorMu.Lock()
+	s.onError = fn
+	s.onErrorMu.Unlock()
+}
+
+func (s *Session) currentOnError() func(error) {
+	s.onErrorMu.Lock()
+	fn := s.onError
+	s.onErrorMu.Unlock()
+	return fn
+}
+
 // reportError records the first error and notifies Options.OnError.
 func (s *Session) reportError(err error) {
 	if err == nil {
@@ -206,10 +226,10 @@ func (s *Session) reportError(err error) {
 		s.err = err
 	}
 	s.errMu.Unlock()
-	if s.opts.OnError != nil {
+	if onErr := s.currentOnError(); onErr != nil {
 		func() {
 			defer func() { _ = recover() }()
-			s.opts.OnError(err)
+			onErr(err)
 		}()
 	}
 }
