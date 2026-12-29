@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/evanw/esbuild/pkg/api"
@@ -20,7 +21,7 @@ func stripReleaseDevTools(code []byte) ([]byte, error) {
 		return nil, err
 	}
 	if !removed {
-		return code, nil
+		return nil, fmt.Errorf("release strip: expected devtools helper exports were not removed")
 	}
 	result := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
@@ -82,7 +83,7 @@ var devToolsExports = map[string]bool{
 func stripDevToolsExports(body string) (string, bool, error) {
 	idx := strings.LastIndex(body, "export {")
 	if idx < 0 {
-		return body, false, nil
+		return body, false, fmt.Errorf("release strip: expected trailing export block not found")
 	}
 	endRel := strings.Index(body[idx:], "};")
 	if endRel < 0 {
@@ -93,7 +94,7 @@ func stripDevToolsExports(body string) (string, bool, error) {
 	inner := strings.TrimPrefix(block, "export {")
 	inner = strings.TrimSuffix(inner, "};")
 	var kept []string
-	removed := false
+	found := map[string]bool{}
 	for _, raw := range strings.Split(inner, "\n") {
 		line := strings.TrimSpace(raw)
 		if line == "" {
@@ -105,13 +106,24 @@ func stripDevToolsExports(body string) (string, bool, error) {
 			exported = strings.TrimSpace(line[pos+4:])
 		}
 		if devToolsExports[exported] {
-			removed = true
+			found[exported] = true
 			continue
 		}
 		kept = append(kept, line)
 	}
+	removed := len(found) > 0
 	if !removed {
-		return body, false, nil
+		return body, false, fmt.Errorf("release strip: expected devtools helper exports not found in trailing export block")
+	}
+	if len(found) != len(devToolsExports) {
+		missing := make([]string, 0, len(devToolsExports)-len(found))
+		for name := range devToolsExports {
+			if !found[name] {
+				missing = append(missing, name)
+			}
+		}
+		sort.Strings(missing)
+		return body, false, fmt.Errorf("release strip: missing expected devtools helper exports in trailing export block: %s", strings.Join(missing, ", "))
 	}
 	var b strings.Builder
 	b.WriteString(body[:idx])

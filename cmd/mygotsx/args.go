@@ -33,6 +33,13 @@ Defaults:
   entry    src/ui.tsx
   outfile  dist/ui.js
 
+Import root:
+  Relative imports must stay inside one explicit project root: the nearest
+  ancestor of the entry containing tsconfig.json or jsconfig.json, otherwise
+  the working directory when it contains the entry, otherwise the entry's own
+  directory. Imports above that root are rejected; absolute entries never
+  expose the whole volume root. Module IDs are paths relative to it.
+
 build modes:
   Default / --release (release artifact): a single ESM module (jsx automatic,
   jsxImportSource "@mygo-tsx/core") with a static protocol metadata header:

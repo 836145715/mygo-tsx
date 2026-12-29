@@ -54,6 +54,9 @@ func TestRunHelpVersionAndUnknownCommand(t *testing.T) {
 	if code := run(nil, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "mygo-tsx build - compile TSX") {
 		t.Fatalf("help code=%d out=%q", code, out.String())
 	}
+	if !strings.Contains(out.String(), "Import root:") || !strings.Contains(out.String(), "tsconfig.json") {
+		t.Fatalf("help missing import-root boundary documentation:\n%s", out.String())
+	}
 	out.Reset()
 	errBuf.Reset()
 	if code := run([]string{"nope"}, &out, &errBuf); code != 1 || !strings.Contains(errBuf.String(), "mygo-tsx: unknown command nope") {

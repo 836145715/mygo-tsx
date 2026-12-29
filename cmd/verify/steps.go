@@ -27,18 +27,19 @@ var (
 )
 
 const (
-	tsgoTypecheckCmd     = "go tool tsgo -p tsconfig.json"
-	tsgoTypedBindingsCmd = "go tool tsgo -p tsconfig.typed-bindings.json"
-	bindingsCheckCmd     = "go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check"
-	goCoreTestsCmd       = "go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s"
-	driftTestsCmd        = "go test ./internal/drift/... -count=1"
-	coreJSTestsCmd       = "go test ./packages/core/test -count=1"
-	mygouiJSTestsCmd     = "go test ./packages/mygoui-tsx/test -count=1"
-	goBuildExamplesCmd   = "CGO_ENABLED=0 go build ./examples/..."
-	mygotsxSmokeCmd      = "CGO_ENABLED=0 go run ./cmd/mygotsx --version"
-	goTestAllCmd         = "CGO_ENABLED=0 go test ./... -count=1 -timeout 300s"
-	galleryHeadlessCmd   = "CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s"
-	goRaceCmd            = "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s"
+	tsgoTypecheckCmd      = "go tool tsgo -p tsconfig.json"
+	tsgoTypedBindingsCmd  = "go tool tsgo -p tsconfig.typed-bindings.json"
+	bindingsCheckCmd      = "go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check"
+	goCoreTestsCmd        = "go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s"
+	driftTestsCmd         = "go test ./internal/drift/... -count=1"
+	coreJSTestsCmd        = "go test ./packages/core/test -count=1"
+	mygouiJSTestsCmd      = "go test ./packages/mygoui-tsx/test -count=1"
+	goBuildExamplesCmd    = "CGO_ENABLED=0 go build ./examples/..."
+	goBuildExamplesTSXCmd = "CGO_ENABLED=0 go test ./cmd/mygotsx -run ^TestCLIExamplesBuild$ -count=1"
+	mygotsxSmokeCmd       = "CGO_ENABLED=0 go run ./cmd/mygotsx --version"
+	goTestAllCmd          = "CGO_ENABLED=0 go test ./... -count=1 -timeout 300s"
+	galleryHeadlessCmd    = "CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s"
+	goRaceCmd             = "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s"
 )
 
 func gofmtCheck(rootDir string) (bool, string) {
@@ -157,6 +158,15 @@ func sharedSteps() []step {
 			env:         cgoOff,
 			timeout:     240 * time.Second,
 		},
+		{
+			name:        "go-build-examples-tsx",
+			description: "Go CLI build every example TSX entry (including smoke-window)",
+			command:     "go",
+			args:        []string{"test", "./cmd/mygotsx", "-run", "^TestCLIExamplesBuild$", "-count=1"},
+			commandText: goBuildExamplesTSXCmd,
+			env:         cgoOff,
+			timeout:     240 * time.Second,
+		},
 	}
 }
 
@@ -189,6 +199,7 @@ func fastSteps() []step {
 		byName["go-vet"],
 		byName["gofmt"],
 		byName["go-build-examples"],
+		byName["go-build-examples-tsx"],
 		goCore,
 	}
 }
@@ -254,6 +265,7 @@ func fullSteps() []step {
 		byName["drift-tests"],
 		byName["bindings-check"],
 		byName["go-build-examples"],
+		byName["go-build-examples-tsx"],
 		byName["go-vet"],
 		byName["gofmt"],
 		mygotsxSmoke,
@@ -274,11 +286,12 @@ func usage() string {
 Modes:
   fast (default)  quick feedback: tsgo typecheck, typed-bindings strict typecheck,
                   core/mygoui JS unit suites (Go + moejs), drift self-tests,
-                  typed-bindings --check, go vet, gofmt, fresh example build,
-                  Go core + compiler/quickstart tests
+                  typed-bindings --check, go vet, gofmt, fresh example build +
+                  TSX example builds via Go CLI, Go core + compiler/quickstart tests
   full            release preflight: drift, tsgo typecheck, typed-bindings checks,
-                  core/mygoui unit suites, drift self-tests, fresh example build,
-                  Go CLI smoke, go vet/gofmt, go test ./..., Gallery headless, -race
+                  core/mygoui unit suites, drift self-tests, fresh example build +
+                  TSX example builds via Go CLI, Go CLI smoke, go vet/gofmt,
+                  go test ./..., Gallery headless, -race
 
 Options:
   --skip=<a,b>    skip comma-separated step names

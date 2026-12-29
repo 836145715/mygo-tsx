@@ -58,7 +58,7 @@ func newLauncherHost() *launcherHost {
 				{Key: "open-readme", Text: "Open README", Detail: "Project overview and usage", Path: "README.md", Kind: "command"},
 				{Key: "build-examples", Text: "Build TSX examples", Detail: "Run go run ./cmd/mygotsx build examples/<name>/src/ui.tsx --outfile examples/<name>/dist/ui.js", Path: "cmd/mygotsx", Kind: "command"},
 				{Key: "reload-plugin", Text: "Reload launcher plugin", Detail: "Rebuild Session from dist/ui.js", Path: "examples/launcher/dist/ui.js", Kind: "command"},
-				{Key: "inspect-ci", Text: "Inspect CI workflow", Detail: "Windows + macOS GitHub Actions", Path: ".github/workflows/ci.yml", Kind: "command"},
+				{Key: "inspect-ci", Text: "Inspect CI workflow", Detail: "Windows + macOS + Linux GitHub Actions", Path: ".github/workflows/ci.yml", Kind: "command"},
 			},
 			"files": {
 				{Key: "ui-tsx", Text: "src/ui.tsx", Detail: "Launcher TSX plugin source", Path: "examples/launcher/src/ui.tsx", Kind: "file"},

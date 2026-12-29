@@ -99,6 +99,16 @@ func BundleTest(root string, opts TestOptions) ([]byte, error) {
 // not depend on Node globals.
 func RunScript(name string, source []byte, logf func(string)) error {
 	rt := moejs.NewRuntime(moejs.Options{})
+	unhandledRejections := map[moejs.Value]moejs.Value{}
+	rt.SetPromiseRejectionTracker(func(p moejs.Value, op moejs.PromiseRejectionOperation) {
+		switch op {
+		case moejs.PromiseRejectionReject:
+			_, reason, _ := moejs.PromiseResult(p)
+			unhandledRejections[p] = reason
+		case moejs.PromiseRejectionHandle:
+			delete(unhandledRejections, p)
+		}
+	})
 	logFn := moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
 		if logf == nil {
 			return moejs.Undefined(), nil
@@ -127,7 +137,8 @@ func RunScript(name string, source []byte, logf func(string)) error {
 	if err != nil {
 		return fmt.Errorf("compile %s: %w", name, err)
 	}
-	if _, err := rt.RunScript(compiled); err != nil {
+	res, err := rt.RunScript(compiled)
+	if err != nil {
 		var exc *moejs.Exception
 		if errors.As(err, &exc) && exc.Stack == "" {
 			if stack := rt.StackTrace(exc); stack != "" {
@@ -136,5 +147,44 @@ func RunScript(name string, source []byte, logf func(string)) error {
 		}
 		return err
 	}
+	if len(unhandledRejections) > 0 {
+		reasons := make([]string, 0, len(unhandledRejections))
+		for _, reason := range unhandledRejections {
+			reasons = append(reasons, formatJSReason(rt, reason))
+		}
+		return fmt.Errorf("corebuild: unhandled promise rejection: %s", strings.Join(reasons, "; "))
+	}
+	if state, result, ok := moejs.PromiseResult(res); ok {
+		switch state {
+		case moejs.PromisePending:
+			return errors.New("corebuild: top-level promise is still pending; async test entry points are not supported")
+		case moejs.PromiseRejected:
+			return fmt.Errorf("corebuild: top-level promise rejected: %s", formatJSReason(rt, result))
+		}
+	}
 	return nil
+}
+
+// formatJSReason renders a promise rejection reason for test diagnostics,
+// preferring Error name/message over the engine's generic debug string.
+func formatJSReason(rt *moejs.Runtime, v moejs.Value) string {
+	if v.IsObject() {
+		name, msg := "", ""
+		if n, err := rt.Get(v, "name"); err == nil && n.IsString() {
+			name = n.String()
+		}
+		if m, err := rt.Get(v, "message"); err == nil && m.IsString() {
+			msg = m.String()
+		}
+		if msg != "" {
+			if name != "" {
+				return name + ": " + msg
+			}
+			return msg
+		}
+		if name != "" {
+			return name
+		}
+	}
+	return v.String()
 }

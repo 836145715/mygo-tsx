@@ -245,6 +245,94 @@ func TestTransformFSHMRMetadataAndDelta(t *testing.T) {
 	}
 }
 
+func hmrModuleIDs(mods []compiler.HMRModule) []string {
+	out := make([]string, len(mods))
+	for i, m := range mods {
+		out[i] = m.ID
+	}
+	return out
+}
+
+func TestTransformFSHMRBundlesPackageSource(t *testing.T) {
+	project := hmrFiles(map[string]string{
+		"src/ui.tsx": `import { Column } from "@mygo-tsx/core";
+import { Panel } from "mygoui-tsx";
+export default function App() { return <Column><Panel label="pkg-ok" /></Column>; }
+`,
+	})
+	pkg := hmrFiles(map[string]string{
+		"src/index.ts":  `export { Panel } from "./panel";`,
+		"src/panel.tsx": `import { Text } from "@mygo-tsx/core"; export function Panel(props: { label: string }) { return <Text>{props.label}</Text>; }`,
+	})
+	build, err := compiler.TransformFSHMR(context.Background(), project, "src/ui.tsx",
+		compiler.PackageSource{Specifier: "mygoui-tsx", FS: pkg, Entry: "src/index.ts"})
+	if err != nil {
+		t.Fatalf("TransformFSHMR: %v", err)
+	}
+	if len(build.Externals) != 0 {
+		t.Fatalf("externals = %v, want bundled package (no host external)", build.Externals)
+	}
+	byID := mapByID(build)
+	for _, id := range []string{
+		"src/ui.tsx",
+		"__mygo_pkg__/mygoui-tsx/src/index.ts",
+		"__mygo_pkg__/mygoui-tsx/src/panel.tsx",
+	} {
+		if _, ok := byID[id]; !ok {
+			t.Fatalf("missing module %q in %v", id, hmrModuleIDs(build.Modules))
+		}
+	}
+	ui := byID["src/ui.tsx"]
+	if !strings.Contains(ui.Code, `require("../__mygo_pkg__/mygoui-tsx/src/index.ts")`) {
+		t.Fatalf("ui factory did not rewrite package require:\n%s", ui.Code)
+	}
+	if len(ui.Deps) != 1 || ui.Deps[0] != "__mygo_pkg__/mygoui-tsx/src/index.ts" {
+		t.Fatalf("ui deps = %v", ui.Deps)
+	}
+	bootstrap := string(build.Bootstrap)
+	if strings.Contains(bootstrap, `from "mygoui-tsx"`) {
+		t.Fatalf("bootstrap still leaves mygoui-tsx external:\n%s", bootstrap[:min(len(bootstrap), 400)])
+	}
+	if !strings.Contains(bootstrap, `__mygo_hmr_kernel.module("__mygo_pkg__/mygoui-tsx/src/index.ts"`) {
+		t.Fatalf("bootstrap missing bundled package module registration")
+	}
+
+	// Missing package entry fails clearly instead of silently externalizing.
+	_, err = compiler.TransformFSHMR(context.Background(), project, "src/ui.tsx",
+		compiler.PackageSource{Specifier: "mygoui-tsx", FS: hmrFiles(map[string]string{"nope.ts": "export {};"}), Entry: "src/index.ts"})
+	var ce *protocol.CompileError
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "mygoui-tsx") {
+		t.Fatalf("missing package entry error = %T (%v), want CompileError", err, err)
+	}
+}
+
+func TestTransformFSHMRPackageSubpathAndValidation(t *testing.T) {
+	project := hmrFiles(map[string]string{
+		"src/ui.tsx": `import { Panel } from "mygoui-tsx/src/widgets";
+export default function App() { return <Panel />; }
+`,
+	})
+	pkg := hmrFiles(map[string]string{
+		"src/index.ts":          `export const root = 1;`,
+		"src/widgets/index.tsx": `export function Panel() { return <div />; }`,
+	})
+	build, err := compiler.TransformFSHMR(context.Background(), project, "src/ui.tsx",
+		compiler.PackageSource{Specifier: "mygoui-tsx", FS: pkg})
+	if err != nil {
+		t.Fatalf("TransformFSHMR subpath: %v", err)
+	}
+	if _, ok := mapByID(build)["__mygo_pkg__/mygoui-tsx/src/widgets/index.tsx"]; !ok {
+		t.Fatalf("subpath package module missing: %v", hmrModuleIDs(build.Modules))
+	}
+	_, err = compiler.TransformFSHMR(context.Background(), project, "src/ui.tsx",
+		compiler.PackageSource{Specifier: " mygoui-tsx ", FS: pkg},
+		compiler.PackageSource{Specifier: "mygoui-tsx", FS: pkg})
+	var ce *protocol.CompileError
+	if !errors.As(err, &ce) || !strings.Contains(ce.Message, "duplicate package specifier") {
+		t.Fatalf("duplicate package error = %T (%v)", err, err)
+	}
+}
+
 func mapByID(b *compiler.HMRBuild) map[string]compiler.HMRModule {
 	m := map[string]compiler.HMRModule{}
 	for _, mod := range b.Modules {

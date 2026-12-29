@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -113,24 +114,224 @@ type hmrRawModule struct {
 	externalDep []string
 }
 
+// hmrPackageSource is one validated PackageSource available to the HMR
+// module graph. Package modules are addressed under hmrPackageIDPrefix so
+// their IDs never collide with project-relative module IDs.
+type hmrPackageSource struct {
+	spec  string
+	fsys  fs.FS
+	entry string
+}
+
+// hmrModuleRef identifies one source file in the HMR module graph: its stable
+// registry ID, the fs.FS and slash path used to read it, and (for bundled
+// package files) the package it belongs to.
+type hmrModuleRef struct {
+	id   string
+	fsys fs.FS
+	path string
+	pkg  *hmrPackageSource
+}
+
+const hmrPackageIDPrefix = "__mygo_pkg__/"
+
+func hmrPackageID(spec, file string) string {
+	return hmrPackageIDPrefix + url.PathEscape(spec) + "/" + file
+}
+
+func resolveHMRPackages(packages []PackageSource) ([]hmrPackageSource, error) {
+	out := make([]hmrPackageSource, 0, len(packages))
+	seen := map[string]bool{}
+	for i, pkg := range packages {
+		spec := strings.TrimSpace(pkg.Specifier)
+		if spec == "" {
+			return nil, fmt.Errorf("mygo-tsx compiler: package %d has an empty specifier", i)
+		}
+		if seen[spec] {
+			return nil, fmt.Errorf("mygo-tsx compiler: duplicate package specifier %q", spec)
+		}
+		if pkg.FS == nil {
+			return nil, fmt.Errorf("mygo-tsx compiler: package %q has a nil fs.FS", spec)
+		}
+		seen[spec] = true
+		entry := strings.TrimSpace(pkg.Entry)
+		if entry == "" {
+			var err error
+			entry, err = detectPackageEntry(pkg.FS)
+			if err != nil {
+				return nil, fmt.Errorf("mygo-tsx compiler: package %q: %v", spec, err)
+			}
+		} else {
+			clean := path.Clean(strings.TrimPrefix(strings.ReplaceAll(entry, "\\", "/"), "./"))
+			if !fs.ValidPath(clean) {
+				return nil, fmt.Errorf("mygo-tsx compiler: package %q has invalid entry %q", spec, pkg.Entry)
+			}
+			resolved, err := resolveFSFile(pkg.FS, clean)
+			if err != nil {
+				return nil, fmt.Errorf("mygo-tsx compiler: package %q entry %s: %v", spec, clean, err)
+			}
+			entry = resolved
+		}
+		out = append(out, hmrPackageSource{spec: spec, fsys: pkg.FS, entry: entry})
+	}
+	return out, nil
+}
+
+func resolveHMRPackageSpec(pkgs []hmrPackageSource, spec string) (*hmrPackageSource, string, bool, error) {
+	var best *hmrPackageSource
+	bestSub := ""
+	for i := range pkgs {
+		p := &pkgs[i]
+		if spec == p.spec {
+			return p, p.entry, true, nil
+		}
+		if strings.HasPrefix(spec, p.spec+"/") && (best == nil || len(p.spec) > len(best.spec)) {
+			best = p
+			bestSub = strings.TrimPrefix(spec, p.spec+"/")
+		}
+	}
+	if best == nil {
+		return nil, "", false, nil
+	}
+	resolved, err := resolveFSFile(best.fsys, path.Clean(bestSub))
+	if err != nil {
+		return nil, "", true, fmt.Errorf("mygo-tsx compiler: cannot resolve %q: %v", spec, err)
+	}
+	return best, resolved, true, nil
+}
+
+func sortedStringSet(set map[string]bool) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// hmrRelativeSpecifier returns a dot-relative require specifier that the HMR
+// kernel resolves from fromID to targetID. Bare bundled package specifiers are
+// rewritten to these so the runtime resolves them through the same module
+// registry path logic as project files.
+func hmrRelativeSpecifier(fromID, targetID string) string {
+	var fromParts []string
+	if dir := path.Dir(fromID); dir != "." && dir != "/" {
+		fromParts = strings.Split(dir, "/")
+	}
+	targetParts := strings.Split(targetID, "/")
+	common := 0
+	for common < len(fromParts) && common < len(targetParts)-1 && fromParts[common] == targetParts[common] {
+		common++
+	}
+	parts := make([]string, 0, len(fromParts)-common+len(targetParts)-common)
+	for i := common; i < len(fromParts); i++ {
+		parts = append(parts, "..")
+	}
+	parts = append(parts, targetParts[common:]...)
+	rel := strings.Join(parts, "/")
+	if !strings.HasPrefix(rel, ".") {
+		rel = "./" + rel
+	}
+	return rel
+}
+
+// processHMRRequires resolves every require() emitted by the CJS transform,
+// enqueues local/package dependencies, rewrites bundled package specifiers to
+// relative registry IDs, and reports sorted local dep and external lists.
+func processHMRRequires(code string, ref hmrModuleRef, pkgs []hmrPackageSource, enqueue func(hmrModuleRef) error) (string, []string, []string, error) {
+	matches := hmrRequireRE.FindAllStringSubmatchIndex(code, -1)
+	if len(matches) == 0 {
+		return code, nil, nil, nil
+	}
+	deps := map[string]bool{}
+	externals := map[string]bool{}
+	rewrites := map[string]string{}
+	var b strings.Builder
+	last := 0
+	changed := false
+	for _, m := range matches {
+		spec := code[m[2]:m[3]]
+		newSpec, ok := rewrites[spec]
+		if !ok {
+			resolved, err := resolveHMRRequire(spec, ref, pkgs, enqueue, deps, externals)
+			if err != nil {
+				return "", nil, nil, err
+			}
+			newSpec = resolved
+			rewrites[spec] = newSpec
+		}
+		if newSpec != spec {
+			b.WriteString(code[last:m[2]])
+			b.WriteString(newSpec)
+			last = m[3]
+			changed = true
+		}
+	}
+	if changed {
+		b.WriteString(code[last:])
+		code = b.String()
+	}
+	return code, sortedStringSet(deps), sortedStringSet(externals), nil
+}
+
+func resolveHMRRequire(spec string, ref hmrModuleRef, pkgs []hmrPackageSource, enqueue func(hmrModuleRef) error, deps, externals map[string]bool) (string, error) {
+	if strings.HasPrefix(spec, ".") {
+		base := path.Join(path.Dir(ref.path), spec)
+		depRel, derr := resolveFSFile(ref.fsys, base)
+		if derr != nil {
+			return "", fmt.Errorf("mygo-tsx compiler: cannot resolve %q from %q: %v", spec, ref.id, derr)
+		}
+		depRef := hmrModuleRef{fsys: ref.fsys, path: depRel, pkg: ref.pkg}
+		if ref.pkg != nil {
+			depRef.id = hmrPackageID(ref.pkg.spec, depRel)
+		} else {
+			depRef.id = depRel
+		}
+		if err := enqueue(depRef); err != nil {
+			return "", err
+		}
+		deps[depRef.id] = true
+		return spec, nil
+	}
+	if spec == "@mygo-tsx/core" || spec == "@mygo-tsx/core/jsx-runtime" || spec == "@mygo-tsx/core/hmr" || spec == "__mygo_bridge" {
+		return spec, nil
+	}
+	if pkg, file, ok, err := resolveHMRPackageSpec(pkgs, spec); err != nil {
+		return "", err
+	} else if ok {
+		depRef := hmrModuleRef{id: hmrPackageID(pkg.spec, file), fsys: pkg.fsys, path: file, pkg: pkg}
+		if err := enqueue(depRef); err != nil {
+			return "", err
+		}
+		deps[depRef.id] = true
+		return hmrRelativeSpecifier(ref.id, depRef.id), nil
+	}
+	externals[spec] = true
+	return spec, nil
+}
+
 // TransformFSHMR builds a Phase 5 HMR artifact from the TS/TSX entry inside
 // fsys. Relative imports resolve inside fsys only (same rules as TransformFS);
-// @mygo-tsx/core and @mygo-tsx/core/jsx-runtime are built in; other bare
+// @mygo-tsx/core and @mygo-tsx/core/jsx-runtime are built in; bare specifiers
+// provided through packages (PackageSource, for example the workspace
+// mygoui-tsx library) are bundled into the HMR module registry; other bare
 // specifiers (registered host modules) stay external and are imported by the
 // generated bootstrap so the Go runtime installs their host globals.
 //
 // Module IDs are stable slash-separated paths relative to the fsys root (for
-// example "src/ui.tsx", "src/store.ts"). Component metadata is derived from
-// top-level exported default/uppercase function declarations and exported
+// example "src/ui.tsx", "src/store.ts"); bundled package modules use a stable
+// __mygo_pkg__/<specifier>/<path> ID namespace. Component metadata is derived
+// from top-level exported default/uppercase function declarations and exported
 // uppercase const arrow/function expressions; changes to a component body
 // invalidate only that component's signature, while changes outside component
 // segments change initHash and invalidate all components of the module.
 //
-// M1 limits: circular local imports are rejected; non-relative reference
-// packages (for example mygoui-tsx) are not bundled and are treated as host
-// externals; source maps and incremental CLI dev transport are later
-// milestones.
-func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, error) {
+// M1 limits: circular local imports are rejected; source maps and incremental
+// CLI dev transport are later milestones.
+func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string, packages ...PackageSource) (*HMRBuild, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -148,26 +349,46 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 	if err != nil {
 		return nil, fsCompileError(cleanEntry, fmt.Sprintf("mygo-tsx compiler: entry %s: %v", cleanEntry, err))
 	}
+	hmrPkgs, pkerr := resolveHMRPackages(packages)
+	if pkerr != nil {
+		return nil, fsCompileError(entry, pkerr.Error())
+	}
 	raw := make(map[string]*hmrRawModule)
 	externals := map[string]bool{}
-	queue := []string{entryID}
+	sources := map[string]hmrModuleRef{}
+	var queue []string
+	enqueue := func(ref hmrModuleRef) error {
+		if prev, ok := sources[ref.id]; ok {
+			if prev.path != ref.path || prev.pkg != ref.pkg || (prev.pkg == nil) != (ref.pkg == nil) {
+				return fmt.Errorf("mygo-tsx compiler: HMR module ID collision for %q", ref.id)
+			}
+			return nil
+		}
+		sources[ref.id] = ref
+		queue = append(queue, ref.id)
+		return nil
+	}
+	if err := enqueue(hmrModuleRef{id: entryID, fsys: fsys, path: entryID}); err != nil {
+		return nil, fsCompileError(entryID, err.Error())
+	}
 	for len(queue) > 0 {
 		id := queue[0]
 		queue = queue[1:]
 		if _, ok := raw[id]; ok {
 			continue
 		}
+		ref := sources[id]
 		if err := ctx.Err(); err != nil {
 			return nil, &protocol.TimeoutError{Stage: "compile", Err: err}
 		}
-		data, rerr := fs.ReadFile(fsys, id)
+		data, rerr := fs.ReadFile(ref.fsys, ref.path)
 		if rerr != nil {
 			return nil, fsCompileError(id, fmt.Sprintf("mygo-tsx compiler: cannot read %s: %v", id, rerr))
 		}
 		if len(data) > MaxTransformSourceBytes {
 			return nil, fsCompileError(id, fmt.Sprintf("mygo-tsx compiler: source %s too large (%d bytes > %d limit)", id, len(data), MaxTransformSourceBytes))
 		}
-		loader, lerr := loaderForPath(id)
+		loader, lerr := loaderForPath(ref.path)
 		if lerr != nil {
 			return nil, fsCompileError(id, lerr.Error())
 		}
@@ -203,48 +424,25 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string) (*HMRBuild, e
 				Location: &protocol.SourceLocation{File: d.File, Line: d.Line, Column: d.Column},
 			}
 		}
-		code := string(res.Code)
+		code, deps, externalDeps, rwerr := processHMRRequires(string(res.Code), ref, hmrPkgs, enqueue)
+		if rwerr != nil {
+			return nil, fsCompileError(id, rwerr.Error())
+		}
 		m := &hmrRawModule{
-			id:         id,
-			source:     srcText,
-			code:       code,
-			sourceMap:  string(res.Map),
-			hash:       shortContentHash(code),
-			initHash:   initHash,
-			components: components,
-			styles:     styles,
+			id:          id,
+			source:      srcText,
+			code:        code,
+			sourceMap:   string(res.Map),
+			hash:        shortContentHash(code),
+			initHash:    initHash,
+			components:  components,
+			styles:      styles,
+			deps:        deps,
+			externalDep: externalDeps,
 		}
-		seenSpec := map[string]bool{}
-		for _, match := range hmrRequireRE.FindAllStringSubmatch(code, -1) {
-			spec := match[1]
-			if seenSpec[spec] {
-				continue
-			}
-			seenSpec[spec] = true
-			if strings.HasPrefix(spec, ".") {
-				base := path.Join(path.Dir(id), spec)
-				dep, derr := resolveFSFile(fsys, base)
-				if derr != nil {
-					return nil, fsCompileError(id, fmt.Sprintf("mygo-tsx compiler: cannot resolve %q from %q: %v", spec, id, derr))
-				}
-				if !containsString(m.deps, dep) {
-					m.deps = append(m.deps, dep)
-				}
-				if _, ok := raw[dep]; !ok {
-					queue = append(queue, dep)
-				}
-				continue
-			}
-			if spec == "@mygo-tsx/core" || spec == "@mygo-tsx/core/jsx-runtime" || spec == "@mygo-tsx/core/hmr" || spec == "__mygo_bridge" {
-				continue
-			}
+		for _, spec := range externalDeps {
 			externals[spec] = true
-			if !containsString(m.externalDep, spec) {
-				m.externalDep = append(m.externalDep, spec)
-			}
 		}
-		sort.Strings(m.deps)
-		sort.Strings(m.externalDep)
 		raw[id] = m
 	}
 

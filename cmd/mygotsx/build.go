@@ -83,7 +83,7 @@ func compileHMR(ctx context.Context, cwd, entryAbs string) (*compiler.HMRBuild, 
 		return nil, err
 	}
 	fsys, entryRel := compileFS(cwd, entryAbs)
-	return compiler.TransformFSHMR(ctx, fsys, entryRel)
+	return compiler.TransformFSHMR(ctx, fsys, entryRel, workspacePackages(cwd)...)
 }
 
 func writeArtifact(outfile string, data []byte) error {

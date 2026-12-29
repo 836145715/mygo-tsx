@@ -73,7 +73,7 @@ func TestGoCLIDevReloadWorkflow(t *testing.T) {
 		return rec.OK == "1" && rec.Generation == "1"
 	})
 	for _, rec := range []callbackEnvRecord{buildRec, reloadRec} {
-		if rec.Schema != "1" || rec.File != outfile || rec.Entry != entry || rec.Mode != "" || rec.HMR != "" || rec.Error != "" || rec.ModuleID != "" {
+		if rec.Schema != "1" || rec.File != outfile || rec.Entry != entry || rec.Mode != "reload" || rec.HMR != "" || rec.Error != "" || rec.ModuleID != "" {
 			t.Fatalf("initial callback env = %+v", rec)
 		}
 		if len(rec.BuiltAt) < 20 || !strings.HasSuffix(rec.BuiltAt, "Z") {
@@ -106,7 +106,7 @@ func TestGoCLIDevReloadWorkflow(t *testing.T) {
 	failRec := waitCallback(t, markerBase, ".build", proc.logPath, "failure on-build callback", func(rec callbackEnvRecord) bool {
 		return rec.OK == "0" && rec.Generation == u64str(failed.Generation) && rec.Error != ""
 	})
-	if failRec.Schema != "1" || failRec.File != outfile || failRec.Entry != entry || failRec.Mode != "" {
+	if failRec.Schema != "1" || failRec.File != outfile || failRec.Entry != entry || failRec.Mode != "reload" {
 		t.Fatalf("failure callback env = %+v", failRec)
 	}
 	for _, rec := range readCallbackRecords(markerBase + ".reload") {

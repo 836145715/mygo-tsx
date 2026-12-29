@@ -66,6 +66,7 @@ func runDev(ctx context.Context, args parsedArgs, cwd string, stdout, stderr io.
 			}
 			env := map[string]string{
 				"MYGO_TSX_RELOAD_SCHEMA":     strconv.Itoa(devBridgeSchema),
+				"MYGO_TSX_RELOAD_MODE":       "reload",
 				"MYGO_TSX_RELOAD_OK":         "1",
 				"MYGO_TSX_RELOAD_FILE":       outfile,
 				"MYGO_TSX_RELOAD_GENERATION": strconv.FormatUint(generation, 10),
@@ -98,6 +99,7 @@ func runDev(ctx context.Context, args parsedArgs, cwd string, stdout, stderr io.
 		}
 		env := map[string]string{
 			"MYGO_TSX_RELOAD_SCHEMA":     strconv.Itoa(devBridgeSchema),
+			"MYGO_TSX_RELOAD_MODE":       "reload",
 			"MYGO_TSX_RELOAD_OK":         "0",
 			"MYGO_TSX_RELOAD_ERROR":      msg,
 			"MYGO_TSX_RELOAD_FILE":       outfile,
