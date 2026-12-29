@@ -24,7 +24,7 @@ mygo-tsx/
 │   └── <reference-lib>/        # 可选参考组件库（独立演进）
 ├── examples/                   # 参考示例（counter / workbench / custom-widget / smoke-window / visuals / dev-state / typed-bindings 等）
 │   └── internal/demo/          # 示例共享小工具（MYGO_TSX_UI 覆盖、ReloadSource、CLI 产物定位）
-├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs、verify.mjs、check-drift.mjs（+ 自测）
+├── scripts/                    # build-core.mjs、test-core.mjs、test-mygoui.mjs、verify.mjs、check-drift.mjs（+ 自测与 lib/ 模块）
 └── docs/                       # 对外文档中心 docs/README.md 与内部记录 docs/notes/
 ```
 

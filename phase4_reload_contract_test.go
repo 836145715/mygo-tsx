@@ -1,8 +1,6 @@
 package mygotsx_test
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -329,38 +327,6 @@ export function __mygo_dispatch() {}
 	})
 }
 
-func rewriteZipEntry(t *testing.T, data []byte, name string, fn func([]byte) []byte) []byte {
-	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var b bytes.Buffer
-		_, _ = b.ReadFrom(rc)
-		rc.Close()
-		if f.Name == name {
-			b.Reset()
-			b.Write(fn(b.Bytes()))
-		}
-		fw, err := zw.Create(f.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = fw.Write(b.Bytes())
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
 func TestReloadErrorOverlayDevAndReleaseModes(t *testing.T) {
 	ctx := context.Background()
 	throwTSX := `
@@ -585,7 +551,7 @@ func TestReloadConcurrentWithCloseAndOtherReloads(t *testing.T) {
 			t.Fatalf("iter %d Load: %v", iter, err)
 		}
 		tt2 := ui.NewTester(func() { ins2.Render() }, 400, 300)
-		waitFrameUntil(t, tt2, ins2, func() bool { return tt2.HasExactText("concurrent: 0") }, "race mount")
+		waitCond(t, tt2, ins2, func() bool { return tt2.HasExactText("concurrent: 0") }, "race mount")
 		var reloadErr, closeErr error
 		start := make(chan struct{})
 		var raceWG sync.WaitGroup

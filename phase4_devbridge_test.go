@@ -16,6 +16,7 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/devbridge"
+	"mygotsx/internal/testutil"
 	"mygotsx/protocol"
 )
 
@@ -86,7 +87,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 				if logFile != nil {
 					_ = logFile.Sync()
 				}
-				t.Fatalf("timed out waiting for %s; manifest=%q marker=%q log=%s", what, p4ReadFileMaybe(manifest), p4ReadFileMaybe(marker), p4ReadFileMaybe(logPath))
+				t.Fatalf("timed out waiting for %s; manifest=%q marker=%q log=%s", what, testutil.ReadFileMaybe(manifest), testutil.ReadFileMaybe(marker), testutil.ReadFileMaybe(logPath))
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -103,7 +104,7 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		return m
 	}
 	markerHas := func(wantOK string, minGen int) bool {
-		for _, line := range strings.Split(p4ReadFileMaybe(marker), "\n") {
+		for _, line := range strings.Split(testutil.ReadFileMaybe(marker), "\n") {
 			parts := strings.SplitN(line, "|", 4)
 			if len(parts) < 3 || parts[0] != "1" || parts[1] != wantOK {
 				continue
@@ -317,12 +318,4 @@ func TestDevBridgeCustomBuilderWithoutCLI(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("watcher did not stop")
 	}
-}
-
-func p4ReadFileMaybe(path string) string {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
 }

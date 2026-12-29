@@ -1,8 +1,6 @@
 package mygotsx_test
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -45,38 +43,6 @@ func makeSignedModuleArchive(t *testing.T, module string, resources map[string][
 	return pub, priv, data
 }
 
-func rewriteArchiveEntry(t *testing.T, data []byte, name string, fn func([]byte) []byte) []byte {
-	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		var b bytes.Buffer
-		_, _ = b.ReadFrom(rc)
-		rc.Close()
-		if f.Name == name {
-			b.Reset()
-			b.Write(fn(b.Bytes()))
-		}
-		fw, err := zw.Create(f.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = fw.Write(b.Bytes())
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
 func TestArchiveModuleSourceLoadRenderAndReload(t *testing.T) {
 	pub, _, data := makeSignedModuleArchive(t, fixtureModule, map[string][]byte{"docs/readme.txt": []byte("resource text")})
 	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
@@ -93,11 +59,11 @@ func TestArchiveModuleSourceLoadRenderAndReload(t *testing.T) {
 	}
 	tt := ui.NewTester(func() { ins.Render() }, 400, 300)
 	defer tt.Close()
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "archive module initial UI")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "archive module initial UI")
 	if err := tt.Click("Increment"); err != nil {
 		t.Fatalf("click increment: %v", err)
 	}
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 1") }, "archive module click")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 1") }, "archive module click")
 	if stats := ins.Stats(); stats.AppliedOps == 0 || stats.Builds == 0 {
 		t.Fatalf("stats not populated: %+v", stats)
 	}
@@ -106,11 +72,11 @@ func TestArchiveModuleSourceLoadRenderAndReload(t *testing.T) {
 	if err := ins.Reload(ctx, src); err != nil {
 		t.Fatalf("Reload archive: %v", err)
 	}
-	waitFrameUntil(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "reloaded archive module")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("count: 0") }, "reloaded archive module")
 
 	// A tampered archive passed to Reload is rejected and leaves the running
 	// module intact.
-	tampered := rewriteArchiveEntry(t, data, archive.EntryName, func(b []byte) []byte {
+	tampered := rewriteZipEntry(t, data, archive.EntryName, func(b []byte) []byte {
 		return append(append([]byte(nil), b...), []byte("\n// tampered\n")...)
 	})
 	badSrc := mygotsx.ModuleSource{Archive: tampered, TrustedKeys: []ed25519.PublicKey{pub}}
@@ -137,7 +103,7 @@ func TestArchiveModuleSourceLoadRenderAndReload(t *testing.T) {
 		t.Fatalf("Load FromArchiveBytes: %v", err)
 	}
 	tt2 := ui.NewTester(func() { ins2.Render() }, 400, 300)
-	waitFrameUntil(t, tt2, ins2, func() bool { return tt2.HasExactText("count: 0") }, "FromArchiveBytes render")
+	waitCond(t, tt2, ins2, func() bool { return tt2.HasExactText("count: 0") }, "FromArchiveBytes render")
 
 	dir := t.TempDir()
 	pkgPath := filepath.Join(dir, "plugin"+archive.Extension)
@@ -153,7 +119,7 @@ func TestArchiveModuleSourceLoadRenderAndReload(t *testing.T) {
 		t.Fatalf("Load FromPackageFile: %v", err)
 	}
 	tt3 := ui.NewTester(func() { ins3.Render() }, 400, 300)
-	waitFrameUntil(t, tt3, ins3, func() bool { return tt3.HasExactText("count: 0") }, "FromPackageFile render")
+	waitCond(t, tt3, ins3, func() bool { return tt3.HasExactText("count: 0") }, "FromPackageFile render")
 
 	// Resources are exposed through the archive API and verified.
 	opened, err := archive.Open(data, pub)
@@ -211,7 +177,7 @@ func TestArchiveModuleSourceRejectionsBeforeExecution(t *testing.T) {
 		t.Fatalf("missing signature err = %v (code %q)", err, protocol.CodeOf(err))
 	}
 	// Tampered module.
-	tampered := rewriteArchiveEntry(t, data, archive.EntryName, func(b []byte) []byte {
+	tampered := rewriteZipEntry(t, data, archive.EntryName, func(b []byte) []byte {
 		return append(append([]byte(nil), b...), []byte("\n// tampered\n")...)
 	})
 	_, err = eng.Load(ctx, mygotsx.ModuleSource{Archive: tampered, TrustedKeys: []ed25519.PublicKey{pub}}, mygotsx.MountOptions{})

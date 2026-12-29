@@ -27,20 +27,7 @@ export function __mygo_dispatch() {}
 
 func waitText(t *testing.T, tt *ui.Tester, ins *Instance, want string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		tt.Frame()
-		if tt.HasExactText(want) {
-			return
-		}
-		if err := ins.Err(); err != nil {
-			t.Fatalf("instance error: %v", err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %q; texts=%q", want, tt.Texts())
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitCondInternal(t, tt, ins, func() bool { return tt.HasExactText(want) }, `"`+want+`"`)
 }
 
 func TestRepeatedLoadCloseHandlesAndNoGoroutineLeak(t *testing.T) {
