@@ -115,6 +115,6 @@ git log --all --full-history -- docs/notes/<name>.md
 
 整合验证（本地，未触发 CI）：`go run ./cmd/build-core -check`、`go run ./cmd/check-drift` 6/6（markdown-links 0 broken）、`go test ./internal/drift/... -count=1`、`go tool tsgo -p tsconfig.json` / `tsconfig.typed-bindings.json`、`go run ./cmd/verify fast` 11/11、`go run ./cmd/verify full` 15/15、`gofmt -l .` 为空、`go vet ./...` 通过。
 
-删除提交：`__INTEGRATION_DELETE_COMMIT__`（`docs: summarize merged branch notes and refresh behavior docs`；移除本次两篇新 note 并补充上述摘要）。
+删除提交：`efd61b5`（`docs: summarize merged branch notes and refresh behavior docs`；移除本次两篇新 note 并补充上述摘要）。
 
 相关活文档：[`CURRENT.md`](./CURRENT.md) · [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md) · [`CHANGELOG.md`](../../CHANGELOG.md) · `hot-reload.md` · `typed-bindings.md` · `verification.md`
