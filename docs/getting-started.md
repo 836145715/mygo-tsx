@@ -77,7 +77,7 @@ go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counte
 - 首行写入静态协议元信息：
 
 ```text
-/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.5.0"} */
 ```
 
 - 导出 `__mygo_mount(props)`、`__mygo_dispatch(cbId, payloadJSON)`、`__mygo_tsx_meta__` 与默认导出；

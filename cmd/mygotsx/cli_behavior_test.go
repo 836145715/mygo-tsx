@@ -108,7 +108,7 @@ func TestCLIBuildArtifactModes(t *testing.T) {
 			if err != nil || !found {
 				t.Fatalf("ParseMeta: found=%v err=%v", found, err)
 			}
-			if meta.ProtocolVersion != 1 || meta.MinEngineVersion != "0.4.0" {
+			if meta.ProtocolVersion != 1 || meta.MinEngineVersion != "0.5.0" {
 				t.Fatalf("meta protocol fields = %+v", meta)
 			}
 			if meta.ModuleID != tc.moduleID {

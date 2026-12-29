@@ -3,15 +3,15 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 当前版本 | v0.4.0（Phase 0–4 已完成；Phase 5 M1/M2/M3/M4 已实现，opt-in，记录于 CHANGELOG `[Unreleased]`） |
-| 日期 | 2026-12-29 |
+| 当前版本 | v0.5.0（Phase 0–5 已完成；Phase 5 M1/M2/M3/M4 为 opt-in 开发期能力，见 CHANGELOG `[0.5.0]`） |
+| 日期 | 2026-12-30 |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [hot-reload.md](./hot-reload.md) |
 
-本文档聚焦平台主线：已完成阶段以里程碑摘要保留；当前主线为 Phase 5 收尾（Unreleased，opt-in）与 Phase 6/Backlog。逐项交付、验证记录与历史证据见 [CHANGELOG.md](../CHANGELOG.md) 与内部索引 [docs/notes/README.md](./notes/README.md)；参考组件库与参考示例独立演进，不阻塞平台阶段。
+本文档聚焦平台主线：已完成阶段以里程碑摘要保留；当前主线为 Phase 6/Backlog（Phase 5 M1–M4 已随 v0.5.0 作为 opt-in 能力交付）。逐项交付、验证记录与历史证据见 [CHANGELOG.md](../CHANGELOG.md) 与内部索引 [docs/notes/README.md](./notes/README.md)；参考组件库与参考示例独立演进，不阻塞平台阶段。
 
 ## 1. 已完成里程碑摘要（Phase 0–5）
 
-当前基线 v0.4.0（协议 v1）；Phase 5 M1–M4 为 opt-in 且记录于 CHANGELOG `[Unreleased]`。
+当前基线 v0.5.0（协议 v1，Go-only 工具链）；Phase 5 M1–M4 为 opt-in 并记录于 CHANGELOG `[0.5.0]`。
 
 | 阶段 | 主题 | 关键成果 |
 | --- | --- | --- |
@@ -20,14 +20,14 @@
 | **Phase 2** | 组件、扩展与热重载基础 | 全套组件、`RegisterWidget`/`Module`、Stream、`compiler/` 内存编译、`Instance.Reload` 基础重建、`dev` 监听/manifest、DevMode/错误卡片 |
 | **Phase 3** | 视觉、诊断与分发基线 | 声明式动画、`Svg`/`Canvas`/`ShaderBox`、`.mygopkg` + Ed25519、结构化错误叠层、`Diagnostics()`/扩展 `Stats()` |
 | **Phase 4** | UI 热重载开发闭环（v0.4.0） | `Reload` 契约/失败矩阵/暂存回滚/取消并发；`devbridge` + CLI `--on-build`；开发错误叠加层；`EnableDevState`/`defineDevState` 状态快照；Reload 指标与长稳；Windows 真实窗口验证 |
-| **Phase 5 M1–M4** | 状态保持 HMR 与开发体验（opt-in，Unreleased） | M1：`--hmr` bootstrap/注册表、`RunClassicScript`、kernel/proxy/事务回滚、`ApplyHotUpdate`/`HotUpdate`；M2：树复用、state cell、Instance store/Provider、依赖传播；M3：样式快刷、source map、DevTools 快照；M4：`dev --hmr`、DevBridge `Host.Apply`、发布剥离、真实窗口 smoke/长稳 |
+| **Phase 5 M1–M4** | 状态保持 HMR 与开发体验（v0.5.0，opt-in） | M1：`--hmr` bootstrap/注册表、`RunClassicScript`、kernel/proxy/事务回滚、`ApplyHotUpdate`/`HotUpdate`；M2：树复用、state cell、Instance store/Provider、依赖传播；M3：样式快刷、source map、DevTools 快照；M4：`dev --hmr`、DevBridge `Host.Apply`、发布剥离、真实窗口 smoke/长稳 |
 | **v0.3 之后** | 绑定能力与质量整理 | Typed Service（`RegisterService` + `mygotsx-bindings`）、参考库/示例扩展、性能/简化、统一 `verify`/`check-drift`（不改变协议 v1 与核心语义） |
 
 当前已实现能力与边界见 [01-requirements.md](./01-requirements.md)、[02-architecture.md](./02-architecture.md)、[hot-reload.md](./hot-reload.md)、[state-and-persistence.md](./state-and-persistence.md) 与 [CHANGELOG.md](../CHANGELOG.md)；历史阶段验证/设计细节摘要见 [docs/notes/README.md](./notes/README.md)。
 
 ## 2. 当前主线与后续
 
-### Phase 5（v0.4.0 之后 / Unreleased，opt-in）· 状态保持 HMR 与开发体验
+### Phase 5（v0.5.0，opt-in）· 状态保持 HMR 与开发体验
 
 **目标**：在 Phase 4 的整 Session Reload 之上提供细粒度模块热替换与开发体验能力，保留未受影响模块/实例的 JS 状态、store 与可序列化路由状态。
 

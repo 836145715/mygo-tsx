@@ -6,6 +6,10 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Go-only 工具链迁移、Phase 5 M1–M4 opt-in HMR、P1/审计加固与文档梳理（协议仍为 v1，`minEngineVersion` 默认 `0.5.0`；HMR 为开发期 opt-in 能力）。
+
 ### Removed — Go-only toolchain
 
 - **Node.js / npm toolchain removed**：删除 Node CLI `packages/cli`（`@mygo-tsx/cli`）、根 `package.json`、`package-lock.json`、`packages/core/package.json` 与 `packages/mygoui-tsx/package.json`（含 Node CLI 的 `packages/cli/package.json`）；仓库不再需要 `npm install`、`node_modules`、`npx` 或 `tsc`，也不再提供 Node 脚本入口。历史 notes 中的 Node 时代命令仅作记录，已被 Go-only 工具链取代。
@@ -19,7 +23,7 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 - **文档梳理（docs consolidation）**：活文档合并精简为 `docs/` 下 19 篇（16 篇对外文档 + `docs/notes/{README,CURRENT,mygoui-tsx-gaps}.md`）——`getting-started.md` 合并原 quickstart/快速入门，Cookbook 配方并入对应指南，FAQ 并入 `design-rationale.md`，并修正版本/状态矛盾；公共文档不再链接历史内部 notes。48 篇历史过程记录移出工作区（摘要与找回方式见 `docs/notes/README.md`，原文保留在 git 历史），代码分支新增的 `phase5-p1-hardening.md` 与 `go-only-audit-fixes.md` 摘要并入同一索引后移出（合计 50 篇历史记录）。
 - **Go-only 构建与验证基础设施**：`cmd/build-core`（`internal/corebuild`）以纯 Go esbuild 生成并校验 `runtime/*_virtual.js`；`packages/core/test` 与 `packages/mygoui-tsx/test` 改用 Go + moejs 测试运行器；`cmd/verify`、`cmd/check-drift` 与 `internal/drift` 取代已删除的 `scripts/**`；`go.mod` `tool` 指令锁定 `tsgo`；`.github/workflows/ci.yml` 改为 Go-only（无 `setup-node`/npm，仍仅 `workflow_dispatch`）；`internal/testcli` 与 Go CLI 行为测试取代 Node CLI 测试；`packages/cli` 与所有 npm 元数据已删除。
 
-Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收尾（协议仍为 v1，`minEngineVersion` 保持 `0.4.0`；HMR 为开发期 opt-in 能力）。
+Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收尾（协议仍为 v1，`minEngineVersion` 默认为 `0.5.0`；HMR 为开发期 opt-in 能力）。
 
 ### Added
 
@@ -32,6 +36,7 @@ Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收�
 
 ### Changed
 
+- **v0.5.0 版本与协议默认**：`protocol.EngineVersion` 与 CLI/compiler/`@mygo-tsx/core` 默认 `minEngineVersion` 升级为 `0.5.0`（桥接协议仍为 v1，`minEngineVersion <= 0.4.0` 的旧产物继续可加载）；`packages/mygoui-tsx` 维持独立版本。
 - Phase 5 M1–M3 的 opt-in HMR（`--hmr` bootstrap/模块注册表、`Instance.HotUpdate`、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照）保持兼容并纳入 M4 增量链路；Release 运行时（`DevMode:false`）仍不注册/不映射/不暴露 source map 与 DevTools。
 - `mygo-tsx dev --hmr` 不再报 “not implemented”；默认 `dev` 与 `dev --hmr` 共用 schema v1 manifest（`mode` 区分 `reload`/`hmr`），默认 Reload 流程未改变。
 

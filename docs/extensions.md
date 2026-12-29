@@ -284,7 +284,7 @@ import (
 )
 
 pkg, err := archive.Create(archive.CreateMeta{
-    ModuleID: "demo.panel", Name: "Demo", Version: "1.0.0", MinEngineVersion: "0.4.0",
+    ModuleID: "demo.panel", Name: "Demo", Version: "1.0.0", MinEngineVersion: "0.5.0",
 }, jsBytes, map[string][]byte{"icons/a.svg": svgBytes})
 err = pkg.Sign(privateKey) // ed25519.PrivateKey；私钥不进入归档
 err = pkg.WriteFile("demo.mygopkg")

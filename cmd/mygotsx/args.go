@@ -43,7 +43,7 @@ Import root:
 build modes:
   Default / --release (release artifact): a single ESM module (jsx automatic,
   jsxImportSource "@mygo-tsx/core") with a static protocol metadata header:
-    /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
+    /* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.5.0"} */
   and exports __mygo_mount(props) / __mygo_dispatch / __mygo_tsx_meta__.
   It imports only the virtual __mygo_bridge module resolved by the Go runtime,
   embeds no HMR bootstrap/kernel exposure and emits no source maps.

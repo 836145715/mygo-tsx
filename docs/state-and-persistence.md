@@ -84,7 +84,7 @@ const c = useStore<number>("counter") || counter; // 或由 StoreProvider 按名
 
 `Store<T>` 提供 `get/peek/set/update/reset/subscribe`，注册在 Session 级注册表；跨 Reload 通过 Go `Instance.Store()` 水合（`Get/Set/SetVersion/Delete/Reset/Clear/Snapshot/Restore/Diagnostics`；写入经事件循环异步通知活动 JS，宿主读取不阻塞）。`resetOn:"hmr"|"reload"|"never"`（默认 `"never"`）；版本不匹配调用 `migrate(value, fromVersion, toVersion)`，无 `migrate` 或抛错则重置并记录诊断。Reload 暂存 Session 的 store 写入进入 overlay，失败/取消丢弃；HMR 失败事务回滚 store 注册表，提交前不向 Go 同步；`Close` 清空 store。TSX `resetStore`/`resetAllStores`，宿主 `Delete/Reset/Clear`。`StoreProvider` 按名称提供 store（`useStore` 沿父链回退 Session 注册表），HMR 重渲保留挂载 scope；非通用 Context。无正式路由包，`{page, stack}` 放可序列化 `createStore` + `StoreProvider` 跨 HMR/Reload 保留；值需 JSON 形状，跨实例不共享，不是生产持久化/存储包。
 
-### 3.6 同 Session HMR 状态边界（M1–M4，Unreleased/opt-in）
+### 3.6 同 Session HMR 状态边界（M1–M4，0.5.0/opt-in）
 
 保留：未变模块；顶层直接命名 `signal()` 的 state cell（`initHash` 与传递依赖 hash 未变时）；未变 HMR proxy 实例/子树（身份+key+props 浅比较+签名未变）；`Show` 同分支与 `For` keyed 行内未变子组件；Instance store；复用路径的节点 ID 与原生控件。重置：组件代码/props/key 变化导致重渲/重挂（本地 signal 重置，旧 effect/`onCleanup`/事件清理）；模块顶层初始化或依赖 hash 变化（state cell 重建并触发重渲）；`Show` 切换、`For` 行增删；`resetOn` 命中的 store；Reload 时未使用 `createStore` 的 JS 状态。不保证：hook-slot/类组件局部状态迁移、模块顶层非 signal 变量/副作用自动保留或撤销、组件挂载子项抛错的原子回滚、变量/动态/跨模块样式提取与原生 DevTools 面板、`dev` watcher 监听入口目录外的工作区包源码（`TransformFSHMR` 已支持通过 `PackageSource` 打包 `mygoui-tsx` 等工作区包）。完整规则见 [hot-reload.md](./hot-reload.md)。
 
@@ -92,7 +92,7 @@ const c = useStore<number>("counter") || counter; // 或由 StoreProvider 按名
 
 ### 4.1 当前已支持
 
-宿主负责持久化（任意 Go 存储；运行时默认不读写），通过 `RegisterModule`/`RegisterService`（`context.Context` 首参自动异步 Promise 并在 Reload/Close 取消）暴露；`MountOptions.Props` 初始化，`Reload` 复用首次 `Props`。开发期可选显式状态快照（`EnableDevState` + `DevStateHooks` + `defineDevState` 与手动导出/注入）；Instance store/Provider（M2）跨 HMR/Reload 保留、`Close` 清空；同 Session HMR（M1–M4，Unreleased/opt-in）按边界保留未变模块/state cell/未变实例与节点/store，样式变更只更新节点 style 并保留本地 signal，失败事务回滚；默认/`--release` 无 HMR bootstrap/source map。错误/诊断不自动落盘；`.mygopkg` 的只读 `resources/` 由宿主读取，不是界面持久化状态。
+宿主负责持久化（任意 Go 存储；运行时默认不读写），通过 `RegisterModule`/`RegisterService`（`context.Context` 首参自动异步 Promise 并在 Reload/Close 取消）暴露；`MountOptions.Props` 初始化，`Reload` 复用首次 `Props`。开发期可选显式状态快照（`EnableDevState` + `DevStateHooks` + `defineDevState` 与手动导出/注入）；Instance store/Provider（M2）跨 HMR/Reload 保留、`Close` 清空；同 Session HMR（M1–M4，0.5.0/opt-in）按边界保留未变模块/state cell/未变实例与节点/store，样式变更只更新节点 style 并保留本地 signal，失败事务回滚；默认/`--release` 无 HMR bootstrap/source map。错误/诊断不自动落盘；`.mygopkg` 的只读 `resources/` 由宿主读取，不是界面持久化状态。
 
 ### 4.2 当前未提供（规划）
 
@@ -101,7 +101,7 @@ const c = useStore<number>("counter") || counter; // 或由 StoreProvider 按名
 ### 4.3 能力状态与后续方向
 
 - **Phase 4（v0.4.0，已支持）**：开发期显式粗粒度状态快照/注入；不等同于模块级 HMR。
-- **Phase 5（M1–M4，Unreleased，opt-in 已支持）**：同 Session HMR 内核/组件复用/state cell/Instance store+Provider/依赖传播、静态样式快刷、DevMode source map、opt-in DevTools、`dev --hmr`、DevBridge fallback、发布剥离与真机 smoke；Instance store 限同 Instance 与 JSON 形状、`Close` 清空；样式仅内联静态 literal；source map 仅 DevMode HMR；发布用默认/`--release`；无正式路由/storage 包/原生 DevTools 面板。
+- **Phase 5（M1–M4，v0.5.0，opt-in 已支持）**：同 Session HMR 内核/组件复用/state cell/Instance store+Provider/依赖传播、静态样式快刷、DevMode source map、opt-in DevTools、`dev --hmr`、DevBridge fallback、发布剥离与真机 smoke；Instance store 限同 Instance 与 JSON 形状、`Close` 清空；样式仅内联静态 literal；source map 仅 DevMode HMR；发布用默认/`--release`；无正式路由/storage 包/原生 DevTools 面板。
 - **Phase 6 / Backlog**：可选持久化/storage 包、独立路由包。
 
 对外契约：除非显式使用 `createStore`/`Instance.Store()` 或 `EnableDevState`/`defineDevState`，**`Reload` 默认重置 Session JS 状态；持久化由宿主负责**。详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。

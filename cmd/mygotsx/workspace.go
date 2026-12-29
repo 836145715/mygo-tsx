@@ -12,7 +12,7 @@ import (
 
 const (
 	protocolVersion = 1
-	minEngineVer    = "0.4.0"
+	minEngineVer    = "0.5.0"
 	devBridgeSchema = 1
 )
 

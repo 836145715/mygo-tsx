@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.4.0（Phase 5 M1–M4 为 Unreleased 的 opt-in 能力） |
-| 日期 | 2026-12-29 |
+| 版本 | v0.5.0（Phase 5 M1–M4 为 opt-in 能力） |
+| 日期 | 2026-12-30 |
 | 状态 | 需求基线；当前实现状态、阶段记录与验证证据见 [03-roadmap.md](./03-roadmap.md) 与 [CHANGELOG.md](../CHANGELOG.md) |
 | 定位文档 | [README.md](./README.md) · [02-architecture.md](./02-architecture.md) |
 
@@ -144,7 +144,7 @@ UI 需覆盖布局/表单/数据/视觉反馈/叠加菜单/图形/主题组件�
 
 ### 6.2 兼容性与平台
 
-Windows/macOS 首要，Linux 尽力，移动端不在范围。`go.mod` 固定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、Go 1.27.3 与 `tool`（含 `tsgo`）；Go-only，不需要 Node/npm/`node_modules`/`tsc`，无 `package.json`。协议：`protocolVersion` 主版本不兼容时拒绝，`minEngineVersion` 阻止旧引擎加载新产物；当前协议 v1、引擎 `0.4.0`。版本：语义化 `v0.x.y`，破坏性变更须在 `CHANGELOG.md` 与迁移说明标注；Phase 5 M1–M4 的 opt-in HMR 记录于 `[Unreleased]`。
+Windows/macOS 首要，Linux 尽力，移动端不在范围。`go.mod` 固定 MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild `0.28.2`、Go 1.27.3 与 `tool`（含 `tsgo`）；Go-only，不需要 Node/npm/`node_modules`/`tsc`，无 `package.json`。协议：`protocolVersion` 主版本不兼容时拒绝，`minEngineVersion` 阻止旧引擎加载新产物；当前协议 v1、引擎 `0.5.0`。版本：语义化 `v0.x.y`，破坏性变更须在 `CHANGELOG.md` 与迁移说明标注；Phase 5 M1–M4 的 opt-in HMR 已随 `[0.5.0]` 发布。
 
 ### 6.3 安全与隐私
 
@@ -177,7 +177,7 @@ Windows/macOS 首要，Linux 尽力，移动端不在范围。`go.mod` 固定 My
 
 ## 9. 整体验收标准
 
-平台基线（v0.4.0；Phase 5 M1–M4 opt-in 另行验证）满足：
+平台基线（v0.5.0；Phase 5 M1–M4 opt-in 另行验证）满足：
 
 1. 最小示例可在 Windows 以纯 Go（`CGO_ENABLED=0`）构建运行（计数、条件显示、输入），无头测试通过。
 2. `ui.NewTester` 验证挂载、响应式更新、受控输入、控制流切换、`Close()` 后 Handle 归零且无 goroutine 泄漏。
@@ -193,5 +193,5 @@ Windows/macOS 首要，Linux 尽力，移动端不在范围。`go.mod` 固定 My
 - **Instance / Session**：一次模块加载产生的挂载实例 / 其 Handle 表、事件表、事件循环与清理单元。
 - **Widget / Typed Service / Stream**：自定义原生控件 / 反射绑定的 Go struct 模块 / Engine 的高频数据面通道。
 - **Bridge / 编译产物**：整数 Handle 指令通道 `__mygo_bridge` / CLI 或 `compiler/` 生成的单文件 ESM（`dist/ui.js`）。
-- **Dev Bridge / HMR**：`devbridge` schema v1 构建/重载契约 / opt-in 同 Session 细粒度热更新（M1–M4，Unreleased）。
+- **Dev Bridge / HMR**：`devbridge` schema v1 构建/重载契约 / opt-in 同 Session 细粒度热更新（M1–M4，0.5.0）。
 - **归档 / 参考组件库**：`.mygopkg` 签名分发包 / 独立演进、不进入 Runtime Core 的组件库与示例。

@@ -37,7 +37,7 @@ func TestBuildOnceDefaultReleaseModuleIDAndHMR(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta, found, err := protocol.ParseMeta(code)
-	if err != nil || !found || meta.ProtocolVersion != 1 || meta.MinEngineVersion != "0.4.0" || meta.ModuleID != "" || meta.Format != "" {
+	if err != nil || !found || meta.ProtocolVersion != 1 || meta.MinEngineVersion != "0.5.0" || meta.ModuleID != "" || meta.Format != "" {
 		t.Fatalf("default meta=%+v found=%v err=%v", meta, found, err)
 	}
 	if !strings.Contains(string(code), "__mygo_devtools_set_enabled") || !strings.Contains(string(code), "__mygo_devtools_snapshot") {
@@ -64,7 +64,7 @@ export default function App() { return <Column><Text>{String(callHost())}</Text>
 		t.Fatal(err)
 	}
 	relMeta, found, err := protocol.ParseMeta(rel)
-	if err != nil || !found || relMeta.ProtocolVersion != 1 || relMeta.MinEngineVersion != "0.4.0" || relMeta.ModuleID != "rel-mod" {
+	if err != nil || !found || relMeta.ProtocolVersion != 1 || relMeta.MinEngineVersion != "0.5.0" || relMeta.ModuleID != "rel-mod" {
 		t.Fatalf("release meta=%+v found=%v err=%v", relMeta, found, err)
 	}
 	if !strings.Contains(string(rel), `from "host:demo"`) {

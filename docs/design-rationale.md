@@ -67,7 +67,7 @@
 ## 11. 为什么没有默认的持久化、路由、DevTools 与状态保持 HMR？
 
 - 这些能力依赖明确的宿主语义与额外契约（存储位置/版本迁移、路由抽象、状态归属、模块依赖图），过早放入 Runtime Core 会扩大核心并固化未经验证的接口。
-- 当前策略：Runtime Core 保持最小、宿主负责持久化与业务状态；v0.4 提供通用开发闭环，Phase 5 M1–M4（Unreleased，opt-in）以 Instance store/Provider、可序列化 store 与模块依赖图提供细粒度 HMR、样式快刷、DevMode source map、opt-in DevTools 快照与 CLI/DevBridge 增量链路；正式路由包、通用 Context、storage 包与原生 DevTools 面板仍属 Phase 6/Backlog。详见 [03-roadmap.md](./03-roadmap.md)。
+- 当前策略：Runtime Core 保持最小、宿主负责持久化与业务状态；v0.4 提供通用开发闭环，Phase 5 M1–M4（v0.5.0，opt-in）以 Instance store/Provider、可序列化 store 与模块依赖图提供细粒度 HMR、样式快刷、DevMode source map、opt-in DevTools 快照与 CLI/DevBridge 增量链路；正式路由包、通用 Context、storage 包与原生 DevTools 面板仍属 Phase 6/Backlog。详见 [03-roadmap.md](./03-roadmap.md)。
 
 ## 12. 为什么参考组件库/示例独立演进？
 
@@ -85,7 +85,7 @@ A：目标平台 Windows、macOS、Linux（尽力支持），移动端不在当�
 A：默认不保留：整 Session 重建，JS signal/组件状态/模块变量重置，原生临时状态随节点树重建重置；宿主 Go 状态保留，service/module 在新 Session 重建。提交前任一步骤失败均回滚保留旧 Session 与 UI（`*protocol.ReloadError` 含阶段）；只有成功提交后的运行期错误进入可恢复错误态并显示错误卡片。跨 Reload 数据应放在宿主状态/服务/持久化；开发期可用 `EnableDevState` + `defineDevState` 显式粗粒度快照，或 `createStore`/`Instance.Store()`（同一 Instance 跨 HMR/Reload 保留、Close 清空）；都不是生产持久化。详见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
 
 **Q：有路由、storage 包、DevTools 或 source map 吗？**
-A：不内置正式路由包、通用 Context 框架或 storage 包；路由/页面栈可用 Instance store + `StoreProvider` 承载。Phase 5 M3/M4（Unreleased，opt-in）提供 HMR 样式快刷、DevMode source map、仅 DevMode 的 DevTools JSON 快照（无原生面板）、CLI `dev --hmr`、HotUpdate/Reload 回退与发布剥离。详见 [03-roadmap.md](./03-roadmap.md) 与 [hot-reload.md](./hot-reload.md)。
+A：不内置正式路由包、通用 Context 框架或 storage 包；路由/页面栈可用 Instance store + `StoreProvider` 承载。Phase 5 M3/M4（v0.5.0，opt-in）提供 HMR 样式快刷、DevMode source map、仅 DevMode 的 DevTools JSON 快照（无原生面板）、CLI `dev --hmr`、HotUpdate/Reload 回退与发布剥离。详见 [03-roadmap.md](./03-roadmap.md) 与 [hot-reload.md](./hot-reload.md)。
 
 **Q：可以用 Tailwind、CSS class 或 `style="..."` 吗？为什么组件和 React 写法不一样？**
 A：不可以：样式模型是原生语义 props + Token，没有 DOM/CSS 引擎。mygo-tsx 采用 Solid 风格细粒度响应式：组件函数只执行一次，状态用 `signal`，动态属性用函数 getter 或 `Signal`，没有 `useState`/`useEffect`/VDOM 或 HTML 标签。详见 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。

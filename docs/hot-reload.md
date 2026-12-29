@@ -1,6 +1,6 @@
 # UI 热加载与开发工作流
 
-本文是 mygo-tsx 热重载、开发期状态边界、通用 Dev Bridge 与 Go CLI 开发工作流的唯一契约来源。版本口径：**v0.4.0 + Phase 5 M1–M4 为 Unreleased / opt-in**。默认 `Instance.Reload` 是整 Session/整视图级重载；Phase 5 **M1–M4** 提供 opt-in 的 `--hmr` 产物、`Instance.HotUpdate` 同 Session 热替换与 `mygotsx dev --hmr` 增量开发链路，不改变默认 `build`/`dev`/`Reload` 行为。
+本文是 mygo-tsx 热重载、开发期状态边界、通用 Dev Bridge 与 Go CLI 开发工作流的唯一契约来源。版本口径：**v0.5.0，Phase 5 M1–M4 为 opt-in**。默认 `Instance.Reload` 是整 Session/整视图级重载；Phase 5 **M1–M4** 提供 opt-in 的 `--hmr` 产物、`Instance.HotUpdate` 同 Session 热替换与 `mygotsx dev --hmr` 增量开发链路，不改变默认 `build`/`dev`/`Reload` 行为。
 
 ## 1. 能力速览
 
@@ -191,7 +191,7 @@ go run ./cmd/mygotsx build <entry.tsx> --outfile dist/ui.js [--release | --hmr]
 ### 5.2 监听与重建行为
 
 - **项目根与模块 ID（M1）**：CLI 选择一个显式 import 根——入口最近的含 `tsconfig.json`/`jsconfig.json` 祖先；否则为包含入口的当前工作目录；否则为入口自身目录。根之上的 import 被编译器拒绝；绝对路径入口不再把文件系统根当作 import 根；模块 ID 相对所选根。`--help` 的 `Import root:` 有说明。
-- **监听范围（M2）**：监听入口目录（支持时递归本地模块），仅排除生成的产物精确路径（`outfile`、manifest、数字序号 `--outfile.update.<n>.js`、`.map` 侧车）以及严格位于监听根之下的 `outDir` 目录；不再忽略 outfile 所在目录内的其他源文件。去抖约 50 ms，构建中变更排队；打包与静态协议头同 `build`（`minEngineVersion` 当前 `0.4.0`）。
+- **监听范围（M2）**：监听入口目录（支持时递归本地模块），仅排除生成的产物精确路径（`outfile`、manifest、数字序号 `--outfile.update.<n>.js`、`.map` 侧车）以及严格位于监听根之下的 `outDir` 目录；不再忽略 outfile 所在目录内的其他源文件。去抖约 50 ms，构建中变更排队；打包与静态协议头同 `build`（`minEngineVersion` 当前 `0.5.0`）。
 - **工作区包**：`build --hmr` 与 `dev --hmr` 通过 `compiler.TransformFSHMR` 的 `PackageSource` 打包工作区包源码（如 `mygoui-tsx`），生成可直接加载的 HMR 产物；但监听仍以入口目录为根，不单独监看 `packages/mygoui-tsx` 内的改动（除非位于入口目录下，或宿主自行触发入口重建）。
 - 失败保留上次成功产物，写 `ok:false` manifest；成功递增 `generation` 并写产物与 `ok:true` manifest。
 

@@ -96,7 +96,7 @@ go run ./cmd/mygotsx build <entry.tsx> --outfile dist/ui.js [--module-id <id>]
 
 - esbuild Go API（锁定 `0.28.2`）打包 TSX（`jsx: automatic`，`jsxImportSource: "@mygo-tsx/core"`）；内联 `@mygo-tsx/core`，`__mygo_bridge` 与裸说明符保持 external。
 - **显式项目根**：CLI 选择入口最近的含 `tsconfig.json`/`jsconfig.json` 的祖先目录；否则为包含入口的当前工作目录；否则为入口自身目录。根之上的 import 被拒绝；绝对路径入口不再以卷根为 import 根；模块 ID 相对所选根（`--help` 的 `Import root:` 有说明）。
-- 产物首行注入 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */`，导出 `__mygo_mount`/`__mygo_dispatch`/`__mygo_tsx_meta__`、默认导出及可选状态/store hook。
+- 产物首行注入 `/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.5.0"} */`，导出 `__mygo_mount`/`__mygo_dispatch`/`__mygo_tsx_meta__`、默认导出及可选状态/store hook。
 - 默认与 `--release` 无 HMR bootstrap/source map，`--release` 另剥离 `__mygo_devtools_*` helper（剥离 fail-closed：尾部导出块或预期 devtools 导出缺失/不完整时报错）；`--hmr` 为开发期 HMR bootstrap（含 DevMode source map），与 `--release` 互斥；`--hmr` 会通过 `TransformFSHMR` 打包工作区包源码（如 `mygoui-tsx`）。
 
 ### 5.3 开发监听

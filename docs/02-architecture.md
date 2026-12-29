@@ -3,9 +3,9 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 版本 | v0.4.0（Phase 0–4 已实施；Phase 5 M1–M4 已实现，opt-in，记录于 CHANGELOG `[Unreleased]`） |
-| 日期 | 2026-12-29 |
-| 状态 | 当前架构已实现并验证；Phase 5 M1–M4 的 opt-in 同 Session HMR/样式快刷/source map/DevTools、CLI `dev --hmr`/DevBridge schema v1 与发布剥离属于未发布能力，边界见 [hot-reload.md](./hot-reload.md)；历史证据见 [CHANGELOG.md](../CHANGELOG.md) 与 [notes/README.md](./notes/README.md) |
+| 版本 | v0.5.0（Phase 0–5 已实施；Phase 5 M1–M4 为 opt-in 同 Session HMR 能力） |
+| 日期 | 2026-12-30 |
+| 状态 | 当前架构已实现并验证；Phase 5 M1–M4 的 opt-in 同 Session HMR/样式快刷/source map/DevTools、CLI `dev --hmr`/DevBridge schema v1 与发布剥离为开发期 opt-in 能力，边界见 [hot-reload.md](./hot-reload.md)；历史证据见 [CHANGELOG.md](../CHANGELOG.md) 与 [notes/README.md](./notes/README.md) |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [03-roadmap.md](./03-roadmap.md) · [docs/README.md](./README.md) |
 
 ## 1. 架构目标与原则
@@ -121,7 +121,7 @@ mygo-tsx/
 
 ### 7.1 protocol/
 
-定义平台无关协议常量、类型与执行前校验：`ProtocolVersion = 1`、`EngineVersion = "0.4.0"`；`Op`（第 8 节）与 `Meta{ProtocolVersion, MinEngineVersion, ModuleID, Format, HMRSchema, EntryID, Capabilities}`（`FormatHMR="mygo-tsx-hmr"` 要求 `hmrSchema==1` 且非空 `entryId`）；`ValidateSource` 在 Compile/Link/Load 前扫描源码头部 `/* __MYGO_TSX_META__ ... */` 或 `ModuleSource.Meta` sidecar，冲突报 `ProtocolError`；导出 `__mygo_tsx_meta__` 仅作诊断。错误码 `compile`/`protocol`/`runtime`/`timeout`/`memory_limit`/`bridge`/`render`/`archive`/`closed`/`hot_update`；`ReloadError`/`HotUpdateError` 携带阶段与世代，`RenderError` 含 `NodeType/NodeID/Prop/Path`。
+定义平台无关协议常量、类型与执行前校验：`ProtocolVersion = 1`、`EngineVersion = "0.5.0"`；`Op`（第 8 节）与 `Meta{ProtocolVersion, MinEngineVersion, ModuleID, Format, HMRSchema, EntryID, Capabilities}`（`FormatHMR="mygo-tsx-hmr"` 要求 `hmrSchema==1` 且非空 `entryId`）；`ValidateSource` 在 Compile/Link/Load 前扫描源码头部 `/* __MYGO_TSX_META__ ... */` 或 `ModuleSource.Meta` sidecar，冲突报 `ProtocolError`；导出 `__mygo_tsx_meta__` 仅作诊断。错误码 `compile`/`protocol`/`runtime`/`timeout`/`memory_limit`/`bridge`/`render`/`archive`/`closed`/`hot_update`；`ReloadError`/`HotUpdateError` 携带阶段与世代，`RenderError` 含 `NodeType/NodeID/Prop/Path`。
 
 ### 7.2 runtime/
 
@@ -165,10 +165,10 @@ NodeID/StyleID/CallbackID 为 uint32 单调递增不复用，关闭后失效；�
 产物源码头部携带可静态扫描的元信息：
 
 ```text
-/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.4.0"} */
+/* __MYGO_TSX_META__ {"protocolVersion":1,"minEngineVersion":"0.5.0"} */
 ```
 
-引擎执行前校验：`protocolVersion` 主版本必须等于引擎支持版本；`minEngineVersion` 不得高于当前引擎（`0.4.0`）；缺失（允许 `ModuleSource.Meta` 补充）、非法 JSON 或冲突返回 `ProtocolError` 且不执行模块代码；`__mygo_tsx_meta__` 导出仅作诊断。
+引擎执行前校验：`protocolVersion` 主版本必须等于引擎支持版本；`minEngineVersion` 不得高于当前引擎（`0.5.0`）；缺失（允许 `ModuleSource.Meta` 补充）、非法 JSON 或冲突返回 `ProtocolError` 且不执行模块代码；`__mygo_tsx_meta__` 导出仅作诊断。
 
 ### 8.2 内置虚拟模块 `__mygo_bridge`
 
@@ -279,5 +279,5 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
 ## 17. 版本与兼容策略
 
 - **协议版本**：`protocolVersion` 主版本与引擎绑定；破坏性变更（指令语义/参数含义）必须升主版本；`minEngineVersion` 阻止旧引擎加载新产物；新增可选指令在旧引擎上应被拒绝（`ProtocolError`）。
-- **引擎版本**：语义化版本 `v0.x.y`，v0.x 允许破坏性变更但须在 `CHANGELOG.md` 与迁移说明标注；当前 `v0.4.0`、协议 v1；Phase 5 M1–M4 的 opt-in HMR 记录于 `[Unreleased]`。
+- **引擎版本**：语义化版本 `v0.x.y`，v0.x 允许破坏性变更但须在 `CHANGELOG.md` 与迁移说明标注；当前 `v0.5.0`、协议 v1；Phase 5 M1–M4 的 opt-in HMR 已随 0.5.0 发布。
 - **依赖锁定与发布物**：`go.mod` 固定 Go 版本、MyGo/moejs/esbuild 与 `tool`（含 `tsgo`），无 `package.json`/`package-lock.json`；发布物为 Go 模块/CLI、TSX 源码与类型声明（虚拟模块/工作区包而非 npm 发布物）、文档与示例；旧产物按 `minEngineVersion` 兼容，新特性在旧引擎上可能降级，需按 `CHANGELOG.md` 重建。

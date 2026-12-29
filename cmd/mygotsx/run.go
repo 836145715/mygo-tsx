@@ -23,7 +23,7 @@ func run(argv []string, stdout, stderr io.Writer) int {
 		_, _ = io.WriteString(out, usage())
 		return 0
 	case "--version", "-v":
-		_, _ = fmt.Fprintln(out, "0.4.0")
+		_, _ = fmt.Fprintln(out, "0.5.0")
 		return 0
 	case "build":
 		return runBuildCommand(argv[1:], out, errOut)

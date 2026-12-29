@@ -2,7 +2,7 @@
 
 **面向 MyGo 的通用 TSX 动态 UI 运行时与工具链**：基于 MyGo 1.0（纯 Go GPU 自绘 UI）与 moejs（纯 Go JS 沙箱引擎），为 MyGo 应用提供原生 TSX 界面开发能力、高开发效率、运行时 UI 加载与热加载。
 
-当前版本 **v0.4.0**（协议 v1，`minEngineVersion: 0.4.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–4 已完成；Phase 5 **M1–M4** 为 **Unreleased / opt-in** 同 Session HMR 能力（模块注册表、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr`、DevBridge schema v1 HotUpdate/Reload 回退、发布剥离与真实窗口 smoke），默认与 `--release` 发布产物不携带 HMR/source map。路线图见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
+当前版本 **v0.5.0**（协议 v1，`minEngineVersion: 0.5.0`，变更见 [`CHANGELOG.md`](./CHANGELOG.md)）。Phase 0–5 已完成，工具链完全 Go-only；Phase 5 **M1–M4** 为 **opt-in** 同 Session HMR 能力（模块注册表、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr`、DevBridge schema v1 HotUpdate/Reload 回退、发布剥离与真实窗口 smoke），默认与 `--release` 发布产物不携带 HMR/source map。路线图见 [`docs/03-roadmap.md`](./docs/03-roadmap.md)。
 
 ## 核心特性
 
@@ -65,7 +65,7 @@ go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --module-id demo
 go run ./cmd/mygotsx dev src/ui.tsx --outfile dist/ui.js \
   --manifest dist/manifest.json --on-build "echo build event"
 
-# opt-in HMR 开发构建与增量监听（Phase 5，Unreleased）：
+# opt-in HMR 开发构建与增量监听（Phase 5，opt-in）：
 go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --hmr
 go run ./cmd/mygotsx dev src/ui.tsx --hmr --outfile dist/ui.js --manifest dist/manifest.json
 
@@ -113,7 +113,7 @@ go test ./internal/drift/... -count=1  # 漂移检查辅助函数自测
 
 ## 当前状态与限制
 
-- **版本与工具链**：`v0.4.0`，协议 v1，`minEngineVersion` 默认 `0.4.0`；Go-only 工具链（无 Node/npm）：Go 1.27.3、MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild Go module `0.28.2`（仅 `compiler/`/CLI），TypeScript 类型检查通过 `go tool tsgo`（版本由 `go.mod` tool 指令锁定）。
+- **版本与工具链**：`v0.5.0`，协议 v1，`minEngineVersion` 默认 `0.5.0`；Go-only 工具链（无 Node/npm）：Go 1.27.3、MyGo `v1.0.0-beta.17`、moejs `v0.1.1`、esbuild Go module `0.28.2`（仅 `compiler/`/CLI），TypeScript 类型检查通过 `go tool tsgo`（版本由 `go.mod` tool 指令锁定）。
 - **热重载**：`Instance.Reload` 为整 Session 重建，失败回滚保留旧 UI，JS 局部状态默认重置（可用 `defineDevState` 粗粒度快照或 Instance store `createStore`/`Instance.Store()` 保留显式键控状态，Close 清空）。Phase 5 M1–M4 opt-in HMR 支持未变模块/state cell/组件树复用、`hot.accept/dispose/data`、样式快刷、DevMode source map 与 opt-in DevTools JSON 快照；发布用默认或 `--release` 构建。详见 [`docs/hot-reload.md`](./docs/hot-reload.md)。
 - **类型绑定**：`RegisterService` 同步支持 JSON 形状方法；首参 `context.Context` 自动异步返回 Promise（Close/Reload 取消 ctx，Go error/panic reject）；事件订阅不支持。详见 [`docs/typed-bindings.md`](./docs/typed-bindings.md)。
 - **样式与图形**：只支持原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不支持 CSS 字符串/class/Tailwind；动画为声明式（无 JS 逐帧 rAF/关键帧编排/Draggable）；`Image` 只接受 `data:` URL 或 SVG 标记，不读取本地路径；`ShaderBox` 默认仅白名单预设，自定义 Kage 源码需宿主显式 `TrustCustomShaders`。

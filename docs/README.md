@@ -2,7 +2,7 @@
 
 mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链，提供原生 TSX 界面开发、运行时 UI 加载与热加载。仓库为 Go-only 工具链（无需 npm / Node / `node_modules` / `tsc`；`@mygo-tsx/core` 等是虚拟模块 / tsconfig `paths` 说明符而非 npm 包）。
 
-**当前状态一句话**：版本 `v0.4.0`（协议 v1），Phase 0–4 已完成；Phase 5 M1–M4 为 **Unreleased / opt-in** 同 Session HMR 能力（`--hmr` / `dev --hmr`，默认与 `--release` 发布产物不携带 HMR/map），详见 [CHANGELOG.md](../CHANGELOG.md) 与 [hot-reload.md](./hot-reload.md)。
+**当前状态一句话**：版本 `v0.5.0`（协议 v1，Go-only 工具链），Phase 0–5 已完成；Phase 5 M1–M4 为 **opt-in** 同 Session HMR 能力（`--hmr` / `dev --hmr`，默认与 `--release` 发布产物不携带 HMR/map），详见 [CHANGELOG.md](../CHANGELOG.md) 与 [hot-reload.md](./hot-reload.md)。
 
 ## 5 分钟路径
 

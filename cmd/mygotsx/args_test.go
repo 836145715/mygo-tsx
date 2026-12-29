@@ -47,7 +47,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestRunHelpVersionAndUnknownCommand(t *testing.T) {
 	var out, errBuf bytes.Buffer
-	if code := run([]string{"--version"}, &out, &errBuf); code != 0 || strings.TrimSpace(out.String()) != "0.4.0" {
+	if code := run([]string{"--version"}, &out, &errBuf); code != 0 || strings.TrimSpace(out.String()) != "0.5.0" {
 		t.Fatalf("--version code=%d out=%q err=%q", code, out.String(), errBuf.String())
 	}
 	out.Reset()

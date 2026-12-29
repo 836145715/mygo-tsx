@@ -2,7 +2,7 @@
 
 export const __mygo_tsx_meta__ = {
   protocolVersion: 1,
-  minEngineVersion: "0.4.0",
+  minEngineVersion: "0.5.0",
 };
 
 export const Fragment = Symbol.for("mygo-tsx.fragment");
