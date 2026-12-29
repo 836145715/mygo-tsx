@@ -27,6 +27,7 @@ CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 最小 Go 宿主：
 
 ```go
+ctx := context.Background()
 src, err := mygotsx.FromFile("dist/ui.js")
 if err != nil { /* ... */ }
 

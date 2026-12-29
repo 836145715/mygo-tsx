@@ -145,6 +145,7 @@ mygo-tsx/
 ├── compiler/                       # 可选 Go 子包：esbuild Go API 内存编译（TransformTSX / LoadTSX）
 ├── archive/                        # 可选 Go 子包：.mygopkg 归档格式、Ed25519 签名/校验、CLI 实现
 ├── bindinggen/                     # typed Go service 的 TypeScript 声明生成库（标准库 go list/parser/types）
+├── examples/typed-bindings/bindings/  # 参考示例的 typed service 定义（Go struct + 生成声明）
 ├── cmd/
 │   ├── mygopkg/                    # mygopkg pack | verify | keygen
 │   └── mygotsx-bindings/           # mygotsx-bindings --pkg --out [--check] [--bind]

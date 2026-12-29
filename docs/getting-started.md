@@ -151,7 +151,7 @@ CGO_ENABLED=0 go build -o bin/counter ./examples/counter
 ./bin/counter
 ```
 
-(locate `dist/ui.js` via `MYGO_TSX_UI` or run `go run ./examples/counter` from repository root after building.)
+如需指定其他产物路径，设置 `MYGO_TSX_UI`；也可在仓库根目录构建后用 `go run ./examples/counter` 运行。
 
 无头验证（无需显示器）：
 
