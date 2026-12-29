@@ -48,13 +48,15 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 		TrustedShaders: e.opts.TrustCustomShaders,
 	})
 	inst := &Instance{engine: e, id: id, adapter: adapter, lifecycle: newCtxLock(), lastOpts: opts}
+	inst.store = newInstanceStore(inst)
 	inst.meta = meta
 	inst.hmrEnabled = meta.Format == protocol.FormatHMR
 	inst.reloadStatus = ReloadStatus{Generation: 1, LastSuccessGeneration: 1, LastOK: true}
 	adapter.SetReloadInfo(inst.adapterReloadInfo())
 	inst.cleanups = append(inst.cleanups, hs.runCleanups)
 
-	sess, err := inst.newSession(ctx, mod, mods, hs, opts, nil, nil)
+	storeBinding := newSessionStoreBinding(inst.store, false, 1)
+	sess, err := inst.newSession(ctx, mod, mods, hs, opts, nil, nil, storeBinding)
 	if err != nil {
 		inst.runCleanupsLocked()
 		return nil, err
@@ -89,6 +91,7 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 		inst.runCleanupsLocked()
 		return nil, err
 	}
+	storeBinding.Commit()
 	adapter.SetRoot(rootID)
 	inst.storeLastSource(mod.Hash(), src, data)
 	// The fresh Session mounted before Render binds a size; replay the

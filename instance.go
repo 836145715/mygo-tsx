@@ -44,7 +44,7 @@ func (ins *Instance) runCleanupsLocked() {
 	}
 }
 
-func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, opts MountOptions, dispatcher reconciler.Dispatcher, onError func(error)) (*reconciler.Session, error) {
+func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods []runtime.HostModule, hs *hostSession, opts MountOptions, dispatcher reconciler.Dispatcher, onError func(error), storeHost reconciler.StoreHost) (*reconciler.Session, error) {
 	if dispatcher == nil {
 		dispatcher = ins.adapter
 	}
@@ -71,7 +71,8 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 			w, h, ok := ins.adapter.WindowSize()
 			return float64(w), float64(h), ok
 		},
-		OnError: onError,
+		OnError:   onError,
+		StoreHost: storeHost,
 	})
 	if err != nil {
 		return nil, err
@@ -175,6 +176,9 @@ func (ins *Instance) Close() error {
 	ins.closed.Store(true)
 	ins.active.Store(nil)
 	ins.runCleanupsLocked()
+	if ins.store != nil {
+		ins.store.Close()
+	}
 	return nil
 }
 

@@ -247,7 +247,8 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	// Session remains live. Nothing touches the adapter until commit.
 	stagedDisp := newStagedDispatcher(ins.adapter)
 	errRec := &stagedErrorRecorder{}
-	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts, stagedDisp, errRec.record)
+	storeBinding := newSessionStoreBinding(ins.store, true, ins.ReloadStatus().Generation+1)
+	sess, err := ins.newSession(ctx, mod, mods, hs, ins.lastOpts, stagedDisp, errRec.record, storeBinding)
 	if err != nil {
 		abortStaged(nil, stagedDisp, hs)
 		if ctx.Err() != nil {
@@ -303,6 +304,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	ins.runCleanupsLocked()
 	ins.session = sess
 	ins.cleanups = append(ins.cleanups, hs.runCleanups)
+	storeBinding.Commit()
 	ins.adapter.SetRoot(rootID)
 	ins.adapter.BeginSession(sess)
 	sess.SetOnError(ins.recordError)

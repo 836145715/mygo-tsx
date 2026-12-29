@@ -123,6 +123,8 @@ type Instance struct {
 	devStateMu      sync.Mutex
 	devStateEnabled bool
 	devStateHooks   DevStateHooks
+
+	store *InstanceStore
 }
 
 // hostSession is the per-Session HostSession implementation running cleanup
