@@ -34,8 +34,8 @@ func requireGalleryMetrics(t *testing.T) {
 
 const (
 	galleryThemeLight = "theme: light / accent: Violet / reduce-motion: off"
-	galleryButtonSum = "Style a single action and respond to activation with OnClick."
-	galleryInputSum  = "Edit a single line of text using a native editor."
+	galleryButtonSum  = "Style a single action and respond to activation with OnClick."
+	galleryInputSum   = "Edit a single line of text using a native editor."
 )
 
 func galleryHeapBytes() uint64 {
@@ -147,6 +147,69 @@ func measureGalleryInstancesHeap(t *testing.T, src mygotsx.ModuleSource, n int, 
 	tt.Close()
 	runtime.GC()
 	return h
+}
+
+// TestGalleryMetricsMemoryBreakdown attributes the marginal Session memory
+// into the JS Session tree (load without rendering), adapter/session state
+// after UI application (Tester closed) and the headless MyGo UI tree itself.
+func TestGalleryMetricsMemoryBreakdown(t *testing.T) {
+	requireGalleryMetrics(t)
+	uiPath := buildGalleryUI(t)
+	src, err := mygotsx.FromFile(uiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := galleryEmptyTesterHeap(t)
+	run := func(mode string, n int) int64 {
+		eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
+		instances := make([]*mygotsx.Instance, 0, n)
+		for i := 0; i < n; i++ {
+			instances = append(instances, loadGalleryInstance(t, eng, src, i))
+		}
+		var tt *ui.Tester
+		if mode != "no-ui" {
+			tt = ui.NewTester(func() {
+				ui.Row().Children(func() {
+					for _, ins := range instances {
+						ins.Render()
+					}
+				})
+			}, 1200, 700)
+			deadline := time.Now().Add(10 * time.Second)
+			for !galleryReady(tt) {
+				tt.Frame()
+				for _, ins := range instances {
+					if err := ins.Err(); err != nil {
+						t.Fatalf("%s: %v", mode, err)
+					}
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s: timed out waiting for render", mode)
+				}
+			}
+			if mode == "no-tester-tree" {
+				tt.Close()
+				tt = nil
+			}
+		}
+		h := galleryHeapBytes()
+		if tt != nil {
+			tt.Close()
+		}
+		for _, ins := range instances {
+			_ = ins.Close()
+		}
+		instances = nil
+		runtime.GC()
+		return int64(h) - int64(base)
+	}
+	for _, mode := range []string{"no-ui", "full", "no-tester-tree"} {
+		h1 := run(mode, 1)
+		h4 := run(mode, 4)
+		marginal := float64(h4-h1) / 3
+		t.Logf("breakdown %-15s N=1 delta %d B (%.2f MiB), N=4 delta %d B, marginal %.0f B (%.2f MiB)",
+			mode, h1, float64(h1)/(1024*1024), h4, marginal, marginal/(1024*1024))
+	}
 }
 
 func TestGalleryMetricsMemory(t *testing.T) {
@@ -289,19 +352,21 @@ func TestGalleryMetricsLatency(t *testing.T) {
 	reportGalleryLatency(t, "theme toggle", themeDurations)
 
 	accents := []string{"Neutral", "Violet", "Blue", "Green", "Amber", "Orange", "Coral", "Rose"}
-	// Current accent is Violet (index 1). Warm up accent cycle.
-	for i := 0; i < 8; i++ {
+	// Current accent is Violet (index 1). Warm up two full accent cycles.
+	accentIdx := 1
+	for i := 0; i < len(accents)*2; i++ {
+		accentIdx = (accentIdx + 1) % len(accents)
+		want := "theme: light / accent: " + accents[accentIdx] + " / reduce-motion: off"
 		if err := tt.Click("Next accent"); err != nil {
 			t.Fatalf("warmup click accent: %v", err)
 		}
 		waitGalleryLatency(t, tt, ins, func() bool {
-			return tt.HasExactText("theme: light / accent: Violet / reduce-motion: off")
+			return tt.HasExactText(want)
 		}, "warmup accent cycle")
 	}
 
 	const accentSamples = 60
 	accentDurations := make([]time.Duration, 0, accentSamples)
-	accentIdx := 1 // Violet
 	for i := 0; i < accentSamples; i++ {
 		accentIdx = (accentIdx + 1) % len(accents)
 		want := "theme: light / accent: " + accents[accentIdx] + " / reduce-motion: off"
