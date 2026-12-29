@@ -11,7 +11,7 @@ import (
 )
 
 // baseEvent is the schema v1 manifest shape shared by Reload events and
-// failed HMR events. Field order matches the Node CLI's JSON output.
+// failed HMR events. Field order matches the schema v1 JSON contract.
 type baseEvent struct {
 	Schema          int     `json:"schema"`
 	Mode            string  `json:"mode"`
@@ -71,7 +71,7 @@ func newBaseEvent(mode string, generation uint64, ok bool, outfile, entry, modul
 }
 
 // writeManifestEvent validates ev through devbridge (single schema v1
-// contract) and atomically writes the Node-compatible manifest JSON.
+// contract) and atomically writes the schema v1 manifest JSON.
 func writeManifestEvent(path string, ev any, validate devbridge.Event) error {
 	if path == "" {
 		return nil

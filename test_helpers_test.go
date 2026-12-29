@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,9 +12,22 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testwait"
 	"mygotsx/protocol"
 )
+
+// TestCLICallbackHelper is invoked as a subprocess by dev --on-build/--on-reload
+// commands in CLI integration tests; it records the MYGO_TSX_RELOAD_* env as
+// one JSON line in MYGO_TSX_TEST_CALLBACK_LOG.
+func TestCLICallbackHelper(t *testing.T) {
+	if os.Getenv(testcli.CallbackEnv) == "" {
+		t.Skip("callback helper process only")
+	}
+	if err := testcli.RunCallback(); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func waitCond(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
 	t.Helper()

@@ -1,12 +1,12 @@
 // Command smoke-window is the real-window smoke app for mygo-tsx: it opens a
-// real MyGo window and loads TSX built by @mygo-tsx/cli. While an automation
+// real MyGo window and loads TSX built by the Go mygotsx CLI. While an automation
 // socket is requested (MYGO_AUTOMATION=...), the app also exposes a small
 // "Smoke" menu used by the end-to-end smoke test to trigger host-side Reload,
 // Instance.Close and window Close paths.
 //
 // Build & run:
 //
-//	npm run build:smoke-window
+//	go run ./cmd/mygotsx build examples/smoke-window/src/ui.tsx --outfile examples/smoke-window/dist/ui.js
 //	CGO_ENABLED=0 go run ./examples/smoke-window
 //
 // Real-window automation smoke:
@@ -141,7 +141,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := demo.FindUI("smoke-window", "build:smoke-window")
+	uiPath, err := demo.FindUI("smoke-window")
 	if err != nil {
 		log.Fatal(err)
 	}

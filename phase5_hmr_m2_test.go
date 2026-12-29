@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/compiler"
+	"mygotsx/internal/testcli"
 )
 
 const hmrM2ChildStore = `
@@ -642,11 +642,6 @@ export default function App() { return <Column><Child label="%s" /></Column>; }
 // state cells compatibly with Go compiler updates: component-only updates
 // produced by TransformFSHMR preserve the CLI-initialized signal value.
 func TestCLIHMRStateCellParity(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	files := map[string]string{
 		"src/panel.tsx": hmrM2CellPanel("cli-panel-v1", 0),
@@ -665,12 +660,7 @@ func TestCLIHMRStateCellParity(t *testing.T) {
 	}
 	writeAll()
 	outfile := filepath.Join(dir, "dist", "ui.js")
-	cmd := exec.Command("node", cli, "build", "src/ui.tsx", "--outfile", outfile, "--hmr")
-	cmd.Dir = dir
-	cmd.WaitDelay = 3 * time.Second
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("cli build --hmr failed: %v\n%s", err, out)
-	}
+	testcli.Build(t, dir, "src/ui.tsx", outfile, "--hmr")
 	eng := mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: true, ExecTimeout: 2 * time.Second})
 	src, err := mygotsx.FromFile(outfile)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	mygotsx "mygotsx"
 	"mygotsx/compiler"
 	"mygotsx/devbridge"
+	"mygotsx/internal/testcli"
 	"mygotsx/protocol"
 )
 
@@ -81,17 +82,12 @@ func nextDevEvent(t *testing.T, ch <-chan devbridge.Event, what string, pred fun
 }
 
 func TestCLIDevHMRIncrementalManifestUpdateAndRollback(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	writeCLIHMRDevFile(t, dir, "src/ui.tsx", cliHMRDevV1)
 	outfile := filepath.Join(dir, "dist", "ui.js")
 	manifestPath := filepath.Join(dir, "manifest.json")
 
-	cmd := exec.Command("node", cli, "dev", "src/ui.tsx", "--hmr", "--outfile", outfile, "--manifest", manifestPath)
+	cmd := exec.Command(testcli.CLI(t), "dev", "src/ui.tsx", "--hmr", "--outfile", outfile, "--manifest", manifestPath)
 	cmd.Dir = dir
 	cmd.WaitDelay = 2 * time.Second
 	logPath := filepath.Join(t.TempDir(), "cli-dev-hmr.log")
@@ -297,11 +293,6 @@ func readFileOrEmpty(path string) string {
 }
 
 func TestCLIReleaseBuildStripsHMRAndSourceMaps(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	writeCLIHMRDevFile(t, dir, "src/ui.tsx", `
 import { Column, Text } from "@mygo-tsx/core";
@@ -309,8 +300,8 @@ export default function App() { return <Column><Text>release-strip</Text></Colum
 `)
 	runBuild := func(extra ...string) (string, string, error) {
 		outfile := filepath.Join(dir, "dist", "ui-"+strings.Join(extra, "_")+".js")
-		args := append([]string{cli, "build", "src/ui.tsx", "--outfile", outfile}, extra...)
-		cmd := exec.Command("node", args...)
+		args := append([]string{"build", "src/ui.tsx", "--outfile", outfile}, extra...)
+		cmd := exec.Command(testcli.CLI(t), args...)
 		cmd.Dir = dir
 		cmd.WaitDelay = 3 * time.Second
 		out, err := cmd.CombinedOutput()

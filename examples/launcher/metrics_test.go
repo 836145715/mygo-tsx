@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -15,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testcli"
 )
 
 // These measurement tests are opt-in because they allocate many Sessions and
@@ -34,19 +34,13 @@ func requireLauncherMetrics(t *testing.T) {
 func buildTSXSource(t *testing.T, name, source string) string {
 	t.Helper()
 	root := repoRoot(t)
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	entry := filepath.Join(dir, name+".tsx")
 	out := filepath.Join(dir, name+".js")
 	if err := os.WriteFile(entry, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("node", cli, "build", entry, "--outfile", out)
-	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("CLI build %s failed: %v\n%s", name, err, output)
-	}
+	testcli.Build(t, root, entry, out)
 	return out
 }
 

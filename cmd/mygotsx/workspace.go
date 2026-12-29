@@ -41,8 +41,8 @@ func relativePath(base, p string) string {
 
 // compileFS chooses the fs.FS root and slash-separated entry path used for
 // compiler.TransformFS/TransformFSHMR. Entries under the working directory are
-// addressed relative to cwd (matching the Node CLI's stable module IDs); entries
-// elsewhere fall back to their volume root so absolute entry paths still build.
+// addressed relative to cwd so module IDs stay stable; entries elsewhere fall
+// back to their volume root so absolute entry paths still build.
 func compileFS(cwd, entryAbs string) (fsys fs.FS, entryRel string) {
 	cleanCwd := filepath.Clean(cwd)
 	cleanEntry := filepath.Clean(entryAbs)
@@ -57,8 +57,7 @@ func compileFS(cwd, entryAbs string) (fsys fs.FS, entryRel string) {
 // workspacePackages exposes the optional mygoui-tsx reference library to
 // compiler.TransformFS from the workspace packages directory. It searches the
 // working directory and its ancestors, then the executable directory and its
-// ancestors, mirroring the Node CLI's fixed sibling-package resolution for the
-// common repo layout.
+// ancestors, for the common repo layout.
 func workspacePackages(cwd string) []compiler.PackageSource {
 	if dir := findWorkspacePackage(cwd); dir != "" {
 		return []compiler.PackageSource{{

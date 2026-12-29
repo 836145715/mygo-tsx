@@ -25,7 +25,8 @@ type buildOptions struct {
 }
 
 // buildOnce compiles one artifact using the Go compiler packages and writes it
-// to outfile when write is set. It mirrors packages/cli/src/build.mjs.
+// to outfile when write is set. It is the single build implementation shared
+// by the build and dev commands.
 func buildOnce(ctx context.Context, opts buildOptions) ([]byte, error) {
 	if opts.hmr && opts.release {
 		return nil, errors.New("--hmr and --release are mutually exclusive (HMR artifacts are development-only)")
@@ -123,7 +124,7 @@ func rewriteMetaModuleID(code []byte, moduleID string) ([]byte, error) {
 	return out, nil
 }
 
-// formatErrorMessage renders compiler errors in the CLI's esbuild-style form
+// formatErrorMessage renders compiler errors in the CLI's location form
 // (file:line:column: message) instead of repeating the "compile error:" prefix
 // that protocol.CompileError.Error() already includes.
 func formatErrorMessage(err error) string {

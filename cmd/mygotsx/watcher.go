@@ -10,10 +10,9 @@ import (
 	"time"
 )
 
-// pollWatcher is a portable polling replacement for the Node CLI's fs.watch
-// plus entry-content poll. It scans the watched directory recursively for
-// source files matching the Node CLI's extension filter and reports a change
-// whenever a file's content hash appears, disappears or changes.
+// pollWatcher is a portable polling watcher. It scans the watched directory
+// recursively for source files matching the CLI extension filter and reports a
+// change whenever a file's content hash appears, disappears or changes.
 type pollWatcher struct {
 	root     string
 	entry    string

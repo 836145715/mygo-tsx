@@ -115,8 +115,8 @@ func runDev(ctx context.Context, args parsedArgs, cwd string, stdout, stderr io.
 	return runWatchLoop(ctx, changes, rebuild)
 }
 
-// runWatchLoop debounces change notifications by 50ms (matching the Node CLI)
-// and runs rebuild until ctx is canceled.
+// runWatchLoop debounces change notifications by 50ms and runs rebuild until
+// ctx is canceled.
 func runWatchLoop(ctx context.Context, changes <-chan struct{}, rebuild func(reason string)) int {
 	var timer *time.Timer
 	var timerC <-chan time.Time

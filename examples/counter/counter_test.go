@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testwait"
 )
 
@@ -27,15 +27,9 @@ func repoRoot(t *testing.T) string {
 func buildExampleUI(t *testing.T) string {
 	t.Helper()
 	root := repoRoot(t)
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	entry := filepath.Join(root, "examples", "counter", "src", "ui.tsx")
 	out := filepath.Join(t.TempDir(), "ui.js")
-	cmd := exec.Command("node", cli, "build", entry, "--outfile", out)
-	cmd.Dir = root
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("CLI build failed (run `npm install` first): %v\n%s", err, output)
-	}
+	testcli.Build(t, root, entry, out)
 	return out
 }
 
@@ -195,7 +189,7 @@ func TestExampleDistExistsOptional(t *testing.T) {
 	root := repoRoot(t)
 	p := filepath.Join(root, "examples", "counter", "dist", "ui.js")
 	if _, err := os.Stat(p); err != nil {
-		t.Skip("dist/ui.js not built; run `npm run build:example` to build it")
+		t.Skip("dist/ui.js not built; run `go run ./cmd/mygotsx build examples/counter/src/ui.tsx --outfile examples/counter/dist/ui.js` to build it")
 	}
 	src, err := mygotsx.FromFile(p)
 	if err != nil {

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mygotsx/internal/testcli"
 )
 
 const smokeHMRFX = `import {
@@ -108,10 +110,6 @@ func TestRealWindowHMRSmoke(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	repoRoot, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
 	_, binPath := buildSmokeArtifacts(t, tmp)
 
 	fixtureDir := filepath.Join(tmp, "fixture")
@@ -123,9 +121,7 @@ func TestRealWindowHMRSmoke(t *testing.T) {
 	outfile := filepath.Join(fixtureDir, "dist", "ui.js")
 	manifest := filepath.Join(fixtureDir, "manifest.json")
 
-	cli := exec.Command("node", filepath.Join(repoRoot, "packages", "cli", "bin", "mygo-tsx.mjs"),
-		"dev", "src/ui.tsx", "--hmr", "--outfile", outfile, "--manifest", manifest)
-	cli.Dir = fixtureDir
+	cli := testcli.Command(t, fixtureDir, "dev", "src/ui.tsx", "--hmr", "--outfile", outfile, "--manifest", manifest)
 	cli.WaitDelay = 2 * time.Second
 	cliLogs := &lockedBuffer{}
 	cli.Stdout = cliLogs

@@ -7,7 +7,7 @@
 //
 // Build & run:
 //
-//	npm run build:launcher
+//	go run ./cmd/mygotsx build examples/launcher/src/ui.tsx --outfile examples/launcher/dist/ui.js
 //	CGO_ENABLED=0 go run ./examples/launcher
 //
 // Real-window automation smoke (opt-in):
@@ -56,7 +56,7 @@ func newLauncherHost() *launcherHost {
 			"commands": {
 				{Key: "open-docs", Text: "Open documentation", Detail: "Requirements, architecture and roadmap docs", Path: "docs/01-requirements.md", Kind: "command"},
 				{Key: "open-readme", Text: "Open README", Detail: "Project overview and usage", Path: "README.md", Kind: "command"},
-				{Key: "build-examples", Text: "Build TSX examples", Detail: "Run npm run build:examples", Path: "package.json", Kind: "command"},
+				{Key: "build-examples", Text: "Build TSX examples", Detail: "Run go run ./cmd/mygotsx build examples/<name>/src/ui.tsx --outfile examples/<name>/dist/ui.js", Path: "cmd/mygotsx", Kind: "command"},
 				{Key: "reload-plugin", Text: "Reload launcher plugin", Detail: "Rebuild Session from dist/ui.js", Path: "examples/launcher/dist/ui.js", Kind: "command"},
 				{Key: "inspect-ci", Text: "Inspect CI workflow", Detail: "Windows + macOS GitHub Actions", Path: ".github/workflows/ci.yml", Kind: "command"},
 			},
@@ -275,7 +275,7 @@ func main() {
 		})
 	}
 
-	uiPath, err := demo.FindUI("launcher", "build:launcher")
+	uiPath, err := demo.FindUI("launcher")
 	if err != nil {
 		log.Fatal(err)
 	}

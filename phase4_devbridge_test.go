@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/devbridge"
+	"mygotsx/internal/testcli"
 	"mygotsx/internal/testutil"
 	"mygotsx/protocol"
 )
@@ -36,30 +38,21 @@ export function __mygo_dispatch() {}
 }
 
 func TestCLIDevGenericBuildNotificationsAndManifestSchema(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	entry := filepath.Join(dir, "ui.tsx")
 	outfile := filepath.Join(dir, "dist", "ui.js")
 	manifest := filepath.Join(dir, "manifest.json")
 	marker := filepath.Join(dir, "notify.txt")
-	callback := filepath.Join(dir, "notify.mjs")
 	if err := os.WriteFile(entry, []byte(`import { Column, Text } from "@mygo-tsx/core"; export default function App(){ return <Column><Text>cli-bridge-v1</Text></Column>; }`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cb := fmt.Sprintf(`import fs from "node:fs";
-const err = (process.env.MYGO_TSX_RELOAD_ERROR || "").replace(/\s+/g, " ").trim();
-fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_RELOAD_OK, process.env.MYGO_TSX_RELOAD_GENERATION, err].join("|") + "\n");
-`, marker)
-	if err := os.WriteFile(callback, []byte(cb), 0o644); err != nil {
+	onBuild, err := testcli.CallbackCommand("TestCLICallbackHelper")
+	if err != nil {
 		t.Fatal(err)
 	}
-	onBuild := fmt.Sprintf(`node "%s"`, callback)
-	cmd := exec.Command("node", cli, "dev", entry, "--outfile", outfile, "--manifest", manifest, "--on-build", onBuild)
-	cmd.Dir = root
+	cmd := exec.Command(testcli.CLI(t), "dev", entry, "--outfile", outfile, "--manifest", manifest, "--on-build", onBuild)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), testcli.CallbackEnv+"="+marker)
 	cmd.WaitDelay = 2 * time.Second
 	logPath := filepath.Join(os.TempDir(), fmt.Sprintf("mygotsx-cli-bridge-%d.log", time.Now().UnixNano()))
 	logFile, _ := os.Create(logPath)
@@ -104,19 +97,17 @@ fs.appendFileSync(%q, [process.env.MYGO_TSX_RELOAD_SCHEMA, process.env.MYGO_TSX_
 		return m
 	}
 	markerHas := func(wantOK string, minGen int) bool {
-		for _, line := range strings.Split(testutil.ReadFileMaybe(marker), "\n") {
-			parts := strings.SplitN(line, "|", 4)
-			if len(parts) < 3 || parts[0] != "1" || parts[1] != wantOK {
+		for _, rec := range testcli.ReadCallbackRecords(marker) {
+			if rec.Schema != "1" || rec.OK != wantOK {
 				continue
 			}
-			var gen int
-			if _, err := fmt.Sscanf(parts[2], "%d", &gen); err == nil && gen >= minGen {
+			if gen, err := strconv.Atoi(rec.Generation); err == nil && gen >= minGen {
 				return true
 			}
 		}
 		return false
 	}
-	// The build/completion marker is written by a separate Node callback
+	// The build/completion marker is written by a separate callback helper
 	// process; under parallel `go test ./...` load its startup can be delayed,
 	// so allow the same 30s budget as TestCLIDevWatchRebuildNotifyManifest.
 	waitCondFile("initial build + on-build", 30*time.Second, func() bool {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +14,7 @@ import (
 
 	mygotsx "mygotsx"
 	"mygotsx/compiler"
+	"mygotsx/internal/testcli"
 	"mygotsx/protocol"
 )
 
@@ -726,11 +726,6 @@ func TestDevToolsOptInSnapshotAndReleaseIsolation(t *testing.T) {
 }
 
 func TestCLIHMRM3StyleAndSourceMapParity(t *testing.T) {
-	root, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli := filepath.Join(root, "packages", "cli", "bin", "mygo-tsx.mjs")
 	dir := t.TempDir()
 	write := func(name, content string) {
 		full := filepath.Join(dir, filepath.FromSlash(name))
@@ -743,12 +738,7 @@ func TestCLIHMRM3StyleAndSourceMapParity(t *testing.T) {
 	}
 	write("src/ui.tsx", hmrM3StyleApp(`{ bg: "surface", p: 8, w: 120 }`))
 	outfile := filepath.Join(dir, "dist", "ui.js")
-	cmd := exec.Command("node", cli, "build", "src/ui.tsx", "--outfile", outfile, "--hmr")
-	cmd.Dir = dir
-	cmd.WaitDelay = 3 * time.Second
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("cli build --hmr failed: %v\n%s", err, out)
-	}
+	testcli.Build(t, dir, "src/ui.tsx", outfile, "--hmr")
 	artifact, err := os.ReadFile(outfile)
 	if err != nil {
 		t.Fatal(err)
@@ -767,8 +757,8 @@ func TestCLIHMRM3StyleAndSourceMapParity(t *testing.T) {
 	clickAndWait(t, tt, ins, "IncLocal", func() bool { return strings.Contains(hmrTexts(tt), "local=1") }, "CLI M3 local=1")
 	nodesBefore := ins.Stats().Nodes
 
-	// CLI artifact styles were registered by the JS builder; a Go-built
-	// style-only delta must apply to its style site without rerendering.
+	// CLI artifact styles were registered by the Go compiler builder; a
+	// direct style-only delta must apply to its style site without rerendering.
 	prev, err := compiler.TransformFSHMR(context.Background(), os.DirFS(dir), "src/ui.tsx")
 	if err != nil {
 		t.Fatalf("TransformFSHMR CLI prev: %v", err)
@@ -800,12 +790,7 @@ export default function App() {
   throw new Error("cli-sourcemap-boom");
 }
 `)
-	cmd = exec.Command("node", cli, "build", "src/ui.tsx", "--outfile", outfile, "--hmr")
-	cmd.Dir = dir
-	cmd.WaitDelay = 3 * time.Second
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("cli build --hmr error fixture failed: %v\n%s", err, out)
-	}
+	testcli.Build(t, dir, "src/ui.tsx", outfile, "--hmr")
 	artifact, err = os.ReadFile(outfile)
 	if err != nil {
 		t.Fatal(err)
