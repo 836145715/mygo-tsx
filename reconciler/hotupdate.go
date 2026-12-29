@@ -1,0 +1,182 @@
+package reconciler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strconv"
+
+	"mygotsx/protocol"
+)
+
+// HotUpdateManifest is the JSON metadata passed alongside a classic-script
+// hot update payload. It mirrors the compiler HMRManifest shape; the kernel
+// script carries the same active module list in its begin() transaction call.
+type HotUpdateManifest struct {
+	HMRSchema       int      `json:"hmrSchema,omitempty"`
+	Generation      uint64   `json:"generation,omitempty"`
+	Entry           string   `json:"entry,omitempty"`
+	ActiveModuleIDs []string `json:"activeModuleIds,omitempty"`
+	UpdatedModules  []string `json:"updatedModules,omitempty"`
+	RemovedModules  []string `json:"removedModules,omitempty"`
+}
+
+// HotUpdateResult is the outcome of one same-Session HMR transaction.
+type HotUpdateResult struct {
+	Generation           uint64
+	Entry                string
+	UpdatedModules       []string
+	AddedModules         []string
+	RemovedModules       []string
+	DisposedModules      []string
+	RerenderedComponents int
+	PreservedInstances   int
+	RenderFailures       int
+	RolledBack           bool
+}
+
+type kernelHotResult struct {
+	Generation     uint64   `json:"generation"`
+	Entry          string   `json:"entry"`
+	Updated        []string `json:"updated"`
+	Added          []string `json:"added"`
+	Removed        []string `json:"removed"`
+	Disposed       []string `json:"disposed"`
+	Rerendered     int      `json:"rerendered"`
+	Preserved      int      `json:"preserved"`
+	RenderFailures int      `json:"renderFailures"`
+}
+
+// ApplyHotUpdate runs one same-Session HMR update transaction. The classic
+// script is compiled and executed on this Session's existing event loop via
+// Script.RunClassicScript (no eval/new Function; works with
+// DisableDynamicCode), so Handle tables, host modules, the adapter and the
+// mounted UI remain the same Session. Module factories are evaluated in a
+// kernel transaction that rolls back registry/proxy state and keeps the old
+// UI on failure.
+//
+// Failures return *protocol.HotUpdateError with Stage compile/script/source/
+// cancel/closed and unwrap to the underlying structured error. Compile and
+// metadata failures never touch the runtime or UI; script-evaluation failures
+// roll back in the JS kernel (RolledBack=true) and are not reported as Session
+// errors (the old UI stays live). Fatal runtime failures (timeout/memory limit)
+// mark the Session Script failed and require Instance.Reload.
+func (s *Session) ApplyHotUpdate(ctx context.Context, entry string, manifest, script []byte) (HotUpdateResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if s.closed.Load() {
+		return HotUpdateResult{}, protocol.ErrClosed
+	}
+	s.hotUpdateAttempts.Add(1)
+	gen := s.hotUpdateGeneration.Load()
+	fail := func(stage string, err error, rolledBack bool) (HotUpdateResult, error) {
+		s.hotUpdateFailures.Add(1)
+		if rolledBack {
+			s.hotUpdateRollbacks.Add(1)
+		}
+		if err == nil {
+			err = errors.New("hot update failed")
+		}
+		return HotUpdateResult{Generation: gen, Entry: entry, RolledBack: rolledBack},
+			&protocol.HotUpdateError{Stage: stage, Generation: gen, Err: err}
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(protocol.HotUpdateStageCancel, &protocol.TimeoutError{Stage: "hot-update", Err: err}, false)
+	}
+	if s.script == nil {
+		return fail(protocol.HotUpdateStageClosed, protocol.ErrClosed, false)
+	}
+	if len(script) == 0 {
+		return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "empty hot update script"}, false)
+	}
+	var man HotUpdateManifest
+	if len(manifest) > 0 {
+		if err := json.Unmarshal(manifest, &man); err != nil {
+			return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "invalid hot update manifest JSON", Err: err}, false)
+		}
+		if man.HMRSchema != 0 && man.HMRSchema != protocol.HMRSchemaVersion {
+			return fail(protocol.HotUpdateStageSource, &protocol.ProtocolError{Reason: "unsupported HMR schema", ExpectedVersion: protocol.HMRSchemaVersion, ActualVersion: man.HMRSchema}, false)
+		}
+		if man.Entry != "" && entry != "" && man.Entry != entry {
+			return fail(protocol.HotUpdateStageSource, &protocol.BridgeError{Op: "hotUpdate", Reason: "manifest entry does not match update entry"}, false)
+		}
+		if entry == "" {
+			entry = man.Entry
+		}
+	}
+	scriptName := "hot-update.js"
+	if man.Generation > 0 {
+		scriptName = "hot-update-" + strconv.FormatUint(man.Generation, 10) + ".js"
+	}
+	raw, err := s.script.RunClassicScript(ctx, scriptName, string(script))
+	if err != nil {
+		stage := protocol.HotUpdateStageScript
+		mapped := err
+		if errors.Is(err, protocol.ErrClosed) {
+			stage = protocol.HotUpdateStageClosed
+		} else if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			stage = protocol.HotUpdateStageCancel
+		} else if code := protocol.CodeOf(err); code == protocol.CodeCompile {
+			stage = protocol.HotUpdateStageCompile
+		} else if code == protocol.CodeTimeout && ctx.Err() != nil {
+			stage = protocol.HotUpdateStageCancel
+		}
+		rolled := stage == protocol.HotUpdateStageScript && protocol.CodeOf(mapped) == protocol.CodeRuntime
+		return fail(stage, mapped, rolled)
+	}
+	text, ok := raw.(string)
+	if !ok || text == "" {
+		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{Op: "hotUpdate", Reason: "hot update script returned no result"}, false)
+	}
+	var kr kernelHotResult
+	if err := json.Unmarshal([]byte(text), &kr); err != nil {
+		return fail(protocol.HotUpdateStageScript, &protocol.BridgeError{Op: "hotUpdate", Reason: "invalid hot update result JSON", Err: err}, false)
+	}
+	result := HotUpdateResult{
+		Generation:           kr.Generation,
+		Entry:                kr.Entry,
+		UpdatedModules:       kr.Updated,
+		AddedModules:         kr.Added,
+		RemovedModules:       kr.Removed,
+		DisposedModules:      kr.Disposed,
+		RerenderedComponents: kr.Rerendered,
+		PreservedInstances:   kr.Preserved,
+		RenderFailures:       kr.RenderFailures,
+	}
+	if result.Entry == "" {
+		result.Entry = entry
+	}
+	s.hotUpdateGeneration.Store(result.Generation)
+	s.hotUpdateSuccesses.Add(1)
+	return result, nil
+}
+
+// HotUpdateGeneration returns the last successful HMR generation for this
+// Session (0 before the first successful update).
+func (s *Session) HotUpdateGeneration() uint64 { return s.hotUpdateGeneration.Load() }
+
+// HotUpdateAttempts returns how many ApplyHotUpdate calls started on this
+// Session.
+func (s *Session) HotUpdateAttempts() uint64 { return s.hotUpdateAttempts.Load() }
+
+// HotUpdateSuccesses returns how many hot updates succeeded.
+func (s *Session) HotUpdateSuccesses() uint64 { return s.hotUpdateSuccesses.Load() }
+
+// HotUpdateFailures returns how many hot updates failed.
+func (s *Session) HotUpdateFailures() uint64 { return s.hotUpdateFailures.Load() }
+
+// HotUpdateRollbacks returns how many failed hot updates rolled back a JS
+// registry transaction.
+func (s *Session) HotUpdateRollbacks() uint64 { return s.hotUpdateRollbacks.Load() }
+
+// ClearError clears the Session's sticky first-error record. It is used when
+// a later successful same-Session HMR update renders without component
+// failures so the error card/instance error state can recover, mirroring the
+// post-Reload recovery contract. It does not affect in-flight patches or UI
+// node state.
+func (s *Session) ClearError() {
+	s.errMu.Lock()
+	s.err = nil
+	s.errMu.Unlock()
+}

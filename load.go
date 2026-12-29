@@ -21,7 +21,7 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	if err := ctx.Err(); err != nil {
 		return nil, &protocol.TimeoutError{Stage: "load", Err: err}
 	}
-	name, data, err := (&Instance{engine: e}).readAndValidateSource(src)
+	name, data, meta, err := (&Instance{engine: e}).readAndValidateSource(src)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +48,8 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 		TrustedShaders: e.opts.TrustCustomShaders,
 	})
 	inst := &Instance{engine: e, id: id, adapter: adapter, lifecycle: newCtxLock(), lastOpts: opts}
+	inst.meta = meta
+	inst.hmrEnabled = meta.Format == protocol.FormatHMR
 	inst.reloadStatus = ReloadStatus{Generation: 1, LastSuccessGeneration: 1, LastOK: true}
 	adapter.SetReloadInfo(inst.adapterReloadInfo())
 	inst.cleanups = append(inst.cleanups, hs.runCleanups)

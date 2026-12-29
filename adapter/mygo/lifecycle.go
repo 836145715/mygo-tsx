@@ -103,6 +103,18 @@ func (a *Adapter) ShowError(err error) {
 	})
 }
 
+// ClearError clears the native error card and the last error recorded by the
+// adapter. It is safe to call from any goroutine and posts to the UI thread.
+func (a *Adapter) ClearError() {
+	a.Post(func() {
+		a.overlayMu.Lock()
+		a.lastError = nil
+		a.overlayMu.Unlock()
+		a.errorText.Set("")
+		a.errorDetail.Set("")
+	})
+}
+
 // SetReloadInfo updates the reload history shown in the development error
 // overlay (and when a card is already visible). It is safe to call from any
 // goroutine.

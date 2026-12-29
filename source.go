@@ -97,16 +97,16 @@ func FromFile(path string) (ModuleSource, error) {
 }
 
 // readAndValidateSource resolves a ModuleSource (including archive
-// verification and static metadata checks) into the module name and bytes to
-// compile. It does not execute any module code.
-func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, error) {
+// verification and static metadata checks) into the module name, bytes and
+// validated static metadata to compile. It does not execute any module code.
+func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, protocol.Meta, error) {
 	data := src.Source
 	name := src.Name
 	var override *protocol.Meta
 	if len(src.Archive) > 0 {
 		pkg, err := archive.Open(src.Archive, src.TrustedKeys...)
 		if err != nil {
-			return "", nil, err
+			return "", nil, protocol.Meta{}, err
 		}
 		data = pkg.Module
 		name = src.Name
@@ -124,10 +124,10 @@ func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, er
 		}
 		if src.Meta != nil {
 			if src.Meta.ProtocolVersion != 0 && src.Meta.ProtocolVersion != archMeta.ProtocolVersion {
-				return "", nil, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", ExpectedVersion: archMeta.ProtocolVersion, ActualVersion: src.Meta.ProtocolVersion}
+				return "", nil, protocol.Meta{}, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", ExpectedVersion: archMeta.ProtocolVersion, ActualVersion: src.Meta.ProtocolVersion}
 			}
 			if src.Meta.MinEngineVersion != "" && archMeta.MinEngineVersion != "" && src.Meta.MinEngineVersion != archMeta.MinEngineVersion {
-				return "", nil, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", MinEngineVersion: archMeta.MinEngineVersion, EngineVersion: src.Meta.MinEngineVersion}
+				return "", nil, protocol.Meta{}, &protocol.ProtocolError{Reason: "ModuleSource.Meta conflicts with archive manifest", MinEngineVersion: archMeta.MinEngineVersion, EngineVersion: src.Meta.MinEngineVersion}
 			}
 			if archMeta.MinEngineVersion == "" {
 				archMeta.MinEngineVersion = src.Meta.MinEngineVersion
@@ -141,20 +141,21 @@ func (ins *Instance) readAndValidateSource(src ModuleSource) (string, []byte, er
 		if len(data) == 0 && src.File != "" {
 			b, err := os.ReadFile(src.File)
 			if err != nil {
-				return "", nil, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
+				return "", nil, protocol.Meta{}, &protocol.CompileError{File: src.File, Message: "cannot read module file", Err: err}
 			}
 			data = b
 		}
 		override = src.Meta
 	}
 	if len(data) == 0 {
-		return "", nil, &protocol.CompileError{File: src.Name, Message: "empty module source"}
+		return "", nil, protocol.Meta{}, &protocol.CompileError{File: src.Name, Message: "empty module source"}
 	}
-	if _, err := protocol.ValidateSource(data, override); err != nil {
-		return "", nil, err
+	meta, err := protocol.ValidateSource(data, override)
+	if err != nil {
+		return "", nil, protocol.Meta{}, err
 	}
 	if name == "" {
 		name = "ui.js"
 	}
-	return name, data, nil
+	return name, data, meta, nil
 }

@@ -16,12 +16,13 @@ func (ins *Instance) Diagnostics() InstanceDiagnostics {
 		state = "error"
 	}
 	return InstanceDiagnostics{
-		ID:      ins.id,
-		State:   state,
-		ErrCode: protocol.CodeOf(err),
-		Error:   err,
-		Stats:   ins.Stats(),
-		Reload:  ins.ReloadStatus(),
+		ID:        ins.id,
+		State:     state,
+		ErrCode:   protocol.CodeOf(err),
+		Error:     err,
+		Stats:     ins.Stats(),
+		Reload:    ins.ReloadStatus(),
+		HotUpdate: ins.HotUpdateStatus(),
 	}
 }
 
@@ -35,33 +36,45 @@ func (ins *Instance) Stats() InstanceStats {
 		// During a swap or after an unrecoverable failure there is no active
 		// Session, but reload counters remain observable.
 		st := ins.ReloadStatus()
+		hs := ins.HotUpdateStatus()
 		return InstanceStats{
-			Generation:      st.Generation,
-			ReloadAttempts:  st.Attempts,
-			ReloadSuccesses: st.Successes,
-			ReloadFailures:  st.Failures,
-			ReloadRollbacks: st.Rollbacks,
+			Generation:         st.Generation,
+			ReloadAttempts:     st.Attempts,
+			ReloadSuccesses:    st.Successes,
+			ReloadFailures:     st.Failures,
+			ReloadRollbacks:    st.Rollbacks,
+			HMRGeneration:      hs.Generation,
+			HotUpdateAttempts:  hs.Attempts,
+			HotUpdateSuccesses: hs.Successes,
+			HotUpdateFailures:  hs.Failures,
+			HotUpdateRollbacks: hs.Rollbacks,
 		}
 	}
 	st := ins.ReloadStatus()
+	hs := ins.HotUpdateStatus()
 	return InstanceStats{
-		Nodes:           sess.NodeCount(),
-		Styles:          sess.StyleCount(),
-		Callbacks:       sess.CallbackCount(),
-		PendingOps:      sess.PendingOps(),
-		DroppedOps:      sess.DroppedOps(),
-		Batches:         sess.Batches(),
-		AppliedOps:      sess.AppliedOps(),
-		Builds:          ins.adapter.BuildCount(),
-		Cleanups:        ins.adapter.CleanupCount(),
-		Reloads:         ins.adapter.ReloadCount(),
-		CanvasDraws:     ins.adapter.CanvasDrawCount(),
-		LiveCanvases:    int(ins.adapter.LiveCanvases()),
-		LiveShaders:     int(ins.adapter.LiveShaders()),
-		Generation:      st.Generation,
-		ReloadAttempts:  st.Attempts,
-		ReloadSuccesses: st.Successes,
-		ReloadFailures:  st.Failures,
-		ReloadRollbacks: st.Rollbacks,
+		Nodes:              sess.NodeCount(),
+		Styles:             sess.StyleCount(),
+		Callbacks:          sess.CallbackCount(),
+		PendingOps:         sess.PendingOps(),
+		DroppedOps:         sess.DroppedOps(),
+		Batches:            sess.Batches(),
+		AppliedOps:         sess.AppliedOps(),
+		Builds:             ins.adapter.BuildCount(),
+		Cleanups:           ins.adapter.CleanupCount(),
+		Reloads:            ins.adapter.ReloadCount(),
+		CanvasDraws:        ins.adapter.CanvasDrawCount(),
+		LiveCanvases:       int(ins.adapter.LiveCanvases()),
+		LiveShaders:        int(ins.adapter.LiveShaders()),
+		Generation:         st.Generation,
+		ReloadAttempts:     st.Attempts,
+		ReloadSuccesses:    st.Successes,
+		ReloadFailures:     st.Failures,
+		ReloadRollbacks:    st.Rollbacks,
+		HMRGeneration:      hs.Generation,
+		HotUpdateAttempts:  hs.Attempts,
+		HotUpdateSuccesses: hs.Successes,
+		HotUpdateFailures:  hs.Failures,
+		HotUpdateRollbacks: hs.Rollbacks,
 	}
 }

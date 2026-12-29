@@ -78,6 +78,12 @@ type Session struct {
 	batches atomic.Uint64
 	applied atomic.Uint64
 
+	hotUpdateGeneration atomic.Uint64
+	hotUpdateAttempts   atomic.Uint64
+	hotUpdateSuccesses  atomic.Uint64
+	hotUpdateFailures   atomic.Uint64
+	hotUpdateRollbacks  atomic.Uint64
+
 	// JS-goroutine owned state (protected by handleMu because Close clears
 	// it after terminating the loop and tests inspect counts).
 	handleMu  sync.Mutex

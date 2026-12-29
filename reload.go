@@ -170,7 +170,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 		return fail(protocol.ReloadStageCancel, &protocol.TimeoutError{Stage: "reload", Err: err}, false)
 	}
 	// Validate/compile before disturbing the current Session.
-	name, data, err := ins.readAndValidateSource(src)
+	name, data, meta, err := ins.readAndValidateSource(src)
 	if err != nil {
 		return fail(reloadSourceStage(err), err, false)
 	}
@@ -312,6 +312,9 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	ins.errMu.Lock()
 	ins.err = nil
 	ins.errMu.Unlock()
+	ins.meta = meta
+	ins.hmrEnabled = meta.Format == protocol.FormatHMR
+	ins.resetHotUpdateStatus()
 	ins.storeLastSource(mod.Hash(), src, data)
 	ins.finishReloadAttempt(attempt, "", nil, false)
 	return nil

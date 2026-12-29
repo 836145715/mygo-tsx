@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"mygotsx/adapter/mygo"
+	"mygotsx/protocol"
 	"mygotsx/reconciler"
 )
 
@@ -24,6 +25,49 @@ type ReloadStatus struct {
 	LastFailureStage      string
 	LastOK                bool
 }
+
+// HotUpdateStatus is a point-in-time snapshot of an Instance's same-Session
+// HMR update history. Generation starts at 0 (initial Load) and becomes the
+// generation of the last successful HotUpdate. Attempts counts every hot
+// update attempt while the instance was open; Rollbacks counts failed
+// script-evaluation transactions that rolled back in the JS registry;
+// CompileFailures counts compile/source/capability failures before script
+// execution.
+type HotUpdateStatus struct {
+	Generation               uint64
+	Attempts                 uint64
+	Successes                uint64
+	Failures                 uint64
+	Rollbacks                uint64
+	CompileFailures          uint64
+	LastUpdatedModules       []string
+	LastRemovedModules       []string
+	LastRerenderedComponents int
+	LastPreservedInstances   int
+	LastRenderFailures       int
+	LastFailureStage         string
+	LastOK                   bool
+}
+
+// HotUpdate is one same-Session hot module replacement payload. Generation is
+// the monotonic HMR generation (must be >= 1 and greater than the last
+// successful update generation; it should match the Generation passed to
+// BuildHMRUpdate and carried by Manifest). Entry is the entry module ID (may be
+// left empty when Manifest carries it), Manifest is the JSON HMRManifest
+// metadata (optional but recommended), and Script is the classic-script payload
+// produced by BuildHMRUpdate / `mygo-tsx build --hmr` dev updates. HotUpdate is
+// opt-in: it requires an artifact built in HMR format; legacy ESM artifacts
+// fail with stage "capability" and continue to use Instance.Reload.
+type HotUpdate struct {
+	Generation uint64
+	Entry      string
+	Manifest   []byte
+	Script     []byte
+}
+
+// HotUpdateResult is the outcome of one successful Instance.HotUpdate /
+// Session.ApplyHotUpdate transaction.
+type HotUpdateResult = reconciler.HotUpdateResult
 
 // DevStateSnapshot is an explicit, coarse-grained developer state snapshot
 // used to restore declared state after a development Reload. Host holds
@@ -70,6 +114,11 @@ type Instance struct {
 
 	reloadMu     sync.Mutex
 	reloadStatus ReloadStatus
+
+	hotUpdateMu     sync.Mutex
+	hotUpdateStatus HotUpdateStatus
+	hmrEnabled      bool
+	meta            protocol.Meta
 
 	devStateMu      sync.Mutex
 	devStateEnabled bool
@@ -121,6 +170,16 @@ type InstanceStats struct {
 	ReloadSuccesses uint64
 	ReloadFailures  uint64
 	ReloadRollbacks uint64
+
+	// HMRGeneration, HotUpdateAttempts, HotUpdateSuccesses, HotUpdateFailures
+	// and HotUpdateRollbacks are same-Session HMR counters. HMRGeneration is 0
+	// until the first successful HotUpdate and otherwise matches the kernel's
+	// update generation.
+	HMRGeneration      uint64
+	HotUpdateAttempts  uint64
+	HotUpdateSuccesses uint64
+	HotUpdateFailures  uint64
+	HotUpdateRollbacks uint64
 }
 
 // InstanceDiagnostics is a public point-in-time snapshot for host logging and
@@ -128,10 +187,11 @@ type InstanceStats struct {
 // protocol.CodeOf to classify). Reload carries the cumulative reload history
 // (success/failure/rollback counts, generation and last failure stage).
 type InstanceDiagnostics struct {
-	ID      string
-	State   string // "active", "error", "closed" or "idle"
-	ErrCode string
-	Error   error
-	Stats   InstanceStats
-	Reload  ReloadStatus
+	ID        string
+	State     string // "active", "error", "closed" or "idle"
+	ErrCode   string
+	Error     error
+	Stats     InstanceStats
+	Reload    ReloadStatus
+	HotUpdate HotUpdateStatus
 }
