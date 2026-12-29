@@ -1,7 +1,7 @@
 # P1-2 + P1-4 清理记录（CLI/scripts 拆分与 Go/Gallery 测试整理）
 
 - 日期：2026-12-29
-- 分支：`836145715/cli-tests-cleanup`（从 `main` 起点 `71ba4f5` 新建；未合并/推送 `main`）
+- 分支：`836145715/cli-tests-cleanup`（从 `main` 起点 `71ba4f5` 新建；已由合并提交 `86dc0ed` 合并入 `main`，合并/验证记录见 [`merge-p1-cli-tests.md`](./merge-p1-cli-tests.md)）
 - 范围：`packages/cli/src/**`、`scripts/**`、Go 根测试与 `examples/mygoui-tsx-gallery` 测试、`internal/testutil`、本记录与对应文档小改。
 - 约束：纯模块化/测试整理，不改变 CLI 公共行为、构建产物约定、测试名称/断言/覆盖或运行时功能；不新增依赖；不运行/不等待/触发 CI（未运行 `workflow_dispatch` 或 GitHub Actions）。
 
@@ -84,4 +84,4 @@
 - 未改动 `packages/mygoui-tsx`、`packages/core`、`adapter/mygo`、`mygotsx.go`、`reconciler` 等无关区域；未合并或推送 `main`。
 - 未新增 JS CLI 单元测试框架；CLI 行为继续由现有 Go 集成测试（`cli_dev_test.go` 与 `phase4_devbridge_test.go`）及实际 `mygo-tsx build` 产物对比验证。
 - `waitRenderError` 仍保留自定义错误等待循环（原因见 §2.2）；未扩展 `internal/testwait` 的返回值/错误期望 API，避免影响既有示例测试语义。
-- 已知 `verify:full` 的高并发全量并行运行下 `TestCLIDevGenericBuildNotificationsAndManifestSchema` 偶发 15s marker 等待超时（历史记录已提及；本次首次 `verify:full` 在高负载复现一次，manifest 已为 generation 1/ok=true 而 on-build marker 尚未写盘）。该测试逻辑/断言/超时本次未改；单独 `-count=3` 与后续 `verify:full` 复跑均稳定通过，若后续仍复现可按需单独加固该用例。未修改或跳过该测试。
+- 已知 `verify:full` 的高并发全量并行运行下 `TestCLIDevGenericBuildNotificationsAndManifestSchema` 偶发 15s marker 等待超时（历史记录已提及；本次首次 `verify:full` 在高负载复现一次，manifest 已为 generation 1/ok=true 而 on-build marker 尚未写盘）。该测试逻辑/断言/超时本次未改；单独 `-count=3` 与后续 `verify:full` 复跑均稳定通过。合并入 `main` 后已在 `phase4_devbridge_test.go` 将该用例三处 marker 等待统一提升到 30s（与 `TestCLIDevWatchRebuildNotifyManifest` 一致），并复跑 `-count=5` 稳定通过，详见 [`merge-p1-cli-tests.md`](./merge-p1-cli-tests.md)。
