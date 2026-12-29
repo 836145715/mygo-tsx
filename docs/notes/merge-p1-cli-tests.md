@@ -1,5 +1,7 @@
 # P1 CLI/scripts 拆分与测试整理合并记录（`cli-tests-cleanup` → `main`）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 合并提交：`86dc0ed`（`merge: bring cli-tests-cleanup (P1-2/P1-4) into main`，`--no-ff`）
 - 来源：`origin/836145715/cli-tests-cleanup`（`5e27936`，提交 `d2efb41`、`165ea8f`、`04c6caf`、`5e27936`），merge-base `71ba4f5`

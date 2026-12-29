@@ -1,5 +1,7 @@
 # Typed Go Service Bindings 合并入 `main` 记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 仓库/分支：`D:\mygo-tsx` 的 `main`；合并 `origin/836145715/typed-bindings`（`fc57c2f`）
 - 合并提交：`dfe3c16` `merge: bring typed Go service bindings into main`（父提交：`b9c2751` main、`fc57c2f` typed-bindings；merge-base：`fcf8924`）

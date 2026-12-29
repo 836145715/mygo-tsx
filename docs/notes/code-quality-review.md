@@ -1,5 +1,7 @@
 # mygo-tsx 全仓库代码质量 / 冗余 / Bug / 性能审查报告
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 > **修复状态（2026-12-29，修复轮次 1）**：High **H-1~H-5**、Medium **M-1/M-2** 与文档/CI 漂移已修复并补回归测试（H-1 launcher `-count=50` 50/50）；逐项方案、测试证据与提交见 [`code-quality-fixes-round1.md`](./code-quality-fixes-round1.md)（代码提交 `acd0b47`、`a91b094`、`cfc98e3`、`6c42ead`）。本报告其余 Medium（M-3~M-11）、Low（L-1~L-12）与性能项未在本轮处理，保留原文作为后续 backlog。
 >
 > **性能轮次 2（2026-12-29）**：Gallery 完整 Session 边际内存 7.33 → **3.26 MiB**（−55.5%，仍高于 2 MiB，归因与预算见 [`code-quality-performance-round2.md`](./code-quality-performance-round2.md)），主题切换 p95 6.0 → **1.5–2.0 ms**、accent 5.0 → **0.57–1.0 ms**、页面切换 10.5 → **3.1–3.75 ms**（三项延迟均达 NFR-P3 <5 ms）；Launcher 边际 544.5 → 356.2 KiB、stress UI 1.76 → 0.69 MiB、延迟/重载稳定。已落地 adapter 懒信号、原生主题 Token、core 批量桥接与静态绑定裁剪、Gallery 持久页面壳/侧栏 For、Engine 共享 reload 源码等；提交/验证/遗留见该记录（代码提交 `22fb0e0`、`0b3c189`、`4a506c2`、`5e2d3e3`、`fb50471`）。

@@ -1,5 +1,7 @@
 # P0-2 / P0-3 重构分支合并记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 > 合并目标：`main`（`5e27e02 fix(types): complete d.ts exports and add export parity check`，含 P0-1 `.d.ts` 补齐与导出面 parity 检查）
 > 合并顺序：`836145715/adapter-split` → `836145715/core-split`
 > 约束：纯合并与必要对齐，不修改重构语义、不新增功能、不运行/等待/触发 CI。

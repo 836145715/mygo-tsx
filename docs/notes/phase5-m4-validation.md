@@ -1,5 +1,7 @@
 # Phase 5 M4 验证记录 · 工作流、DevBridge、发布剥离与真机 HMR Smoke
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 | 项目 | 内容 |
 | --- | --- |
 | 日期 | 2026-12-29 |

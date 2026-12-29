@@ -1,5 +1,7 @@
 # quickstart-api / hmr-spike / code-audit 合并记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 > 合并目标：`main`（`167a0b5`，v0.4.0 / 协议 v1，含 typed bindings v2 异步 Promise）
 > 合并顺序：`836145715/hmr-spike` → `836145715/code-audit` → `836145715/quickstart-api`
 

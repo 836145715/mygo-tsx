@@ -1,5 +1,7 @@
 # 合并 dx-foundation 与 binding-verify 分支到 main 并对齐 v0.4
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 主工作区：`D:\mygo-tsx`（`main`，基线 `08c7272`，v0.4.0）
 - 合并分支与提交：

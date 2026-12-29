@@ -1,5 +1,7 @@
 # P1-2 + P1-4 清理记录（CLI/scripts 拆分与 Go/Gallery 测试整理）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支：`836145715/cli-tests-cleanup`（从 `main` 起点 `71ba4f5` 新建；已由合并提交 `86dc0ed` 合并入 `main`，合并/验证记录见 [`merge-p1-cli-tests.md`](./merge-p1-cli-tests.md)）
 - 范围：`packages/cli/src/**`、`scripts/**`、Go 根测试与 `examples/mygoui-tsx-gallery` 测试、`internal/testutil`、本记录与对应文档小改。

@@ -1,5 +1,7 @@
 # 代码质量审查修复轮次 1（High H-1~H-5、M-1/M-2、文档/CI）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 对应审查报告：[`code-quality-review.md`](./code-quality-review.md)（2026-12-28）
 - 代码提交：`acd0b47`（H-1/H-2/H-3/M-1/M-2）、`a91b094`（H-4/H-5）、`cfc98e3`（H-1 定向回归与测试 import 修复）、`6c42ead`（M-2 overlay hidden/disabled）；本记录与文档/CURRENT/README 更新随后续文档提交推送。
 - 验证方式：仅本地验证与 `git push origin main`；**未运行/未等待/未触发 GitHub Actions CI**。工作区原有 `package.json` 的 `packageManager` 改动未纳入任何提交。

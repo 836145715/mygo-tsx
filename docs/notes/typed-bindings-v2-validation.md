@@ -1,5 +1,7 @@
 # Typed Go Service Bindings v2 验证记录（`context.Context` 异步 Promise）
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支/工作区：`main`，`D:\mygo-tsx`
 - 约束：本地验证，未运行/等待/触发 GitHub Actions CI，未触发 `workflow_dispatch`；未提交构建产物或临时文件；主工作区原有 `package.json` `packageManager` 改动保持未提交。

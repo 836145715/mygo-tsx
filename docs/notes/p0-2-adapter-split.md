@@ -1,5 +1,7 @@
 # P0-2 `adapter/mygo` 拆分记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支：`836145715/adapter-split`（独立 worktree，基于 `main` 提交 `da96d74`）
 - 依据：[`code-organization-audit.md`](./code-organization-audit.md) §3 H-1、§4.1、§4.6、§5

@@ -1,5 +1,7 @@
 # P0-1 — `.d.ts` 声明补齐与导出面 parity 检查
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 基线：`main` `da96d74`（未改动原有本地 `package.json` 的 `packageManager` 行）
 - 范围：仅修改手写 `.d.ts`、`scripts/` 漂移检查与测试、`docs/notes/` 记录；**不修改运行时导出或行为**，未引入新依赖，未运行/等待 CI。

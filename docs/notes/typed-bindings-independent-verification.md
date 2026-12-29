@@ -1,5 +1,7 @@
 # Typed Go Service Bindings 独立验证记录
 
+> **历史记录（Node 时代）**：本记录中的 npm / Node / `packages/cli` / tsc / `scripts/*.mjs` 命令与路径属于当时环境，已被 Go-only 工具链取代；当前命令见 [development.md](../development.md)、[verification.md](../verification.md) 与 [go-only-docs.md](./go-only-docs.md)。
+
 - 日期：2026-12-29
 - 分支：`836145715/binding-verify`（独立 worktree：`C:\Users\admin\orca\workspaces\mygo-tsx\binding-verify`，基线 `69c3f6d` main；已合并入 `main` 并在 v0.4.0 基线上复验，见 [`merge-dx-binding-verify.md`](./merge-dx-binding-verify.md)）
 - 修复提交：`a0ff351` `fix(bindings): align generator and runtime edge-case handling`（本报告随后以 docs 提交落库）
