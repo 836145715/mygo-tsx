@@ -390,11 +390,12 @@ export default function App() {
 `, version)
 }
 
-// TestHMRM1ParentRerenderRemountsChildSubtree documents the M1 state boundary:
-// when a parent component rerenders, unchanged child instances are remounted
-// (their local signals reset), while unchanged modules/store state survive.
-// Full parent/child instance reuse is M2.
-func TestHMRM1ParentRerenderRemountsChildSubtree(t *testing.T) {
+// TestHMRParentRerenderPreservesChildSubtree verifies the M2 state boundary:
+// when a parent component rerenders, an unchanged child proxy instance with
+// shallow-equal props and unchanged signature is reused (its local signal
+// survives) while module/store state also stays intact. This supersedes the
+// M1 boundary where parent rerenders remounted child subtrees.
+func TestHMRParentRerenderPreservesChildSubtree(t *testing.T) {
 	sources := map[string]string{
 		"store.ts": hmrLeafStore,
 		"leaf.tsx": hmrLeafComponent,
@@ -420,14 +421,19 @@ func TestHMRM1ParentRerenderRemountsChildSubtree(t *testing.T) {
 		t.Fatalf("parent update: %v", err)
 	}
 	waitHMRContains(t, tt, ins, "app-v2", "app-v2")
-	// M1 boundary: Leaf local signal resets when App rerenders its subtree;
-	// module-level store state survives.
-	waitHMRContains(t, tt, ins, "local=5 count=1", "remounted Leaf with reset local signal and preserved store")
+	// M2: Leaf's proxy identity/props/key and signature are unchanged, so the
+	// child instance is reused and its local signal survives parent rerender.
+	waitHMRContains(t, tt, ins, "local=6 count=1", "reused Leaf with preserved local signal and store")
 	if res.RerenderedComponents != 1 {
 		t.Fatalf("parent update rerendered = %d, want 1 (only App proxy changed)", res.RerenderedComponents)
 	}
 	if !containsStringSlice(res.UpdatedModules, "app.tsx") || containsStringSlice(res.UpdatedModules, "store.ts") || containsStringSlice(res.UpdatedModules, "leaf.tsx") {
 		t.Fatalf("parent updated modules = %v, want only app.tsx", res.UpdatedModules)
+	}
+	// App's importer propagation is empty (entry), so no other modules need
+	// re-evaluation here.
+	if len(res.ReevaluatedModules) != 0 {
+		t.Fatalf("parent unexpectedly re-evaluated modules: %v", res.ReevaluatedModules)
 	}
 }
 
