@@ -31,7 +31,7 @@ MYGO_TSX_UI=$PWD/dist/ui.js CGO_ENABLED=0 go run ./examples/counter   # point a 
 node packages/cli/bin/mygo-tsx.mjs build src/ui.tsx --outfile dist/ui.js --release
 ```
 
-`dev --hmr` writes a schema v2 HMR manifest with incremental update payloads,
+`dev --hmr` writes a schema v1 HMR manifest with incremental update payloads,
 embedded HMR manifest and source-map notifications; hosts consuming it through
 `devbridge.Host.Apply` prefer `Instance.HotUpdate` and fall back to
 `Instance.Reload` on failure/unsupported artifacts. See

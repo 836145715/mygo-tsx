@@ -41,24 +41,32 @@ func TestEventEncodeDecodeAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Generation != 2 || !got.OK || got.Outfile != "dist/ui.js" || got.Entry != "src/ui.tsx" || got.ModuleID != "demo" || !got.BuiltAt.Equal(now) {
+	if got.Schema != devbridge.SchemaVersion || got.Generation != 2 || !got.OK || got.Outfile != "dist/ui.js" || got.Entry != "src/ui.tsx" || got.ModuleID != "demo" || !got.BuiltAt.Equal(now) {
 		t.Fatalf("roundtrip = %+v", got)
 	}
-	// Legacy manifest without schema still decodes; legacy failure without
-	// outfile is accepted.
-	legacy := []byte(`{"generation":3,"ok":false,"error":"bad syntax"}`)
-	got, err = devbridge.Decode(legacy)
-	if err != nil || got.Schema != 0 || got.OK || got.Error != "bad syntax" {
-		t.Fatalf("legacy decode = %+v err=%v", got, err)
+	// Encode fills a zero Schema with SchemaVersion; a manifest without schema
+	// is rejected by Decode (single schema only).
+	data, err = devbridge.Encode(devbridge.Event{Generation: 1, OK: true, Outfile: "a.js", Mode: "reload"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Unsupported schema rejected.
-	_, err = devbridge.Decode([]byte(`{"schema":3,"generation":1,"ok":true,"outfile":"a.js"}`))
-	if err == nil || !strings.Contains(err.Error(), "unsupported schema") {
-		t.Fatalf("schema error = %v", err)
+	if !strings.Contains(string(data), `"schema": 1`) {
+		t.Fatalf("encoded manifest missing schema 1: %s", data)
 	}
-	// Schema v2 HMR update event roundtrips update payload/manifest/source maps.
+	if _, err := devbridge.Decode([]byte(`{"generation":3,"ok":false,"error":"bad syntax"}`)); err == nil || !strings.Contains(err.Error(), "unsupported schema") {
+		t.Fatalf("missing schema error = %v", err)
+	}
+	// Only schema 1 exists; any other schema is rejected.
+	for _, badSchema := range []int{2, 3} {
+		raw := []byte(`{"schema":` + string(rune('0'+badSchema)) + `,"generation":1,"ok":true,"outfile":"a.js"}`)
+		_, err = devbridge.Decode(raw)
+		if err == nil || !strings.Contains(err.Error(), "unsupported schema") {
+			t.Fatalf("schema %d error = %v", badSchema, err)
+		}
+	}
+	// HMR update event roundtrips update payload/manifest/source maps.
 	hmrEv := devbridge.Event{
-		Schema:        2,
+		Schema:        1,
 		Mode:          "hmr",
 		Generation:    2,
 		HMRGeneration: 1,
@@ -77,19 +85,21 @@ func TestEventEncodeDecodeAndValidation(t *testing.T) {
 	}
 	gotHMR, err := devbridge.Decode(data)
 	if err != nil {
-		t.Fatalf("decode schema v2: %v", err)
+		t.Fatalf("decode HMR update event: %v", err)
 	}
-	if gotHMR.Schema != 2 || gotHMR.Mode != "hmr" || gotHMR.HMRGeneration != 1 ||
+	if gotHMR.Schema != 1 || gotHMR.Mode != "hmr" || gotHMR.HMRGeneration != 1 ||
 		gotHMR.UpdateFile == "" || len(gotHMR.UpdateManifest) == 0 || len(gotHMR.SourceMaps) != 1 {
-		t.Fatalf("schema v2 roundtrip = %+v", gotHMR)
+		t.Fatalf("HMR update roundtrip = %+v", gotHMR)
 	}
-	// HMR fields require schema v2; updateFile/updateManifest must be paired.
+	// Initial HMR bootstrap and failed HMR events carry no update payload.
+	if err := (devbridge.Event{Schema: 1, Mode: "hmr", Generation: 1, OK: true, Outfile: "dist/ui.js", Entry: "src/ui.tsx"}).Validate(); err != nil {
+		t.Fatalf("HMR bootstrap event: %v", err)
+	}
+	if err := (devbridge.Event{Schema: 1, Mode: "hmr", Generation: 1, OK: false, Entry: "src/ui.tsx", Error: "compile boom"}).Validate(); err != nil {
+		t.Fatalf("failed HMR event: %v", err)
+	}
+	// updateFile/updateManifest must be paired and internally consistent.
 	bad := hmrEv
-	bad.Schema = 1
-	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "require schema 2") {
-		t.Fatalf("schema v1 HMR error = %v", err)
-	}
-	bad = hmrEv
 	bad.UpdateManifest = nil
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "together") {
 		t.Fatalf("missing manifest error = %v", err)
@@ -100,15 +110,46 @@ func TestEventEncodeDecodeAndValidation(t *testing.T) {
 		t.Fatalf("bad manifest error = %v", err)
 	}
 	bad = hmrEv
+	bad.UpdateManifest = json.RawMessage(`{"hmrSchema":2,"generation":1,"entry":"src/ui.tsx"}`)
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "hmrSchema") {
+		t.Fatalf("hmrSchema mismatch error = %v", err)
+	}
+	bad = hmrEv
+	bad.UpdateManifest = json.RawMessage(`{"hmrSchema":1,"generation":9,"entry":"src/ui.tsx"}`)
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "generation") {
+		t.Fatalf("generation mismatch error = %v", err)
+	}
+	bad = hmrEv
+	bad.UpdateManifest = json.RawMessage(`{"hmrSchema":1,"generation":1,"entry":"src/other.tsx"}`)
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "entry") {
+		t.Fatalf("entry mismatch error = %v", err)
+	}
+	bad = hmrEv
+	bad.HMRGeneration = 0
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "hmrGeneration") {
+		t.Fatalf("missing hmrGeneration error = %v", err)
+	}
+	bad = hmrEv
+	bad.OK = false
+	bad.Error = "boom"
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "failed event") {
+		t.Fatalf("failed update event error = %v", err)
+	}
+	bad = hmrEv
+	bad.Mode = "reload"
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "mode") {
+		t.Fatalf("HMR fields in reload mode error = %v", err)
+	}
+	bad = hmrEv
 	bad.SourceMaps = []devbridge.SourceMapRef{{Source: "src/ui.tsx"}}
 	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "module") {
 		t.Fatalf("source map ref error = %v", err)
 	}
 	// Missing required fields rejected.
-	if err := (devbridge.Event{Generation: 1, OK: true}).Validate(); err == nil {
+	if err := (devbridge.Event{Schema: 1, Generation: 1, OK: true}).Validate(); err == nil {
 		t.Fatal("ok event without outfile accepted")
 	}
-	if err := (devbridge.Event{Generation: 1, OK: false}).Validate(); err == nil {
+	if err := (devbridge.Event{Schema: 1, Generation: 1, OK: false}).Validate(); err == nil {
 		t.Fatal("failed event without error accepted")
 	}
 }

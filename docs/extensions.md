@@ -13,7 +13,7 @@ mygo-tsx 的 Runtime Core 是微内核：宿主通过 `Engine` 注册表按需�
 | 内存编译器（可选） | Go 导入 `mygotsx/compiler` | `compiler.TransformTSX` / `TransformFS` / `LoadTSX` | 运行时把 TSX 字符串或 `fs.FS` 源编译加载 |
 | 签名归档（可选） | `mygotsx/archive` / `mygopkg` CLI | `FromPackageFile` / `ModuleSource.Archive` | 产物完整性与来源校验基线 |
 | 类型绑定生成器（可选） | `go run ./cmd/mygotsx-bindings` | ambient `.d.ts` | 为 typed service 生成声明并与运行时保持一致 |
-| 开发期 Dev Bridge（可选） | `mygotsx/devbridge` | 宿主监听 `Event`/manifest 并 `Host.Apply` | 将任意构建器/脚本的构建结果转换为 `Instance.HotUpdate`（优先）或 `Instance.Reload`（legacy/初始/回退） |
+| 开发期 Dev Bridge（可选） | `mygotsx/devbridge` | 宿主监听 `Event`/manifest 并 `Host.Apply` | 将任意构建器/脚本的构建结果转换为 `Instance.HotUpdate`（优先）或 `Instance.Reload`（Reload 事件/初始 bootstrap/回退） |
 
 ## 2. 宿主能力模块：`RegisterModule`
 
@@ -281,10 +281,10 @@ watcher := &devbridge.FileWatcher{Path: "dist/manifest.json", OnEvent: func(ev d
 go func() { _ = watcher.Run(ctx) }()
 ```
 
-- 事件 schema v2（兼容 schema 0/1 legacy Reload）：`schema`、`generation`、`ok`、`outfile`、`entry`、`moduleId`、`builtAt`、`error`，以及可选 HMR 字段 `mode`、`hmrGeneration`、`updateFile`、`updateManifest`（内嵌 `HMRManifest` JSON）、`sourceMaps`（`module`/`source`/`mapFile` 通知）（校验见 `Event.Validate`/`Decode`/`Encode`/`WriteManifest`）。
+- 事件使用单一 schema v1（`schema` 必须为 `1`，不保留旧版本兼容）：`generation`、`ok`、`outfile`、`entry`、`moduleId`、`builtAt`、`error`，以及 `mode`（`reload` 默认 / `hmr`）和 HMR 专用字段 `hmrGeneration`、`updateFile`、`updateManifest`（内嵌 `HMRManifest` JSON）、`sourceMaps`（`module`/`source`/`mapFile` 通知）（校验见 `Event.Validate`/`Decode`/`Encode`/`WriteManifest`）。
 - `Bus` 提供 `OnBuild` 回调与 `Subscribe(buffer)` 通道（慢消费者保留最新事件）；`FileWatcher` 轮询 manifest 并忽略半写入/非法 JSON，manifest 被删除（开发服务器断开）后继续监听，重建时重新发出事件。
-- `Host.Apply` 区分成功/失败产物：失败事件不触碰 `Instance`，返回 `Result{Err:*protocol.CompileError}`；schema v2 且带 `updateFile` 的成功事件优先读取更新脚本并调用 `Instance.HotUpdate`（成功 `HotUpdated=true`、`HotUpdateResult` 可用），失败或旧产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Fallback=true`、`HotUpdateErr` 保留原错误）；legacy/schema v1 或初始 bootstrap 事件直接 `Reload`。可设 `ReloadTimeout`、`LoadScript`、`LoadSource`、`OnResult`。
-- `mygo-tsx dev`（schema 1）与 `dev --hmr`（schema 2 HMR manifest）是首个接入方（manifest + `--on-build`/`--on-reload` 环境变量）；`quickstart.Options.Dev` 复用同一 Host；其他构建器/脚本可写同 schema manifest 或直接发布 `Event`。完整说明与测试见 [hot-reload.md](./hot-reload.md)。
+- `Host.Apply` 区分成功/失败产物：失败事件不触碰 `Instance`，返回 `Result{Err:*protocol.CompileError}`；`mode:"hmr"` 且带 `updateFile` 的成功事件优先读取更新脚本并调用 `Instance.HotUpdate`（成功 `HotUpdated=true`、`HotUpdateResult` 可用），失败或旧产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Fallback=true`、`HotUpdateErr` 保留原错误）；Reload 事件（`mode:"reload"` 或空）或初始 bootstrap 事件直接 `Reload`。可设 `ReloadTimeout`、`LoadScript`、`LoadSource`、`OnResult`。
+- `mygo-tsx dev`（`mode:"reload"`）与 `dev --hmr`（`mode:"hmr"`）共用 schema 1 manifest，是首个接入方（manifest + `--on-build`/`--on-reload` 环境变量）；`quickstart.Options.Dev` 复用同一 Host；其他构建器/脚本可写同 schema manifest 或直接发布 `Event`。完整说明与测试见 [hot-reload.md](./hot-reload.md)。
 
 ### 8.2 显式粗粒度开发状态快照/注入
 

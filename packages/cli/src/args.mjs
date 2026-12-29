@@ -31,36 +31,39 @@ build modes:
   ship --hmr artifacts in release builds.
 
 dev:
+  Both dev modes write the same schema v1 manifest (devbridge.Event); "mode"
+  selects the workflow ("reload" or "hmr").
+
   Default dev watches the entry file's directory, rebuilds on changes and
-  writes a single ESM release artifact (Instance.Reload flow, unchanged):
+  writes a single ESM release artifact (Instance.Reload flow):
     --manifest <path>       write/update JSON
-                            {"schema":1,"generation":N,"ok":true,"outfile":...,
-                             "entry":...,"moduleId":...,"builtAt":...}
-                            ({"schema":1,"generation":N,"ok":false,"error":...,
-                             "outfile":...,"entry":...,"builtAt":...} on a
+                            {"schema":1,"mode":"reload","generation":N,"ok":true,
+                             "outfile":...,"entry":...,"moduleId":...,"builtAt":...}
+                            ({"schema":1,"mode":"reload","generation":N,"ok":false,
+                             "error":...,"outfile":...,"entry":...,"builtAt":...} on a
                              failed rebuild; the last good artifact stays)
     --on-reload <command>   run a shell command after each successful rebuild
                             with env MYGO_TSX_RELOAD_FILE (absolute outfile),
-                            MYGO_TSX_RELOAD_GENERATION, MYGO_TSX_RELOAD_ENTRY
-                            and MYGO_TSX_RELOAD_OK=1.
+                            MYGO_TSX_RELOAD_GENERATION, MYGO_TSX_RELOAD_ENTRY,
+                            MYGO_TSX_RELOAD_MODE and MYGO_TSX_RELOAD_OK=1.
     --on-build <command>    run a shell command after every build attempt
                             (success or failure) with MYGO_TSX_RELOAD_OK=1|0,
                             MYGO_TSX_RELOAD_ERROR (on failure) plus the fields
                             above; suitable for forwarding to a generic Dev
                             Bridge host.
 
-  dev --hmr watches and writes a schema v2 HMR manifest instead:
+  dev --hmr watches and writes schema v1 HMR events ("mode":"hmr"):
     - initial build: HMR bootstrap outfile plus a manifest event with
-      "schema":2, "mode":"hmr", "generation":1, "ok":true, "outfile", "entry"
+      "schema":1, "mode":"hmr", "generation":1, "ok":true, "outfile", "entry"
       (the HMR entry module ID), "builtAt" and "sourceMaps" notifications;
       hosts load the bootstrap with Reload.
     - later builds: updated bootstrap outfile fallback (for Reload fallback),
       classic-script update payload at "<outfile>.update.<hmrGeneration>.js",
       embedded "updateManifest" (HMRManifest JSON), "hmrGeneration" and
-      "sourceMaps" (module/source/sidecar mapFile); schema 2 hosts prefer
+      "sourceMaps" (module/source/sidecar mapFile); hosts prefer
       Instance.HotUpdate and fall back to Instance.Reload(outfile).
-    - compile failures write a schema 2 "ok":false event and keep the last good
-      artifact; callbacks receive MYGO_TSX_RELOAD_MODE=hmr plus
+    - compile failures write "schema":1, "mode":"hmr", "ok":false and keep the
+      last good artifact; callbacks receive MYGO_TSX_RELOAD_MODE=hmr plus
       MYGO_TSX_RELOAD_UPDATE_FILE / _UPDATE_MANIFEST / _HMR_GENERATION /
       _SOURCE_MAPS when present.
   A host can watch the manifest (devbridge.FileWatcher / quickstart Dev) or run

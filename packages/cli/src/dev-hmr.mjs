@@ -1,13 +1,13 @@
 // `mygo-tsx dev --hmr`: incremental HMR watch flow. The initial successful
 // build writes an HMR bootstrap ESM artifact (same format as `build --hmr`) and
-// a schema v2 Dev Bridge event with mode="hmr" (hosts load it with Reload).
+// a schema v1 Dev Bridge event with mode="hmr" (hosts load it with Reload).
 // Later successful rebuilds write a classic-script update payload plus the
 // updated bootstrap fallback, embed the HMR manifest in the manifest event and
 // notify source map files; hosts apply them with Instance.HotUpdate and can
 // fall back to Reload from the bootstrap outfile.
 import fs from "node:fs";
 import path from "node:path";
-import { DEV_BRIDGE_SCHEMA_HMR, PROTOCOL_VERSION } from "./constants.mjs";
+import { DEV_BRIDGE_SCHEMA, PROTOCOL_VERSION } from "./constants.mjs";
 import { runShellCommand, writeManifest } from "./dev-shared.mjs";
 import {
   buildHMRFromFiles,
@@ -88,7 +88,7 @@ export async function runDevHMR(args) {
       if (lastBuild === null) {
         const sourceMaps = writeSourceMaps(outfile, next.modules);
         event = {
-          schema: DEV_BRIDGE_SCHEMA_HMR,
+          schema: DEV_BRIDGE_SCHEMA,
           mode: "hmr",
           generation,
           ok: true,
@@ -111,7 +111,7 @@ export async function runDevHMR(args) {
         const updatedModules = next.modules.filter((m) => updatedIDs.has(m.id));
         const sourceMaps = writeSourceMaps(outfile, updatedModules);
         event = {
-          schema: DEV_BRIDGE_SCHEMA_HMR,
+          schema: DEV_BRIDGE_SCHEMA,
           mode: "hmr",
           generation,
           ok: true,
@@ -136,7 +136,7 @@ export async function runDevHMR(args) {
         ...hmrEnv(
           {
             ...process.env,
-            MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA_HMR),
+            MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA),
             MYGO_TSX_RELOAD_OK: "1",
             MYGO_TSX_RELOAD_FILE: outfile,
             MYGO_TSX_RELOAD_GENERATION: String(generation),
@@ -154,7 +154,7 @@ export async function runDevHMR(args) {
       process.stderr.write(`mygo-tsx: dev --hmr compile error: ${err.message}\n`);
       if (manifestPath) {
         writeManifest(manifestPath, {
-          schema: DEV_BRIDGE_SCHEMA_HMR,
+          schema: DEV_BRIDGE_SCHEMA,
           mode: "hmr",
           generation,
           ok: false,
@@ -168,7 +168,7 @@ export async function runDevHMR(args) {
       }
       const env = {
         ...process.env,
-        MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA_HMR),
+        MYGO_TSX_RELOAD_SCHEMA: String(DEV_BRIDGE_SCHEMA),
         MYGO_TSX_RELOAD_MODE: "hmr",
         MYGO_TSX_RELOAD_OK: "0",
         MYGO_TSX_RELOAD_ERROR: err.message,

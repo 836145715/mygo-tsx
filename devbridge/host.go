@@ -45,11 +45,12 @@ type Result struct {
 // Host adapts Dev Bridge build events to a mygo-tsx Instance. It distinguishes
 // successful artifacts from failed build notifications: OK=false events skip
 // Reload/HotUpdate, keep the last good UI/Session, produce a structured
-// CompileError and increment the attempt counter. For schema v2 HMR update
-// events (UpdateFile set) Apply prefers Instance.HotUpdate and falls back to
-// Instance.Reload(Event.Outfile) on failure or unsupported artifacts; legacy
-// events keep using Instance.Reload. Apply is safe for concurrent calls (calls
-// to Instance.Reload/HotUpdate are serialized there as well).
+// CompileError and increment the attempt counter. For HMR update events
+// (Mode "hmr" with UpdateFile set) Apply prefers Instance.HotUpdate and falls
+// back to Instance.Reload(Event.Outfile) on failure or unsupported artifacts;
+// events without UpdateFile (Reload builds and the initial HMR bootstrap) use
+// Instance.Reload. Apply is safe for concurrent calls (calls to
+// Instance.Reload/HotUpdate are serialized there as well).
 type Host struct {
 	// Instance is the target UI instance. Required for ok events.
 	Instance *mygotsx.Instance
@@ -73,7 +74,7 @@ type Host struct {
 }
 
 // Apply processes one build event. For OK=true it loads ev.Outfile and calls
-// Instance.Reload (or, for schema v2 HMR update events, prefers
+// Instance.Reload (or, for HMR update events with UpdateFile, prefers
 // Instance.HotUpdate and falls back to Reload); for OK=false it returns a
 // structured CompileError without touching the Instance.
 func (h *Host) Apply(ctx context.Context, ev Event) Result {
@@ -135,12 +136,8 @@ func (h *Host) applyHotUpdate(ctx context.Context, ev Event, attempt uint64) Res
 	if err != nil {
 		huErr = fmt.Errorf("devbridge: load update payload %q: %w", ev.UpdateFile, err)
 	} else {
-		gen := ev.HMRGeneration
-		if gen == 0 {
-			gen = ev.Generation
-		}
 		huRes, huErr = h.Instance.HotUpdate(ctx, mygotsx.HotUpdate{
-			Generation: gen,
+			Generation: ev.HMRGeneration,
 			Entry:      ev.Entry,
 			Manifest:   append([]byte(nil), ev.UpdateManifest...),
 			Script:     script,

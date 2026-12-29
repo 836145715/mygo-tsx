@@ -474,7 +474,7 @@ export default function App() { return <Column><Text>` + text + `</Text></Column
 	}, "quickstart initial HMR UI")
 	app.runLoop = func(createWindow func()) error {
 		if err := devbridge.WriteManifest(manifest, devbridge.Event{
-			Schema:         2,
+			Schema:         1,
 			Mode:           "hmr",
 			Generation:     2,
 			HMRGeneration:  1,

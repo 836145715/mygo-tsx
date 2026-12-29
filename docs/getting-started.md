@@ -220,7 +220,7 @@ CLI dev：
 
 ### 6.2 通用 Dev Bridge 与自定义构建器
 
-`mygotsx/devbridge` 定义与构建器解耦的通知契约（`Event` schema v2 兼容 v1、`Bus`、`FileWatcher`、`Host`）：
+`mygotsx/devbridge` 定义与构建器解耦的通知契约（`Event` 单一 schema v1、`Bus`、`FileWatcher`、`Host`）：
 
 ```go
 host := &devbridge.Host{Instance: inst} // LoadSource 默认 mygotsx.FromFile
@@ -233,7 +233,7 @@ watcher := &devbridge.FileWatcher{
 go func() { _ = watcher.Run(ctx) }()
 ```
 
-自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload（或 schema v2 HMR 更新）；失败事件会被 `Host` 区分且保留旧界面。`mygo-tsx dev --hmr` 提供 schema v2 HMR manifest（`mode:"hmr"`、`updateFile`、内嵌 `updateManifest`、`sourceMaps` 通知），见 [hot-reload.md](./hot-reload.md)。
+自定义构建脚本只需写出与 CLI 相同 schema 的 artifact + manifest（或直接 `Bus.Publish(Event)`），不依赖 CLI 即可驱动 Reload（或 `mode:"hmr"` 的 HMR 更新事件）；失败事件会被 `Host` 区分且保留旧界面。`mygo-tsx dev --hmr` 写同一 schema v1 的 `mode:"hmr"` 事件（`updateFile`、内嵌 `updateManifest`、`sourceMaps` 通知），见 [hot-reload.md](./hot-reload.md)。
 
 ### 6.3 Reload 契约与可选状态恢复
 

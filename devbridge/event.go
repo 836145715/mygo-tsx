@@ -12,9 +12,10 @@
 // leave the running Session/UI intact and are surfaced as structured
 // CompileError results for host diagnostics.
 //
-// Schema v2 extends schema v1 with optional HMR fields (mode, updateFile,
-// updateManifest, hmrGeneration, sourceMaps). Schema 0/1 manifests remain
-// accepted and use the legacy Reload path.
+// There is a single event/manifest schema (version 1). It covers both the
+// whole-Session Reload workflow (mode "reload" or empty) and the opt-in HMR
+// workflow (mode "hmr": initial bootstrap events and incremental update events
+// carrying updateFile/updateManifest).
 package devbridge
 
 import (
@@ -23,12 +24,14 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"mygotsx/protocol"
 )
 
-// SchemaVersion is the current Dev Bridge event/manifest schema version.
-const SchemaVersion = 2
+// SchemaVersion is the only supported Dev Bridge event/manifest schema version.
+const SchemaVersion = 1
 
-// SourceMapRef is one source-map notification carried by a schema v2 event.
+// SourceMapRef is one source-map notification carried by an HMR event.
 // The HMR update script already embeds module source maps for DevMode runtime
 // mapping; MapFile is an optional sidecar file written by the CLI for external
 // tooling.
@@ -39,12 +42,11 @@ type SourceMapRef struct {
 }
 
 // Event is the neutral build-result notification shared by builders, dev
-// servers and hosts. JSON field names are compatible with mygo-tsx dev's
-// manifest.json so old manifests (without "schema") can still be decoded.
+// servers and hosts, written to manifest.json and read by FileWatcher.
 type Event struct {
-	// Schema is the event schema version (SchemaVersion for schema v2 tools;
-	// 0/1 are accepted as legacy Reload manifests).
-	Schema     int       `json:"schema,omitempty"`
+	// Schema must equal SchemaVersion (1). Encode fills a zero Schema with
+	// SchemaVersion before validating.
+	Schema     int       `json:"schema"`
 	Generation uint64    `json:"generation"`
 	OK         bool      `json:"ok"`
 	Outfile    string    `json:"outfile,omitempty"`
@@ -53,9 +55,9 @@ type Event struct {
 	BuiltAt    time.Time `json:"builtAt,omitzero"`
 	Error      string    `json:"error,omitempty"`
 
-	// Mode identifies the build workflow for schema v2: "reload" (legacy
-	// whole-Session Reload; also the zero/empty default) or "hmr" (artifact is
-	// an HMR bootstrap; update events also carry UpdateFile/UpdateManifest).
+	// Mode identifies the build workflow: "reload" (whole-Session Reload; also
+	// the empty default) or "hmr" (HMR bootstrap/update events). HMR fields
+	// below are only valid with Mode "hmr".
 	Mode string `json:"mode,omitempty"`
 	// HMRGeneration is the monotonic same-Session HotUpdate generation for an
 	// HMR update event (the initial bootstrap event has 0).
@@ -71,22 +73,14 @@ type Event struct {
 	SourceMaps []SourceMapRef `json:"sourceMaps,omitempty"`
 }
 
-func (e Event) hasHMRFields() bool {
-	return e.Mode == "hmr" || e.Mode == "reload" || e.HMRGeneration != 0 ||
-		e.UpdateFile != "" || len(e.UpdateManifest) > 0 || len(e.SourceMaps) > 0
-}
-
-// Validate checks event invariants. Successful events require an outfile;
-// failed events require an error message. A zero Schema is treated as legacy
-// and accepted; schema v1 is legacy Reload and schema v2 is current. HMR
-// fields require schema v2. HMR update events require both UpdateFile and a
-// valid JSON UpdateManifest.
+// Validate checks event invariants. Schema must be SchemaVersion; successful
+// events require an outfile, failed events require an error message. HMR
+// update events (Mode "hmr" with UpdateFile) require HMRGeneration >= 1, Entry,
+// a valid UpdateManifest whose hmrSchema/generation/entry agree with the
+// event, and only occur on successful builds.
 func (e Event) Validate() error {
-	if e.Schema != 0 && e.Schema != 1 && e.Schema != SchemaVersion {
-		return fmt.Errorf("devbridge: unsupported schema %d (want 0, 1 or %d)", e.Schema, SchemaVersion)
-	}
-	if e.hasHMRFields() && e.Schema != SchemaVersion {
-		return fmt.Errorf("devbridge: HMR fields require schema %d (got %d)", SchemaVersion, e.Schema)
+	if e.Schema != SchemaVersion {
+		return fmt.Errorf("devbridge: unsupported schema %d (want %d)", e.Schema, SchemaVersion)
 	}
 	if e.Mode != "" && e.Mode != "reload" && e.Mode != "hmr" {
 		return fmt.Errorf("devbridge: unsupported mode %q (want reload or hmr)", e.Mode)
@@ -105,10 +99,25 @@ func (e Event) Validate() error {
 	} else if strings.TrimSpace(e.Error) == "" {
 		return errors.New("devbridge: failed event requires error")
 	}
-	if (e.UpdateFile == "") != (len(e.UpdateManifest) == 0) {
-		return errors.New("devbridge: hmr update event requires updateFile and updateManifest together")
+	if e.Mode != "hmr" {
+		if e.HMRGeneration != 0 || e.UpdateFile != "" || len(e.UpdateManifest) > 0 || len(e.SourceMaps) > 0 {
+			return errors.New("devbridge: HMR fields require mode \"hmr\"")
+		}
+		return nil
 	}
-	if len(e.UpdateManifest) > 0 {
+	if (e.UpdateFile == "") != (len(e.UpdateManifest) == 0) {
+		return errors.New("devbridge: updateFile and updateManifest must be provided together")
+	}
+	if e.UpdateFile != "" {
+		if !e.OK {
+			return errors.New("devbridge: failed event must not carry update payload")
+		}
+		if e.HMRGeneration < 1 {
+			return errors.New("devbridge: hmr update event requires hmrGeneration >= 1")
+		}
+		if strings.TrimSpace(e.Entry) == "" {
+			return errors.New("devbridge: hmr update event requires entry")
+		}
 		if !json.Valid(e.UpdateManifest) {
 			return errors.New("devbridge: updateManifest must be valid JSON")
 		}
@@ -120,9 +129,17 @@ func (e Event) Validate() error {
 		if err := json.Unmarshal(e.UpdateManifest, &man); err != nil {
 			return fmt.Errorf("devbridge: decode updateManifest: %w", err)
 		}
-		if man.HMRSchema != 0 && man.HMRSchema != 1 {
-			return fmt.Errorf("devbridge: unsupported updateManifest hmrSchema %d", man.HMRSchema)
+		if man.HMRSchema != protocol.HMRSchemaVersion {
+			return fmt.Errorf("devbridge: unsupported updateManifest hmrSchema %d (want %d)", man.HMRSchema, protocol.HMRSchemaVersion)
 		}
+		if man.Generation != e.HMRGeneration {
+			return fmt.Errorf("devbridge: updateManifest generation %d does not match event hmrGeneration %d", man.Generation, e.HMRGeneration)
+		}
+		if man.Entry != e.Entry {
+			return fmt.Errorf("devbridge: updateManifest entry %q does not match event entry %q", man.Entry, e.Entry)
+		}
+	} else if e.HMRGeneration != 0 {
+		return errors.New("devbridge: hmrGeneration requires updateFile and updateManifest")
 	}
 	for i, sm := range e.SourceMaps {
 		if strings.TrimSpace(sm.Module) == "" {
@@ -145,7 +162,7 @@ func Decode(data []byte) (Event, error) {
 }
 
 // Encode validates ev and returns indented JSON suitable for manifest files.
-// Schema is set to SchemaVersion when zero.
+// A zero Schema is filled with SchemaVersion.
 func Encode(ev Event) ([]byte, error) {
 	if ev.Schema == 0 {
 		ev.Schema = SchemaVersion

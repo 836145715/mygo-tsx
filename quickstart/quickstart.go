@@ -70,10 +70,10 @@ type Options struct {
 
 	// Dev, when non-nil, watches a Dev Bridge manifest (for example the file
 	// written by `mygo-tsx dev --manifest` or `mygo-tsx dev --hmr --manifest`)
-	// and applies successful build events through devbridge.Host.Apply: legacy
-	// Reload events and initial HMR bootstrap events call Instance.Reload, while
-	// schema v2 HMR update events prefer Instance.HotUpdate and fall back to
-	// Reload. Failed build events keep the running UI.
+	// and applies successful build events through devbridge.Host.Apply: Reload
+	// events and initial HMR bootstrap events call Instance.Reload, while HMR
+	// update events (mode "hmr" with updateFile) prefer Instance.HotUpdate and
+	// fall back to Reload. Failed build events keep the running UI.
 	Dev *DevOptions
 	// Packages makes bare TSX package roots available to RunSource (for
 	// example "mygoui-tsx": os.DirFS("packages/mygoui-tsx")). Each FS must

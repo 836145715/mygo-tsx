@@ -60,7 +60,7 @@ func writeDevHMRUpdate(t *testing.T, dir string, prev, next *compiler.HMRBuild, 
 		t.Fatal(err)
 	}
 	return devbridge.Event{
-		Schema:         2,
+		Schema:         1,
 		Mode:           "hmr",
 		Generation:     gen + 1,
 		HMRGeneration:  gen,
@@ -162,7 +162,7 @@ func TestHostApplyPrefersHotUpdateAndFallsBackToReload(t *testing.T) {
 	}
 	host2 := &devbridge.Host{Instance: ins2}
 	fb := host2.Apply(context.Background(), devbridge.Event{
-		Schema:         2,
+		Schema:         1,
 		Mode:           "hmr",
 		Generation:     2,
 		HMRGeneration:  1,
@@ -282,7 +282,7 @@ func TestDevBridgeMultiInstanceIsolation(t *testing.T) {
 	}
 	// A failed build event on A must not affect B; then apply the HMR update to
 	// B independently.
-	hostA.Apply(context.Background(), devbridge.Event{Schema: 2, Generation: 2, OK: false, Error: "build boom"})
+	hostA.Apply(context.Background(), devbridge.Event{Schema: 1, Generation: 2, OK: false, Error: "build boom"})
 	ttB.Frame()
 	if !strings.Contains(strings.Join(ttB.Texts(), "|"), "dev-hmr-v1") {
 		t.Fatalf("failed event on A affected B: %v", ttB.Texts())
@@ -351,7 +351,7 @@ func TestFileWatcherReconnectAfterManifestDrop(t *testing.T) {
 	}
 	// A newer event after reconnect is emitted; partially written JSON is
 	// skipped without losing watching.
-	if err := os.WriteFile(path, []byte(`{"schema":2,"generation":3,"ok":`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"schema":1,"generation":3,"ok":`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(40 * time.Millisecond)
@@ -359,7 +359,7 @@ func TestFileWatcherReconnectAfterManifestDrop(t *testing.T) {
 		t.Fatalf("partial manifest emitted: %+v", ev)
 	}
 	ev3 := devbridge.Event{
-		Schema:         2,
+		Schema:         1,
 		Mode:           "hmr",
 		Generation:     3,
 		HMRGeneration:  2,
@@ -374,7 +374,7 @@ func TestFileWatcherReconnectAfterManifestDrop(t *testing.T) {
 	}
 	waitFor("post-reconnect event", func() bool {
 		ev := snapshot()
-		return len(ev) == 3 && ev[2].Schema == 2 && ev[2].HMRGeneration == 2
+		return len(ev) == 3 && ev[2].Schema == 1 && ev[2].HMRGeneration == 2
 	})
 	cancel()
 	select {

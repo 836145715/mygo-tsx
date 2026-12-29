@@ -56,6 +56,6 @@ MYGO_TSX_HMR_WINDOW=1 MYGO_TSX_HMR_METRICS=1 MYGO_TSX_HMR_LONG=20 CGO_ENABLED=0 
 ```
 
 - 未设置 `MYGO_TSX_HMR_WINDOW=1` 时直接 `t.Skip`；测试使用临时目录中的独立 HMR TSX fixture，不修改仓库示例源码。
-- 覆盖：成功 HMR（top-level state cell 保持、节点复用、焦点/滚动/中文文本输入回归）、失败回滚（top-level factory 抛错时保留旧 UI 与状态）、修复后恢复、Clean close 与可选长稳/内存记录；测试同时启动真实 `node packages/cli/bin/mygo-tsx.mjs dev --hmr` 进程并通过 schema v2 manifest 驱动宿主 `devbridge.Host.Apply`。
+- 覆盖：成功 HMR（top-level state cell 保持、节点复用、焦点/滚动/中文文本输入回归）、失败回滚（top-level factory 抛错时保留旧 UI 与状态）、修复后恢复、Clean close 与可选长稳/内存记录；测试同时启动真实 `node packages/cli/bin/mygo-tsx.mjs dev --hmr` 进程并通过 schema v1 manifest 驱动宿主 `devbridge.Host.Apply`。
 
 自动断言与手工 checklist 分离记录见 [`docs/notes/real-window-smoke.md`](../../docs/notes/real-window-smoke.md) 与 [`docs/notes/phase5-m4-validation.md`](../../docs/notes/phase5-m4-validation.md)。

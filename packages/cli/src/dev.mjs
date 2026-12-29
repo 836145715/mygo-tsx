@@ -55,6 +55,7 @@ export async function runDev(argv) {
       );
       const event = {
         schema: DEV_BRIDGE_SCHEMA,
+        mode: "reload",
         generation,
         ok: true,
         outfile,
@@ -84,6 +85,7 @@ export async function runDev(argv) {
       if (manifestPath) {
         writeManifest(manifestPath, {
           schema: DEV_BRIDGE_SCHEMA,
+          mode: "reload",
           generation,
           ok: false,
           outfile,

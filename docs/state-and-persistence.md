@@ -143,7 +143,7 @@ diag := inst.Store().Diagnostics() // VersionResets / MigrationErrors / LastKey 
 | 阶段 | 规划能力 | 边界 |
 | --- | --- | --- |
 | **Phase 4（v0.4）** | 开发期粗粒度状态快照/注入契约（**已支持**） | 显式声明哪些状态可导出/注入；用于开发重载后恢复部分状态，不等同于模块级 HMR；生产持久化仍由宿主负责 |
-| **Phase 5（v0.5）M1–M4** | 同 Session HMR 模块内核/组件树复用/state cell/Instance store+Provider/依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 增量工作流、DevBridge schema v2 HotUpdate/Reload fallback、发布剥离与真实窗口 smoke（**已支持，opt-in**） | 明确保留/重置/迁移规则与 opt-out；Instance store 限同 Instance 与 JSON 形状，Close 清空；样式仅内联静态 literal；source map 仅 DevMode HMR；发布用默认/`--release`（无 HMR/map）；无正式路由/storage 包/原生 DevTools 面板 |
+| **Phase 5（v0.5）M1–M4** | 同 Session HMR 模块内核/组件树复用/state cell/Instance store+Provider/依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照、CLI `dev --hmr` 增量工作流、DevBridge schema v1 HotUpdate/Reload fallback、发布剥离与真实窗口 smoke（**已支持，opt-in**） | 明确保留/重置/迁移规则与 opt-out；Instance store 限同 Instance 与 JSON 形状，Close 清空；样式仅内联静态 literal；source map 仅 DevMode HMR；发布用默认/`--release`（无 HMR/map）；无正式路由/storage 包/原生 DevTools 面板 |
 | **Phase 6 / Backlog** | 可选持久化/storage 包、独立路由包 | 作为独立扩展提供声明式设置/偏好/快照存储；不改变 Runtime Core 默认不持久化的原则 |
 
 除非显式使用 `createStore`/`Instance.Store()`（同一 Instance 的 HMR/Reload 保留，Close 清空）或 `EnableDevState`/`defineDevState` 快照，对外契约仍是：**`Reload` 默认重置 Session JS 状态；持久化由宿主负责**。详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。

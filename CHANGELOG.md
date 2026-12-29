@@ -10,9 +10,9 @@ Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收�
 
 ### Added
 
-- **Phase 5 M4：CLI `dev --hmr` 增量链路、DevBridge schema v2 与发布剥离**
-  - `mygo-tsx dev --hmr`：初始写出 HMR bootstrap 与 schema v2 `mode:"hmr"` manifest（`entry` 为 HMR 入口模块 ID、`sourceMaps` 通知）；后续构建写出经典脚本更新负载 `<outfile>.update.<hmrGeneration>.js`、嵌入 `updateManifest`（`HMRManifest` JSON）、更新 bootstrap fallback、`sourceMaps`/侧车 `.map` 与 `--on-build`/`--on-reload` HMR 环境变量（`MYGO_TSX_RELOAD_MODE=hmr`、`_HMR_GENERATION`、`_UPDATE_FILE`、`_UPDATE_MANIFEST`、`_SOURCE_MAPS`）；编译失败保留上次成功产物并写 `ok:false`；默认 `dev` 的 schema v1 Reload 流程与产物保持不变。
-  - `mygotsx/devbridge` schema v2（兼容 schema 0/1 legacy）：新增 `mode`/`hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps` 字段与校验；`Host.Apply` 对 HMR 更新事件优先 `Instance.HotUpdate`，加载/执行失败或旧 ESM 产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Result.HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr`/`HotUpdateResult`）；`FileWatcher` 在 manifest 删除（连接断开）后继续监听并在重建时重新发出事件；多 Instance/多 Host 隔离与 `quickstart.Options.Dev` HMR 路径有回归测试。
+- **Phase 5 M4：CLI `dev --hmr` 增量链路、DevBridge schema v1 与发布剥离**
+  - `mygo-tsx dev --hmr`：初始写出 HMR bootstrap 与 schema v1 `mode:"hmr"` manifest（`entry` 为 HMR 入口模块 ID、`sourceMaps` 通知）；后续构建写出经典脚本更新负载 `<outfile>.update.<hmrGeneration>.js`、嵌入 `updateManifest`（`HMRManifest` JSON）、更新 bootstrap fallback、`sourceMaps`/侧车 `.map` 与 `--on-build`/`--on-reload` HMR 环境变量（`MYGO_TSX_RELOAD_MODE=hmr`、`_HMR_GENERATION`、`_UPDATE_FILE`、`_UPDATE_MANIFEST`、`_SOURCE_MAPS`）；编译失败保留上次成功产物并写 `ok:false`；默认 `dev` 也写同一 schema v1 manifest（`mode:"reload"`），Reload 流程与产物不变。
+  - `mygotsx/devbridge` 统一为单一 schema v1（`SchemaVersion = 1`，不保留旧版本兼容）：`mode`（`reload` 默认 / `hmr`）选择工作流，HMR 字段 `hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps` 带一致性校验；`Host.Apply` 对 HMR 更新事件优先 `Instance.HotUpdate`，加载/执行失败或旧 ESM 产物 capability 不支持时回退 `Instance.Reload(outfile)`（`Result.HotUpdated`/`Reloaded`/`Fallback`/`HotUpdateErr`/`HotUpdateResult`）；`FileWatcher` 在 manifest 删除（连接断开）后继续监听并在重建时重新发出事件；多 Instance/多 Host 隔离与 `quickstart.Options.Dev` HMR 路径有回归测试。
   - 构建模式清晰化与发布剥离：默认 `build` 无 HMR bootstrap/source map；`build --release` 额外剥离 `__mygo_devtools_*` 等开发期 helper 导出；`build --hmr` 仅开发期使用并与 `--release` 互斥（同时指定报错）。
   - opt-in 真实窗口 HMR smoke：`examples/smoke-window` 新增 `TestRealWindowHMRSmoke`（`MYGO_TSX_HMR_WINDOW=1`，默认 skip），通过真实 `dev --hmr` 进程覆盖成功 HMR（state cell/节点复用、焦点/滚动/中文文本输入保持）、top-level factory 失败回滚保留旧 UI、修复后恢复与 Clean close；`MYGO_TSX_HMR_METRICS=1` 输出长稳/内存指标；无头 opt-in `TestHMRM4LongRunMetricsOptIn`（`MYGO_TSX_PHASE5_M4_METRICS=1`）运行 100 轮并检查节点/回调/goroutine/状态稳定。
   - 文档与验证：新增 `docs/notes/phase5-m4-validation.md`（并汇总 `docs/notes/phase5-validation.md`），更新 `docs/hot-reload.md`、`docs/03-roadmap.md`、`docs/state-and-persistence.md`、`docs/development.md`、`docs/quickstart.md`、`docs/extensions.md`、`docs/security.md`、`examples/smoke-window/README.md`、`README.md` 与 `docs/notes/CURRENT.md`。
@@ -20,7 +20,7 @@ Phase 5（M1–M4）opt-in 同 Session HMR、增量开发工作流与发布收�
 ### Changed
 
 - Phase 5 M1–M3 的 opt-in HMR（`--hmr` bootstrap/模块注册表、`Instance.HotUpdate`、组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map、opt-in DevTools 快照）保持兼容并纳入 M4 增量链路；Release 运行时（`DevMode:false`）仍不注册/不映射/不暴露 source map 与 DevTools。
-- `mygo-tsx dev --hmr` 不再报 “not implemented”；默认 `dev` 仍输出 schema 1 manifest 与 Reload 流程（未改变）。
+- `mygo-tsx dev --hmr` 不再报 “not implemented”；默认 `dev` 与 `dev --hmr` 共用 schema v1 manifest（`mode` 区分 `reload`/`hmr`），默认 Reload 流程未改变。
 
 ## [0.4.0] - 2026-12-29
 

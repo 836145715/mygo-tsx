@@ -129,7 +129,7 @@ export function buildHMRBootstrap(build, moduleId) {
 // buildHMRUpdate mirrors compiler.BuildHMRUpdate: only added/changed module
 // factories and changed style sites are emitted, while active module IDs cover
 // removals. Returns { script, manifest } where manifest is the JSON manifest
-// object embedded in devbridge schema v2 events.
+// object embedded in devbridge schema v1 HMR update events.
 export function buildHMRUpdate(prev, next, generation) {
   if (!next) throw new Error("mygo-tsx HMR: nil next build");
   if (prev && prev.entryId !== next.entryId) {

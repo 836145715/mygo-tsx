@@ -161,10 +161,10 @@ node packages/cli/bin/mygo-tsx.mjs dev <entry.tsx> --hmr --outfile dist/ui.js \
   --manifest dist/manifest.json
 ```
 
-- 默认 `dev` 监听入口所在目录（支持时递归包含本地模块），去抖重建；失败保留上次成功产物并写 manifest `{schema:1, generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；成功写 `{schema:1, generation, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
+- 默认 `dev` 监听入口所在目录（支持时递归包含本地模块），去抖重建；失败保留上次成功产物并写 manifest `{schema:1, mode:"reload", generation:N, ok:false, outfile, entry, moduleId, builtAt, error}`；成功写 `{schema:1, mode:"reload", generation:N, ok:true, outfile, entry, moduleId, builtAt, protocolVersion}`；
 - `--on-build` 每次构建尝试都执行（成功/失败）并设置 `MYGO_TSX_RELOAD_SCHEMA`/`_OK`/`_ERROR`（失败）/`_FILE`/`_GENERATION`/`_ENTRY`/`_BUILT_AT`/可选 `_MODULE_ID`；`--on-reload` 仅成功后执行；
-- `dev --hmr` 初始写 HMR bootstrap 与 schema v2 `mode:"hmr"` manifest（含 `sourceMaps` 通知）；后续构建写增量 update 负载 `<outfile>.update.<hmrGeneration>.js`、嵌入 `updateManifest`、更新 bootstrap fallback、`sourceMaps` 侧车 map，并设置 `MYGO_TSX_RELOAD_MODE=hmr`/`_HMR_GENERATION`/`_UPDATE_FILE`/`_UPDATE_MANIFEST`/`_SOURCE_MAPS` 等回调 env；失败写 `ok:false` 并保留上次成功产物/世代；
-- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或 `quickstart.Options.Dev` 直接监听 manifest）：schema v2 HMR 更新事件优先 `Instance.HotUpdate`、失败/旧产物能力不支持时回退 `Instance.Reload(outfile)`；默认 `dev` 仍走 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md) 与 [quickstart.md](./quickstart.md)。
+- `dev --hmr` 初始写 HMR bootstrap 与 schema v1 `mode:"hmr"` manifest（含 `sourceMaps` 通知）；后续构建写增量 update 负载 `<outfile>.update.<hmrGeneration>.js`、嵌入 `updateManifest`、更新 bootstrap fallback、`sourceMaps` 侧车 map，并设置 `MYGO_TSX_RELOAD_MODE=hmr`/`_HMR_GENERATION`/`_UPDATE_FILE`/`_UPDATE_MANIFEST`/`_SOURCE_MAPS` 等回调 env；失败写 `ok:false` 并保留上次成功产物/世代；
+- 宿主可用 `devbridge.FileWatcher` / `devbridge.Host`（或 `quickstart.Options.Dev` 直接监听 manifest）：schema v1 HMR 更新事件优先 `Instance.HotUpdate`、失败/旧产物能力不支持时回退 `Instance.Reload(outfile)`；默认 `dev` 仍走 `Instance.Reload(ctx, src)`；任意自定义构建器可写同 schema manifest 或直接 `devbridge.Bus.Publish`，不依赖 CLI。完整契约见 [hot-reload.md](./hot-reload.md) 与 [quickstart.md](./quickstart.md)。
 
 ### 5.4 运行时内存编译
 

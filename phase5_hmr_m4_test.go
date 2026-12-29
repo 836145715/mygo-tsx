@@ -139,7 +139,7 @@ func TestCLIDevHMRIncrementalManifestUpdateAndRollback(t *testing.T) {
 	}
 
 	initial := waitManifest("initial dev --hmr manifest", func(ev devbridge.Event) bool {
-		return ev.OK && ev.Schema == 2 && ev.Mode == "hmr" && ev.Generation >= 1 && ev.UpdateFile == "" && ev.Outfile == outfile
+		return ev.OK && ev.Schema == 1 && ev.Mode == "hmr" && ev.Generation >= 1 && ev.UpdateFile == "" && ev.Outfile == outfile
 	})
 	if initial.Entry != "src/ui.tsx" || len(initial.SourceMaps) == 0 {
 		t.Fatalf("initial event metadata = %+v", initial)
@@ -188,7 +188,7 @@ func TestCLIDevHMRIncrementalManifestUpdateAndRollback(t *testing.T) {
 		}
 	})
 	host := &devbridge.Host{Instance: ins}
-	first := nextDevEvent(t, events, "initial watcher event", func(ev devbridge.Event) bool { return ev.Schema == 2 && ev.OK && ev.UpdateFile == "" })
+	first := nextDevEvent(t, events, "initial watcher event", func(ev devbridge.Event) bool { return ev.Schema == 1 && ev.OK && ev.UpdateFile == "" })
 	firstRes := host.Apply(context.Background(), first)
 	if firstRes.Err != nil || !firstRes.Reloaded || firstRes.HotUpdated {
 		t.Fatalf("initial event apply = %+v", firstRes)

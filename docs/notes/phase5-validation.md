@@ -14,7 +14,7 @@
 | **M1 基础运行时与模块内核** | 同 Session 叶子模块热替换、状态保持/失败回滚、旧 Reload 不回归 | [`phase5-m1-validation.md`](./phase5-m1-validation.md) |
 | **M2 状态边界与组件树复用** | 父子组件/节点树复用、state cell、Instance store/Provider、依赖传播 accept/dispose/data | [`phase5-m2-validation.md`](./phase5-m2-validation.md) |
 | **M3 样式快刷、source map、DevTools 基础** | 静态内联样式快刷、DevMode source map 反查、opt-in DevTools JSON 快照 | [`phase5-m3-validation.md`](./phase5-m3-validation.md) |
-| **M4 工作流、真机与文档发布** | CLI `dev --hmr` 增量链路、DevBridge schema v2 + `Host.Apply` 优先 HotUpdate/回退 Reload、断开重建/多 Instance 隔离、opt-in Windows 真实窗口 HMR smoke 与长稳/内存指标、发布剥离、文档/CHANGELOG 收尾 | [`phase5-m4-validation.md`](./phase5-m4-validation.md) |
+| **M4 工作流、真机与文档发布** | CLI `dev --hmr` 增量链路、DevBridge schema v1 + `Host.Apply` 优先 HotUpdate/回退 Reload、断开重建/多 Instance 隔离、opt-in Windows 真实窗口 HMR smoke 与长稳/内存指标、发布剥离、文档/CHANGELOG 收尾 | [`phase5-m4-validation.md`](./phase5-m4-validation.md) |
 
 ## 退出标准对照（路线图 §Phase 5）
 
@@ -30,7 +30,7 @@
 - 默认 `mygo-tsx build`：单文件 ESM，无 HMR bootstrap/`globalThis.__mygo_hmr`/source map/`sourcesContent`。
 - `mygo-tsx build --release`：发布构建，额外剥离 `__mygo_devtools_*` 开发期 helper 导出。
 - `mygo-tsx build --hmr`：开发期 HMR bootstrap（模块注册表 + HMR kernel + DevMode source map），与 `--release` 互斥。
-- 默认 `mygo-tsx dev`：保持 schema v1 manifest + `Instance.Reload` 流程；`mygo-tsx dev --hmr`：schema v2 HMR manifest（初始 bootstrap 事件 + 增量 update 负载/嵌入 manifest/source map 通知/更新 bootstrap fallback）+ DevBridge `Host.Apply` 优先 `Instance.HotUpdate`、失败/不支持回退 `Instance.Reload`；Release 运行时（`DevMode:false`）不注册/不映射/不暴露 source map 与 DevTools。
+- 默认 `mygo-tsx dev` 与 `mygo-tsx dev --hmr` 共用单一 schema v1 manifest：默认 `dev` 写 `mode:"reload"` 并走 `Instance.Reload` 流程；`dev --hmr` 写 `mode:"hmr"` 事件（初始 bootstrap 事件 + 增量 update 负载/嵌入 manifest/source map 通知/更新 bootstrap fallback），DevBridge `Host.Apply` 优先 `Instance.HotUpdate`、失败/不支持回退 `Instance.Reload`；Release 运行时（`DevMode:false`）不注册/不映射/不暴露 source map 与 DevTools。
 
 ## 验证命令速查
 

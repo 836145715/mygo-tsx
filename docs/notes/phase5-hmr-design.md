@@ -239,7 +239,7 @@
 | `reconciler.Session` | Handle 表、事件/回放、Close；热路径无 | 新增 `ApplyHotUpdate(ctx, payload)`：在 JS loop 执行编译后的热脚本，执行后照常提交 op batches；保持 handle/callback 校验；失败不改变 handle 表/活动 UI；统计 HotUpdate 计数 | 旧节点替换 `removeChild`/`insertChild` 顺序、回调清理与 UI 线程 apply 失败回滚；不能绕过协议直接改 adapter |
 | `adapter/mygo` + `protocol` | NodeRecord、dynamic children 仅创建时决定；`ApplyBatch` 对 dup/invalid handle 严格 | 支持 HMR 节点变更的 dynamic children 标记/协议；确保未变 NodeRecord 不被重建；评估新增 `setDynamic`/局部重建 op；测试焦点/滚动/事件保持 | 动态 children 递归重建可能丢失原生控件焦点；需无头 + 真机 smoke |
 | `mygotsx.go` (`Instance`) | `Reload` 整 Session 暂存/换装/回滚/统计/错误叠加层 | 新增 `HotUpdate(ctx, source)`（或 `ReloadOrHotUpdate` 策略）：预编译、调用 Session HMR、失败保留旧 Session/UI；能力不支持/用户关闭时回退 `Reload`；增加 `HotUpdateStatus`/统计与错误阶段；`lastSource` 区分 HMR 产物 | 生命周期锁/取消/并发 Close；HMR 不能与 Reload 并发破坏状态；错误卡片映射 HMR 错误；旧 Reload 契约不能回归 |
-| `devbridge` / CLI | Event schema v1 只有 ok/generation/outfile/entry | 扩展向后兼容字段（如 `format`/`hmrSchema`/`changedModules`/`removedModules`/`sourceMap`），旧字段保留；`Host.Apply` 优先 `HotUpdate`，失败/不支持回退 Reload；CLI `dev --hmr` 输出增量模块负载 + manifest | 新字段客户端兼容；失败 HMR 通知不能触发破坏性半更新；多实例隔离（每个 Instance 自己的 kernel/Session） |
+| `devbridge` / CLI | Event schema v1 只有 ok/generation/outfile/entry（Reload） | 在单一 schema v1 内加入 `mode`（`reload`/`hmr`）与 HMR 字段（`hmrGeneration`/`updateFile`/`updateManifest`/`sourceMaps`）；项目未正式发布，不保留旧版本兼容；`Host.Apply` 优先 `HotUpdate`，失败/不支持回退 Reload；CLI `dev --hmr` 输出增量模块负载 + manifest | 单一 schema 覆盖 Reload/HMR；失败 HMR 通知不能触发破坏性半更新；多实例隔离（每个 Instance 自己的 kernel/Session） |
 | `packages/core` | 一次渲染无实例记录；owner 以组件 entry 自身为 owner；无组件树复用 | 组件 proxy 识别/实例登记/独立 renderOwner/重渲染 API；动态 children 标记；M2 组件/节点复用；状态单元或 store API；cleanup/effect 可观测 hook | 修改直接影响现有核心测试/所有示例；必须保持现有非 HMR 路径零行为变化（patch opt-in kernel 标记） |
 | `packages/cli` / `compiler` | 单文件 ESM；无模块边界元数据；`Sourcemap None`；无 HMR | HMR 构建模式输出 bootstrap + 模块注册负载/manifest/依赖图/组件 hash/sourcemap；保留旧 build 模式；esbuild 插件处理 TSX→CJS factory 与外部 core/host 模块 | 编译复杂度增加；CJS 转换语义（live binding/default interop/TLA/循环依赖）需测试；archive/typed bindings 兼容 |
 
@@ -364,7 +364,7 @@ M1 已按本节目标在**生产路径**实现（`compiler.TransformFSHMR`/`Buil
 
 ## 8.2 M4 落地摘要（2026-12-29）
 
-M4 已按 §8 目标实现并验证：CLI `dev --hmr` 增量监听/update 负载/schema v2 HMR manifest/source map 通知、DevBridge schema v2 与 `Host.Apply` 优先 `HotUpdate`/失败回退 `Reload`、manifest 删除重建与多 Instance 隔离测试、构建模式与发布剥离（默认/`--release` 无 HMR bootstrap/source map，`--hmr` 与 `--release` 互斥）、opt-in 真实窗口 HMR smoke（成功 HMR/failure rollback/焦点滚动输入回归）与 opt-in 长稳/内存指标。详细实现、测试与本地验证证据见 [`phase5-m4-validation.md`](./phase5-m4-validation.md)。M1 偏差列表中的第 6 项（`dev --hmr`/DevBridge/真机 HMR）已由 M4 补齐；M1/M2/M3 的固有边界（字段见各验证记录）保持不变。
+M4 已按 §8 目标实现并验证：CLI `dev --hmr` 增量监听/update 负载/schema v1 HMR manifest/source map 通知、DevBridge schema v1 与 `Host.Apply` 优先 `HotUpdate`/失败回退 `Reload`、manifest 删除重建与多 Instance 隔离测试、构建模式与发布剥离（默认/`--release` 无 HMR bootstrap/source map，`--hmr` 与 `--release` 互斥）、opt-in 真实窗口 HMR smoke（成功 HMR/failure rollback/焦点滚动输入回归）与 opt-in 长稳/内存指标。详细实现、测试与本地验证证据见 [`phase5-m4-validation.md`](./phase5-m4-validation.md)。M1 偏差列表中的第 6 项（`dev --hmr`/DevBridge/真机 HMR）已由 M4 补齐；M1/M2/M3 的固有边界（字段见各验证记录）保持不变。
 
 ## 9. 风险与回退策略
 
@@ -381,10 +381,10 @@ M4 已按 §8 目标实现并验证：CLI `dev --hmr` 增量监听/update 负载
 ## 10. 现有文档一致性建议
 
 - [`docs/03-roadmap.md`](../03-roadmap.md) Phase 5 前置项/风险检查点与本设计一致；已在 Phase 5 段增加本设计与 M1 验证链接，并把“父组件/子树复用与状态单元”标为 M2 风险验证项。
-- [`docs/hot-reload.md`](../hot-reload.md) 已按 M1–M4 落地更新：默认 Reload 契约保持，opt-in HMR（`--hmr`/`Instance.HotUpdate`/`dev --hmr`）、DevBridge schema v2 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 smoke 均已支持；后续方向（原生 DevTools 面板/overlay、正式路由/storage 包等）明确标未支持。
+- [`docs/hot-reload.md`](../hot-reload.md) 已按 M1–M4 落地更新：默认 Reload 契约保持，opt-in HMR（`--hmr`/`Instance.HotUpdate`/`dev --hmr`）、DevBridge schema v1 优先 HotUpdate/回退 Reload、发布剥离与真实窗口 smoke 均已支持；后续方向（原生 DevTools 面板/overlay、正式路由/storage 包等）明确标未支持。
 - [`docs/notes/CURRENT.md`](./CURRENT.md) 已记录 M1–M4 完成、当前能力与后续遗留，并链接本设计与各里程碑验证记录。
 - 状态边界与 `defineDevState` 文档（`state-and-persistence.md`）仍保持“显式粗粒度 Reload 快照”表述；Instance store/Provider API 留待 M2 实现后再同步。
-- `docs/hot-reload.md` 已明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（同 Session 模块）两条路径；M4 已实现 DevBridge 选择规则（schema v2 优先 HotUpdate、失败/不支持回退 Reload）并更新文档。
+- `docs/hot-reload.md` 已明确区分 `Instance.Reload`（整 Session）与 `Instance.HotUpdate`（同 Session 模块）两条路径；M4 已实现 DevBridge 选择规则（schema v1 优先 HotUpdate、失败/不支持回退 Reload）并更新文档。
 
 ## 11. 本地验证记录（分支）
 

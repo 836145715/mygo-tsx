@@ -122,11 +122,11 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | HR-01 | `Instance.Reload(ctx, src)` 替换运行中的源码：当前实现整 Session 重建（旧 Handle 立即失效、旧 UI 清理先于新初始批次入队、JS 状态默认重置）；提交前失败回滚保留旧 Session/UI，串行化并支持 `ctx` 取消 | 已支持（v0.4） |
 | HR-02 | 静态元信息/归档/模块/编译/状态/暂存 Session/Mount 失败时保留旧 Session 与当前 UI；提交换装后的运行期失败进入错误态并显示原生错误卡片且可重新加载恢复 | 已支持（v0.4） |
 | HR-03 | `mygo-tsx dev` 监听入口目录、去抖重建、失败时保留上次成功产物并写 `schema:1` manifest；成功/失败构通知支持 `--on-build`，成功后触发 `--on-reload` 命令与 `MYGO_TSX_RELOAD_*` 环境变量 | 已支持（v0.4） |
-| HR-04 | 通用 Dev Bridge 契约（`mygotsx/devbridge`：Event schema v2 兼容 v1、Bus、FileWatcher、Host.Apply），与具体构建器解耦，支持 CLI 与自定义脚本接入；`Host.Apply` 优先 HotUpdate、失败/不支持回退 Reload | 已支持（v0.4 + Phase 5 M4） |
+| HR-04 | 通用 Dev Bridge 契约（`mygotsx/devbridge`：Event 单一 schema v1、Bus、FileWatcher、Host.Apply），与具体构建器解耦，支持 CLI 与自定义脚本接入；`Host.Apply` 优先 HotUpdate、失败/不支持回退 Reload | 已支持（v0.4 + Phase 5 M4） |
 | HR-05 | 开发错误叠加层增强（错误类别/组件路径/编译位置/Reload 世代与尝试，DevMode/Release 分级）、显式粗粒度状态快照/注入（`EnableDevState`/`defineDevState`）、Reload 指标与混合长稳/真实窗口回归测试 | 已支持（v0.4） |
 | HR-06 | 状态保持 HMR：同 Session 模块热替换、组件树复用、顶层 state cell、Instance store/Provider 与路由状态、依赖传播 accept/dispose/data | 已支持（Phase 5 M1/M2，opt-in） |
 | HR-07 | 样式快刷（静态内联 literal）、HMR source map（DevMode 反查 TSX/错误卡片/`RuntimeError.Location`，Release 不泄露）、opt-in DevTools JSON 快照（DevMode/显式 `EnableDevTools`） | 已支持（Phase 5 M3，opt-in HMR；边界见 hot-reload.md） |
-| HR-08 | CLI `dev --hmr` 全链路（manifest/update payload/source map 通知）、DevBridge schema v2 + Host HotUpdate/Reload fallback、manifest 断开重建/多 Instance 隔离、构建模式与发布剥离、真实窗口 HMR smoke/长稳（opt-in） | 已支持（Phase 5 M4，opt-in HMR） |
+| HR-08 | CLI `dev --hmr` 全链路（manifest/update payload/source map 通知）、DevBridge schema v1 + Host HotUpdate/Reload fallback、manifest 断开重建/多 Instance 隔离、构建模式与发布剥离、真实窗口 HMR smoke/长稳（opt-in） | 已支持（Phase 5 M4，opt-in HMR） |
 
 > 当前已提供 opt-in 同 Session HMR（M1–M4：组件树复用、state cell、Instance store/Provider、依赖传播、静态样式快刷、DevMode source map 与 DevTools 快照、CLI `dev --hmr`/DevBridge HotUpdate 适配/发布剥离/真实窗口 smoke）与 store 承载的可序列化路由状态；仍不提供正式路由包、storage 包、通用 Context 框架、原生 DevTools 面板/overlay 与 hook-slot 状态迁移（后续 Phase 6/Backlog）；详见 [hot-reload.md](./hot-reload.md) 与 [03-roadmap.md](./03-roadmap.md)。
 
@@ -273,7 +273,7 @@ mygo-tsx 以 **MyGo 1.0（纯 Go GPU 自绘）+ moejs（纯 Go JS 引擎）** �
 | 编译产物 | `@mygo-tsx/cli` 或 `compiler/` 生成的单文件 ESM（通常为 `dist/ui.js`） |
 | Typed Service | 通过 `Engine.RegisterService` 反射绑定的 Go struct 方法模块 |
 | Stream | Engine 持有的高频数据面通道，以整数句柄传入控件 |
-| Dev Bridge | 通用开发期构建/通知/重载契约（`mygotsx/devbridge`，v0.4 schema v1；Phase 5 M4 schema v2 支持 HMR HotUpdate/Reload fallback） |
+| Dev Bridge | 通用开发期构建/通知/重载契约（`mygotsx/devbridge`，v0.4 schema v1；Phase 5 M4 schema v1 支持 HMR HotUpdate/Reload fallback） |
 | HMR | opt-in 同 Session 细粒度热更新（M1–M4 已支持静态样式快刷/DevMode source map/DevTools 快照/CLI `dev --hmr`/DevBridge HotUpdate/发布剥离/真实窗口 smoke） |
 | 归档 | 可选 `.mygopkg` 签名分发包格式 |
 | 参考组件库（Reference Component Library） | 独立演进的组件库与示例，依赖运行时但不进入 Runtime Core |

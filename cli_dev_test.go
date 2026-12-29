@@ -84,8 +84,9 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		}
 		gen, _ := m["generation"].(float64)
 		ok, _ := m["ok"].(bool)
+		mode, _ := m["mode"].(string)
 		b, _ := os.ReadFile(outfile)
-		return ok && gen >= 1 && strings.Contains(string(b), "watch-v1")
+		return ok && gen >= 1 && mode == "reload" && strings.Contains(string(b), "watch-v1")
 	})
 	// Wait for the initial notification callback as an event boundary instead
 	// of sleeping a fixed amount before touching the entry; this avoids racing
@@ -122,8 +123,9 @@ fs.appendFileSync(%q, process.env.MYGO_TSX_RELOAD_GENERATION + ":" + process.env
 		}
 		gen, _ := m["generation"].(float64)
 		ok, _ := m["ok"].(bool)
+		mode, _ := m["mode"].(string)
 		b, _ := os.ReadFile(outfile)
-		return ok && gen >= 2 && strings.Contains(string(b), "watch-v2")
+		return ok && gen >= 2 && mode == "reload" && strings.Contains(string(b), "watch-v2")
 	})
 	waitFile("on-reload generation 2 callback", 30*time.Second, func() bool {
 		b, err := os.ReadFile(marker)
