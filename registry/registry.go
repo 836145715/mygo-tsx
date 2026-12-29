@@ -75,8 +75,13 @@ type HostSession interface {
 // the runtime only installs globals for modules the artifact actually imports.
 type ModuleFactory func(sess HostSession) (map[string]runtime.HostFunc, error)
 
+type moduleExports struct {
+	host  map[string]runtime.HostFunc
+	async map[string]runtime.AsyncHostFunc
+}
+
 type moduleEntry struct {
-	factory ModuleFactory
+	factory func(sess HostSession) (moduleExports, error)
 	source  []byte
 	exports []string
 	kind    string // "module" or "service" (for diagnostics/errors)
@@ -177,10 +182,14 @@ func (r *Registry) RegisterModule(specifier string, factory ModuleFactory) error
 		return fmt.Errorf("registry: module %q already registered", specifier)
 	}
 	r.nextMod++
+	modFactory := factory
 	entry := &moduleEntry{
-		kind:    "module",
-		factory: factory,
-		source:  []byte(fmt.Sprintf("// mygo-tsx host module %s: source is generated per Load\n", specifier)),
+		kind: "module",
+		factory: func(sess HostSession) (moduleExports, error) {
+			host, err := modFactory(sess)
+			return moduleExports{host: host}, err
+		},
+		source: []byte(fmt.Sprintf("// mygo-tsx host module %s: source is generated per Load\n", specifier)),
 	}
 	// The compiled virtual module source depends on export names, which are
 	// only known when the factory is called per Session; main source is
@@ -211,7 +220,7 @@ func (r *Registry) RegisterService(specifier string, factory ServiceFactory) err
 	r.nextMod++
 	entry := &moduleEntry{
 		kind: "service",
-		factory: func(sess HostSession) (map[string]runtime.HostFunc, error) {
+		factory: func(sess HostSession) (moduleExports, error) {
 			var service any
 			var panicErr error
 			func() {
@@ -223,9 +232,13 @@ func (r *Registry) RegisterService(specifier string, factory ServiceFactory) err
 				service = factory(sess)
 			}()
 			if panicErr != nil {
-				return nil, panicErr
+				return moduleExports{}, panicErr
 			}
-			return buildServiceExports(specifier, sess, service)
+			host, async, err := buildServiceExports(specifier, sess, service)
+			if err != nil {
+				return moduleExports{}, err
+			}
+			return moduleExports{host: host, async: async}, nil
 		},
 		source: []byte(fmt.Sprintf("// mygo-tsx host service %s: source is generated per Load\n", specifier)),
 	}
@@ -280,15 +293,34 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 			}
 			return nil, nil, fmt.Errorf("registry: module %q factory: %w", spec, err)
 		}
-		names := make([]string, 0, len(exports))
-		for name := range exports {
+		names := make([]string, 0, len(exports.host)+len(exports.async))
+		seenNames := make(map[string]bool, len(exports.host)+len(exports.async))
+		addName := func(name string) error {
 			if !jsIdent.MatchString(name) {
 				if entry.kind == "service" {
-					return nil, nil, fmt.Errorf("registry: service %q: export %q is not a valid JS identifier", spec, name)
+					return fmt.Errorf("registry: service %q: export %q is not a valid JS identifier", spec, name)
 				}
-				return nil, nil, fmt.Errorf("registry: module %q export %q is not a valid JS identifier", spec, name)
+				return fmt.Errorf("registry: module %q export %q is not a valid JS identifier", spec, name)
 			}
+			if seenNames[name] {
+				if entry.kind == "service" {
+					return fmt.Errorf("registry: service %q: duplicate export %q", spec, name)
+				}
+				return fmt.Errorf("registry: module %q export %q is duplicated", spec, name)
+			}
+			seenNames[name] = true
 			names = append(names, name)
+			return nil
+		}
+		for name := range exports.host {
+			if err := addName(name); err != nil {
+				return nil, nil, err
+			}
+		}
+		for name := range exports.async {
+			if err := addName(name); err != nil {
+				return nil, nil, err
+			}
 		}
 		sort.Strings(names)
 		globalName := randomGlobalName()
@@ -304,7 +336,8 @@ func (r *Registry) BuildHostModules(sess HostSession) ([]runtime.HostModule, map
 			Specifier: spec,
 			Global:    globalName,
 			Source:    src,
-			Host:      exports,
+			Host:      exports.host,
+			AsyncHost: exports.async,
 		})
 		virtuals[spec] = src
 	}

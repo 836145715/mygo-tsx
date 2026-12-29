@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/compiler"
 )
 
 type integrationService struct {
@@ -313,5 +314,264 @@ func TestServiceReloadEagerFactoryBeforeOldCleanup(t *testing.T) {
 	mu.Unlock()
 	if strings.Join(afterClose, ",") != "create:order-1,create:order-1,close:order-1,close:order-1" {
 		t.Fatalf("events after Close = %v", afterClose)
+	}
+}
+
+type asyncIntegrationService struct {
+	id           string
+	onSlowStart  func()
+	onSlowCancel func()
+}
+
+func (s *asyncIntegrationService) SyncEcho(v string) string { return "sync:" + v }
+
+func (s *asyncIntegrationService) Fetch(ctx context.Context, name string) (string, error) {
+	select {
+	case <-time.After(25 * time.Millisecond):
+		if name == "fail" {
+			return "", errors.New("fetch failed")
+		}
+		return "hello " + name, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (s *asyncIntegrationService) PanicAsync(ctx context.Context) string { panic("boom-async") }
+
+func (s *asyncIntegrationService) Void(ctx context.Context) {}
+
+func (s *asyncIntegrationService) ErrOnly(ctx context.Context) error { return nil }
+
+func (s *asyncIntegrationService) Delay(ctx context.Context, label string, ms int) (string, error) {
+	select {
+	case <-time.After(time.Duration(ms) * time.Millisecond):
+		return label + ":" + strconv.Itoa(ms), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (s *asyncIntegrationService) Slow(ctx context.Context) (string, error) {
+	if s.onSlowStart != nil {
+		s.onSlowStart()
+	}
+	<-ctx.Done()
+	if s.onSlowCancel != nil {
+		s.onSlowCancel()
+	}
+	return "", ctx.Err()
+}
+
+func TestRegisterServiceAsyncContextPromises(t *testing.T) {
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second})
+	started := make(chan struct{}, 4)
+	canceled := make(chan struct{}, 4)
+	if err := eng.RegisterService("host:async", func(sess mygotsx.HostSession) any {
+		return &asyncIntegrationService{
+			id: sess.ID(),
+			onSlowStart: func() {
+				select {
+				case started <- struct{}{}:
+				default:
+				}
+			},
+			onSlowCancel: func() {
+				select {
+				case canceled <- struct{}{}:
+				default:
+				}
+			},
+		}
+	}); err != nil {
+		t.Fatalf("RegisterService: %v", err)
+	}
+	tsx := `
+import { signal, Column, Text, Button } from "@mygo-tsx/core";
+import { SyncEcho, Fetch, PanicAsync, Void, ErrOnly, Delay, Slow } from "host:async";
+const msg = (e: unknown) => String((e as any)?.message ?? e);
+export default function App() {
+  const status = signal("ready");
+  const error = signal("");
+  const ping = signal("-");
+  const runBasic = () => {
+    status.set("before");
+    const p: Promise<string> = Fetch("Ada");
+    const isPromise = typeof (p as any)?.then === "function";
+    const sync = SyncEcho("now");
+    p.then((v) => { status.set("resolved:" + v + "|promise=" + isPromise + "|" + sync); error.set(""); },
+           (e) => { error.set("reject:" + msg(e)); });
+  };
+  const runError = () => {
+    Fetch("fail").then(
+      () => { error.set("error:unexpected-resolve"); },
+      (e) => { error.set("error:" + msg(e) + "|isError=" + String(e instanceof Error)); },
+    );
+  };
+  const runPanic = () => {
+    PanicAsync().then(
+      () => { error.set("panic:unexpected-resolve"); },
+      (e) => { error.set("panic:" + msg(e)); },
+    );
+  };
+  const runVoid = () => {
+    let n = 0;
+    const done = () => { n++; if (n === 2) { status.set("voids:ok"); error.set(""); } };
+    Void().then((v) => { if (v === undefined) done(); else error.set("void:not-undefined"); },
+                (e) => { error.set("void:" + msg(e)); });
+    ErrOnly().then((v) => { if (v === undefined) done(); else error.set("erronly:not-undefined"); },
+                    (e) => { error.set("erronly:" + msg(e)); });
+  };
+  const runBad = () => {
+    Fetch(123 as any).then(
+      () => { error.set("arg:unexpected-resolve"); },
+      (e) => { error.set("arg:" + msg(e)); },
+    );
+  };
+  const runGetter = () => {
+    const bad: any = {};
+    Object.defineProperty(bad, "x", { enumerable: true, get() { throw new Error("getter-boom"); } });
+    Fetch(bad).then(
+      () => { error.set("getter:unexpected-resolve"); },
+      (e) => { error.set("getter:" + msg(e)); },
+    );
+  };
+  const runConcurrent = () => {
+    const got: string[] = [];
+    const finish = (label: string, v: string) => { got.push(label + "=" + v); if (got.length === 2) { got.sort(); status.set("concurrent:" + got.join(",")); error.set(""); } };
+    Delay("one", 40).then((v) => finish("one", v), (e) => error.set("conc:" + msg(e)));
+    Delay("two", 5).then((v) => finish("two", v), (e) => error.set("conc:" + msg(e)));
+  };
+  const runSlow = () => {
+    status.set("slow:pending");
+    Slow().then(
+      (v) => { status.set("slow:resolved:" + v); },
+      (e) => { status.set("slow:rejected:" + msg(e)); },
+    );
+  };
+  const runPing = () => { ping.set("pong"); };
+  return (
+    <Column style={{ p: 10, gap: 4 }}>
+      <Text style={{ fg: "fg" }}>{() => "status: " + status.get()}</Text>
+      <Text style={{ fg: "danger" }}>{() => "error: " + (error.get() || "-")}</Text>
+      <Text style={{ fg: "fg" }}>{() => "ping: " + ping.get()}</Text>
+      <Button onClick={runBasic}>Run Basic</Button>
+      <Button onClick={runError}>Run Error</Button>
+      <Button onClick={runPanic}>Run Panic</Button>
+      <Button onClick={runVoid}>Run Void</Button>
+      <Button onClick={runBad}>Run Bad</Button>
+      <Button onClick={runGetter}>Run Getter</Button>
+      <Button onClick={runConcurrent}>Run Concurrent</Button>
+      <Button onClick={runSlow}>Run Slow</Button>
+      <Button onClick={runPing}>Ping</Button>
+    </Column>
+  );
+}`
+	ins, tt := loadTSX(t, eng, tsx, mygotsx.MountOptions{ID: "async-1"})
+	defer tt.Close()
+	compiled, _, err := compiler.TransformTSX("async.tsx", tsx)
+	if err != nil {
+		t.Fatalf("TransformTSX: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("status: ready") && tt.HasExactText("error: -") && tt.HasExactText("ping: -")
+	}, "initial async render")
+
+	// Promise return + non-blocking loop + sync mixing.
+	if err := tt.Click("Run Basic"); err != nil {
+		t.Fatalf("Click Run Basic: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("status: resolved:hello Ada|promise=true|sync:now") && tt.HasExactText("error: -")
+	}, "async resolve and sync mix")
+
+	// Go error rejects as JS Error with service/method context.
+	if err := tt.Click("Run Error"); err != nil {
+		t.Fatalf("Click Run Error: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText(`error: error:service "host:async": method "Fetch": fetch failed|isError=true`)
+	}, "async error rejection")
+
+	// Panic rejects with the existing panic error format.
+	if err := tt.Click("Run Panic"); err != nil {
+		t.Fatalf("Click Run Panic: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText(`error: panic:service "host:async": method "PanicAsync": panicked: boom-async`)
+	}, "async panic rejection")
+
+	// Void and error-only return Promise<void> resolving undefined.
+	if err := tt.Click("Run Void"); err != nil {
+		t.Fatalf("Click Run Void: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("status: voids:ok") && tt.HasExactText("error: -")
+	}, "async void results")
+
+	// Go-side argument validation and JS conversion failures reject the Promise.
+	if err := tt.Click("Run Bad"); err != nil {
+		t.Fatalf("Click Run Bad: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText(`error: arg:service "host:async": method "Fetch": argument 1: expected string, got number`)
+	}, "async argument validation rejection")
+	if err := tt.Click("Run Getter"); err != nil {
+		t.Fatalf("Click Run Getter: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText(`error: getter:bridge error (Fetch): invalid argument 0: Error: getter-boom`)
+	}, "async JS conversion rejection")
+
+	// Multiple in-flight promises settle independently.
+	if err := tt.Click("Run Concurrent"); err != nil {
+		t.Fatalf("Click Run Concurrent: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("status: concurrent:one=one:40,two=two:5") && tt.HasExactText("error: -")
+	}, "concurrent async promises")
+
+	// A pending async call does not block the JS loop; Reload cancels its context.
+	if err := tt.Click("Run Slow"); err != nil {
+		t.Fatalf("Click Run Slow: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("status: slow:pending") }, "slow pending")
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Slow method did not start")
+	}
+	if err := tt.Click("Ping"); err != nil {
+		t.Fatalf("Click Ping: %v", err)
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("ping: pong") && tt.HasExactText("status: slow:pending")
+	}, "JS loop responsive while async pending")
+	if err := ins.Reload(context.Background(), mygotsx.FromBytes(compiled)); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Reload did not cancel in-flight async context")
+	}
+	waitCond(t, tt, ins, func() bool {
+		return tt.HasExactText("status: ready") && tt.HasExactText("error: -") && tt.HasExactText("ping: -")
+	}, "reloaded async UI reset")
+
+	// Close cancels the reloaded Session's in-flight async call too.
+	if err := tt.Click("Run Slow"); err != nil {
+		t.Fatalf("Click Run Slow after reload: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Slow method after reload did not start")
+	}
+	closeAndDone(t, ins, tt)
+	select {
+	case <-canceled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close did not cancel in-flight async context")
 	}
 }

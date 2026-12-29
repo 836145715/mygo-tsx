@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"reflect"
@@ -29,8 +30,9 @@ const (
 )
 
 var (
-	errorType = reflect.TypeOf((*error)(nil)).Elem()
-	timeType  = reflect.TypeOf(time.Time{})
+	errorType   = reflect.TypeOf((*error)(nil)).Elem()
+	timeType    = reflect.TypeOf(time.Time{})
+	contextType = reflect.TypeOf((*context.Context)(nil)).Elem()
 )
 
 type jsonFieldMeta struct {
@@ -117,10 +119,10 @@ func hasServiceLifecycle(service any) bool {
 // functions for specifier. sess is used only to register the service's
 // Close/Dispose lifecycle cleanup; it may be nil in direct tests. Errors
 // include the specifier, method and offending type/reason.
-func buildServiceExports(specifier string, sess HostSession, service any) (map[string]runtime.HostFunc, error) {
+func buildServiceExports(specifier string, sess HostSession, service any) (map[string]runtime.HostFunc, map[string]runtime.AsyncHostFunc, error) {
 	rv, err := validateServiceValue(service)
 	if err != nil {
-		return nil, fmt.Errorf("service %q: %w", specifier, err)
+		return nil, nil, fmt.Errorf("service %q: %w", specifier, err)
 	}
 	if rv.Kind() == reflect.Struct {
 		// Binding always models the pointer method set (matching the
@@ -128,7 +130,7 @@ func buildServiceExports(specifier string, sess HostSession, service any) (map[s
 		// pointer-receiver methods or lifecycle hooks.
 		if err := rejectValueWithPointerMethods(rv.Type()); err != nil {
 			runServiceCleanup(service)
-			return nil, fmt.Errorf("service %q: %w", specifier, err)
+			return nil, nil, fmt.Errorf("service %q: %w", specifier, err)
 		}
 	}
 	servicePkg := ""
@@ -141,6 +143,7 @@ func buildServiceExports(specifier string, sess HostSession, service any) (map[s
 	}
 	b := newServiceBuilder(specifier, servicePkg)
 	exports := make(map[string]runtime.HostFunc)
+	asyncExports := make(map[string]runtime.AsyncHostFunc)
 	typ := rv.Type()
 	for i := 0; i < typ.NumMethod(); i++ {
 		m := typ.Method(i)
@@ -149,21 +152,25 @@ func buildServiceExports(specifier string, sess HostSession, service any) (map[s
 		if isLifecycleMethod(m.Name, mt) {
 			continue
 		}
-		fn, err := b.bindMethod(m.Name, method, mt)
+		fn, asyncFn, err := b.bindMethod(m.Name, method, mt)
 		if err != nil {
 			runServiceCleanup(service)
-			return nil, fmt.Errorf("service %q: %w", specifier, err)
+			return nil, nil, fmt.Errorf("service %q: %w", specifier, err)
 		}
-		exports[m.Name] = fn
+		if asyncFn != nil {
+			asyncExports[m.Name] = asyncFn
+		} else {
+			exports[m.Name] = fn
+		}
 	}
-	if len(exports) == 0 {
+	if len(exports)+len(asyncExports) == 0 {
 		runServiceCleanup(service)
-		return nil, fmt.Errorf("service %q: no exported bindable methods", specifier)
+		return nil, nil, fmt.Errorf("service %q: no exported bindable methods", specifier)
 	}
 	if sess != nil && hasServiceLifecycle(service) {
 		sess.OnCleanup(func() { runServiceCleanup(service) })
 	}
-	return exports, nil
+	return exports, asyncExports, nil
 }
 
 func validateServiceValue(service any) (reflect.Value, error) {
@@ -198,21 +205,28 @@ func rejectValueWithPointerMethods(structType reflect.Type) error {
 	return nil
 }
 
-func (b *serviceBuilder) bindMethod(name string, method reflect.Value, mt reflect.Type) (runtime.HostFunc, error) {
+func (b *serviceBuilder) bindMethod(name string, method reflect.Value, mt reflect.Type) (runtime.HostFunc, runtime.AsyncHostFunc, error) {
 	if mt.IsVariadic() {
-		return nil, fmt.Errorf("method %q: variadic parameters are not supported", name)
+		return nil, nil, fmt.Errorf("method %q: variadic parameters are not supported", name)
 	}
-	params := make([]reflect.Type, mt.NumIn())
+	async := mt.NumIn() > 0 && mt.In(0) == contextType
+	start := 0
+	if async {
+		start = 1
+	}
+	params := make([]reflect.Type, mt.NumIn()-start)
 	for i := range params {
-		t := mt.In(i)
+		t := mt.In(start + i)
+		if t == contextType {
+			return nil, nil, fmt.Errorf("method %q: parameter %d: context.Context is only supported as the first parameter of a method", name, i+1)
+		}
 		if err := b.validateType(t, fmt.Sprintf("parameter %d", i+1)); err != nil {
-			return nil, fmt.Errorf("method %q: %w", name, err)
+			return nil, nil, fmt.Errorf("method %q: %w", name, err)
 		}
 		params[i] = t
 	}
 	hasValue := false
 	hasError := false
-	var valueType reflect.Type
 	switch mt.NumOut() {
 	case 0:
 	case 1:
@@ -220,71 +234,102 @@ func (b *serviceBuilder) bindMethod(name string, method reflect.Value, mt reflec
 			hasError = true
 		} else {
 			hasValue = true
-			valueType = mt.Out(0)
-			if err := b.validateType(valueType, "return value"); err != nil {
-				return nil, fmt.Errorf("method %q: %w", name, err)
+			if err := b.validateType(mt.Out(0), "return value"); err != nil {
+				return nil, nil, fmt.Errorf("method %q: %w", name, err)
 			}
 		}
 	case 2:
 		if mt.Out(1) != errorType {
-			return nil, fmt.Errorf("method %q: unsupported return shape %s; want (T, error) with the trailing error", name, mt)
+			return nil, nil, fmt.Errorf("method %q: unsupported return shape %s; want (T, error) with the trailing error", name, mt)
 		}
 		if mt.Out(0) == errorType {
-			return nil, fmt.Errorf("method %q: multiple error return values are not supported", name)
+			return nil, nil, fmt.Errorf("method %q: multiple error return values are not supported", name)
 		}
 		hasValue = true
 		hasError = true
-		valueType = mt.Out(0)
-		if err := b.validateType(valueType, "return value"); err != nil {
-			return nil, fmt.Errorf("method %q: %w", name, err)
+		if err := b.validateType(mt.Out(0), "return value"); err != nil {
+			return nil, nil, fmt.Errorf("method %q: %w", name, err)
 		}
 	default:
-		return nil, fmt.Errorf("method %q: unsupported return shape %s; at most one value return plus an optional trailing error are supported", name, mt)
+		return nil, nil, fmt.Errorf("method %q: unsupported return shape %s; at most one value return plus an optional trailing error are supported", name, mt)
 	}
 
-	return func(args []any) (out any, err error) {
-		defer func() {
-			if rec := recover(); rec != nil {
-				out = nil
-				err = fmt.Errorf("service %q: method %q: panicked: %v", b.specifier, name, rec)
-			}
-		}()
-		if len(args) != len(params) {
-			return nil, fmt.Errorf("service %q: method %q: expected %d argument(s), got %d", b.specifier, name, len(params), len(args))
-		}
-		in := make([]reflect.Value, len(args))
-		for i, paramType := range params {
-			v, derr := b.decodeValue(args[i], paramType, fmt.Sprintf("argument %d", i+1), 0)
+	if async {
+		return nil, func(ctx context.Context, args []any) (any, error) {
+			in, derr := b.decodeArgs(name, params, args)
 			if derr != nil {
-				return nil, fmt.Errorf("service %q: method %q: %w", b.specifier, name, derr)
+				return nil, derr
 			}
-			in[i] = v
+			callIn := make([]reflect.Value, len(in)+1)
+			callIn[0] = reflect.ValueOf(ctx)
+			copy(callIn[1:], in)
+			return b.invokeMethod(name, method, callIn, hasValue, hasError)
+		}, nil
+	}
+	return func(args []any) (any, error) {
+		in, derr := b.decodeArgs(name, params, args)
+		if derr != nil {
+			return nil, derr
 		}
-		results := method.Call(in)
-		if hasError {
-			errResult := results[len(results)-1]
-			if !errResult.IsNil() {
-				goErr, _ := errResult.Interface().(error)
-				if goErr == nil {
-					goErr = fmt.Errorf("unknown error")
-				}
-				return nil, fmt.Errorf("service %q: method %q: %w", b.specifier, name, goErr)
+		return b.invokeMethod(name, method, in, hasValue, hasError)
+	}, nil, nil
+}
+
+func (b *serviceBuilder) decodeArgs(name string, params []reflect.Type, args []any) (in []reflect.Value, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			in = nil
+			err = fmt.Errorf("service %q: method %q: panicked: %v", b.specifier, name, rec)
+		}
+	}()
+	if len(args) != len(params) {
+		return nil, fmt.Errorf("service %q: method %q: expected %d argument(s), got %d", b.specifier, name, len(params), len(args))
+	}
+	in = make([]reflect.Value, len(args))
+	for i, paramType := range params {
+		v, derr := b.decodeValue(args[i], paramType, fmt.Sprintf("argument %d", i+1), 0)
+		if derr != nil {
+			return nil, fmt.Errorf("service %q: method %q: %w", b.specifier, name, derr)
+		}
+		in[i] = v
+	}
+	return in, nil
+}
+
+func (b *serviceBuilder) invokeMethod(name string, method reflect.Value, in []reflect.Value, hasValue, hasError bool) (out any, err error) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			out = nil
+			err = fmt.Errorf("service %q: method %q: panicked: %v", b.specifier, name, rec)
+		}
+	}()
+	results := method.Call(in)
+	if hasError {
+		errResult := results[len(results)-1]
+		if !errResult.IsNil() {
+			goErr, _ := errResult.Interface().(error)
+			if goErr == nil {
+				goErr = fmt.Errorf("unknown error")
 			}
+			return nil, fmt.Errorf("service %q: method %q: %w", b.specifier, name, goErr)
 		}
-		if hasValue {
-			encoded, eerr := b.encodeValue(results[0], 0)
-			if eerr != nil {
-				return nil, fmt.Errorf("service %q: method %q: return value: %w", b.specifier, name, eerr)
-			}
-			return encoded, nil
+	}
+	if hasValue {
+		encoded, eerr := b.encodeValue(results[0], 0)
+		if eerr != nil {
+			return nil, fmt.Errorf("service %q: method %q: return value: %w", b.specifier, name, eerr)
 		}
-		return nil, nil
-	}, nil
+		return encoded, nil
+	}
+	return nil, nil
 }
 
 func (b *serviceBuilder) validateType(t reflect.Type, where string) error {
 	if t == nil {
 		return fmt.Errorf("%s: nil type", where)
+	}
+	if t == contextType {
+		return fmt.Errorf("%s: interface type context.Context is not supported here (context.Context is only supported as the first parameter of a method)", where)
 	}
 	if t == timeType {
 		return nil

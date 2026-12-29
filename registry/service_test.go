@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/url"
@@ -893,4 +894,163 @@ func (s *lockedService) Put(k, v int) int {
 	}
 	s.counts[k] += v
 	return s.counts[k]
+}
+
+type asyncTestService struct{}
+
+func (s *asyncTestService) SyncAdd(a, b int) int { return a + b }
+
+func (s *asyncTestService) EchoContext(c context.Context, value string) (string, error) {
+	if value == "fail" {
+		return "", errors.New("async denied")
+	}
+	return "echo:" + value, nil
+}
+
+func (s *asyncTestService) NoReturn(ctx context.Context) { _ = ctx }
+
+func (s *asyncTestService) ErrorOnly(ctx context.Context) error { return nil }
+
+func (s *asyncTestService) PanicAsync(ctx context.Context) string { panic("async-boom") }
+
+type contextAlias = context.Context
+
+func (s *asyncTestService) AliasContext(c contextAlias, value int) (int, error) {
+	return value + 1, nil
+}
+
+func (s *asyncTestService) NonContextNamedCtx(ctx string) string { return "sync:" + ctx }
+
+func TestServiceAsyncContextBinding(t *testing.T) {
+	r := New()
+	if err := r.RegisterService("host:async", func(HostSession) any { return &asyncTestService{} }); err != nil {
+		t.Fatal(err)
+	}
+	sess := &testHostSession{id: "async-sess"}
+	mods, virtuals, err := r.BuildHostModules(sess)
+	if err != nil {
+		t.Fatalf("BuildHostModules: %v", err)
+	}
+	if len(mods) != 1 {
+		t.Fatalf("mods = %d, want 1", len(mods))
+	}
+	host := mods[0].Host
+	async := mods[0].AsyncHost
+	if _, ok := host["SyncAdd"]; !ok {
+		t.Fatal("sync method not bound as HostFunc")
+	}
+	if _, ok := async["SyncAdd"]; ok {
+		t.Fatal("sync method unexpectedly bound as AsyncHostFunc")
+	}
+	if _, ok := host["NonContextNamedCtx"]; !ok {
+		t.Fatal("non-context param named ctx must remain synchronous")
+	}
+	if _, ok := async["NonContextNamedCtx"]; ok {
+		t.Fatal("non-context param named ctx must not be async")
+	}
+	for _, name := range []string{"EchoContext", "NoReturn", "ErrorOnly", "PanicAsync", "AliasContext"} {
+		if _, ok := async[name]; !ok {
+			t.Fatalf("method %s not bound as AsyncHostFunc", name)
+		}
+		if _, ok := host[name]; ok {
+			t.Fatalf("async method %s also bound as sync HostFunc", name)
+		}
+	}
+	if src := string(virtuals["host:async"]); !strings.Contains(src, "export function EchoContext(...args)") {
+		t.Fatalf("virtual module missing async export:\n%s", src)
+	}
+
+	ctx := context.Background()
+	out, err := async["EchoContext"](ctx, []any{"Ada"})
+	if err != nil || out != "echo:Ada" {
+		t.Fatalf("EchoContext = %#v, %v", out, err)
+	}
+	if _, err := async["EchoContext"](ctx, []any{"fail"}); err == nil || !strings.Contains(err.Error(), `service "host:async": method "EchoContext": async denied`) {
+		t.Fatalf("EchoContext error = %v", err)
+	}
+	if out, err := async["NoReturn"](ctx, nil); err != nil || out != nil {
+		t.Fatalf("NoReturn = %#v, %v", out, err)
+	}
+	if out, err := async["ErrorOnly"](ctx, nil); err != nil || out != nil {
+		t.Fatalf("ErrorOnly = %#v, %v", out, err)
+	}
+	out, err = async["AliasContext"](ctx, []any{int64(41)})
+	if err != nil || out != int64(42) {
+		t.Fatalf("AliasContext = %#v, %v", out, err)
+	}
+	if _, err := async["EchoContext"](ctx, []any{int64(1)}); err == nil || !strings.Contains(err.Error(), `method "EchoContext": argument 1: expected string`) {
+		t.Fatalf("argument validation error = %v", err)
+	}
+	if _, err := async["EchoContext"](ctx, nil); err == nil || !strings.Contains(err.Error(), "expected 1 argument(s), got 0") {
+		t.Fatalf("argument count error = %v", err)
+	}
+	if _, err := async["PanicAsync"](ctx, nil); err == nil || !strings.Contains(err.Error(), `service "host:async": method "PanicAsync": panicked: async-boom`) {
+		t.Fatalf("PanicAsync error = %v", err)
+	}
+}
+
+func TestServiceAsyncContextCancellationPropagates(t *testing.T) {
+	r := New()
+	if err := r.RegisterService("host:wait", func(HostSession) any { return &slowAsyncService{} }); err != nil {
+		t.Fatal(err)
+	}
+	mods, _, err := r.BuildHostModules(&testHostSession{id: "wait"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := mods[0].AsyncHost["Wait"]
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := fn(ctx, nil)
+		errCh <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-errCh:
+		if err == nil || !strings.Contains(err.Error(), `method "Wait": context canceled`) {
+			t.Fatalf("canceled Wait error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Wait did not observe context cancellation")
+	}
+}
+
+type slowAsyncService struct{}
+
+func (s *slowAsyncService) Wait(ctx context.Context) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+type badContextPositionService struct{}
+
+func (s *badContextPositionService) Bad(name string, ctx context.Context) string { return name }
+
+type badContextReturnService struct{}
+
+func (s *badContextReturnService) Bad() context.Context { return context.Background() }
+
+func TestServiceContextValidationErrors(t *testing.T) {
+	r := New()
+	if err := r.RegisterService("host:badctx", func(HostSession) any { return &badContextPositionService{} }); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := r.BuildHostModules(&testHostSession{id: "s"})
+	if err == nil || !strings.Contains(err.Error(), `service "host:badctx"`) ||
+		!strings.Contains(err.Error(), `method "Bad"`) ||
+		!strings.Contains(err.Error(), "context.Context") ||
+		!strings.Contains(err.Error(), "first parameter") {
+		t.Fatalf("non-leading context error = %v", err)
+	}
+
+	r2 := New()
+	if err := r2.RegisterService("host:badret", func(HostSession) any { return &badContextReturnService{} }); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = r2.BuildHostModules(&testHostSession{id: "s"})
+	if err == nil || !strings.Contains(err.Error(), "context.Context") || !strings.Contains(err.Error(), "return value") {
+		t.Fatalf("context return error = %v", err)
+	}
 }
