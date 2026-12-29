@@ -22,6 +22,10 @@
     "build": "npm run build:examples",
     "test:core": "node scripts/test-core.mjs",
     "test:mygoui": "node scripts/test-mygoui.mjs",
+    "test:drift": "node --test scripts/check-drift.test.mjs",
+    "check:drift": "node scripts/check-drift.mjs",
+    "verify": "node scripts/verify.mjs fast",
+    "verify:full": "node scripts/verify.mjs full",
     "typecheck:example": "tsc -p tsconfig.json",
     "typecheck:examples": "tsc -p tsconfig.json"
   },
