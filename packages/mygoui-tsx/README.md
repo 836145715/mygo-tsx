@@ -31,7 +31,10 @@ packages/mygoui-tsx/src/
   index.ts / index.tsx / exports.ts   # 统一公共入口与兼容 re-export
   appearance.ts                       # Appearance signals + activeAppearance
   theme.ts -> theme/{color,tokens,index}.ts
-  types.ts / utils.ts
+  types.ts
+  shared/{reactive,render,style,types}.ts
+                                      # 跨层共享纯工具：reactive 读取/文本、render-prop、样式合并/尺寸、Headless 状态类型
+  utils.ts                            # 兼容 re-export（实现位于 shared/*）
   components/
     badge.tsx button.tsx kbd.tsx separator.tsx spinner.tsx theme-provider.tsx
     index.ts
@@ -46,7 +49,8 @@ packages/mygoui-tsx/src/
     display/{avatar,meter,progress,scroll-area,separator}.tsx + index.ts
   uiarc/
     icons.tsx styles.ts index.ts        # 内联 SVG 图标、状态/过渡辅助、barrel + UIArc 命名空间
-    button.tsx checkbox.tsx switch.tsx toggle.tsx radio-group.tsx slider.tsx toolbar.tsx
+    button.tsx checkbox.tsx checkbox-parts.tsx tri-state-checkbox.tsx checkbox-group.tsx
+    switch.tsx toggle.tsx toggle-group.tsx radio-group.tsx slider.tsx toolbar.tsx
     input.tsx field.tsx fieldset.tsx form.tsx number-field.tsx otp-field.tsx password-field.tsx
     select.tsx listbox.tsx combobox.tsx autocomplete.tsx accordion.tsx collapsible.tsx tabs.tsx
     navigation-menu.tsx dialog.tsx alert-dialog.tsx drawer.tsx popover.tsx preview-card.tsx
@@ -56,7 +60,7 @@ packages/mygoui-tsx/src/
 
 约定：
 
-- 每个展示组件 / Headless 控件 / UIArc 控件一个 `.tsx` 文件；共享行为 hook 在 `headless/hooks.ts`，纯工具在 `headless/utils.ts`，共享类型在 `headless/types.ts`；UIArc 公共样式辅助在 `uiarc/styles.ts`。
+- 每个展示组件 / Headless 控件 / UIArc 控件一个 `.tsx` 文件；跨层纯工具在 `shared/{reactive,render,style,types}.ts`，共享行为 hook 在 `headless/hooks.ts`，共享类型在 `shared/types.ts`（`headless/types.ts`、`headless/utils.ts`、`utils.ts` 仅保留兼容 re-export），图标/标签等内部子组件放 `*-parts.tsx`（不进入 barrel）；UIArc 公共样式辅助在 `uiarc/styles.ts`。Headless 层不依赖 `appearance`/`theme`，`uiarcTheme()` 直接读取当前 Appearance 与 tokens。
 - 内部使用**相对静态 import** 并走 barrel；`@mygo-tsx/cli` 的 esbuild 会把相对 import 的 `.ts`/`.tsx` 打包为单文件 `ui.js`。根 `tsconfig.json` 的 `paths` 将 `mygoui-tsx` 类型映射到 `index.d.ts`，include 覆盖 `src/**/*.ts(x)`。
 - `.tsx` 内只使用原生语义 props + Token/hex8 样式，禁止 Tailwind / CSS class / CSS 字符串；动画用声明式 `animate`（MyGo 原生插值），无 JS 逐帧驱动。
 

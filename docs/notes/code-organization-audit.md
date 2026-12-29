@@ -2,6 +2,7 @@
 
 - 审查日期：2026-12-29
 - 审查基线：worktree 分支 `836145715/code-audit`，起点提交 `a8772ce`（`docs(merge): align v0.4 docs and record dx/binding-verify merge`），与审查开始时 `main` 快照一致。
+- 状态更新（2026-12-29）：**P1-1（M-1/M-2/M-3：`packages/mygoui-tsx` 共享 helpers/hooks 与 `uiarc/checkbox.tsx`/`toggle.tsx` 拆分）已完成**，变更摘要、公开导出面与验证记录见 [`p1-1-mygoui-normalization.md`](./p1-1-mygoui-normalization.md)。
 - 并行状态（只记录、不跟随）：审查期间 `main` 被并行 worker 推进到 `167a0b5`（typed-bindings v2：`bindinggen/`、`registry/{registry,service}.go`、`runtime/script.go`、`examples/typed-bindings/` 等）；`836145715/quickstart-api` 与 `836145715/hmr-spike` 也在并行推进。本报告以 `a8772ce` 代码为准，冲突避让见 §5。
 - 范围：仓库内全部受跟踪的 `.go` / `.ts` / `.tsx` / `.mjs` / `.js`（`.d.ts` 计入 `.ts`）源码、测试、脚本、构建/类型配置，以及 `docs/development.md`、`docs/02-architecture.md`、`docs/state-and-persistence.md`、`docs/notes/CURRENT.md`、`docs/notes/simplification-round3.md` 等开发约定。
 - 方法：`git ls-files` + 行数统计；Go 用 `go/parser` AST 统计函数行跨度；TS/TSX 用临时 Node 脚本统计（脚本位于系统临时目录，未提交）；公共导出面用临时脚本沿 barrel/`export *` 求可达导出并与 `.d.ts` 比对；参考现有审查/简化记录的历史结论。**未运行/等待/触发 CI，未修改生产代码**；审查期间 `gofmt -l .`、`go vet ./...` 无输出。
