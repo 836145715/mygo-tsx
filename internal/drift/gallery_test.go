@@ -1,0 +1,102 @@
+package drift
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const galleryFixtureCatalog = `// fixture catalog
+export type SectionId = "headless" | "uiarc" | "blocks" | "screens" | "icons";
+function p(id: string, title: string, implemented = false) { return { id, title, implemented }; }
+function g(id: string, title: string, open: boolean, pages: any[]) { return { id, title, open, pages }; }
+const HEADLESS_GROUPS = [
+  g("controls", "Controls", true, [
+    p("button", "Button", true),
+    p("checkbox", "Checkbox", false),
+  ]),
+];
+const UIARC_GROUPS = [
+  g("controls", "Controls", true, [
+    p("button", "Button", true),
+  ]),
+];
+const BLOCK_GROUPS = [
+  g("block-analytics", "Analytics", true, [
+    p("kpi", "KPI", false),
+  ]),
+];
+const SCREEN_GROUPS = [
+  g("screen-dashboards", "Dashboards", true, [
+    p("metrics", "Metrics", false),
+  ]),
+];
+const ICON_GROUPS = [
+  g("icons", "Icons", true, [
+    p("browse-icons", "Browse Icons", false),
+  ]),
+];
+export const TOTAL_HEADLESS = HEADLESS_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);
+export const TOTAL_UIARC = UIARC_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);
+export const TOTAL_BLOCKS = BLOCK_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);
+export const TOTAL_SCREENS = SCREEN_GROUPS.reduce((n, grp) => n + grp.pages.length, 0);
+export const SECTIONS = [
+  { id: "headless", label: "Headless", directoryLabel: "x", filterPlaceholder: "x", groups: HEADLESS_GROUPS },
+  { id: "uiarc", label: "UIArc", directoryLabel: "x", filterPlaceholder: "x", groups: UIARC_GROUPS },
+  { id: "blocks", label: "Blocks", directoryLabel: "x", filterPlaceholder: "x", groups: BLOCK_GROUPS },
+  { id: "screens", label: "Screens", directoryLabel: "x", filterPlaceholder: "x", groups: SCREEN_GROUPS },
+  { id: "icons", label: "Icons", directoryLabel: "x", filterPlaceholder: "x", groups: ICON_GROUPS },
+];
+export const UIARC_MODULE_MAP: Record<string, string> = {
+  "button": "button",
+};
+export function uiarcModuleId(pageId: string): string { return UIARC_MODULE_MAP[pageId] || pageId; }
+`
+
+func makeGalleryFixture(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("examples/mygoui-tsx-gallery/src/catalog.ts", galleryFixtureCatalog)
+	write("examples/mygoui-tsx-gallery/src/pages/controls/button.tsx", "export const x = 1;\n")
+	write("docs/notes/CURRENT.md", "Headless 1/2 pages; UIArc 1/1 pages;\n")
+	write("examples/mygoui-tsx-gallery/README.md", "Headless 1/2 (1 组 / 2), UIArc 1/1 (1 组 / 1), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n")
+	write("packages/mygoui-tsx/README.md", "Headless 1/2 (1 组 / 2), UIArc 1/1 (1 组 / 1), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n")
+	return root
+}
+
+func TestCheckGalleryCatalogFixture(t *testing.T) {
+	root := makeGalleryFixture(t)
+	issues, summary, counts := CheckGalleryCatalog(root)
+	if len(issues) != 0 {
+		t.Fatalf("issues = %#v", issues)
+	}
+	if counts["headless"].Total != 2 || counts["headless"].Implemented != 1 || counts["headless"].Groups != 1 {
+		t.Fatalf("headless counts = %+v", counts["headless"])
+	}
+	if !strings.Contains(summary, "Headless 1/2 (1 groups)") {
+		t.Fatalf("summary = %q", summary)
+	}
+}
+
+func TestCheckGalleryCatalogReportsMissingPage(t *testing.T) {
+	root := makeGalleryFixture(t)
+	if err := os.Remove(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "controls", "button.tsx")); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, _ := CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, `Headless catalog marks "button" implemented but pages/controls/button.tsx is missing`) {
+		t.Fatalf("missing page not reported:\n%s", joined)
+	}
+}
