@@ -256,6 +256,8 @@ host := &devbridge.Host{Instance: inst} // LoadSource 默认 mygotsx.FromFile；
 
 Phase 4 的“状态快照/注入”是显式粗粒度恢复，不等同于 Phase 5 自动模块级状态保持。详见 [03-roadmap.md](./03-roadmap.md) 与 [state-and-persistence.md](./state-and-persistence.md)。
 
+Phase 5 实现前预研与 Spike 记录见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)：推荐同 Runtime 的模块注册表 + 组件 proxy 路线，已验证叶子模块热替换、store 状态保持、增删模块与失败回滚；同时确认了父组件重渲染会重挂子树（需组件实例树复用/状态提升到 store），以及样式快刷、source map、DevTools、Instance store 仍需按阶段实现。上述能力在实现前仍属规划，不是当前已支持 API。
+
 ## 9. 验证清单
 
 ### 9.1 无头测试（本地执行，不触发 CI）
