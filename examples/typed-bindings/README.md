@@ -1,0 +1,28 @@
+# examples/typed-bindings
+
+Typed Go service bindings（Wails 风格）示例：Go 侧普通 struct 方法经 `Engine.RegisterService` 注册为 `host:calculator` / `host:store` 虚拟 JS 模块，TSX 直接 `import { Add, Describe, Divide, Format, Sum } from "host:calculator"` 调用，并通过 `cmd/mygotsx-bindings` 生成 `src/host-bindings.d.ts` 获得完整类型检查。
+
+## 结构
+
+- `bindings/bindings.go` — 两个 service struct：
+  - `Calculator`（`// mygotsx:service host:calculator`）：`Add`/`Sum`/`Divide`(error)/`Format`(string+number+bool)/`Describe`(嵌套 struct+slice+options pointer+error)，实现 `Close() error` 生命周期清理。
+  - `Store`（`// mygotsx:service host:store`）：`Put`/`Get`(struct+error)/`List`(slice)/`Counts`(map)/`Remove`(bool)/`Clear`(void)/`SessionID`/`Tags`，通过 `sess.OnCleanup` 清理。
+- `main.go` — `registerServices` 按 Session 工厂注册 service；`Engine.Load` + MyGo 窗口（需要图形环境）。
+- `src/host-bindings.d.ts` — 由 `cmd/mygotsx-bindings` 生成并提交（不要手改）。
+- `src/ui.tsx` — 直接类型化调用、展示成功结果/错误传播/非法参数异常/列表与错误状态；使用原生语义 props + Token。
+- `typed_bindings_test.go` — 真实 CLI 构建 TSX + `ui.NewTester` 无头测试。
+
+## 命令
+
+```sh
+npm ci
+npm run generate:typed-bindings     # go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts
+npm run build:typed-bindings        # 已包含在 npm run build:examples
+npm run typecheck:examples
+CGO_ENABLED=0 go test ./examples/typed-bindings -count=1 -v
+
+# 生成结果与仓库提交的 .d.ts 一致时退出 0
+go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check
+```
+
+完整规则、类型映射表、同步限制与后续计划见 [`docs/typed-bindings.md`](../../docs/typed-bindings.md)。
