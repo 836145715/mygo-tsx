@@ -252,7 +252,9 @@ inst.EnableDevState(mygotsx.DevStateHooks{
 })
 ```
 
-并在 TSX 中用 `defineDevState({ snapshot, restore })` 声明 JS 快照；也可手动 `inst.ExportDevState(ctx)` / `inst.RestoreDevState(ctx, snap)`。这只是显式、粗粒度的开发期能力，不等同于 Phase 5 的模块级 HMR；完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
+并在 TSX 中用 `defineDevState({ snapshot, restore })` 声明 JS 快照；也可手动 `inst.ExportDevState(ctx)` / `inst.RestoreDevState(ctx, snap)`。这只是显式、粗粒度的开发期能力，不等同于 Phase 5 的模块级 HMR。
+
+需要跨 HMR/Reload 保留显式结构化状态时使用 Instance store：TSX `createStore(key, initial, { version, migrate, resetOn })` + `StoreProvider`/`useStore`，Go `inst.Store()` 读取/注入 JSON 形状值（跨 Reload 保留、Close 清空、版本冲突重置/迁移并记录诊断）。Phase 5 M1/M2 还提供 opt-in 同 Session HMR（`mygo-tsx build --hmr` + `Instance.HotUpdate`：组件树复用、顶层 state cell、`hot.accept/dispose/data` 依赖传播与失败回滚）；样式快刷/source map/DevTools/CLI dev --hmr 仍属 M3/M4。完整契约见 [hot-reload.md](./hot-reload.md) 与 [state-and-persistence.md](./state-and-persistence.md)，示例见 [`examples/dev-state`](../examples/dev-state/README.md)。
 
 ## 7. 下一步
 

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 日期 | 2026-12-29 |
-| 阶段 | Phase 5（v0.5）：预研/Spike 设计；**M1 已按此实现**（落地偏差与证据见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)）；M2–M4 规划中 |
+| 阶段 | Phase 5（v0.5）：预研/Spike 设计；**M1/M2 已按此实现**（M1 落地偏差与证据见 [`phase5-m1-validation.md`](./phase5-m1-validation.md)，M2 见 [`phase5-m2-validation.md`](./phase5-m2-validation.md)）；M3–M4 规划中 |
 | 环境 | Windows 11 amd64；Go 1.27.3；moejs `v0.1.1`；MyGo `v1.0.0-beta.17`；esbuild Go `0.28.2` |
 | 实验位置 | [`experiments/phase5/`](../../experiments/phase5/README.md)（可重复 `go test`；Spike 保持为预研记录） |
 | 关联文档 | [`03-roadmap.md`](../03-roadmap.md)、[`hot-reload.md`](../hot-reload.md)、[`state-and-persistence.md`](../state-and-persistence.md)、[`notes/phase4-validation.md`](./phase4-validation.md) |

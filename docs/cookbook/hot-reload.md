@@ -47,15 +47,15 @@ engine := mygotsx.NewEngine(mygotsx.EngineOptions{
 3. 新 Session 挂载成功后提交换装：旧 Handle 立即失效，旧 JS 事件循环终止，旧 `OnCleanup` / Service `Close`/`Dispose` 清理与旧 UI 清理先入队，然后把新 Session 初始批次替换根视图；`Reload`/Close 与并发 Reload 串行化并支持 `ctx` 取消/超时。
 4. 只有成功提交后才关闭旧 Session；提交后的新 Session 运行期 JS 错误进入可恢复错误态并显示错误卡片，再次 `Reload` 或点击“重新加载”可恢复。
 
-失败（除关闭后返回 `protocol.ErrClosed` 外）包装为 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`），`protocol.ReloadStageOf(err)` 返回阶段，`protocol.CodeOf(err)` 透传原始类别。其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload`/`Close` 被拒绝；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。HMR 产物则可在同一 Session 使用 `Instance.HotUpdate(ctx, mygotsx.HotUpdate{Generation, Entry, Manifest, Script})` 应用 `compiler.BuildHMRUpdate` 生成的变化模块经典脚本；M1 保持未变模块 store 状态与签名未变组件实例，父组件重渲仍重挂子树（本地 signal 重置），失败事务回滚保留旧 UI，旧 ESM 产物返回 capability 失败并继续使用 Reload。详见 [hot-reload.md](../hot-reload.md) §1.1 与 [`docs/notes/phase5-m1-validation.md`](../notes/phase5-m1-validation.md)。
+失败（除关闭后返回 `protocol.ErrClosed` 外）包装为 `*protocol.ReloadError`（`Stage`/`Attempt`/`Generation`/`Err`），`protocol.ReloadStageOf(err)` 返回阶段，`protocol.CodeOf(err)` 透传原始类别。其他约束：同一 Instance 的 `Load`/`Reload`/`Close` 串行化；JS 回调中调用 `Reload`/`Close` 被拒绝；`Reload` 不接收新的 `MountOptions`，沿用首次 `Load` 的 `ID` 与 `Props`；归档来源会在 Reload 时重新校验。HMR 产物则可在同一 Session 使用 `Instance.HotUpdate(ctx, mygotsx.HotUpdate{Generation, Entry, Manifest, Script})` 应用 `compiler.BuildHMRUpdate` 生成的变化模块经典脚本；Phase 5 M1/M2 支持组件树复用、顶层 state cell、Instance store/Provider、`hot.accept/dispose/data` 依赖传播与失败事务回滚保留旧 UI，旧 ESM 产物返回 capability 失败并继续使用 Reload。详见 [hot-reload.md](../hot-reload.md) §1.1、[`docs/notes/phase5-m1-validation.md`](../notes/phase5-m1-validation.md) 与 [`docs/notes/phase5-m2-validation.md`](../notes/phase5-m2-validation.md)。
 
 ## 3. 状态与恢复
 
-- **会重置**：JS signal、模块级变量、闭包、effect、组件局部状态；原生滚动/焦点/输入法/展开状态随新节点树重建；Host Module / Service 实例为新 Session 重新调用 factory 创建（新 Session 工厂先于旧 Session 清理预构建）。
-- **会保留**：宿主 Go 结构体与 Engine 级注册表/Stream/缓存（`NewStream` 的生命周期由宿主管理）；持久化存储由宿主读写。
+- **会重置**：未使用 `createStore` 的 JS signal、模块级变量、闭包、effect、组件局部状态；原生滚动/焦点/输入法/展开状态随新节点树重建；Host Module / Service 实例为新 Session 重新调用 factory 创建（新 Session 工厂先于旧 Session 清理预构建）。
+- **会保留**：宿主 Go 结构体与 Engine 级注册表/Stream/缓存（`NewStream` 的生命周期由宿主管理）；持久化存储由宿主读写；同 Instance 的 `createStore`/`Instance.Store()` 默认跨 HMR/Reload 保留（`Close` 清空，按 `version`/`migrate`/`resetOn` 管理；Reload 暂存 overlay 失败丢弃）。
 - **恢复手段**：
-  1. 把需要保留的业务数据放宿主 Go，通过 `RegisterModule`/`RegisterService` 在新 Session 挂载时读取并写入初始 signal（见 [state-sharing.md](./state-sharing.md)）；或首次 `Load` 用 `MountOptions.Props` 注入。
-  2. 开发期可选启用 `EnableDevState(DevStateHooks{ExportHost, ImportHost})` + TSX `defineDevState({ snapshot, restore })`，仅恢复显式声明的粗粒度宿主/JS 状态（也可手动 `ExportDevState`/`RestoreDevState`；默认关闭，不等同于完整 HMR）。示例见 [`examples/dev-state`](../../examples/dev-state/README.md)。
+  1. 把需要保留的业务数据放宿主 Go，通过 `RegisterModule`/`RegisterService` 在新 Session 挂载时读取并写入初始 signal（见 [state-sharing.md](./state-sharing.md)）；或首次 `Load` 用 `MountOptions.Props` 注入；页面/路由等结构化状态用 `createStore` + `StoreProvider`（`Instance.Store()` 可供宿主读取/注入，Close 清空，不是生产持久化）。
+  2. 开发期可选启用 `EnableDevState(DevStateHooks{ExportHost, ImportHost})` + TSX `defineDevState({ snapshot, restore })`，仅恢复显式声明的粗粒度宿主/JS 状态（也可手动 `ExportDevState`/`RestoreDevState`；默认关闭，与 Instance store 独立并存）。示例见 [`examples/dev-state`](../../examples/dev-state/README.md)。
 
 ```tsx
 // 新 Session 挂载时从宿主读取，而不是期待旧 JS 状态自动保留
@@ -71,8 +71,8 @@ const state = signal(initial);
 
 ## 5. 规划中（当前未实现）
 
-- **Phase 5 M1 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 叶子模块热替换（store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`）；不改变默认 `build`/`dev`/`Reload`/DevBridge 行为。
-- **仍规划（Phase 5 M2–M4，当前未实现）**：完整父子组件/节点复用、Instance store/Provider 与路由/store 保持、依赖图失效传播与 `hot.accept/dispose/data`、顶层状态单元、样式快刷、DevTools、source map、CLI `dev --hmr` 增量监听、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、真实窗口跨 HMR 长稳。
+- **Phase 5 M1/M2 已支持（opt-in）**：`mygo-tsx build --hmr` / `compiler.TransformFSHMR` 模块注册表 bootstrap + `Instance.HotUpdate` 同 Session 热替换；M1 提供未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；M2 增加父子组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider 与可序列化路由状态、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败/渲染恢复边界；不改变默认 `build`/`dev`/`Reload`/DevBridge 行为。
+- **仍规划（Phase 5 M3/M4，当前未实现）**：样式快刷、source map、DevTools、CLI `dev --hmr` 增量监听、DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload、真实窗口跨 HMR 长稳/发布；正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。
 - 生产持久化/storage 包等：**Phase 6 / Backlog**。
 
-详细范围与边界以 [hot-reload.md](../hot-reload.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面；M1 下组件本地 signal 在所属组件重渲时重置，父重渲会重挂子组件。
+详细范围与边界以 [hot-reload.md](../hot-reload.md)、[state-and-persistence.md](../state-and-persistence.md) 与 [03-roadmap.md](../03-roadmap.md) 为准；当前不要按“状态自动跨 Reload 保留”设计界面（需显式 `createStore`/Instance store 或 DevState 快照）；同 Session HMR 下组件本地 signal 在所属组件重渲/props/key 变化时重置，未变子组件与 state cell/store 按 M2 规则保留。

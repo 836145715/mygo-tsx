@@ -1,25 +1,26 @@
 # UI 热加载与开发工作流
 
-本文说明当前版本（v0.4 + Phase 5 M1）的 UI 热重载契约、失败回滚/恢复、通用 Dev Bridge、开发错误叠加层、粗粒度状态快照/注入、可观测指标、opt-in 的同 Session 模块 HMR 基础能力与验证方式。默认 `Instance.Reload` 仍是整 Session/整视图级重载；Phase 5 **M1** 额外提供 opt-in 的 `--hmr` 产物与 `Instance.HotUpdate` 同 Session 叶子模块热替换（状态保持、选择性组件重渲染、失败回滚）；Phase 5 M2–M4 的完整父子实例树复用、Instance store/Provider、`hot.accept/dispose/data` 依赖传播、样式快刷、source map、DevTools、CLI dev HMR 全链路仍未实现。
+本文说明当前版本（v0.4 + Phase 5 M1/M2）的 UI 热重载契约、失败回滚/恢复、通用 Dev Bridge、开发错误叠加层、粗粒度状态快照/注入、可观测指标、opt-in 的同 Session 模块 HMR、组件树复用/状态单元/Instance store/Provider/依赖传播能力与验证方式。默认 `Instance.Reload` 仍是整 Session/整视图级重载；Phase 5 **M1/M2** 额外提供 opt-in 的 `--hmr` 产物与 `Instance.HotUpdate` 同 Session 热替换（未变模块与未变父子实例状态保持、组件/节点树复用、Instance store/Provider 与路由状态、顶层 state cell、依赖图 accept/dispose/data 传播、失败回滚）；Phase 5 M3–M4 的样式快刷、source map、DevTools、CLI dev HMR 全链路、DevBridge HotUpdate 适配与真实窗口长稳仍未实现。
 
-## 1. 当前能力速览（v0.4 + Phase 5 M1 opt-in）
+## 1. 当前能力速览（v0.4 + Phase 5 M1/M2 opt-in）
 
-| 能力 | 当前状态（v0.4 / M1） | 说明 |
+| 能力 | 当前状态（v0.4 / M2） | 说明 |
 | --- | --- | --- |
 | `Instance.Reload(ctx, src)` | 已支持 | 整 Session 重建并替换根视图；预校验/编译/模块/新 Session 创建/状态恢复/Mount 失败均回滚保留旧 Session 与旧 UI |
-| 换装失败回滚 | 已支持 | 新 Session 在缓冲调度器上预挂载，成功后才关闭旧 Session；失败丢弃暂存 Session 并释放资源 |
+| 换装失败回滚 | 已支持 | 新 Session 在缓冲调度器上预挂载，成功后才关闭旧 Session；失败丢弃暂存 Session 并释放资源；Instance store 新 Session 写入使用暂存 overlay，失败丢弃 |
 | Reload 串行化与取消 | 已支持 | 与 Close/其他 Reload 串行；等待锁与各阶段尊重 `ctx` 取消/超时，返回含阶段信息的 `*protocol.ReloadError` |
 | 通用 Dev Bridge | 已支持 | 新增 Go 包 `mygotsx/devbridge`：事件 schema、Bus 回调/订阅通道、manifest 文件监听、宿主 `Host.Apply` 适配 `Instance.Reload` |
 | `mygo-tsx dev` | 已支持 | Dev Bridge 首个接入方：manifest `schema:1`、成功/失败事件字段、`--on-build` 双态回调与 env、`--on-reload` 成功回调 |
 | 开发错误叠加层 | 已支持 | 原生错误卡片显示错误类别、组件路径/属性、编译位置、超时/内存摘要、最近成功/失败 Reload 世代与尝试计数；DevMode 详细诊断，Release 降级 |
-| 状态快照/注入 | 已支持（可选，粗粒度） | `Instance.EnableDevState` + `DevStateHooks`（宿主状态）与 `defineDevState`（显式 JS 快照）；默认仍重置 JS 状态，不是 HMR |
+| 状态快照/注入 | 已支持（可选，粗粒度） | `Instance.EnableDevState` + `DevStateHooks`（宿主状态）与 `defineDevState`（显式 JS 快照）；默认 Reload 仍重置未声明 JS 状态，不是 HMR |
+| Instance store / Provider | 已支持（M2） | `Instance.Store()` Go 容器 + TSX `createStore`/`StoreProvider`/`useStore`：键控、版本/迁移、`resetOn` opt-out、跨 HMR/Reload 保留、Close 清理、宿主读取/注入；路由/页面栈可用可序列化 store 承载（无正式路由包） |
 | 指标与泄漏测试 | 已支持 | `InstanceStats` 增补 Reload/HMR 计数与世代、`LiveShaders`；`Diagnostics().Reload` / `ReloadStatus()` / `Diagnostics().HotUpdate` / `HotUpdateStatus()`；混合成功/失败/取消长稳测试与 HMR 100 轮测试 |
-| 同 Session HMR（Phase 5 M1，opt-in） | 已支持（M1 边界） | `mygo-tsx build --hmr` / `compiler.TransformFSHMR` + `Instance.HotUpdate` / `Session.ApplyHotUpdate`：同 Session 叶子模块热替换、未变模块 store 状态保持、仅签名变化组件重渲、增删模块与 `__hmr_dispose`、失败回滚、`DisableDynamicCode`；无父/子树复用、依赖图 accept 传播、Instance store、样式快刷/source map/DevTools/CLI dev HMR |
-| 设计前置项（Phase 5 M2+） | 规划中 | 完整组件/节点复用、Instance store/Provider 与路由状态、`hot.accept`/`dispose`/`data` 依赖传播、样式快刷、source map、DevTools、CLI dev --hmr 与 DevBridge HotUpdate 适配 |
+| 同 Session HMR（Phase 5 M1/M2，opt-in） | 已支持（M2 边界） | `mygo-tsx build --hmr` / `compiler.TransformFSHMR` + `Instance.HotUpdate` / `Session.ApplyHotUpdate`：同 Session 热替换、组件/节点树复用、顶层 state cell、Instance store/Provider、依赖图传播与 `hot.accept`/`dispose`/`data`、Failure 事务回滚、`DisableDynamicCode`；无样式快刷/source map/DevTools/CLI dev HMR/DevBridge HotUpdate/真实窗口长稳 |
+| 设计后续项（Phase 5 M3–M4） | 规划中 | 样式快刷、source map、DevTools、CLI `dev --hmr` 增量链路、DevBridge `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、真实窗口跨 HMR 长稳与发布收尾 |
 
-### 1.1 同 Session HMR（Phase 5 M1，opt-in）
+### 1.1 同 Session HMR（Phase 5 M1/M2，opt-in）
 
-M1 提供**开发期 opt-in** 的模块级热替换路径，不改变默认 `build`/`dev` 行为、不默认启用、也不替代 `Instance.Reload`。权威设计与 M1 验证/偏差见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md) 与 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md)。
+M2 提供**开发期 opt-in** 的模块级热替换路径，不改变默认 `build`/`dev` 行为、不默认启用、也不替代 `Instance.Reload`。权威设计与 M1/M2 验证/偏差见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)、[`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md) 与 [`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md)。
 
 **启用方式**：
 
@@ -38,13 +39,26 @@ res, err := inst.HotUpdate(ctx, mygotsx.HotUpdate{
 })
 ```
 
-- **Go API**：`compiler.TransformFSHMR(ctx, fsys, entry)` 输出 `HMRBuild{Bootstrap, Modules, EntryID, Externals}`（稳定相对模块 ID、hash、initHash、组件元数据、本地 deps、CJS factory）；`compiler.BuildHMRUpdate(prev, next, generation)` 生成只含变化/新增模块的经典脚本与 JSON manifest；`Instance.HotUpdate(ctx, HotUpdate{Generation, Entry, Manifest, Script})` 返回 `HotUpdateResult{Generation, Entry, UpdatedModules, AddedModules, RemovedModules, DisposedModules, RerenderedComponents, PreservedInstances, RenderFailures, RolledBack}`；`Instance.HotUpdateStatus()`/`Stats()`/`Diagnostics().HotUpdate` 提供 HMR 世代、尝试/成功/失败/回滚/编译失败计数。
+- **Go API**：`compiler.TransformFSHMR(ctx, fsys, entry)` 输出 `HMRBuild{Bootstrap, Modules, EntryID, Externals}`（稳定相对模块 ID、hash、initHash、组件元数据、本地 deps、CJS factory）；`compiler.BuildHMRUpdate(prev, next, generation)` 生成只含变化/新增模块的经典脚本与 JSON manifest；`Instance.HotUpdate(ctx, HotUpdate{Generation, Entry, Manifest, Script})` 返回 `HotUpdateResult{Generation, Entry, UpdatedModules, AddedModules, RemovedModules, DisposedModules, ReevaluatedModules, AcceptedModules, RerenderedComponents, PreservedInstances, RenderFailures, RolledBack}`；`Instance.HotUpdateStatus()`/`Stats()`/`Diagnostics().HotUpdate` 提供 HMR 世代、尝试/成功/失败/回滚/编译失败计数。
 - **Runtime / Reconciler**：`runtime.Script.RunClassicScript(ctx, name, source)` 用 moejs `CompileScriptWith` + 同 eventloop `RunScript` 执行 Go 侧编译的经典脚本，**不使用 `eval`/`new Function`**，在 `DisableEval: true` 下可用；`reconciler.Session.ApplyHotUpdate(ctx, entry, manifest, script)` 在既有 Session/Handle 表/eventloop 内运行内核事务。
-- **模块格式**：bootstrap 内嵌 `@mygo-tsx/core` HMR kernel、模块注册表与 live getter 导出 facade；仅 compiler/CLI 标记的组件导出包装为稳定 proxy（`moduleId#exportName`）；工厂为 esbuild CJS 风格正文字符串/函数字面量（非动态 eval）。模块变更按 hash 跳过未变模块，未变模块顶层 signal/store 不重求值、状态保持；变化模块的组件按 `initHash + 组件段 hash` 签名只重渲变化实例并执行旧 `renderOwner` 的 effect/`onCleanup`/事件清理；支持模块新增/删除、删除与变化模块的 `__hmr_dispose` 清理。
-- **M1 状态边界（重要）**：保持的是**未变模块的模块级状态**（例如独立 `store.ts` 模块）与**签名未变组件实例**；组件自身变化重渲时其本地 signal 重置；**父组件重渲会重挂子组件子树（未变子组件本地 signal 重置）**，完整父子复用/Instance store 属 M2。共享状态请放在独立 store 模块或后续 Instance store，不要依赖父重渲下的子组件局部 signal。
-- **失败语义**：编译/元信息/能力错误在扰动 Session 前失败（`*protocol.HotUpdateError` stage `compile`/`source`/`capability`；旧 UI/世代不变）；模块 factory 求值抛错由 kernel 事务回滚注册表/proxy 状态并移除新增模块，返回 stage `script` 且 `RolledBack=true`，旧 UI 保持可交互；组件渲染抛错保留旧分支并记录错误（`RenderFailures>0`），后续修复更新重渲成功后清理错误态恢复；模块顶层已执行的任意 JS 副作用无法自动回滚（约定避免顶层副作用或 `__hmr_dispose` 补偿）。timeout/memory limit 属 fatal，Script 失败后需 `Reload`。
-- **能力回退**：旧 ESM 产物或非 HMR 产物调用 `HotUpdate` 返回 stage `capability`，不改 UI；继续使用 `Instance.Reload`。`Instance.Reload` 成功会按新源码 meta 重置 HMR 状态/能力。
-- **当前 M1 限制**：不支持循环本地依赖；增量更新不做依赖图向上失效传播（未声明 accept 的 importer 不重求值，依赖导出经 facade live getter 读取）；`initHash` 不变时顶层状态 cell 未实现；组件元数据来自词法声明段扫描（默认/大写函数与大写箭头 const）；参考组件包（如 `mygoui-tsx`）未纳入 HMR 打包；`mygo-tsx dev --hmr` 明确未实现（M4），当前宿主可自行构建增量负载；DevBridge `Host.Apply` 仍走 `Instance.Reload`；未做真实窗口跨 HMR smoke。
+- **模块格式**：bootstrap 内嵌 `@mygo-tsx/core` HMR kernel、模块注册表与 live getter 导出 facade；仅 compiler/CLI 标记的组件导出包装为稳定 proxy（`moduleId#exportName`）；工厂为 esbuild CJS 风格正文字符串/函数字面量（非动态 eval）。模块变更按 hash 跳过未变模块，未变模块顶层 signal/store 不重求值、状态保持。
+- **组件/节点树复用（M2）**：HMR 父组件重渲时，按描述符树 reconcile：未变子组件 proxy（proxy 身份 + key + props 浅比较 + 签名未变）完全不触碰、保留本地 signal/effect/节点 ID；props 变化原地重渲并重置该实例本地状态、key/组件变化只重挂受影响子树；同类型/同 key 的 host/text 节点复用节点 ID 并重建绑定（事件 callback ID 稳定，不增长 handle）；支持新增/删除/移动、`Show` 同分支 reconcile、`For` keyed 行复用/嵌套组件 reconcile 与 `Dynamic`/`StoreProvider`。HMR 树 host 初始 props 标记 dynamic；若新 props 引入原 create op 未标记的 key 或给无动态 children 的 host 增加 children，则回退替换该 host entry。
+- **顶层 state cell（M2）**：compiler/CLI 把模块初始化阶段按名（含别名）从 `@mygo-tsx/core` 导入并直接调用的 `signal(...)` 包装为 `__mygo_hmr_state(siteId, ...)`；`initHash` 与传递依赖 hash 均未变（典型为只改组件函数体）时保留原 signal 值，初始化代码/依赖变化时重建并重置，且若模块使用 state cell 则通过 `stateEpoch` 触发其组件重渲。组件/helper/箭头函数内的 signal 不受影响（组件重渲仍重置本地 signal）。
+- **Instance store / Provider（M2）**：TSX `createStore(key, initial, {version, migrate, resetOn})` 返回响应式 `Store<T>`（`get/peek/set/update/reset/subscribe`），同 Session 注册表跨模块重求值稳定；默认跨 HMR 与 Reload 保留，`resetOn:"hmr"|"reload"|"never"` 控制重置；版本不匹配时 `migrate` 迁移或重置并记录诊断（不静默使用旧形状）；`StoreProvider` + `useStore` 提供作用域 store，HMR 重渲保留挂载时捕获的 scope；`resetStore`/`resetAllStores`/`listStores` 提供重置/查询入口。Go 侧 `Instance.Store()` 提供线程安全 `Get/Value/Keys/Set/SetVersion/Delete/Reset/Clear/Snapshot/Restore/Diagnostics`，宿主可读取/注入 JSON 形状值；`Reload` 暂存 overlay 成功才提交、失败丢弃；`Close` 清空。`defineDevState` 保留为独立粗粒度 Reload 快照入口。路由/页面栈可用可序列化 store 承载（无正式路由包）。
+- **依赖图传播与 hot API（M2）**：
+  ```ts
+  import { hot } from "@mygo-tsx/core/hmr";
+  hot.accept([], (ctx) => { /* 仅接受自身变化 */ });
+  hot.accept(["./store"], (ctx) => { /* 接受依赖变化，不再向上传播；ctx.dependency = "src/store.ts" */ });
+  hot.dispose((data) => { data.fromOld = "v1"; /* 旧 generation 清理；data 传给新代 */ });
+  hot.data; // 跨代共享数据
+  hot.decline();
+  ```
+  无 accept 边界时变化模块沿依赖图向上重求值 importer（`ReevaluatedModules`）直到入口；接受边界阻止传播并触发回调（`AcceptedModules` 为 `"selfModule"` 或 `"importer<-dependency"`）；旧代在成功提交后、accept 回调和组件重渲前 dispose（支持 `hot.data` 与 `__hmr_dispose` 兼容）；`hot.data` 为跨代共享引用，推荐在组件渲染/accept 回调中读取。
+- **状态边界（M2）**：保持未变模块状态、顶层 state cell（按上述条件）、未变实体子树与 Instance store；组件自身变化/props 变化/key 变化重渲时其本地 signal 重置；组件本地副作用/effect/`onCleanup`/事件在旧 renderOwner dispose 时清理，未变子组件不触发 cleanup；`Show` 分支切换与 `For` 行移除/新增按既有语义挂载/释放；详见 [`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md) §3 规则表。
+- **失败语义**：编译/元信息/能力错误在扰动 Session 前失败（`*protocol.HotUpdateError` stage `compile`/`source`/`capability`；旧 UI/世代不变）；模块 factory 求值失败（含传播重求值的 importer）由 kernel 事务回滚注册表/facade/proxy/签名/handlers/`hot.data` 引用/state cells/store 注册表，移除新增模块，返回 stage `script` 且 `RolledBack=true`，不执行 dispose/accept，旧 UI 保持可交互；组件渲染抛错保留旧分支并记录错误（`RenderFailures>0` + 错误卡片），后续修复更新重渲成功后清理错误态恢复；dispose/accept 回调异常上报并计数（`disposeErrors`/`acceptErrors`）但不回滚已提交更新；模块顶层已执行的任意 JS 副作用无法自动回滚（约定避免顶层副作用或 `hot.dispose`/`__hmr_dispose` 补偿）。timeout/memory limit 属 fatal，Script 失败后需 `Reload`。
+- **能力回退**：旧 ESM 产物或非 HMR 产物调用 `HotUpdate` 返回 stage `capability`，不改 UI；继续使用 `Instance.Reload`。`Instance.Reload` 成功会按新源码 meta 重置 HMR 状态/能力，同时 Instance store 按规则保留。
+- **当前 M2 限制**：不支持循环本地依赖；不打包 `mygoui-tsx` 等参考包（视为 host external）；组件元数据来自词法声明段扫描（默认/大写函数与大箭头 const）；state cell 仅包装顶层直接命名的 `signal()`（不含命名空间/动态调用/`memo`/`effect`）；`hot.accept` 为模块级依赖/自身接受，不支持按导出粒度接受；无通用 Context API（仅 StoreProvider scope）与正式路由包；无 hook-slot 组件状态迁移（props 变化重置本地 signal）；`mygo-tsx dev --hmr` 与 DevBridge `Host.Apply` 优先 HotUpdate/回退 Reload 属 M4；无样式快刷/source map/DevTools；未做真实窗口跨 HMR smoke/长稳。
 
 ## 2. `Instance.Reload` 契约（v0.4）
 
@@ -158,6 +172,53 @@ export default function App(props: any) {
 - 手动 `ExportDevState`/`RestoreDevState` 与 Reload/Close 串行化；`RestoreDevState` 先调用 `ImportHost`，再在活动 JS 事件循环上调用模块 restore hook。
 - 生产持久化仍由宿主存储负责；该契约不改变 Runtime Core 默认不持久化原则。详见 [state-and-persistence.md](./state-and-persistence.md)。
 
+### 3.3 Instance store / Provider 与显式状态（M2）
+
+Instance store 与 `defineDevState` **独立且可并存**：`defineDevState` 仍是 Phase 4 的显式粗粒度 Reload 快照/注入；Instance store 是 M2 的键控结构化状态容器，默认跨同 Session HMR 与 Reload 保留，不依赖 `EnableDevState`。
+
+```go
+// Go 宿主读取/注入（JSON 形状值；跨 Reload 保留，Close 清空）
+entry, ok := inst.Store().Get("app/counter")
+_ = inst.Store().Set("app/counter", 10)          // 异步通知活动 JS 已注册 store
+_ = inst.Store().SetVersion("app/counter", 2, 10)
+keys := ins.Store().Keys()
+diag := ins.Store().Diagnostics()                // VersionResets / MigrationErrors / LastKey / LastReason
+```
+
+```tsx
+import { createStore, StoreProvider, useStore, Show, Column, Row, Button, Text } from "@mygo-tsx/core";
+
+// 默认跨 HMR 与 Reload 保留；resetOn:"reload" 在 Reload 时重置，resetOn:"hmr" 在 HMR 时重置。
+const route = createStore<{ page: string; stack: string[] }>(
+  "app/route",
+  () => ({ page: "home", stack: ["home"] }),
+  { version: 1 }
+);
+
+function Router() {
+  const routeStore = useStore<typeof route>("route") || route;
+  return (
+    <Column>
+      <Button onClick={() => routeStore.update((r) => ({ page: "settings", stack: [...r.stack, "settings"] }))}>
+        Settings
+      </Button>
+      <Text>{() => "route=" + routeStore.get().page + " depth=" + routeStore.get().stack.length}</Text>
+      <Show when={() => routeStore.get().page === "settings"} fallback={<Text>Home</Text>}>
+        <Text>Settings</Text>
+      </Show>
+    </Column>
+  );
+}
+
+export default function App() {
+  return <StoreProvider stores={{ route }}><Router /></StoreProvider>;
+}
+```
+
+- 版本冲突：`stored.version !== options.version` 时调用 `migrate(oldValue, fromVersion, toVersion)`；无 `migrate` 或迁移抛错则重置为 initial 并记录诊断（`Instance.Store().Diagnostics()`），不静默使用旧形状。
+- opt-out/reset：`resetOn: "hmr" | "reload" | "never"`（默认 `"never"`）；TSX `resetStore(key)` / `resetAllStores()`；宿主 `Store().Delete/Reset/Clear`。
+- Reload 失败不提交暂存 Session 的 store 写入；`Close` 清空 store。`StoreProvider` 仅提供 store 作用域（非通用 Context API），当前无正式路由包，路由/页面栈用可序列化 store 承载。
+
 ## 4. 通用 Dev Bridge（`mygotsx/devbridge`）
 
 `devbridge` 是与具体构建器/CLI 解耦的开发期桥接契约，只负责“构建结果通知 → 宿主重载适配”；产物校验、Reload 失败回滚与错误展示仍由 `Instance.Reload` / `devbridge.Host` / 错误叠加层负责。
@@ -184,7 +245,7 @@ export default function App(props: any) {
 - `devbridge.Bus`：`NewBus`、`OnBuild(fn)` 回调订阅与 `Subscribe(buffer)` 缓冲通道订阅（慢消费者保留最新事件），`Publish(Event)` 校验并分发。
 - `devbridge.FileWatcher`：轮询 manifest 文件，仅在内容变化且 JSON 合法时发出事件；半写入/非法 JSON 跳过并在下一轮重试。`WatchFileToBus` 可将其接入 Bus。
 - `devbridge.Host`：`Apply(ctx, event)` 将事件转换为 `Instance.Reload`：
-  - `ok:true`：按 `LoadSource`（默认 `mygotsx.FromFile`）读取 `outfile` 并调用 `Instance.Reload`；可设 `ReloadTimeout`；`Result.Reloaded=true`。
+    - `ok:true`：按 `LoadSource`（默认 `mygotsx.FromFile`）读取 `outfile` 并调用 `Instance.Reload`；可设 `ReloadTimeout`；`Result.Reloaded=true`。
   - `ok:false`：**不调用 Reload**，返回 `Reloaded=false` 与结构化 `*protocol.CompileError`，旧 Session/UI 保持不变；`Host` 区分最近成功/失败世代并统计尝试次数。
 - 任意构建器可直接发布 `Event`、写同 schema manifest 或调用 `Host.Apply`，不依赖 `mygo-tsx dev`。
 
@@ -279,30 +340,31 @@ host := &devbridge.Host{Instance: inst} // LoadSource 默认 mygotsx.FromFile；
 
 ## 8. Phase 5 边界
 
-**M1 已支持（opt-in，范围见 1.1）**：
+**M1/M2 已支持（opt-in，范围见 1.1）**：
 
 - `mygo-tsx build --hmr` / `compiler.TransformFSHMR` 的 HMR bootstrap 与模块注册表产物；默认构建不变；
-- 同 Session 叶子模块热替换（`Instance.HotUpdate` / `Session.ApplyHotUpdate` / `Script.RunClassicScript`），未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删与基础 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；
-- M1 可观测：HMR 世代/尝试/成功/失败/回滚/编译失败/渲染失败计数。
+- 同 Session 热替换（`Instance.HotUpdate` / `Session.ApplyHotUpdate` / `Script.RunClassicScript`）：未变模块 store 状态保持、组件 proxy 选择性重渲、模块增删与基础 `__hmr_dispose`、失败事务回滚、`DisableDynamicCode`；
+- 组件/节点树复用（父组件重渲保留未变子组件本地状态与节点 ID；props/key/move/add/remove、`Show`/`For`/`Dynamic`/`StoreProvider` reconcile）；
+- 顶层 `signal()` state cell（`initHash` + 传递依赖 hash 不变保留，初始化/依赖变化重置并触发组件重渲）；
+- Instance store / Provider（Go `Instance.Store()` + TSX `createStore`/`StoreProvider`/`useStore`、版本/迁移、`resetOn`、诊断、宿主读取/注入、路由/页面栈状态保持）；
+- 依赖图失效传播与 `hot.accept` / `hot.dispose` / `hot.data` / `hot.decline`；`ReevaluatedModules`/`AcceptedModules` 结果字段与旧 `__hmr_dispose` 兼容；
+- M1/M2 可观测：HMR 世代/尝试/成功/失败/回滚/编译失败/渲染失败计数、kernel stats（reevaluated/accepted/stateCells/stores/acceptErrors）。
 
-**仍在规划、当前不支持（M2–M4）**：
+**仍在规划、当前不支持（M3–M4）**：
 
-- 完整组件/节点实例树复用（父组件重渲保留未变子组件本地状态）；
-- Instance store / Provider 与路由/页面栈状态保持、版本迁移/opt-out；
-- 依赖图失效传播与 `hot.accept` / `hot.dispose` / `hot.data` 模块 API；
-- 顶层 signal/store 稳定 state cell（`initHash` 不变保留）；
 - 仅样式/Token 变化的样式快刷；
 - source map 源码级错误定位、DevTools（组件树/状态/性能/HMR 时间线）；
-- CLI `dev --hmr` 增量监听/manifest/update 脚本通知、DevBridge `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、真实窗口 HMR smoke 与长稳指标。
+- CLI `dev --hmr` 增量监听/manifest/update 脚本通知、DevBridge `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、真实窗口 HMR smoke 与长稳指标；
+- 正式路由包、storage 包、通用 Context 框架、hook-slot 组件状态迁移、`mygoui-tsx` 等参考包打包进 HMR。
 
-Phase 4 的“状态快照/注入”是显式粗粒度恢复，不等同于 Phase 5 自动模块级状态保持。M1 的模块格式/API/偏差、测试/性能证据与 M2–M4 边界详见 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md)；设计预研与 Spike 记录见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)。
+Phase 4 的“状态快照/注入”是显式粗粒度恢复，不等同于 Phase 5 自动模块级状态保持。M1/M2 的模块格式/API/偏差、测试/性能证据与 M3–M4 边界详见 [`notes/phase5-m1-validation.md`](./notes/phase5-m1-validation.md) 与 [`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md)；设计预研与 Spike 记录见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)。
 
 ## 9. 验证清单
 
 ### 9.1 无头测试（本地执行，不触发 CI）
 
 ```sh
-# Phase 5 M1：同 Session 模块 HMR 生产路径（状态保持/选择性重渲/增删/dispose/回滚/DisableDynamicCode/并发/CLI --hmr）
+# Phase 5 M1/M2：同 Session 模块 HMR 生产路径（状态保持/选择性重渲/组件树复用/state cell/store/传播/回滚/DisableDynamicCode/并发/CLI）
 CGO_ENABLED=0 go test . -run 'TestHMR|TestCLIHMR' -count=1 -v -timeout 240s
 CGO_ENABLED=0 go test ./runtime ./compiler ./protocol -run 'TestRunClassicScript|TestTransformFSHMR|TestHMRMeta|TestHotUpdate' -count=1 -v
 CGO_ENABLED=0 go test . -run 'TestReload|TestErrorCard|TestDevState|TestPhase4|TestDevBridge' -count=1 -v -timeout 180s
@@ -340,7 +402,9 @@ MYGO_TSX_SMOKE_WINDOW=1 go test ./examples/smoke-window -run TestRealWindowSmoke
 - [ ] 网络/元信息/归档/模块/编译/新 Session/Mount/状态失败均保留旧 Session（`ReloadError.Stage` 可区分）；
 - [ ] 运行期错误后错误卡片显示 DevMode 结构化上下文与 Reload 世代/尝试，Release 降级不泄露内部细节；
 - [ ] 启用 `EnableDevState` 时显式声明的宿主机/JS 状态跨 Reload 恢复，`DisableDevState` 后恢复默认重置；
-- [ ] 构建 `mygo-tsx build --hmr` 产物并用 `Engine.Load` + `Instance.HotUpdate`（`compiler.BuildHMRUpdate`）验证：仅变化组件重渲、未变模块 store 状态保持、增删模块 dispose/cleanup、失败事务回滚保留旧 UI、`DisableDynamicCode` 可用；
+- [ ] 构建 `mygo-tsx build --hmr` 产物并用 `Engine.Load` + `Instance.HotUpdate`（`compiler.BuildHMRUpdate`）验证：仅变化组件重渲、未变模块 store/state cell 状态保持、父重渲保留未变子组件本地状态、增删/移动/key 复用、`Show`/`For` 兼容、增删模块 dispose/cleanup、失败事务回滚保留旧 UI、`DisableDynamicCode` 可用；
+- [ ] 依赖变化时未声明 accept 的 importer 传播重求值（`ReevaluatedModules`），`hot.accept(["./store"])` 边界阻止传播并回调，`hot.dispose`/`hot.data` 跨代传递且失败事务不 dispose；修复更新恢复组件渲染错误态；
+- [ ] `createStore`/`StoreProvider`/`useStore` 与 `Instance.Store()` 验证：宿主读取/注入、HMR/Reload 保留、`resetOn:"hmr"|"reload"`、版本冲突重置+诊断、`migrate`、路由/页面栈导航状态在 HMR/Reload 后保留、`Close` 清空、失败 Reload 不提交暂存 store 写入；
 - [ ] 旧 ESM 产物调用 `HotUpdate` 返回 stage `capability` 且 UI 不变，随后 `Reload` 正常（HMR 为 opt-in，不破坏旧 Reload/DevBridge）；
 - [ ] 混合多次 Reload 后 `Stats()` 的 Nodes/资源计数稳定、无 goroutine/stream/Widget/Canvas/Shader 泄漏；
 - [ ] 宿主 `RegisterService`/`RegisterModule`/Widget `OnDispose` 在 Reload 时按预期清理并重建，Stream 归属 Engine 不被误销毁。

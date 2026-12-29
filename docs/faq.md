@@ -14,7 +14,7 @@ A：不需要。Node/npm 只在构建 TSX 产物（CLI）或运行开发监听�
 A：目标平台为 Windows、macOS、Linux（尽力支持），移动端不在当前范围。Windows 实机已完成真实窗口/GPU/IME smoke；macOS/Linux 当前只有无头回归，真实窗口需在有桌面环境时验证。
 
 **Q：v0.4 的主要限制是什么？**  
-A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），JS 状态默认重置；无细粒度状态保持 HMR、正式路由、Instance store/Provider、storage 包、DevTools、source map（Phase 5/6 或 Backlog）；typed service 支持同步方法与首参 `context.Context` 异步 Promise（仍不支持事件订阅/回调）；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
+A：`Reload` 仍为整 Session 重建（v0.4 提供暂存回滚/取消/指标、通用 Dev Bridge、错误叠加层增强与显式粗粒度状态快照/注入），默认 JS 状态重置；Phase 5 M1/M2 另提供 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播）与可序列化 store 路由状态；仍无正式路由包、通用 Context、storage 包、样式快刷/source map/DevTools（M3/M4 或 Backlog）；typed service 支持同步方法与首参 `context.Context` 异步 Promise（仍不支持事件订阅/回调）；样式只支持原生语义 props + Token；真实窗口验证以 Windows 为主；归档不含信任库/吊销。详见 [README.md](../README.md#当前状态与限制) 与 [03-roadmap.md](./03-roadmap.md)。
 
 ## 接入与加载
 
@@ -42,10 +42,10 @@ A：默认不会。当前是整 Session 重建，JS 里的 signal/组件状态/�
 A：协议元信息/归档/编译/模块构建错误会保留旧 Session 与当前 UI；v0.4 起新 Session 创建/状态恢复/Mount 失败也会回滚丢弃暂存 Session 并保留旧 Session/UI（返回 `*protocol.ReloadError` 含阶段）。只有成功提交换装后的运行期 JS 错误会使新 Session 进入可恢复错误态并显示错误卡片，可点击“重新加载”或再次 `Reload` 恢复。详见 [hot-reload.md](./hot-reload.md)。
 
 **Q：如何跨 Reload 保留数据？**  
-A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。v0.4 提供可选的显式粗粒度开发期快照/注入（`EnableDevState` + `defineDevState`，只恢复声明过的宿主/JS 状态）；它不是自动快照或完整 HMR，细粒度状态保持 HMR 属 Phase 5 规划。见 [state-and-persistence.md](./state-and-persistence.md)。
+A：把需要保留的数据放在宿主 Go 状态、宿主模块/service 或宿主自己的持久化存储中；重载后新 Session 从宿主读取并初始化界面。v0.4 提供可选的显式粗粒度开发期快照/注入（`EnableDevState` + `defineDevState`，只恢复声明过的宿主/JS 状态）；Phase 5 M2 另提供 Instance store（`createStore`/`Instance.Store()`，同一 Instance 跨 HMR/Reload 保留、Close 清空）与 opt-in 同 Session HMR 状态边界；它们都不是生产持久化或自动快照全场状态。见 [state-and-persistence.md](./state-and-persistence.md)。
 
 **Q：有路由、storage 包、DevTools 或 source map 吗？**  
-A：当前没有。它们分别列在 Phase 5/6 或 Backlog 规划中；文档不会把它们写成已支持。
+A：当前不内置正式路由包、通用 Context 框架、storage 包、DevTools、source map 或样式快刷；这些分别列在 Phase 5 M3/M4 或 Phase 6/Backlog 规划中；路由/页面栈可先用 Instance store + `StoreProvider` 承载可序列化状态。文档不会把规划能力写成已支持。
 
 **Q：`mygo-tsx dev` 如何通知宿主？**  
 A：成功重建后执行 `--on-reload <command>`（环境变量 `MYGO_TSX_RELOAD_FILE` / `_GENERATION` / `_ENTRY` / `_MODULE_ID` / `_OK` 等），`--on-build <command>` 每次构建成功/失败都执行（`MYGO_TSX_RELOAD_OK=1|0`，失败带 `MYGO_TSX_RELOAD_ERROR`），并更新 `--manifest <path>` 的 `schema:1` JSON（成功含 `generation`/`outfile`/`entry`/`moduleId`/`builtAt`，失败含 `error`/`outfile`/`entry`/`builtAt` 且保留上次产物）。通用 Dev Bridge `mygotsx/devbridge`（Event/Bus/FileWatcher/Host.Apply）已支持，CLI 是首个接入方；自定义构建器可写同 schema manifest 或直接发布事件。

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 产品 | mygo-tsx |
-| 当前版本 | v0.4（Phase 0–4 已完成；Phase 5 M1 已完成，M2–M4 规划中） |
+| 当前版本 | v0.4（Phase 0–4 已完成；Phase 5 M1/M2 已完成，M3–M4 规划中） |
 | 日期 | 2026-12-29 |
 | 关联文档 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [hot-reload.md](./hot-reload.md) |
 
@@ -11,7 +11,7 @@
 
 > Phase 4（v0.4）已完成并通过 Windows 真实窗口与本地无头/竞态/长稳验证，逐项证据与未验证边界见 [`phase4-validation.md`](./notes/phase4-validation.md)。
 >
-> Phase 5 **M1（基础运行时与模块内核 / 同 Session HMR）已完成**并通过本地无头/竞态/全量验证；范围、API、模块格式、偏差、测试与性能初值和 M2–M4 遗留见 [`phase5-m1-validation.md`](./notes/phase5-m1-validation.md)。Phase 5 其余里程碑（M2 组件树复用/Instance store/依赖传播、M3 样式快刷/source map/DevTools、M4 CLI dev HMR/DevBridge/真机长稳）仍属规划，不能视为已支持。
+> Phase 5 **M1（基础运行时与模块内核）与 M2（状态边界与组件树复用）已完成**并通过本地无头/竞态/全量验证；范围、API、状态/失败规则、偏差、测试/性能初值与剩余里程碑见 [`phase5-m1-validation.md`](./notes/phase5-m1-validation.md)、[`phase5-m2-validation.md`](./notes/phase5-m2-validation.md)。Phase 5 其余里程碑（M3 样式快刷/source map/DevTools、M4 CLI dev HMR/DevBridge/真机长稳）仍属规划，不能视为已支持。
 
 ---
 
@@ -65,17 +65,16 @@
 
 **目标**：在 Phase 4 的整 Session Reload 之上引入**细粒度模块热替换（HMR）**与开发体验能力：只更新变化模块对应的界面，保留未受影响模块/实例的 JS 状态、store 与路由状态，提供样式快刷、source map 与基础 DevTools。本阶段明确需要新增运行时与工具链前置能力，未实现前不得在文档中写成已支持。
 
-**当前进度（M1 已完成，M2–M4 规划）**：按 [`phase5-hmr-design.md`](./notes/phase5-hmr-design.md) §8 拆分，**M1 基础运行时与模块内核**已实现并验证：`--hmr` opt-in HMR bootstrap/模块注册表、`Script.RunClassicScript`、HMR kernel/稳定 proxy/事务回滚、`Session.ApplyHotUpdate`/`Instance.HotUpdate`、动态 children 标记、叶子模块状态保持/选择性重渲/增删 dispose/失败回滚/`DisableDynamicCode` 测试与指标（见 [`phase5-m1-validation.md`](./notes/phase5-m1-validation.md)）。**M2**（父子树复用、Instance store/Provider、依赖传播/`hot.accept/dispose/data`、顶层 state cell）、**M3**（样式快刷、source map、DevTools）与 **M4**（CLI dev --hmr、DevBridge HotUpdate、真机长稳/文档发布）尚未实现；M1 的父组件重渲仍会重挂子组件子树（本地 signal 重置），状态保持约定为独立 store 模块。
+**当前进度（M1、M2 已完成，M3–M4 规划）**：按 [`phase5-hmr-design.md`](./notes/phase5-hmr-design.md) §8 拆分，**M1 基础运行时与模块内核**与 **M2 状态边界与组件树复用**已实现并验证：`--hmr` opt-in HMR bootstrap/模块注册表、`Script.RunClassicScript`、HMR kernel/稳定 proxy/事务回滚、`Session.ApplyHotUpdate`/`Instance.HotUpdate`、动态 children 标记、叶子模块状态保持/选择性重渲/增删 dispose/失败回滚/`DisableDynamicCode` 测试与指标（M1，见 [`phase5-m1-validation.md`](./notes/phase5-m1-validation.md)）；父子组件/节点树复用（proxy+key+props 浅比较、Show/For/Dynamic/Provider reconcile）、顶层 state cell（initHash+依赖签名保留/重置）、Instance store/Provider 与可序列化路由状态（Go `Instance.Store()` + TSX `createStore`/`StoreProvider`/`useStore`，版本/迁移/`resetOn`/宿主读取注入/Reload 暂存 overlay）、依赖图传播与 `hot.accept`/`hot.dispose`/`hot.data`、失败事务回滚与子组件渲染失败恢复、CLI state cell 对称与多实例隔离（M2，见 [`phase5-m2-validation.md`](./notes/phase5-m2-validation.md)）。**M3**（样式快刷、source map、DevTools）与 **M4**（CLI dev --hmr、DevBridge HotUpdate、真机长稳/文档发布）尚未实现；M1/M2 opt-in HMR 边界（state cell 仅顶层直接命名 `signal()`、无 hook-slot 状态迁移、无通用 Context/正式路由包、HMR 树 host 动态标记回退等）见 M2 验证记录。
 
 #### 前置依赖
 
-- **Instance store / Provider**：跨 Reload/热替换的实例级状态容器与 Provider 契约（明确哪些状态保留、何时重置、宿主如何注入/读取）；M1 未实现；
-- **模块依赖图与稳定模块标识**：M1 已实现稳定相对模块 ID/hash/initHash/组件元数据/本地 deps 与增量 factory payload；依赖图向上失效传播与 accept 边界属 M2；
-- **路由/导航抽象**：若需要保持路由状态，需先定义正式路由/页面栈或由 Instance store 承载可序列化的导航状态（当前无正式路由包，M2/M4 延后）；
-- **Dev Bridge 与 Reload 契约**：M1 保持 Phase 4 的整 Session Reload/DevBridge 行为作为回退；`Host.Apply` 优先 `HotUpdate`/回退 `Reload` 与 CLI 增量通知属 M4；
+- **Instance store / Provider**：M2 已实现（Go `Instance.Store()` + TSX `createStore`/`StoreProvider`/`useStore`，跨 HMR/Reload 保留、版本/迁移/`resetOn`/诊断/Close 清理）；`defineDevState` 兼容保留为独立粗粒度 Reload 快照；
+- **模块依赖图与稳定模块标识**：M1 已实现稳定相对模块 ID/hash/initHash/组件元数据/本地 deps 与增量 factory payload；M2 已实现依赖图向上失效传播、`hot.accept`/`dispose`/`data` 边界与结果字段；
+- **路由/导航抽象**：当前仍无正式路由包；M2 以 Instance store + `StoreProvider` 承载可序列化 `{page, stack}` 导航状态并在 HMR/Reload 后保留（测试覆盖）；独立路由包留 Phase 6/Backlog；
+- **Dev Bridge 与 Reload 契约**：M1/M2 保持 Phase 4 的整 Session Reload/DevBridge 行为作为回退；`Host.Apply` 优先 `HotUpdate`/回退 `Reload` 与 CLI 增量通知仍属 M4；
 - **source map 链路**：构建工具输出 TSX → JS 的映射，运行时错误栈可反查源码位置（M3，未实现）；
-- **accept/dispose 模块 API**：M1 仅提供简化 `__hmr_dispose` 删除/变化模块清理；完整 `hot.accept`/`hot.dispose`/`hot.data` 与依赖传播属 M2；
-- **Phase 5 预研**：同 Runtime 模块注册表 + 组件 proxy 的设计、moejs `v0.1.1` 能力证据与最小 Spike 见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)；其中父组件重渲染的子树复用/状态提升仍是 M2 风险验证项。
+- **Phase 5 预研**：同 Runtime 模块注册表 + 组件 proxy 的设计、moejs `v0.1.1` 能力证据与最小 Spike 见 [`notes/phase5-hmr-design.md`](./notes/phase5-hmr-design.md)；M2 已落地组件树复用/状态单元/store/依赖传播（见 [`notes/phase5-m2-validation.md`](./notes/phase5-m2-validation.md)）。
 
 #### 范围与交付物
 
@@ -136,8 +135,8 @@
 - **Phase 4 开始前**：确认通用 Dev Bridge 契约与宿主接入方式不绑定特定构建器；完善失败矩阵测试基线。
 - **Phase 4 中期**：若换装阶段失败回滚与并发/取消测试复杂度超出预期，优先保证“失败可恢复、不泄漏、诊断清晰”，不牺牲预校验安全。
 - **Phase 4 结束前**：混合 Reload 长稳与真实窗口 reload/错误恢复未通过时，不进入 Phase 5。
-- **Phase 5 开始前**：Instance store/Provider、模块依赖图、source map 与路由前置设计就绪；明确不兼容破坏性的状态保持边界。（M1 已按设计拆分先行落地模块依赖图/稳定标识/经典脚本/组件 proxy 基础；M2 前需验证父子实例树复用与状态边界。）
-- **Phase 5 中期**：若细粒度 HMR 导致生命周期/状态泄漏或语义不可控，回退到模块级整树替换 + 显式 store 保持，不承诺自动信号保留。（M1 已保留默认 `Instance.Reload` 与旧产物 capability 回退；M1 验证通过，无泄漏初值见 [`phase5-m1-validation.md`](./notes/phase5-m1-validation.md)。）
+- **Phase 5 开始前**：Instance store/Provider、模块依赖图、source map 与路由前置设计就绪；明确不兼容破坏性的状态保持边界。（M1 已按设计拆分先行落地模块依赖图/稳定标识/经典脚本/组件 proxy 基础；M2 已落地父子实例/节点树复用、顶层 state cell、Instance store/Provider 与依赖传播。）
+- **Phase 5 中期**：若细粒度 HMR 导致生命周期/状态泄漏或语义不可控，回退到模块级整树替换 + 显式 store 保持，不承诺自动信号保留。（M1/M2 已保留默认 `Instance.Reload`、旧产物 capability 回退与 Instance store；M2 验证通过，无泄漏初值与边界见 [`phase5-m2-validation.md`](./notes/phase5-m2-validation.md)。）
 - **持续**：大型参考界面的内存预算与性能基准需每次性能改动后复测；不把局部无头结果外推为所有场景保证。
 
 ---

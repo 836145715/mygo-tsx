@@ -8,6 +8,8 @@
 | 关联文档 | [`phase5-hmr-design.md`](./phase5-hmr-design.md)、[`../hot-reload.md`](../hot-reload.md)、[`../02-architecture.md`](../02-architecture.md)、[`../03-roadmap.md`](../03-roadmap.md) |
 | 代码提交 | `5ebb8cd` runtime、`a8c9b03` protocol、`8f39dc6` core、`7b85da1` compiler、`31b4c47` cli、`fccf31b` mygotsx |
 
+> 注：M1 记录的若干边界（父组件重渲重挂子树、无依赖传播/state cell/Instance store）已在 Phase 5 **M2** 更新为组件树复用/状态单元/Instance store/依赖传播契约；当前对外边界以 [`phase5-m2-validation.md`](./phase5-m2-validation.md) 为准，本文保留 M1 历史记录与证据。
+
 ## 1. 范围与结论
 
 M1 的目标是**同 Session 叶子模块热替换可用、状态保持/失败回滚有自动化测试、旧 Reload 不回归**。本里程碑仅实现设计文档 §8 的 M1，不包含父/子树复用（M2）、样式快刷/source map/DevTools（M3）或 CLI dev HMR 全链路/真机长稳（M4）。

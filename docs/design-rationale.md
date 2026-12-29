@@ -48,7 +48,7 @@
 - **隔离语义简单可靠**：旧 Session 的 Handle 表、JS 闭包、事件循环与原生资源一次性回收，旧 Handle 立即失效，不会出现旧闭包持有失效节点、旧监听串入新版本或原生节点状态不一致的问题。
 - **失败安全**：协议元信息/归档/编译/模块构建在关闭旧 Session 前完成，失败时保留旧界面；v0.4 进一步用暂存 Session + 缓冲调度器把新 Session 创建/Mount/状态恢复也纳入回滚范围，失败时丢弃暂存工作并保留旧 Session/UI。
 - **状态策略明确**：JS 状态默认重置，宿主状态保留；需要跨重载的数据应放在宿主状态/服务/持久化中，或开发期使用 v0.4 的显式粗粒度快照/注入（`EnableDevState` + `defineDevState`）。
-- **细粒度 HMR 是另一层能力**：需要模块依赖图、稳定模块 ID、accept/dispose、Instance store/Provider 与路由/store 保持等前置能力，列为 Phase 5；在此之前不承诺“保留 JS 局部状态”的热更新，避免半成品语义误导使用者。
+- **细粒度 HMR 是另一层能力**：Phase 5 M1/M2 以 opt-in 方式提供模块注册表/组件 proxy/组件树复用/state cell/Instance store/Provider/accept-dispose 与依赖传播，同时保留默认 `Reload` 作为回退；明确哪些状态保留/重置（组件本地状态随重渲重置，显式状态放 store/Instance store），避免半成品语义误导使用者。
 
 ## 8. 为什么 typed Go Service 默认同步、按需异步？
 
@@ -73,7 +73,7 @@
 ## 11. 为什么没有默认的持久化、路由、DevTools 与状态保持 HMR？
 
 - 这些能力依赖明确的宿主语义与额外契约（存储位置/版本迁移、路由抽象、状态归属、模块依赖图），过早放入 Runtime Core 会扩大核心并固化未经验证的接口。
-- 当前策略：Runtime Core 保持最小、由宿主负责持久化与业务状态；v0.4 已完成通用开发闭环（Dev Bridge、暂存回滚、错误叠加层、显式粗粒度状态快照/注入与指标），Phase 5 再基于 Instance store/Provider、路由与模块依赖图做细粒度 HMR、样式快刷、source map 与 DevTools。详见 [03-roadmap.md](./03-roadmap.md)。
+- 当前策略：Runtime Core 保持最小、由宿主负责持久化与业务状态；v0.4 已完成通用开发闭环（Dev Bridge、暂存回滚、错误叠加层、显式粗粒度状态快照/注入与指标），Phase 5 M1/M2 已基于 Instance store/Provider、可序列化 store 路由状态与模块注册表/依赖图提供 opt-in 细粒度 HMR 与状态边界；正式路由包、通用 Context、storage 包、样式快刷/source map/DevTools 仍属 M3/M4 或 Backlog 规划。详见 [03-roadmap.md](./03-roadmap.md)。
 
 ## 12. 为什么参考组件库/示例独立演进？
 

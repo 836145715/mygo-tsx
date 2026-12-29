@@ -30,4 +30,4 @@ CGO_ENABLED=0 go test ./examples/dev-state -count=1 -v
 This contract preserves only values you explicitly export/restore. Module
 variables, undeclared signals, native focus/scroll/IME state, and bindings are
 not preserved; production persistence still belongs to host storage. For
-fine-grained HMR see Phase 5 in `docs/03-roadmap.md`.
+`defineDevState` 是 Phase 4 的显式粗粒度 Reload 快照/注入入口，不是模块级 HMR；Phase 5 M2 另提供 `createStore`/`Instance.Store()`（默认跨 HMR/Reload 保留、Close 清空）与 opt-in HMR 状态边界，详见 [hot-reload.md](../../docs/hot-reload.md)、[state-and-persistence.md](../../docs/state-and-persistence.md) 与 Phase 5 路线图 `docs/03-roadmap.md`。

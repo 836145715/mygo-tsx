@@ -28,7 +28,7 @@
 ## 当前版本边界（速记）
 
 - `Reload` 是整 Session 重建：JS signal/模块级变量默认重置；宿主 Go 状态保留，module/service 每 Session 重新创建。
-- 当前版本（v0.4.0，协议 v1）已支持整 Session 重建的 `Reload` 失败回滚/取消/指标、通用 Dev Bridge 与 CLI `--on-build`/`--on-reload` 通知、开发错误叠加层增强、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）与 `npm run verify`/`check:drift` 本地验证；没有内置 Instance store/Provider、路由包、storage 包、DevTools、source map；细粒度状态保持 HMR 与这些能力在 Phase 5（v0.5）规划。
+- 当前版本（v0.4.0，协议 v1）已支持整 Session 重建的 `Reload` 失败回滚/取消/指标、通用 Dev Bridge 与 CLI `--on-build`/`--on-reload` 通知、开发错误叠加层增强、显式粗粒度状态快照/注入（`EnableDevState` + `defineDevState`）、Phase 5 M1/M2 opt-in 同 Session HMR（组件树复用/state cell/Instance store/Provider/依赖传播/可序列化路由状态）与 `npm run verify`/`check:drift` 本地验证；没有正式路由包、通用 Context、storage 包、DevTools、source map 或样式快刷；这些在 Phase 5 M3/M4 或 Backlog 规划。
 - typed service 默认支持同步 JSON 形状方法；首个参数为 `context.Context` 的方法自动异步返回 Promise 并在 Reload/Close 时取消；仍不支持事件订阅。
 - 样式只用原生语义 props + Token（逻辑像素 + 颜色 Token/hex），不使用 Tailwind/CSS class/CSS 字符串。
 - 真实窗口 smoke 与性能指标是 opt-in；不运行/不等待 CI。
