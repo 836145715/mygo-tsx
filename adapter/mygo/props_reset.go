@@ -1,0 +1,119 @@
+package mygo
+
+import (
+	s "github.com/egoist/mygo/style"
+)
+
+// resetProp restores one prop to its component default (dynamic getter
+// returned undefined). Signals are updated so already-built controls follow;
+// rec.props drops the entry so builders that read it see the missing prop.
+func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
+	delete(rec.props, key)
+	switch key {
+	case "style":
+		rec.styleID().Set(0)
+	case "anchorStyle":
+		rec.anchorStyleID().Set(0)
+	case "backdropStyle":
+		rec.backdropStyleID().Set(0)
+	case "text":
+		rec.text().Set("")
+	case "label":
+		rec.label().Set("")
+	case "placeholder":
+		rec.placeholder().Set("")
+	case "anchor":
+		rec.anchor().Set("")
+	case "disabled":
+		rec.disabled().Set(false)
+	case "hidden":
+		rec.hidden().Set(false)
+	case "checked":
+		rec.checked().Set(false)
+	case "open":
+		rec.open().Set(false)
+	case "mixed":
+		rec.mixed().Set(false)
+	case "accessSelected":
+		rec.accessSel().Set(false)
+	case "accessExpanded":
+		rec.accessExp().Set(false)
+	case "accessHidden":
+		rec.accessHide().Set(false)
+	case "password", "multiline", "search", "readOnly", "keepScrollbars":
+		a.propSignal(rec, key).Set(nil)
+	case "maxLength", "min", "max", "step":
+		a.propSignal(rec, key).Set(nil)
+	case "value":
+		switch rec.Type {
+		case "Input", "ComboboxBase":
+			rec.lastSelected = ""
+			rec.value().Set("")
+		case "Select":
+			rec.lastSelected = ""
+			rec.selected().Set("")
+		case "RadioGroup":
+			rec.lastSelected = ""
+			rec.value().Set("")
+		case "Toggle", "Checkbox", "Switch", "CheckboxBase", "SwitchBase", "ToggleBase":
+			rec.lastChecked = false
+			rec.checked().Set(false)
+		case "Slider", "Progress":
+			rec.lastNum = 0
+			rec.num().Set(0)
+		}
+	case "selected":
+		if rec.Type == "Tabs" || rec.Type == "TabsBase" {
+			rec.lastIndex = 0
+			rec.index().Set(0)
+		} else {
+			rec.lastSelected = ""
+			rec.selected().Set("")
+		}
+	case "size":
+		rec.lastSize = 240
+		rec.size().Set(240)
+	case "options":
+		rec.options().Set(nil)
+	case "labels":
+		rec.labels().Set(nil)
+	case "items":
+		switch rec.Type {
+		case "List":
+			rec.listItems().Set(nil)
+		case "Table":
+			rec.tableItems().Set(nil)
+		case "Tree":
+			rec.treeItems().Set(nil)
+		case "Sidebar":
+			rec.sidebarItems().Set(nil)
+		case "Menu":
+			rec.menuItems().Set(nil)
+		}
+	case "sections":
+		rec.sidebarItems().Set(nil)
+	case "expanded":
+		rec.expandedSet().Replace()
+	case "columns":
+		if rec.Type == "Grid" {
+			rec.gridCols().Set(s.TrackList{})
+		} else if rec.Type == "Table" {
+			rec.tableCols().Set(nil)
+		}
+	case "rows":
+		if rec.Type == "Input" {
+			a.propSignal(rec, key).Set(nil)
+		} else if rec.Type == "Grid" {
+			rec.gridRows().Set(s.TrackList{})
+		}
+	case "svg", "content":
+		rec.svg().Set(nil)
+	case "src":
+		if rec.Type == "Svg" {
+			rec.svg().Set(nil)
+		} else {
+			rec.img().Set(nil)
+		}
+	}
+	return nil
+}
