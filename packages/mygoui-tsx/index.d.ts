@@ -515,6 +515,13 @@ export const Headless: {
   Listbox: typeof HeadlessListbox;
   Combobox: typeof HeadlessCombobox;
   Autocomplete: typeof HeadlessAutocomplete;
+  Calendar: typeof HeadlessCalendar;
+  RangeCalendar: typeof HeadlessRangeCalendar;
+  DatePicker: typeof HeadlessDatePicker;
+  DateRangePicker: typeof HeadlessDateRangePicker;
+  TimePicker: typeof HeadlessTimePicker;
+  ColorPicker: typeof HeadlessColorPicker;
+  ColorWell: typeof HeadlessColorWell;
   Accordion: typeof HeadlessAccordion;
   Collapsible: typeof HeadlessCollapsible;
   Tabs: typeof HeadlessTabs;
@@ -646,6 +653,13 @@ export const UIArc: {
   Listbox: typeof UIArcListbox;
   Combobox: typeof UIArcCombobox;
   Autocomplete: typeof UIArcAutocomplete;
+  Calendar: typeof UIArcCalendar;
+  RangeCalendar: typeof UIArcRangeCalendar;
+  DatePicker: typeof UIArcDatePicker;
+  DateRangePicker: typeof UIArcDateRangePicker;
+  TimePicker: typeof UIArcTimePicker;
+  ColorPicker: typeof UIArcColorPicker;
+  ColorWell: typeof UIArcColorWell;
   Accordion: typeof UIArcAccordion;
   Collapsible: typeof UIArcCollapsible;
   Tabs: typeof UIArcTabs;
@@ -902,6 +916,234 @@ export interface HeadlessAutocompleteProps {
   key?: string | number;
   onChange?: (value: string) => void;
   onOpenChange?: (open: boolean) => void;
+}
+
+// ---------------------------------------------------------------------------
+// Pickers: Calendar / RangeCalendar / DatePicker / DateRangePicker / TimePicker
+// / ColorPicker / ColorWell
+
+export interface DateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+export interface CalendarDate extends DateParts {
+  value: string;
+  inMonth: boolean;
+}
+export interface DateRangeValue {
+  start: string;
+  end: string;
+}
+export type CalendarStyle = StyleSpec | (() => StyleSpec);
+export interface CalendarDayState {
+  selected: () => boolean;
+  inRange: () => boolean;
+  rangeStart: () => boolean;
+  rangeEnd: () => boolean;
+  today: () => boolean;
+  disabled: () => boolean;
+  focused: () => boolean;
+}
+export type CalendarDayStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((day: CalendarDate, state: CalendarDayState) => StyleSpec | (() => StyleSpec));
+
+export interface CalendarBaseProps {
+  month?: Reactive<string>;
+  defaultMonth?: string;
+  onMonthChange?: (month: string) => void;
+  min?: Reactive<string>;
+  max?: Reactive<string>;
+  disabledDates?: Reactive<string[]>;
+  disabledDate?: (value: string) => boolean;
+  weekStartsOn?: 0 | 1;
+  fixedWeeks?: boolean;
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: CalendarStyle;
+  headerStyle?: CalendarStyle;
+  titleStyle?: CalendarStyle;
+  navStyle?: CalendarStyle;
+  navButtonStyle?: CalendarStyle;
+  weekdayRowStyle?: CalendarStyle;
+  weekdayStyle?: CalendarStyle;
+  gridStyle?: CalendarStyle;
+  weekRowStyle?: CalendarStyle;
+  dayStyle?: CalendarDayStyle;
+  dayTextStyle?: CalendarStyle;
+  onEscape?: () => void;
+  renderDay?: (day: CalendarDate, state: CalendarDayState) => unknown;
+}
+
+export interface HeadlessCalendarProps extends CalendarBaseProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+}
+
+export interface HeadlessRangeCalendarProps extends CalendarBaseProps {
+  value?: Reactive<DateRangeValue>;
+  defaultValue?: DateRangeValue;
+  onChange?: (value: DateRangeValue) => void;
+}
+
+export interface HeadlessDatePickerProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  placeholder?: Reactive<string>;
+  label?: Reactive<string>;
+  format?: (value: string) => string;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  anchorStyle?: StyleSpec | (() => StyleSpec);
+  calendarStyle?: StyleSpec | (() => StyleSpec);
+  defaultMonth?: string;
+  min?: Reactive<string>;
+  max?: Reactive<string>;
+  disabledDates?: Reactive<string[]>;
+  disabledDate?: (value: string) => boolean;
+  weekStartsOn?: 0 | 1;
+  fixedWeeks?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  headerStyle?: CalendarStyle;
+  titleStyle?: CalendarStyle;
+  navStyle?: CalendarStyle;
+  navButtonStyle?: CalendarStyle;
+  weekdayRowStyle?: CalendarStyle;
+  weekdayStyle?: CalendarStyle;
+  gridStyle?: CalendarStyle;
+  weekRowStyle?: CalendarStyle;
+  dayStyle?: CalendarDayStyle;
+  dayTextStyle?: CalendarStyle;
+  renderDay?: (day: CalendarDate, state: CalendarDayState) => unknown;
+  onMonthChange?: (month: string) => void;
+}
+
+export interface HeadlessDateRangePickerProps {
+  value?: Reactive<DateRangeValue>;
+  defaultValue?: DateRangeValue;
+  onChange?: (value: DateRangeValue) => void;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  placeholder?: Reactive<string>;
+  label?: Reactive<string>;
+  formatRange?: (range: DateRangeValue) => string;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  anchorStyle?: StyleSpec | (() => StyleSpec);
+  calendarStyle?: StyleSpec | (() => StyleSpec);
+  defaultMonth?: string;
+  min?: Reactive<string>;
+  max?: Reactive<string>;
+  disabledDates?: Reactive<string[]>;
+  disabledDate?: (value: string) => boolean;
+  weekStartsOn?: 0 | 1;
+  fixedWeeks?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  headerStyle?: CalendarStyle;
+  titleStyle?: CalendarStyle;
+  navStyle?: CalendarStyle;
+  navButtonStyle?: CalendarStyle;
+  weekdayRowStyle?: CalendarStyle;
+  weekdayStyle?: CalendarStyle;
+  gridStyle?: CalendarStyle;
+  weekRowStyle?: CalendarStyle;
+  dayStyle?: CalendarDayStyle;
+  dayTextStyle?: CalendarStyle;
+  renderDay?: (day: CalendarDate, state: CalendarDayState) => unknown;
+  onMonthChange?: (month: string) => void;
+}
+
+export interface HeadlessTimePickerProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  showSeconds?: Reactive<boolean>;
+  format?: Reactive<string>;
+  hourCycle?: Reactive<number>;
+  minuteStep?: number;
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  segmentStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  periodStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  onEscape?: () => void;
+}
+
+export type ColorSwatchStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((swatch: string, selected: boolean) => StyleSpec | (() => StyleSpec));
+
+export interface HeadlessColorPickerProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  showAlpha?: Reactive<boolean>;
+  swatches?: Reactive<string[]>;
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  previewStyle?: StyleSpec | (() => StyleSpec);
+  sliderStyle?: StyleSpec | (() => StyleSpec);
+  channelStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  swatchGridStyle?: StyleSpec | (() => StyleSpec);
+  swatchStyle?: ColorSwatchStyle;
+  onEscape?: () => void;
+}
+
+export interface HeadlessColorWellProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  showAlpha?: Reactive<boolean>;
+  swatches?: Reactive<string[]>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  anchorStyle?: StyleSpec | (() => StyleSpec);
+  pickerStyle?: StyleSpec | (() => StyleSpec);
+  previewStyle?: StyleSpec | (() => StyleSpec);
+  sliderStyle?: StyleSpec | (() => StyleSpec);
+  channelStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  swatchGridStyle?: StyleSpec | (() => StyleSpec);
+  swatchStyle?: ColorSwatchStyle;
+  onEscape?: () => void;
 }
 
 export interface AccordionItem {
@@ -1280,6 +1522,13 @@ export function HeadlessSelect(props: HeadlessSelectProps): unknown;
 export function HeadlessListbox(props: HeadlessListboxProps): unknown;
 export function HeadlessCombobox(props: HeadlessComboboxProps): unknown;
 export function HeadlessAutocomplete(props: HeadlessAutocompleteProps): unknown;
+export function HeadlessCalendar(props?: HeadlessCalendarProps): unknown;
+export function HeadlessRangeCalendar(props?: HeadlessRangeCalendarProps): unknown;
+export function HeadlessDatePicker(props?: HeadlessDatePickerProps): unknown;
+export function HeadlessDateRangePicker(props?: HeadlessDateRangePickerProps): unknown;
+export function HeadlessTimePicker(props?: HeadlessTimePickerProps): unknown;
+export function HeadlessColorPicker(props?: HeadlessColorPickerProps): unknown;
+export function HeadlessColorWell(props?: HeadlessColorWellProps): unknown;
 export function HeadlessAccordion(props: HeadlessAccordionProps): unknown;
 export function HeadlessCollapsible(props: HeadlessCollapsibleProps): unknown;
 export function HeadlessTabs(props: HeadlessTabsProps): unknown;
@@ -1313,6 +1562,13 @@ export interface UIArcSelectProps extends HeadlessSelectProps {}
 export interface UIArcListboxProps extends HeadlessListboxProps {}
 export interface UIArcComboboxProps extends HeadlessComboboxProps {}
 export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}
+export interface UIArcCalendarProps extends HeadlessCalendarProps {}
+export interface UIArcRangeCalendarProps extends HeadlessRangeCalendarProps {}
+export interface UIArcDatePickerProps extends HeadlessDatePickerProps {}
+export interface UIArcDateRangePickerProps extends HeadlessDateRangePickerProps {}
+export interface UIArcTimePickerProps extends HeadlessTimePickerProps {}
+export interface UIArcColorPickerProps extends HeadlessColorPickerProps {}
+export interface UIArcColorWellProps extends HeadlessColorWellProps {}
 export interface UIArcAccordionProps extends HeadlessAccordionProps {}
 export interface UIArcCollapsibleProps extends HeadlessCollapsibleProps {}
 export interface UIArcTabsProps extends HeadlessTabsProps {}
@@ -1362,6 +1618,13 @@ export function UIArcSelect(props: UIArcSelectProps): unknown;
 export function UIArcListbox(props: UIArcListboxProps): unknown;
 export function UIArcCombobox(props: UIArcComboboxProps): unknown;
 export function UIArcAutocomplete(props: UIArcAutocompleteProps): unknown;
+export function UIArcCalendar(props?: UIArcCalendarProps): unknown;
+export function UIArcRangeCalendar(props?: UIArcRangeCalendarProps): unknown;
+export function UIArcDatePicker(props?: UIArcDatePickerProps): unknown;
+export function UIArcDateRangePicker(props?: UIArcDateRangePickerProps): unknown;
+export function UIArcTimePicker(props?: UIArcTimePickerProps): unknown;
+export function UIArcColorPicker(props?: UIArcColorPickerProps): unknown;
+export function UIArcColorWell(props?: UIArcColorWellProps): unknown;
 export function UIArcAccordion(props: UIArcAccordionProps): unknown;
 export function UIArcCollapsible(props: UIArcCollapsibleProps): unknown;
 export function UIArcTabs(props: UIArcTabsProps): unknown;
