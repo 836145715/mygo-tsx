@@ -116,6 +116,12 @@ export * from "./reorderable-list";
 export * from "./tree-table";
 export * from "./filter-toolbar";
 export * from "./filterable-collection";
+export * from "./line-chart";
+export * from "./bar-chart";
+export * from "./donut-chart";
+export * from "./sparkline";
+export * from "./gauge";
+export * from "./activity-heatmap";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -231,6 +237,12 @@ import { UIArcReorderableList } from "./reorderable-list";
 import { UIArcTreeTable } from "./tree-table";
 import { UIArcFilterToolbar } from "./filter-toolbar";
 import { UIArcFilterableCollection } from "./filterable-collection";
+import { UIArcLineChart } from "./line-chart";
+import { UIArcBarChart } from "./bar-chart";
+import { UIArcDonutChart } from "./donut-chart";
+import { UIArcSparkline } from "./sparkline";
+import { UIArcGauge } from "./gauge";
+import { UIArcActivityHeatmap } from "./activity-heatmap";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -347,4 +359,10 @@ export const UIArc = {
   TreeTable: UIArcTreeTable,
   FilterToolbar: UIArcFilterToolbar,
   FilterableCollection: UIArcFilterableCollection,
+  LineChart: UIArcLineChart,
+  BarChart: UIArcBarChart,
+  DonutChart: UIArcDonutChart,
+  Sparkline: UIArcSparkline,
+  Gauge: UIArcGauge,
+  ActivityHeatmap: UIArcActivityHeatmap,
 };

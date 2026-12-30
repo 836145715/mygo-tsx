@@ -828,6 +828,12 @@ export const UIArc: {
   TreeTable: typeof UIArcTreeTable;
   FilterToolbar: typeof UIArcFilterToolbar;
   FilterableCollection: typeof UIArcFilterableCollection;
+  LineChart: typeof UIArcLineChart;
+  BarChart: typeof UIArcBarChart;
+  DonutChart: typeof UIArcDonutChart;
+  Sparkline: typeof UIArcSparkline;
+  Gauge: typeof UIArcGauge;
+  ActivityHeatmap: typeof UIArcActivityHeatmap;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -3120,6 +3126,173 @@ export interface UIArcImageCompareProps {
   key?: string | number;
 }
 export function UIArcImageCompare(props: UIArcImageCompareProps): unknown;
+
+export interface UIArcLineChartSeries {
+  id?: string;
+  name?: string;
+  values: number[];
+  color?: string;
+  area?: boolean;
+}
+
+export interface UIArcLineChartProps {
+  series?: Reactive<UIArcLineChartSeries[]>;
+  labels?: Reactive<string[]>;
+  width?: Reactive<number>;
+  height?: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  colors?: Reactive<string[]>;
+  area?: boolean;
+  showGrid?: boolean;
+  showPoints?: boolean;
+  showLegend?: boolean;
+  showAxes?: boolean;
+  showLabels?: boolean;
+  tooltip?: boolean;
+  formatValue?: (value: number) => string;
+  formatLabel?: (label: string, index: number) => string;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  label?: Reactive<string>;
+  onSelect?: (index: number) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcLineChart(props?: UIArcLineChartProps): unknown;
+
+export type UIArcBarChartOrientation = "vertical" | "horizontal";
+
+export interface UIArcBarChartSeries {
+  id?: string;
+  name?: string;
+  values: number[];
+  color?: string;
+}
+
+export interface UIArcBarChartProps {
+  series?: Reactive<UIArcBarChartSeries[]>;
+  labels?: Reactive<string[]>;
+  width?: Reactive<number>;
+  height?: Reactive<number>;
+  orientation?: Reactive<UIArcBarChartOrientation>;
+  stacked?: Reactive<boolean>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  colors?: Reactive<string[]>;
+  showGrid?: boolean;
+  showLegend?: boolean;
+  showValues?: boolean;
+  showAxes?: boolean;
+  showLabels?: boolean;
+  formatValue?: (value: number) => string;
+  formatLabel?: (label: string, index: number) => string;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcBarChart(props?: UIArcBarChartProps): unknown;
+
+export interface UIArcDonutSegment {
+  id?: string;
+  label: string;
+  value: number;
+  color?: string;
+}
+
+export interface UIArcDonutChartProps {
+  data?: Reactive<UIArcDonutSegment[]>;
+  size?: Reactive<number>;
+  thickness?: Reactive<number>;
+  gap?: number;
+  colors?: Reactive<string[]>;
+  showLegend?: boolean;
+  showValues?: boolean;
+  showCenter?: boolean;
+  centerLabel?: Reactive<string>;
+  centerValue?: Reactive<string>;
+  formatValue?: (value: number) => string;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcDonutChart(props?: UIArcDonutChartProps): unknown;
+
+export interface UIArcSparklineProps {
+  values?: Reactive<number[]>;
+  width?: Reactive<number>;
+  height?: Reactive<number>;
+  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
+  color?: Reactive<string>;
+  area?: Reactive<boolean>;
+  showDot?: Reactive<boolean>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSparkline(props?: UIArcSparklineProps): unknown;
+
+export interface UIArcGaugeProps {
+  value: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  size?: Reactive<number>;
+  stroke?: Reactive<number>;
+  unit?: string;
+  format?: (value: number, ratio: number) => string;
+  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
+  color?: Reactive<string>;
+  showRange?: boolean;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcGauge(props: UIArcGaugeProps): unknown;
+
+export interface UIArcHeatmapDay {
+  date: string;
+  value: number;
+  label?: string;
+}
+
+export interface UIArcActivityHeatmapProps {
+  data?: Reactive<UIArcHeatmapDay[]>;
+  cellSize?: number;
+  gap?: number;
+  levels?: number;
+  colors?: Reactive<string[]>;
+  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
+  max?: Reactive<number>;
+  showLegend?: boolean;
+  showWeekdayLabels?: boolean;
+  showTooltip?: boolean;
+  formatValue?: (value: number) => string;
+  formatDay?: (day: UIArcHeatmapDay) => string;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcActivityHeatmap(props?: UIArcActivityHeatmapProps): unknown;
 
 // ---------------------------------------------------------------------------
 // Composed Blocks (templates) and Screens (full-app compositions)
