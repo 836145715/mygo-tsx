@@ -160,7 +160,7 @@ export function UIArcCarousel(props: UIArcCarouselProps): unknown {
                             borderWidth: 0,
                             bg: state.index() === i ? t().accent : t().borderStrong,
                             cursor: "pointer",
-                            animate: { duration: reduce() ? 0 : 180, easing: "easeOut", pose: true, colors: true },
+                            animate: { duration: reduce() ? -1 : 180, easing: "easeOut", pose: true, colors: true },
                           })}
                           onClick={() => state.goTo(i)}
                         />

@@ -80,7 +80,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
         tone="muted"
         style={() => ({
           rotate: state.open() ? 180 : 0,
-          animate: { duration: reduce() ? 0 : 140, easing: "easeOut", pose: true },
+          animate: { duration: reduce() ? -1 : 140, easing: "easeOut", pose: true },
         })}
       />
     </Row>

@@ -37,9 +37,12 @@ export function normalizeSize(size?: LooseSize): Size {
 /** Default spring transitions shared by headless activation controls. */
 export function controlMotion(): StyleSpec["animate"] {
   return {
-    spring: "snappy",
+    duration: 120,
+    oklab: true,
     colors: true,
     pose: true,
     opacity: true,
+    shadow: true,
+    radius: true,
   };
 }

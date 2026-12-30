@@ -183,7 +183,7 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
               style={() => ({
                 rotate: state.expanded() ? 90 : 0,
                 animate: {
-                  duration: reduce() ? 0 : 140,
+                  duration: reduce() ? -1 : 140,
                   easing: "easeOut",
                   pose: true,
                 },

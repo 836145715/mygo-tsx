@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { EventPayload, MenuItemDef, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, MenuItemDef, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -679,6 +679,14 @@ export type UIArcIconName =
   | "Copy"
   | "Link"
   | "Upload"
+  | "Scan"
+  | "Smartphone"
+  | "Maximize2"
+  | "ArrowLeft"
+  | "ArrowRight"
+  | "TrendingUp"
+  | "TrendingDown"
+  | "GitCompareArrows"
   | "Brand";
 export type UIArcIconSize = keyof typeof IconSizes | number;
 export type UIArcIconTone =
@@ -869,6 +877,8 @@ export const UIArc: {
   ActivityHeatmap: typeof UIArcActivityHeatmap;
 };
 
+export function uiarcSpring(name: "responsive" | "gentle" | "snappy" | "smooth" | "morph"): SpringOptionsSpec;
+export function uiarcSpringMs(ms: number): SpringOptionsSpec;
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcIndicatorMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;

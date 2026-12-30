@@ -54,8 +54,8 @@ export function UIArcTextReveal(props: UIArcTextRevealProps = {}): unknown {
               pr: 6,
               enter: { opacity: 0, y: 8 },
               animate: {
-                duration: reduce() ? 0 : MotionTokens.duration.standard,
-                delay: reduce() ? 0 : item.idx * stagger,
+                duration: reduce() ? -1 : MotionTokens.duration.standard,
+                delay: reduce() ? -1 : item.idx * stagger,
                 easing: MotionTokens.ease.enter,
                 opacity: true,
                 pose: true,

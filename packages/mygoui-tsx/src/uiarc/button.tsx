@@ -6,7 +6,7 @@ import { mergeStyle, normalizeSize } from "../shared/style";
 import { Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { Spinner } from "../components/spinner";
-import { uiarcTheme } from "./styles";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -153,13 +153,15 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
       fontWeight: TypeScale.labelWeight,
       fontSize: TypeScale.sm,
       cursor: "pointer",
-      animate: {
-        spring: "snappy",
-        colors: true,
-        pose: true,
-        shadow: true,
-        width: true,
-      },
+      animate: reduce()
+        ? { duration: -1, colors: true, pose: true, shadow: true, width: true }
+        : {
+            spring: uiarcSpring("snappy"),
+            colors: true,
+            pose: true,
+            shadow: true,
+            width: true,
+          },
       ...face,
       pressed: {
         ...(face.pressed || {}),

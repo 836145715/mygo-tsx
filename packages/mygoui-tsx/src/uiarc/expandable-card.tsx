@@ -95,7 +95,7 @@ export function UIArcExpandableCard(props: UIArcExpandableCardProps): unknown {
             tone="muted"
             style={() => ({
               rotate: open() ? 180 : 0,
-              animate: { duration: reduce() ? 0 : 160, easing: "easeOut", pose: true },
+              animate: { duration: reduce() ? -1 : 160, easing: "easeOut", pose: true },
             })}
           />
         )}

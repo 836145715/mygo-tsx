@@ -48,7 +48,7 @@ export function UIArcAnimatedCounter(props: UIArcAnimatedCounterProps): unknown 
   };
   const display = () => (props.prefix || "") + formatCounter(value(), props.decimals || 0) + (props.suffix || "");
   const tone: FeedbackTone = props.tone || "accent";
-  const duration = reduce() ? 0 : props.duration === undefined ? MotionTokens.duration.considered : props.duration;
+  const duration = reduce() ? -1 : props.duration === undefined ? MotionTokens.duration.considered : props.duration;
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",

@@ -101,22 +101,24 @@ export function uiarcInputFace(t: Tokens, reduceMotion = false, overrides?: Styl
     {
       w: "fill",
       minW: 0,
-      h: 38,
-      minH: 38,
-      px: 11,
+      minH: 44,
+      px: 12,
       py: 0,
-      radius: 10,
+      radius: 18,
       borderWidth: 1,
-      borderColor: t.border,
+      borderColor: t.borderStrong,
       bg: t.surface,
       fg: t.foreground,
       placeholderColor: t.textMuted,
       fontSize: TypeScale.sm,
+      fontWeight: TypeScale.bodyWeight,
       cursor: "text",
-      hover: { borderColor: t.borderStrong },
+      hover: { borderColor: t.foreground },
       focused: { borderColor: t.foreground },
-      disabled: { opacity: 0.5, cursor: "default" },
-      animate: uiarcMotion(reduceMotion),
+      disabled: { opacity: 0.5, bg: t.surfaceMuted, cursor: "default" },
+      animate: reduceMotion
+        ? { duration: -1, colors: true }
+        : { duration: MotionTokens.duration.fast, easing: MotionTokens.ease.standard, colors: true },
     },
     overrides
   );
