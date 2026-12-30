@@ -414,6 +414,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildCanvas(rec)
 	case "ShaderBox":
 		return a.buildShaderBox(rec)
+	case "Draw":
+		return a.buildDraw(rec, children)
 	case "Badge":
 		return a.buildBadgeNode(rec)
 	case "Spinner":

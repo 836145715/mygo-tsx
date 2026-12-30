@@ -120,6 +120,8 @@ type Adapter struct {
 	canvasLive   atomic.Int64
 	canvasDraws  atomic.Uint64
 	shaderLive   atomic.Int64
+	drawCompiles atomic.Uint64
+	drawPaints   atomic.Uint64
 
 	// Bounds cache for NodeHandle.bounds() measurement queries, snapshotted on
 	// the UI thread in an AfterFrame hook for watched node IDs only.
@@ -231,6 +233,13 @@ func (a *Adapter) LiveCanvases() int64 { return a.canvasLive.Load() }
 // LiveShaders returns ShaderBox records currently retaining a compiled shader
 // reference (decremented when the node is disposed or the Session closes).
 func (a *Adapter) LiveShaders() int64 { return a.shaderLive.Load() }
+
+// DrawCompileCount returns how many times Draw display lists were compiled
+// (initial build or prop updates) for cache/redraw tests.
+func (a *Adapter) DrawCompileCount() uint64 { return a.drawCompiles.Load() }
+
+// DrawPaintCount returns how many times Draw paint callbacks ran.
+func (a *Adapter) DrawPaintCount() uint64 { return a.drawPaints.Load() }
 
 // RootReady reports whether a root record has been created.
 func (a *Adapter) RootReady() bool { return a.rootReady.Peek() }
@@ -531,7 +540,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
 		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider",
-		"Svg", "Canvas", "ShaderBox", "Spinner",
+		"Svg", "Canvas", "ShaderBox", "Draw", "Spinner",
 		"Badge", "Divider", "Progress",
 		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
 		"ButtonBase", "ThemeProvider":

@@ -66,6 +66,8 @@ type NodeRecord struct {
 	canvasHVal       int
 	canvasDrawnVer   uint64
 
+	drawState *drawState
+
 	shaderPreset   string
 	shaderCompiled *myshader.Shader
 	shaderUniforms map[string]any

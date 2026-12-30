@@ -129,6 +129,14 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		} else {
 			rec.img().Set(nil)
 		}
+	case "layers", "bounds", "inset", "clip", "over":
+		if rec.Type == "Draw" {
+			a.recompileDraw(rec)
+		}
+	case "motion":
+		if rec.Type == "Draw" {
+			a.resetDrawMotion(rec)
+		}
 	}
 	return nil
 }

@@ -73,6 +73,7 @@ var allowedProps = map[string]map[string]bool{
 	"Svg":           appendKeys(commonProps, "svg", "content", "src", "fit"),
 	"Canvas":        appendKeys(commonProps, "commands", "width", "height"),
 	"ShaderBox":     appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
+	"Draw":          appendKeys(commonProps, "layers", "bounds", "inset", "clip", "motion", "over"),
 	"Progress":      appendKeys(commonProps, "value"),
 	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
 	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
@@ -269,6 +270,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		return err
 	}
 	if handled, err := a.applyScrollProp(rec, key, value, fail); handled {
+		return err
+	}
+	if handled, err := a.applyDrawProp(rec, key, value, fail); handled {
 		return err
 	}
 	switch key {

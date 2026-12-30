@@ -1213,6 +1213,248 @@ export interface ShaderBoxProps extends CommonProps {
   radius?: number;
 }
 
+// ---------------------------------------------------------------------------
+// Declarative vector drawing (native MyGo Painter; no JS paint callback)
+
+/** Color accepted by drawing paints: semantic token, light/dark pair, or hex. */
+export type DrawColor = CanvasColor;
+
+/** One color stop of a linear/radial gradient; `at` is 0..1 along the gradient. */
+export interface DrawGradientStop {
+  at: number;
+  color: DrawColor;
+}
+
+/**
+ * Linear gradient across the shape's bounds. Angles are degrees clockwise from
+ * upwards (0 = bottom-to-top, 90 = left-to-right, 180 = top-to-bottom).
+ * `from`/`to` are used when `stops` is omitted; `start`/`end` place them 0..1.
+ */
+export interface DrawLinearGradient {
+  type: "linear";
+  from?: DrawColor;
+  to?: DrawColor;
+  /** Direction in degrees clockwise from upwards (default 180). */
+  angle?: number;
+  start?: number;
+  end?: number;
+  oklab?: boolean;
+  stops?: DrawGradientStop[];
+}
+
+/**
+ * Radial gradient from a normalized center. `radius` is in DIPs; 0 reaches the
+ * farthest corner. `stops` (or `from`/`to`) list colors from center outward.
+ */
+export interface DrawRadialGradient {
+  type: "radial";
+  /** Center X as a fraction of the shape bounds width (default 0.5). */
+  centerX?: number;
+  /** Center Y as a fraction of the shape bounds height (default 0.5). */
+  centerY?: number;
+  radius?: number;
+  from?: DrawColor;
+  to?: DrawColor;
+  oklab?: boolean;
+  stops?: DrawGradientStop[];
+}
+
+/** Checkerboard fill pattern clipped to the shape; `cell` is in DIPs. */
+export interface DrawCheckerPattern {
+  type: "checker";
+  /** Cell size in DIPs (default 8). */
+  cell?: number;
+  /** Base color (default #ffffff). */
+  colorA?: DrawColor;
+  /** Alternate cell color (default #d0d0d0). */
+  colorB?: DrawColor;
+}
+
+export type DrawGradient = DrawLinearGradient | DrawRadialGradient;
+export type DrawPattern = DrawCheckerPattern;
+export type DrawPaint = DrawColor | DrawGradient | DrawPattern;
+
+/** Drop shadow (or inset shadow) in DIPs; only rect/circle/ellipse cast one. */
+export interface DrawShadow {
+  x?: number;
+  y?: number;
+  /** Blur radius in DIPs (default 0). */
+  blur?: number;
+  /** Spread in DIPs (default 0). */
+  spread?: number;
+  color: DrawColor;
+  inset?: boolean;
+}
+
+/** Clip rectangle normalized to the draw bounds; `radius` is in DIPs. */
+export interface DrawClipRect {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  radius?: number;
+}
+
+/** Normalized sub-rectangle of the node box used as the draw bounds. */
+export interface DrawBounds {
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+}
+
+/** Inset in DIPs shrinking the draw bounds (all sides or per side). */
+export type DrawInset =
+  | number
+  | { top?: number; right?: number; bottom?: number; left?: number };
+
+/**
+ * Normalized path command. Coordinates are fractions of the draw bounds:
+ * absolute commands use 0..1 positions; relative commands use 0..1 deltas.
+ * Supported: M/m, L/l, H/h, V/v, Q/q, C/c, S/s, T/t, Z/z.
+ */
+export type DrawPathCommand =
+  | ["M" | "m" | "L" | "l" | "T" | "t", number, number]
+  | ["H" | "h" | "V" | "v", number]
+  | ["Q" | "q" | "S" | "s", number, number, number, number]
+  | ["C" | "c", number, number, number, number, number, number]
+  | ["Z" | "z"];
+
+export interface DrawShapeBase {
+  fill?: DrawPaint | null;
+  stroke?: DrawPaint | null;
+  /** Stroke width in DIPs (default 1 when stroke is set). */
+  strokeWidth?: number;
+  lineCap?: "round" | "butt" | "square";
+  lineJoin?: "round" | "miter" | "bevel";
+  miterLimit?: number;
+  /** Dash lengths and offset in DIPs. */
+  dash?: number[];
+  dashOffset?: number;
+  fillRule?: "nonzero" | "evenodd";
+  /** Visible fraction [from, to] of the path length, both 0..1. */
+  trim?: [number, number];
+  shadow?: DrawShadow | DrawShadow[];
+  clip?: DrawClipRect;
+  /** Layer opacity 0..1 multiplied into fills, strokes and shadows. */
+  opacity?: number;
+}
+
+/** Rect/rounded-rect; x/y/w/h are fractions of the draw bounds, radius in DIPs. */
+export interface DrawRectShape extends DrawShapeBase {
+  shape: "rect";
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  /** Uniform corner radius in DIPs. */
+  radius?: number;
+  /** Per-corner radii [topLeft, topRight, bottomRight, bottomLeft] in DIPs. */
+  radii?: [number, number, number, number];
+}
+
+/** Circle; center is normalized, r is a fraction of min(width, height). */
+export interface DrawCircleShape extends DrawShapeBase {
+  shape: "circle";
+  cx?: number;
+  cy?: number;
+  r?: number;
+}
+
+/** Ellipse; center is normalized, rx/ry are fractions of width/height. */
+export interface DrawEllipseShape extends DrawShapeBase {
+  shape: "ellipse";
+  cx?: number;
+  cy?: number;
+  rx?: number;
+  ry?: number;
+}
+
+/** Line between two normalized points; stroke-only. */
+export interface DrawLineShape extends DrawShapeBase {
+  shape: "line";
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+}
+
+/** Polyline through normalized points; optional closed subpath. */
+export interface DrawPolylineShape extends DrawShapeBase {
+  shape: "polyline";
+  points: Array<[number, number]>;
+  closed?: boolean;
+}
+
+/**
+ * Circular arc around a normalized center; r is a fraction of min(width,height)
+ * and angles are degrees clockwise from upwards (0 = up, 90 = right).
+ */
+export interface DrawArcShape extends DrawShapeBase {
+  shape: "arc";
+  cx?: number;
+  cy?: number;
+  r?: number;
+  startAngle?: number;
+  endAngle?: number;
+}
+
+/**
+ * Annular ring/sector; r and thickness are fractions of min(width,height).
+ * Angles are degrees clockwise from upwards; 0..360 is a full ring.
+ */
+export interface DrawRingShape extends DrawShapeBase {
+  shape: "ring";
+  cx?: number;
+  cy?: number;
+  r?: number;
+  thickness?: number;
+  startAngle?: number;
+  endAngle?: number;
+}
+
+/** Normalized vector path from command tuples or SVG path data (`d`). */
+export interface DrawPathShape extends DrawShapeBase {
+  shape: "path";
+  commands?: DrawPathCommand[];
+  /** SVG path data in normalized coordinates (same command subset). */
+  d?: string;
+}
+
+export type DrawLayer =
+  | DrawRectShape
+  | DrawCircleShape
+  | DrawEllipseShape
+  | DrawLineShape
+  | DrawPolylineShape
+  | DrawArcShape
+  | DrawRingShape
+  | DrawPathShape;
+
+/**
+ * Declarative vector layer list painted natively by MyGo's Painter. Geometry is
+ * normalized to the node size; paint/effect lengths are in DIPs. Layers are
+ * cached as a compiled display list and redrawn only when props change.
+ * Optional `motion` animates numeric and color leaves natively via ui.Animated
+ * / ui.AnimatedColor (no JS per-frame callback); structural layer changes jump.
+ */
+export interface DrawProps extends CommonProps {
+  layers?: Reactive<DrawLayer[]>;
+  /** Normalized sub-rectangle of the node box used as the drawing area. */
+  bounds?: Reactive<DrawBounds>;
+  /** Inset in DIPs shrinking the drawing area. */
+  inset?: Reactive<DrawInset>;
+  /** Clip all layers to the drawing area; object sets the corner radius in DIPs. */
+  clip?: Reactive<boolean | { radius?: number }>;
+  /** Native transition for numeric/color leaves when layers change. */
+  motion?: AnimationSpec;
+  /** Paint after children instead of under them (DrawOver sets this true). */
+  over?: boolean;
+}
+
+export function Draw(props?: DrawProps): unknown;
+export function DrawOver(props?: DrawProps): unknown;
+
 export interface BadgeProps extends CommonProps {
   text?: string | number | Signal<string | number> | (() => string | number);
 }
