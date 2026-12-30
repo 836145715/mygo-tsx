@@ -35,12 +35,15 @@ export * from "./popover";
 export * from "./preview-card";
 export * from "./tooltip";
 export * from "./toast";
+export * from "./toast-stack";
 export * from "./menu";
 export * from "./context-menu";
 export * from "./menubar";
 export * from "./avatar";
 export * from "./meter";
 export * from "./progress";
+export * from "./progress-circle";
+export * from "./spinner";
 export * from "./scroll-area";
 export * from "./separator";
 export * from "./search-input";
@@ -62,6 +65,37 @@ export * from "./segmented-control";
 export * from "./chip-group";
 export * from "./radio-cards";
 export * from "./confirm-morph";
+export * from "./badge";
+export * from "./badge-anchor";
+export * from "./kbd";
+export * from "./tag";
+export * from "./status-dot";
+export * from "./alert";
+export * from "./callout";
+export * from "./banner";
+export * from "./skeleton";
+export * from "./loading-overlay";
+export * from "./empty-state";
+export * from "./result";
+export * from "./card";
+export * from "./surface";
+export * from "./expandable-card";
+export * from "./code-block";
+export * from "./snippet";
+export * from "./timeline";
+export * from "./animated-counter";
+export * from "./text-shimmer";
+export * from "./text-reveal";
+export * from "./slot-text";
+export * from "./json-viewer";
+export * from "./markdown-view";
+export * from "./diff-viewer";
+export * from "./log-viewer";
+export * from "./chat-thread";
+export * from "./comment-thread";
+export * from "./notification-center";
+export * from "./carousel";
+export * from "./image-compare";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -96,12 +130,15 @@ import { UIArcPopover } from "./popover";
 import { UIArcPreviewCard } from "./preview-card";
 import { UIArcTooltip } from "./tooltip";
 import { UIArcToast } from "./toast";
+import { UIArcToastStack } from "./toast-stack";
 import { UIArcMenu } from "./menu";
 import { UIArcContextMenu } from "./context-menu";
 import { UIArcMenubar } from "./menubar";
 import { UIArcAvatar } from "./avatar";
 import { UIArcMeter } from "./meter";
 import { UIArcProgress } from "./progress";
+import { UIArcProgressCircle } from "./progress-circle";
+import { UIArcSpinner } from "./spinner";
 import { UIArcScrollArea } from "./scroll-area";
 import { UIArcSeparator } from "./separator";
 import { UIArcSearchInput } from "./search-input";
@@ -123,6 +160,37 @@ import { UIArcSegmentedControl } from "./segmented-control";
 import { UIArcChipGroup } from "./chip-group";
 import { UIArcRadioCards } from "./radio-cards";
 import { UIArcConfirmMorph } from "./confirm-morph";
+import { UIArcBadge } from "./badge";
+import { UIArcBadgeAnchor } from "./badge-anchor";
+import { UIArcKbd } from "./kbd";
+import { UIArcTag } from "./tag";
+import { UIArcStatusDot } from "./status-dot";
+import { UIArcAlert } from "./alert";
+import { UIArcCallout } from "./callout";
+import { UIArcBanner } from "./banner";
+import { UIArcSkeleton } from "./skeleton";
+import { UIArcLoadingOverlay } from "./loading-overlay";
+import { UIArcEmptyState } from "./empty-state";
+import { UIArcResult } from "./result";
+import { UIArcCard } from "./card";
+import { UIArcSurface } from "./surface";
+import { UIArcExpandableCard } from "./expandable-card";
+import { UIArcCodeBlock } from "./code-block";
+import { UIArcSnippet } from "./snippet";
+import { UIArcTimeline } from "./timeline";
+import { UIArcAnimatedCounter } from "./animated-counter";
+import { UIArcTextShimmer } from "./text-shimmer";
+import { UIArcTextReveal } from "./text-reveal";
+import { UIArcSlotText } from "./slot-text";
+import { UIArcJsonViewer } from "./json-viewer";
+import { UIArcMarkdownView } from "./markdown-view";
+import { UIArcDiffViewer } from "./diff-viewer";
+import { UIArcLogViewer } from "./log-viewer";
+import { UIArcChatThread } from "./chat-thread";
+import { UIArcCommentThread } from "./comment-thread";
+import { UIArcNotificationCenter } from "./notification-center";
+import { UIArcCarousel } from "./carousel";
+import { UIArcImageCompare } from "./image-compare";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -158,12 +226,15 @@ export const UIArc = {
   PreviewCard: UIArcPreviewCard,
   Tooltip: UIArcTooltip,
   Toast: UIArcToast,
+  ToastStack: UIArcToastStack,
   Menu: UIArcMenu,
   ContextMenu: UIArcContextMenu,
   Menubar: UIArcMenubar,
   Avatar: UIArcAvatar,
   Meter: UIArcMeter,
   Progress: UIArcProgress,
+  ProgressCircle: UIArcProgressCircle,
+  Spinner: UIArcSpinner,
   ScrollArea: UIArcScrollArea,
   Separator: UIArcSeparator,
   SearchInput: UIArcSearchInput,
@@ -185,4 +256,35 @@ export const UIArc = {
   ChipGroup: UIArcChipGroup,
   RadioCards: UIArcRadioCards,
   ConfirmMorph: UIArcConfirmMorph,
+  Badge: UIArcBadge,
+  BadgeAnchor: UIArcBadgeAnchor,
+  Kbd: UIArcKbd,
+  Tag: UIArcTag,
+  StatusDot: UIArcStatusDot,
+  Alert: UIArcAlert,
+  Callout: UIArcCallout,
+  Banner: UIArcBanner,
+  Skeleton: UIArcSkeleton,
+  LoadingOverlay: UIArcLoadingOverlay,
+  EmptyState: UIArcEmptyState,
+  Result: UIArcResult,
+  Card: UIArcCard,
+  Surface: UIArcSurface,
+  ExpandableCard: UIArcExpandableCard,
+  CodeBlock: UIArcCodeBlock,
+  Snippet: UIArcSnippet,
+  Timeline: UIArcTimeline,
+  AnimatedCounter: UIArcAnimatedCounter,
+  TextShimmer: UIArcTextShimmer,
+  TextReveal: UIArcTextReveal,
+  SlotText: UIArcSlotText,
+  JsonViewer: UIArcJsonViewer,
+  MarkdownView: UIArcMarkdownView,
+  DiffViewer: UIArcDiffViewer,
+  LogViewer: UIArcLogViewer,
+  ChatThread: UIArcChatThread,
+  CommentThread: UIArcCommentThread,
+  NotificationCenter: UIArcNotificationCenter,
+  Carousel: UIArcCarousel,
+  ImageCompare: UIArcImageCompare,
 };

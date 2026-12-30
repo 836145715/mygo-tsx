@@ -576,10 +576,12 @@ export const Headless: {
   PreviewCard: typeof HeadlessPreviewCard;
   Tooltip: typeof HeadlessTooltip;
   Toast: typeof HeadlessToast;
+  ToastStack: typeof HeadlessToastStack;
   Menu: typeof HeadlessMenu;
   ContextMenu: typeof HeadlessContextMenu;
   Menubar: typeof HeadlessMenubar;
   Avatar: typeof HeadlessAvatar;
+  Carousel: typeof HeadlessCarousel;
   Meter: typeof HeadlessMeter;
   Progress: typeof HeadlessProgress;
   ScrollArea: typeof HeadlessScrollArea;
@@ -723,12 +725,15 @@ export const UIArc: {
   PreviewCard: typeof UIArcPreviewCard;
   Tooltip: typeof UIArcTooltip;
   Toast: typeof UIArcToast;
+  ToastStack: typeof UIArcToastStack;
   Menu: typeof UIArcMenu;
   ContextMenu: typeof UIArcContextMenu;
   Menubar: typeof UIArcMenubar;
   Avatar: typeof UIArcAvatar;
   Meter: typeof UIArcMeter;
   Progress: typeof UIArcProgress;
+  ProgressCircle: typeof UIArcProgressCircle;
+  Spinner: typeof UIArcSpinner;
   ScrollArea: typeof UIArcScrollArea;
   Separator: typeof UIArcSeparator;
   SearchInput: typeof UIArcSearchInput;
@@ -750,6 +755,37 @@ export const UIArc: {
   ChipGroup: typeof UIArcChipGroup;
   RadioCards: typeof UIArcRadioCards;
   ConfirmMorph: typeof UIArcConfirmMorph;
+  Badge: typeof UIArcBadge;
+  BadgeAnchor: typeof UIArcBadgeAnchor;
+  Kbd: typeof UIArcKbd;
+  Tag: typeof UIArcTag;
+  StatusDot: typeof UIArcStatusDot;
+  Alert: typeof UIArcAlert;
+  Callout: typeof UIArcCallout;
+  Banner: typeof UIArcBanner;
+  Skeleton: typeof UIArcSkeleton;
+  LoadingOverlay: typeof UIArcLoadingOverlay;
+  EmptyState: typeof UIArcEmptyState;
+  Result: typeof UIArcResult;
+  Card: typeof UIArcCard;
+  Surface: typeof UIArcSurface;
+  ExpandableCard: typeof UIArcExpandableCard;
+  CodeBlock: typeof UIArcCodeBlock;
+  Snippet: typeof UIArcSnippet;
+  Timeline: typeof UIArcTimeline;
+  AnimatedCounter: typeof UIArcAnimatedCounter;
+  TextShimmer: typeof UIArcTextShimmer;
+  TextReveal: typeof UIArcTextReveal;
+  SlotText: typeof UIArcSlotText;
+  JsonViewer: typeof UIArcJsonViewer;
+  MarkdownView: typeof UIArcMarkdownView;
+  DiffViewer: typeof UIArcDiffViewer;
+  LogViewer: typeof UIArcLogViewer;
+  ChatThread: typeof UIArcChatThread;
+  CommentThread: typeof UIArcCommentThread;
+  NotificationCenter: typeof UIArcNotificationCenter;
+  Carousel: typeof UIArcCarousel;
+  ImageCompare: typeof UIArcImageCompare;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -1844,3 +1880,533 @@ export function UIArcSegmentedControl(props?: UIArcSegmentedControlProps): unkno
 export function UIArcChipGroup(props?: UIArcChipGroupProps): unknown;
 export function UIArcRadioCards(props?: UIArcRadioCardsProps): unknown;
 export function UIArcConfirmMorph(props?: UIArcConfirmMorphProps): unknown;
+// Wave 1 feedback/display/content components
+
+export interface ToastStackItem {
+  id: string;
+  title?: string;
+  description?: string;
+  tone?: "info" | "success" | "warning" | "danger" | "neutral" | string;
+}
+export interface HeadlessToastStackProps {
+  items?: Reactive<ToastStackItem[]>;
+  defaultItems?: ToastStackItem[];
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  dismissStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (items: ToastStackItem[]) => void;
+  onDismiss?: (id: string) => void;
+  renderItem?: (item: ToastStackItem, dismiss: () => void) => unknown;
+}
+export function HeadlessToastStack(props?: HeadlessToastStackProps): unknown;
+
+export interface HeadlessCarouselProps {
+  count: Reactive<number>;
+  index?: Reactive<number>;
+  defaultIndex?: number;
+  loop?: boolean;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onIndexChange?: (index: number) => void;
+  render?: (state: {
+    index: () => number;
+    count: () => number;
+    next: () => void;
+    prev: () => void;
+    goTo: (index: number) => void;
+    atStart: () => boolean;
+    atEnd: () => boolean;
+  }) => unknown;
+}
+export function HeadlessCarousel(props: HeadlessCarouselProps): unknown;
+
+type FeedbackTone = "neutral" | "info" | "success" | "warning" | "danger" | "accent";
+
+export interface UIArcBadgeProps extends BadgeProps {}
+export function UIArcBadge(props?: UIArcBadgeProps): unknown;
+
+export interface UIArcKbdProps extends KbdProps {}
+export function UIArcKbd(props?: UIArcKbdProps): unknown;
+
+export interface UIArcStatusDotProps {
+  tone?: FeedbackTone;
+  size?: "small" | "medium" | "large";
+  halo?: boolean;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  dotStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcStatusDot(props?: UIArcStatusDotProps): unknown;
+
+export interface UIArcBadgeAnchorProps {
+  children?: unknown;
+  count?: Reactive<string | number>;
+  dot?: boolean;
+  tone?: BadgeTone;
+  max?: number;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  badgeStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcBadgeAnchor(props?: UIArcBadgeAnchorProps): unknown;
+
+export interface UIArcTagProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  tone?: FeedbackTone;
+  size?: "small" | "medium";
+  selected?: Reactive<boolean>;
+  removable?: boolean;
+  removeLabel?: Reactive<string>;
+  onClick?: () => void;
+  onRemove?: () => void;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcTag(props?: UIArcTagProps): unknown;
+
+export interface UIArcAlertProps {
+  tone?: FeedbackTone;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  children?: unknown;
+  dismissible?: boolean;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onDismiss?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcAlert(props?: UIArcAlertProps): unknown;
+
+export interface UIArcCalloutProps {
+  tone?: FeedbackTone;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  icon?: UIArcIconName;
+  children?: unknown;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcCallout(props?: UIArcCalloutProps): unknown;
+
+export interface UIArcBannerProps {
+  tone?: FeedbackTone;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  action?: unknown;
+  dismissible?: boolean;
+  onDismiss?: () => void;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcBanner(props?: UIArcBannerProps): unknown;
+
+export interface UIArcToastStackProps extends HeadlessToastStackProps {
+  maxWidth?: number;
+}
+export function UIArcToastStack(props?: UIArcToastStackProps): unknown;
+
+export interface UIArcProgressCircleProps {
+  value: Reactive<number>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  size?: number;
+  stroke?: number;
+  label?: Reactive<string>;
+  format?: (value: number, ratio: number) => string;
+  showValue?: boolean;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcProgressCircle(props: UIArcProgressCircleProps): unknown;
+
+export interface UIArcSpinnerProps extends SpinnerProps {
+  tone?: FeedbackTone;
+}
+export function UIArcSpinner(props?: UIArcSpinnerProps): unknown;
+
+export interface UIArcSkeletonProps {
+  width?: number | "fill" | "fit";
+  height?: number;
+  radius?: number;
+  lines?: number;
+  circle?: boolean;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSkeleton(props?: UIArcSkeletonProps): unknown;
+
+export interface UIArcLoadingOverlayProps {
+  loading?: Reactive<boolean>;
+  label?: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  overlayStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcLoadingOverlay(props?: UIArcLoadingOverlayProps): unknown;
+
+export interface UIArcEmptyStateProps {
+  icon?: UIArcIconName;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  action?: unknown;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcEmptyState(props?: UIArcEmptyStateProps): unknown;
+
+export type UIArcResultStatus = "success" | "info" | "warning" | "error";
+export interface UIArcResultProps {
+  status?: UIArcResultStatus;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  extra?: unknown;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcResult(props?: UIArcResultProps): unknown;
+
+export interface UIArcCardProps {
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  header?: unknown;
+  footer?: unknown;
+  children?: unknown;
+  variant?: "surface" | "raised" | "outline" | "muted";
+  interactive?: boolean;
+  onClick?: () => void;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  footerStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcCard(props?: UIArcCardProps): unknown;
+
+export interface UIArcSurfaceProps {
+  variant?: "surface" | "raised" | "outline" | "muted" | "inset";
+  padding?: number;
+  radius?: number;
+  label?: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSurface(props?: UIArcSurfaceProps): unknown;
+
+export interface UIArcExpandableCardProps {
+  title: Reactive<string>;
+  description?: Reactive<string>;
+  children?: unknown;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcExpandableCard(props: UIArcExpandableCardProps): unknown;
+
+export interface UIArcCodeBlockProps {
+  code?: Reactive<string>;
+  language?: Reactive<string>;
+  filename?: Reactive<string>;
+  showLineNumbers?: boolean;
+  caption?: Reactive<string>;
+  maxHeight?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcCodeBlock(props?: UIArcCodeBlockProps): unknown;
+
+export interface UIArcSnippetProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  tone?: "neutral" | "accent";
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSnippet(props?: UIArcSnippetProps): unknown;
+
+export interface UIArcTimelineProps {
+  items: Reactive<Array<{
+    id?: string;
+    title: string;
+    description?: string;
+    time?: string;
+    tone?: FeedbackTone;
+    icon?: UIArcIconName;
+  }>>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcTimeline(props: UIArcTimelineProps): unknown;
+
+export interface UIArcAnimatedCounterProps {
+  value: Reactive<number>;
+  min?: number;
+  max?: number;
+  prefix?: string;
+  suffix?: string;
+  decimals?: number;
+  label?: Reactive<string>;
+  caption?: Reactive<string>;
+  trend?: "up" | "down" | "flat";
+  tone?: FeedbackTone;
+  duration?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcAnimatedCounter(props: UIArcAnimatedCounterProps): unknown;
+
+export interface UIArcTextShimmerProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  size?: number;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcTextShimmer(props?: UIArcTextShimmerProps): unknown;
+
+export interface UIArcTextRevealProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  size?: number;
+  weight?: number;
+  stagger?: number;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcTextReveal(props?: UIArcTextRevealProps): unknown;
+
+export interface UIArcSlotTextProps {
+  before?: unknown;
+  after?: unknown;
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  hint?: Reactive<string>;
+  size?: "small" | "medium" | "large";
+  tone?: "primary" | "secondary" | "muted";
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSlotText(props?: UIArcSlotTextProps): unknown;
+
+export interface UIArcJsonViewerProps {
+  data?: Reactive<unknown>;
+  json?: Reactive<string>;
+  label?: Reactive<string>;
+  maxHeight?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcJsonViewer(props?: UIArcJsonViewerProps): unknown;
+
+export interface UIArcMarkdownViewProps {
+  source?: Reactive<string>;
+  children?: string | (() => string);
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcMarkdownView(props?: UIArcMarkdownViewProps): unknown;
+
+export interface UIArcDiffViewerProps {
+  diff?: Reactive<string>;
+  filename?: Reactive<string>;
+  label?: Reactive<string>;
+  maxHeight?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcDiffViewer(props?: UIArcDiffViewerProps): unknown;
+
+export interface UIArcLogViewerProps {
+  lines: Reactive<Array<{
+    time?: string;
+    level?: "debug" | "info" | "success" | "warning" | "error" | string;
+    message: string;
+  }>>;
+  title?: Reactive<string>;
+  label?: Reactive<string>;
+  maxHeight?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcLogViewer(props: UIArcLogViewerProps): unknown;
+
+export interface UIArcChatThreadProps {
+  messages: Reactive<Array<{
+    id?: string;
+    author: string;
+    text: string;
+    time?: string;
+    own?: boolean;
+    avatarSrc?: string;
+  }>>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcChatThread(props: UIArcChatThreadProps): unknown;
+
+export interface UIArcCommentThreadProps {
+  comments: Reactive<Array<{
+    id?: string;
+    author: string;
+    text: string;
+    time?: string;
+    avatarSrc?: string;
+    replies?: Array<{
+      id?: string;
+      author: string;
+      text: string;
+      time?: string;
+      avatarSrc?: string;
+    }>;
+  }>>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcCommentThread(props: UIArcCommentThreadProps): unknown;
+
+export interface UIArcNotificationCenterProps {
+  notifications?: Reactive<Array<{
+    id: string;
+    title: string;
+    description?: string;
+    time?: string;
+    tone?: FeedbackTone;
+    read?: boolean;
+  }>>;
+  defaultNotifications?: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    time?: string;
+    tone?: FeedbackTone;
+    read?: boolean;
+  }>;
+  title?: Reactive<string>;
+  label?: Reactive<string>;
+  maxWidth?: number;
+  onChange?: (items: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    time?: string;
+    tone?: FeedbackTone;
+    read?: boolean;
+  }>) => void;
+  onMarkRead?: (id: string) => void;
+  onDismiss?: (id: string) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcNotificationCenter(props?: UIArcNotificationCenterProps): unknown;
+
+export interface UIArcCarouselProps {
+  slides: Reactive<Array<{
+    id?: string;
+    title?: string;
+    description?: string;
+    content?: unknown;
+  }>>;
+  index?: Reactive<number>;
+  defaultIndex?: number;
+  loop?: boolean;
+  showDots?: boolean;
+  label?: Reactive<string>;
+  height?: number;
+  onIndexChange?: (index: number) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  slideStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcCarousel(props: UIArcCarouselProps): unknown;
+
+export interface UIArcImageCompareProps {
+  before: Reactive<string>;
+  after: Reactive<string>;
+  beforeLabel?: Reactive<string>;
+  afterLabel?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  height?: number;
+  label?: Reactive<string>;
+  onChange?: (value: number) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcImageCompare(props: UIArcImageCompareProps): unknown;

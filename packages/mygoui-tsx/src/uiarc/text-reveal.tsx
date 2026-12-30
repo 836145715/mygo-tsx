@@ -1,0 +1,71 @@
+import { Column, For, Text } from "@mygo-tsx/core";
+import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { propText } from "../shared/reactive";
+import { mergeStyle } from "../shared/style";
+import { MotionTokens, TypeScale } from "../theme";
+import { uiarcTheme } from "./styles";
+
+export interface UIArcTextRevealProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  size?: number;
+  weight?: number;
+  stagger?: number;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+/**
+ * Staggered word reveal using native enter/animate transitions driven by a
+ * declarative per-word delay (no JS frame loop; reduced motion collapses delays).
+ */
+export function UIArcTextReveal(props: UIArcTextRevealProps = {}): unknown {
+  const { t, reduce } = uiarcTheme();
+  const text = propText(props, "Reveal your content");
+  const words = () => text().split(/\s+/).filter((w) => w.length > 0);
+  const labels = () => words().map((word, idx) => ({ key: idx + ":" + word, word, idx }));
+  const size = props.size === undefined ? TypeScale.xl : props.size;
+  const stagger = props.stagger === undefined ? MotionTokens.stagger.word : props.stagger;
+  const style = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      direction: "horizontal",
+      wrap: true,
+      align: "center",
+      gap: 0,
+    }),
+    props.style
+  );
+  return (
+    <Column label={props.label} style={style} hidden={props.hidden} key={props.key}>
+      <For each={labels} key={(item: { key: string; word: string; idx: number }) => item.key}>
+        {(item: { key: string; word: string; idx: number }) => (
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().foreground,
+              fontSize: size,
+              fontWeight: props.weight || 600,
+              letterSpacing: -0.4,
+              lineHeight: 1.3,
+              noWrap: true,
+              pr: 6,
+              enter: { opacity: 0, y: 8 },
+              animate: {
+                duration: reduce() ? 0 : MotionTokens.duration.standard,
+                delay: reduce() ? 0 : item.idx * stagger,
+                easing: MotionTokens.ease.enter,
+                opacity: true,
+                pose: true,
+              },
+            })}
+          >
+            {item.word}
+          </Text>
+        )}
+      </For>
+    </Column>
+  );
+}

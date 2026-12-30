@@ -204,3 +204,47 @@ func TestCheckGalleryCatalogReportsOrphanUIArcPage(t *testing.T) {
 		t.Fatalf("orphan UIArc page not reported:\n%s", joined)
 	}
 }
+
+func TestCheckGalleryCatalogAllowsUIArcOnlyPage(t *testing.T) {
+	root := makeGalleryFixture(t)
+	src := strings.Replace(
+		galleryFixtureCatalog,
+		`    p("button", "Button", true),
+  ]),
+];
+const BLOCK_GROUPS`,
+		`    p("button", "Button", true),
+    p("badge", "Badge", true),
+  ]),
+];
+const BLOCK_GROUPS`,
+		1,
+	)
+	catalogPath := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts")
+	if err := os.WriteFile(catalogPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc", "badge.tsx"), []byte("export const badge = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	docs := "Headless 1/2 (1 组 / 2), UIArc 2/2 (1 组 / 2), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n"
+	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "README.md"), []byte(docs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "packages", "mygoui-tsx", "README.md"), []byte(docs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "notes", "CURRENT.md"), []byte("Headless 1/2 pages; UIArc 2/2 pages;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, counts := CheckGalleryCatalog(root)
+	if len(issues) != 0 {
+		t.Fatalf("UIArc-only page should not be reported as orphaned Headless page:\n%s", strings.Join(issues, "\n"))
+	}
+	if counts["uiarc"].Implemented != 2 || counts["headless"].Implemented != 1 {
+		t.Fatalf("counts = %+v", counts)
+	}
+}

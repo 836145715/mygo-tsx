@@ -1015,7 +1015,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-calendar: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 54/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 83/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
 			tt.HasText("Calendar is listed in the mirrored mygoui UIArc navigation.")
 	}, "UIArc Calendar placeholder")
 	if !tt.HasText("TODO") {

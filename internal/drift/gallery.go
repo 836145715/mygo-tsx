@@ -329,6 +329,7 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		issues = append(issues, fmt.Sprintf("cannot read gallery UIArc pages: %v", uiarcErr))
 	}
 
+	uiarcPages := arrays[sectionVars["uiarc"]]
 	headlessPages := arrays[sectionVars["headless"]]
 	var headlessImplemented []string
 	for _, group := range headlessPages {
@@ -362,7 +363,6 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		}
 	}
 
-	uiarcPages := arrays[sectionVars["uiarc"]]
 	var uiarcImplemented []string
 	for _, group := range uiarcPages {
 		for _, page := range group.Pages {
