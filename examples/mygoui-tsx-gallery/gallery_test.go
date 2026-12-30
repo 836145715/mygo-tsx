@@ -1056,13 +1056,14 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		return ok && tt.HasExactText("checkbox: on")
 	}, "Headless checkbox state preserved")
 
-	// Blocks dataset.
+	// Blocks dataset: 5 groups / 22 real composed block pages.
 	if err := tt.Click("tab-Blocks"); err != nil {
 		t.Fatalf("Click tab-Blocks: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("KPI drilldown is listed in the mirrored mygoui Blocks navigation. This page is a TODO placeholder for a later slice.")
-	}, "Blocks default placeholder")
+		return tt.HasExactText("Drill into workspace KPIs across time ranges with metric selection and breakdown bars.") &&
+			tt.HasExactText("KPI drilldown") && tt.HasExactText("Active workspaces")
+	}, "Blocks default page")
 	checkGroups(t, tt, map[string]string{
 		"Analytics":          "6",
 		"Commerce & Finance": "3",
@@ -1070,23 +1071,25 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		"AI & Developer":     "6",
 		"Desktop Chrome":     "2",
 	})
-	if !tt.HasExactText("Progress: 0/22 Blocks implemented; this section is a navigation placeholder for a later slice.") {
-		t.Fatalf("Blocks placeholder progress missing; texts=%q", tt.Texts())
+	if tt.HasText("This page is a TODO placeholder") || tt.HasExactText("Progress: 0/22 Blocks implemented; this section is a navigation placeholder for a later slice.") {
+		t.Fatalf("Blocks page should not show placeholder copy; texts=%q", tt.Texts())
 	}
 	if err := tt.Click("nav-plan-billing"); err != nil {
 		t.Fatalf("Click nav-plan-billing: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Plan & billing is listed in the mirrored mygoui Blocks navigation.")
-	}, "Blocks Plan & billing placeholder")
+		return tt.HasExactText("Plan & billing") && tt.HasExactText("Subscription summary, usage limits and plan changes") &&
+			tt.HasText("Scale")
+	}, "Blocks Plan & billing page")
 
-	// Screens dataset.
+	// Screens dataset: 7 groups / 12 real composed screen pages.
 	if err := tt.Click("tab-Screens"); err != nil {
 		t.Fatalf("Click tab-Screens: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Metrics dashboard is listed in the mirrored mygoui Screens navigation. This page is a TODO placeholder for a later slice.")
-	}, "Screens default placeholder")
+		return tt.HasExactText("Full analytics dashboard with period switching, KPI tiles, trend chart and recent signals.") &&
+			tt.HasExactText("Acme Analytics") && tt.HasExactText("Active users")
+	}, "Screens default page")
 	checkGroups(t, tt, map[string]string{
 		"Dashboards":          "2",
 		"Projects":            "3",
@@ -1096,8 +1099,8 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		"Workspace & AI":      "2",
 		"Commerce":            "1",
 	})
-	if !tt.HasExactText("Progress: 0/12 Screens implemented; this section is a navigation placeholder for a later slice.") {
-		t.Fatalf("Screens placeholder progress missing; texts=%q", tt.Texts())
+	if tt.HasText("This page is a TODO placeholder") || tt.HasExactText("Progress: 0/12 Screens implemented; this section is a navigation placeholder for a later slice.") {
+		t.Fatalf("Screens page should not show placeholder copy; texts=%q", tt.Texts())
 	}
 
 	// Icons placeholder dataset.

@@ -6,8 +6,9 @@
 //   Screens    -> 7 groups / 12 screens
 //   Icons      -> dynamic icon browser (placeholder group in this slice)
 // Controls (Headless 9), Inputs & Forms/Pickers/Disclosure/Overlays/Display
-// (30 new pairs) and the mapped UIArc pages are implemented; the remaining
-// entries are placeholders for later slices while keeping navigation complete.
+// (30 new pairs), the mapped UIArc pages, and all 22 Blocks plus 12 Screens
+// are implemented; remaining entries are placeholders for later slices while
+// keeping navigation complete.
 
 export type SectionId = "headless" | "uiarc" | "blocks" | "screens" | "icons";
 
@@ -306,65 +307,65 @@ const UIARC_GROUPS: GroupEntry[] = [
 
 const BLOCK_GROUPS: GroupEntry[] = [
   g("block-analytics", "Analytics", true, [
-    p("kpi-drilldown", "KPI drilldown", false),
-    p("uptime-status", "Uptime status", false),
-    p("metric-explorer", "Metric explorer", false),
-    p("account-health", "Account health", false),
-    p("cohort-retention", "Cohort retention", false),
-    p("usage-forecast", "Usage forecast", false),
+    p("kpi-drilldown", "KPI drilldown", true),
+    p("uptime-status", "Uptime status", true),
+    p("metric-explorer", "Metric explorer", true),
+    p("account-health", "Account health", true),
+    p("cohort-retention", "Cohort retention", true),
+    p("usage-forecast", "Usage forecast", true),
   ]),
   g("block-commerce", "Commerce & Finance", true, [
-    p("plan-billing", "Plan & billing", false),
-    p("revenue-waterfall", "Revenue waterfall", false),
-    p("pricing-calculator", "Pricing calculator", false),
+    p("plan-billing", "Plan & billing", true),
+    p("revenue-waterfall", "Revenue waterfall", true),
+    p("pricing-calculator", "Pricing calculator", true),
   ]),
   g("block-workspace", "Workspace & Team", false, [
-    p("team-access", "Team & access", false),
-    p("workspace-settings", "Workspace settings", false),
-    p("auth-onboarding", "Auth & onboarding", false),
-    p("notification-matrix", "Notification matrix", false),
-    p("release-readiness", "Release readiness", false),
+    p("team-access", "Team & access", true),
+    p("workspace-settings", "Workspace settings", true),
+    p("auth-onboarding", "Auth & onboarding", true),
+    p("notification-matrix", "Notification matrix", true),
+    p("release-readiness", "Release readiness", true),
   ]),
   g("block-ai-dev", "AI & Developer", false, [
-    p("ai-copilot-panel", "AI Copilot panel", false),
-    p("deployments-logs", "Deployments & logs", false),
-    p("api-keys-webhooks", "API keys & webhooks", false),
-    p("prompt-studio", "Prompt studio", false),
-    p("env-secrets-manager", "Environment variables", false),
-    p("code-review-panel", "Code review", false),
+    p("ai-copilot-panel", "AI Copilot panel", true),
+    p("deployments-logs", "Deployments & logs", true),
+    p("api-keys-webhooks", "API keys & webhooks", true),
+    p("prompt-studio", "Prompt studio", true),
+    p("env-secrets-manager", "Environment variables", true),
+    p("code-review-panel", "Code review", true),
   ]),
   g("block-desktop", "Desktop Chrome", false, [
-    p("desktop-shell-inspector", "Desktop shell & inspector", false),
-    p("command-notifications", "Command & notifications", false),
+    p("desktop-shell-inspector", "Desktop shell & inspector", true),
+    p("command-notifications", "Command & notifications", true),
   ]),
 ];
 
 const SCREEN_GROUPS: GroupEntry[] = [
   g("screen-dashboards", "Dashboards", true, [
-    p("metrics-dashboard", "Metrics dashboard", false),
-    p("market-terminal", "Market terminal", false),
+    p("metrics-dashboard", "Metrics dashboard", true),
+    p("market-terminal", "Market terminal", true),
   ]),
   g("screen-projects", "Projects", true, [
-    p("kanban-board", "Kanban board", false),
-    p("project-overview", "Project overview", false),
-    p("gantt-timeline", "Gantt timeline", false),
+    p("kanban-board", "Kanban board", true),
+    p("project-overview", "Project overview", true),
+    p("gantt-timeline", "Gantt timeline", true),
   ]),
   g("screen-calendars", "Calendars", true, [
-    p("week-calendar", "Week calendar", false),
+    p("week-calendar", "Week calendar", true),
   ]),
   g("screen-inbox-support", "Inbox & Support", true, [
-    p("inbox-triage", "Inbox triage", false),
-    p("help-center", "Help center", false),
+    p("inbox-triage", "Inbox triage", true),
+    p("help-center", "Help center", true),
   ]),
   g("screen-people", "People & Operations", true, [
-    p("team-directory", "Team directory", false),
+    p("team-directory", "Team directory", true),
   ]),
   g("screen-workspace", "Workspace & AI", true, [
-    p("ai-workbench", "AI Workbench", false),
-    p("desktop-settings", "Desktop Settings App", false),
+    p("ai-workbench", "AI Workbench", true),
+    p("desktop-settings", "Desktop Settings App", true),
   ]),
   g("screen-commerce", "Commerce", true, [
-    p("invoice-studio", "Invoice studio", false),
+    p("invoice-studio", "Invoice studio", true),
   ]),
 ];
 
