@@ -1,18 +1,28 @@
-import { Box, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { toneColors, type FeedbackTone } from "./feedback-parts";
+import { mixOklab, TypeScale } from "../theme";
+import {
+  FEEDBACK_DISPLAY_ICONS,
+  noticeBaseStyle,
+  noticeDismissStyle,
+  noticeIconSvg,
+  noticeToneColor,
+} from "./feedback-display";
+import type { FeedbackTone } from "./feedback-parts";
 import { UIArcIcon, type UIArcIconName } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcCalloutProps {
   tone?: FeedbackTone;
   title?: Reactive<string>;
   description?: Reactive<string>;
   icon?: UIArcIconName;
+  action?: unknown;
   children?: unknown;
+  onDismiss?: () => void;
+  dismissLabel?: Reactive<string>;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -21,47 +31,44 @@ export interface UIArcCalloutProps {
   key?: string | number;
 }
 
-/** Accent-bar callout for guidance, tips and inline explanations. */
+/** Static inline tone-tinted callout block (no accent bar), distinct from Alert. */
 export function UIArcCallout(props: UIArcCalloutProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
-  const tone: FeedbackTone = props.tone || "accent";
+  const tone: FeedbackTone = props.tone || "info";
   const title = () => strOf(props.title);
   const description = () => strOf(props.description);
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      direction: "horizontal",
-      align: "stretch",
-      gap: 12,
-      p: 12,
-      radius: 12,
-      borderWidth: 1,
-      borderColor: toneColors(t(), tone).border,
-      bg: toneColors(t(), tone).bg,
-      fg: toneColors(t(), tone).fg,
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      const ink = noticeToneColor(tk, tone);
+      return {
+        ...noticeBaseStyle(),
+        bg: mixOklab(tk.surface, ink, 0.06),
+        borderColor: mixOklab(tk.surface, ink, 0.22),
+        fg: tk.foreground,
+      };
+    },
     props.style
   );
   const titleStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
+    (): StyleSpec => ({
+      fg: t().foreground,
       fontSize: TypeScale.sm,
-      fontWeight: 600,
+      fontWeight: TypeScale.labelWeight,
       noWrap: false,
     }),
     props.titleStyle
   );
   const descriptionStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
-      fontSize: 13,
-      lineHeight: 1.45,
+    (): StyleSpec => ({
+      fg: t().textSecondary,
+      fontSize: TypeScale.xs,
+      lineHeight: 1.4,
       noWrap: false,
     }),
     props.descriptionStyle
   );
+  const showTrail = () => props.action !== undefined || props.onDismiss !== undefined;
   return (
     <Row
       role="group"
@@ -70,21 +77,22 @@ export function UIArcCallout(props: UIArcCalloutProps = {}): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      <Box
-        style={(): StyleSpec => ({
-          w: 3,
-          minW: 3,
-          radius: 2,
-          bg: toneColors(t(), tone).mark,
-          shrink: 0,
-        })}
-      />
-      <UIArcIcon
-        name={props.icon || "Info"}
-        size={16}
-        style={() => ({ fg: toneColors(t(), tone).mark })}
-      />
-      <Column style={{ w: "fill", minW: 0, gap: 3 }}>
+      {props.icon ? (
+        <UIArcIcon
+          name={props.icon}
+          size={18}
+          accessHidden
+          style={(): StyleSpec => ({ fg: noticeToneColor(t(), tone) })}
+        />
+      ) : (
+        <UIArcIcon
+          svg={() => noticeIconSvg(tone)}
+          size={18}
+          accessHidden
+          style={(): StyleSpec => ({ fg: noticeToneColor(t(), tone) })}
+        />
+      )}
+      <Column style={{ gap: 4, minW: 0, grow: 1 }}>
         <Show when={() => title() !== ""}>
           <Text style={titleStyle}>{() => title()}</Text>
         </Show>
@@ -93,6 +101,30 @@ export function UIArcCallout(props: UIArcCalloutProps = {}): unknown {
         </Show>
         {props.children}
       </Column>
+      <Show when={showTrail}>
+        <Row
+          style={{
+            direction: "horizontal",
+            align: "center",
+            gap: 8,
+            wrap: true,
+            minW: 0,
+            maxW: "fill",
+            shrink: 0,
+          }}
+        >
+          {props.action}
+          <Show when={() => props.onDismiss !== undefined}>
+            <ButtonBase
+              label={props.dismissLabel || (() => "Dismiss")}
+              style={mergeStyle(() => noticeDismissStyle(t(), reduce(), false))}
+              onClick={() => (props.onDismiss ? props.onDismiss() : undefined)}
+            >
+              <UIArcIcon svg={FEEDBACK_DISPLAY_ICONS.X} size={14} accessHidden />
+            </ButtonBase>
+          </Show>
+        </Row>
+      </Show>
     </Row>
   );
 }

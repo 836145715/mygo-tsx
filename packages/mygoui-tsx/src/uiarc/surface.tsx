@@ -1,8 +1,7 @@
 import { Column } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { mergeStyle } from "../shared/style";
-import { alpha } from "../theme";
-import { cardSurfaceStyle } from "./feedback-parts";
+import { alpha, Radii } from "../theme";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcSurfaceProps {
@@ -16,39 +15,56 @@ export interface UIArcSurfaceProps {
   key?: string | number;
 }
 
-/** Neutral layout surface for grouping content without card header semantics. */
+/** Neutral layout surface: r16 border1 (raised r26 + Raised shadow), no default padding/gap. */
 export function UIArcSurface(props: UIArcSurfaceProps = {}): unknown {
   const { t } = uiarcTheme();
   const variant = props.variant || "surface";
   const style = mergeStyle(
     (): StyleSpec => {
+      const tk = t();
+      const base: StyleSpec = {
+        direction: "vertical",
+        w: "fill",
+        minW: 0,
+        borderWidth: 1,
+        radius: variant === "raised" ? Radii.panel : 16,
+        borderColor: tk.border,
+        bg: tk.surface,
+        fg: tk.foreground,
+        shrink: 0,
+      };
+      if (variant === "raised") {
+        return { ...base, bg: tk.surfaceRaised, shadow: tk.shadows.raised };
+      }
+      if (variant === "outline") {
+        return { ...base, bg: "#00000000", borderColor: tk.borderStrong };
+      }
+      if (variant === "muted") {
+        return { ...base, bg: tk.surfaceMuted, borderColor: tk.borderSubtle };
+      }
       if (variant === "inset") {
         return {
-          w: "fill",
-          minW: 0,
-          p: props.padding === undefined ? 12 : props.padding,
-          radius: props.radius === undefined ? 12 : props.radius,
-          borderWidth: 1,
-          borderColor: t().borderSubtle,
-          bg: alpha(t().surfaceMuted, 0.65),
-          gap: 8,
+          ...base,
+          radius: 12,
+          bg: alpha(tk.surfaceMuted, 0.65),
+          borderColor: tk.borderSubtle,
         };
       }
-      const base = cardSurfaceStyle(t(), variant);
-      return {
-        ...base,
-        p: props.padding === undefined ? 14 : props.padding,
-        radius: props.radius === undefined ? base.radius : props.radius,
-        gap: 8,
-      };
+      return base;
     },
     props.style
   );
+  const merged = mergeStyle(style, () => {
+    const out: StyleSpec = {};
+    if (props.padding !== undefined) out.p = props.padding;
+    if (props.radius !== undefined) out.radius = props.radius;
+    return out;
+  });
   return (
     <Column
       role="group"
       label={props.label}
-      style={style}
+      style={merged}
       hidden={props.hidden}
       key={props.key}
     >

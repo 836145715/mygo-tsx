@@ -4,16 +4,25 @@ import { useOpenControl } from "../headless/hooks";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
-import { toneColors, toneIconName, type FeedbackTone } from "./feedback-parts";
+import {
+  FEEDBACK_DISPLAY_ICONS,
+  noticeBaseStyle,
+  noticeDismissStyle,
+  noticeIconSvg,
+  noticeToneColor,
+} from "./feedback-display";
+import type { FeedbackTone } from "./feedback-parts";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcAlertProps {
   tone?: FeedbackTone;
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  action?: unknown;
   dismissible?: boolean;
+  dismissLabel?: Reactive<string>;
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -25,7 +34,7 @@ export interface UIArcAlertProps {
   key?: string | number;
 }
 
-/** Inline alert banner with tone icon, title/description and optional dismiss. */
+/** Resting-shadow notification card with top-aligned tone icon and optional dismiss. */
 export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const tone: FeedbackTone = props.tone || "info";
@@ -38,42 +47,36 @@ export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
   const description = () => strOf(props.description);
   const style = mergeStyle(
     (): StyleSpec => {
-      const c = toneColors(t(), tone);
+      const tk = t();
       return {
-        w: "fill",
-        minW: 0,
-        direction: "horizontal",
-        align: "start",
-        gap: 10,
-        p: 12,
-        radius: 12,
-        borderWidth: 1,
-        borderColor: c.border,
-        bg: c.bg,
-        fg: c.fg,
-        animate: uiarcMotion(reduce()),
+        ...noticeBaseStyle(),
+        borderColor: tk.border,
+        bg: tk.surface,
+        fg: tk.foreground,
+        shadow: tk.shadows.resting,
       };
     },
     props.style
   );
   const titleStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
+    (): StyleSpec => ({
+      fg: t().foreground,
       fontSize: TypeScale.sm,
-      fontWeight: 600,
+      fontWeight: TypeScale.labelWeight,
       noWrap: false,
     }),
     props.titleStyle
   );
   const descriptionStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
-      fontSize: 13,
-      lineHeight: 1.45,
+    (): StyleSpec => ({
+      fg: t().textSecondary,
+      fontSize: TypeScale.xs,
+      lineHeight: 1.4,
       noWrap: false,
     }),
     props.descriptionStyle
   );
+  const showDismiss = () => Boolean(props.dismissible) || props.onDismiss !== undefined;
   return (
     <Show when={ctrl.read}>
       <Row
@@ -83,8 +86,13 @@ export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
         hidden={props.hidden}
         key={props.key}
       >
-        <UIArcIcon name={toneIconName(tone)} size={17} style={() => ({ fg: toneColors(t(), tone).mark })} />
-        <Column style={{ w: "fill", minW: 0, gap: 3 }}>
+        <UIArcIcon
+          svg={() => noticeIconSvg(tone)}
+          size={18}
+          accessHidden
+          style={(): StyleSpec => ({ fg: noticeToneColor(t(), tone) })}
+        />
+        <Column style={{ gap: 4, minW: 0, grow: 1 }}>
           <Show when={() => title() !== ""}>
             <Text style={titleStyle}>{() => title()}</Text>
           </Show>
@@ -93,33 +101,30 @@ export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
           </Show>
           {props.children}
         </Column>
-        <Show when={() => Boolean(props.dismissible)}>
-          <ButtonBase
-            label="Dismiss"
-            style={mergeStyle(
-              (): StyleSpec => ({
-                w: 24,
-                h: 24,
-                minW: 24,
-                minH: 24,
-                px: 0,
-                py: 0,
-                radius: 8,
-                borderWidth: 0,
-                bg: "#00000000",
-                fg: toneColors(t(), tone).mark,
-                cursor: "pointer",
-                hover: { bg: t().surfaceHover },
-                animate: uiarcMotion(reduce()),
-              })
-            )}
-            onClick={() => {
-              ctrl.sync(false);
-              if (props.onDismiss) props.onDismiss();
+        <Show when={showDismiss}>
+          <Row
+            style={{
+              direction: "horizontal",
+              align: "center",
+              gap: 8,
+              wrap: true,
+              minW: 0,
+              maxW: "fill",
+              shrink: 0,
             }}
           >
-            <UIArcIcon name="X" size={13} tone="inherit" />
-          </ButtonBase>
+            {props.action}
+            <ButtonBase
+              label={props.dismissLabel || (() => "Dismiss")}
+              style={mergeStyle(() => noticeDismissStyle(t(), reduce(), false))}
+              onClick={() => {
+                ctrl.sync(false);
+                if (props.onDismiss) props.onDismiss();
+              }}
+            >
+              <UIArcIcon svg={FEEDBACK_DISPLAY_ICONS.X} size={14} accessHidden />
+            </ButtonBase>
+          </Row>
         </Show>
       </Row>
     </Show>

@@ -1,8 +1,8 @@
 import { Box, Column } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { mixOklab } from "../theme";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSkeletonProps {
   width?: number | "fill" | "fit";
@@ -16,58 +16,49 @@ export interface UIArcSkeletonProps {
   key?: string | number;
 }
 
-/** Token-colored skeleton placeholder block with optional multi-line rows. */
+/** Breathing placeholder block: 14px r6 Surface/BorderStrong mix, hidden from a11y. */
 export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const lines = props.lines === undefined ? 1 : Math.max(1, Math.round(Number(props.lines)));
   const height = props.height === undefined ? 14 : props.height;
-  const radius = props.radius === undefined ? (props.circle ? 9999 : 8) : props.radius;
-  const label = () => strOf(props.label) || "Loading content";
-  const block = (idx: number) => {
+  const radius = props.radius === undefined ? (props.circle ? 9999 : 6) : props.radius;
+  const blockStyle = (idx: number): StyleSpec => {
     const w = props.width !== undefined && idx === 0 ? props.width : "fill";
+    return {
+      w,
+      h: height,
+      minH: height,
+      radius,
+      bg: mixOklab(t().surface, t().borderStrong, 0.38),
+      shrink: 0,
+    };
+  };
+  if (lines === 1) {
     return (
       <Box
-        key={idx}
-        style={(): StyleSpec => ({
-          w,
-          h: height,
-          minH: height,
-          radius,
-          bg: t().surfaceMuted,
-          overflow: "clip",
-          animate: uiarcMotion(reduce()),
-        })}
-      >
-        <Box
-          style={(): StyleSpec => ({
-            w: "fill",
-            h: "fill",
-            radius,
-            bg: t().borderSubtle,
-            animate: uiarcMotion(reduce()),
-          })}
-        />
-      </Box>
+        accessHidden={props.label === undefined ? true : undefined}
+        role={props.label !== undefined ? "status" : undefined}
+        label={props.label}
+        style={mergeStyle(() => blockStyle(0), props.style)}
+        hidden={props.hidden}
+        key={props.key}
+      />
     );
-  };
-  const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 8,
-      align: "start",
-    }),
-    props.style
-  );
+  }
   return (
     <Column
       role="status"
-      label={label}
-      style={style}
+      label={props.label || (() => "Loading content")}
+      style={mergeStyle(
+        (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
+        props.style
+      )}
       hidden={props.hidden}
       key={props.key}
     >
-      {Array.from({ length: lines }, (_, i) => block(i))}
+      {Array.from({ length: lines }, (_, i) => (
+        <Box key={i} style={() => blockStyle(i)} accessHidden />
+      ))}
     </Column>
   );
 }
