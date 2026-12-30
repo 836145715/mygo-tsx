@@ -1,202 +1,348 @@
-import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
-import { Badge } from "../components/badge";
-import { Separator } from "../components/separator";
-import { UIArcButton } from "../uiarc/button";
-import { UIArcField } from "../uiarc/field";
+import { Column, Grid, Row, Show, Text, onCleanup, signal } from "@mygo-tsx/core";
+import { UIArcInput } from "../uiarc/input";
+import { UIArcOTPField } from "../uiarc/otp-field";
 import { UIArcPasswordField } from "../uiarc/password-field";
+import { UIArcResult } from "../uiarc/result";
 import { UIArcSelect } from "../uiarc/select";
+import { UIArcSteps } from "../uiarc/steps";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import {
-  type CompositionBaseProps,
-  SectionHeader,
-  Surface,
-  useCompositionView,
-} from "./shared";
+  BlockButton,
+  BlockFrame,
+  BlockMuted,
+  BlockToastOutlet,
+  FieldError,
+  useBlockToasts,
+} from "./block-kit";
+import { type CompositionBaseProps, useCompositionView } from "./shared";
 
 export interface AuthOnboardingBlockProps extends CompositionBaseProps {}
 
-const STEPS = [
-  { id: 1, label: "Account" },
-  { id: 2, label: "Workspace" },
-  { id: 3, label: "Done" },
-];
-const SIZES = ["1-5 people", "6-25 people", "26-100 people", "100+ people"];
+type Stage = "signin" | "verify" | "setup" | "done";
+
+const TEAM_SIZES = ["1–10 engineers", "11–50 engineers", "51–250 engineers", "250+ engineers"];
+
+function validEmail(addr: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr.trim());
+}
 
 export function AuthOnboardingBlock(props: AuthOnboardingBlockProps = {}) {
-  const { t, compact } = useCompositionView();
-  const step = signal(1);
-  const email = signal("maya@acme.test");
-  const password = signal("correct-horse");
-  const workspace = signal("Acme Studio");
-  const size = signal("6-25 people");
-  const error = signal("");
-  const next = () => {
-    if (!email.get().includes("@")) {
-      error.set("Enter a valid email address to continue");
-      return;
-    }
-    if (password.get().length < 8) {
-      error.set("Password must be at least 8 characters");
-      return;
-    }
-    error.set("");
-    step.set(2);
+  const { t } = useCompositionView();
+  const toasts = useBlockToasts();
+  const stage = signal<Stage>("signin");
+  const email = signal("alex@acme.dev");
+  const password = signal("correct-horse-battery");
+  const confirmPassword = signal("correct-horse-battery");
+  const otp = signal("");
+  const wsName = signal("Acme Core");
+  const teamSize = signal("11–50 engineers");
+  const emailError = signal("");
+  const passwordError = signal("");
+  const confirmError = signal("");
+  const otpError = signal("");
+  const wsNameError = signal("");
+  const formError = signal("");
+  const resendCount = signal(0);
+  const deliveryStatus = signal("");
+  const usedSSO = signal(false);
+  let expiryTimer: TimerHandle = null;
+  onCleanup(() => cancelTimer(expiryTimer));
+
+  const clearErrors = () => {
+    emailError.set("");
+    passwordError.set("");
+    confirmError.set("");
+    otpError.set("");
+    wsNameError.set("");
+    formError.set("");
   };
-  const create = () => {
-    if (!workspace.get().trim()) {
-      error.set("Workspace name is required");
+
+  const enterVerify = () => {
+    cancelTimer(expiryTimer);
+    deliveryStatus.set("Enter the 6-digit code sent to " + email.get().trim());
+    expiryTimer = scheduleTimer(() => {
+      deliveryStatus.set("Verification code expired — click Resend code.");
+    }, 30000);
+  };
+
+  const goto = (next: Stage) => {
+    clearErrors();
+    if (next !== "verify") cancelTimer(expiryTimer);
+    stage.set(next);
+    if (next === "verify") enterVerify();
+  };
+
+  const continueSignIn = () => {
+    let ok = true;
+    if (!validEmail(email.get())) {
+      emailError.set("Provide a valid work email address.");
+      ok = false;
+    } else emailError.set("");
+    if (password.get().length < 8) {
+      passwordError.set("Password must be at least 8 characters.");
+      ok = false;
+    } else passwordError.set("");
+    if (confirmPassword.get() !== password.get()) {
+      confirmError.set("Passwords must match.");
+      ok = false;
+    } else confirmError.set("");
+    if (!ok) return;
+    usedSSO.set(false);
+    goto("verify");
+  };
+
+  const usePasskey = () => {
+    usedSSO.set(true);
+    clearErrors();
+    stage.set("setup");
+    toasts.push("Verified with Passkey", { type: "success" });
+  };
+
+  const resendCode = () => {
+    resendCount.update((n) => n + 1);
+    const addr = email.get().trim();
+    enterVerify();
+    toasts.push("Sent fresh code to " + addr);
+  };
+
+  const verifyCode = () => {
+    if (otp.get().trim().length !== 6) {
+      otpError.set("Enter all 6 verification digits (or click Fill demo code).");
       return;
     }
-    error.set("");
-    step.set(3);
+    otpError.set("");
+    formError.set("");
+    cancelTimer(expiryTimer);
+    stage.set("setup");
+  };
+
+  const backFromVerify = () => {
+    cancelTimer(expiryTimer);
+    goto("signin");
+  };
+
+  const backFromSetup = () => {
+    if (usedSSO.get()) {
+      goto("signin");
+      return;
+    }
+    goto("verify");
+  };
+
+  const launch = () => {
+    if (wsName.get().trim() === "") {
+      wsNameError.set("Workspace name cannot be empty.");
+      return;
+    }
+    wsNameError.set("");
+    formError.set("");
+    stage.set("done");
+  };
+
+  const restart = () => {
+    cancelTimer(expiryTimer);
+    email.set("alex@acme.dev");
+    password.set("correct-horse-battery");
+    confirmPassword.set("correct-horse-battery");
+    otp.set("");
+    wsName.set("Acme Core");
+    teamSize.set("11–50 engineers");
+    resendCount.set(0);
+    deliveryStatus.set("");
+    usedSSO.set(false);
+    clearErrors();
+    stage.set("signin");
+  };
+
+  const stepIndex = (): number => {
+    const st = stage.get();
+    if (st === "signin") return 0;
+    if (st === "verify") return 1;
+    return 2;
+  };
+
+  const strength = (): { label: string; ratio: number; color: string } => {
+    const n = password.get().length;
+    if (n >= 14) return { label: "Strong", ratio: 1, color: t().success };
+    if (n >= 8) return { label: "Fair", ratio: 0.6, color: t().warning };
+    return { label: "Weak", ratio: 0.28, color: t().danger };
   };
 
   return (
-    <Surface label={props.label} style={props.style}>
-      <SectionHeader
-        title="Auth & onboarding"
-        subtitle="Three-step workspace creation flow with validation"
-        trailing={<Badge tone="info" size="small">{() => `Step ${step.get()} of 3`}</Badge>}
+    <BlockFrame label={props.label} style={props.style}>
+      <UIArcSteps
+        label="Onboarding progress"
+        steps={[
+          { id: "signin", label: "Account", description: "Credentials" },
+          { id: "verify", label: "Verify", description: "6-digit code" },
+          { id: "setup", label: "Workspace", description: "Preferences" },
+        ]}
+        current={() => stepIndex()}
+        clickable={true}
+        onChange={(idx: number) => {
+          if (idx === 0) goto("signin");
+          else if (idx === 1) {
+            if (!usedSSO.get()) goto("verify");
+          } else if (idx === 2) goto("setup");
+        }}
       />
-      <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", wrap: true }}>
-        {STEPS.map((s) => (
-          <Row
-            key={s.id}
-            style={() => ({
-              direction: "horizontal",
-              align: "center",
-              gap: 6,
-              px: 10,
-              py: 5,
-              radius: 999,
-              borderWidth: 1,
-              borderColor: step.get() >= s.id ? t().accentBorder : t().borderSubtle,
-              bg: step.get() >= s.id ? t().accentSubtle : t().surface,
-              animate: { colors: true },
-            })}
-          >
-            <Text
-              style={() => ({
-                fg: step.get() >= s.id ? t().accent : t().textMuted,
-                fontSize: 11,
-                fontWeight: 600,
-                fontFeatures: "tnum",
-                noWrap: true,
-              })}
-            >
-              {String(s.id)}
+
+      <BlockMuted padding={18} gap={4} radius={14} style={{ minH: 360 }}>
+        <Show when={() => stage.get() === "signin"}>
+          <Column style={{ w: "fill", minW: 0, gap: 12 }}>
+            <Text style={() => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: false })}>
+              Sign in to continue
             </Text>
-            <Text
-              style={() => ({
-                fg: step.get() >= s.id ? t().foreground : t().textMuted,
-                fontSize: 12,
-                fontWeight: 500,
-                noWrap: true,
-              })}
-            >
-              {s.label}
-            </Text>
-          </Row>
-        ))}
-      </Row>
-      <Show when={() => step.get() === 1}>
-        <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-          <UIArcField label="Work email" placeholder="you@company.com" value={email} />
-          <UIArcPasswordField
-            label="Password"
-            placeholder="At least 8 characters"
-            value={password}
-          />
-          <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", wrap: true }}>
-            <UIArcButton label="Continue to workspace" text="Continue" variant="primary" size="small" onClick={next} />
-            <Text style={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}>
-              Already have an account?
-            </Text>
-            <Text style={() => ({ fg: t().accent, fontSize: 11, fontWeight: 500, noWrap: true })}>
-              Sign in
-            </Text>
-          </Row>
-        </Column>
-      </Show>
-      <Show when={() => step.get() === 2}>
-        <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-          <UIArcField
-            label="Workspace name"
-            placeholder="Acme Studio"
-            value={workspace}
-            description="You can rename this later in settings."
-          />
-          <Column style={{ w: "fill", minW: 0, gap: 5 }}>
-            <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>
-              Team size
-            </Text>
-            <UIArcSelect
-              label="Team size"
-              options={SIZES}
-              value={size}
-              style={{ w: "fill", maxW: "fill" }}
-            />
+            <Column style={{ w: "fill", minW: 0, gap: 4 }}>
+              <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>Work email</Text>
+              <UIArcInput
+                label="Work email"
+                placeholder="name@company.com"
+                value={email}
+                onChange={(v: string) => {
+                  email.set(v);
+                  emailError.set("");
+                }}
+              />
+              <FieldError error={emailError} />
+            </Column>
+            <Column style={{ w: "fill", minW: 0, gap: 4 }}>
+              <UIArcPasswordField
+                label="Password"
+                placeholder="Minimum 8 characters"
+                value={password}
+                onChange={(v: string) => {
+                  password.set(v);
+                  passwordError.set("");
+                }}
+              />
+              <FieldError error={passwordError} />
+            </Column>
+            <Column style={{ w: "fill", minW: 0, gap: 4 }}>
+              <UIArcPasswordField
+                label="Confirm password"
+                placeholder="Re-enter password"
+                value={confirmPassword}
+                onChange={(v: string) => {
+                  confirmPassword.set(v);
+                  confirmError.set("");
+                }}
+              />
+              <FieldError error={confirmError} />
+            </Column>
+            <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill" }}>
+              <Grid columns={() => `${Math.max(1, Math.round(strength().ratio * 1000))}fr ${Math.max(1, Math.round((1 - strength().ratio) * 1000))}fr`} style={{ grow: 1, h: 4, minH: 4, radius: 9999, bg: t().border, overflow: "clip" }}>
+                <Row style={() => ({ w: "fill", h: "fill", radius: 9999, bg: strength().color })} />
+                <Row style={{ w: "fill", h: "fill" }} />
+              </Grid>
+              <Text style={() => ({ fg: strength().color, fontSize: 11, fontWeight: 500, shrink: 0, noWrap: true })}>
+                {() => strength().label}
+              </Text>
+            </Row>
+            <Row style={{ direction: "horizontal", justify: "spaceBetween", align: "center", w: "fill", wrap: true, gap: 8 }}>
+              <BlockButton label="Use Passkey / SSO" variant="ghost" onClick={usePasskey} />
+              <BlockButton label="Continue" variant="primary" onClick={continueSignIn} />
+            </Row>
           </Column>
-          <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", wrap: true }}>
-            <UIArcButton label="Create workspace" text="Create workspace" variant="primary" size="small" onClick={create} />
-            <UIArcButton label="Back to account" text="Back" variant="ghost" size="small" onClick={() => step.set(1)} />
-          </Row>
-        </Column>
-      </Show>
-      <Show when={() => step.get() === 3}>
-        <Column
-          style={() => ({
-            w: "fill",
-            minW: 0,
-            p: 12,
-            gap: 8,
-            radius: 14,
-            borderWidth: 1,
-            borderColor: t().accentBorder,
-            bg: t().accentSubtle,
-          })}
-        >
-          <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", wrap: true }}>
-            <Badge tone="success" size="medium" dot>Workspace ready</Badge>
-            <Text style={() => ({ fg: t().textSecondary, fontSize: 12, noWrap: false, grow: 1 })}>
-              {() => `${workspace.get()} is ready for ${size.get().toLowerCase()} on app.acme.test`}
-            </Text>
-          </Row>
-          <Text style={() => ({ fg: t().textMuted, fontSize: 11, lineHeight: 1.4, noWrap: false })}>
-            {() => `We sent a verification link to ${email.get()}.`}
-          </Text>
-          <Row style={{ w: "fill", minW: 0, gap: 8, wrap: true }}>
-            <UIArcButton
-              label="Invite teammates later"
-              text="Start in workspace"
-              variant="primary"
-              size="small"
-              onClick={() => step.set(2)}
-            />
-            <UIArcButton
-              label="Restart onboarding"
-              text="Restart"
-              variant="ghost"
-              size="small"
-              onClick={() => {
-                step.set(1);
-                error.set("");
+        </Show>
+
+        <Show when={() => stage.get() === "verify"}>
+          <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+            <Column style={{ gap: 4 }}>
+              <Text style={() => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: false })}>
+                Verify your email
+              </Text>
+              <Text style={() => ({ fg: t().textSecondary, fontSize: 12, noWrap: true, minH: 16 })}>
+                {() => deliveryStatus.get()}
+              </Text>
+            </Column>
+            <UIArcOTPField
+              label="Verification code"
+              length={6}
+              value={otp}
+              onChange={(v: string) => {
+                otp.set(v);
+                otpError.set("");
               }}
             />
-          </Row>
-        </Column>
-      </Show>
-      <Show when={() => error.get() !== ""}>
-        <Text role="alert" style={() => ({ fg: t().danger, fontSize: 12, noWrap: false })}>
-          {() => error.get()}
-        </Text>
-      </Show>
-      <Separator />
-      <Text style={() => ({ fg: t().textMuted, fontSize: 11, lineHeight: 1.4, noWrap: false })}>
-        {() =>
-          compact()
-            ? "Use Continue to validate account fields before creating the workspace."
-            : "The preview validates email and password before moving to workspace setup."}
-      </Text>
-    </Surface>
+            <FieldError error={otpError} />
+            <FieldError error={formError} />
+            <Row style={{ direction: "horizontal", justify: "spaceBetween", align: "center", w: "fill", wrap: true, gap: 8 }}>
+              <Row style={{ direction: "horizontal", gap: 6 }}>
+                <BlockButton
+                  label="Fill demo code"
+                  variant="ghost"
+                  onClick={() => {
+                    otp.set("482910");
+                    otpError.set("");
+                  }}
+                />
+                <BlockButton
+                  label={() => (resendCount.get() > 0 ? `Resend (${resendCount.get()})` : "Resend code")}
+                  variant="ghost"
+                  onClick={resendCode}
+                />
+              </Row>
+              <Row style={{ direction: "horizontal", gap: 8 }}>
+                <BlockButton label="Back" variant="secondary" onClick={backFromVerify} />
+                <BlockButton label="Verify code" variant="primary" onClick={verifyCode} />
+              </Row>
+            </Row>
+          </Column>
+        </Show>
+
+        <Show when={() => stage.get() === "setup"}>
+          <Column style={{ w: "fill", minW: 0, gap: 12 }}>
+            <Text style={() => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: false })}>
+              Configure workspace
+            </Text>
+            <Column style={{ w: "fill", minW: 0, gap: 6 }}>
+              <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>
+                Workspace name
+              </Text>
+              <UIArcInput
+                label="Onboarding workspace name"
+                placeholder="Acme Core"
+                value={wsName}
+                onChange={(v: string) => {
+                  wsName.set(v);
+                  wsNameError.set("");
+                }}
+              />
+              <FieldError error={wsNameError} />
+            </Column>
+            <Column style={{ w: "fill", minW: 0, gap: 6 }}>
+              <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>Team size</Text>
+              <UIArcSelect
+                label="Team size"
+                options={TEAM_SIZES}
+                value={teamSize}
+                style={{ maxW: "fill" }}
+              />
+            </Column>
+            <FieldError error={formError} />
+            <Row style={{ direction: "horizontal", justify: "end", gap: 8, w: "fill" }}>
+              <BlockButton label="Back" variant="secondary" onClick={backFromSetup} />
+              <BlockButton label="Launch workspace" variant="primary" onClick={launch} />
+            </Row>
+          </Column>
+        </Show>
+
+        <Show when={() => stage.get() === "done"}>
+          <UIArcResult
+            status="success"
+            title="Workspace ready"
+            description={() => {
+              if (usedSSO.get()) {
+                return "Verified via Passkey / SSO and provisioned " + wsName.get().trim() + ".";
+              }
+              return "Verified " + email.get().trim() + " and provisioned " + wsName.get().trim() + ".";
+            }}
+            extra={<BlockButton label="Restart flow" variant="secondary" onClick={restart} />}
+          />
+        </Show>
+      </BlockMuted>
+      <BlockToastOutlet toasts={toasts.toasts} remove={toasts.remove} />
+    </BlockFrame>
   );
 }

@@ -3,19 +3,24 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Configure per-event notification channels in a compact checkbox matrix.",
-    code: "import { NotificationMatrixBlock } from \"mygoui-tsx\";\n\n<NotificationMatrixBlock />",
+    summary: "Event-by-channel permission grid with bulk column toggles, per-row muting, and dirty-state save bar with Undo.",
+    keywords: "notification matrix preferences permissions channels slack email webhook",
+    whenToUse: [
+      "Present granular event-to-channel routing permissions with bulk column toggling and explicit save/discard controls.",
+    ],
+    code: `kit.Button("Mute non-critical", kit.ButtonOptions{Variant: kit.Secondary, Size: kit.Small})
+galleryDirtyBar(dirtyCfg)`,
     api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "channel matrix", type: "internal signals", defaultValue: "email / push / slack", description: "Each cell is a controlled checkbox with a unique accessible label." },
+      { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
+      { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
     ],
     keyboard: [
-    { keys: "Tab", description: "Move between matrix checkboxes." },
-    { keys: "Space / Enter", description: "Toggle the focused notification channel." },
+      { keys: "Tab / Shift+Tab", description: "Move across category select, bulk buttons, channel header toggles and matrix cells." },
+      { keys: "Enter / Space", description: "Toggle a channel checkbox, column or row mute state." },
+      { keys: "Arrow keys", description: "Change event category option in the select." },
     ],
-    accessibility: "Every checkbox is labelled with event plus channel; compact windows abbreviate headers but keep full accessible names.",
-    related: ["Workspace settings", "Command & notifications", "UIArc Checkbox"],
+    accessibility: "Matrix cells are named checkboxes with channel index, header buttons announce bulk toggles, and the dirty save bar reports sync state.",
+    related: ["Workspace settings", "Command & notifications", "UIArc Dialog"],
   },
   () => <NotificationMatrixBlock />
 );

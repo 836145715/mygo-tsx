@@ -3,19 +3,24 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Reveal or mask API secrets, create new keys and configure webhook delivery.",
-    code: "import { ApiKeysWebhooksBlock } from \"mygoui-tsx\";\n\n<ApiKeysWebhooksBlock />",
+    summary: "Masked token list with CopyButton and Popconfirm revocation, scoped Create key Dialog, and webhook toggles.",
+    keywords: "api keys webhooks tokens copybutton popconfirm dialog",
+    whenToUse: [
+      "Manage developer credentials with safe masked rendering, explicit permission scopes, and webhook delivery switches.",
+    ],
+    code: `kit.CopyButton("Copy", fullKeyFn, kit.CopyOptions{NotifyToast: true})
+kit.Popconfirm(revBtn, popOpen, kit.PopconfirmOptions{Title: "Revoke key?", Destructive: true})`,
     api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "keys / webhook", type: "internal signals", defaultValue: "2 keys", description: "Reveal secrets, create a key and send a test webhook." },
+      { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
+      { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
     ],
     keyboard: [
-    { keys: "Tab / Enter", description: "Move to Reveal/Create/Send actions and activate them." },
-    { keys: "Space", description: "Toggle the webhook delivery switch." },
+      { keys: "Tab / Shift+Tab", description: "Move across key cards, actions, webhook toggles and create dialog fields." },
+      { keys: "Enter / Space", description: "Reveal, rotate, copy or revoke a key; toggle a webhook; send a test event." },
+      { keys: "Esc", description: "Close the create key dialog or revoke popconfirm." },
     ],
-    accessibility: "Each Reveal button is labelled with its key name; masked values stay as text and status updates are announced visually.",
-    related: ["Environment variables", "Deployments & logs", "UIArc Switch"],
+    accessibility: "Masked secrets stay masked until revealed, copy and reveal actions are labelled, permission checkboxes are named, and revocation uses a labelled popconfirm dialog.",
+    related: ["Environment variables", "Team & access", "Copy button"],
   },
   () => <ApiKeysWebhooksBlock />
 );

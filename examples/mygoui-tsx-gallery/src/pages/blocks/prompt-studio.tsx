@@ -3,19 +3,25 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Compose prompt templates with model choice, temperature slider and local preview output.",
-    code: "import { PromptStudioBlock } from \"mygoui-tsx\";\n\n<PromptStudioBlock />",
+    summary: "Interactive prompt template editor with model/temperature controls, variable interpolation, v1/v2 DiffViewer, and UseChat streaming output.",
+    keywords: "prompt studio ai usechat template variables diffviewer streaming temperature",
+    whenToUse: [
+      "Iterate on system and user prompt templates with live variable binding, version diffs, and streaming test runs.",
+    ],
+    code: `chat := ai.UseChat(transport, ai.SessionOptions{Params: map[string]any{"temperature": 0.3, "max_tokens": 1024}})
+kit.Slider(temperature, kit.NumberOptions{Label: "Temperature", Min: 0, Max: 1, Step: 0.1})
+ui.Text(chat.StreamingText().Get)`,
     api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "template / prompt", type: "internal signals", defaultValue: "Release notes", description: "Choosing a template loads its default system prompt." },
+      { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
+      { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
     ],
     keyboard: [
-    { keys: "Arrow keys", description: "Adjust temperature slider." },
-    { keys: "Enter / Space", description: "Run preview or pick a template." },
+      { keys: "Tab / Shift+Tab", description: "Move across version tabs, temperature slider, max tokens, variables and output actions." },
+      { keys: "Arrow keys", description: "Adjust temperature slider or max-token stepper." },
+      { keys: "Enter / Space", description: "Run or stop the prompt stream, promote v2, or switch version tabs." },
     ],
-    accessibility: "Multiline prompt has a visible label; selects and slider are named; preview output is text with a status caption.",
-    related: ["AI Copilot panel", "AI Workbench", "UIArc Input"],
+    accessibility: "Sliders and number fields expose named values, the prompt textareas are labelled, variable interpolation updates the compiled prompt text, and stream output is readable text.",
+    related: ["AI Copilot panel", "UIArc Diff viewer", "Slider"],
   },
   () => <PromptStudioBlock />
 );

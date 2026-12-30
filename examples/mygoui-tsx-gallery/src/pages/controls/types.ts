@@ -16,6 +16,9 @@ export interface KeyRow {
 export interface ControlMeta {
   summary: string;
   code: string;
+  /** Reference gallery documentation fields (shown by page shells that support them). */
+  whenToUse?: string[];
+  keywords?: string;
   api: ApiRow[];
   keyboard: KeyRow[];
   accessibility: string;

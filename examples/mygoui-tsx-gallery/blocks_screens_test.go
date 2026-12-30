@@ -15,27 +15,27 @@ type galleryPageCheck struct {
 
 var blockPageChecks = []galleryPageCheck{
 	{"kpi-drilldown", "Drill into workspace KPIs across time ranges with metric selection and breakdown bars."},
-	{"uptime-status", "Monitor thirty-day service health with per-region history segments and active incident views."},
-	{"metric-explorer", "Inspect request rate, error rate and latency series with granularity controls and summary tiles."},
-	{"account-health", "Triage accounts by health state with owner, adoption meters and quick state actions."},
-	{"cohort-retention", "Compare weekly retention and revenue cohorts in a token-tinted heatmap grid."},
-	{"usage-forecast", "Project metered usage against a growth assumption with horizon switching and forecast bars."},
-	{"plan-billing", "Summarize the current subscription, usage limits and plan changes in a modal flow."},
-	{"revenue-waterfall", "Break recurring revenue into new business, expansion, churn and net totals per period."},
-	{"pricing-calculator", "Estimate monthly plan pricing from plan tier and seat count with trial activation."},
-	{"team-access", "Manage workspace members, roles and invitations with an inline role editor and dialog."},
-	{"workspace-settings", "Edit workspace identity, locale and security preferences with save and reset actions."},
-	{"auth-onboarding", "Step through account creation and workspace setup with validation and completion summary."},
-	{"notification-matrix", "Configure per-event notification channels in a compact checkbox matrix."},
-	{"release-readiness", "Track a release checklist with progress, gated publish action and readiness status."},
-	{"ai-copilot-panel", "Embed a contextual assistant with suggestions, conversation history and prompt input."},
-	{"deployments-logs", "Browse deployments, filter failed releases and inspect monospace build logs."},
-	{"api-keys-webhooks", "Reveal or mask API secrets, create new keys and configure webhook delivery."},
-	{"prompt-studio", "Compose prompt templates with model choice, temperature slider and local preview output."},
-	{"env-secrets-manager", "Manage encrypted environment variables per scope with reveal toggles and add form."},
-	{"code-review-panel", "Review a pull request diff, approve or request changes and append review comments."},
-	{"desktop-shell-inspector", "Preview desktop window chrome with toolbar tabs and a collapsible property inspector."},
-	{"command-notifications", "Search a command palette, run commands and review the inline notification tray."},
+	{"uptime-status", "Service availability matrix with 30-day clickable status bars, day-level incident inspection, and expandable incident timeline."},
+	{"metric-explorer", "Interactive telemetry workspace switching between metrics, Line/Bar visualizations, time ranges, and sortable bucket rows."},
+	{"account-health", "Customer health distribution DonutChart, threshold UsageMeters, and FilterToolbar-driven DataTable with quick playbooks."},
+	{"cohort-retention", "Interactive weekly retention heatmap with segment switching, curve view toggle, and cell-level retained count breakdown."},
+	{"usage-forecast", "Metered billing spend forecast with interactive budget cap slider, growth scenarios, overage date prediction, and alert testing."},
+	{"plan-billing", "Monthly/Annual AnimatedCounter pricing cards, quota UsageMeters, and recent invoices DataTable."},
+	{"revenue-waterfall", "Quarterly MRR bridge with net new inflows, contraction/churn BarChart, and unit-economics PropertyList."},
+	{"pricing-calculator", "Interactive seat and event-volume sliders, add-on switches, live AnimatedCounter tier pricing, and quote confirmation dialog."},
+	{"team-access", "Searchable member directory with inline role Select, Popconfirm removal, and Invite member Dialog."},
+	{"workspace-settings", "Form-validated SettingsSection cards with TagInput domains, switches, and dirty-state ConfirmMorph save bar."},
+	{"auth-onboarding", "Three-step authentication and workspace setup wizard featuring inline validation and 6-digit OTPInput."},
+	{"notification-matrix", "Event-by-channel permission grid with bulk column toggles, per-row muting, and dirty-state save bar with Undo."},
+	{"release-readiness", "Pre-flight deployment checklist with gate status badges, blocker inspection, re-run remediation, and guarded ship dialog."},
+	{"ai-copilot-panel", "Model and mode switcher, starter prompt chips, Two-Lane AIChatThread with tool approval gates, and DiffViewer + CodeBlock context."},
+	{"deployments-logs", "Environment deployment cards with Snippet commit refs, ConfirmMorph rollbacks, LogViewer, and DiffViewer tabs."},
+	{"api-keys-webhooks", "Masked token list with CopyButton and Popconfirm revocation, scoped Create key Dialog, and webhook toggles."},
+	{"prompt-studio", "Interactive prompt template editor with model/temperature controls, variable interpolation, v1/v2 DiffViewer, and UseChat streaming output."},
+	{"env-secrets-manager", "Scoped Dev/Staging/Prod secret table with masked reveal, clipboard copy, Undo delete, and bulk .env paste importer."},
+	{"code-review-panel", "Multi-file PR review panel with file tabs, Unified/Split DiffViewer, inline comment replies, thread resolution, and approval gate."},
+	{"desktop-shell-inspector", "Embedded Scaffold + TitleBar shell with Sidebar, SplitPane DataTable, live-linked PropertyList inspector, and StatusBar."},
+	{"command-notifications", "Desktop Toolbar with ButtonGroup, live ShortcutRecorder, NotificationCenter inbox, and semantic ToastStack triggers."},
 }
 
 var screenPageChecks = []galleryPageCheck{
@@ -131,107 +131,280 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		return tt.HasExactText("84 · target 61%")
 	}, "KPI metric detail")
 
-	// Plan & billing dialog flow.
+	// Plan & billing: switch plan and validate billing details dialog.
 	openPageDirect(t, tt, ins, "plan-billing", blockPageChecks[6].summary)
-	if err := tt.Click("Change plan"); err != nil {
-		t.Fatalf("open plan dialog: %v", err)
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Subscription & quotas") && tt.HasExactText("$63") && tt.HasExactText("Team active")
+	}, "plan billing initial state")
+	if err := tt.Click("Select Starter"); err != nil {
+		t.Fatalf("select Starter plan: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleDialog, "Change plan")
-		return ok
-	}, "plan dialog open")
-	if err := tt.Click("Starter · $19 / seat"); err != nil {
-		t.Fatalf("pick Starter plan: %v", err)
-	}
-	if err := tt.Click("Apply plan"); err != nil {
-		t.Fatalf("apply plan: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("15 USD / seat / month") && tt.HasText("For small teams getting started")
+		return tt.HasExactText("Starter active") && tt.HasText("Switched workspace plan to Starter")
 	}, "plan applied")
+	if err := tt.Click("Billing details"); err != nil {
+		t.Fatalf("open billing dialog: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Billing details dialog")
+		return ok
+	}, "billing dialog open")
+	if err := tt.Click("Save billing"); err != nil {
+		t.Fatalf("save billing: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Updated billing details") }, "billing saved")
 
-	// Notification matrix checkbox updates count.
+	// Notification matrix: toggle a cell, dirty state, reset and save with Undo.
 	openPageDirect(t, tt, ins, "notification-matrix", blockPageChecks[12].summary)
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("9 channels on") }, "notification matrix initial count")
-	if err := tt.Click("Weekly digest via Push"); err != nil {
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Notification preferences synced") }, "notification matrix clean")
+	if err := tt.Click("Weekly summary digest channel 1"); err != nil {
 		t.Fatalf("toggle notification cell: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("10 channels on") }, "notification matrix count updated")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Pending matrix updates") }, "notification matrix dirty")
+	if err := tt.Click("Reset defaults"); err != nil {
+		t.Fatalf("reset defaults: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Notification preferences synced") }, "notification matrix reset")
+	if err := tt.Click("Mute non-critical"); err != nil {
+		t.Fatalf("mute non-critical: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Pending matrix updates") }, "notification matrix pending")
+	if err := tt.Click("Save changes"); err != nil {
+		t.Fatalf("save matrix: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Notification preferences saved") && tt.HasExactText("Undo")
+	}, "notification matrix saved")
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatalf("undo save: %v", err)
+	}
 
-	// Release readiness gating and publish.
+	// Release readiness gates, re-run remediation and ship dialog.
 	openPageDirect(t, tt, ins, "release-readiness", blockPageChecks[13].summary)
-	if err := tt.Click("Migration tested"); err != nil {
-		t.Fatalf("check migration: %v", err)
-	}
-	if err := tt.Click("Rollback plan posted"); err != nil {
-		t.Fatalf("check rollback: %v", err)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Blocked (2)") }, "release initial blockers")
+	if err := tt.Click("Re-run"); err != nil {
+		t.Fatalf("re-run failed gate: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("4 / 4 ready")
-	}, "release checklist complete")
-	if err := tt.Click("Publish release"); err != nil {
-		t.Fatalf("publish release: %v", err)
+		return tt.HasText("Verified green on re-run") && tt.HasExactText("Blocked (1)")
+	}, "release gate re-run passed")
+	if err := tt.Click("Approve"); err != nil {
+		t.Fatalf("approve pending gate: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Ship release") }, "release ready to ship")
+	if err := tt.Click("Ship release"); err != nil {
+		t.Fatalf("ship release: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Release v2.8 marked ready to ship")
-	}, "release published")
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Ship release confirmation")
+		return ok
+	}, "ship dialog open")
+	if err := tt.Click("Confirm & ship"); err != nil {
+		t.Fatalf("confirm ship: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Shipped v0.6.0-rc2 to production") && tt.HasExactText("Shipped")
+	}, "release shipped")
 
-	// AI Copilot suggestion appends deterministic reply.
+	// AI Copilot: prompt chip, patch approval flow and artifact update.
 	openPageDirect(t, tt, ins, "ai-copilot-panel", blockPageChecks[14].summary)
-	if err := tt.Click("suggestion-Summarize this week's deploys"); err != nil {
-		t.Fatalf("copilot suggestion: %v", err)
+	if err := tt.Click("Summarize diff"); err != nil {
+		t.Fatalf("copilot prompt chip: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Staging saw 6 deploys this week")
+		return tt.HasText("Summarized 2 modified files")
 	}, "copilot reply appended")
+	if err := tt.Click("Patch"); err != nil {
+		t.Fatalf("switch copilot mode: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("Explain latency spike"); err != nil {
+		t.Fatalf("copilot patch prompt: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Needs approval") && tt.HasExactText("propose_patch") && tt.HasExactText("Approval required")
+	}, "copilot patch awaiting approval")
+	if err := tt.Click("Apply patch"); err != nil {
+		t.Fatalf("apply patch: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Applied") && tt.HasText("Applied patch to health.go") && tt.HasText("Applied bounded 50ms probe timeout")
+	}, "copilot patch applied")
 
-	// Deployments filter and log selection.
+	// Deployments: select canary, inspect config diff, emit log, rollback and redeploy.
 	openPageDirect(t, tt, ins, "deployments-logs", blockPageChecks[15].summary)
-	if err := tt.Click("Failed"); err != nil {
-		t.Fatalf("failed deployments filter: %v", err)
+	if err := tt.Click("Inspect canary"); err != nil {
+		t.Fatalf("select canary deployment: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("replica #3 exceeded") }, "canary logs filtered")
+	if err := tt.Click("Config diff"); err != nil {
+		t.Fatalf("open config diff tab: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("canary_weight") }, "canary config diff")
+	if err := tt.Click("Emit log event"); err != nil {
+		t.Fatalf("emit log event: %v", err)
+	}
+	if err := tt.Click("Rollback"); err != nil {
+		t.Fatalf("arm rollback: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Revert") }, "rollback armed")
+	if err := tt.Click("Revert"); err != nil {
+		t.Fatalf("confirm rollback: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		_, failed := tt.Find("deployment-v2.7.9")
-		_, ready := tt.Find("deployment-v2.8.1")
-		return failed && !ready
-	}, "failed deployments filtered")
-	if err := tt.Click("deployment-v2.7.9"); err != nil {
-		t.Fatalf("select failed deployment: %v", err)
+		return tt.HasText("Rolled back deployment prod-us-east") && tt.HasExactText("Rolled back")
+	}, "deployment rolled back")
+	if err := tt.Click("Redeploy"); err != nil {
+		t.Fatalf("redeploy environment: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Inspecting v2.7.9 on Production") && tt.HasText("billing.spec.ts failed")
-	}, "failed deployment logs")
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Redeployed prod-us-east") }, "deployment redeployed")
 
-	// API keys reveal and create.
+	// API keys: reveal, rotate, create with scope validation.
 	openPageDirect(t, tt, ins, "api-keys-webhooks", blockPageChecks[16].summary)
-	if err := tt.Click("Reveal Production ingest"); err != nil {
+	if err := tt.Click("Reveal"); err != nil {
 		t.Fatalf("reveal api key: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("sk_live_7f2a9c41d8e2b6") && tt.HasExactText("Secret revealed")
-	}, "api key revealed")
-	if err := tt.Click("Create API key"); err != nil {
-		t.Fatalf("create api key: %v", err)
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("mgo_live_91f0c3a2b8f2a") }, "api key revealed")
+	if err := tt.Click("Create key"); err != nil {
+		t.Fatalf("open create key dialog: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("New integration key") && tt.HasExactText("New API key created and revealed")
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Create API key dialog")
+		return ok
+	}, "create key dialog open")
+	if err := tt.Click("Key label"); err != nil {
+		t.Fatalf("focus key label: %v", err)
+	}
+	tt.Type("Staging Worker")
+	if err := tt.Click("Generate key"); err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Created API key Staging Worker") && tt.HasText("One-time key secret generated")
 	}, "api key created")
 
-	// Code review decision.
-	openPageDirect(t, tt, ins, "code-review-panel", blockPageChecks[19].summary)
-	if err := tt.Click("Approve pull request"); err != nil {
-		t.Fatalf("approve pr: %v", err)
+	// Prompt studio: switch versions, edit variables and stream output.
+	openPageDirect(t, tt, ins, "prompt-studio", blockPageChecks[17].summary)
+	if err := tt.Click("v1 (Prod)"); err != nil {
+		t.Fatalf("select v1 prompt: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Status: Approved") }, "pr approved")
-
-	// Command palette run command appends notification.
-	openPageDirect(t, tt, ins, "command-notifications", blockPageChecks[21].summary)
-	if err := tt.Click("Run command"); err != nil {
-		t.Fatalf("run command: %v", err)
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("v1 System prompt (Production)") }, "v1 system prompt")
+	if err := tt.Click("Diff"); err != nil {
+		t.Fatalf("select diff view: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Ran: Open deployments") && tt.HasExactText("3 notices")
-	}, "command ran")
+		return tt.HasText("--- a/system_prompt.txt") || tt.HasText("You are a concise incident responder")
+	}, "prompt diff view")
+	if err := tt.Click("Run prompt"); err != nil {
+		t.Fatalf("run prompt: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("[Hydrogen 4 · temp=0.3 · max=1024]") && tt.HasText("checkout p95 spike")
+	}, "prompt streamed output")
+
+	// Environment variables: filter, reveal, add and import.
+	openPageDirect(t, tt, ins, "env-secrets-manager", blockPageChecks[18].summary)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Production") && tt.HasExactText("JWT_SIGNING_KEY") }, "env default scope")
+	if err := tt.Click("Filter variables"); err != nil {
+		t.Fatalf("focus variable filter: %v", err)
+	}
+	tt.Type("STRIPE")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("STRIPE_KEY") && !tt.HasExactText("JWT_SIGNING_KEY")
+	}, "env filter applied")
+	if err := tt.Click("Add variable"); err != nil {
+		t.Fatalf("open add variable dialog: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Add environment variable dialog")
+		return ok
+	}, "add variable dialog open")
+	if err := tt.Click("Save variable"); err != nil {
+		t.Fatalf("validate empty add variable: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Enter a valid UPPER_SNAKE_CASE key.") }, "add variable validation")
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatalf("cancel add variable: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Add environment variable dialog")
+		return !ok
+	}, "add variable dialog closed")
+	if err := tt.Click("Import .env"); err != nil {
+		t.Fatalf("open import dialog: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Preview: 3 valid keys · 0 duplicates · 0 invalid lines") }, "dotenv preview")
+	if err := tt.Click("Import into environment"); err != nil {
+		t.Fatalf("import .env: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Imported 3 keys into Production") }, "dotenv imported")
+
+	// Code review: resolve threads then approve PR.
+	openPageDirect(t, tt, ins, "code-review-panel", blockPageChecks[19].summary)
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("2 open threads") }, "code review open threads")
+	if err := tt.Click("Resolve"); err != nil {
+		t.Fatalf("resolve thread: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("1 open threads") }, "code review thread resolved")
+	if err := tt.Click("router_test.go (+5/-0)"); err != nil {
+		t.Fatalf("select router_test file: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Add a canceled-context assertion") }, "router_test thread shown")
+	if err := tt.Click("Resolve"); err != nil {
+		t.Fatalf("resolve second thread: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("All threads resolved") }, "all threads resolved")
+	if err := tt.Click("Approve PR"); err != nil {
+		t.Fatalf("approve PR: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Approved") && tt.HasText("Approved PR #418")
+	}, "pr approved")
+
+	// Desktop shell: switch sections, drain node and view metrics.
+	openPageDirect(t, tt, ins, "desktop-shell-inspector", blockPageChecks[20].summary)
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Cluster Studio") && tt.HasText("api-prod-01") && tt.HasText("Inspector")
+	}, "desktop shell nodes")
+	if err := tt.Click("Drain node"); err != nil {
+		t.Fatalf("drain node: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Draining api-prod-01") && tt.HasExactText("Draining")
+	}, "node drained")
+	if err := tt.Click("Overview"); err != nil {
+		t.Fatalf("open overview section: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Fleet CPU") && tt.HasText("48.2%") }, "overview section")
+	if err := tt.Click("Metrics"); err != nil {
+		t.Fatalf("open metrics section: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Cluster utilization") }, "metrics section")
+	if err := tt.Click("Security"); err != nil {
+		t.Fatalf("open security section: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Cluster security controls") }, "security section")
+
+	// Command & notifications: push, filter, mark read, toast and sync.
+	openPageDirect(t, tt, ins, "command-notifications", blockPageChecks[21].summary)
+	if err := tt.Click("Push notification"); err != nil {
+		t.Fatalf("push notification: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Build #145 completed") }, "notification pushed")
+	if err := tt.Click("Mark all read"); err != nil {
+		t.Fatalf("mark all read: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0") }, "notifications read")
+	if err := tt.Click("Info toast"); err != nil {
+		t.Fatalf("info toast: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("Indexing workspace symbols") && tt.HasText("Background worker active")
+	}, "info toast shown")
+	if err := tt.Click("Sync"); err != nil {
+		t.Fatalf("sync toolbar action: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Synchronized Workspace ready") }, "sync toast")
 
 	// Screens: all 12 pages render real compositions using the reference app shells.
 	if err := tt.Click("tab-Screens"); err != nil {
