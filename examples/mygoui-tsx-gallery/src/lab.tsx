@@ -1,6 +1,7 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { themedTokens, ThemeProvider, createAppearance } from "mygoui-tsx";
 import { CONTROL_PAGES } from "./pages/controls";
+import { UIARC_PAGES } from "./pages/uiarc";
 import { createGallerySignals } from "./signals";
 
 // Component lab entry used by the headless Go tests: builds the real gallery
@@ -9,8 +10,12 @@ import { createGallerySignals } from "./signals";
 export default function Lab(props: any = {}) {
   const app = createAppearance({ dark: false, accent: "Violet" });
   const signals = createGallerySignals();
-  const pageId = String(props.page || "input");
-  const page = CONTROL_PAGES[pageId];
+  const rawPage = String(props.page || "input");
+  const uiarcPage = rawPage.startsWith("uiarc:");
+  const pageId = uiarcPage ? rawPage.slice(6) : rawPage;
+  const page = uiarcPage
+    ? UIARC_PAGES[pageId]
+    : CONTROL_PAGES[pageId] || UIARC_PAGES[pageId];
   const t = () => themedTokens(app);
   return (
     <ThemeProvider appearance={app}>

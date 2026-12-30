@@ -5,8 +5,10 @@ import autocomplete from "./autocomplete";
 import avatar from "./avatar";
 import button from "./button";
 import checkbox from "./checkbox";
+import boxSelect from "./box-select";
 import checkboxGroup from "./checkbox-group";
 import collapsible from "./collapsible";
+import dataGrid from "./data-grid";
 import combobox from "./combobox";
 import contextMenu from "./context-menu";
 import dialog from "./dialog";
@@ -27,6 +29,7 @@ import popover from "./popover";
 import previewCard from "./preview-card";
 import progress from "./progress";
 import radioGroup from "./radio-group";
+import reorderableList from "./reorderable-list";
 import scrollArea from "./scroll-area";
 import select from "./select";
 import separator from "./separator";
@@ -38,6 +41,9 @@ import toggle from "./toggle";
 import toggleGroup from "./toggle-group";
 import toolbar from "./toolbar";
 import tooltip from "./tooltip";
+import treeView from "./tree-view";
+import virtualGrid from "./virtual-grid";
+import virtualList from "./virtual-list";
 
 export * from "./types";
 
@@ -46,12 +52,14 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "alert-dialog": alertDialog,
   autocomplete,
   avatar,
+  "box-select": boxSelect,
   button,
   checkbox,
   "checkbox-group": checkboxGroup,
   collapsible,
   combobox,
   "context-menu": contextMenu,
+  "data-grid": dataGrid,
   dialog,
   drawer,
   field,
@@ -70,6 +78,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "preview-card": previewCard,
   progress,
   "radio-group": radioGroup,
+  "reorderable-list": reorderableList,
   "scroll-area": scrollArea,
   select,
   separator,
@@ -81,4 +90,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "toggle-group": toggleGroup,
   toolbar,
   tooltip,
+  "tree-view": treeView,
+  "virtual-grid": virtualGrid,
+  "virtual-list": virtualList,
 };
