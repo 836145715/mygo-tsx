@@ -1,44 +1,46 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcCard, UIArcLoadingOverlay, UIArcSkeleton } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcCard, UIArcLoadingOverlay, UIArcSkeleton, UIArcSwitch } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Show skeleton placeholders and an overlay while content is loading.",
+  summary: "Animated placeholder blocks (Skeleton) and interaction-blocking LoadingOverlay scrim.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcLoadingOverlay, UIArcSkeleton } from "mygoui-tsx";',
+    'import { UIArcLoadingOverlay } from "mygoui-tsx";',
     "",
-    "const loading = signal(true);",
+    "const busy = signal(false);",
     "",
-    "<UIArcLoadingOverlay loading={loading} label=\"Loading dashboard\">",
-    '  <UIArcSkeleton lines={3} height={16} />',
+    '<UIArcLoadingOverlay loading={busy} label="Refreshing" showLabel>',
+    "  {content}",
     "</UIArcLoadingOverlay>",
   ].join("\n"),
   api: [
-    { name: "lines / height / width", type: "number", defaultValue: "1 / 14 / fill", description: "Skeleton placeholder geometry." },
-    { name: "loading", type: "Reactive<boolean>", defaultValue: "true", description: "Shows the spinner scrim over wrapped content." },
-    { name: "label", type: "Reactive<string>", defaultValue: "Loading", description: "Accessible status name for both placeholders." },
+    { name: "Skeleton", type: "func(...attrs)", defaultValue: "—", description: "Neutral rounded placeholder block" },
+    { name: "LoadingOverlay", type: "visible, options, content", defaultValue: "—", description: "Centers spinner and blocks input while visible" },
   ],
-  keyboard: [{ keys: "Tab", description: "Loading states are not focusable; the overlay hides content visually while remaining accessible." }],
-  accessibility: "Skeletons and overlays expose role=status with a descriptive label.",
+  keyboard: [{ keys: "Tab", description: "Loading states are not focusable; the overlay blocks interaction while visible." }],
+  accessibility: "The overlay exposes role=status with its label while visible; skeletons are hidden from assistive technology.",
   related: ["Progress circle & Spinner", "Empty state & Result", "Card & Surface"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const loading = signal(true);
+}, (_props: ControlPreviewProps): unknown => {
+  const busy = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 12, align: "start" }}>
-      <UIArcLoadingOverlay loading={loading} label="Loading dashboard">
-        <UIArcCard title="Weekly overview" description="Usage and build health">
-          <UIArcSkeleton lines={3} height={16} />
-          <UIArcSkeleton lines={2} height={12} />
+    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
+      <UIArcSwitch
+        label="Toggle LoadingOverlay"
+        checked={busy}
+        onChange={(next: boolean) => busy.set(next)}
+      />
+      <UIArcLoadingOverlay loading={busy} label="Syncing records" showLabel>
+        <UIArcCard title="Profile summary">
+          <Row style={{ direction: "horizontal", gap: 12, align: "center" }}>
+            <UIArcSkeleton width={42} height={42} radius={999} />
+            <Column style={{ grow: 1, gap: 8 }}>
+              <UIArcSkeleton width={180} height={14} />
+              <UIArcSkeleton width={260} height={12} />
+            </Column>
+          </Row>
         </UIArcCard>
       </UIArcLoadingOverlay>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton label="Toggle loading" text="Toggle loading" variant="secondary" size="small" onClick={() => loading.set(!loading.get())} />
-        <Text style={stateStyle}>{() => "loading: " + (loading.get() ? "on" : "off")}</Text>
-      </Row>
     </Column>
   );
 });

@@ -1,18 +1,26 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { toneColors, toneIconName, type FeedbackTone } from "./feedback-parts";
+import { alpha, TypeScale } from "../theme";
+import {
+  FEEDBACK_DISPLAY_ICONS,
+  noticeDismissStyle,
+  noticeIconSvg,
+  noticeToneColor,
+} from "./feedback-display";
+import type { FeedbackTone } from "./feedback-parts";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcBannerProps {
   tone?: FeedbackTone;
   title?: Reactive<string>;
   description?: Reactive<string>;
   action?: unknown;
+  inverted?: boolean;
   dismissible?: boolean;
+  dismissLabel?: Reactive<string>;
   onDismiss?: () => void;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -22,93 +30,113 @@ export interface UIArcBannerProps {
   key?: string | number;
 }
 
-/** Full-width page/feature banner with icon, copy and optional action. */
+/** Full-width edge-to-edge status banner with radius0 and a bottom border. */
 export function UIArcBanner(props: UIArcBannerProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
-  const tone: FeedbackTone = props.tone || "accent";
+  const tone: FeedbackTone = props.tone || "info";
+  const inverted = Boolean(props.inverted);
   const title = () => strOf(props.title);
   const description = () => strOf(props.description);
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      direction: "horizontal",
-      align: "center",
-      gap: 12,
-      px: 14,
-      py: 12,
-      radius: 14,
-      borderWidth: 1,
-      borderColor: toneColors(t(), tone).border,
-      bg: toneColors(t(), tone).bg,
-      fg: toneColors(t(), tone).fg,
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "vertical",
+        w: "fill",
+        minW: 0,
+        gap: 0,
+        radius: 0,
+        borderWidth: 0,
+        bg: inverted ? tk.foreground : tk.surfaceMuted,
+        fg: inverted ? tk.background : tk.foreground,
+        shrink: 0,
+      };
+    },
     props.style
   );
   const titleStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
+    (): StyleSpec => ({
+      fg: inverted ? t().background : t().foreground,
       fontSize: TypeScale.sm,
-      fontWeight: 600,
+      fontWeight: TypeScale.labelWeight,
       noWrap: false,
     }),
     props.titleStyle
   );
   const descriptionStyle = mergeStyle(
-    () => ({
-      fg: toneColors(t(), tone).fg,
-      fontSize: 13,
-      lineHeight: 1.45,
+    (): StyleSpec => ({
+      fg: inverted ? alpha(t().background, 0.72) : t().textSecondary,
+      fontSize: TypeScale.xs,
+      lineHeight: 1.4,
       noWrap: false,
     }),
     props.descriptionStyle
   );
+  const showTrail = () => props.action !== undefined || Boolean(props.dismissible) || props.onDismiss !== undefined;
   return (
-    <Row
-      role="region"
+    <Column
+      role="status"
       label={props.label || props.title || props.description}
       style={style}
       hidden={props.hidden}
       key={props.key}
     >
-      <UIArcIcon name={toneIconName(tone)} size={17} style={() => ({ fg: toneColors(t(), tone).mark })} />
-      <Column style={{ w: "fill", minW: 0, gap: 2 }}>
-        <Show when={() => title() !== ""}>
-          <Text style={titleStyle}>{() => title()}</Text>
+      <Row
+        style={{
+          direction: "horizontal",
+          align: "center",
+          gap: 12,
+          px: 16,
+          py: 10,
+          wrap: true,
+          minW: 0,
+          w: "fill",
+        }}
+      >
+        <UIArcIcon
+          svg={() => noticeIconSvg(tone)}
+          size={18}
+          accessHidden
+          style={(): StyleSpec => ({ fg: inverted ? t().background : noticeToneColor(t(), tone) })}
+        />
+        <Column style={{ gap: 4, minW: 0, grow: 1 }}>
+          <Show when={() => title() !== ""}>
+            <Text style={titleStyle}>{() => title()}</Text>
+          </Show>
+          <Show when={() => description() !== ""}>
+            <Text style={descriptionStyle}>{() => description()}</Text>
+          </Show>
+        </Column>
+        <Show when={showTrail}>
+          <Row
+            style={{
+              direction: "horizontal",
+              align: "center",
+              gap: 8,
+              wrap: true,
+              minW: 0,
+              maxW: "fill",
+              shrink: 0,
+            }}
+          >
+            {props.action}
+            <Show when={() => Boolean(props.dismissible) || props.onDismiss !== undefined}>
+              <ButtonBase
+                label={props.dismissLabel || (() => "Dismiss")}
+                style={mergeStyle(() => noticeDismissStyle(t(), reduce(), inverted))}
+                onClick={() => {
+                  if (props.onDismiss) props.onDismiss();
+                }}
+              >
+                <UIArcIcon svg={FEEDBACK_DISPLAY_ICONS.X} size={14} accessHidden />
+              </ButtonBase>
+            </Show>
+          </Row>
         </Show>
-        <Show when={() => description() !== ""}>
-          <Text style={descriptionStyle}>{() => description()}</Text>
-        </Show>
-      </Column>
-      {props.action ? <Row style={{ shrink: 0 }}>{props.action}</Row> : null}
-      <Show when={() => Boolean(props.dismissible)}>
-        <ButtonBase
-          label="Dismiss banner"
-          style={mergeStyle(
-            (): StyleSpec => ({
-              w: 26,
-              h: 26,
-              minW: 26,
-              minH: 26,
-              px: 0,
-              py: 0,
-              radius: 8,
-              borderWidth: 0,
-              bg: "#00000000",
-              fg: toneColors(t(), tone).mark,
-              cursor: "pointer",
-              hover: { bg: t().surfaceHover },
-              animate: uiarcMotion(reduce()),
-            })
-          )}
-          onClick={() => {
-            if (props.onDismiss) props.onDismiss();
-          }}
-        >
-          <UIArcIcon name="X" size={13} tone="inherit" />
-        </ButtonBase>
+      </Row>
+      <Show when={() => !inverted}>
+        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().border, shrink: 0 })} />
       </Show>
-    </Row>
+    </Column>
   );
 }

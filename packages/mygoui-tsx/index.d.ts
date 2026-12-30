@@ -787,8 +787,10 @@ export const UIArc: {
   ContextMenu: typeof UIArcContextMenu;
   Menubar: typeof UIArcMenubar;
   Avatar: typeof UIArcAvatar;
+  AvatarGroup: typeof UIArcAvatarGroup;
   Meter: typeof UIArcMeter;
   Progress: typeof UIArcProgress;
+  ProgressWith: typeof UIArcProgressWith;
   ProgressCircle: typeof UIArcProgressCircle;
   Spinner: typeof UIArcSpinner;
   ScrollArea: typeof UIArcScrollArea;
@@ -2140,11 +2142,32 @@ export interface UIArcToastProps extends HeadlessToastProps {
 export interface UIArcMenuProps extends HeadlessMenuProps {}
 export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
 export interface UIArcMenubarProps extends HeadlessMenubarProps {}
+export type UIArcAvatarSize = "sm" | "md" | "lg" | "xl" | "small" | "medium" | "large";
 export interface UIArcAvatarProps extends HeadlessAvatarProps {
-  size?: "small" | "medium" | "large";
+  size?: UIArcAvatarSize;
+  presence?: Reactive<"online" | "offline" | "none">;
+}
+export interface UIArcAvatarItem {
+  name: string;
+  src?: string;
+  presence?: "online" | "offline" | "none";
+}
+export interface UIArcAvatarGroupProps {
+  items: Reactive<UIArcAvatarItem[]>;
+  size?: UIArcAvatarSize;
+  max?: number;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
 }
 export interface UIArcMeterProps extends HeadlessMeterProps {}
-export interface UIArcProgressProps extends HeadlessProgressProps {}
+export interface UIArcProgressProps extends HeadlessProgressProps {
+  showValue?: boolean;
+}
+export interface UIArcProgressWithProps extends HeadlessProgressProps {
+  showValue?: boolean;
+}
 export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}
 export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}
 export interface UIArcSheetProps extends HeadlessBottomSheetProps {
@@ -2251,8 +2274,10 @@ export function UIArcMenu(props: UIArcMenuProps): unknown;
 export function UIArcContextMenu(props: UIArcContextMenuProps): unknown;
 export function UIArcMenubar(props: UIArcMenubarProps): unknown;
 export function UIArcAvatar(props: UIArcAvatarProps): unknown;
+export function UIArcAvatarGroup(props: UIArcAvatarGroupProps): unknown;
 export function UIArcMeter(props: UIArcMeterProps): unknown;
 export function UIArcProgress(props: UIArcProgressProps): unknown;
+export function UIArcProgressWith(props: UIArcProgressWithProps): unknown;
 export function UIArcScrollArea(props?: UIArcScrollAreaProps): unknown;
 export function UIArcSeparator(props?: UIArcSeparatorProps): unknown;
 export function UIArcSheet(props?: UIArcSheetProps): unknown;
@@ -2811,6 +2836,8 @@ export interface UIArcLinkProps extends ComponentBaseProps {
   text?: string | number | (() => string | number);
   children?: unknown;
   href?: string;
+  external?: boolean;
+  tone?: BadgeTone;
   onClick?: (event: EventPayload) => void;
   onActivate?: (href: string) => void;
 }
@@ -2908,15 +2935,21 @@ export function HeadlessCarousel(props: HeadlessCarouselProps): unknown;
 
 type FeedbackTone = "neutral" | "info" | "success" | "warning" | "danger" | "accent";
 
-export interface UIArcBadgeProps extends BadgeProps {}
+export interface UIArcBadgeProps extends BadgeProps {
+  leading?: unknown;
+  trailing?: unknown;
+  content?: unknown;
+}
 export function UIArcBadge(props?: UIArcBadgeProps): unknown;
 
 export interface UIArcKbdProps extends KbdProps {}
 export function UIArcKbd(props?: UIArcKbdProps): unknown;
 
 export interface UIArcStatusDotProps {
-  tone?: FeedbackTone;
-  size?: "small" | "medium" | "large";
+  tone?: BadgeTone;
+  size?: number | "small" | "medium" | "large";
+  pulse?: boolean;
+  breathe?: boolean;
   halo?: boolean;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -2926,13 +2959,16 @@ export interface UIArcStatusDotProps {
 }
 export function UIArcStatusDot(props?: UIArcStatusDotProps): unknown;
 
+export type UIArcBadgePlacement = "top-right" | "top-left" | "bottom-right" | "bottom-left";
 export interface UIArcBadgeAnchorProps {
   children?: unknown;
   count?: Reactive<string | number>;
+  label?: Reactive<string>;
   dot?: boolean;
   tone?: BadgeTone;
+  placement?: UIArcBadgePlacement;
   max?: number;
-  label?: Reactive<string>;
+  hideZero?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   badgeStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
@@ -2943,13 +2979,13 @@ export function UIArcBadgeAnchor(props?: UIArcBadgeAnchorProps): unknown;
 export interface UIArcTagProps {
   text?: string | number | (() => string | number);
   children?: unknown;
-  tone?: FeedbackTone;
-  size?: "small" | "medium";
-  selected?: Reactive<boolean>;
+  tone?: BadgeTone;
+  pill?: boolean;
   removable?: boolean;
   removeLabel?: Reactive<string>;
   onClick?: () => void;
   onRemove?: () => void;
+  onClose?: () => void;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   closeStyle?: StyleSpec | (() => StyleSpec);
@@ -2964,7 +3000,9 @@ export interface UIArcAlertProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  action?: unknown;
   dismissible?: boolean;
+  dismissLabel?: Reactive<string>;
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -2982,7 +3020,10 @@ export interface UIArcCalloutProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   icon?: UIArcIconName;
+  action?: unknown;
   children?: unknown;
+  onDismiss?: () => void;
+  dismissLabel?: Reactive<string>;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -2997,7 +3038,9 @@ export interface UIArcBannerProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   action?: unknown;
+  inverted?: boolean;
   dismissible?: boolean;
+  dismissLabel?: Reactive<string>;
   onDismiss?: () => void;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -3022,6 +3065,7 @@ export interface UIArcProgressCircleProps {
   label?: Reactive<string>;
   format?: (value: number, ratio: number) => string;
   showValue?: boolean;
+  tone?: BadgeTone;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -3048,7 +3092,9 @@ export function UIArcSkeleton(props?: UIArcSkeletonProps): unknown;
 
 export interface UIArcLoadingOverlayProps {
   loading?: Reactive<boolean>;
+  visible?: Reactive<boolean>;
   label?: Reactive<string>;
+  showLabel?: boolean;
   children?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   overlayStyle?: StyleSpec | (() => StyleSpec);
@@ -3072,9 +3118,12 @@ export function UIArcEmptyState(props?: UIArcEmptyStateProps): unknown;
 export type UIArcResultStatus = "success" | "info" | "warning" | "error";
 export interface UIArcResultProps {
   status?: UIArcResultStatus;
+  tone?: FeedbackTone;
   title?: Reactive<string>;
   description?: Reactive<string>;
   extra?: unknown;
+  actions?: unknown;
+  content?: unknown;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;

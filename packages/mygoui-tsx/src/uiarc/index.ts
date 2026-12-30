@@ -179,9 +179,9 @@ import { UIArcToastStack } from "./toast-stack";
 import { UIArcMenu } from "./menu";
 import { UIArcContextMenu } from "./context-menu";
 import { UIArcMenubar } from "./menubar";
-import { UIArcAvatar } from "./avatar";
+import { UIArcAvatar, UIArcAvatarGroup } from "./avatar";
 import { UIArcMeter } from "./meter";
-import { UIArcProgress } from "./progress";
+import { UIArcProgress, UIArcProgressWith } from "./progress";
 import { UIArcProgressCircle } from "./progress-circle";
 import { UIArcSpinner } from "./spinner";
 import { UIArcScrollArea } from "./scroll-area";
@@ -314,8 +314,10 @@ export const UIArc = {
   ContextMenu: UIArcContextMenu,
   Menubar: UIArcMenubar,
   Avatar: UIArcAvatar,
+  AvatarGroup: UIArcAvatarGroup,
   Meter: UIArcMeter,
   Progress: UIArcProgress,
+  ProgressWith: UIArcProgressWith,
   ProgressCircle: UIArcProgressCircle,
   Spinner: UIArcSpinner,
   ScrollArea: UIArcScrollArea,

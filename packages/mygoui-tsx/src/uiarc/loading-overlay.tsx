@@ -2,13 +2,17 @@ import { Box, Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { alpha, TypeScale } from "../theme";
+import { alpha, MotionTokens, TypeScale } from "../theme";
 import { UIArcSpinner } from "./spinner";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcLoadingOverlayProps {
   loading?: Reactive<boolean>;
+  /** Alias of `loading` matching the reference `visible` option. */
+  visible?: Reactive<boolean>;
   label?: Reactive<string>;
+  /** Render the raised label card around the spinner; defaults to false. */
+  showLabel?: boolean;
   children?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   overlayStyle?: StyleSpec | (() => StyleSpec);
@@ -16,49 +20,88 @@ export interface UIArcLoadingOverlayProps {
   key?: string | number;
 }
 
-/** Wrap content with an overlaid loading scrim and centered spinner. */
+/** Wrap content with a Surface.Alpha(.72) scrim and centered Large spinner. */
 export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unknown {
-  const { t } = uiarcTheme();
-  const loading = () => boolOf(props.loading === undefined ? true : props.loading);
+  const { t, reduce } = uiarcTheme();
+  const source = props.loading !== undefined ? props.loading : props.visible;
+  const loading = () => boolOf(source === undefined ? true : source);
   const label = () => strOf(props.label) || "Loading";
   const style = mergeStyle(
     (): StyleSpec => ({
       position: "relative",
       w: "fill",
       minW: 0,
+      minH: 0,
       gap: 0,
-      overflow: "clip",
-      radius: 14,
     }),
     props.style
   );
+  const contentStyle: StyleSpec = {
+    w: "fill",
+    grow: 1,
+    minW: 0,
+    minH: 0,
+  };
   const overlayStyle = mergeStyle(
     (): StyleSpec => ({
       position: "absolute",
       top: 0,
+      right: 0,
+      bottom: 0,
       left: 0,
-      w: "fill",
-      h: "fill",
-      zIndex: 5,
-      direction: "horizontal",
       align: "center",
       justify: "center",
-      gap: 8,
-      bg: alpha(t().background, 0.72),
-      radius: 14,
+      bg: alpha(t().surface, 0.72),
+      animate: {
+        duration: reduce() ? 0 : MotionTokens.duration.fast,
+        easing: MotionTokens.ease.standard,
+        opacity: true,
+        nonMotion: true,
+      },
     }),
     props.overlayStyle
   );
+  const labelCardStyle = mergeStyle(
+    (): StyleSpec => ({
+      align: "center",
+      gap: 8,
+      px: 18,
+      py: 14,
+      radius: 18,
+      borderWidth: 1,
+      borderColor: t().border,
+      bg: t().surfaceRaised,
+      shadow: t().shadows.raised,
+    })
+  );
   return (
     <Box label={props.label} style={style} hidden={props.hidden} key={props.key}>
-      {props.children}
+      <Column style={contentStyle}>{props.children}</Column>
       <Show when={loading}>
-        <Column role="status" label={props.label || "Loading"} style={overlayStyle}>
-          <UIArcSpinner size="medium" label={props.label || "Loading"} />
-          <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: TypeScale.xs, fontWeight: 500, noWrap: true })}>
-            {() => label()}
-          </Text>
-        </Column>
+        <Box
+          role="status"
+          label={props.label || "Loading"}
+          style={overlayStyle}
+          onClick={() => undefined}
+        >
+          {props.showLabel ? (
+            <Column style={labelCardStyle}>
+              <UIArcSpinner size="large" label={label} />
+              <Text
+                style={(): StyleSpec => ({
+                  fg: t().textSecondary,
+                  fontSize: TypeScale.sm,
+                  fontWeight: TypeScale.labelWeight,
+                  noWrap: true,
+                })}
+              >
+                {() => label()}
+              </Text>
+            </Column>
+          ) : (
+            <UIArcSpinner size="large" label={label} />
+          )}
+        </Box>
       </Show>
     </Box>
   );

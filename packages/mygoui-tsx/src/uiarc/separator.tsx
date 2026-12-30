@@ -4,17 +4,16 @@ import {
   type HeadlessSeparatorProps,
 } from "../headless/display/index";
 import { mergeStyle } from "../shared/style";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}
 
-/** UIArc separator: hairline rule that follows light/dark theme tokens. */
+/** UIArc separator: 1px BorderSubtle divider that follows light/dark tokens. */
 export function UIArcSeparator(props: UIArcSeparatorProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
-      bg: t().border,
-      animate: uiarcMotion(reduce()),
+      bg: t().borderSubtle,
     }),
     props.style
   );
