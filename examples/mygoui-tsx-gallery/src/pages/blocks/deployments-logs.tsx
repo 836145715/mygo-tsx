@@ -3,19 +3,24 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Browse deployments, filter failed releases and inspect monospace build logs.",
-    code: "import { DeploymentsLogsBlock } from \"mygoui-tsx\";\n\n<DeploymentsLogsBlock />",
+    summary: "Environment deployment cards with Snippet commit refs, ConfirmMorph rollbacks, LogViewer, and DiffViewer tabs.",
+    keywords: "deployments logs diffviewer logviewer confirmmorph snippet",
+    whenToUse: [
+      "Combine release status and guarded rollback controls with live-filterable log streams and config diffs.",
+    ],
+    code: `kit.ConfirmMorph("Rollback", rollbackFn, kit.ConfirmMorphOptions{Destructive: true})
+kit.LogViewer(logs, kit.LogViewerOptions{MaxHeight: 220})
+kit.DiffViewer(oldCfg, newCfg, kit.DiffViewerOptions{Filename: "deploy.yaml"})`,
     api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "filter / selection", type: "internal signals", defaultValue: "All / v2.8.1", description: "Filter to failed deployments and select a row to view logs." },
+      { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
+      { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
     ],
     keyboard: [
-    { keys: "Enter / Space", description: "Select a deployment row." },
-    { keys: "Arrow keys", description: "Move across the All / Failed filter." },
+      { keys: "Tab / Shift+Tab", description: "Move across deployment cards, rollback actions, tabs and log output." },
+      { keys: "Enter / Space", description: "Select a deployment environment, copy a commit ref, roll back or redeploy." },
     ],
-    accessibility: "Deployment rows are named buttons; log lines are plain readable text with semantic added/removed colors plus +/− markers.",
-    related: ["Release readiness", "Code review", "UIArc Toggle group"],
+    accessibility: "Deployment cards are named radios with status pills, the inspector tabs expose selected state, and logs announce timestamp, level and message rows.",
+    related: ["Release readiness", "Code review", "UIArc Log viewer"],
   },
   () => <DeploymentsLogsBlock />
 );

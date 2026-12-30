@@ -1,200 +1,240 @@
-import { Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
-import { Badge } from "../components/badge";
-import { Kbd } from "../components/kbd";
+import { Box, Column, For, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton } from "../uiarc/button";
-import { UIArcInput } from "../uiarc/input";
+import { UIArcButtonGroup } from "../uiarc/button-group";
+import { UIArcNotificationCenter } from "../uiarc/notification-center";
+import { UIArcPopover } from "../uiarc/popover";
+import { UIArcShortcutRecorder } from "../uiarc/shortcut-recorder";
+import { UIArcToolbarBar } from "../uiarc/toolbar-status-bar";
 import {
-  type CompositionBaseProps,
-  SectionHeader,
-  SelectableRow,
-  Surface,
-  useCompositionView,
-} from "./shared";
+  BlockFrame,
+  BlockIcon,
+  BlockKeyValue,
+  BlockMuted,
+  BlockPropertyList,
+  BlockSeparator,
+  BlockToastOutlet,
+  TogglePill,
+  useBlockToasts,
+} from "./block-kit";
+import { type CompositionBaseProps, useCompositionView } from "./shared";
 
 export interface CommandNotificationsBlockProps extends CompositionBaseProps {}
 
-interface CommandDef {
-  id: string;
-  label: string;
-  hint: string;
-  shortcut: string;
-}
-
-interface Notice {
+interface NotificationRow {
   id: string;
   title: string;
-  tone: "info" | "success" | "warning";
+  description?: string;
+  time?: string;
+  tone?: "success" | "info" | "warning" | "danger" | "neutral";
+  read?: boolean;
 }
 
-const COMMANDS: CommandDef[] = [
-  { id: "deploy", label: "Open deployments", hint: "View builds and logs", shortcut: "G D" },
-  { id: "invite", label: "Invite teammate", hint: "Send a workspace invitation", shortcut: "I" },
-  { id: "theme", label: "Toggle theme", hint: "Switch light and dark appearance", shortcut: "T" },
-  { id: "palette", label: "Change accent", hint: "Cycle the UIArc accent palette", shortcut: "A" },
-];
+const VIEWS = ["Workspace ready", "Recent deployments", "Audit stream", "Shortcut map"];
 
 export function CommandNotificationsBlock(props: CommandNotificationsBlockProps = {}) {
-  const { t, compact } = useCompositionView();
-  const query = signal("");
-  const selectedId = signal("deploy");
-  const notices = signal<Notice[]>([
-    { id: "n1", title: "Deployment v2.8.1 finished successfully", tone: "success" },
-    { id: "n2", title: "Priya requested changes on PR #482", tone: "warning" },
+  const { t } = useCompositionView();
+  const toasts = useBlockToasts();
+  const shortcut = signal("Cmd+Shift+P");
+  const notifOpen = signal(false);
+  const histIdx = signal(0);
+  const unreadOnly = signal(false);
+  const notifications = signal<NotificationRow[]>([
+    { id: "n-1", title: "Release v0.5.1 published", description: "All 3 target builds passed verification.", time: "2m", tone: "success" },
+    { id: "n-2", title: "Inference Pool scaled", description: "Added 2 GPU workers in us-east-1.", time: "14m", tone: "info" },
+    { id: "n-3", title: "Webhook latency spike", description: "eu-west-1 endpoint averaged 240 ms.", time: "1h", tone: "warning", read: true },
   ]);
-  const counter = signal(2);
-  const status = signal("Ready for a command");
-  const filtered = () => {
-    const q = query.get().trim().toLowerCase();
-    if (!q) return COMMANDS;
-    return COMMANDS.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)
-    );
-  };
-  const selected = () => filtered().find((c) => c.id === selectedId.get()) || filtered()[0] || COMMANDS[0];
-  const runSelected = () => {
-    const cmd = selected();
-    status.set(`Ran: ${cmd.label}`);
-    const id = "n" + (counter.get() + 1);
-    counter.set(counter.get() + 1);
-    notices.update((list) => [
-      { id, title: `Command “${cmd.label}” completed`, tone: "info" },
-      ...list,
-    ]);
-  };
-  const clear = () => {
-    notices.set([]);
-    status.set("Notifications cleared");
+  let pushSeq = 4;
+
+  const unreadCount = (): number => notifications.get().filter((n) => !n.read).length;
+  const filteredNotifs = (): NotificationRow[] => {
+    if (!unreadOnly.get()) return notifications.get();
+    return notifications.get().filter((n) => !n.read);
   };
 
+  const markAllRead = () => {
+    notifications.update((list) => list.map((n) => ({ ...n, read: true })));
+  };
+  const clearRead = () => {
+    notifications.update((list) => list.filter((n) => !n.read));
+  };
+
+  const arrowButton = (
+    dir: "left" | "right",
+    label: string,
+    disabled: () => boolean,
+    onClick: () => void
+  ) => (
+    <UIArcButton
+      label={label}
+      variant="secondary"
+      size="small"
+      disabled={disabled}
+      style={{ px: 10 }}
+      onClick={onClick}
+    >
+      <BlockIcon name={dir === "left" ? "ChevronLeft" : "ChevronRight"} size={14} />
+    </UIArcButton>
+  );
+
   return (
-    <Surface label={props.label} style={props.style}>
-      <SectionHeader
-        title="Command & notifications"
-        subtitle="Searchable command palette with an inline notification tray"
-        trailing={<Badge tone="info" size="small">{() => `${notices.get().length} notices`}</Badge>}
-      />
-      <Row
+    <BlockFrame label={props.label} style={props.style}>
+      <Box
         style={() => ({
           w: "fill",
           minW: 0,
-          gap: 10,
-          align: "start",
-          direction: compact() ? "vertical" : "horizontal",
+          radius: 12,
+          borderWidth: 1,
+          borderColor: t().border,
+          overflow: "clip",
         })}
       >
-        <Column style={{ grow: 1, minW: 0, gap: 8 }}>
-          <UIArcInput
-            label="Search commands"
-            placeholder="Search commands…"
-            search
-            value={query}
-            style={{ w: "fill", minW: 0 }}
-          />
-          <Column
-            style={() => ({
-              w: "fill",
-              minW: 0,
-              gap: 4,
-              p: 6,
-              radius: 12,
-              borderWidth: 1,
-              borderColor: t().borderSubtle,
-              bg: t().surfaceMuted,
-            })}
-          >
-            <Row style={{ w: "fill", minW: 0, align: "center", justify: "spaceBetween", px: 4 }}>
-              <Text style={() => ({ fg: t().textMuted, fontSize: 10, fontWeight: 500, noWrap: true })}>
-                COMMANDS
-              </Text>
-              <Text style={() => ({ fg: t().textMuted, fontSize: 10, noWrap: true })}>
-                {() => `${filtered().length} results`}
-              </Text>
-            </Row>
-            <For each={() => filtered()} key={(c: CommandDef) => c.id}>
-              {(cmd: CommandDef) => (
-                <SelectableRow
-                  label={`command-${cmd.id}`}
-                  active={() => selectedId.get() === cmd.id}
-                  onClick={() => {
-                    selectedId.set(cmd.id);
-                    status.set(`Selected: ${cmd.label}`);
-                  }}
-                  padding={7}
-                >
-                  <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", justify: "spaceBetween" }}>
-                    <Column style={{ minW: 0, gap: 1, grow: 1 }}>
-                      <Text style={() => ({ fg: t().foreground, fontSize: 12, fontWeight: 500, noWrap: true })}>
-                        {cmd.label}
-                      </Text>
-                      <Text style={() => ({ fg: t().textMuted, fontSize: 10, noWrap: true })}>
-                        {cmd.hint}
-                      </Text>
-                    </Column>
-                    <Kbd subtle>{cmd.shortcut}</Kbd>
-                  </Row>
-                </SelectableRow>
-              )}
-            </For>
-            <Show when={() => filtered().length === 0}>
-              <Text style={() => ({ fg: t().textMuted, fontSize: 11, px: 4, py: 6, noWrap: false })}>
-                No commands match that search.
-              </Text>
-            </Show>
-          </Column>
-          <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", wrap: true }}>
-            <UIArcButton label="Run command" text="Run command" variant="primary" size="small" onClick={runSelected} />
-            <Text style={() => ({ fg: t().textMuted, fontSize: 11, lineHeight: 1.4, noWrap: false, grow: 1, minW: 0 })}>
-              {() => status.get()}
-            </Text>
-          </Row>
-        </Column>
-        <Column
-          style={() => ({
-            w: compact() ? "fill" : 230,
-            minW: 0,
-            p: 10,
-            gap: 8,
-            radius: 12,
-            borderWidth: 1,
-            borderColor: t().borderSubtle,
-            bg: t().surfaceMuted,
-          })}
-        >
-          <Row style={{ w: "fill", minW: 0, gap: 8, align: "center", justify: "spaceBetween" }}>
-            <Text style={{ fg: t().textMuted, fontSize: 11, fontWeight: 500, noWrap: true }}>
-              NOTIFICATIONS
-            </Text>
-            <UIArcButton label="Clear notifications" text="Clear" variant="ghost" size="small" onClick={clear} />
-          </Row>
-          <Show when={() => notices.get().length === 0}>
-            <Text style={() => ({ fg: t().textMuted, fontSize: 11, lineHeight: 1.4, noWrap: false })}>
-              You are all caught up.
-            </Text>
-          </Show>
-          <For each={() => notices.get()} key={(n: Notice) => n.id}>
-            {(notice: Notice) => (
-              <Row
-                style={() => ({
-                  w: "fill",
-                  minW: 0,
-                  p: 8,
-                  gap: 6,
-                  radius: 9,
-                  borderWidth: 1,
-                  borderColor: t().border,
-                  bg: t().surface,
-                  align: "start",
-                })}
+        <UIArcToolbarBar
+          label="Desktop command toolbar"
+          style={() => ({ radius: 0, borderWidth: 0, px: 10, py: 6, bg: t().surface })}
+          trailing={
+            <>
+              <UIArcShortcutRecorder
+                label="Command shortcut"
+                value={shortcut}
+                placeholder="Record shortcut"
+                recordLabel="Record shortcut"
+                style={{ minW: 175 }}
+                triggerStyle={{ minW: 175, h: 32, minH: 32 }}
+              />
+              <UIArcPopover
+                anchor="Activity inbox"
+                label="Activity inbox"
+                open={notifOpen}
+                onOpenChange={(open: boolean) => notifOpen.set(open)}
+                placement="bottom"
+                align="end"
+                style={{ p: 0, minW: 320, maxW: 340, radius: 16 }}
               >
-                <Badge tone={notice.tone} size="small" dot />
-                <Text style={() => ({ fg: t().textSecondary, fontSize: 11, lineHeight: 1.4, noWrap: false, grow: 1, minW: 0 })}>
-                  {notice.title}
-                </Text>
-              </Row>
-            )}
-          </For>
-        </Column>
+                <UIArcNotificationCenter
+                  label="Activity inbox"
+                  notifications={notifications}
+                  onChange={(items: any[]) => notifications.set(items as NotificationRow[])}
+                  style={{ w: 320, maxW: 320, borderWidth: 0, radius: 0, bg: "#00000000" }}
+                />
+              </UIArcPopover>
+            </>
+          }
+        >
+          <Row style={{ direction: "horizontal", align: "center", gap: 4 }}>
+            {arrowButton("left", "Back", () => histIdx.get() <= 0, () => {
+              if (histIdx.get() > 0) histIdx.set(histIdx.get() - 1);
+            })}
+            {arrowButton("right", "Forward", () => histIdx.get() >= VIEWS.length - 1, () => {
+              if (histIdx.get() < VIEWS.length - 1) histIdx.set(histIdx.get() + 1);
+            })}
+            <UIArcButtonGroup label="History controls" gap={4}>
+              <UIArcButton
+                label="Next view"
+                variant="secondary"
+                size="small"
+                style={{ px: 10 }}
+                onClick={() => histIdx.set((histIdx.get() + 1) % VIEWS.length)}
+              >
+                <BlockIcon name="ArrowRight" size={14} />
+              </UIArcButton>
+              <UIArcButton
+                label="Sync"
+                variant="secondary"
+                size="small"
+                style={{ px: 10 }}
+                onClick={() => toasts.push("Synchronized " + VIEWS[histIdx.get()])}
+              >
+                <BlockIcon name="RefreshCw" size={14} />
+              </UIArcButton>
+            </UIArcButtonGroup>
+          </Row>
+        </UIArcToolbarBar>
+      </Box>
+
+      <Row style={{ w: "fill", minW: 0, direction: "horizontal", wrap: true, gap: 8, align: "center" }}>
+        <TogglePill
+          label="Unread only"
+          icon="BellDot"
+          active={() => unreadOnly.get()}
+          onClick={() => unreadOnly.set(!unreadOnly.get())}
+          height={30}
+        />
+        <UIArcButton
+          label="Mark all read"
+          text="Mark all read"
+          variant="secondary"
+          size="small"
+          disabled={() => unreadCount() === 0}
+          onClick={markAllRead}
+        />
+        <UIArcButton label="Clear read" text="Clear read" variant="ghost" size="small" onClick={clearRead} />
+        <UIArcButton
+          label="Info toast"
+          text="Info toast"
+          variant="secondary"
+          size="small"
+          onClick={() => toasts.push("Indexing workspace symbols", { description: "Background worker active", type: "info" })}
+        />
+        <UIArcButton
+          label="Success toast"
+          text="Success toast"
+          variant="secondary"
+          size="small"
+          onClick={() => toasts.push("Artifact signed and cached", { type: "success" })}
+        />
+        <UIArcButton
+          label="Warning toast"
+          text="Warning toast"
+          variant="secondary"
+          size="small"
+          onClick={() => toasts.push("Cache reached 85% capacity", { type: "warning" })}
+        />
+        <UIArcButton
+          label="Push notification"
+          text="Push notification"
+          variant="primary"
+          size="small"
+          leading={<BlockIcon name="Bell" size={13} />}
+          onClick={() => {
+            pushSeq++;
+            notifications.update((list) => [
+              {
+                id: `n-${pushSeq}`,
+                title: `Build #${140 + pushSeq} completed`,
+                description: "macOS, Linux, and Wasm artifacts verified.",
+                time: "Just now",
+                tone: "success",
+              },
+              ...list,
+            ]);
+          }}
+        />
       </Row>
-    </Surface>
+
+      <Column style={{ w: "fill", minW: 0, gap: 6 }}>
+        <For each={filteredNotifs} key={(n: NotificationRow) => n.id}>
+          {(n: NotificationRow) => (
+            <BlockMuted padding={8} gap={4} radius={8} style={{ px: 10 }}>
+              <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>
+                <Text style={() => ({ fg: t().foreground, fontSize: 12, fontWeight: 500, noWrap: true })}>{n.title}</Text>
+                <Text style={() => ({ fg: t().textMuted, fontSize: 12, fontFeatures: "tnum", noWrap: true })}>{n.time || ""}</Text>
+              </Row>
+            </BlockMuted>
+          )}
+        </For>
+      </Column>
+
+      <BlockPropertyList>
+        <BlockKeyValue
+          label="History route"
+          value={() => `${VIEWS[histIdx.get()]} (${histIdx.get() + 1}/${VIEWS.length})`}
+        />
+        <BlockSeparator />
+        <BlockKeyValue label="Recorded shortcut" value={() => shortcut.get()} />
+        <BlockSeparator />
+        <BlockKeyValue label="Unread notifications" value={() => String(unreadCount())} />
+      </BlockPropertyList>
+      <BlockToastOutlet toasts={toasts.toasts} remove={toasts.remove} />
+    </BlockFrame>
   );
 }
