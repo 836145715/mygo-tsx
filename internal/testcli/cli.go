@@ -68,7 +68,7 @@ func buildCLI() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum, err := sourceFingerprint(root)
+	sum, err := cachedSourceFingerprint(root)
 	if err != nil {
 		return "", err
 	}

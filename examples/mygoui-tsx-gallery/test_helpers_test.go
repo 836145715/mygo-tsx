@@ -28,23 +28,21 @@ func repoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
 }
 
-func buildExampleUI(t *testing.T, entryName, outName string) string {
+func buildExampleUI(t *testing.T, entryName, outName string, envOverride ...string) string {
 	t.Helper()
 	root := repoRoot(t)
-	entry := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", entryName)
-	out := filepath.Join(t.TempDir(), outName)
-	testcli.Build(t, root, entry, out)
-	return out
+	entry := filepath.Join("examples", "mygoui-tsx-gallery", "src", entryName)
+	return testcli.BuildCached(t, root, entry, outName, envOverride)
 }
 
 func buildGalleryUI(t *testing.T) string {
 	t.Helper()
-	return buildExampleUI(t, "ui.tsx", "ui.js")
+	return buildExampleUI(t, "ui.tsx", "ui.js", "MYGO_TSX_GALLERY_UI", "MYGO_TSX_UI")
 }
 
 func buildLabUI(t *testing.T) string {
 	t.Helper()
-	return buildExampleUI(t, "lab.tsx", "lab.js")
+	return buildExampleUI(t, "lab.tsx", "lab.js", "MYGO_TSX_GALLERY_LAB_UI")
 }
 
 func waitGallery(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) {
