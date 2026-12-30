@@ -130,6 +130,62 @@ func TestCheckGalleryCatalogReportsMalformedExpression(t *testing.T) {
 	}
 }
 
+func TestCheckGalleryCatalogAcceptsUIArcPagesDirectory(t *testing.T) {
+	root := makeGalleryFixture(t)
+	oldUIArc := `const UIARC_GROUPS = [
+  g("controls", "Controls", true, [
+    p("button", "Button", true),
+  ]),
+];`
+	newUIArc := `const UIARC_GROUPS = [
+  g("controls", "Controls", true, [
+    p("button", "Button", true),
+    p("extra", "Extra", true),
+  ]),
+];`
+	src := strings.Replace(galleryFixtureCatalog, oldUIArc, newUIArc, 1)
+	src = strings.Replace(src, `"button": "button",`, "\"button\": \"button\",\n  \"extra\": \"extra\",", 1)
+	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uiarcDir := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
+	if err := os.MkdirAll(uiarcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extraPath := filepath.Join(uiarcDir, "extra.tsx")
+	if err := os.WriteFile(extraPath, []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeDocs := func(count string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "docs", "notes", "CURRENT.md"), []byte("Headless 1/2 pages; UIArc "+count+" pages;\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range []string{"examples/mygoui-tsx-gallery/README.md", "packages/mygoui-tsx/README.md"} {
+			text := "Headless 1/2 (1 组 / 2), UIArc " + count + " (1 组 / " + strings.Split(count, "/")[1] + "), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n"
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	writeDocs("2/2")
+	issues, _, counts := CheckGalleryCatalog(root)
+	if len(issues) != 0 {
+		t.Fatalf("issues with pages/uiarc page = %#v", issues)
+	}
+	if counts["uiarc"].Implemented != 2 || counts["uiarc"].Total != 2 {
+		t.Fatalf("uiarc counts = %+v", counts["uiarc"])
+	}
+	if err := os.Remove(extraPath); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, _ = CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, `UIArc catalog marks "extra" implemented but mapped module "extra" has no pages/controls/extra.tsx or pages/uiarc/extra.tsx`) {
+		t.Fatalf("missing uiarc page not reported:\n%s", joined)
+	}
+}
+
 func TestCheckGalleryCatalogReportsMissingPage(t *testing.T) {
 	root := makeGalleryFixture(t)
 	if err := os.Remove(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "controls", "button.tsx")); err != nil {
