@@ -1112,9 +1112,9 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-plan-billing: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Plan & billing") && tt.HasExactText("Subscription summary, usage limits and plan changes") &&
-			tt.HasText("Scale")
-	}, "Blocks Plan & billing page")
+		return tt.HasExactText("Subscription & quotas") && tt.HasExactText("Switch billing cadence or compare tier allowances") &&
+			tt.HasText("Team")
+	}, "Blocks Subscription & quotas page")
 
 	// Screens dataset: 7 groups / 12 real composed screen pages.
 	if err := tt.Click("tab-Screens"); err != nil {
