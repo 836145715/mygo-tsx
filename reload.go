@@ -324,6 +324,7 @@ func (ins *Instance) Reload(ctx context.Context, src ModuleSource) error {
 	ins.active.Store(sess)
 	stagedDisp.Commit()
 	ins.adapter.PushWindowSize()
+	ins.adapter.PushWindowState()
 	ins.errMu.Lock()
 	ins.err = nil
 	ins.errMu.Unlock()

@@ -42,10 +42,11 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	}
 
 	adapter := mygo.NewAdapter(mygo.Options{
-		DevMode:        e.opts.DevMode,
-		Widgets:        e.reg.Widgets(),
-		Streams:        e.reg,
-		TrustedShaders: e.opts.TrustCustomShaders,
+		DevMode:           e.opts.DevMode,
+		Widgets:           e.reg.Widgets(),
+		Streams:           e.reg,
+		TrustedShaders:    e.opts.TrustCustomShaders,
+		EnableHostActions: e.opts.EnableHostActions,
 	})
 	inst := &Instance{engine: e, id: id, adapter: adapter, lifecycle: newCtxLock(), lastOpts: opts}
 	inst.store = newInstanceStore(inst)
@@ -80,6 +81,11 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 			cur.DispatchWindowSize(w, h)
 		}
 	})
+	adapter.SetOnWindowState(func(state protocol.HostWindowState) {
+		if cur := inst.active.Load(); cur != nil {
+			cur.DispatchWindowState(state)
+		}
+	})
 	adapter.SetOnReload(func() {
 		go func() {
 			src, ok := inst.lastSource()
@@ -103,5 +109,6 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 	// The fresh Session mounted before Render binds a size; replay the
 	// current content size once its windowSize() subscriber exists.
 	adapter.PushWindowSize()
+	adapter.PushWindowState()
 	return inst, nil
 }
