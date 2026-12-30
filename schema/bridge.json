@@ -1,0 +1,907 @@
+{
+  "version": 1,
+  "module": "__mygo_bridge",
+  "description": "JS <-> Go runtime bridge contract for the virtual __mygo_bridge module. Single source for generated TypeScript declarations, the core test stub and the Go handler contract.",
+  "types": [
+    {
+      "name": "StyleTable",
+      "ts": "type StyleTable = Record<number, unknown>;",
+      "description": "Static style table keyed by style ID."
+    },
+    {
+      "name": "NodeProps",
+      "ts": "type NodeProps = Record<string, unknown>;",
+      "description": "Props JSON object sent when creating a host node."
+    },
+    {
+      "name": "FocusOptions",
+      "ts": "interface FocusOptions {\n    preventScroll?: boolean;\n    focusVisible?: boolean;\n    noRing?: boolean;\n  }",
+      "description": "Options for focusing a host node."
+    },
+    {
+      "name": "NodeBounds",
+      "ts": "interface NodeBounds {\n    x: number;\n    y: number;\n    width: number;\n    height: number;\n  }",
+      "description": "Element bounds in host window DIPs."
+    },
+    {
+      "name": "NodeBoundsResult",
+      "ts": "interface NodeBoundsResult extends NodeBounds {\n    valid: boolean;\n  }",
+      "description": "JSON returned by nodeBounds: cached last-frame bounds plus a validity flag."
+    },
+    {
+      "name": "ScrollAlign",
+      "ts": "type ScrollAlign = \"nearest\" | \"start\" | \"center\" | \"end\";"
+    },
+    {
+      "name": "ScrollIntoViewOptions",
+      "ts": "interface ScrollIntoViewOptions {\n    align?: ScrollAlign;\n    nearestContainer?: boolean;\n    animation?: unknown;\n  }",
+      "description": "Options for scrolling a node into view."
+    },
+    {
+      "name": "ScrollOffset",
+      "ts": "interface ScrollOffset {\n    x: number;\n    y: number;\n  }"
+    },
+    {
+      "name": "ScrollSize",
+      "ts": "interface ScrollSize {\n    width: number;\n    height: number;\n  }"
+    },
+    {
+      "name": "ScrollEdges",
+      "ts": "interface ScrollEdges {\n    top: boolean;\n    bottom: boolean;\n    left: boolean;\n    right: boolean;\n    atStart: boolean;\n    atEnd: boolean;\n  }"
+    },
+    {
+      "name": "ScrollMetrics",
+      "ts": "interface ScrollMetrics {\n    offset: ScrollOffset;\n    maxOffset: ScrollOffset;\n    viewport: ScrollSize;\n    content: ScrollSize;\n    edges: ScrollEdges;\n    scrolling: boolean;\n  }",
+      "description": "Last-frame scroll metrics of a scroll container."
+    },
+    {
+      "name": "ScrollMetricsSnapshot",
+      "ts": "interface ScrollMetricsSnapshot extends ScrollMetrics {\n    valid: boolean;\n  }",
+      "description": "JSON returned by scrollMetrics: metrics plus a validity flag."
+    },
+    {
+      "name": "ScrollMetricsEvent",
+      "ts": "interface ScrollMetricsEvent extends ScrollMetrics {\n    type: string;\n    target: number;\n    valid?: boolean;\n  }",
+      "description": "Payload for scroll, scrollmetrics, viewportchange, contentchange and edgeschange events."
+    },
+    {
+      "name": "ScrollToOptions",
+      "ts": "interface ScrollToOptions {\n    x?: number | \"end\";\n    y?: number | \"end\";\n    animated?: boolean;\n    animation?: unknown;\n  }"
+    },
+    {
+      "name": "ScrollByOptions",
+      "ts": "interface ScrollByOptions {\n    x?: number;\n    y?: number;\n    animated?: boolean;\n    animation?: unknown;\n  }"
+    },
+    {
+      "name": "WindowSizeState",
+      "ts": "interface WindowSizeState {\n    width: number;\n    height: number;\n    ready: boolean;\n  }",
+      "description": "JSON returned by windowSize."
+    },
+    {
+      "name": "WindowSizeEvent",
+      "ts": "interface WindowSizeEvent {\n    width: number;\n    height: number;\n  }",
+      "description": "Payload delivered to subscribeWindowSize callbacks."
+    },
+    {
+      "name": "StoreEntry",
+      "ts": "interface StoreEntry {\n    version: number;\n    value: unknown;\n  }",
+      "description": "JSON entry persisted for one Instance store key."
+    },
+    {
+      "name": "StoreSnapshot",
+      "ts": "type StoreSnapshot = Record<string, StoreEntry>;",
+      "description": "JSON returned by storeSnapshot."
+    },
+    {
+      "name": "StoreContext",
+      "ts": "interface StoreContext {\n    mode: string;\n    generation: number;\n  }",
+      "description": "JSON returned by storeContext."
+    },
+    {
+      "name": "HostCapabilities",
+      "ts": "interface HostCapabilities {\n    available: boolean;\n    clipboard: boolean;\n    openURL: boolean;\n    pickFiles: boolean;\n    fileDrop: boolean;\n    window: boolean;\n  }",
+      "description": "JSON returned by hostCapabilities."
+    },
+    {
+      "name": "HostPointerAccuracy",
+      "ts": "type HostPointerAccuracy = \"fine\" | \"coarse\" | \"none\";"
+    },
+    {
+      "name": "HostWindowPreferences",
+      "ts": "interface HostWindowPreferences {\n    reduceMotion: boolean;\n    reduceTransparency: boolean;\n    highContrast: boolean;\n    alwaysShowScrollbars: boolean;\n    accent: string;\n    textScale: number;\n    pointer: HostPointerAccuracy;\n    anyPointer: HostPointerAccuracy;\n    noHover: boolean;\n    noAnyHover: boolean;\n  }"
+    },
+    {
+      "name": "HostWindowState",
+      "ts": "interface HostWindowState {\n    ready: boolean;\n    preferences: HostWindowPreferences;\n    active: boolean;\n    zoom: number;\n    vibrancy: boolean;\n    hidden: boolean;\n  }",
+      "description": "JSON returned by hostWindowState/hostWindowStateQuery and pushed to hostSubscribeWindowState callbacks."
+    },
+    {
+      "name": "HostFileFilter",
+      "ts": "interface HostFileFilter {\n    name?: string;\n    extensions?: string[];\n    mimeTypes?: string[];\n  }"
+    },
+    {
+      "name": "HostPickFilesOptions",
+      "ts": "interface HostPickFilesOptions {\n    title?: string;\n    defaultPath?: string;\n    buttonLabel?: string;\n    message?: string;\n    directory?: boolean;\n    multiple?: boolean;\n    filters?: HostFileFilter[];\n    showHiddenFiles?: boolean;\n    createDirectories?: boolean;\n    treatPackagesAsDirectories?: boolean;\n  }",
+      "description": "Options JSON accepted by hostPickFiles."
+    },
+    {
+      "name": "HostFileDropEvent",
+      "ts": "interface HostFileDropEvent {\n    paths: string[];\n  }",
+      "description": "Payload delivered to hostSubscribeFileDrop callbacks."
+    },
+    {
+      "name": "BaseEvent",
+      "ts": "interface BaseEvent {\n    type: string;\n    target: number;\n  }",
+      "description": "Default payload shape for node events without extra fields."
+    },
+    {
+      "name": "ChangeEvent",
+      "ts": "interface ChangeEvent extends BaseEvent {\n    type: \"change\";\n    value: unknown;\n    nativeSeq?: number;\n  }"
+    },
+    {
+      "name": "SubmitEvent",
+      "ts": "interface SubmitEvent extends BaseEvent {\n    type: \"submit\";\n    value: unknown;\n  }"
+    },
+    {
+      "name": "KeydownEvent",
+      "ts": "interface KeydownEvent extends BaseEvent {\n    type: \"keydown\";\n    key: string;\n    mods: string[];\n    repeat: boolean;\n  }"
+    },
+    {
+      "name": "PointerEventPayload",
+      "ts": "interface PointerEventPayload extends BaseEvent {\n    type: \"pointer\";\n    kind: string;\n    button: number;\n    x: number;\n    y: number;\n    windowX: number;\n    windowY: number;\n    clicks: number;\n    mods: string[];\n  }"
+    },
+    {
+      "name": "FocusChangeEvent",
+      "ts": "interface FocusChangeEvent extends BaseEvent {\n    type: \"focuschange\";\n    value: boolean;\n  }"
+    },
+    {
+      "name": "ActivateEvent",
+      "ts": "interface ActivateEvent extends BaseEvent {\n    type: \"activate\";\n    value: string;\n    text?: string;\n  }"
+    },
+    {
+      "name": "SelectEvent",
+      "ts": "interface SelectEvent extends BaseEvent {\n    type: \"select\";\n    value: string;\n    label?: string;\n  }"
+    },
+    {
+      "name": "RunClickEvent",
+      "ts": "interface RunClickEvent extends BaseEvent {\n    type: \"runclick\";\n    index: number;\n    text: string;\n    key?: string;\n    url?: string;\n    link?: string;\n  }"
+    }
+  ],
+  "methods": [
+    {
+      "name": "registerStyles",
+      "goHandler": "hostRegisterStyles",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "styles",
+          "type": "StyleTable"
+        }
+      ],
+      "returns": "void",
+      "description": "Registers static style tables keyed by style ID (JSON-encoded by runtime/bridge.js)."
+    },
+    {
+      "name": "createNode",
+      "goHandler": "hostCreateNode",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "props",
+          "type": "NodeProps",
+          "optional": true
+        }
+      ],
+      "returns": "number",
+      "description": "Creates a host node and returns its Session-scoped integer NodeID."
+    },
+    {
+      "name": "createText",
+      "goHandler": "hostCreateText",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "initial",
+          "type": "string"
+        }
+      ],
+      "returns": "number",
+      "description": "Creates a text node and returns its Session-scoped integer NodeID."
+    },
+    {
+      "name": "setProp",
+      "goHandler": "hostSetProp",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "value",
+          "type": "unknown"
+        },
+        {
+          "name": "rev",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Writes one node prop/style/text/stream/controlled-value update with an optional change revision."
+    },
+    {
+      "name": "insertChild",
+      "goHandler": "hostInsertChild",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "parent",
+          "type": "number"
+        },
+        {
+          "name": "child",
+          "type": "number"
+        },
+        {
+          "name": "anchor",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Inserts or moves child under parent before anchor (anchor 0 or omitted appends)."
+    },
+    {
+      "name": "removeChild",
+      "goHandler": "hostRemoveChild",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "parent",
+          "type": "number"
+        },
+        {
+          "name": "child",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Removes child from parent; the Go side unmounts the subtree and releases resources."
+    },
+    {
+      "name": "addEvent",
+      "goHandler": "hostAddEvent",
+      "async": false,
+      "category": "event",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "event",
+          "type": "string"
+        },
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Binds a Session callback id to a native node event."
+    },
+    {
+      "name": "removeEvent",
+      "goHandler": "hostRemoveEvent",
+      "async": false,
+      "category": "event",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "event",
+          "type": "string"
+        },
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Unbinds a callback id from a native node event."
+    },
+    {
+      "name": "batchCommit",
+      "goHandler": "hostBatchCommit",
+      "async": false,
+      "category": "render",
+      "params": [
+        {
+          "name": "ops",
+          "type": "unknown",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Commits buffered ops (or explicit ops) to the UI thread as one batch."
+    },
+    {
+      "name": "reportError",
+      "goHandler": "hostReportError",
+      "async": false,
+      "category": "diagnostics",
+      "params": [
+        {
+          "name": "message",
+          "type": "string"
+        },
+        {
+          "name": "stack",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Reports a JS error to the Session error handler."
+    },
+    {
+      "name": "hmrRegisterSourceMap",
+      "goHandler": "bridgeRegisterHMRSourceMap",
+      "async": false,
+      "category": "hmr",
+      "optionalHost": "DevMode",
+      "params": [
+        {
+          "name": "moduleId",
+          "type": "string"
+        },
+        {
+          "name": "sourceName",
+          "type": "string"
+        },
+        {
+          "name": "lineOffset",
+          "type": "number"
+        },
+        {
+          "name": "mapJSON",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Registers one HMR module source map (DevMode only; no-op in Release)."
+    },
+    {
+      "name": "hmrValidateStyle",
+      "goHandler": "bridgeValidateHMRStyle",
+      "async": false,
+      "category": "hmr",
+      "optionalHost": "StyleValidator",
+      "params": [
+        {
+          "name": "specJson",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Preflights an HMR style-site spec against the adapter StyleValidator."
+    },
+    {
+      "name": "windowSize",
+      "goHandler": "hostWindowSize",
+      "async": false,
+      "category": "window",
+      "optionalHost": "WindowSize",
+      "params": [],
+      "returns": "string",
+      "description": "Returns JSON `{width, height, ready}` as a string (parsed by core window.ts)."
+    },
+    {
+      "name": "subscribeWindowSize",
+      "goHandler": "hostSubscribeWindowSize",
+      "async": false,
+      "category": "window",
+      "optionalHost": "WindowSize",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Subscribes a callback id to window content size updates."
+    },
+    {
+      "name": "storeSnapshot",
+      "goHandler": "bridgeStoreSnapshot",
+      "async": false,
+      "category": "store",
+      "optionalHost": "StoreHost",
+      "params": [],
+      "returns": "string",
+      "description": "Returns the Instance store snapshot JSON object map key -> `{version, value}`."
+    },
+    {
+      "name": "storeContext",
+      "goHandler": "bridgeStoreContext",
+      "async": false,
+      "category": "store",
+      "optionalHost": "StoreHost",
+      "params": [],
+      "returns": "string",
+      "description": "Returns the store bridge context JSON `{mode, generation}`."
+    },
+    {
+      "name": "storeSet",
+      "goHandler": "bridgeStoreSet",
+      "async": false,
+      "category": "store",
+      "optionalHost": "StoreHost",
+      "params": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "entry",
+          "type": "StoreEntry"
+        }
+      ],
+      "returns": "void",
+      "description": "Persists one `{version, value}` store entry (JSON-encoded by runtime/bridge.js)."
+    },
+    {
+      "name": "storeDelete",
+      "goHandler": "bridgeStoreDelete",
+      "async": false,
+      "category": "store",
+      "optionalHost": "StoreHost",
+      "params": [
+        {
+          "name": "key",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Deletes one persisted store key."
+    },
+    {
+      "name": "storeDiagnostic",
+      "goHandler": "bridgeStoreDiagnostic",
+      "async": false,
+      "category": "store",
+      "optionalHost": "StoreHost",
+      "params": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "reason",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Records a store version/reset diagnostic."
+    },
+    {
+      "name": "focusNode",
+      "goHandler": "hostFocusNode",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "options",
+          "type": "FocusOptions",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Focuses a node with optional FocusOptions."
+    },
+    {
+      "name": "setChangedNode",
+      "goHandler": "hostSetChangedNode",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Runs the node's native change handler."
+    },
+    {
+      "name": "nodeBounds",
+      "goHandler": "hostNodeBounds",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        }
+      ],
+      "returns": "string",
+      "description": "Returns JSON `{x, y, width, height, valid}` as a string (parsed by core ref.ts)."
+    },
+    {
+      "name": "scrollIntoView",
+      "goHandler": "hostScrollIntoView",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "options",
+          "type": "ScrollIntoViewOptions",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Scrolls a node into view with optional ScrollIntoViewOptions."
+    },
+    {
+      "name": "scrollTo",
+      "goHandler": "hostScrollTo",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "options",
+          "type": "ScrollToOptions",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Scrolls a scroll container to absolute offsets with ScrollToOptions."
+    },
+    {
+      "name": "scrollBy",
+      "goHandler": "hostScrollBy",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "options",
+          "type": "ScrollByOptions",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Scrolls a scroll container by DIP deltas with ScrollByOptions."
+    },
+    {
+      "name": "scrollMetrics",
+      "goHandler": "hostScrollMetrics",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        }
+      ],
+      "returns": "string",
+      "description": "Returns JSON ScrollMetrics `{offset, maxOffset, viewport, content, edges, scrolling, valid}`."
+    },
+    {
+      "name": "hostCapabilities",
+      "goHandler": "hostCapabilities",
+      "async": false,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "params": [],
+      "returns": "string",
+      "description": "Returns HostCapabilities JSON as a string."
+    },
+    {
+      "name": "hostWindowState",
+      "goHandler": "hostWindowState",
+      "async": false,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "window",
+      "requiresHostActions": false,
+      "params": [],
+      "returns": "string",
+      "description": "Returns HostWindowState JSON as a string (ready=false before the UI context is bound)."
+    },
+    {
+      "name": "hostSubscribeWindowState",
+      "goHandler": "hostSubscribeWindowState",
+      "async": false,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "window",
+      "requiresHostActions": false,
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Subscribes a callback id to window state updates."
+    },
+    {
+      "name": "hostSubscribeFileDrop",
+      "goHandler": "hostSubscribeFileDrop",
+      "async": false,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "fileDrop",
+      "requiresHostActions": true,
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Subscribes a callback id to OS file-drop events (requires HostActions)."
+    },
+    {
+      "name": "hostUnsubscribeFileDrop",
+      "goHandler": "hostUnsubscribeFileDrop",
+      "async": false,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "fileDrop",
+      "requiresHostActions": false,
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Unsubscribes a callback id from OS file-drop events."
+    },
+    {
+      "name": "hostClipboardWriteText",
+      "goHandler": "bridgeClipboardWriteText",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "clipboard",
+      "requiresHostActions": true,
+      "params": [
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ],
+      "returns": "Promise<void>",
+      "description": "Writes text to the host clipboard (requires HostActions)."
+    },
+    {
+      "name": "hostClipboardReadText",
+      "goHandler": "bridgeClipboardReadText",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "clipboard",
+      "requiresHostActions": true,
+      "params": [],
+      "returns": "Promise<string>",
+      "description": "Reads text from the host clipboard (requires HostActions)."
+    },
+    {
+      "name": "hostOpenURL",
+      "goHandler": "bridgeOpenURL",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "openURL",
+      "requiresHostActions": true,
+      "params": [
+        {
+          "name": "url",
+          "type": "string"
+        }
+      ],
+      "returns": "Promise<void>",
+      "description": "Opens an http/https/mailto/tel URL with the system handler (requires HostActions)."
+    },
+    {
+      "name": "hostPickFiles",
+      "goHandler": "bridgePickFiles",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "pickFiles",
+      "requiresHostActions": true,
+      "params": [
+        {
+          "name": "optionsJson",
+          "type": "string"
+        }
+      ],
+      "returns": "Promise<string>",
+      "description": "Opens the native file picker; resolves a JSON array string of picked paths."
+    },
+    {
+      "name": "hostWindowStateQuery",
+      "goHandler": "bridgeWindowStateQuery",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "window",
+      "requiresHostActions": true,
+      "params": [],
+      "returns": "Promise<string>",
+      "description": "Queries HostWindowState JSON as a string (requires HostActions)."
+    },
+    {
+      "name": "hostSetWindowZoom",
+      "goHandler": "bridgeSetWindowZoom",
+      "async": true,
+      "category": "hostAction",
+      "optionalHost": "HostActions",
+      "capability": "window",
+      "requiresHostActions": true,
+      "params": [
+        {
+          "name": "zoom",
+          "type": "number"
+        }
+      ],
+      "returns": "Promise<number>",
+      "description": "Sets content zoom (clamped by the host) and resolves the applied factor."
+    }
+  ],
+  "events": [
+    {
+      "name": "windowSize",
+      "via": "subscribeWindowSize",
+      "payloadType": "WindowSizeEvent"
+    },
+    {
+      "name": "windowState",
+      "via": "hostSubscribeWindowState",
+      "payloadType": "HostWindowState"
+    },
+    {
+      "name": "fileDrop",
+      "via": "hostSubscribeFileDrop",
+      "payloadType": "HostFileDropEvent"
+    },
+    {
+      "name": "change",
+      "via": "addEvent",
+      "payloadType": "ChangeEvent"
+    },
+    {
+      "name": "submit",
+      "via": "addEvent",
+      "payloadType": "SubmitEvent"
+    },
+    {
+      "name": "keydown",
+      "via": "addEvent",
+      "payloadType": "KeydownEvent"
+    },
+    {
+      "name": "pointer",
+      "via": "addEvent",
+      "payloadType": "PointerEventPayload"
+    },
+    {
+      "name": "pointermove",
+      "via": "addEvent",
+      "payloadType": "PointerEventPayload"
+    },
+    {
+      "name": "pointerenter",
+      "via": "addEvent",
+      "payloadType": "PointerEventPayload"
+    },
+    {
+      "name": "pointerleave",
+      "via": "addEvent",
+      "payloadType": "PointerEventPayload"
+    },
+    {
+      "name": "focuschange",
+      "via": "addEvent",
+      "payloadType": "FocusChangeEvent"
+    },
+    {
+      "name": "activate",
+      "via": "addEvent",
+      "payloadType": "ActivateEvent"
+    },
+    {
+      "name": "select",
+      "via": "addEvent",
+      "payloadType": "SelectEvent"
+    },
+    {
+      "name": "runclick",
+      "via": "addEvent",
+      "payloadType": "RunClickEvent"
+    },
+    {
+      "name": "click",
+      "via": "addEvent",
+      "payloadType": "BaseEvent"
+    },
+    {
+      "name": "trigger",
+      "via": "addEvent",
+      "payloadType": "BaseEvent"
+    },
+    {
+      "name": "close",
+      "via": "addEvent",
+      "payloadType": "BaseEvent"
+    },
+    {
+      "name": "scroll",
+      "via": "addEvent",
+      "payloadType": "ScrollMetricsEvent"
+    },
+    {
+      "name": "scrollmetrics",
+      "via": "addEvent",
+      "payloadType": "ScrollMetricsEvent"
+    },
+    {
+      "name": "viewportchange",
+      "via": "addEvent",
+      "payloadType": "ScrollMetricsEvent"
+    },
+    {
+      "name": "contentchange",
+      "via": "addEvent",
+      "payloadType": "ScrollMetricsEvent"
+    },
+    {
+      "name": "edgeschange",
+      "via": "addEvent",
+      "payloadType": "ScrollMetricsEvent"
+    }
+  ]
+}
