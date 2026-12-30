@@ -1,66 +1,126 @@
-import { Column } from "@mygo-tsx/core";
-import type { StyleSpec } from "@mygo-tsx/core";
-import {
-  HeadlessPreviewCard,
-  type HeadlessPreviewCardProps,
-} from "../headless/overlays/index";
+import { Box, Column, Overlay, createRef, onCleanup } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import { useOpenControl } from "../headless/hooks";
+import type { HeadlessPreviewCardProps } from "../headless/overlays/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { UIArcButton } from "./button";
-import { UIArcIcon } from "./icons";
-import { uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
+import { arcPopoverFace, arcPopupMotion } from "./overlay-styles";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {}
+export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {
+  /** Hover-open delay in ms (reference HoverCard preview delay). */
+  delay?: number;
+  /** Hover-close delay in ms. */
+  closeDelay?: number;
+  trigger?: unknown;
+}
 
-/** UIArc preview card: compact trigger that expands an anchored detail card. */
+/** UIArc hover card / preview card: delayed hover popup + click/focus toggle. */
 export function UIArcPreviewCard(props: UIArcPreviewCardProps): unknown {
   const { t, reduce } = uiarcTheme();
+  const triggerRef = createRef<NodeHandle>();
+  const ctrl = useOpenControl({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onChange: props.onOpenChange,
+  });
+  let openTimer: TimerHandle = null;
+  let closeTimer: TimerHandle = null;
+  const clearTimers = () => {
+    cancelTimer(openTimer);
+    cancelTimer(closeTimer);
+    openTimer = null;
+    closeTimer = null;
+  };
+  onCleanup(clearTimers);
+  const cancelOpen = () => {
+    cancelTimer(openTimer);
+    openTimer = null;
+  };
+  const cancelClose = () => {
+    cancelTimer(closeTimer);
+    closeTimer = null;
+  };
+  const scheduleOpen = () => {
+    cancelClose();
+    cancelOpen();
+    openTimer = scheduleTimer(() => {
+      openTimer = null;
+      ctrl.sync(true);
+    }, props.delay === undefined ? 300 : props.delay);
+  };
+  const scheduleClose = () => {
+    cancelOpen();
+    cancelClose();
+    closeTimer = scheduleTimer(() => {
+      closeTimer = null;
+      ctrl.sync(false);
+    }, props.closeDelay === undefined ? 150 : props.closeDelay);
+  };
+  const toggle = () => {
+    clearTimers();
+    ctrl.sync(!ctrl.read());
+  };
   const panelStyle = mergeStyle(
-    (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 14,
-        gap: 6,
-        minW: 220,
-        maxW: 300,
-        radius: 14,
-        shadow: t().shadows.floating,
-        borderWidth: 1,
-        borderColor: t().border,
-      }),
+    (): StyleSpec => arcPopoverFace(t(), { minW: 220, maxW: 300 }),
     props.panelStyle
   );
   const triggerStyle = mergeStyle(
-    () => uiarcTriggerStyle({ h: 36, minH: 36, px: 13 }),
+    (): StyleSpec => ({ h: 36, minH: 36, px: 12, radius: 18 }),
     props.triggerStyle
   );
-  const renderTrigger = (state: { open: () => boolean; toggle: () => void }) => (
-    <UIArcButton
-      label={props.triggerLabel}
-      text={() => strOf(props.triggerLabel)}
-      variant="secondary"
-      style={triggerStyle}
-      trailing={
-        <UIArcIcon
-          name="ChevronDown"
-          size={14}
-          tone="muted"
-          style={() => ({
-            rotate: state.open() ? 180 : 0,
-            animate: { duration: reduce() ? -1 : 140, easing: "easeOut", pose: true },
-          })}
-        />
-      }
-      onClick={state.toggle}
-    />
-  );
+  const state = { open: () => ctrl.read(), toggle };
+  const trigger =
+    props.trigger !== undefined ? (
+      props.trigger
+    ) : props.renderTrigger ? (
+      props.renderTrigger(state)
+    ) : (
+      <UIArcButton
+        label={props.triggerLabel}
+        text={() => strOf(props.triggerLabel)}
+        variant="secondary"
+        size="small"
+        style={triggerStyle}
+        disabled={props.disabled}
+        onClick={toggle}
+      />
+    );
   return (
-    <HeadlessPreviewCard
-      {...props}
-      style={mergeStyle((): StyleSpec => ({ position: "relative", w: "fit" }), props.style)}
-      panelStyle={panelStyle}
-      renderTrigger={props.renderTrigger || renderTrigger}
-    >
-      <Column style={{ w: "fill", minW: 0, gap: 6 }}>{props.children}</Column>
-    </HeadlessPreviewCard>
+    <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
+      <Box
+        ref={(handle: NodeHandle | null) => {
+          triggerRef.current = handle;
+        }}
+        style={{ w: "fit", h: "fit", shrink: 0 }}
+        onPointerEnter={scheduleOpen}
+        onPointerLeave={scheduleClose}
+        onClick={props.trigger !== undefined || props.renderTrigger ? toggle : undefined}
+      >
+        {trigger}
+      </Box>
+      <Overlay
+        open={ctrl.read}
+        onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
+        triggerMode="manual"
+        anchor={triggerRef}
+        placement={props.placement === "top" ? "top" : "bottom"}
+        align="start"
+        offset={6}
+        label={() => strOf(props.label !== undefined ? props.label : props.triggerLabel)}
+        role="group"
+        disabled={props.disabled}
+        motion={arcPopupMotion(reduce())}
+        style={panelStyle}
+      >
+        <Column style={{ w: "fill", minW: 0, gap: 8 }}>{props.children}</Column>
+      </Overlay>
+    </Column>
   );
 }
+
+/** Reference HoverCard alias for the preview card component. */
+export const UIArcHoverCard = UIArcPreviewCard;
+export type UIArcHoverCardProps = UIArcPreviewCardProps;
