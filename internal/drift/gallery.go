@@ -317,6 +317,14 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		}
 	}
 
+	uiarcPages := arrays[sectionVars["uiarc"]]
+	uiarcAllIDs := map[string]bool{}
+	for _, group := range uiarcPages {
+		for _, page := range group.Pages {
+			uiarcAllIDs[page.ID] = true
+		}
+	}
+
 	headlessPages := arrays[sectionVars["headless"]]
 	var headlessImplemented []string
 	for _, group := range headlessPages {
@@ -344,13 +352,12 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		}
 		sort.Strings(pageIDs)
 		for _, id := range pageIDs {
-			if !implSet[id] {
+			if !implSet[id] && !uiarcAllIDs[id] {
 				issues = append(issues, fmt.Sprintf("pages/controls/%s.tsx exists but Headless catalog does not mark %q implemented", id, id))
 			}
 		}
 	}
 
-	uiarcPages := arrays[sectionVars["uiarc"]]
 	var uiarcImplemented []string
 	for _, group := range uiarcPages {
 		for _, page := range group.Pages {
