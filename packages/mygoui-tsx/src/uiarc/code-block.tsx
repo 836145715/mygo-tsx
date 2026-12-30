@@ -1,5 +1,5 @@
-import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, memo, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, RichText, Row, ScrollView, Show, Text, memo, signal } from "@mygo-tsx/core";
+import type { Reactive, RichTextRun, ScrollEdges, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
@@ -50,19 +50,29 @@ export interface UIArcCodeBlockProps {
 const CODE_FONT_SIZE = 13;
 const CODE_ROW_HEIGHT = 22;
 
-function tokenStyle(tk: ReturnType<ReturnType<typeof uiarcTheme>["t"]>, token: SyntaxToken, wrap: boolean): StyleSpec {
+function tokenRun(
+  tk: ReturnType<ReturnType<typeof uiarcTheme>["t"]>,
+  text: string,
+  token: SyntaxToken,
+  key: string,
+  matchBg?: string
+): RichTextRun {
   const color = syntaxTokenColor(token.kind, tk);
-  return {
-    fg: color.fg,
+  const run: RichTextRun = {
+    key,
+    text,
+    color: color.fg,
     fontFamily: "monospace",
     fontSize: CODE_FONT_SIZE,
     lineHeight: CODE_ROW_HEIGHT / CODE_FONT_SIZE,
     fontWeight: color.bold ? 600 : undefined,
-    italic: color.italic || undefined,
-    noWrap: !wrap,
-    wrap,
-    shrink: wrap ? 1 : 0,
   };
+  if (color.italic) run.italic = true;
+  if (matchBg) {
+    run.bg = matchBg;
+    run.radius = 3;
+  }
+  return run;
 }
 
 /** Syntax-highlighted code block with header, line toggle, copy and collapse. */
@@ -83,6 +93,26 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
   const lineNumbersToggle = Boolean(props.lineNumbersToggle);
   const maxLines = props.maxLines && props.maxLines > 0 ? props.maxLines : 0;
   const highlightedSet = new Set<number>(props.highlightLines || []);
+  const scrollOffset = signal({ x: 0, y: 0 });
+  const viewportSize = signal({ width: 0, height: 0 });
+  const contentSize = signal({ width: 0, height: 0 });
+  const scrollEdges = signal<ScrollEdges>({
+    top: false,
+    bottom: false,
+    left: false,
+    right: false,
+    atStart: true,
+    atEnd: true,
+  });
+  const hasMaxHeight = () => Boolean(props.maxHeight && props.maxHeight > 0);
+  const fadeEdges = (): any => {
+    if (wrap && !hasMaxHeight()) return false;
+    return {
+      size: 20,
+      mode: "reachable",
+      edges: wrap ? "vertical" : hasMaxHeight() ? "all" : "horizontal",
+    };
+  };
 
   const displayLang = () => resolved().display;
   const showHeader = () =>
@@ -180,39 +210,35 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
       py: 0,
       pr: 0,
     });
-    const query = matchQuery();
-    const renderToken = (token: SyntaxToken, idx: number) => {
-      if (!query.trim()) {
-        return (
-          <Text key={idx} style={(): StyleSpec => tokenStyle(t(), token, wrap)}>
-            {token.text}
-          </Text>
-        );
+    const lineRuns = (): RichTextRun[] => {
+      const tk = t();
+      const query = matchQuery();
+      const runs: RichTextRun[] = [];
+      if (line.tokens.length === 0) {
+        runs.push(tokenRun(tk, " ", { text: " ", kind: "plain" }, "empty"));
+        return runs;
       }
-      const segments = highlightSegments(token.text, query);
-      if (segments.length === 1 && !segments[0].match) {
-        return (
-          <Text key={idx} style={(): StyleSpec => tokenStyle(t(), token, wrap)}>
-            {token.text}
-          </Text>
-        );
+      for (let idx = 0; idx < line.tokens.length; idx++) {
+        const token = line.tokens[idx];
+        if (!query.trim()) {
+          runs.push(tokenRun(tk, token.text, token, String(idx)));
+          continue;
+        }
+        const segments = highlightSegments(token.text, query);
+        for (let si = 0; si < segments.length; si++) {
+          const seg = segments[si];
+          runs.push(
+            tokenRun(
+              tk,
+              seg.text,
+              token,
+              String(idx) + "-" + String(si),
+              seg.match ? matchHighlightColor(tk) : undefined
+            )
+          );
+        }
       }
-      return (
-        <Row key={idx} style={{ direction: "horizontal", align: "center", gap: 0, shrink: 0 }}>
-          {segments.map((seg, si) => (
-            <Text
-              key={si}
-              style={(): StyleSpec =>
-                seg.match
-                  ? { ...tokenStyle(t(), token, wrap), bg: matchHighlightColor(t()), radius: 3 }
-                  : tokenStyle(t(), token, wrap)
-              }
-            >
-              {seg.text}
-            </Text>
-          ))}
-        </Row>
-      );
+      return runs;
     };
     return (
       <Row key={line.number} style={rowStyle}>
@@ -244,19 +270,21 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
               </Text>
             </Row>
           </Show>
-          {line.tokens.length === 0 ? (
-            <Text style={(): StyleSpec => tokenStyle(t(), { text: " ", kind: "plain" }, wrap)}>
-              {" "}
-            </Text>
-          ) : wrap ? (
-            <Row style={{ direction: "horizontal", wrap: true, align: "start", gap: 0, grow: 1, minW: 0 }}>
-              {line.tokens.map((tok, idx) => renderToken(tok, idx))}
-            </Row>
-          ) : (
-            <Row style={{ direction: "horizontal", align: "center", gap: 0, shrink: 0, minW: 0 }}>
-              {line.tokens.map((tok, idx) => renderToken(tok, idx))}
-            </Row>
-          )}
+          <RichText
+            runs={lineRuns}
+            style={(): StyleSpec => ({
+              w: wrap ? "fill" : "fit",
+              minW: wrap ? 0 : "fill",
+              grow: wrap ? 1 : 0,
+              shrink: 0,
+              fg: t().foreground,
+              fontFamily: "monospace",
+              fontSize: CODE_FONT_SIZE,
+              lineHeight: CODE_ROW_HEIGHT / CODE_FONT_SIZE,
+              noWrap: !wrap,
+              wrap,
+            })}
+          />
         </Row>
       </Row>
     );
@@ -401,6 +429,7 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
                 variant="secondary"
                 iconSize={16}
                 onCopy={props.onCopy}
+                notifyToast={props.notifyToast}
                 style={() => ({ alignSelf: "center" })}
               />
             </Show>
@@ -411,18 +440,23 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
         <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
       </Show>
       <Box style={bodyStyle}>
-        {wrap ? (
+        {wrap && !hasMaxHeight() ? (
           renderLines()
         ) : (
           <ScrollView
             label="Code"
             keepScrollbars
             scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
+            fadeEdges={fadeEdges}
+            scrollOffset={scrollOffset}
+            viewportSize={viewportSize}
+            contentSize={contentSize}
+            edges={scrollEdges}
             style={(): StyleSpec => ({
               w: "fill",
               minW: 0,
-              overflow: "scrollX",
-              maxH: props.maxHeight && props.maxHeight > 0 ? props.maxHeight : undefined,
+              overflow: wrap ? "scroll" : hasMaxHeight() ? "scrollBoth" : "scrollX",
+              maxH: hasMaxHeight() ? props.maxHeight : undefined,
               gap: 0,
             })}
           >
@@ -486,6 +520,7 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
             iconSize={16}
             iconTone="foreground"
             onCopy={props.onCopy}
+            notifyToast={props.notifyToast}
             style={compactCopyStyle}
           />
         </Box>

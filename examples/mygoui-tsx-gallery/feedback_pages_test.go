@@ -184,7 +184,7 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasText("go run ./cmd/gallery") &&
 				tt.HasExactText("main.go") &&
-				tt.HasExactText("WhenReady")
+				tt.HasText("WhenReady")
 		}, "code block mount")
 		closeLabPage(t, ins, tt)
 	})

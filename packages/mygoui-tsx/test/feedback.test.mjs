@@ -227,11 +227,18 @@ function clickButton(label) {
   __mountComponent(() => UIArcMarkdownView({
     source: "# Heading\n\n- one\n\n**bold** and `code`\n\n```ts\nconst x = 1;\n```",
   }));
-  assert.ok(created("Text", (o) => o.props.text === "Heading"));
-  assert.ok(created("Text", (o) => o.props.text === "bold"));
-  assert.ok(created("Text", (o) => o.props.text === "code"));
-  assert.ok(created("Text", (o) => o.props.text === "const"));
-  assert.ok(created("Text", (o) => o.props.text === "1"));
+  const richRun = (text) =>
+    ops.some((o) => {
+      if (o.op !== "createNode" || o.type !== "RichText") return false;
+      const raw = o.props.runs;
+      const runs = typeof raw === "function" ? raw() : raw;
+      return Array.isArray(runs) && runs.some((run) => run.text === text);
+    });
+  assert.ok(richRun("Heading"));
+  assert.ok(richRun("bold"));
+  assert.ok(richRun("code"));
+  assert.ok(richRun("const"));
+  assert.ok(richRun("1"));
 
   reset();
   __mountComponent(() => UIArcJsonViewer({ data: { name: "mygo", ok: true, count: 3 } }));

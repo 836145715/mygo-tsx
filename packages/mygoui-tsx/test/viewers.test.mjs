@@ -5,7 +5,14 @@ import {
   __dispatchEvent,
   __flushForTests,
 } from "@mygo-tsx/core";
-import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
+import {
+  ops,
+  errors,
+  __resetBridge,
+  hostCalls,
+  scrollToCalls,
+  __setHostCapabilities,
+} from "../../core/test/bridge-stub.mjs";
 import {
   MarkdownTheme,
   UIArcCodeBlock,
@@ -29,6 +36,31 @@ function resolved(v) {
 
 function created(type, pred = () => true) {
   return ops.find((o) => o.op === "createNode" && o.type === type && pred(o));
+}
+
+function runsOf(node) {
+  const r = node && node.props ? resolved(node.props.runs) : null;
+  return Array.isArray(r) ? r : [];
+}
+
+function richWith(text, pred = () => true) {
+  return ops.find(
+    (o) =>
+      o.op === "createNode" &&
+      o.type === "RichText" &&
+      runsOf(o).some((run) => run.text === text && pred(run, o))
+  );
+}
+
+function richAfter(mark, text, pred = () => true) {
+  return ops
+    .slice(mark)
+    .find(
+      (o) =>
+        o.op === "createNode" &&
+        o.type === "RichText" &&
+        runsOf(o).some((run) => run.text === text && pred(run, o))
+    );
 }
 
 function createdAfter(mark, type, pred = () => true) {
@@ -104,7 +136,7 @@ function clickNodeLabel(node, label) {
     })
   );
   assert.ok(created("Text", (o) => o.props.text === "$"));
-  assert.ok(created("Text", (o) => o.props.text === "go get github.com/Cyenoch/mygoui"));
+  assert.ok(richWith("go get github.com/Cyenoch/mygoui"), "snippet command is a RichText run");
   assert.ok(button("Copy install command"));
   clickLabel("Copy install command");
   assert.equal(copied, "go get github.com/Cyenoch/mygoui");
@@ -141,8 +173,8 @@ function clickNodeLabel(node, label) {
   );
   assert.ok(created("Text", (o) => o.props.text === "main.go"));
   assert.ok(created("Text", (o) => o.props.text === "go"));
-  assert.ok(created("Text", (o) => o.props.text === "package"));
-  assert.ok(created("Text", (o) => o.props.text === "func"));
+  assert.ok(richWith("package"), "syntax colored run package");
+  assert.ok(richWith("func"), "syntax colored run func");
   const lineTwo = created("Text", (o) => o.props.text === "2");
   assert.ok(lineTwo, "line number 2 should render");
   assert.ok(button("Toggle line numbers"));
@@ -272,7 +304,25 @@ function clickNodeLabel(node, label) {
   __mountComponent(() =>
     UIArcJsonViewer({ data: deep, rootName: "deep", defaultExpandDepth: 80, maxHeight: 140 })
   );
-  assert.ok(created("Text", (o) => o.props.text === "[Max depth]"));
+  const treeScroll = created("ScrollView", (o) => resolved(o.props.label) === "JSON tree");
+  assert.ok(treeScroll, "json tree scroll view");
+  const scrollEv = eventFor(treeScroll, "scrollmetrics");
+  assert.ok(scrollEv, "json tree scroll metrics listener");
+  __dispatchEvent(
+    scrollEv.cbId,
+    JSON.stringify({
+      type: "scrollmetrics",
+      target: treeScroll.id,
+      offset: { x: 0, y: 4000 },
+      maxOffset: { x: 0, y: 4000 },
+      viewport: { width: 300, height: 140 },
+      content: { width: 300, height: 4200 },
+      edges: { top: true, bottom: false, left: false, right: false, atStart: false, atEnd: true },
+      scrolling: false,
+    })
+  );
+  __flushForTests();
+  assert.ok(created("Text", (o) => o.props.text === "[Max depth]"), "deepest row virtualized into view");
 
   reset();
   const query = signal("hit");
@@ -331,27 +381,36 @@ function clickNodeLabel(node, label) {
       onTask: (line, checked) => tasks.push([line, checked]),
     })
   );
-  assert.ok(created("Text", (o) => o.props.text === "Architecture Overview"));
-  assert.ok(created("Text", (o) => o.props.text === "MyGo"));
-  assert.ok(created("Text", (o) => o.props.text === "Oklab"));
-  assert.ok(created("Text", (o) => o.props.text === "TypeScale"));
-  assert.ok(created("Text", (o) => o.props.text === "docs"));
+  assert.ok(richWith("Architecture Overview"), "heading rich text run");
+  assert.ok(richWith("MyGo", (run) => run.fontWeight !== undefined), "strong run");
+  assert.ok(richWith("Oklab", (run) => run.italic === true), "italic run");
+  assert.ok(richWith("TypeScale", (run) => run.code === true), "inline code run");
+  const docsNode = richWith("docs", (run) => run.link === "https://example.dev");
+  assert.ok(docsNode, "link run on RichText paragraph");
   assert.ok(created("Text", (o) => o.props.text === "Tip"));
-  assert.ok(created("Text", (o) => o.props.text === "Tokens"));
-  assert.ok(created("Text", (o) => o.props.text === "Ready"));
-  assert.ok(created("Text", (o) => o.props.text === "package"));
-  const link = created("Text", (o) => o.props.role === "link" && o.props.text === "docs");
-  assert.ok(link);
-  const linkEv = eventFor(link, "click");
+  assert.ok(richWith("Tokens"));
+  assert.ok(richWith("Ready"));
+  assert.ok(richWith("package"));
+  const docsIndex = runsOf(docsNode).findIndex((run) => run.text === "docs");
+  const linkEv = eventFor(docsNode, "runclick");
   assert.ok(linkEv);
-  __dispatchEvent(linkEv.cbId, JSON.stringify({ type: "click", target: link.id }));
+  __dispatchEvent(
+    linkEv.cbId,
+    JSON.stringify({
+      type: "runclick",
+      target: docsNode.id,
+      index: docsIndex,
+      text: "docs",
+      url: "https://example.dev",
+    })
+  );
   __flushForTests();
   assert.deepEqual(links, ["https://example.dev"]);
   const taskBtn = button("Toggle task");
   clickNode(taskBtn);
   assert.equal(tasks.length, 1);
   assert.equal(tasks[0][1], true);
-  assert.ok(created("Text", (o) => o.props.text === "Ship docs"));
+  assert.ok(richWith("Ship docs"));
 
   const theme = MarkdownTheme();
   assert.equal(theme.fontSize, 14);
@@ -362,8 +421,8 @@ function clickNodeLabel(node, label) {
   const streamSource = signal("# Release Notes\n\n- **Fast** native `Markdown`\n");
   const done = signal(false);
   __mountComponent(() => UIArcMarkdownStream({ source: streamSource, done, wrapCode: true }));
-  assert.ok(created("Text", (o) => o.props.text === "Release Notes"));
-  assert.ok(created("Text", (o) => o.props.text === "Fast"));
+  assert.ok(richWith("Release Notes"));
+  assert.ok(richWith("Fast"));
   assert.ok(created("Text", (o) => o.props.text === "▍"));
   const mark = ops.length;
   done.set(true);
@@ -443,10 +502,11 @@ function clickNodeLabel(node, label) {
       },
     })
   );
-  assert.ok(created("Text", (o) => o.props.text === "handled request #001"));
+  assert.ok(created("Text", (o) => o.props.text === "handled request #012"), "follow-end shows newest rows");
   assert.ok(created("Text", (o) => o.props.text === "fatal upstream timeout"));
   assert.ok(created("Text", (o) => o.props.text === "INFO"));
   assert.ok(created("Text", (o) => o.props.text === "ERROR"));
+  assert.equal(created("Text", (o) => o.props.text === "handled request #001"), undefined, "oldest row virtualized away");
   assert.ok(button("All"));
   assert.ok(button("Debug"));
   assert.ok(button("Warn"));
@@ -454,14 +514,14 @@ function clickNodeLabel(node, label) {
   clickLabel("Error");
   assert.ok(createdAfter(mark, "Text", (o) => o.props.text === "fatal upstream timeout"));
   assert.ok(createdAfter(mark, "Text", (o) => o.props.text === "ERROR"));
-  assert.ok(!createdInRange(mark, "Text", (o) => o.props.text === "handled request #001"));
+  assert.ok(!createdInRange(mark, "Text", (o) => o.props.text === "handled request #012"));
   clickLabel("All");
   mark = ops.length;
   setInput("Filter logs", "timeout");
   assert.ok(
     createdAfter(mark, "Text", (o) => o.props.text === "timeout" || o.props.text === "fatal upstream timeout")
   );
-  assert.ok(!createdInRange(mark, "Text", (o) => o.props.text === "handled request #001"));
+  assert.ok(!createdInRange(mark, "Text", (o) => o.props.text === "handled request #012"));
   clickLabel("Copy logs");
   assert.equal(copied, "10:00:08 [ERROR] fatal upstream timeout");
   assert.equal(follow.get(), true);
@@ -485,6 +545,133 @@ function clickNodeLabel(node, label) {
   assert.ok(created("Text", (o) => o.props.text === "09:41:02"));
   assert.ok(created("Text", (o) => o.props.text === "WARN"));
   assert.ok(created("Text", (o) => o.props.text === "Retrying upload"));
+}
+
+// Host clipboard: when the host grants clipboard, viewers copy through
+// host.clipboard.writeText; otherwise onCopy remains the fallback.
+{
+  reset();
+  __setHostCapabilities({ available: true, clipboard: true });
+  let copied = "";
+  __mountComponent(() =>
+    UIArcSnippet({
+      command: "npm run verify",
+      onCopy: (text) => {
+        copied = text;
+      },
+    })
+  );
+  clickLabel("Copy command");
+  assert.ok(
+    hostCalls.some((c) => c.name === "clipboardWriteText" && c.text === "npm run verify"),
+    "host clipboard write called"
+  );
+  assert.equal(copied, "npm run verify");
+  assert.equal(errors.length, 0);
+}
+
+// CodeBlock: native fadeEdges horizontal/vertical based on wrap and maxHeight.
+{
+  reset();
+  __mountComponent(() => UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts" }));
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  assert.ok(sv, "code scroll view");
+  const fadeH = resolved(sv.props.fadeEdges);
+  assert.equal(fadeH.mode, "reachable");
+  assert.equal(fadeH.edges, "horizontal");
+  assert.equal(fadeH.size, 20);
+
+  reset();
+  __mountComponent(() =>
+    UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", maxHeight: 80 })
+  );
+  const svBoth = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  assert.equal(resolved(svBoth.props.fadeEdges).edges, "all");
+
+  reset();
+  __mountComponent(() =>
+    UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", wrap: true, maxHeight: 80 })
+  );
+  const svWrap = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  assert.equal(resolved(svWrap.props.fadeEdges).edges, "vertical");
+}
+
+// LogViewer: followEnd forwarded to ScrollView and re-enabling Follow scrolls to end.
+{
+  reset();
+  const entries = signal(
+    Array.from({ length: 40 }, (_, i) => ({
+      id: "e" + i,
+      timestamp: "10:00:" + String(i).padStart(2, "0"),
+      level: 1,
+      message: "line " + String(i + 1),
+    }))
+  );
+  const follow = signal(true);
+  __mountComponent(() =>
+    UIArcLogViewer({ entries, follow, label: "Stream", maxHeight: 160 })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Log entries");
+  assert.ok(sv, "log scroll view");
+  assert.equal(resolved(sv.props.followEnd), true);
+  assert.ok(created("Text", (o) => o.props.text === "line 40"), "virtualized end row visible");
+  assert.equal(created("Text", (o) => o.props.text === "line 1"), undefined, "old row virtualized away");
+  let mark = ops.length;
+  clickLabel("Follow");
+  assert.equal(follow.get(), false);
+  assert.ok(
+    ops
+      .slice(mark)
+      .some((o) => o.op === "setProp" && o.id === sv.id && o.key === "followEnd" && o.value === false),
+    "followEnd prop updates to false"
+  );
+  mark = ops.length;
+  clickLabel("Follow");
+  assert.equal(follow.get(), true);
+  assert.ok(
+    ops
+      .slice(mark)
+      .some((o) => o.op === "setProp" && o.id === sv.id && o.key === "followEnd" && o.value === true),
+    "followEnd prop updates to true"
+  );
+  assert.ok(scrollToCalls.length > 0, "Follow re-enable scrolls to end");
+  const last = scrollToCalls[scrollToCalls.length - 1];
+  assert.equal(last.options.animated, true);
+  assert.equal(last.options.y, 40 * 32 - 160);
+}
+
+// DiffViewer: unchanged runs fold with a Show N unchanged lines action.
+{
+  reset();
+  const oldLines = [];
+  for (let i = 1; i <= 20; i++) oldLines.push("line" + i);
+  const newLines = oldLines.slice();
+  newLines[9] = "changed10";
+  __mountComponent(() =>
+    UIArcDiffViewer({
+      oldText: oldLines.join("\n"),
+      newText: newLines.join("\n"),
+      contextLines: 1,
+      layout: "unified",
+      label: "Fold diff",
+    })
+  );
+  assert.ok(button("Show 7 unchanged lines"), "leading unchanged fold button");
+  assert.ok(button("Show 8 unchanged lines"), "trailing unchanged fold button");
+  assert.equal(created("Text", (o) => o.props.text === "line4"), undefined, "folded line hidden");
+  const mark = ops.length;
+  clickLabel("Show 7 unchanged lines");
+  assert.ok(createdAfter(mark, "Text", (o) => o.props.text === "line4"), "folded lines revealed");
+}
+
+// JSON viewer: rows are hover groups whose copy action reveals via groupHover.
+{
+  reset();
+  __mountComponent(() => UIArcJsonViewer({ data: '{"name":"mygo"}', rootName: "cfg" }));
+  const row = created("Row", (o) => o.props.role === "treeitem" && o.props.group === true);
+  assert.ok(row, "row is a hover group");
+  const copyBtn = created("ButtonBase", (o) => o.props.label === "Copy value of cfg.name");
+  assert.ok(copyBtn, "row copy button");
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

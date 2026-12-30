@@ -1,6 +1,7 @@
 import { Box, Column, For, Row, ScrollView, Show, Text, effect, memo, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
+import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcAlert } from "./alert";
@@ -102,6 +103,42 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
   const closedWhileSearching = signal<Set<string>>(new Set<string>());
   const activeMatchIdx = signal(0);
   const selectedPath = signal(rootNode() ? rootNode()!.path : rootName());
+  const scroll = createVirtualScroll({});
+  const ROW_HEIGHT = 30;
+  const maxHeight = () => (props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 340);
+  const measuredViewport = () => Math.max(1, maxHeight());
+  const rowCount = () => visible().rows.length;
+  const maxOffset = () => Math.max(0, rowCount() * ROW_HEIGHT - measuredViewport());
+  const effectiveOffset = () => Math.min(Math.max(0, scroll.offset()), maxOffset());
+  const visibleWindow = (): { rows: { node: JsonNode; open: boolean }[]; start: number; end: number } => {
+    const rows = visible().rows;
+    if (rows.length === 0) return { rows: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    let start = Math.floor(offset / ROW_HEIGHT);
+    let end = Math.floor((offset + vh - 1) / ROW_HEIGHT) + 1;
+    start = Math.max(0, Math.min(rows.length, start - 2));
+    end = Math.max(start, Math.min(rows.length, end + 2));
+    return { rows: rows.slice(start, end), start, end };
+  };
+  const topHeight = () => {
+    const w = visibleWindow();
+    return w.rows.length === 0 ? 0 : w.start * ROW_HEIGHT;
+  };
+  const bottomHeight = () => {
+    const w = visibleWindow();
+    if (w.rows.length === 0) return 0;
+    return Math.max(0, rowCount() * ROW_HEIGHT - w.end * ROW_HEIGHT);
+  };
+  const ensureRowVisible = (index: number) => {
+    if (index < 0) return;
+    const top = index * ROW_HEIGHT;
+    const bottom = top + ROW_HEIGHT;
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
+  };
 
   let querySig: Signal<string>;
   if (props.query !== undefined && isSignalLike<string>(props.query)) {
@@ -182,6 +219,12 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
       }
       if (changed) closedWhileSearching.set(nextClosed);
     }
+    const rows = visible().rows;
+    const idx = rows.findIndex((r) => r.node.path === node.path);
+    if (idx >= 0) {
+      const target = Math.max(0, idx * ROW_HEIGHT - (measuredViewport() - ROW_HEIGHT) / 2);
+      scroll.setOffset(target, { animated: true });
+    }
   };
 
   const onKeyDown = (e: EventPayload): boolean | void => {
@@ -193,6 +236,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
       if (idx < 0) idx = 0;
       const next = key === "down" ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
       selectedPath.set(rows[next].node.path);
+      ensureRowVisible(next);
       return true;
     }
     if (key === "enter") {
@@ -203,7 +247,6 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
     return false;
   };
 
-  const maxHeight = props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 340;
   const hideToolbar = Boolean(props.hideToolbar);
   const hideSearch = Boolean(props.hideSearch);
   const hidePathBar = Boolean(props.hidePathBar);
@@ -260,6 +303,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
       <Row
         key={node.path}
         role="treeitem"
+        group
         accessExpanded={branch ? open : undefined}
         accessSelected={() => selectedPath.get() === node.path}
         style={rowStyle}
@@ -357,7 +401,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
           }}
           style={(): StyleSpec => ({
             opacity: 0,
-            hover: { bg: t().surfaceMuted, fg: t().foreground, opacity: 1 },
+            groupHover: { opacity: 1 },
             focused: { opacity: 1 },
           })}
         />
@@ -462,15 +506,17 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
         <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
       </Show>
       <ScrollView
+        {...scroll.scrollProps()}
         label="JSON tree"
         focusable
         onKeyDown={onKeyDown}
         keepScrollbars
         scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
+        fadeEdges={{ edges: "vertical", size: 18 }}
         style={(): StyleSpec => ({
           w: "fill",
           minW: 0,
-          h: maxHeight,
+          h: maxHeight(),
           p: 6,
           gap: 0,
           bg: t().surface,
@@ -478,12 +524,14 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
         })}
       >
         <Column role="tree" label="JSON tree" style={{ w: "fill", minW: 0, gap: 0 }}>
+          <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
           <For
-            each={() => visible().rows}
+            each={() => visibleWindow().rows}
             key={(row: { node: JsonNode; open: boolean }) => row.node.path + ":" + (row.open ? "1" : "0")}
           >
             {(row: { node: JsonNode; open: boolean }) => rowBody(row.node, row.open)}
           </For>
+          <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
         </Column>
       </ScrollView>
       <Show when={!hidePathBar}>

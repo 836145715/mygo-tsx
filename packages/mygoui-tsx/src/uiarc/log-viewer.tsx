@@ -1,6 +1,7 @@
 import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, memo } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
+import { createVirtualScroll, type ScrollMetricsLike } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
 import { TypeScale, alpha } from "../theme";
 import { UIArcBadge } from "./badge";
@@ -89,7 +90,7 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const source = (): UIArcLogEntry[] =>
     normalizeEntries(readReactive<UIArcLogEntry[]>(props.entries ?? props.lines, []));
-  const maxHeight = props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 300;
+  const maxHeight = () => (props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 300);
   const hideToolbar = Boolean(props.hideToolbar);
   const follow = viewerSignal<boolean>(props.follow, true, (raw) => Boolean(raw));
   const levelFilter = viewerSignal<number>(props.levelFilter, -1, (raw) => {
@@ -99,6 +100,25 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
   const query = viewerSignal<string>(props.query, "", (raw) =>
     raw === undefined || raw === null ? "" : String(raw)
   );
+  let lastAtEnd: boolean | null = null;
+  const scroll = createVirtualScroll({
+    followEnd: () => follow.get(),
+    onMetrics: (event: ScrollMetricsLike) => {
+      const offY = Number(event.offset?.y ?? 0);
+      const maxY = Number(event.maxOffset?.y ?? 0);
+      const atEnd = maxY <= 0.5 || offY >= maxY - 0.5;
+      if (lastAtEnd !== null && atEnd !== lastAtEnd) {
+        if (!atEnd && lastAtEnd && follow.get()) {
+          follow.set(false);
+        } else if (atEnd && !lastAtEnd && !follow.get()) {
+          follow.set(true);
+        }
+      }
+      lastAtEnd = atEnd;
+    },
+  });
+  const ROW_HEIGHT = 32;
+  const measuredViewport = () => Math.max(1, maxHeight());
 
   const filtered = memo<IndexedLogEntry[]>(() => {
     const all = source();
@@ -126,6 +146,33 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
     }
     return out;
   });
+
+  const maxOffset = (): number => Math.max(0, filtered().length * ROW_HEIGHT - measuredViewport());
+  const effectiveOffset = (): number => {
+    const max = maxOffset();
+    if (follow.get()) return max;
+    return Math.min(Math.max(0, scroll.offset()), max);
+  };
+  const visibleWindow = (): { rows: IndexedLogEntry[]; start: number; end: number } => {
+    const rows = filtered();
+    if (rows.length === 0) return { rows: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    let start = Math.floor(offset / ROW_HEIGHT);
+    let end = Math.floor((offset + vh - 1) / ROW_HEIGHT) + 1;
+    start = Math.max(0, Math.min(rows.length, start - 2));
+    end = Math.max(start, Math.min(rows.length, end + 2));
+    return { rows: rows.slice(start, end), start, end };
+  };
+  const topHeight = (): number => {
+    const w = visibleWindow();
+    return w.rows.length === 0 ? 0 : w.start * ROW_HEIGHT;
+  };
+  const bottomHeight = (): number => {
+    const w = visibleWindow();
+    if (w.rows.length === 0) return 0;
+    return Math.max(0, filtered().length * ROW_HEIGHT - w.end * ROW_HEIGHT);
+  };
 
   const formatCopyText = (): string => {
     const rows = filtered();
@@ -274,7 +321,11 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
                 animate: viewerInputMotion(red),
               };
             }}
-            onClick={() => follow.set(!follow.get())}
+            onClick={() => {
+              const next = !follow.get();
+              follow.set(next);
+              if (next) scroll.scrollToEnd(true, maxOffset());
+            }}
           >
             <UIArcIcon svg={VIEWER_ICONS.ArrowDownToLine} size={13} tone="inherit" />
             <Text style={() => ({ fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true })}>
@@ -305,13 +356,15 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
       </Show>
       <Show when={() => filtered().length > 0}>
         <ScrollView
+          {...scroll.scrollProps()}
           label="Log entries"
           keepScrollbars
           scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
+          fadeEdges={{ edges: "vertical", size: 18 }}
           style={(): StyleSpec => ({
             w: "fill",
             minW: 0,
-            h: maxHeight,
+            h: maxHeight(),
             p: 6,
             gap: 0,
             bg: t().surface,
@@ -319,7 +372,8 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
           })}
         >
           <Column role="log" label="Log entries" style={{ w: "fill", minW: 0, gap: 0 }}>
-            <For each={filtered} key={(row: IndexedLogEntry) => row.key}>
+            <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+            <For each={() => visibleWindow().rows} key={(row: IndexedLogEntry) => row.key}>
               {(row: IndexedLogEntry) => (
               <Row
                 key={row.key}
@@ -382,6 +436,7 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
               </Row>
               )}
             </For>
+            <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
           </Column>
         </ScrollView>
       </Show>
@@ -390,7 +445,7 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
           style={(): StyleSpec => ({
             w: "fill",
             minW: 0,
-            h: maxHeight,
+            h: maxHeight(),
             align: "center",
             justify: "center",
             p: 20,

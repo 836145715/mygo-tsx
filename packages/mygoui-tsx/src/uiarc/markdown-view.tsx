@@ -1,5 +1,5 @@
-import { Box, ButtonBase, Column, For, Grid, Row, Show, Text, memo, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Grid, RichText, Row, Show, Text, memo, signal } from "@mygo-tsx/core";
+import type { Reactive, RichTextRun, StyleSpec } from "@mygo-tsx/core";
 import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale, alpha, mixOklab, type Tokens } from "../theme";
@@ -138,33 +138,46 @@ interface RenderContext {
   setTask: (line: number, checked: boolean) => void;
 }
 
-function segmentStyle(
+function inlineRuns(
   th: MarkdownThemeTokens,
-  seg: InlineSegment,
+  segments: InlineSegment[],
   baseColor: string,
   fontSize: number,
   lineHeight: number,
   weight: number
-): StyleSpec {
-  let fg = seg.link ? th.link : baseColor;
-  if (seg.strike) fg = th.muted;
-  if (seg.code) fg = th.code;
-  const bg = seg.code ? th.codeBackground : seg.mark ? th.mark : undefined;
-  return {
-    fg,
-    fontSize: seg.code ? fontSize * th.inlineCodeSize : fontSize,
-    fontFamily: seg.code ? th.codeFont : undefined,
-    fontWeight: seg.bold ? th.strongWeight : weight,
-    italic: seg.italic || undefined,
-    lineHeight,
-    noWrap: false,
-    wrap: true,
-    bg,
-    px: seg.code ? 3 : seg.mark ? 2 : undefined,
-    py: seg.code ? 1 : undefined,
-    radius: seg.code ? 4 : undefined,
-    cursor: seg.link ? "pointer" : undefined,
-  };
+): RichTextRun[] {
+  const runs: RichTextRun[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    let color = seg.link ? th.link : baseColor;
+    if (seg.strike) color = th.muted;
+    if (seg.code) color = th.code;
+    const run: RichTextRun = {
+      key: "s" + String(i),
+      text: seg.text,
+      color,
+      fontSize: seg.code ? fontSize * th.inlineCodeSize : fontSize,
+      lineHeight,
+      fontWeight: seg.bold ? th.strongWeight : weight,
+    };
+    if (seg.italic) run.italic = true;
+    if (seg.strike) run.strikethrough = true;
+    if (seg.code) {
+      run.code = true;
+      run.fontFamily = th.codeFont;
+      run.bg = th.codeBackground;
+      run.px = 3;
+      run.py = 1;
+      run.radius = 4;
+    }
+    if (seg.mark) {
+      run.bg = th.mark;
+      run.px = 2;
+    }
+    if (seg.link) run.link = seg.link;
+    runs.push(run);
+  }
+  return runs;
 }
 
 function InlineLine(props: {
@@ -176,39 +189,34 @@ function InlineLine(props: {
   weight?: number;
   key?: string | number;
 }): unknown {
-  const segments = parseMarkdownInline(props.text);
   const weight = props.weight === undefined ? TypeScale.bodyWeight : props.weight;
+  const segments = memo(() => parseMarkdownInline(props.text));
+  const runs = () => {
+    const tk = props.ctx.theme();
+    return inlineRuns(tk, segments(), props.color(tk), props.fontSize, props.lineHeight, weight);
+  };
   return (
-    <Row
-      style={{
-        direction: "horizontal",
-        wrap: true,
-        align: "start",
-        gap: 0,
-        w: "fill",
-        minW: 0,
+    <RichText
+      key={props.key}
+      runs={runs}
+      onLink={(ev) => {
+        const url = ev.url || ev.link || "";
+        if (props.ctx.onLink && url) props.ctx.onLink(url);
       }}
-    >
-      {segments.map((seg, idx) => (
-        <Text
-          key={idx}
-          role={seg.link ? "link" : undefined}
-          style={() => {
-            const tk = props.ctx.theme();
-            return segmentStyle(tk, seg, props.color(tk), props.fontSize, props.lineHeight, weight);
-          }}
-          onClick={
-            seg.link
-              ? () => {
-                  if (props.ctx.onLink && seg.link) props.ctx.onLink(seg.link);
-                }
-              : undefined
-          }
-        >
-          {seg.text}
-        </Text>
-      ))}
-    </Row>
+      style={() => {
+        const tk = props.ctx.theme();
+        return {
+          w: "fill",
+          minW: 0,
+          fg: props.color(tk),
+          fontSize: props.fontSize,
+          lineHeight: props.lineHeight,
+          fontWeight: weight,
+          noWrap: false,
+          wrap: true,
+        };
+      }}
+    />
   );
 }
 
