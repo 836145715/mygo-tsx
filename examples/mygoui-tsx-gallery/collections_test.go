@@ -385,7 +385,7 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			a, okA := tt.Find("Record 00001")
 			b, okB := tt.Find("Record 00002")
-			return okA && okB && a.Y < b.Y
+			return okA && okB && a.Y < b.Y && tt.HasExactText("▲")
 		}, "uiarc data table sort ascending")
 		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {

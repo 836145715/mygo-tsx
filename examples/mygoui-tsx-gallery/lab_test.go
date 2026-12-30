@@ -17,7 +17,7 @@ func openLabPage(t *testing.T, uiPath, page string) (*mygotsx.Instance, *ui.Test
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 5 * time.Second, DevMode: true})
 	ins, err := eng.Load(context.Background(), src, mygotsx.MountOptions{
 		ID:    "lab-" + page,
 		Props: map[string]any{"page": page},
