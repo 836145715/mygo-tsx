@@ -49,6 +49,8 @@ import {
   ComboboxBase,
   Popover,
   PopoverBase,
+  Overlay,
+  Popup,
   Dialog,
   DialogBase,
   Menu,
@@ -1623,6 +1625,96 @@ function reset() {
   assert.equal(update.value.length, 2);
   assert.equal(update.value[1].fontWeight, "bold");
   assert.equal(update.value[1].code, true);
+}
+
+// Generic Overlay/Popup host component: trigger slot wrapping, anchor
+// descriptor -> trigger migration, ref handle open/close/toggle/isOpen and
+// controlled open/onChange wiring.
+{
+  reset();
+  const overlayRef = createRef();
+  const open = signal(false);
+  const changes = [];
+  function App() {
+    return Column({
+      children: [
+        Overlay({
+          ref: overlayRef,
+          open: () => open.get(),
+          onChange: (e) => {
+            const next = Boolean(e.value);
+            open.set(next);
+            changes.push(next);
+          },
+          trigger: ButtonBase({ label: "trigger", children: Text({ text: "trigger" }) }),
+          placement: "bottom",
+          align: "end",
+          offset: 8,
+          matchWidth: true,
+          arrow: true,
+          motion: { duration: 120, scale: 0.95, y: 4, opacity: 0 },
+          label: "panel",
+          children: Text({ text: "body" }),
+        }),
+        Popup({
+          anchor: ButtonBase({ label: "anchor" }),
+          label: "popup-panel",
+          defaultOpen: true,
+          children: Text({ text: "popup-body" }),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const overlayNode = creates.find((o) => o.type === "Overlay" && o.props.label === "panel");
+  assert.ok(overlayNode, "Overlay host node created");
+  assert.equal(overlayNode.props.trigger, undefined, "trigger slot is not serialized as a prop");
+  assert.equal(overlayNode.props.defaultOpen, undefined, "defaultOpen is not serialized");
+  assert.equal(overlayNode.props.placement, "bottom");
+  assert.equal(overlayNode.props.align, "end");
+  assert.equal(overlayNode.props.offset, 8);
+  assert.equal(overlayNode.props.matchWidth, true);
+  assert.equal(overlayNode.props.arrow, true);
+  assert.deepEqual(overlayNode.props.motion, { duration: 120, scale: 0.95, y: 4, opacity: 0 });
+  assert.ok(overlayNode.dynamic.includes("open"), "open is bound dynamically");
+  const triggerNode = creates.find((o) => o.type === "OverlayTrigger");
+  assert.ok(triggerNode, "OverlayTrigger wrapper child created");
+  const overlayChildren = ops
+    .filter((o) => o.op === "insertChild" && o.parent === overlayNode.id)
+    .map((o) => o.child);
+  assert.ok(overlayChildren.includes(triggerNode.id), "trigger wrapper is a child of Overlay");
+  const bodyText = creates.find((o) => o.type === "Text" && o.props.text === "body");
+  assert.ok(bodyText && overlayChildren.includes(bodyText.id), "panel child stays a child of Overlay");
+  const popupNode = creates.find((o) => o.type === "Overlay" && o.props.label === "popup-panel");
+  assert.ok(popupNode, "Popup alias creates Overlay host node");
+  assert.equal(popupNode.props.anchor, undefined, "anchor descriptor moved to trigger slot");
+  assert.equal(popupNode.props.open, true, "defaultOpen becomes the initial open value");
+  const popupChildren = ops
+    .filter((o) => o.op === "insertChild" && o.parent === popupNode.id)
+    .map((o) => o.child);
+  assert.ok(
+    popupChildren.some((id) => creates.find((c) => c.id === id && c.type === "OverlayTrigger")),
+    "Popup anchor descriptor wrapped in OverlayTrigger"
+  );
+
+  assert.ok(overlayRef.current, "overlay ref attached");
+  assert.equal(overlayRef.current.isOpen(), false);
+  assert.equal(typeof overlayRef.current.focus, "function");
+  assert.equal(typeof overlayRef.current.bounds, "function");
+  overlayRef.current.toggle();
+  __flushForTests();
+  assert.equal(overlayRef.current.isOpen(), true);
+  assert.equal(open.get(), true);
+  assert.deepEqual(changes, [true]);
+  const openSet = ops.find(
+    (o) => o.op === "setProp" && o.id === overlayNode.id && o.key === "open" && o.value === true
+  );
+  assert.ok(openSet, "ref toggle emits open prop update");
+  overlayRef.current.close();
+  __flushForTests();
+  assert.equal(overlayRef.current.isOpen(), false);
+  assert.deepEqual(changes, [true, false]);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

@@ -542,7 +542,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider",
 		"Svg", "Canvas", "ShaderBox", "Draw", "Spinner",
 		"Badge", "Divider", "Progress",
-		"Popover", "PopoverBase", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
+		"Popover", "PopoverBase", "Overlay", "OverlayTrigger", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
 		"ButtonBase", "ThemeProvider":
 		return true
 	}

@@ -1348,6 +1348,97 @@ function Shortcut(props = {}) {
   return host("Shortcut", { ...props });
 }
 
+// packages/core/src/components/overlay.ts
+function readBool(v) {
+  if (typeof v === "function") return Boolean(v());
+  if (v && typeof v === "object" && typeof v.get === "function") return Boolean(v.get());
+  return Boolean(v);
+}
+function isDescriptor(v) {
+  if (Array.isArray(v)) {
+    return v.some((item) => !!item && typeof item === "object" && typeof item.kind === "string");
+  }
+  return !!v && typeof v === "object" && typeof v.kind === "string";
+}
+function setUserRef(ref2, value) {
+  if (!ref2) return;
+  try {
+    if (typeof ref2 === "function") {
+      ref2(value);
+    } else if (typeof ref2 === "object") {
+      ref2.current = value;
+    }
+  } catch (_) {
+  }
+}
+function makeOverlayHandle(node, methods) {
+  if (!node) return null;
+  return {
+    id: node.id,
+    focus: (opts) => node.focus(opts),
+    setChanged: () => node.setChanged(),
+    bounds: () => node.bounds(),
+    scrollIntoView: (opts) => node.scrollIntoView(opts),
+    open: methods.open,
+    close: methods.close,
+    toggle: methods.toggle,
+    isOpen: methods.isOpen
+  };
+}
+function Overlay(props = {}) {
+  const p = props || {};
+  const controlled = p.open !== void 0;
+  const state = signal(Boolean(p.defaultOpen));
+  const current = () => controlled ? readBool(p.open) : state.get();
+  const notify2 = (next, source) => {
+    if (!controlled) state.set(next);
+    const ev = source && typeof source === "object" ? { ...source, type: "change", value: next } : { type: "change", target: 0, value: next };
+    if (typeof p.onChange === "function") p.onChange(ev);
+    if (typeof p.onOpenChange === "function") p.onOpenChange(next);
+  };
+  const methods = {
+    open: () => notify2(true),
+    close: () => notify2(false),
+    toggle: () => notify2(!current()),
+    isOpen: () => current()
+  };
+  const rest = { ...p };
+  delete rest.trigger;
+  delete rest.defaultOpen;
+  delete rest.onOpenChange;
+  delete rest.ref;
+  let trigger = p.trigger;
+  if (trigger === void 0 && isDescriptor(p.anchor)) {
+    trigger = p.anchor;
+    delete rest.anchor;
+  }
+  rest.open = current;
+  rest.onChange = (e) => notify2(Boolean(e && e.value), e);
+  if (p.ref !== void 0) {
+    let last = null;
+    rest.ref = (node) => {
+      if (node) {
+        last = makeOverlayHandle(node, methods);
+        setUserRef(p.ref, last);
+      } else {
+        if (last) setUserRef(p.ref, null);
+        last = null;
+      }
+    };
+  }
+  const slotChildren = [];
+  if (trigger !== void 0 && trigger !== null) {
+    slotChildren.push(host("OverlayTrigger", { children: trigger }));
+  }
+  if (p.children !== void 0) slotChildren.push(p.children);
+  if (slotChildren.length > 0) rest.children = slotChildren;
+  else delete rest.children;
+  return host("Overlay", rest);
+}
+function Popup(props = {}) {
+  return Overlay(props);
+}
+
 // packages/core/src/theme-context.ts
 var ThemeContext = createContext(null);
 var scopeParents = /* @__PURE__ */ new WeakMap();
@@ -5223,8 +5314,10 @@ export {
   Input,
   List,
   Menu,
+  Overlay,
   Popover,
   PopoverBase,
+  Popup,
   Progress,
   RadioBase,
   RadioGroup,

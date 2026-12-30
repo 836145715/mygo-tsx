@@ -24,6 +24,22 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.placeholder().Set("")
 	case "anchor":
 		rec.anchor().Set("")
+		if rec.propSignals["anchor"] != nil {
+			rec.propSignals["anchor"].Set(nil)
+		}
+		if rec.built && rec.Type == "Overlay" {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "placement", "align", "offset", "edgeMargin", "matchWidth", "swallowOutside",
+		"arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea",
+		"closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus",
+		"backdrop", "motion":
+		if rec.propSignals[key] != nil {
+			rec.propSignals[key].Set(nil)
+		}
+		if rec.built && isOverlayOrDialogType(rec.Type) {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
 	case "disabled":
 		rec.disabled().Set(false)
 	case "hidden":

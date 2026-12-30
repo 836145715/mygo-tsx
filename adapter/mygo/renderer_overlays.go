@@ -8,43 +8,7 @@ import (
 )
 
 func (a *Adapter) buildPopoverNode(rec *NodeRecord) ui.Element {
-	a.watchOpenChange(rec)
-	anchorText := func() string {
-		if v := rec.anchor().Get(); v != "" {
-			return v
-		}
-		if v := rec.label().Get(); v != "" {
-			return v
-		}
-		return "Open"
-	}
-	placements := parsePlacement(rec.props)
-	wrapper := ui.Box().
-		Disabled(func() bool { return rec.disabled().Get() }).
-		Hidden(func() bool { return rec.hidden().Get() })
-	wrapper.Children(func() {
-		var anchor ui.Element
-		if rec.Type == "PopoverBase" {
-			anchor = ui.ButtonBase().Label(anchorText).Children(func() { ui.Text(anchorText) })
-		} else {
-			anchor = ui.Button(anchorText).Label(anchorText)
-		}
-		anchor = anchor.OnClick(func() { rec.open().Set(!rec.open().Peek()) })
-		if _, ok := rec.props["anchorStyle"]; ok {
-			anchor = anchor.Style(a.styleSignalAttr(rec.anchorStyleID()))
-		}
-		open := rec.open()
-		panelFn := func(panel ui.Element) {
-			panel = a.panelCommon(rec, panel)
-			a.buildChildren(rec)
-		}
-		if rec.Type == "PopoverBase" {
-			ui.PopoverBase(anchor, open, panelFn, placements...)
-		} else {
-			ui.Popover(anchor, open, panelFn, placements...)
-		}
-	})
-	return wrapper
+	return a.buildOverlayNode(rec)
 }
 
 func (a *Adapter) buildDialogNode(rec *NodeRecord) ui.Element {
@@ -68,10 +32,13 @@ func (a *Adapter) buildDialogBaseNode(rec *NodeRecord) ui.Element {
 		Hidden(func() bool { return rec.hidden().Get() })
 	wrapper.Children(func() {
 		ui.DialogBase(rec.open(), func(backdrop, panel ui.Element) {
-			if _, ok := rec.props["backdropStyle"]; ok {
-				backdrop = backdrop.Style(a.styleSignalAttr(rec.backdropStyleID()))
-			}
+			backdrop = a.overlayBackdrop(rec, backdrop, false)
 			panel = a.panelCommon(rec, panel)
+			if raw, ok := rec.props["motion"]; ok {
+				if attr, err := compileOverlayMotion(raw); err == nil {
+					panel = panel.Style(attr)
+				}
+			}
 			a.buildChildren(rec)
 		})
 	})

@@ -273,16 +273,37 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	return el
 }
 
+func (a *Adapter) overlayToggleFor(rec *NodeRecord) uint32 {
+	for p := rec; p != nil; {
+		if p.overlayToggleID != 0 {
+			return p.overlayToggleID
+		}
+		if p.parent == 0 {
+			break
+		}
+		p = a.nodes[p.parent]
+	}
+	return 0
+}
+
 func (a *Adapter) click(rec *NodeRecord, el ui.Element) ui.Element {
-	// Only bind a native OnClick when the JS side registered a click listener:
-	// in MyGo, clickable children absorb presses before their ancestors, so
-	// always attaching OnClick to every Text/Box would stop clicks reaching a
-	// parent ButtonBase (or a native tab/row).
-	if _, ok := rec.events["click"]; !ok {
+	// Only bind a native OnClick when the JS side registered a click listener
+	// or the node is inside an overlay trigger slot: in MyGo, clickable
+	// children absorb presses before their ancestors, so always attaching
+	// OnClick to every Text/Box would stop clicks reaching a parent ButtonBase
+	// (or a native tab/row).
+	_, hasClick := rec.events["click"]
+	toggleID := a.overlayToggleFor(rec)
+	if !hasClick && toggleID == 0 {
 		return el
 	}
 	return el.OnClick(func() {
-		a.dispatchEvent(rec, "click", map[string]any{"type": "click", "target": rec.ID})
+		if hasClick {
+			a.dispatchEvent(rec, "click", map[string]any{"type": "click", "target": rec.ID})
+		}
+		if toggleID != 0 {
+			a.toggleOverlay(a.nodes[toggleID])
+		}
 	})
 }
 
@@ -341,6 +362,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	if el.Valid() {
 		rec.element = el
 		a.flushRelations()
+		a.notifyOverlayWaiters(rec)
 	}
 	return el
 }
@@ -428,6 +450,10 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildProgressNode(rec)
 	case "Popover", "PopoverBase":
 		return a.buildPopoverNode(rec)
+	case "Overlay":
+		return a.buildOverlayNode(rec)
+	case "OverlayTrigger":
+		return a.buildOverlayTriggerNode(rec, children)
 	case "Dialog":
 		return a.buildDialogNode(rec)
 	case "DialogBase":

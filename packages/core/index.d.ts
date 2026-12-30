@@ -1539,21 +1539,126 @@ export interface OverlayOpenProps extends CommonProps {
   onChange?: (event: EventPayload<boolean>) => void;
 }
 
-export interface PopoverProps extends OverlayOpenProps {
-  /** Anchor button text (alias: label). */
-  anchor?: Reactive<string>;
+export type OverlayPlacement = "top" | "bottom" | "left" | "right";
+export type OverlayAlign = "start" | "center" | "end";
+export type OverlayTriggerMode = "click" | "hover" | "manual";
+
+/** Generic enter/exit motion for an overlay panel (milliseconds). */
+export interface OverlayMotionSpec {
+  /** Enter transition duration in ms (use this or spring, not both). */
+  duration?: number;
+  easing?: EasingSpec;
+  /** Enter spring preset or physical/duration spring options. */
+  spring?: "smooth" | "snappy" | "morph" | "bouncy" | SpringOptionsSpec;
+  delay?: number;
+  exitDuration?: number;
+  exitEasing?: EasingSpec;
+  exitDelay?: number;
+  /** Enter pose values (defaults: scale 0.96, y 4, opacity 0). */
+  scale?: number;
+  y?: number;
+  x?: number;
+  opacity?: number;
+  /** Exit pose values (defaults: scale 0.98, y 2, opacity 0). */
+  exitScale?: number;
+  exitY?: number;
+  exitX?: number;
+  exitOpacity?: number;
+  /** Mirror the enter/exit Y/X pose when the native layer flips (default true). */
+  flip?: boolean;
+}
+
+/** Optional arrow drawn on the panel edge facing the anchor. */
+export interface OverlayArrowSpec {
+  /** Half-size of the arrow base in DIPs (default 6). */
+  size?: number;
+  /** Color token or hex string (default surface). */
+  color?: string;
+  /** Additional outward offset in DIPs (default 0). */
+  offset?: number;
+}
+
+/** Imperative handle attached with `<Overlay ref={...} />`. */
+export interface OverlayHandle extends NodeHandle {
+  open(): void;
+  close(): void;
+  toggle(): void;
+  isOpen(): boolean;
+}
+
+/** Shared placement, dismissal, focus, backdrop and motion options. */
+export interface OverlayBehaviorProps extends OverlayOpenProps {
+  placement?: OverlayPlacement;
+  align?: OverlayAlign;
+  /** Gap between anchor and panel in DIPs (default 4). */
+  offset?: number;
+  /** Minimum distance kept from the window edges (default 4; negative = none). */
+  edgeMargin?: number;
+  /** Match the panel width to the anchor width. */
+  matchWidth?: Reactive<boolean>;
+  /** Take the outside press that dismisses the overlay (native layer swallow). */
+  swallowOutside?: boolean;
+  /** Draw an arrow on the edge facing the anchor. */
+  arrow?: boolean | OverlayArrowSpec;
+  /** How the trigger opens the overlay (default "click"). */
+  triggerMode?: OverlayTriggerMode;
+  /** Hover-open delay in ms for triggerMode="hover" (default 0). */
+  hoverDelay?: number;
+  /** Hover-close delay in ms for triggerMode="hover" (default 100). */
+  leaveDelay?: number;
+  /** Keep open while the pointer bridges trigger and panel (grace area). */
+  safeHoverArea?: boolean | number;
+  /** Dismiss when a wheel/touchpad scroll crosses the trigger or panel. */
+  closeOnScroll?: boolean;
+  /** Dismiss when the window is resized. */
+  closeOnResize?: boolean;
+  /** Modal layer mode: backdrop, focus trap and native focus restore. */
+  modal?: boolean;
+  /** Alias of modal focus trapping (uses the modal dialog layer). */
+  focusTrap?: boolean;
+  /** Focus the panel when a non-modal overlay opens (default false). */
+  autoFocus?: boolean;
+  /** Optional scrim behind the overlay; true uses a generic dim color. */
+  backdrop?: boolean | string;
+  /** Style spec for the scrim/backdrop (implies a scrim when present). */
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  /** Enter/exit transitions for the panel. */
+  motion?: OverlayMotionSpec;
+}
+
+export interface PopoverProps extends OverlayBehaviorProps {
+  /** Anchor button text (alias: label) or a node reference to anchor on. */
+  anchor?: Reactive<string> | NodeReference;
   /** Style spec for the anchor button itself. */
   anchorStyle?: StyleSpec | (() => StyleSpec);
-  placement?: "bottom" | "top" | "left" | "right";
-  align?: "start" | "center" | "end";
-  offset?: number;
 }
 
 export interface PopoverBaseProps extends PopoverProps {}
 
+/**
+ * Generic overlay/popup: arbitrary anchor (trigger slot or any node/ref) with
+ * measured placement, optional scrim/arrow/motion, dismissal and focus return.
+ */
+export interface OverlayProps extends Omit<OverlayBehaviorProps, "ref"> {
+  /**
+   * Anchor node: NodeHandle, RefObject, node id, anchor label string, or a
+   * JSX element (treated as the trigger slot).
+   */
+  anchor?: NodeReference | string | object | null;
+  /** Trigger JSX slot; renders as the anchor and toggles the overlay. */
+  trigger?: unknown;
+  /** Initial open state when uncontrolled. */
+  defaultOpen?: boolean;
+  /** Convenience boolean change callback (in addition to onChange event). */
+  onOpenChange?: (open: boolean) => void;
+  /** Imperative handle: NodeHandle plus open/close/toggle/isOpen. */
+  ref?: Ref<OverlayHandle> | Ref;
+  children?: unknown;
+}
+
 export interface DialogProps extends OverlayOpenProps {}
 
-export interface DialogBaseProps extends OverlayOpenProps {
+export interface DialogBaseProps extends OverlayBehaviorProps {
   /** Style for the dismissing backdrop (defaults to plain centered backdrop). */
   backdropStyle?: StyleSpec | (() => StyleSpec);
 }
@@ -1698,6 +1803,9 @@ export function Progress(props?: ProgressProps): unknown;
 
 export function Popover(props?: PopoverProps): unknown;
 export function PopoverBase(props?: PopoverBaseProps): unknown;
+export function Overlay(props?: OverlayProps): unknown;
+/** Alias of Overlay (generic popup host). */
+export function Popup(props?: OverlayProps): unknown;
 export function Dialog(props?: DialogProps): unknown;
 export function DialogBase(props?: DialogBaseProps): unknown;
 export function Menu(props?: MenuProps): unknown;
