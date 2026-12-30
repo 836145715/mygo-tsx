@@ -110,14 +110,20 @@ export function UIArcBadge(props: UIArcBadgeProps = {}): unknown {
     };
   };
   const showDot = dot && !hasLeading;
-  const content =
-    props.content !== undefined ? (
-      props.content
-    ) : props.children !== undefined ? (
-      props.children
-    ) : (
-      <Text style={{ shrink: 0, noWrap: true }}>{() => text()}</Text>
-    );
+  const rawContent = props.content !== undefined ? props.content : props.children;
+  const textLikeContent =
+    rawContent === undefined ||
+    rawContent === null ||
+    typeof rawContent === "boolean" ||
+    typeof rawContent === "string" ||
+    typeof rawContent === "number" ||
+    typeof rawContent === "function" ||
+    (typeof rawContent === "object" && typeof (rawContent as any).get === "function");
+  const content = textLikeContent ? (
+    <Text style={{ shrink: 0, noWrap: true }}>{() => text()}</Text>
+  ) : (
+    rawContent
+  );
   return (
     <Row
       style={style}

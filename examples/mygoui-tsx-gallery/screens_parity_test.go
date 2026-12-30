@@ -2,7 +2,51 @@ package main
 
 import (
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	mygotsx "mygotsx"
 )
+
+// clickScreenControl clicks the screen-owned control named name, skipping
+// gallery shell controls that share the same accessible name (for example the
+// shell Appearance action vs. the Desktop Settings Appearance category).
+func clickScreenControl(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, name string) {
+	t.Helper()
+	all := tt.AccessAll()
+	byID := make(map[uint64]ui.AccessInfo, len(all))
+	for _, info := range all {
+		byID[info.ID] = info
+	}
+	insideScreen := func(info ui.AccessInfo) bool {
+		for p := info.ParentID; p != 0; p = byID[p].ParentID {
+			switch byID[p].Name {
+			case "Screen application", "Sidebar navigation", "Preferences sidebar":
+				return true
+			}
+		}
+		return false
+	}
+	best := ui.AccessInfo{}
+	found := false
+	for _, info := range all {
+		if info.Name != name || info.Bounds.W == 0 || info.Bounds.H == 0 || !insideScreen(info) {
+			continue
+		}
+		if !found || info.Bounds.Y > best.Bounds.Y {
+			best = info
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("screen control %q missing; all=%v", name, tt.AccessAll())
+	}
+	tt.ClickAt(best.Bounds.Center())
+	tt.Frame()
+	if err := ins.Err(); err != nil {
+		t.Fatalf("click screen control %q: %v", name, err)
+	}
+}
 
 // TestScreensReferenceParity exercises all 12 Screens against the mygoui
 // v0.6.0 reference content, shells, dialogs/drawers and key interactions.
@@ -16,7 +60,7 @@ func TestScreensReferenceParity(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "screens parity gallery mount")
 	if err := tt.Click("tab-Screens"); err != nil {
 		t.Fatalf("tab-Screens: %v", err)
@@ -482,9 +526,7 @@ func TestScreensReferenceParity(t *testing.T) {
 			tt.HasText("All preferences saved")
 	}, "desktop settings content")
 	saveGalleryPng(t, tt, "screen-desktop-settings.png")
-	if err := tt.Click("Appearance"); err != nil {
-		t.Fatalf("settings appearance: %v", err)
-	}
+	clickScreenControl(t, tt, ins, "Appearance")
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasText("Interface density") && tt.HasText("Font scale") && tt.HasText("Translucent sidebar")
 	}, "settings appearance panel")
