@@ -72,7 +72,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
 
-`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 10 项子检查：
+`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 11 项子检查：
 
 | 子检查 | 检查内容 | 失败处理 |
 | --- | --- | --- |
@@ -83,6 +83,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 | `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；通过 esbuild Go transform + moejs 实际求值 `catalog.ts`，校验 `TOTAL_*` 由对应分组 `.reduce()` 派生结果、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP`（含映射值回退）一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
 | `bridge` | 校验 `schema/bridge.json` 单一来源与生成物 `packages/core/src/bridge.d.ts`、`packages/core/test/bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go`、`reconciler/bridge_contract.generated_test.go` 同步，并比对 `runtime/bridge.js` 导出、生成声明/stub/Go contract 接口与 `reconciler/bridge.go` 的 `bridgeHost`/`bridgeAsyncHost` 方法集 | 运行 `go run ./cmd/bridgegen` 重新生成并提交，或同步桥接方法集 |
 | `stylegen` | 委托 `internal/stylegen`（等同 `go run ./cmd/stylegen -check`）：校验 `schema/native/styles.json` 单一来源与生成物 `adapter/mygo/style_generated.go`、`adapter/mygo/style_generated_test.go`、`packages/core/src/style.generated.d.ts` 同步，并比对 TS `StyleSpec`/`ConstantStyleSpec` 键、adapter encoder 与 schema 声明的属性/状态/enter-exit 集合 | 运行 `go run ./cmd/stylegen` 重新生成并提交，或同步样式键与 encoder |
+| `nativegen` | 委托 `internal/nativegen`（等同 `go run ./cmd/nativegen -check`）：校验 `schema/native/{props,events,aria}.json` 单一来源与生成物 `adapter/mygo/{props,events,aria}_generated.go` 表/测试、`packages/core/src/{props,events,aria}.generated.d.ts` 声明同步，并检查 `packages/core/index.d.ts` 对 `CommonProps`/`EventPayload` 的生成声明接线 | 运行 `go run ./cmd/nativegen` 重新生成并提交，或修正 `index.d.ts` 接线 |
 | `export-parity` | 比较源码 barrel 与手写 `.d.ts`：`@mygo-tsx/core`（`src/index.ts` vs `index.d.ts`，允许仅声明类型清单）、`@mygo-tsx/core/jsx-runtime`（允许 `JSX`）、`@mygo-tsx/core/hmr`（`src/hmr/api.ts` vs `hmr.d.ts`，3/3）、`@mygo-tsx/core bridge`（`runtime/bridge.js` vs `src/bridge.d.ts`，37/37）、`mygoui-tsx`；运行时值导出双向比对 | 同步源码导出与 `.d.ts` |
 | `decoupling` | 解耦守卫：扫描 `packages/core/src` 非测试 TS/TSX、`adapter/mygo`/`compiler`/`reconciler`/`runtime`/`protocol`/`quickstart`/`registry` 与根包非测试 Go 源码，禁止注释外的 `mygoui` 引用（import/require 路径、标识符、字符串/包路径）；要求 `packages/mygoui-tsx` 非测试 TS/TSX（`src/**` 与根声明）仅引用 `@mygo-tsx/core`（含子路径）与包内相对模块，不引用 Go/adapter 路径或越界相对路径；注释与测试文件/目录不计（无逐文件 allowlist） | 移除核心源码对 `mygoui-tsx` 的依赖，或修正 `mygoui-tsx` 源码导入 |
 | `markdown-links` | 扫描根 `README.md` 与 `docs/**/*.md` 的内联/图片/引用式相对链接；跳过代码、外部 scheme、根绝对路径与纯 `#anchor`；去掉 `#anchor`/`?query` 并 URL 解码后按文件相对解析，逐段大小写敏感检查存在性 | 按 `file:line: target -> resolved (reason)` 修复 |
@@ -97,6 +98,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 - 构建单个示例用 `go run ./cmd/mygotsx build <entry> --outfile <out>`（如 `examples/counter`、`examples/dev-state`、`examples/mygoui-tsx-gallery`、`examples/typed-bindings`）。
 - 修改 typed-bindings Go 源码后重新运行 `go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts`，再执行 `go tool tsgo -p tsconfig.typed-bindings.json` 与 `go run ./cmd/check-drift`（或 `go run ./cmd/verify fast`）。
 - 修改原生样式键或 adapter 样式映射后运行 `go run ./cmd/stylegen` 重新生成 Go 分发表/测试与 TS 声明并提交，再执行 `go run ./cmd/stylegen -check` 与 `go run ./cmd/check-drift`。
+- 修改原生 props/events/ARIA schema 或 adapter 属性映射后运行 `go run ./cmd/nativegen` 重新生成 Go 表/测试与 TS 声明并提交，再执行 `go run ./cmd/nativegen -check` 与 `go run ./cmd/check-drift`。
 - 真实窗口 smoke（`MYGO_TSX_*_WINDOW=1`）与性能/长稳指标（`MYGO_TSX_*_METRICS=1`）保持 opt-in，命令见 [testing-and-performance.md](./testing-and-performance.md) 与各示例 README。
 - 新增检查逻辑接入 Go 命令与测试（`cmd/verify`、`cmd/check-drift`、`internal/drift`），保持 `go run ./cmd/verify fast|full`、`go run ./cmd/check-drift` 与 `go test ./internal/drift/...` 通过；不新增 Node/npm 脚本。
 

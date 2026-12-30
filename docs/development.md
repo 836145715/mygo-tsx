@@ -11,7 +11,7 @@ mygo-tsx/
 ├── adapter/mygo/ registry/       # MyGo 渲染适配（含错误卡片）、Widget/Module/Service/Stream
 ├── compiler/ archive/ devbridge/ quickstart/   # 可选子包：内存编译、归档、Dev Bridge、高层入口
 ├── bindinggen/ + cmd/mygotsx-bindings/         # typed service .d.ts 生成器
-├── cmd/ · internal/drift/        # mygotsx CLI、build-core、verify、check-drift、mygopkg、生成器（bridge/component/style/icon）；漂移检查与自测
+├── cmd/ · internal/drift/        # mygotsx CLI、build-core、verify、check-drift、mygopkg、生成器（bridge/component/style/native/icon）；漂移检查与自测
 ├── packages/                     # core（@mygo-tsx/core）与 mygoui-tsx（参考组件库）；非 npm 包
 ├── examples/ · docs/             # 示例（counter/workbench/.../gallery）与文档中心、内部记录 docs/notes/
 ```
