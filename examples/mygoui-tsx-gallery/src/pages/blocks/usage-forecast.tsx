@@ -3,19 +3,25 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Project metered usage against a growth assumption with horizon switching and forecast bars.",
-    code: "import { UsageForecastBlock } from \"mygoui-tsx\";\n\n<UsageForecastBlock />",
+    summary: "Metered billing spend forecast with interactive budget cap slider, growth scenarios, overage date prediction, and alert testing.",
+    keywords: "usage forecast spend budget slider overage linechart usagemeter",
+    whenToUse: [
+      "Let billing owners model spend ceilings against live consumption trajectories and configure proactive threshold alerts.",
+    ],
+    code: `kit.Slider(budgetCap, kit.NumberOptions{Label: "Monthly spend ceiling", Min: 1000, Max: 5000, Step: 100})
+kit.UsageMeter(projected, kit.UsageMeterOptions{Label: "Projected spend", Max: 5000})
+kit.LineChart(points, series, kit.LineChartOptions{Title: "30-day cumulative spend projection", Unit: "$"})`,
     api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "growth / horizon", type: "internal signals", defaultValue: "18% / 30d", description: "Drag the slider or switch horizon to update the projection." },
+      { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
+      { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
     ],
     keyboard: [
-    { keys: "Arrow keys", description: "Adjust the growth assumption slider." },
-    { keys: "Home / End", description: "Jump to minimum or maximum growth." },
+      { keys: "Tab / Shift+Tab", description: "Move across trajectory segmented control, budget slider, alert switch, destination select and test button." },
+      { keys: "Arrow keys", description: "Adjust the monthly spend ceiling slider or change segmented selection." },
+      { keys: "Enter / Space", description: "Toggle alert switch, dispatch a test alert, or activate controls." },
     ],
-    accessibility: "The growth slider is a named role=slider with min/max and formatted value; forecast totals are read as text.",
-    related: ["Metric explorer", "Revenue waterfall", "UIArc Slider"],
+    accessibility: "The budget slider exposes role=slider with its label and value; the usage meter exposes role=meter; alerts and the dispatched test message are announced as text.",
+    related: ["Metric explorer", "Plan & billing", "Slider"],
   },
   () => <UsageForecastBlock />
 );
