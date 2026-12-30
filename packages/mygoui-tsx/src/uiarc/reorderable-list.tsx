@@ -153,6 +153,7 @@ export function UIArcReorderableList(props: UIArcReorderableListProps): unknown 
     <HeadlessReorderableList
       {...props}
       rowHeight={rowHeight}
+      fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 18 } : props.fadeEdges}
       style={style}
       rowStyle={rowStyle}
       handleStyle={handleStyle as any}

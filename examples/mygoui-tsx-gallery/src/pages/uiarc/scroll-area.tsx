@@ -125,15 +125,15 @@ export default defineControlPage({
   api: [
     { name: "orientation", type: '"vertical" | "horizontal" | "both"', defaultValue: "vertical", description: "ScrollVertical, ScrollHorizontal or ScrollBoth axes." },
     { name: "fadeEdges / fadeSize", type: "boolean / number", defaultValue: "false / 28", description: "Fade up to 28 DIPs at each scrollable edge; a positive depth enables fading on its own." },
-    { name: "fadeColor", type: "string", defaultValue: "Surface", description: "Opaque background behind faded content; leave unset for translucency approximations." },
-    { name: "hideScrollbars / followEnd", type: "boolean", defaultValue: "false", description: "Overlay scrollbar visibility and follow-end intent (native bridge gaps noted)." },
-    { name: "onEdgeChange", type: "(edges) => void", defaultValue: "—", description: "Edge overflow observer contract (requires native scroll-state callback)." },
+    { name: "fadeColor", type: "string", defaultValue: "Surface", description: "Background behind faded content; native masks reveal the real backdrop." },
+    { name: "hideScrollbars / followEnd", type: "boolean", defaultValue: "false", description: "Overlay scrollbar visibility and native FollowEnd auto-scroll." },
+    { name: "onEdgeChange", type: "(edges) => void", defaultValue: "—", description: "Edge overflow observer fed by native ScrollView edges metrics." },
   ],
   keyboard: [
     { keys: "Tab", description: "Focus moves to interactive content inside the viewport." },
     { keys: "Mouse wheel / drag", description: "Scroll content with native wheel and draggable thumb." },
   ],
-  accessibility: "Named native scroll viewport with overlay scrollbars and decorative edge fades.",
+  accessibility: "Named native scroll viewport with overlay scrollbars and reachable edge fades.",
   related: ["Scroll bar in Gallery", "Virtual List", "Tree View"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

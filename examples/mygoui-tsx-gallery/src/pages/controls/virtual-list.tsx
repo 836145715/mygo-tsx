@@ -16,7 +16,7 @@ export default defineControlPage({
     { name: "items", type: "Reactive<any[]>", defaultValue: "—", description: "Full data source; only the visible window plus overscan mounts." },
     { name: "itemHeight", type: "number | ((item, index) => number)", defaultValue: "32", description: "Fixed height or per-item height resolver." },
     { name: "viewportHeight / overscan", type: "number", defaultValue: "240 / 2", description: "Visible height and extra rows above/below." },
-    { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number>", defaultValue: "uncontrolled", description: "Controlled window offset; Arrow/Page/Home/End keys drive it (native ScrollView exposes no JS scroll callback yet)." },
+    { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number>", defaultValue: "uncontrolled", description: "Controlled window offset synced with native ScrollView scrollOffset metrics, wheel, Arrow/Page/Home/End and FollowEnd." },
   ],
   keyboard: [
     { keys: "Arrow Up / Down", description: "Scroll the window by one row height." },

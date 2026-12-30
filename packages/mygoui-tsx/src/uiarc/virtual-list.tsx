@@ -66,6 +66,7 @@ export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
   return (
     <HeadlessVirtualList
       {...props}
+      fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 18 } : props.fadeEdges}
       style={style}
       viewportStyle={viewportStyle}
       contentStyle={contentStyle}

@@ -3,11 +3,12 @@
 // children loading with retry, column resizing and an optional footer summary.
 
 import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, effect, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../headless/hooks";
 import type { TreeNode } from "../headless/collections/index";
 import { asStringArray } from "../headless/collections/utils";
 import { readReactive, strOf } from "../shared/reactive";
+import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
 import { Radii, TypeScale, mixOklab } from "../theme";
 import { checkboxMark } from "./checkbox-parts";
@@ -48,6 +49,14 @@ export interface UIArcTreeTableProps {
   label?: Reactive<string>;
   rowHeight?: number;
   headerHeight?: number;
+  /** Visible body viewport height in DIPs; defaults to the styled panel height minus the header. */
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   selectable?: boolean;
   selected?: Reactive<string[]> | Reactive<string>;
   defaultSelected?: string[];
@@ -162,6 +171,26 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
   const { t, reduce } = uiarcTheme();
   const rowHeight = () => Math.max(24, Number(props.rowHeight ?? 44) || 44);
   const headerHeight = () => Math.max(24, Number(props.headerHeight ?? 40) || 40);
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
+  });
+  const panelHeight = (): number => {
+    const raw = props.style;
+    const st = typeof raw === "function" ? (raw as () => StyleSpec)() : raw;
+    const h = st ? (st as any).h !== undefined ? (st as any).h : (st as any).height : undefined;
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 320;
+  };
+  const viewportHeight = (): number => {
+    if (props.viewportHeight !== undefined && Number(props.viewportHeight) > 0) {
+      return Math.max(1, Number(props.viewportHeight));
+    }
+    return Math.max(1, panelHeight() - headerHeight());
+  };
+  const measuredViewport = () => Math.max(1, viewportHeight());
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const indent = 20;
   const chevron = 24;
   const checkCol = 44;
@@ -307,6 +336,41 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     };
     pushRows(items, "", 0);
     return model;
+  };
+
+  const maxOffsetFor = (lineCount: number): number =>
+    Math.max(0, lineCount * rowHeight() - measuredViewport());
+  const effectiveOffset = (lineCount: number): number =>
+    Math.max(0, Math.min(scroll.offset(), maxOffsetFor(lineCount)));
+  const windowLines = (lines: TreeLine[]): { lines: TreeLine[]; start: number; end: number } => {
+    if (lines.length === 0) return { lines: [], start: 0, end: 0 };
+    const offset = effectiveOffset(lines.length);
+    const vh = measuredViewport();
+    const rh = rowHeight();
+    let start = Math.floor(offset / rh);
+    let end = Math.floor((offset + vh - 1) / rh) + 1;
+    const os = overscan();
+    start = Math.max(0, Math.min(lines.length, start - os));
+    end = Math.max(start, Math.min(lines.length, end + os));
+    return { lines: lines.slice(start, end), start, end };
+  };
+  const topHeight = (lines: TreeLine[]): number => {
+    const w = windowLines(lines);
+    return w.lines.length === 0 ? 0 : w.start * rowHeight();
+  };
+  const bottomHeight = (lines: TreeLine[]): number => {
+    const w = windowLines(lines);
+    if (w.lines.length === 0) return 0;
+    return Math.max(0, lines.length * rowHeight() - w.end * rowHeight());
+  };
+  const ensureLineVisible = (lineIndex: number, lineCount: number) => {
+    if (lineIndex < 0) return;
+    const top = lineIndex * rowHeight();
+    const bottom = top + rowHeight();
+    const offset = effectiveOffset(lineCount);
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
   };
 
   const startLoad = (key: string, node: TreeNode) => {
@@ -484,7 +548,9 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     let pos = rows.findIndex((r) => r.key === curKey);
     const moveTo = (targetPos: number): boolean => {
       const clamped = Math.max(0, Math.min(rows.length - 1, targetPos));
-      focusKey.set(rows[clamped].key);
+      const key = rows[clamped].key;
+      focusKey.set(key);
+      ensureLineVisible(model.rowByKey[key] ?? 0, model.lines.length);
       return true;
     };
     const currentLine = pos >= 0 ? model.lines[model.rowByKey[rows[pos].key]] : null;
@@ -925,8 +991,10 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
           }
         >
           <ScrollView
+            {...scroll.scrollProps()}
             label={() => label() + " rows"}
             keepScrollbars={false}
+            fadeEdges={props.fadeEdges}
             style={(): StyleSpec => ({
               w: "fill",
               minW: 0,
@@ -936,8 +1004,9 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
             })}
           >
             <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+              <Box style={() => ({ w: "fill", h: topHeight(buildModel().lines), shrink: 0 })} />
               <For
-                each={() => buildModel().lines}
+                each={() => windowLines(buildModel().lines).lines}
                 key={(line: TreeLine) => line.kind + ":" + line.key + ":" + line.depth}
               >
                 {(line: TreeLine) => {
@@ -1005,6 +1074,7 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                   return <TreeRow line={line} />;
                 }}
               </For>
+              <Box style={() => ({ w: "fill", h: bottomHeight(buildModel().lines), shrink: 0 })} />
             </Column>
           </ScrollView>
         </Show>

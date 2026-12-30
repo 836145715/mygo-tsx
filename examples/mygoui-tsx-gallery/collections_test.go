@@ -389,8 +389,8 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		}, "uiarc data table sort ascending")
 		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
-			a, okA := tt.Find("Record 00040")
-			b, okB := tt.Find("Record 00039")
+			a, okA := tt.Find("Record 10000")
+			b, okB := tt.Find("Record 09999")
 			return okA && okB && a.Y < b.Y
 		}, "uiarc data table sort descending")
 		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
@@ -405,20 +405,20 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		}, "uiarc data table first row filter")
 		clickAccess(t, tt, ins, ui.RoleButton, "Last row")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Record 00040") && !tt.HasExactText("Record 00001")
+			return tt.HasExactText("Record 10000") && !tt.HasExactText("Record 00001")
 		}, "uiarc data table last row filter")
-		clickAccess(t, tt, ins, ui.RoleButton, "Edit Record 00040")
+		clickAccess(t, tt, ins, ui.RoleButton, "Edit Record 10000")
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleTextField, "Edit record 40")
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Edit record 10000")
 			return ok
 		}, "uiarc data table inline edit input")
-		if err := tt.Focus("Edit record 40"); err != nil {
+		if err := tt.Focus("Edit record 10000"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("X")
 		clickAccess(t, tt, ins, ui.RoleButton, "Save")
 		waitGallery(t, tt, ins, func() bool {
-			return hasAnyTextContaining(tt, "Record 00040X")
+			return hasAnyTextContaining(tt, "Record 10000X")
 		}, "uiarc data table inline edit saved")
 		closeLabPage(t, ins, tt)
 	})

@@ -5,7 +5,13 @@ import {
   __dispatchEvent,
   __flushForTests,
 } from "@mygo-tsx/core";
-import { ops, errors, focusCalls, __resetBridge } from "../../core/test/bridge-stub.mjs";
+import {
+  ops,
+  errors,
+  focusCalls,
+  scrollToCalls,
+  __resetBridge,
+} from "../../core/test/bridge-stub.mjs";
 import {
   HeadlessVirtualList,
   HeadlessVirtualGrid,
@@ -13,12 +19,17 @@ import {
   HeadlessBoxSelect,
   HeadlessReorderableList,
   HeadlessDataGrid,
+  UIArcFilterableCollection,
 } from "../src/index.ts";
 
 function reset() {
   __resetBridge();
   ops.length = 0;
   errors.length = 0;
+}
+
+function resolved(v) {
+  return typeof v === "function" ? v() : v;
 }
 
 function created(type, pred = () => true) {
@@ -359,6 +370,285 @@ function dispatch(cbId, payload) {
   const clickB = eventFor(cellB, "click");
   dispatch(clickB.cbId, { type: "click", target: cellB.id });
   assert.deepEqual(selected.get(), ["b"]);
+}
+
+// Native ScrollView metrics drive windowed rendering (wheel/scroll sync),
+// controlled offset updates call native scrollTo and followEnd is forwarded.
+{
+  reset();
+  const offset = signal(0);
+  const items = Array.from({ length: 200 }, (_, i) => "row-" + i);
+  __mountComponent(() =>
+    HeadlessVirtualList({
+      items,
+      itemHeight: 32,
+      viewportHeight: 160,
+      overscan: 0,
+      scrollOffset: offset,
+      label: "Native list",
+      followEnd: false,
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Native list");
+  assert.ok(sv, "virtual list ScrollView");
+  assert.equal(resolved(sv.props.followEnd), false);
+  assert.ok(created("Text", (o) => o.props.text === "row-0"));
+  const metrics = eventFor(sv, "scrollmetrics");
+  assert.ok(metrics, "scrollmetrics listener");
+  let mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 320 },
+    maxOffset: { x: 0, y: 6240 },
+    viewport: { width: 200, height: 160 },
+    content: { width: 200, height: 6400 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.equal(offset.get(), 320, "native metrics sync controlled offset");
+  assert.ok(createdSince(mark, "Text", (o) => o.props.text === "row-10"), "window follows native offset");
+  assert.equal(createdSince(mark, "Text", (o) => o.props.text === "row-0"), undefined, "off-window rows unmounted");
+  mark = ops.length;
+  offset.set(640);
+  __flushForTests();
+  assert.ok(
+    scrollToCalls.some((c) => c.id === sv.id && c.options.y === 640),
+    "controlled offset change calls native scrollTo"
+  );
+  assert.ok(createdSince(mark, "Text", (o) => o.props.text === "row-20"), "controlled offset moves window");
+}
+
+// VirtualGrid: native scroll window + pointer box-selection overlay.
+{
+  reset();
+  const offset = signal(0);
+  const selected = signal([]);
+  const items = Array.from({ length: 60 }, (_, i) => ({ id: "tile-" + i, label: "Tile " + i }));
+  __mountComponent(() =>
+    HeadlessVirtualGrid({
+      items,
+      columns: 3,
+      rowHeight: 56,
+      viewportHeight: 112,
+      viewportWidth: 300,
+      gap: 0,
+      overscan: 0,
+      scrollOffset: offset,
+      getKey: (item) => item.id,
+      boxSelect: true,
+      selected,
+      onSelectionChange: (keys) => selected.set(keys),
+      label: "Box grid",
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Box grid");
+  assert.ok(sv, "virtual grid ScrollView");
+  assert.ok(created("Box", (o) => o.props.role === "cell" && o.props.label === "Tile 0"));
+  assert.equal(created("Box", (o) => o.props.role === "cell" && o.props.label === "Tile 20"), undefined);
+  const metrics = eventFor(sv, "scrollmetrics");
+  let mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 560 },
+    maxOffset: { x: 0, y: 1008 },
+    viewport: { width: 300, height: 112 },
+    content: { width: 300, height: 1120 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.equal(offset.get(), 560);
+  assert.ok(createdSince(mark, "Box", (o) => o.props.role === "cell" && o.props.label === "Tile 30"));
+  assert.equal(createdSince(mark, "Box", (o) => o.props.role === "cell" && o.props.label === "Tile 0"), undefined);
+
+  const surface = created("Column", (o) => o.props.label === "Virtual grid surface");
+  assert.ok(surface, "grid surface");
+  const ptr = eventFor(surface, "pointer");
+  assert.ok(ptr, "grid pointer handler");
+  // Content coords: row 0 is y 0..56, row 1 is y 56..112.
+  dispatch(ptr.cbId, { type: "pointer", kind: "press", button: 0, x: 10, y: 10, mods: [] });
+  assert.ok(
+    ops.some((o) => o.op === "createNode" && o.type === "Box" && o.props.label === "virtual-grid-marquee"),
+    "marquee overlay created"
+  );
+  dispatch(ptr.cbId, { type: "pointer", kind: "move", button: 0, x: 150, y: 60, mods: [] });
+  dispatch(ptr.cbId, { type: "pointer", kind: "release", button: 0, x: 150, y: 60, mods: [] });
+  assert.deepEqual(selected.get().slice().sort(), ["tile-0", "tile-1", "tile-3", "tile-4"]);
+}
+
+// DataGrid: bounded 10k-scale window, native offset sync and scrollTo.
+{
+  reset();
+  const offset = signal(0);
+  const columns = [{ id: "name", header: "Name", key: "name", width: 120 }];
+  const rows = Array.from({ length: 10000 }, (_, i) => ({ id: i, name: "Row " + i }));
+  __mountComponent(() =>
+    HeadlessDataGrid({
+      columns,
+      rows,
+      rowKey: (row) => row.id,
+      rowHeight: 32,
+      headerHeight: 32,
+      viewportHeight: 160,
+      overscan: 0,
+      scrollOffset: offset,
+      label: "Big grid",
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big grid rows");
+  assert.ok(sv, "data grid ScrollView");
+  assert.ok(created("Text", (o) => o.props.text === "Row 0"));
+  assert.equal(created("Text", (o) => o.props.text === "Row 500"), undefined, "far rows unmounted");
+  const metrics = eventFor(sv, "scrollmetrics");
+  let mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 3200 },
+    maxOffset: { x: 0, y: 319840 },
+    viewport: { width: 300, height: 160 },
+    content: { width: 300, height: 320000 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.equal(offset.get(), 3200);
+  assert.ok(createdSince(mark, "Text", (o) => o.props.text === "Row 100"), "grid window follows native offset");
+  mark = ops.length;
+  offset.set(6400);
+  __flushForTests();
+  assert.ok(scrollToCalls.some((c) => c.id === sv.id && c.options.y === 6400));
+  assert.ok(createdSince(mark, "Text", (o) => o.props.text === "Row 200"));
+}
+
+// TreeView: windowed rows follow native offset.
+{
+  reset();
+  const tree = Array.from({ length: 100 }, (_, i) => ({ id: "n" + i, label: "node-" + i }));
+  __mountComponent(() =>
+    HeadlessTreeView({
+      items: tree,
+      rowHeight: 30,
+      viewportHeight: 150,
+      overscan: 0,
+      label: "Big tree",
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big tree scroll");
+  assert.ok(sv, "tree ScrollView");
+  assert.ok(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "node-0"));
+  assert.equal(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "node-20"), undefined);
+  const metrics = eventFor(sv, "scrollmetrics");
+  const mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 300 },
+    maxOffset: { x: 0, y: 2850 },
+    viewport: { width: 200, height: 150 },
+    content: { width: 200, height: 3000 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.ok(createdSince(mark, "Box", (o) => o.props.role === "treeitem" && o.props.label === "node-10"));
+  assert.equal(createdSince(mark, "Box", (o) => o.props.role === "treeitem" && o.props.label === "node-0"), undefined);
+}
+
+// FilterableCollection: windowed list follows native offset.
+{
+  reset();
+  const items = Array.from({ length: 100 }, (_, i) => "Item " + i);
+  __mountComponent(() =>
+    UIArcFilterableCollection({
+      items,
+      listLabel: "Items",
+      listHeight: 210,
+      overscan: 0,
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Items scroll");
+  assert.ok(sv, "filterable ScrollView");
+  assert.ok(created("Text", (o) => o.props.text === "Item 0"));
+  assert.equal(created("Text", (o) => o.props.text === "Item 30"), undefined);
+  const metrics = eventFor(sv, "scrollmetrics");
+  const mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 400 },
+    maxOffset: { x: 0, y: 3802 },
+    viewport: { width: 200, height: 210 },
+    content: { width: 200, height: 4000 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.ok(createdSince(mark, "Text", (o) => o.props.text === "Item 10"));
+  assert.equal(createdSince(mark, "Text", (o) => o.props.text === "Item 0"), undefined);
+}
+
+// ReorderableList: windowed rows follow native offset.
+{
+  reset();
+  const items = Array.from({ length: 50 }, (_, i) => ({ id: "i" + i, label: "Item " + i }));
+  __mountComponent(() =>
+    HeadlessReorderableList({
+      items,
+      rowHeight: 40,
+      viewportHeight: 160,
+      overscan: 0,
+      label: "Reorder",
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Reorder scroll");
+  assert.ok(sv, "reorder ScrollView");
+  assert.ok(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 0"));
+  assert.equal(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 20"), undefined);
+  const metrics = eventFor(sv, "scrollmetrics");
+  const mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 800 },
+    maxOffset: { x: 0, y: 1840 },
+    viewport: { width: 200, height: 160 },
+    content: { width: 200, height: 2000 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.ok(createdSince(mark, "Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 20"));
+  assert.equal(createdSince(mark, "Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 0"), undefined);
+}
+
+// BoxSelect: scrollable canvas windows positioned items by native offset.
+{
+  reset();
+  const items = Array.from({ length: 11 }, (_, i) => ({
+    id: "b" + i,
+    label: "Box " + i,
+    x: 10,
+    y: i * 40,
+    w: 60,
+    h: 30,
+  }));
+  __mountComponent(() =>
+    HeadlessBoxSelect({
+      items,
+      width: 120,
+      height: 120,
+      label: "Scroll box",
+    })
+  );
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Scroll box scroll");
+  assert.ok(sv, "box select ScrollView");
+  assert.ok(created("Box", (o) => o.props.role === "option" && o.props.label === "Box 0"));
+  assert.equal(created("Box", (o) => o.props.role === "option" && o.props.label === "Box 10"), undefined);
+  const metrics = eventFor(sv, "scrollmetrics");
+  const mark = dispatch(metrics.cbId, {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 320 },
+    maxOffset: { x: 0, y: 320 },
+    viewport: { width: 120, height: 120 },
+    content: { width: 120, height: 440 },
+    edges: { top: true, bottom: false, left: false, right: false, atStart: false, atEnd: true },
+    scrolling: false,
+  });
+  assert.ok(createdSince(mark, "Box", (o) => o.props.role === "option" && o.props.label === "Box 10"));
+  assert.equal(createdSince(mark, "Box", (o) => o.props.role === "option" && o.props.label === "Box 0"), undefined);
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

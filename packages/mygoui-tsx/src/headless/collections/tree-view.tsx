@@ -1,7 +1,8 @@
-import { Box, ButtonBase, Column, For, Row, Text, createRef } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, ScrollView, Text, createRef } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, RefObject, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
+import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, asStringArray, clampNumber, resolveStyle } from "./utils";
 
 export interface TreeNode {
@@ -50,6 +51,17 @@ export interface HeadlessTreeViewProps {
   guideHeight?: number;
   /** Style for each guide line (background color etc.). */
   guideStyle?: StyleSpec | (() => StyleSpec);
+  /** Fixed row height in DIPs (default 30). */
+  rowHeight?: number;
+  /** Visible viewport height in DIPs; defaults to the styled container height. */
+  viewportHeight?: number;
+  /** Extra rows rendered above and below the viewport (default 2). */
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -82,11 +94,17 @@ function flattenVisible(
 
 /**
  * Nested tree with expand/collapse, single selection and full keyboard
- * navigation through G25 focus/consume APIs. Rows are focusable treeitems;
- * Arrow Up/Down moves by visible row, Right expands or enters children,
- * Left collapses or jumps to the parent, Home/End jump, Enter/Space selects.
+ * navigation. Rows render through a windowed native ScrollView so wheel,
+ * keyboard, controlled offset, scrollTo and FollowEnd stay in sync for large
+ * trees while keeping G25 focus/consume keyboard semantics.
  */
 export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
+  });
   const expandedCtrl = useValueControl<string[]>({
     value: props.expanded,
     defaultValue: props.defaultExpanded ?? [],
@@ -99,6 +117,21 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     onChange: props.onSelectionChange,
   });
   const items = () => asArray<TreeNode>(readReactive<TreeNode[]>(props.items, []));
+  const rowHeight = () => Math.max(1, Number(props.rowHeight ?? 30) || 30);
+  const styleHeight = (): number => {
+    const st = resolveStyle(props.style);
+    const h = (st as any).h !== undefined ? (st as any).h : (st as any).height;
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+  };
+  const viewportHeight = (): number => {
+    if (props.viewportHeight !== undefined && Number(props.viewportHeight) > 0) {
+      return Math.max(1, Number(props.viewportHeight));
+    }
+    const h = styleHeight();
+    return h > 12 ? Math.max(1, h - 12) : 240;
+  };
+  const measuredViewport = () => Math.max(1, viewportHeight());
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const expandedIds = () => asStringArray(expandedCtrl.read());
   const selectedId = () => selectedCtrl.read();
   const isExpanded = (id: string) => expandedIds().includes(id);
@@ -123,6 +156,39 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
       }
     }
     return out;
+  };
+  const maxOffset = (): number => Math.max(0, visible().length * rowHeight() - measuredViewport());
+  const effectiveOffset = (): number => clampNumber(scroll.offset(), 0, maxOffset());
+  const visibleWindow = (): { rows: VisibleNode[]; start: number; end: number } => {
+    const rows = visible();
+    if (rows.length === 0) return { rows: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    const rh = rowHeight();
+    let start = Math.floor(offset / rh);
+    let end = Math.floor((offset + vh - 1) / rh) + 1;
+    const os = overscan();
+    start = clampNumber(start - os, 0, rows.length);
+    end = clampNumber(end + os, start, rows.length);
+    return { rows: rows.slice(start, end), start, end };
+  };
+  const topHeight = (): number => {
+    const w = visibleWindow();
+    return w.rows.length === 0 ? 0 : w.start * rowHeight();
+  };
+  const bottomHeight = (): number => {
+    const w = visibleWindow();
+    if (w.rows.length === 0) return 0;
+    return Math.max(0, visible().length * rowHeight() - w.end * rowHeight());
+  };
+  const ensureRowVisible = (index: number) => {
+    if (index < 0) return;
+    const top = index * rowHeight();
+    const bottom = top + rowHeight();
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
   };
   const refs = new Map<string, RefObject>();
   const refFor = (id: string): RefObject => {
@@ -154,7 +220,10 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     const move = (from: number, dir: number) => {
       let i = clampNumber(from + dir, 0, list.length - 1);
       while (i >= 0 && i < list.length && list[i].node.disabled) i += dir;
-      if (i >= 0 && i < list.length) focusNode(list[i].node.id);
+      if (i >= 0 && i < list.length) {
+        ensureRowVisible(i);
+        focusNode(list[i].node.id);
+      }
     };
     switch (key) {
       case "down":
@@ -176,7 +245,10 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
           toggle(node.id);
         } else if (entry.hasChildren) {
           const next = list[index + 1];
-          if (next && next.parentId === node.id && !next.node.disabled) focusNode(next.node.id);
+          if (next && next.parentId === node.id && !next.node.disabled) {
+            ensureRowVisible(index + 1);
+            focusNode(next.node.id);
+          }
         }
         return true;
       }
@@ -186,7 +258,11 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
           toggle(node.id);
         } else {
           const parentId = list[index].parentId;
-          if (parentId) focusNode(parentId);
+          if (parentId) {
+            const pidx = list.findIndex((entry) => entry.node.id === parentId);
+            ensureRowVisible(pidx);
+            focusNode(parentId);
+          }
         }
         return true;
       }
@@ -207,109 +283,128 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      <For each={visible} key={(entry: VisibleNode) => entry.node.id}>
-        {(entry: VisibleNode) => {
-          const node = entry.node;
-          const state: TreeViewState = {
-            depth: () => entry.depth,
-            expanded: () => isExpanded(node.id),
-            selected: () => selectedId() === node.id,
-            toggle: () => toggle(node.id),
-            select: () => select(node),
-          };
-          return (
-            <Row
-              style={() => ({
-                position: "relative",
-                direction: "horizontal",
-                align: "center",
-                w: "fill",
-                minW: 0,
-                gap: props.rowGap === undefined ? 2 : props.rowGap,
-                pl:
-                  (props.basePadding === undefined ? 4 : props.basePadding) +
-                  entry.depth * (props.indentSize === undefined ? 14 : props.indentSize),
-                ...resolveStyle(props.contentStyle),
-              })}
-            >
-              {props.showGuides
-                ? Array.from({ length: entry.depth }).map((_, level) => (
-                    <Box
-                      key={"guide-" + level}
-                      style={() => ({
-                        position: "absolute",
-                        left:
-                          (props.guideOffset === undefined ? 17 : props.guideOffset) +
-                          level * (props.indentSize === undefined ? 14 : props.indentSize),
-                        top: 0,
-                        w: 1,
-                        minW: 1,
-                        h: props.guideHeight === undefined ? "fill" : props.guideHeight,
-                        shrink: 0,
-                        bg: "#00000000",
-                        ...resolveStyle(props.guideStyle),
-                      })}
-                    />
-                  ))
-                : null}
-              {entry.hasChildren ? (
-                <ButtonBase
-                  label={() => (isExpanded(node.id) ? "Collapse " : "Expand ") + (strOf(node.label) || node.id)}
-                  disabled={node.disabled}
-                  style={props.indicatorStyle}
-                  onClick={() => {
-                    if (!node.disabled) toggle(node.id);
-                  }}
+      <ScrollView
+        {...scroll.scrollProps()}
+        label={() => (strOf(props.label) || "Tree") + " scroll"}
+        keepScrollbars={false}
+        fadeEdges={props.fadeEdges}
+        style={() => ({
+          w: "fill",
+          minW: 0,
+          h: viewportHeight(),
+          minH: 0,
+          overflow: "scroll",
+          shrink: 0,
+        })}
+      >
+        <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+          <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+          <For each={() => visibleWindow().rows} key={(entry: VisibleNode) => entry.node.id}>
+            {(entry: VisibleNode) => {
+              const node = entry.node;
+              const state: TreeViewState = {
+                depth: () => entry.depth,
+                expanded: () => isExpanded(node.id),
+                selected: () => selectedId() === node.id,
+                toggle: () => toggle(node.id),
+                select: () => select(node),
+              };
+              return (
+                <Row
+                  style={() => ({
+                    position: "relative",
+                    direction: "horizontal",
+                    align: "center",
+                    w: "fill",
+                    minW: 0,
+                    gap: props.rowGap === undefined ? 2 : props.rowGap,
+                    pl:
+                      (props.basePadding === undefined ? 4 : props.basePadding) +
+                      entry.depth * (props.indentSize === undefined ? 14 : props.indentSize),
+                    ...resolveStyle(props.contentStyle),
+                  })}
                 >
-                  {props.renderIndicator ? (
-                    props.renderIndicator(state, () => entry.hasChildren)
+                  {props.showGuides
+                    ? Array.from({ length: entry.depth }).map((_, level) => (
+                        <Box
+                          key={"guide-" + level}
+                          style={() => ({
+                            position: "absolute",
+                            left:
+                              (props.guideOffset === undefined ? 17 : props.guideOffset) +
+                              level * (props.indentSize === undefined ? 14 : props.indentSize),
+                            top: 0,
+                            w: 1,
+                            minW: 1,
+                            h: props.guideHeight === undefined ? "fill" : props.guideHeight,
+                            shrink: 0,
+                            bg: "#00000000",
+                            ...resolveStyle(props.guideStyle),
+                          })}
+                        />
+                      ))
+                    : null}
+                  {entry.hasChildren ? (
+                    <ButtonBase
+                      label={() => (isExpanded(node.id) ? "Collapse " : "Expand ") + (strOf(node.label) || node.id)}
+                      disabled={node.disabled}
+                      style={props.indicatorStyle}
+                      onClick={() => {
+                        if (!node.disabled) toggle(node.id);
+                      }}
+                    >
+                      {props.renderIndicator ? (
+                        props.renderIndicator(state, () => entry.hasChildren)
+                      ) : (
+                        <Text style={props.indicatorStyle}>{() => (isExpanded(node.id) ? "?" : "?")}</Text>
+                      )}
+                    </ButtonBase>
                   ) : (
-                    <Text style={props.indicatorStyle}>{() => (isExpanded(node.id) ? "▾" : "▸")}</Text>
+                    <Box style={props.indicatorStyle} />
                   )}
-                </ButtonBase>
-              ) : (
-                <Box style={props.indicatorStyle} />
-              )}
-              <Box
-                role="treeitem"
-                label={node.label}
-                focusable={!node.disabled}
-                ref={refFor(node.id)}
-                accessExpanded={entry.hasChildren ? () => isExpanded(node.id) : undefined}
-                accessSelected={() => selectedId() === node.id}
-                onClick={() => select(node)}
-                onKeyDown={(e: EventPayload) => onRowKeyDown(e, node)}
-                style={() => ({
-                  direction: "horizontal",
-                  align: "center",
-                  gap: 4,
-                  w: "fill",
-                  minW: 0,
-                  minH: 30,
-                  h: 30,
-                  shrink: 0,
-                  ...resolveStyle(props.rowStyle?.(node, state)),
-                })}
-              >
-                {props.renderNode ? (
-                  props.renderNode(node, state)
-                ) : (
-                  <Text
+                  <Box
+                    role="treeitem"
+                    label={node.label}
+                    focusable={!node.disabled}
+                    ref={refFor(node.id)}
+                    accessExpanded={entry.hasChildren ? () => isExpanded(node.id) : undefined}
+                    accessSelected={() => selectedId() === node.id}
+                    onClick={() => select(node)}
+                    onKeyDown={(e: EventPayload) => onRowKeyDown(e, node)}
                     style={() => ({
-                      noWrap: true,
-                      grow: 1,
+                      direction: "horizontal",
+                      align: "center",
+                      gap: 4,
+                      w: "fill",
                       minW: 0,
-                      ...resolveStyle(props.labelStyle),
+                      minH: rowHeight(),
+                      h: rowHeight(),
+                      shrink: 0,
+                      ...resolveStyle(props.rowStyle?.(node, state)),
                     })}
                   >
-                    {node.label}
-                  </Text>
-                )}
-              </Box>
-            </Row>
-          );
-        }}
-      </For>
+                    {props.renderNode ? (
+                      props.renderNode(node, state)
+                    ) : (
+                      <Text
+                        style={() => ({
+                          noWrap: true,
+                          grow: 1,
+                          minW: 0,
+                          ...resolveStyle(props.labelStyle),
+                        })}
+                      >
+                        {node.label}
+                      </Text>
+                    )}
+                  </Box>
+                </Row>
+              );
+            }}
+          </For>
+          <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
+        </Column>
+      </ScrollView>
     </Column>
   );
 }

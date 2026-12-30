@@ -1,8 +1,15 @@
-import { Box, Column, For, Grid, ScrollView, Show, Text } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, ScrollbarStyleSpec, StyleSpec } from "@mygo-tsx/core";
-import { useNumberControl } from "../hooks";
+import { Box, Column, For, Grid, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
+import type {
+  EventPayload,
+  Reactive,
+  ScrollFadeSpec,
+  ScrollbarStyleSpec,
+  StyleSpec,
+} from "@mygo-tsx/core";
+import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
-import { asArray, clampNumber, itemText, keyText, resolveStyle } from "./utils";
+import { createVirtualScroll } from "../../shared/scroll-window";
+import { asArray, asStringArray, clampNumber, itemText, keyText, resolveStyle } from "./utils";
 
 export interface VirtualGridProps {
   items: Reactive<any[]>;
@@ -12,11 +19,23 @@ export interface VirtualGridProps {
   rowHeight?: number;
   /** Visible viewport height in DIPs (default 260). */
   viewportHeight?: number;
+  /** Fallback viewport width used for box-selection geometry before measurement. */
+  viewportWidth?: number;
   overscan?: number;
   gap?: number;
   scrollOffset?: Reactive<number>;
   defaultScrollOffset?: number;
   onScrollOffsetChange?: (offset: number) => void;
+  /** Keep the content end in view as content grows (native ScrollView FollowEnd). */
+  followEnd?: Reactive<boolean>;
+  /** Native ScrollView edge fades. */
+  fadeEdges?: Reactive<ScrollFadeSpec>;
+  /** Controlled selected item keys (enables box-selection state). */
+  selected?: Reactive<string[]>;
+  defaultSelected?: string[];
+  onSelectionChange?: (keys: string[]) => void;
+  /** Enable pointer marquee box selection over the grid content. */
+  boxSelect?: boolean;
   label?: Reactive<string>;
   emptyLabel?: Reactive<string>;
   getKey?: (item: any, index: number) => string | number;
@@ -58,22 +77,39 @@ interface GridLayout {
   totalHeight: number;
 }
 
+interface GridMarquee {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  base: string[];
+}
+
 /**
- * Windowing grid for large collections (fixed row geometry). Rows outside the
- * viewport are replaced by top/bottom spacers so only bounded cells mount; the
- * offset follows keyboard navigation or the controlled `scrollOffset` prop
- * because native ScrollView does not expose its scroll position to JS yet.
+ * Windowing grid for large collections (fixed row geometry) backed by native
+ * ScrollView metrics. Rows outside the viewport are replaced by top/bottom
+ * spacers so only bounded cells mount; wheel, keyboard, controlled offset,
+ * scrollTo and FollowEnd stay in sync. Optional pointer marquee selection
+ * paints a clipped box overlay over cells.
  */
 export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
-  const offsetCtrl = useNumberControl({
-    value: props.scrollOffset,
-    defaultValue: props.defaultScrollOffset ?? 0,
-    onChange: props.onScrollOffsetChange,
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
   });
+  const selectedCtrl = useValueControl<string[]>({
+    value: props.selected,
+    defaultValue: props.defaultSelected ?? [],
+    normalize: asStringArray,
+  });
+  const marquee = signal<GridMarquee | null>(null);
   const items = () => asArray<any>(readReactive<any[]>(props.items, []));
   const columns = () => Math.max(1, Math.floor(Number(props.columns ?? 3) || 3));
   const rowHeight = () => Math.max(1, Number(props.rowHeight ?? 84) || 84);
   const viewportHeight = () => Math.max(1, Number(props.viewportHeight ?? 260) || 260);
+  const measuredViewport = () => Math.max(1, viewportHeight());
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 1) || 0));
   const gap = () => Math.max(0, Number(props.gap ?? 8) || 0);
   const layout = (): GridLayout => {
@@ -84,16 +120,16 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
     return { list, columns: cols, rowHeight: rowHeight(), totalRows, totalHeight };
   };
   const maxOffset = (lay: GridLayout = layout()): number =>
-    Math.max(0, lay.totalHeight - viewportHeight());
+    Math.max(0, lay.totalHeight - measuredViewport());
   const effectiveOffset = (lay: GridLayout = layout()): number =>
-    clampNumber(offsetCtrl.read(), 0, maxOffset(lay));
+    clampNumber(scroll.offset(), 0, maxOffset(lay));
   const entryCache = new Map<string, GridEntry>();
   const rowCache = new Map<number, GridRow>();
   const visibleRows = (): GridRow[] => {
     const lay = layout();
     if (lay.totalRows === 0) return [];
     const offset = effectiveOffset(lay);
-    const vh = viewportHeight();
+    const vh = measuredViewport();
     let start = Math.floor(offset / lay.rowHeight);
     let end = Math.floor((offset + vh - 1) / lay.rowHeight) + 1;
     const os = overscan();
@@ -144,13 +180,104 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
     const lay = layout();
     const cur = effectiveOffset(lay);
     const next = clampNumber(cur + delta, 0, maxOffset(lay));
-    if (next !== cur) offsetCtrl.sync(next);
+    if (next !== cur) scroll.setOffset(next);
   };
   const scrollTo = (next: number) => {
     const lay = layout();
     const clamped = clampNumber(next, 0, maxOffset(lay));
-    if (clamped !== effectiveOffset(lay)) offsetCtrl.sync(clamped);
+    if (clamped !== effectiveOffset(lay)) scroll.setOffset(clamped);
   };
+
+  const selectedKeys = () => asStringArray(selectedCtrl.read());
+  const unique = (ids: string[]) => {
+    const out: string[] = [];
+    for (const id of ids) if (!out.includes(id)) out.push(id);
+    return out;
+  };
+  const marqueeRect = () => {
+    const m = marquee.get();
+    if (!m) return null;
+    return {
+      x: Math.min(m.x1, m.x2),
+      y: Math.min(m.y1, m.y2),
+      w: Math.abs(m.x2 - m.x1),
+      h: Math.abs(m.y2 - m.y1),
+    };
+  };
+  const marqueeHits = (m: GridMarquee): string[] => {
+    const lay = layout();
+    const rx = Math.min(m.x1, m.x2);
+    const ry = Math.min(m.y1, m.y2);
+    const rw = Math.abs(m.x2 - m.x1);
+    const rh = Math.abs(m.y2 - m.y1);
+    const vw = scroll.viewportWidth(Number(props.viewportWidth ?? 0) || 0);
+    const cols = lay.columns;
+    const g = gap();
+    const colW = vw > 0 ? Math.max(1, (vw - g * (cols - 1)) / cols) : 100;
+    const hits: string[] = [];
+    for (let i = 0; i < lay.list.length; i++) {
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const cx = col * (colW + g);
+      const cy = row * lay.rowHeight;
+      const cw = colW;
+      const ch = lay.rowHeight;
+      let hit: boolean;
+      if (rw < 1 && rh < 1) {
+        hit = m.x1 >= cx && m.x1 <= cx + cw && m.y1 >= cy && m.y1 <= cy + ch;
+      } else {
+        hit = cx < rx + rw && cx + cw > rx && cy < ry + rh && cy + ch > ry;
+      }
+      if (hit) hits.push(keyText(lay.list[i], i, props.getKey));
+    }
+    return hits;
+  };
+  const applyMarquee = (m: GridMarquee, commit: boolean) => {
+    const hits = marqueeHits(m);
+    const next = unique([...m.base, ...hits]);
+    const cur = selectedKeys();
+    if (next.length !== cur.length || next.some((id, i) => id !== cur[i])) {
+      selectedCtrl.sync(next);
+    } else if (commit && next.length === 0 && cur.length > 0) {
+      selectedCtrl.sync([]);
+    }
+  };
+  const onContentPointer = (e: EventPayload) => {
+    if (!props.boxSelect || Boolean(readReactive(props.disabled, false))) return;
+    const kind = String(e.kind || "");
+    const x = Number(e.x ?? 0);
+    const y = Number(e.y ?? 0);
+    const button = e.button === undefined ? 0 : Number(e.button);
+    const mods = Array.isArray(e.mods) ? (e.mods as unknown[]).map(String) : [];
+    const additive = mods.includes("shift") || mods.includes("ctrl") || mods.includes("super");
+    if (kind === "press") {
+      if (button !== 0) return;
+      const m: GridMarquee = { x1: x, y1: y, x2: x, y2: y, base: additive ? selectedKeys() : [] };
+      marquee.set(m);
+      if (!additive && selectedKeys().length > 0) selectedCtrl.sync([]);
+      return;
+    }
+    if (kind === "move") {
+      const cur = marquee.get();
+      if (!cur) return;
+      const next: GridMarquee = { ...cur, x2: x, y2: y };
+      marquee.set(next);
+      applyMarquee(next, false);
+      return;
+    }
+    if (kind === "release" || kind === "cancel") {
+      const cur = marquee.get();
+      if (!cur) return;
+      if (kind === "release") {
+        const next: GridMarquee = { ...cur, x2: x, y2: y };
+        applyMarquee(next, true);
+      } else if (cur.base.length !== selectedKeys().length || cur.base.some((id, i) => id !== selectedKeys()[i])) {
+        selectedCtrl.sync(cur.base);
+      }
+      marquee.set(null);
+    }
+  };
+
   const onKeyDown = (e: EventPayload): boolean | void => {
     const key = String(e.key || "");
     if (!key) return false;
@@ -163,10 +290,10 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
         scrollBy(-lay.rowHeight);
         return true;
       case "pagedown":
-        scrollBy(viewportHeight());
+        scrollBy(measuredViewport());
         return true;
       case "pageup":
-        scrollBy(-viewportHeight());
+        scrollBy(-measuredViewport());
         return true;
       case "home":
         scrollTo(0);
@@ -184,6 +311,9 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
     offset: () => effectiveOffset(),
     totalHeight: () => layout().totalHeight,
   };
+  const contentPointerProps = props.boxSelect
+    ? { onPointer: onContentPointer, onKeyDown: undefined }
+    : {};
   return (
     <Column
       role="grid"
@@ -202,9 +332,11 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
       </Show>
       <Show when={() => items().length > 0}>
         <ScrollView
+          {...scroll.scrollProps()}
           label={props.label ?? "Virtual grid"}
           keepScrollbars={props.keepScrollbars === undefined ? true : props.keepScrollbars}
           scrollbar={props.scrollbar}
+          fadeEdges={props.fadeEdges}
           style={() => ({
             w: "fill",
             minW: 0,
@@ -213,7 +345,17 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
             ...resolveStyle(props.viewportStyle),
           })}
         >
-          <Column style={props.contentStyle}>
+          <Column
+            {...contentPointerProps}
+            label="Virtual grid surface"
+            style={() => ({
+              position: "relative",
+              w: "fill",
+              minW: 0,
+              gap: 0,
+              ...resolveStyle(props.contentStyle),
+            })}
+          >
             <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
             <For each={visibleRows} key={(row: GridRow) => String(row.rowIndex)}>
               {(row: GridRow) => (
@@ -237,6 +379,7 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
                         <Box
                           role="cell"
                           label={itemText(entry.item, entry.index)}
+                          accessSelected={props.boxSelect ? () => selectedKeys().includes(entry.key) : undefined}
                           style={() => ({
                             w: "fill",
                             minW: 0,
@@ -258,6 +401,26 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
               )}
             </For>
             <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
+            <Show when={() => props.boxSelect === true && marquee.get() !== null}>
+              <Box
+                label="virtual-grid-marquee"
+                style={() => {
+                  const r = marqueeRect();
+                  if (!r) return { position: "absolute", left: 0, top: 0, w: 0, h: 0 };
+                  return {
+                    position: "absolute",
+                    left: r.x,
+                    top: r.y,
+                    w: r.w,
+                    h: r.h,
+                    radius: 4,
+                    borderWidth: 1,
+                    borderColor: "#7c3aed",
+                    bg: "#7c3aed29",
+                  };
+                }}
+              />
+            </Show>
           </Column>
         </ScrollView>
       </Show>
