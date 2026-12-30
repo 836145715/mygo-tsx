@@ -33,7 +33,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	case "placement", "align", "offset", "edgeMargin", "matchWidth", "swallowOutside",
 		"arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea",
 		"closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus",
-		"backdrop", "motion":
+		"backdrop":
 		if rec.propSignals[key] != nil {
 			rec.propSignals[key].Set(nil)
 		}
@@ -152,8 +152,14 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 			a.recompileDraw(rec)
 		}
 	case "motion":
+		if rec.propSignals["motion"] != nil {
+			rec.propSignals["motion"].Set(nil)
+		}
 		if rec.Type == "Draw" {
 			a.resetDrawMotion(rec)
+		}
+		if rec.built && isOverlayOrDialogType(rec.Type) {
+			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 	}
 	return nil
