@@ -503,9 +503,9 @@ func TestGalleryHeadless(t *testing.T) {
 	saveGalleryPng(t, tt, "gallery-toolbar-light.png")
 
 	// ------------------------------------------------------------------
-	// Placeholder navigation: non-implemented pages show clear TODO/progress.
+	// Undo and Redo: the final Headless page now renders a real history preview.
 	if err := tt.Focus("Filter Headless"); err != nil {
-		t.Fatalf("Focus Headless filter for placeholder: %v", err)
+		t.Fatalf("Focus Headless filter for undo-redo: %v", err)
 	}
 	tt.Type("Undo and Redo")
 	waitGallery(t, tt, ins, func() bool {
@@ -516,19 +516,35 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("click nav-undo-redo: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 78/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Collections, Commands & Search, Editing & Pickers and Panels & Activity include real pages, while remaining groups are navigation placeholders.") &&
-			tt.HasText("Undo and Redo is listed in the mirrored mygoui Headless navigation.")
-	}, "placeholder Undo and Redo page")
-	if !tt.HasText("TODO") {
-		t.Fatalf("placeholder TODO badge missing")
+		return tt.HasExactText("Track edits in an undo/redo history stack with branching and change notifications.") &&
+			tt.HasExactText("undo-redo: First draft / undo: no / redo: no / history: 1") &&
+			!tt.HasText("This page is a TODO placeholder")
+	}, "Undo and Redo page")
+	if err := tt.Click("Apply edit"); err != nil {
+		t.Fatalf("click Apply edit: %v", err)
 	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("undo-redo: Revised draft / undo: yes / redo: no / history: 2")
+	}, "Undo and Redo apply edit")
+	if err := tt.Click("Undo"); err != nil {
+		t.Fatalf("click Undo: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("undo-redo: First draft / undo: no / redo: yes / history: 2")
+	}, "Undo and Redo undo")
+	if err := tt.Click("Redo"); err != nil {
+		t.Fatalf("click Redo: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("undo-redo: Revised draft / undo: yes / redo: no / history: 2")
+	}, "Undo and Redo redo")
 	if err := tt.Click("Clear filter"); err != nil {
-		t.Fatalf("Clear filter after placeholder: %v", err)
+		t.Fatalf("Clear filter after undo-redo: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
 		_, ok := tt.Find("nav-input")
 		return ok
-	}, "Headless filter cleared after placeholder")
+	}, "Headless filter cleared after undo-redo")
 
 	// ------------------------------------------------------------------
 	// UIArc tab: our own 12-group / 121-page navigation dataset replaces

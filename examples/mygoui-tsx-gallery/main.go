@@ -1,9 +1,9 @@
 // Command mygoui-tsx-gallery is the mygoui Headless parity gallery: it opens
 // a real MyGo window and loads TSX built by the Go mygotsx CLI, mirroring the 13
-// mygoui Headless groups and 86 examples in the navigation. Controls (9/9) is
-// implemented and the other 12 groups are TODO placeholders; the UIArc
-// Foundations page keeps the 5 base components (Badge, Separator, Kbd,
-// Spinner, Button).
+// mygoui Headless groups and 86 examples in the navigation (all 13 groups /
+// 86 pages implemented). The UIArc section mirrors 12 groups / 121 components
+// and the pinned Foundations page keeps the 5 base components (Badge,
+// Separator, Kbd, Spinner, Button).
 //
 // Build & run:
 //

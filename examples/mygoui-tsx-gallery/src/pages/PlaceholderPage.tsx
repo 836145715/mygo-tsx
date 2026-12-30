@@ -43,7 +43,7 @@ export function PlaceholderPage(props: PlaceholderProps) {
           implementedIn("headless") +
           "/" +
           TOTAL_HEADLESS +
-          " Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Collections, Commands & Search, Editing & Pickers and Panels & Activity include real pages, while remaining groups are navigation placeholders."
+          " Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Collections, Commands & Search, Gestures & Drop, Editing & Pickers, Panels & Activity and Motion include real pages, while remaining groups are navigation placeholders."
         );
       case "uiarc":
         return (

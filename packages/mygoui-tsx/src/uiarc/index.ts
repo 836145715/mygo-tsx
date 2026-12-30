@@ -93,6 +93,7 @@ export * from "./timeline";
 export * from "./animated-counter";
 export * from "./text-shimmer";
 export * from "./text-reveal";
+export * from "./text-morph";
 export * from "./slot-text";
 export * from "./json-viewer";
 export * from "./markdown-view";
@@ -225,6 +226,7 @@ import { UIArcTimeline } from "./timeline";
 import { UIArcAnimatedCounter } from "./animated-counter";
 import { UIArcTextShimmer } from "./text-shimmer";
 import { UIArcTextReveal } from "./text-reveal";
+import { UIArcTextMorph } from "./text-morph";
 import { UIArcSlotText } from "./slot-text";
 import { UIArcJsonViewer } from "./json-viewer";
 import { UIArcMarkdownView } from "./markdown-view";
@@ -358,6 +360,7 @@ export const UIArc = {
   AnimatedCounter: UIArcAnimatedCounter,
   TextShimmer: UIArcTextShimmer,
   TextReveal: UIArcTextReveal,
+  TextMorph: UIArcTextMorph,
   SlotText: UIArcSlotText,
   JsonViewer: UIArcJsonViewer,
   MarkdownView: UIArcMarkdownView,

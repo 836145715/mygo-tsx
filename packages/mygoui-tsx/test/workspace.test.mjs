@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { signal, __mountComponent, __dispatchEvent, __flushForTests } from "@mygo-tsx/core";
+import { Text, signal, __mountComponent, __dispatchEvent, __flushForTests } from "@mygo-tsx/core";
 import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
 import {
   HeadlessSidebar,
@@ -14,6 +14,7 @@ import {
   HeadlessBreadcrumb,
   HeadlessKeyboardHint,
   HeadlessFindBar,
+  HeadlessUndoRedo,
   UIArcBreadcrumb,
   UIArcPagination,
   UIArcSteps,
@@ -451,6 +452,89 @@ function firePointer(node, payload) {
   clickNode(close);
   assert.equal(closed, 1);
   assert.equal(open.get(), false);
+  assert.equal(errors.length, 0);
+}
+
+// HeadlessUndoRedo: external edits record history, undo/redo restore entries.
+{
+  reset();
+  const value = signal("A");
+  const changes = [];
+  __mountComponent(() =>
+    HeadlessUndoRedo({
+      value,
+      onChange: (next) => {
+        changes.push(next);
+        value.set(next);
+      },
+    })
+  );
+  const undo = created("ButtonBase", (o) => resolved(o.props.label) === "Undo");
+  const redo = created("ButtonBase", (o) => resolved(o.props.label) === "Redo");
+  assert.ok(undo && redo);
+  assert.equal(resolved(undo.props.disabled), true);
+  assert.equal(resolved(redo.props.disabled), true);
+  value.set("B");
+  __flushForTests();
+  assert.equal(resolved(latestProp(undo, "disabled")), false);
+  clickNode(undo);
+  assert.equal(value.get(), "A");
+  assert.deepEqual(changes, ["A"]);
+  assert.equal(resolved(latestProp(undo, "disabled")), true);
+  assert.equal(resolved(latestProp(redo, "disabled")), false);
+  clickNode(redo);
+  assert.equal(value.get(), "B");
+  assert.deepEqual(changes, ["A", "B"]);
+  value.set("C");
+  __flushForTests();
+  clickNode(undo);
+  assert.equal(value.get(), "B");
+  clickNode(undo);
+  assert.equal(value.get(), "A");
+  clickNode(redo);
+  clickNode(redo);
+  assert.equal(value.get(), "C");
+  assert.equal(errors.length, 0);
+}
+
+// HeadlessUndoRedo: render controller push/reset, branching and history limit.
+{
+  reset();
+  let controller;
+  __mountComponent(() =>
+    HeadlessUndoRedo({
+      defaultValue: "0",
+      limit: 2,
+      render: (state) => {
+        controller = state;
+        return Text({ text: () => state.value() });
+      },
+    })
+  );
+  assert.equal(controller.value(), "0");
+  assert.equal(controller.canUndo(), false);
+  assert.equal(controller.canRedo(), false);
+  controller.push("1");
+  controller.push("2");
+  controller.push("3");
+  __flushForTests();
+  assert.equal(controller.value(), "3");
+  assert.equal(controller.length(), 2);
+  assert.equal(controller.index(), 1);
+  controller.undo();
+  assert.equal(controller.value(), "2");
+  assert.equal(controller.canRedo(), true);
+  controller.push("4");
+  __flushForTests();
+  assert.equal(controller.value(), "4");
+  assert.equal(controller.canUndo(), true);
+  assert.equal(controller.canRedo(), false);
+  assert.equal(controller.length(), 2);
+  controller.reset("seed");
+  assert.equal(controller.value(), "seed");
+  assert.equal(controller.length(), 1);
+  assert.equal(controller.canUndo(), false);
+  assert.equal(controller.canRedo(), false);
   assert.equal(errors.length, 0);
 }
 

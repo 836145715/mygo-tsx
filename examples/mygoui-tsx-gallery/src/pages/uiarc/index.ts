@@ -9,6 +9,7 @@ import popconfirm from "./popconfirm";
 import reorderableList from "./reorderable-list";
 import sheet from "./sheet";
 import splitButton from "./split-button";
+import textMorph from "./text-morph";
 import treeTable from "./tree-table";
 import treeView from "./tree-view";
 import virtualList from "./virtual-list";
@@ -77,4 +78,5 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "sparkline": sparkline,
   "gauge": gauge,
   "activity-heatmap": activityHeatmap,
+  "text-morph": textMorph,
 };

@@ -15,6 +15,12 @@ export function mergeStyle(
   };
 }
 
+/** Resolve an optional StyleSpec or getter into a plain spec. */
+export function resolveStyleSpec(v?: StyleSpec | (() => StyleSpec)): StyleSpec {
+  if (!v) return {};
+  return typeof v === "function" ? (v as () => StyleSpec)() : v;
+}
+
 export function normalizeSize(size?: LooseSize): Size {
   switch (size) {
     case "sm":

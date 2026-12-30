@@ -5,3 +5,4 @@ export * from "./command-menu";
 export * from "./context-actions";
 export * from "./keyboard-hint";
 export * from "./find-bar";
+export * from "./undo-redo";

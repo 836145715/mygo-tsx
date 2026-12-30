@@ -5,10 +5,9 @@
 //   Blocks     -> 5 groups / 22 blocks
 //   Screens    -> 7 groups / 12 screens
 //   Icons      -> dynamic icon browser (placeholder group in this slice)
-// Controls (Headless 9), Inputs & Forms/Pickers/Disclosure/Overlays/Display
-// (30 new pairs), the mapped UIArc pages, and all 22 Blocks plus 12 Screens
-// are implemented; remaining entries are placeholders for later slices while
-// keeping navigation complete.
+// All Headless examples (13 groups / 86 pages), UIArc previews (12 groups /
+// 121 components), 22 Blocks and 12 Screens are implemented; Icons remains a
+// navigation placeholder for the dynamic icon browser.
 
 export type SectionId = "headless" | "uiarc" | "blocks" | "screens" | "icons";
 
@@ -121,16 +120,16 @@ const HEADLESS_GROUPS: GroupEntry[] = [
     p("keyboard-hint", "Keyboard Hint", true),
     p("shortcut-recorder", "Shortcut Recorder", true),
     p("context-actions", "Context Actions", true),
-    p("undo-redo", "Undo and Redo", false),
+    p("undo-redo", "Undo and Redo", true),
     p("search-tokens", "Search Tokens", true),
     p("find-bar", "Find Bar", true),
   ]),
   g("gestures", "Gestures & Drop", false, [
-    p("swipe-actions", "Swipe Actions", false),
-    p("long-press", "Long Press", false),
-    p("pull-to-refresh", "Pull to Refresh", false),
-    p("pan-zoom", "Pan and Zoom", false),
-    p("drop-zone", "Drop Zone", false),
+    p("swipe-actions", "Swipe Actions", true),
+    p("long-press", "Long Press", true),
+    p("pull-to-refresh", "Pull to Refresh", true),
+    p("pan-zoom", "Pan and Zoom", true),
+    p("drop-zone", "Drop Zone", true),
   ]),
   g("editing", "Editing & Pickers", false, [
     p("calendar", "Calendar", true),
@@ -152,8 +151,8 @@ const HEADLESS_GROUPS: GroupEntry[] = [
     p("task-center", "Task Center", true),
   ]),
   g("motion", "Motion", false, [
-    p("motion-group", "Motion Group", false),
-    p("text-morph", "Text Morph", false),
+    p("motion-group", "Motion Group", true),
+    p("text-morph", "Text Morph", true),
   ]),
 ];
 
@@ -281,7 +280,7 @@ const UIARC_GROUPS: GroupEntry[] = [
     p("animated-counter", "Animated counter", true),
     p("text-shimmer", "Text shimmer", true),
     p("text-reveal", "Text reveal", true),
-    p("text-morph", "Text morph", false),
+    p("text-morph", "Text morph", true),
     p("slot-text", "Slot text", true),
   ]),
   g("charts", "Charts", true, [
