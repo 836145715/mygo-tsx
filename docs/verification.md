@@ -72,7 +72,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
 
-`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 6 项子检查：
+`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 7 项子检查：
 
 | 子检查 | 检查内容 | 失败处理 |
 | --- | --- | --- |
@@ -81,9 +81,10 @@ go run ./cmd/verify fast --fail-fast --verbose
 | `versions` | 比较引擎/协议版本源：`protocol/protocol.go`（`EngineVersion`/`ProtocolVersion`）、`packages/core/src/meta.ts`（`minEngineVersion`/`protocolVersion`）、`cmd/mygotsx/workspace.go`（`minEngineVer`/`protocolVersion`）、`cmd/mygotsx/run.go`（`--version` 输出）、`cmd/mygotsx/args.go`（meta 注释）；引擎源彼此一致、协议源彼此一致 | 同步所有真实版本定义（不检查 docs/CHANGELOG 叙述） |
 | `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；通过 esbuild Go transform + moejs 实际求值 `catalog.ts`，校验 `TOTAL_*` 由对应分组 `.reduce()` 派生结果、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP`（含映射值回退）一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
 | `export-parity` | 比较源码 barrel 与手写 `.d.ts`：`@mygo-tsx/core`（`src/index.ts` vs `index.d.ts`，允许仅声明类型清单）、`@mygo-tsx/core/jsx-runtime`（允许 `JSX`）、`@mygo-tsx/core/hmr`（`src/hmr/api.ts` vs `hmr.d.ts`，3/3）、`@mygo-tsx/core bridge`（`runtime/bridge.js` vs `src/bridge.d.ts`，19/19）、`mygoui-tsx`；运行时值导出双向比对 | 同步源码导出与 `.d.ts` |
+| `decoupling` | 解耦守卫：扫描 `packages/core/src` 非测试 TS/TSX、`adapter/mygo`/`compiler`/`reconciler`/`runtime`/`protocol`/`quickstart`/`registry` 与根包非测试 Go 源码，禁止注释外的 `mygoui` 引用（import/require 路径、标识符、字符串/包路径）；要求 `packages/mygoui-tsx` 非测试 TS/TSX（`src/**` 与根声明）仅引用 `@mygo-tsx/core`（含子路径）与包内相对模块，不引用 Go/adapter 路径或越界相对路径；注释与测试文件/目录不计（无逐文件 allowlist） | 移除核心源码对 `mygoui-tsx` 的依赖，或修正 `mygoui-tsx` 源码导入 |
 | `markdown-links` | 扫描根 `README.md` 与 `docs/**/*.md` 的内联/图片/引用式相对链接；跳过代码、外部 scheme、根绝对路径与纯 `#anchor`；去掉 `#anchor`/`?query` 并 URL 解码后按文件相对解析，逐段大小写敏感检查存在性 | 按 `file:line: target -> resolved (reason)` 修复 |
 
-自测：`go test ./internal/drift/... -count=1` 覆盖缺失目标、大小写不一致、锚点/外链/代码块忽略、引用式链接、版本一致性、导出面与 catalog 辅助函数。
+自测：`go test ./internal/drift/... -count=1` 覆盖缺失目标、大小写不一致、锚点/外链/代码块忽略、引用式链接、版本一致性、导出面、解耦守卫与 catalog 辅助函数。
 
 ## 3. 与其他本地命令的关系
 

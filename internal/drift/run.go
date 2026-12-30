@@ -75,6 +75,14 @@ func RunAll(rootDir string, log func(string)) []Result {
 	}
 
 	{
+		issues, summary := CheckDecoupling(rootDir)
+		if summary == "" {
+			summary = "checked"
+		}
+		record("decoupling", issues, summary)
+	}
+
+	{
 		files := CollectMarkdownFiles(rootDir)
 		broken := FindBrokenMarkdownLinks(rootDir, files)
 		details := make([]string, 0, len(broken))

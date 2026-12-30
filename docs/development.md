@@ -46,7 +46,7 @@ mygo-tsx/
 ```sh
 go run ./cmd/verify fast    # 日常快速反馈（默认）
 go run ./cmd/verify full    # 发布前完整验证
-go run ./cmd/check-drift    # 只读漂移检查（契约/版本/文档计数/链接）
+go run ./cmd/check-drift    # 只读漂移检查（契约/版本/文档计数/解耦守卫/链接）
 go run ./cmd/build-core     # 同步 runtime/*_virtual.js
 ```
 

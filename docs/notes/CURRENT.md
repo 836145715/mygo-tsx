@@ -28,7 +28,7 @@ quickstart/              Official Extension：高层单窗口入口（Run*/Prepa
 cmd/mygotsx/             Go CLI：build/dev（--hmr/--release、dev --hmr 增量监听）
 cmd/build-core/          从 packages/core/src 生成 runtime/*_virtual.js（-check 校验）
 cmd/verify/              统一本地验证：go run ./cmd/verify fast|full
-cmd/check-drift/ + internal/drift/   只读契约/生成物/版本/链接检查与自测
+cmd/check-drift/ + internal/drift/   只读契约/生成物/版本/解耦守卫/链接检查与自测
 cmd/mygopkg/             .mygopkg pack|verify|keygen
 bindinggen/ + cmd/mygotsx-bindings/  typed Go service → ambient .d.ts 生成库/命令
 packages/core/           @mygo-tsx/core 源码/类型/测试（虚拟模块，非 npm 包）

@@ -20,6 +20,12 @@ var (
 // MaskTypeScript replaces comments and string/template contents with spaces
 // while preserving newlines and character offsets.
 func MaskTypeScript(text string) string {
+	return maskTypeScript(text, true)
+}
+
+// maskTypeScriptSource blanks comments and, when blankStrings is set, string
+// and template literal contents. Newlines and byte offsets are preserved.
+func maskTypeScript(text string, blankStrings bool) string {
 	out := []byte(text)
 	n := len(text)
 	blank := func(from, to int) {
@@ -82,7 +88,9 @@ func MaskTypeScript(text string) string {
 			if i > n {
 				i = n
 			}
-			blank(start, i)
+			if blankStrings {
+				blank(start, i)
+			}
 			continue
 		}
 		i++
