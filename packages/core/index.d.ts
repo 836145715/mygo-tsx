@@ -964,6 +964,8 @@ export interface DynamicProps {
 export function Box(props?: BoxProps): unknown;
 export function Column(props?: ColumnProps): unknown;
 export function Row(props?: RowProps): unknown;
+/** Hidden-titlebar drag row that clears the native window controls. */
+export function TitleBar(props?: RowProps): unknown;
 export function ScrollView(props?: ScrollViewProps): unknown;
 export function Grid(props?: GridProps): unknown;
 export function Split(props?: SplitProps): unknown;

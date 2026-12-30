@@ -350,6 +350,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildColumnNode(rec, children)
 	case "Row":
 		return a.buildRowNode(rec, children)
+	case "TitleBar":
+		return a.buildTitleBarNode(rec, children)
 	case "ScrollView":
 		return a.buildScrollViewNode(rec, children)
 	case "ButtonBase":

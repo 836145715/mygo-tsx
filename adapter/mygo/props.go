@@ -37,6 +37,7 @@ var allowedProps = map[string]map[string]bool{
 	"Box":           appendKeys(commonProps),
 	"Column":        appendKeys(commonProps),
 	"Row":           appendKeys(commonProps),
+	"TitleBar":      appendKeys(commonProps),
 	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
 	"ButtonBase":    appendKeys(commonProps),
 	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),

@@ -18,6 +18,12 @@ export function ScrollView(props: any = {}): any {
   return host("ScrollView", props);
 }
 
+// TitleBar maps to a MyGo Row that drags a hidden-titlebar window and clears
+// the native window controls using Context.TitleBar insets.
+export function TitleBar(props: any = {}): any {
+  return host("TitleBar", props);
+}
+
 // Phase 2 component descriptors. Each returns a host descriptor; the Go
 // adapter maps it to a real MyGo primitive (see docs/02-architecture.md §12).
 

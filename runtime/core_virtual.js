@@ -1100,6 +1100,9 @@ function Row(props = {}) {
 function ScrollView(props = {}) {
   return host("ScrollView", props);
 }
+function TitleBar(props = {}) {
+  return host("TitleBar", props);
+}
 function Grid(props = {}) {
   return host("Grid", { ...props });
 }
@@ -4738,6 +4741,7 @@ export {
   Text,
   ThemeProvider,
   ThemeScope,
+  TitleBar,
   Toast,
   Toggle,
   ToggleBase,

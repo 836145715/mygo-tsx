@@ -25,6 +25,28 @@ func (a *Adapter) buildRowNode(rec *NodeRecord, children func()) ui.Element {
 	return a.buildSimpleContainer(ui.Row(), rec, children)
 }
 
+// buildTitleBarNode builds a hidden-titlebar drag row that clears the native
+// window controls (Context.TitleBar) and keeps the bar draggable.
+func (a *Adapter) buildTitleBarNode(rec *NodeRecord, children func()) ui.Element {
+	el := ui.Row().DragWindow()
+	el = a.click(rec, a.common(rec, el))
+	bar := ui.Current().TitleBar()
+	el.Style(s.Dynamic(func() s.Attr {
+		b := bar.Get()
+		padStart, padEnd := float32(16), float32(16)
+		if b.Left > 0 {
+			padStart = max(16, b.Left+max(12, b.ControlsLeft))
+		}
+		if b.Right > 0 {
+			padEnd = max(16, b.Right+max(12, b.ControlsRight))
+		}
+		minH := max(float32(52), b.Height, b.Bottom)
+		return s.Of(s.Padding(0, padEnd, 0, padStart), s.MinHeight(minH))
+	}))
+	el.Children(children)
+	return el
+}
+
 func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Element {
 	el := ui.ScrollView()
 	el = a.click(rec, a.common(rec, el))
