@@ -24,6 +24,13 @@ export * from "./select";
 export * from "./listbox";
 export * from "./combobox";
 export * from "./autocomplete";
+export * from "./calendar";
+export * from "./range-calendar";
+export * from "./date-picker";
+export * from "./date-range-picker";
+export * from "./time-picker";
+export * from "./color-picker";
+export * from "./color-well";
 export * from "./accordion";
 export * from "./collapsible";
 export * from "./tabs";
@@ -132,6 +139,13 @@ import { UIArcSelect } from "./select";
 import { UIArcListbox } from "./listbox";
 import { UIArcCombobox } from "./combobox";
 import { UIArcAutocomplete } from "./autocomplete";
+import { UIArcCalendar } from "./calendar";
+import { UIArcRangeCalendar } from "./range-calendar";
+import { UIArcDatePicker } from "./date-picker";
+import { UIArcDateRangePicker } from "./date-range-picker";
+import { UIArcTimePicker } from "./time-picker";
+import { UIArcColorPicker } from "./color-picker";
+import { UIArcColorWell } from "./color-well";
 import { UIArcAccordion } from "./accordion";
 import { UIArcCollapsible } from "./collapsible";
 import { UIArcTabs } from "./tabs";
@@ -241,6 +255,13 @@ export const UIArc = {
   Listbox: UIArcListbox,
   Combobox: UIArcCombobox,
   Autocomplete: UIArcAutocomplete,
+  Calendar: UIArcCalendar,
+  RangeCalendar: UIArcRangeCalendar,
+  DatePicker: UIArcDatePicker,
+  DateRangePicker: UIArcDateRangePicker,
+  TimePicker: UIArcTimePicker,
+  ColorPicker: UIArcColorPicker,
+  ColorWell: UIArcColorWell,
   Accordion: UIArcAccordion,
   Collapsible: UIArcCollapsible,
   Tabs: UIArcTabs,

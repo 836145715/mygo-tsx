@@ -516,7 +516,7 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("click nav-workspace: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 59/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Collections, Commands & Search, Editing & Pickers and Panels & Activity include real pages, while remaining groups are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 66/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Collections, Commands & Search, Editing & Pickers and Panels & Activity include real pages, while remaining groups are navigation placeholders.") &&
 			tt.HasText("Workspace is listed in the mirrored mygoui Headless navigation.")
 	}, "placeholder Workspace page")
 	if !tt.HasText("TODO") {
@@ -1006,18 +1006,18 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 	if err := tt.Focus("Filter components"); err != nil {
 		t.Fatalf("Focus UIArc filter for placeholder: %v", err)
 	}
-	tt.Type("Calendar")
+	tt.Type("Pagination")
 	waitGallery(t, tt, ins, func() bool {
-		_, cal := tt.Find("nav-calendar")
-		return cal
-	}, "UIArc Calendar filtered visible")
-	if err := tt.Click("nav-calendar"); err != nil {
-		t.Fatalf("Click nav-calendar: %v", err)
+		_, item := tt.Find("nav-pagination")
+		return item
+	}, "UIArc Pagination filtered visible")
+	if err := tt.Click("nav-pagination"); err != nil {
+		t.Fatalf("Click nav-pagination: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 96/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
-			tt.HasText("Calendar is listed in the mirrored mygoui UIArc navigation.")
-	}, "UIArc Calendar placeholder")
+		return tt.HasExactText("Progress: 103/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+			tt.HasText("Pagination is listed in the mirrored mygoui UIArc navigation.")
+	}, "UIArc Pagination placeholder")
 	if !tt.HasText("TODO") {
 		t.Fatalf("UIArc placeholder TODO badge missing")
 	}

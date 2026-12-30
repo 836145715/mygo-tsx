@@ -15,12 +15,15 @@ import callout from "../uiarc/callout";
 import cardAndSurface from "../uiarc/card-and-surface";
 import carousel from "../uiarc/carousel";
 import chatThread from "../uiarc/chat-thread";
+import calendar from "./calendar";
 import checkbox from "./checkbox";
 import boxSelect from "./box-select";
 import checkboxGroup from "./checkbox-group";
 import codeBlockAndSnippet from "../uiarc/code-block-and-snippet";
 import collapsible from "./collapsible";
 import dataGrid from "./data-grid";
+import colorPicker from "./color-picker";
+import colorWell from "./color-well";
 import combobox from "./combobox";
 import commentThread from "../uiarc/comment-thread";
 import commandMenu from "./command-menu";
@@ -28,6 +31,8 @@ import commandPalette from "./command-palette";
 import commandScope from "./command-scope";
 import contextActions from "./context-actions";
 import contextMenu from "./context-menu";
+import datePicker from "./date-picker";
+import dateRangePicker from "./date-range-picker";
 import dialog from "./dialog";
 import diffViewer from "../uiarc/diff-viewer";
 import drawer from "./drawer";
@@ -38,6 +43,8 @@ import fieldset from "./fieldset";
 import floatingPanel from "./floating-panel";
 import form from "./form";
 import imageCompare from "../uiarc/image-compare";
+import rangeCalendar from "./range-calendar";
+import timePicker from "./time-picker";
 import input from "./input";
 import inputGroup from "./input-group";
 import inlineEdit from "./inline-edit";
@@ -211,4 +218,11 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "tree-view": treeView,
   "virtual-grid": virtualGrid,
   "virtual-list": virtualList,
+  calendar,
+  "range-calendar": rangeCalendar,
+  "date-picker": datePicker,
+  "date-range-picker": dateRangePicker,
+  "time-picker": timePicker,
+  "color-picker": colorPicker,
+  "color-well": colorWell,
 };
