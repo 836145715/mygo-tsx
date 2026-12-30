@@ -12,6 +12,8 @@ mygoui（UIArc）风格的 TSX 组件库，按 **Headless 行为层 + UIArc 样�
 | **基础展示组件** | `src/components/` | UIArc 5 个基础组件（`Badge`、`Separator`、`Kbd`、`Spinner`、`Button`） | `Badge`、`Separator`、`Kbd`、`Spinner`、`Button`（`Button` 现为 `UIArcButton` 的向后兼容别名） |
 | **Headless 行为层** | `src/headless/` | **只负责行为/状态/键盘/焦点/无障碍语义**：受控/非受控 Signal、Enter/Space/方向键/Home·End、roving focus、`role`/`aria-checked=mixed`/label/disabled，尽量不写固定外观；保留 `style`/props 透传与自定义渲染钩子 | 命名 `HeadlessButton`、`HeadlessCheckbox`、`HeadlessTriStateCheckbox`、`HeadlessCheckboxGroup`、`HeadlessSwitch`、`HeadlessToggle`、`HeadlessToggleGroup`、`HeadlessRadioGroup`、`HeadlessSlider`、`HeadlessToolbar` + 本轮新增 30 个：`HeadlessInput`/`Field`/`Fieldset`/`Form`/`NumberField`/`OTPField`/`PasswordField`、`HeadlessSelect`/`Listbox`/`Combobox`/`Autocomplete`、`HeadlessAccordion`/`Collapsible`/`Tabs`/`NavigationMenu`、`HeadlessDialog`/`AlertDialog`/`Drawer`/`Popover`/`PreviewCard`/`Tooltip`/`Toast`/`Menu`/`ContextMenu`/`Menubar`、`HeadlessAvatar`/`Meter`/`Progress`/`ScrollArea`/`Separator` + `Headless` 聚合对象 |
 | **UIArc 样式层** | `src/uiarc/` | **消费 Headless 行为 + Appearance/Token**：提供 mygoui 风格默认外观、variants/sizes、hover/pressed/focus-visible/disabled/checked 状态样式与弹簧/曲线过渡；内联 SVG 图标不依赖图标字体/网络 | 命名 `UIArcButton`、`UIArcCheckbox`、`UIArcTriStateCheckbox`、`UIArcCheckboxGroup`、`UIArcSwitch`、`UIArcToggle`、`UIArcToggleGroup`、`UIArcRadioGroup`、`UIArcSlider`、`UIArcToolbar`、`UIArcIcon` + 本轮新增 30 个 `UIArc*` 样式组件（与 Headless 同名一一对应）+ `UIArc` 聚合对象（`UIArc.Button` … `UIArc.Separator`）、`UIARC_ICONS`（30 图标）、样式辅助（`uiarcMotion`/`uiarcInputFace`/`uiarcPanelFace`/`uiarcRowFace`/`uiarcIconButton` 等） |
+| **Blocks 组合模板** | `src/blocks/` | 基于现有核心/Headless/UIArc/主题 Token 的 22 个可复用业务区块（Analytics、Commerce & Finance、Workspace & Team、AI & Developer、Desktop Chrome），使用 `windowSize()` 响应式布局，无硬编码颜色；共享 `blocks/shared.tsx` 内部基元不进入公共桶 | `KpiDrilldownBlock`、`UptimeStatusBlock`、`MetricExplorerBlock`、`AccountHealthBlock`、`CohortRetentionBlock`、`UsageForecastBlock`、`PlanBillingBlock`、`RevenueWaterfallBlock`、`PricingCalculatorBlock`、`TeamAccessBlock`、`WorkspaceSettingsBlock`、`AuthOnboardingBlock`、`NotificationMatrixBlock`、`ReleaseReadinessBlock`、`AiCopilotPanelBlock`、`DeploymentsLogsBlock`、`ApiKeysWebhooksBlock`、`PromptStudioBlock`、`EnvSecretsManagerBlock`、`CodeReviewPanelBlock`、`DesktopShellInspectorBlock`、`CommandNotificationsBlock` + `*BlockProps` |
+| **Screens 整屏模板** | `src/screens/` | 12 个完整应用界面模板（Dashboards、Projects、Calendars、Inbox & Support、People & Operations、Workspace & AI、Commerce），组合 Blocks 基元与 UIArc 控件、响应 `windowSize()`、颜色全部来自主题 Token | `MetricsDashboardScreen`、`MarketTerminalScreen`、`KanbanBoardScreen`、`ProjectOverviewScreen`、`GanttTimelineScreen`、`WeekCalendarScreen`、`InboxTriageScreen`、`HelpCenterScreen`、`TeamDirectoryScreen`、`AiWorkbenchScreen`、`DesktopSettingsScreen`、`InvoiceStudioScreen` + `*ScreenProps` |
 
 **分层约定**：Headless 组件不硬编码颜色/圆角/阴影，默认只保留布局结构（如方向、gap、`w:"fit"`），外观交给调用方 `style` 或 UIArc 皮肤；UIArc 组件内部组合对应 `Headless*`，不重复实现键盘/焦点/a11y 逻辑。现有 `Button`/`ButtonProps` 导出保持兼容（指向 `UIArcButton`），新增 `UIArc*` 命名导出与 `UIArc` 命名空间避免与 `Headless*` 混淆。
 
@@ -56,6 +58,18 @@ packages/mygoui-tsx/src/
     navigation-menu.tsx dialog.tsx alert-dialog.tsx drawer.tsx popover.tsx preview-card.tsx
     tooltip.tsx toast.tsx menu.tsx context-menu.tsx menubar.tsx avatar.tsx meter.tsx progress.tsx
     scroll-area.tsx separator.tsx
+  blocks/
+    shared.tsx                         # 内部组合基元（Surface/Inset/StatTile/BarRow/SparkBars/SelectableRow/MonoBlock）
+    kpi-drilldown.tsx uptime-status.tsx metric-explorer.tsx account-health.tsx cohort-retention.tsx usage-forecast.tsx
+    plan-billing.tsx revenue-waterfall.tsx pricing-calculator.tsx team-access.tsx workspace-settings.tsx
+    auth-onboarding.tsx notification-matrix.tsx release-readiness.tsx ai-copilot-panel.tsx deployments-logs.tsx
+    api-keys-webhooks.tsx prompt-studio.tsx env-secrets-manager.tsx code-review-panel.tsx
+    desktop-shell-inspector.tsx command-notifications.tsx + index.ts
+  screens/
+    shared.tsx                         # 内部 ScreenFrame/PaneHeader
+    metrics-dashboard.tsx market-terminal.tsx kanban-board.tsx project-overview.tsx gantt-timeline.tsx
+    week-calendar.tsx inbox-triage.tsx help-center.tsx team-directory.tsx ai-workbench.tsx
+    desktop-settings.tsx invoice-studio.tsx + index.ts
 ```
 
 约定：
@@ -141,7 +155,25 @@ Headless 层保留 `checked`/`value`/`defaultChecked`/`onChange`、`disabled`、
 
 - **新组件**：Inputs & Forms 7（Input/Field/Fieldset/Form/Number Field/OTP Field/Password Field）、Pickers 4（Select/Listbox/Combobox/Autocomplete）、Disclosure & Navigation 4（Accordion/Collapsible/Tabs/Navigation Menu）、Overlays & Menus 10（Dialog/Alert Dialog/Drawer/Popover/Preview Card/Tooltip/Toast/Menu/Context Menu/Menubar）、Display 5（Avatar/Meter/Progress/Scroll Area/Separator）。每个组件都有 Headless + UIArc 两层、`index.d.ts` 类型、Gallery 独立页面与真实交互/键盘/无障碍测试。
 - **滚动条与 Gallery**：主内容/侧栏/代码块/抽屉全部使用原生 `ScrollView keepScrollbars` + 可见滚动条（`ScrollbarStyleSpec` 6px thumb/10px track）；Gallery 根 Column 高度由 `windowSize()` 绑定窗口，修复此前 `h:"fill"` 退化为内容高度导致无法滚动的问题。
-- Gallery 顶栏 5 个 section tabs 各自切换侧栏数据集：Headless 13 组/86 页（**39/86 已实现**：Controls 9 + 本轮 30）、UIArc 12 组/121 页（**35/121 真实预览**：原 8 + 本轮 27 页映射 + Foundations）、Blocks 5 组/22 页、Screens 7 组/12 页、Icons 占位。对照、差异、限制与历史验证证据索引见 [`docs/notes/README.md`](../../docs/notes/README.md)；当前运行时缺口登记见 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（G1–G31）。
+- Gallery 顶栏 5 个 section tabs 各自切换侧栏数据集：Headless 13 组/86 页（**39/86 已实现**：Controls 9 + 本轮 30）、UIArc 12 组/121 页（**35/121 真实预览**：原 8 + 本轮 27 页映射 + Foundations）、Blocks 5 组/22 页（**22/22 已实现**：22 个 `*Block` 组合模板真实预览）、Screens 7 组/12 页（**12/12 已实现**：12 个 `*Screen` 整屏模板真实预览）、Icons 占位。Blocks/Screens 页面/预览由 `packages/mygoui-tsx` 导出的组合模板渲染，仅使用核心/Headless/UIArc/主题 Token（无硬编码颜色）、响应 `windowSize()` 并兼容明暗与 accent；部分高级交互（如可消费键盘/命令式焦点 G25、内容过渡 G24、原生绘制图表）以现有组件的基础静态/交互版本呈现。对照、差异、限制与历史验证证据索引见 [`docs/notes/README.md`](../../docs/notes/README.md)；当前运行时缺口登记见 [`docs/notes/mygoui-tsx-gaps.md`](../../docs/notes/mygoui-tsx-gaps.md)（G1–G31）。
+
+## 使用（Blocks / Screens 组合模板）
+
+```tsx
+import { Row } from "@mygo-tsx/core";
+import { KpiDrilldownBlock, MetricsDashboardScreen, ThemeProvider, createAppearance } from "mygoui-tsx";
+
+const app = createAppearance({ dark: false, accent: "Violet" });
+
+<ThemeProvider appearance={app}>
+  <Row style={{ w: "fill", gap: 16, align: "start", wrap: true }}>
+    <KpiDrilldownBlock style={{ maxW: 560 }} />
+    <MetricsDashboardScreen style={{ maxW: 720 }} />
+  </Row>
+</ThemeProvider>
+```
+
+Blocks/Screens 是**组合示例/模板**而非新的原生原语：全部由现有 core 布局/文本、Headless 状态、UIArc 控件与主题 Token 组合，内部使用 `windowSize()` 在窄窗下重排；每个模板自带演示状态（区间切换、筛选、选择、对话框、输入、开关等）并接受 `style`/`label`/`key`。共享布局基元（`blocks/shared.tsx`、`screens/shared.tsx`）保持包内私有，不进入公共导出面。
 
 ## 已验证的 mygo-tsx 运行时缺口（增量）
 

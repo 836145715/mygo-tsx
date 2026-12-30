@@ -5,7 +5,7 @@ mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小
 - **5 个顶部 section tabs 联动左侧导航（对齐 mygoui v0.6.0 `internal/gallery/chrome.go`）**：
   - `Headless`：13 组 / 86 个示例（**39/86 已实现**：Controls 9、Inputs & Forms 7、Pickers 4、Disclosure & Navigation 4、Overlays & Menus 10、Display 5；其余 7 组 / 47 页 TODO 占位）。
   - `UIArc`（源码 Components）：12 组 / 121 个组件页（**35/121 接入真实预览**：原 8 个 Controls 页 + 本轮 27 页映射（text-input/password-input/number-input/otp-input/form-and-field/bound-form/select/listbox/combobox/autocomplete/accordion/collapsible/tabs/navigation-menu/dialog/alert-dialog/drawer/popover/hover-card/tooltip/menu/context-menu/menubar/avatar/progress-and-meter/separator/scroll-area）；其余 86 页 TODO 占位），另有固定 `Foundations` 入口保留原 Token + 5 基础组件回归页。
-  - `Blocks`：5 组 / 22 页（占位）；`Screens`：7 组 / 12 页（占位）；`Icons`：动态图标浏览器占位分组。
+  - `Blocks`：5 组 / 22 页（**22/22 已实现**：全部由 `packages/mygoui-tsx/src/blocks/` 中的可复用组合模板渲染）；`Screens`：7 组 / 12 页（**12/12 已实现**：全部由 `packages/mygoui-tsx/src/screens/` 中的整屏模板渲染）；`Icons`：动态图标浏览器占位分组。
   - 每个 tab 独立侧栏分组/计数/过滤/折叠状态；切换 tab 更换导航数据集并恢复该分区上次选中页，当前 tab 高亮（`role=tab`/`accessSelected`）。
 - **响应式布局**：由 `@mygo-tsx/core` `windowSize()` 原生窗口尺寸 signal（`ui.Context.Size()` + `ui.Watch` → bridge `__dispatchEvent`）驱动，无 JS 轮询/逐帧。断点：
   - `<640` phone：顶栏图标化/30px、隐藏品牌文字、Search 仅图标、页面 `pt14/px12`、标题 26、预览卡 `p11/minH148/radius16`、API 表堆叠、键盘表纵向、代码块紧凑；
@@ -39,6 +39,10 @@ examples/mygoui-tsx-gallery/src/
   pages/
     FoundationsPage.tsx      # UIArc 5 组件 + Token 色板页
     PlaceholderPage.tsx      # 非实现页占位（按 section 显示面包屑/TODO/进度）
+    gallery-page.ts          # Blocks/Screens 页面定义辅助（元数据 + 组合预览）
+    registry.ts              # 合并 Headless/UIArc/Blocks/Screens 页面模块
+    blocks/                  # 22 个 Block 页面（每页一文件 + index.ts）
+    screens/                 # 12 个 Screen 页面（每页一文件 + index.ts）
     controls/
       button.tsx checkbox.tsx checkbox-group.tsx switch.tsx toggle.tsx
       toggle-group.tsx radio-group.tsx slider.tsx toolbar.tsx
@@ -51,7 +55,7 @@ examples/mygoui-tsx-gallery/src/
   lab.tsx                    # 30 新组件 lab 测试入口（Props.page 选择）
 ```
 
-滚动/组件测试文件：`scroll_test.go`（滚动条像素 + 独立滚动）、`lab_test.go`（30 组件交互/清理）、`newpages_test.go`（新页路由/UIArc 映射）、`smoke_test.go`（真实窗口 opt-in）。
+滚动/组件测试文件：`scroll_test.go`（滚动条像素 + 独立滚动）、`lab_test.go`（30 组件交互/清理）、`newpages_test.go`（新页路由/UIArc 映射）、`blocks_screens_test.go`（34 个 Blocks/Screens 页面渲染与关键交互 + 窄屏响应式）、`smoke_test.go`（真实窗口 opt-in）。
 
 约定：
 
@@ -86,4 +90,4 @@ $env:MYGO_TSX_GALLERY_WINDOW='1'
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s
 ```
 
-无头测试覆盖：`TestGalleryHeadless` 保留 9 个 Controls 页的点击/Space·Enter/方向键/Home·End/指针拖动/受控信号/无障碍/像素/主题/清理与 Foundations 回归，并适配 UIArc tab/Foundations 入口；`TestGalleryTabNavigationDatasets` 校验 Headless 13 组计数、UIArc 12 组计数/过滤/占位/复用预览（进度 39/86 与 35/121）、Headless↔UIArc 状态保留、Blocks/Screens/Icons 占位与 tab 高亮；`TestGalleryResponsiveLayout` 在 1280×800、900×700、640×480、360×640 与 `Tester.Resize` 往返中校验侧栏显隐/宽度/抽屉、堆叠 tabs、图标顶栏、标题/卡片缩放、API/键盘/代码不横向溢出、抽屉导航与交互仍可用；`TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll` 校验主区/侧栏/代码块/抽屉静止滚动条像素与滚轮独立滚动；`TestGalleryNewComponentPages` 校验新组件页与 UIArc 映射在 Gallery 外壳下的路由/Dialog Escape/Preview Card 交互；`TestComponentLabPages`（`lab_test.go`）用真实 Go CLI 构建的 lab 产物逐页验证 30 个新组件的交互/键盘/无障碍/视觉像素/Close 清理归零。真实窗口 smoke 实机验证 640×480↔1040×720 缩放、抽屉导航、新组件输入/Dialog/Accordion/主区滚轮滚动与滚动条。截图写入测试临时目录（或 `MYGO_TSX_GALLERY_EVIDENCE_DIR`），不提交大二进制。
+无头测试覆盖：`TestGalleryHeadless` 保留 9 个 Controls 页的点击/Space·Enter/方向键/Home·End/指针拖动/受控信号/无障碍/像素/主题/清理与 Foundations 回归，并适配 UIArc tab/Foundations 入口；`TestGalleryTabNavigationDatasets` 校验 Headless 13 组计数、UIArc 12 组计数/过滤/占位/复用预览（进度 39/86 与 35/121）、Headless↔UIArc 状态保留、Blocks 22 页/Screens 12 页真实组合页面、Icons 占位与 tab 高亮；`TestGalleryBlocksAndScreensPages`（`blocks_screens_test.go`）逐页打开 22 个 Blocks 与 12 个 Screens，校验摘要/无占位文案/无 DevMode 错误，覆盖 KPI 范围与指标、Plan dialog、通知矩阵、发布清单、Copilot、部署日志、API key、Code review、命令面板、看板、甘特、日历、收件箱、帮助中心、团队目录、AI Workbench、设置、发票等交互，并检查 360px 窄屏下页面与预览卡不横向溢出；`TestGalleryResponsiveLayout` 在 1280×800、900×700、640×480、360×640 与 `Tester.Resize` 往返中校验侧栏显隐/宽度/抽屉、堆叠 tabs、图标顶栏、标题/卡片缩放、API/键盘/代码不横向溢出、抽屉导航与交互仍可用；`TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll` 校验主区/侧栏/代码块/抽屉静止滚动条像素与滚轮独立滚动；`TestGalleryNewComponentPages` 校验新组件页与 UIArc 映射在 Gallery 外壳下的路由/Dialog Escape/Preview Card 交互；`TestComponentLabPages`（`lab_test.go`）用真实 Go CLI 构建的 lab 产物逐页验证 30 个新组件的交互/键盘/无障碍/视觉像素/Close 清理归零。真实窗口 smoke 实机验证 640×480↔1040×720 缩放、抽屉导航、新组件输入/Dialog/Accordion/主区滚轮滚动与滚动条。截图写入测试临时目录（或 `MYGO_TSX_GALLERY_EVIDENCE_DIR`），不提交大二进制。
