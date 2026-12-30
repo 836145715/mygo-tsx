@@ -146,7 +146,14 @@ func (a *Adapter) Render() Element {
 	ctx := ui.Current()
 	a.bindContext(ctx)
 	a.installBoundsHook()
-	return ui.Box().Children(func() {
+	a.bindHostState(ctx)
+	root := ui.Box()
+	if a.opts.EnableHostActions {
+		root = root.
+			Style(s.Width(s.Fill), s.Height(s.Fill)).
+			OnFileDrop(func(files []string) { a.dispatchFileDrop(files) })
+	}
+	return root.Children(func() {
 		ui.Show(func() bool { return a.errorText.Get() != "" }, func() {
 			a.buildErrorCard()
 		})

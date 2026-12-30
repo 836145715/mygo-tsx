@@ -39,4 +39,19 @@ declare module "__mygo_bridge" {
   export function scrollBy(id: number, options?: unknown): void;
   /** Returns JSON ScrollMetrics `{offset, maxOffset, viewport, content, edges, scrolling, valid}`. */
   export function scrollMetrics(id: number): string;
+  /** Returns HostCapabilities JSON as a string. */
+  export function hostCapabilities(): string;
+  /** Returns HostWindowState JSON as a string. */
+  export function hostWindowState(): string;
+  export function hostSubscribeWindowState(cbId: number): void;
+  export function hostSubscribeFileDrop(cbId: number): void;
+  export function hostUnsubscribeFileDrop(cbId: number): void;
+  export function hostClipboardWriteText(text: string): Promise<void>;
+  export function hostClipboardReadText(): Promise<string>;
+  export function hostOpenURL(url: string): Promise<void>;
+  /** Returns a JSON array string of picked paths. */
+  export function hostPickFiles(optionsJson: string): Promise<string>;
+  /** Returns HostWindowState JSON as a string. */
+  export function hostWindowStateQuery(): Promise<string>;
+  export function hostSetWindowZoom(zoom: number): Promise<number>;
 }

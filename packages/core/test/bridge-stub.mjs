@@ -34,6 +34,39 @@ export function __resetBridge() {
   scrollMetricsCalls = [];
   nextScrollMetrics = { valid: false };
   nextBounds = { x: 0, y: 0, width: 0, height: 0, valid: false };
+  hostCapabilitiesValue = {
+    available: false,
+    clipboard: false,
+    openURL: false,
+    pickFiles: false,
+    fileDrop: false,
+    window: false,
+  };
+  hostWindowStateValue = {
+    ready: false,
+    preferences: {
+      reduceMotion: false,
+      reduceTransparency: false,
+      highContrast: false,
+      alwaysShowScrollbars: false,
+      accent: "",
+      textScale: 1,
+      pointer: "fine",
+      anyPointer: "fine",
+      noHover: false,
+      noAnyHover: false,
+    },
+    active: true,
+    zoom: 1,
+    vibrancy: false,
+    hidden: false,
+  };
+  hostWindowStateSubscriptions = [];
+  hostFileDropSubscriptions = [];
+  hostCalls = [];
+  hostClipboardText = "";
+  hostPickFilesResult = [];
+  hostZoomResult = 1;
 }
 
 export function registerStyles(styles) {
@@ -143,4 +176,115 @@ export function scrollBy(id, options) {
 export function scrollMetrics(id) {
   scrollMetricsCalls.push(id);
   return JSON.stringify(nextScrollMetrics);
+}
+
+// Generic host action bridge doubles.
+export let hostCapabilitiesValue = {
+  available: false,
+  clipboard: false,
+  openURL: false,
+  pickFiles: false,
+  fileDrop: false,
+  window: false,
+};
+export let hostWindowStateValue = {
+  ready: false,
+  preferences: {
+    reduceMotion: false,
+    reduceTransparency: false,
+    highContrast: false,
+    alwaysShowScrollbars: false,
+    accent: "",
+    textScale: 1,
+    pointer: "fine",
+    anyPointer: "fine",
+    noHover: false,
+    noAnyHover: false,
+  },
+  active: true,
+  zoom: 1,
+  vibrancy: false,
+  hidden: false,
+};
+export let hostWindowStateSubscriptions = [];
+export let hostFileDropSubscriptions = [];
+export let hostCalls = [];
+export let hostClipboardText = "";
+export let hostPickFilesResult = [];
+export let hostZoomResult = 1;
+
+export function __setHostCapabilities(caps) {
+  hostCapabilitiesValue = { ...hostCapabilitiesValue, ...caps };
+}
+export function __setHostWindowState(state) {
+  hostWindowStateValue = { ...hostWindowStateValue, ...state };
+}
+export function __setHostClipboardText(text) {
+  hostClipboardText = String(text);
+}
+export function __setHostPickFilesResult(paths) {
+  hostPickFilesResult = paths.slice();
+}
+export function __setHostZoomResult(zoom) {
+  hostZoomResult = zoom;
+}
+
+
+export function hostCapabilities() {
+  return JSON.stringify(hostCapabilitiesValue);
+}
+export function hostWindowState() {
+  return JSON.stringify(hostWindowStateValue);
+}
+export function hostSubscribeWindowState(cbId) {
+  hostWindowStateSubscriptions.push(cbId);
+}
+export function hostSubscribeFileDrop(cbId) {
+  hostFileDropSubscriptions.push(cbId);
+}
+export function hostUnsubscribeFileDrop(cbId) {
+  const i = hostFileDropSubscriptions.indexOf(cbId);
+  if (i >= 0) hostFileDropSubscriptions.splice(i, 1);
+}
+// Core tests run synchronously in a script runtime without an event loop, so
+// the stub's async bridge doubles use synchronous thenables. Go integration
+// tests cover the real Promise path through runtime AsyncHostFunc.
+function syncResolved(value) {
+  return {
+    then(onFulfilled, onRejected) {
+      if (typeof onFulfilled !== "function") return syncResolved(value);
+      try {
+        return syncResolved(onFulfilled(value));
+      } catch (err) {
+        return { then(_ok, onErr) { if (typeof onErr === "function") onErr(err); } };
+      }
+    },
+    catch() {
+      return syncResolved(value);
+    },
+  };
+}
+export function hostClipboardWriteText(text) {
+  hostCalls.push({ name: "clipboardWriteText", text });
+  return syncResolved(undefined);
+}
+export function hostClipboardReadText() {
+  hostCalls.push({ name: "clipboardReadText" });
+  return syncResolved(hostClipboardText);
+}
+export function hostOpenURL(url) {
+  hostCalls.push({ name: "openURL", url });
+  return syncResolved(undefined);
+}
+export function hostPickFiles(optionsJson) {
+  hostCalls.push({ name: "pickFiles", optionsJson });
+  return syncResolved(JSON.stringify(hostPickFilesResult));
+}
+export function hostWindowStateQuery() {
+  hostCalls.push({ name: "windowStateQuery" });
+  return syncResolved(JSON.stringify(hostWindowStateValue));
+}
+export function hostSetWindowZoom(zoom) {
+  hostCalls.push({ name: "setWindowZoom", zoom });
+  return syncResolved(hostZoomResult);
 }

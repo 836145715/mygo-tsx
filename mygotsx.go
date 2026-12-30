@@ -32,6 +32,13 @@ type EngineOptions struct {
 	// trusted plugins/authors because a pathological shader can hang the GPU
 	// (TDR). Built-in presets and whitelisted uniforms are always available.
 	TrustCustomShaders bool
+	// EnableHostActions exposes the generic host action bridge to TSX via
+	// `host` from @mygo-tsx/core: clipboard read/write, openURL, native file
+	// picker, OS file drop subscription, and reactive window preferences,
+	// active/zoom/vibrancy/hidden state. Off by default (untrusted TSX has no
+	// host capabilities); when enabled, openURL is restricted to http/https/
+	// mailto/tel and file access is limited to paths the user picks/drops.
+	EnableHostActions bool
 }
 
 // DefaultMemoryLimit is the default per-instance JS memory limit (32 MiB).

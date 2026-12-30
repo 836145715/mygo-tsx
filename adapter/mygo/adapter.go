@@ -1,6 +1,7 @@
 package mygo
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"sync"
@@ -34,6 +35,13 @@ type Options struct {
 	// built-in whitelisted presets. It is off by default: arbitrary Kage
 	// source is only for explicitly trusted hosts/authors (see docs).
 	TrustedShaders bool
+	// EnableHostActions enables the generic host action bridge (clipboard,
+	// openURL, file picker/drop, window state/zoom) on this adapter. Off by
+	// default to keep the default sandbox free of host capabilities.
+	EnableHostActions bool
+	// PickFiles overrides the native file picker used by host.pickFiles.
+	// Tests and custom hosts inject it so no OS dialog opens.
+	PickFiles func(ctx context.Context, opts protocol.HostFilePickOptions) ([]string, error)
 }
 
 // ReloadInfo is the reload history shown by the native error overlay when the
@@ -124,6 +132,16 @@ type Adapter struct {
 	// ScrollView Watch on the UI thread, read from the JS goroutine.
 	scrollMu      sync.Mutex
 	scrollMetrics map[uint32]adapterScrollMetrics
+
+	// Generic host action state (see host_actions.go).
+	hostBound      bool // UI thread only
+	hostMu         sync.Mutex
+	hostState      protocol.HostWindowState
+	hostStateReady bool
+	onWindowState  func(protocol.HostWindowState)
+	fileDropMu     sync.Mutex
+	fileDropNext   uint64
+	fileDropSubs   map[uint64]func([]string)
 }
 
 type adapterBounds struct {

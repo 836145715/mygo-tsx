@@ -65,6 +65,10 @@ type SessionOptions struct {
 	// globalThis.__mygo_host. The bridge module captures the object and
 	// deletes the global.
 	BridgeHost map[string]HostFunc
+	// BridgeAsyncHost exposes asynchronous (Promise-returning) bridge
+	// functions on the same __mygo_host table as BridgeHost. Names must not
+	// collide with BridgeHost.
+	BridgeAsyncHost map[string]AsyncHostFunc
 	// Modules are extra virtual host modules (Engine.RegisterModule).
 	Modules []HostModule
 	// OnError receives asynchronous errors (event callbacks, eventloop
@@ -326,8 +330,12 @@ func (s *Script) setupGlobalsAndLoad(rt *moejs.Runtime, loop *eventloop.Loop, ca
 	// unimported host modules are never exposed on globalThis. Each virtual
 	// module captures and deletes its own global at top level, which runs
 	// before the user entry body (module dependencies evaluate first).
-	if len(s.opts.BridgeHost) > 0 && s.mod.requires("__mygo_bridge") {
-		if err := rt.SetGlobal("__mygo_host", wrapHostFuncs("__mygo_host", s.opts.BridgeHost)); err != nil {
+	if (len(s.opts.BridgeHost) > 0 || len(s.opts.BridgeAsyncHost) > 0) && s.mod.requires("__mygo_bridge") {
+		fns, err := wrapModuleHostFuncs("__mygo_bridge", loop, callCtx, s.opts.BridgeHost, s.opts.BridgeAsyncHost)
+		if err != nil {
+			return err
+		}
+		if err := rt.SetGlobal("__mygo_host", fns); err != nil {
 			return err
 		}
 		installed = append(installed, "__mygo_host")

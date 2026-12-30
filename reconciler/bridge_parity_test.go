@@ -17,7 +17,14 @@ var bridgeExportRE = regexp.MustCompile(`(?m)^\s*export\s+function\s+([A-Za-z_$]
 func TestBridgeHostParity(t *testing.T) {
 	root := filepath.Clean("..")
 	goHosts := make([]string, 0)
-	for name := range (&Session{}).bridgeHost() {
+	hosts := &Session{}
+	for name := range hosts.bridgeHost() {
+		goHosts = append(goHosts, name)
+	}
+	for name := range hosts.bridgeAsyncHost() {
+		if _, dup := hosts.bridgeHost()[name]; dup {
+			t.Fatalf("bridge host %q is both synchronous and asynchronous", name)
+		}
 		goHosts = append(goHosts, name)
 	}
 	sort.Strings(goHosts)

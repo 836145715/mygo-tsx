@@ -43,6 +43,18 @@ export type {
   ScrollSize,
   ScrollToOptions,
 } from "./scroll";
+export { host } from "./host";
+export type {
+  HostAPI,
+  HostCapabilities,
+  HostClipboardAPI,
+  HostFileDropEvent,
+  HostFileFilter,
+  HostPickFilesOptions,
+  HostPointerAccuracy,
+  HostWindowAPI,
+  HostWindowPreferences,
+} from "./host";
 
 export { createRef, ref } from "./ref";
 export type {

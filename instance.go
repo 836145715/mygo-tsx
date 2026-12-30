@@ -56,6 +56,10 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 	if memLimit < 0 {
 		memLimit = 0
 	}
+	var hostActions reconciler.HostActions
+	if ins.engine.opts.EnableHostActions {
+		hostActions = ins.adapter
+	}
 	sess, err := reconciler.NewSession(ctx, reconciler.Options{
 		Compiler:           ins.engine.compiler,
 		Module:             mod,
@@ -75,6 +79,7 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 		OnError:     onError,
 		StoreHost:   storeHost,
 		NodeActions: ins.adapter,
+		HostActions: hostActions,
 	})
 	if err != nil {
 		return nil, err
