@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import {
+  signal,
+  __mountComponent,
+  __dispatchEvent,
+  __flushForTests,
+} from "@mygo-tsx/core";
+import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
+import {
+  UIArcAlert,
+  UIArcAnimatedCounter,
+  UIArcBadgeAnchor,
+  UIArcCard,
+  UIArcCarousel,
+  UIArcDiffViewer,
+  UIArcExpandableCard,
+  UIArcImageCompare,
+  UIArcJsonViewer,
+  UIArcMarkdownView,
+  UIArcNotificationCenter,
+  UIArcProgressCircle,
+  UIArcTag,
+  UIArcToastStack,
+  HeadlessToastStack,
+} from "../src/index.ts";
+
+function reset() {
+  __resetBridge();
+  ops.length = 0;
+  errors.length = 0;
+}
+
+function created(type, pred = () => true) {
+  return ops.find((o) => o.op === "createNode" && o.type === type && pred(o));
+}
+
+function clickButton(label) {
+  const btn = ops.find(
+    (o) => o.op === "createNode" && (o.type === "ButtonBase" || o.type === "Button") && o.props.label === label
+  );
+  assert.ok(btn, "button " + label + " not created");
+  const ev = ops.find((o) => o.op === "addEvent" && o.id === btn.id && o.event === "click");
+  assert.ok(ev, "button " + label + " has no click event");
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "click", target: btn.id }));
+  __flushForTests();
+}
+
+// Carousel state behavior: controlled index, clamping and optional looping.
+{
+  reset();
+  const index = signal(0);
+  const slides = [
+    { id: "a", title: "Alpha", description: "First" },
+    { id: "b", title: "Beta", description: "Second" },
+  ];
+  __mountComponent(() => UIArcCarousel({ slides, index, label: "Tour" }));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Next slide"));
+  assert.ok(created("Text", (o) => o.props.text === "Alpha"));
+  clickButton("Next slide");
+  assert.equal(index.get(), 1);
+  assert.ok(created("Text", (o) => o.props.text === "Beta"), "carousel should render the active slide");
+  clickButton("Next slide");
+  assert.equal(index.get(), 1, "non-looping carousel clamps at the last slide");
+  clickButton("Previous slide");
+  assert.equal(index.get(), 0);
+
+  reset();
+  const loopIndex = signal(0);
+  __mountComponent(() => UIArcCarousel({
+    slides: [{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }],
+    index: loopIndex,
+    loop: true,
+    label: "Loop tour",
+  }));
+  clickButton("Previous slide");
+  assert.equal(loopIndex.get(), 1, "looping carousel wraps backwards");
+  clickButton("Next slide");
+  assert.equal(loopIndex.get(), 0, "looping carousel wraps forwards");
+}
+
+// Toast stack: controlled list dismisses items and writes back into the signal.
+{
+  reset();
+  const items = signal([
+    { id: "a", title: "Alpha", description: "First toast", tone: "success" },
+    { id: "b", title: "Beta", description: "Second toast", tone: "info" },
+  ]);
+  __mountComponent(() => UIArcToastStack({ items }));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Dismiss Alpha"));
+  clickButton("Dismiss Alpha");
+  assert.equal(items.get().length, 1);
+  assert.equal(items.get()[0].id, "b");
+
+  reset();
+  let dismissed = "";
+  __mountComponent(() => HeadlessToastStack({
+    defaultItems: [{ id: "x", title: "X" }],
+    onDismiss: (id) => { dismissed = id; },
+  }));
+  clickButton("Dismiss X");
+  assert.equal(dismissed, "x");
+}
+
+// Alert dismiss updates controlled open state.
+{
+  reset();
+  const open = signal(true);
+  __mountComponent(() => UIArcAlert({ open, title: "Heads up", description: "Check this.", dismissible: true }));
+  const alertRow = created("Row", (o) => o.props.role === "alert");
+  assert.ok(alertRow);
+  clickButton("Dismiss");
+  assert.equal(open.get(), false);
+  assert.ok(ops.some((o) => o.op === "removeChild" && o.child === alertRow.id), "dismissed alert should unmount");
+}
+
+// Tag removal callback + label.
+{
+  reset();
+  let removed = 0;
+  __mountComponent(() => UIArcTag({ text: "Design", removable: true, removeLabel: "Remove tag", onRemove: () => removed++ }));
+  clickButton("Remove tag");
+  assert.equal(removed, 1);
+}
+
+// Badge anchor clamps counts over max.
+{
+  reset();
+  __mountComponent(() => UIArcBadgeAnchor({ count: 120, max: 99, tone: "danger", children: null }));
+  assert.ok(created("Text", (o) => o.props.text === "99+"));
+}
+
+// Expandable card toggles through HeadlessCollapsible.
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() => UIArcExpandableCard({
+    title: "Details",
+    description: "More info",
+    open,
+    onOpenChange: (next) => open.set(next),
+  }));
+  clickButton("Details");
+  assert.equal(open.get(), true);
+}
+
+// Progress circle renders percentage and updates reactively.
+{
+  reset();
+  const value = signal(0.5);
+  __mountComponent(() => UIArcProgressCircle({ value, label: "Upload" }));
+  const root = created("Box", (o) => o.props.role === "progressbar");
+  assert.ok(root);
+  assert.equal(root.props.label, "Upload");
+  assert.ok(created("Svg"));
+  ops.length = 0;
+  value.set(1);
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "100%"));
+}
+
+// Animated counter formats thousands and updates via declarative style.
+{
+  reset();
+  const value = signal(1280);
+  __mountComponent(() => UIArcAnimatedCounter({ value, min: 0, max: 2000, caption: "Users" }));
+  assert.ok(created("Text", (o) => o.props.text === "1,280"));
+  ops.length = 0;
+  value.set(2000);
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "2,000"));
+}
+
+// Card interactive activation.
+{
+  reset();
+  let clicks = 0;
+  __mountComponent(() => UIArcCard({ title: "Open card", interactive: true, onClick: () => clicks++ }));
+  clickButton("Open card");
+  assert.equal(clicks, 1);
+}
+
+// Notification center writes mark-all-read back into controlled signal.
+{
+  reset();
+  const items = signal([
+    { id: "1", title: "One", read: false },
+    { id: "2", title: "Two", read: true },
+  ]);
+  __mountComponent(() => UIArcNotificationCenter({ notifications: items, title: "Inbox" }));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Mark all read"));
+  clickButton("Mark all read");
+  assert.deepEqual(items.get().map((n) => n.read), [true, true]);
+}
+
+// Image compare drives a native slider and syncs its controlled signal.
+{
+  reset();
+  const pos = signal(50);
+  __mountComponent(() => UIArcImageCompare({
+    before: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    after: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    value: pos,
+    label: "Compare position",
+  }));
+  const slider = created("Slider");
+  assert.ok(slider);
+  const ev = ops.find((o) => o.op === "addEvent" && o.id === slider.id && o.event === "change");
+  assert.ok(ev);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "change", target: slider.id, value: 30 }));
+  __flushForTests();
+  assert.equal(pos.get(), 30);
+}
+
+// Viewer components render structured text without errors.
+{
+  reset();
+  __mountComponent(() => UIArcDiffViewer({
+    diff: "--- a/x\n+++ b/x\n@@ -1,1 +1,2 @@\n-old\n+new\n+more",
+    filename: "x.ts",
+  }));
+  assert.ok(created("Text", (o) => String(o.props.text || "").includes("+new")));
+  assert.ok(created("Text", (o) => String(o.props.text || "").includes("-old")));
+
+  reset();
+  __mountComponent(() => UIArcMarkdownView({
+    source: "# Heading\n\n- one\n\n**bold** and `code`\n\n```ts\nconst x = 1;\n```",
+  }));
+  assert.ok(created("Text", (o) => o.props.text === "Heading"));
+  assert.ok(created("Text", (o) => o.props.text === "bold"));
+  assert.ok(created("Text", (o) => o.props.text === "code"));
+  assert.ok(created("Text", (o) => o.props.text === "const x = 1;"));
+
+  reset();
+  __mountComponent(() => UIArcJsonViewer({ data: { name: "mygo", ok: true, count: 3 } }));
+  assert.ok(created("Text", (o) => o.props.text === '"name"'));
+  assert.ok(created("Text", (o) => o.props.text === "true"));
+}
+
+assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
+console.log("mygoui-tsx feedback/display tests passed");

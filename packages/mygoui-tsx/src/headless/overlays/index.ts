@@ -5,6 +5,7 @@ export * from "./popover";
 export * from "./preview-card";
 export * from "./tooltip";
 export * from "./toast";
+export * from "./toast-stack";
 export * from "./menu";
 export * from "./context-menu";
 export * from "./menubar";
