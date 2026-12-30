@@ -12,7 +12,7 @@ import { TypeScale, alpha } from "../theme";
 import {
   SVG_FONT_FAMILY,
   areaPath,
-  chartSoftColor,
+  softAlpha,
   escapeSvgText,
   formatChartNumber,
   linePath,
@@ -135,7 +135,7 @@ export function KpiLineChart(props: KpiLineChartProps) {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${height}" viewBox="0 0 ${w} ${height}"></svg>`;
     }
     let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${height}" viewBox="0 0 ${w} ${height}">`;
-    const gridColor = chartSoftColor(tk.border, 0.2);
+    const gridColor = softAlpha(tk.border, 0.2);
     const zeroColor = alpha(tk.border, 1);
     const axisColor = alpha(tk.borderSubtle, 1);
     const tickColor = alpha(tk.textMuted, 1);
@@ -169,7 +169,7 @@ export function KpiLineChart(props: KpiLineChartProps) {
       }
       if (pts.length === 0) continue;
       if (!series.dashed && si === 0) {
-        out += `<path d="${areaPath(pts, pad.top + plotH)}" fill="${chartSoftColor(color, 0.16)}" stroke="none"/>`;
+        out += `<path d="${areaPath(pts, pad.top + plotH)}" fill="${softAlpha(color, 0.16)}" stroke="none"/>`;
       }
       const dash = series.dashed ? ' stroke-dasharray="5 4"' : "";
       out += `<path d="${linePath(pts)}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${dash}/>`;

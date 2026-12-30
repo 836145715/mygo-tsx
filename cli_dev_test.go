@@ -70,7 +70,7 @@ func TestCLIDevWatchRebuildNotifyManifest(t *testing.T) {
 		}
 		return m
 	}
-	waitFile("initial dev build", 30*time.Second, func() bool {
+	waitFile("initial dev build", 90*time.Second, func() bool {
 		m := readJSON()
 		if m == nil {
 			return false
@@ -84,7 +84,7 @@ func TestCLIDevWatchRebuildNotifyManifest(t *testing.T) {
 	// Wait for the initial notification callback as an event boundary instead
 	// of sleeping a fixed amount before touching the entry; this avoids racing
 	// the rebuild/callback of the initial build on slow/race-instrumented runs.
-	waitFile("initial on-reload callback", 30*time.Second, func() bool {
+	waitFile("initial on-reload callback", 90*time.Second, func() bool {
 		for _, rec := range testcli.ReadCallbackRecords(marker) {
 			if rec.Generation == "1" && strings.Contains(rec.File, "ui.js") {
 				return true
@@ -101,7 +101,7 @@ func TestCLIDevWatchRebuildNotifyManifest(t *testing.T) {
 	}
 	rebuildStart := time.Now()
 	retried := false
-	waitFile("rebuild on change", 30*time.Second, func() bool {
+	waitFile("rebuild on change", 90*time.Second, func() bool {
 		if !retried && time.Since(rebuildStart) > 5*time.Second {
 			retried = true
 			_ = os.WriteFile(entry, []byte(v2+"\n// retry\n"), 0o644)
@@ -116,7 +116,7 @@ func TestCLIDevWatchRebuildNotifyManifest(t *testing.T) {
 		b, _ := os.ReadFile(outfile)
 		return ok && gen >= 2 && mode == "reload" && strings.Contains(string(b), "watch-v2")
 	})
-	waitFile("on-reload generation 2 callback", 30*time.Second, func() bool {
+	waitFile("on-reload generation 2 callback", 90*time.Second, func() bool {
 		for _, rec := range testcli.ReadCallbackRecords(marker) {
 			if rec.Generation == "2" && strings.Contains(rec.File, "ui.js") {
 				return true

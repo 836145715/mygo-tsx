@@ -257,11 +257,12 @@ func waitCallback(t *testing.T, basePath, suffix, logPath, what string, pred fun
 func loadArtifact(t *testing.T, artifact []byte, devMode bool, id string) (*mygotsx.Instance, *ui.Tester) {
 	t.Helper()
 	// The gallery HMR artifact bundles the whole reference library, which can
-	// take longer than 2s to evaluate under the race detector and exceeds the
+	// take far longer than 2s to evaluate under the race detector (especially
+	// while other package race binaries run concurrently) and exceeds the
 	// default 32 MiB footprint while parsing the bundled modules.
 	eng := mygotsx.NewEngine(mygotsx.EngineOptions{
 		DevMode:        devMode,
-		ExecTimeout:    10 * time.Second,
+		ExecTimeout:    60 * time.Second,
 		MaxMemoryBytes: 64 << 20,
 	})
 	ins, err := eng.Load(t.Context(), mygotsx.FromBytesNamed("ui.js", artifact), mygotsx.MountOptions{ID: id})

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	mygotsx "mygotsx"
+	"mygotsx/internal/testwait"
 )
 
 var pageSummaries = map[string]string{
@@ -860,6 +861,14 @@ func loadGallery(t *testing.T, width, height float32) (*mygotsx.Instance, *ui.Te
 	}
 	tt := ui.NewTester(func() { ins.Render() }, width, height)
 	t.Cleanup(func() { tt.Close() })
+	// The first frame applies the mount batch before the async window-size
+	// reply (which drives the responsive layout) arrives from JS. Waiting for
+	// that second batch keeps clicks deterministic on slower/race runs; at the
+	// core default 920x700 the reply does not trigger another render.
+	testwait.Wait(t, tt, ins, 10*time.Second, func() bool {
+		return (width == 920 && height == 700) || ins.Stats().Batches >= 2
+	}, "gallery initial window-size batch")
+	tt.Frame()
 	return ins, tt
 }
 

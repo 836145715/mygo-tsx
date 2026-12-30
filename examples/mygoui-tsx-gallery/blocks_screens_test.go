@@ -116,19 +116,19 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}
 
 	// Key Block interactions.
-	// KPI drilldown: range and metric selection.
+	// KPI drilldown: range and KPI card drilldown.
 	openPageDirect(t, tt, ins, "kpi-drilldown", blockPageChecks[0].summary)
-	if err := tt.Click("90d"); err != nil {
-		t.Fatalf("KPI range 90d: %v", err)
+	if err := tt.Click("90 days"); err != nil {
+		t.Fatalf("KPI range 90 days: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("16.8k") && tt.HasExactText("+18.3% vs prior quarter")
+		return tt.HasExactText("+9.8%") && tt.HasExactText("+6.4%")
 	}, "KPI range updates")
-	if err := tt.Click("Churn risk accounts"); err != nil {
-		t.Fatalf("KPI metric row: %v", err)
+	if err := tt.Click("Logo churn"); err != nil {
+		t.Fatalf("KPI metric card: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("84 · target 61%")
+		return tt.HasExactText("Logo churn · 90 days") && tt.HasExactText("Starter tier") && tt.HasExactText("KPI segment breakdown")
 	}, "KPI metric detail")
 
 	// Plan & billing: switch plan and validate billing details dialog.
