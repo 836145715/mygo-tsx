@@ -14,7 +14,7 @@ type galleryPageCheck struct {
 }
 
 var blockPageChecks = []galleryPageCheck{
-	{"kpi-drilldown", "Drill into workspace KPIs across time ranges with metric selection and breakdown bars."},
+	{"kpi-drilldown", "KPI cards that expand into a full detail chart with period comparison and a breakdown table, then fold back."},
 	{"uptime-status", "Monitor thirty-day service health with per-region history segments and active incident views."},
 	{"metric-explorer", "Inspect request rate, error rate and latency series with granularity controls and summary tiles."},
 	{"account-health", "Triage accounts by health state with owner, adoption meters and quick state actions."},
@@ -116,20 +116,58 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}
 
 	// Key Block interactions.
-	// KPI drilldown: range and metric selection.
+	// KPI drilldown: period switching, card drilldown and segment drawer.
 	openPageDirect(t, tt, ins, "kpi-drilldown", blockPageChecks[0].summary)
-	if err := tt.Click("90d"); err != nil {
-		t.Fatalf("KPI range 90d: %v", err)
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Overview") && tt.HasExactText("Monthly recurring revenue") &&
+			tt.HasExactText("€184.3k") && tt.HasExactText("2,418") && tt.HasExactText("118.5%") &&
+			tt.HasExactText("1.9%") && tt.HasExactText("€76.4") && tt.HasExactText("22.3%")
+	}, "KPI overview cards")
+	if err := tt.Click("90 days"); err != nil {
+		t.Fatalf("KPI range 90 days: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("16.8k") && tt.HasExactText("+18.3% vs prior quarter")
-	}, "KPI range updates")
-	if err := tt.Click("Churn risk accounts"); err != nil {
-		t.Fatalf("KPI metric row: %v", err)
+		return tt.HasExactText("+9.8%") && tt.HasExactText("+6.4%")
+	}, "KPI 90-day deltas")
+	if err := tt.Click("30 days"); err != nil {
+		t.Fatalf("KPI range 30 days: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("+3.3%") }, "KPI 30-day delta restored")
+	if err := tt.Click("Monthly recurring revenue"); err != nil {
+		t.Fatalf("KPI card drilldown: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("84 · target 61%")
-	}, "KPI metric detail")
+		return tt.HasExactText("Back to overview") && tt.HasExactText("Monthly recurring revenue · 30 days") &&
+			tt.HasExactText("KPI segment breakdown") && tt.HasExactText("North America")
+	}, "KPI drilldown detail")
+	if err := tt.Click("Compare"); err != nil {
+		t.Fatalf("KPI Compare toggle: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Prior 30 days: €178.4k") &&
+			tt.HasExactText("Monthly recurring revenue · Period comparison")
+	}, "KPI compare overlay")
+	clickKpiCell(t, tt, "Segment: North America")
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessNamed("Inspect segment")
+		return ok && !info.Disabled
+	}, "KPI segment selected")
+	if err := tt.Click("Inspect segment"); err != nil {
+		t.Fatalf("KPI inspect segment: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Segment detail drawer")
+		return ok && tt.HasExactText("Segment breakdown") &&
+			tt.HasExactText("Monthly recurring revenue · North America") &&
+			tt.HasExactText("46.9%") && tt.HasExactText("1. Northstar Labs")
+	}, "KPI segment drawer")
+	closeKpiDrawer(t, tt, ins)
+	if err := tt.Click("Back to overview"); err != nil {
+		t.Fatalf("back to KPI overview: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Overview") && tt.HasExactText("Logo churn")
+	}, "KPI overview restored")
 
 	// Plan & billing dialog flow.
 	openPageDirect(t, tt, ins, "plan-billing", blockPageChecks[6].summary)
