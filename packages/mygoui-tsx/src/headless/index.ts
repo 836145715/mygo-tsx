@@ -13,6 +13,14 @@ import {
   HeadlessConfirmMorph,
 } from "./controls/index";
 import {
+  HeadlessSwipeActions,
+  HeadlessLongPress,
+  HeadlessPullToRefresh,
+  HeadlessPanZoom,
+  HeadlessDropZone,
+} from "./gestures/index";
+import { HeadlessMotionGroup, HeadlessTextMorph } from "./motion/index";
+import {
   HeadlessInput,
   HeadlessField,
   HeadlessFieldset,
@@ -103,6 +111,8 @@ export * from "./display/index";
 export * from "./commands/index";
 export * from "./panels/index";
 export * from "./collections/index";
+export * from "./gestures/index";
+export * from "./motion/index";
 
 export const Headless = {
   Button: HeadlessButton,
@@ -181,4 +191,11 @@ export const Headless = {
   BoxSelect: HeadlessBoxSelect,
   ReorderableList: HeadlessReorderableList,
   DataGrid: HeadlessDataGrid,
+  SwipeActions: HeadlessSwipeActions,
+  LongPress: HeadlessLongPress,
+  PullToRefresh: HeadlessPullToRefresh,
+  PanZoom: HeadlessPanZoom,
+  DropZone: HeadlessDropZone,
+  MotionGroup: HeadlessMotionGroup,
+  TextMorph: HeadlessTextMorph,
 };

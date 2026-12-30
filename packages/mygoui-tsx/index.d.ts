@@ -620,6 +620,13 @@ export const Headless: {
   BoxSelect: typeof HeadlessBoxSelect;
   ReorderableList: typeof HeadlessReorderableList;
   DataGrid: typeof HeadlessDataGrid;
+  SwipeActions: typeof HeadlessSwipeActions;
+  LongPress: typeof HeadlessLongPress;
+  PullToRefresh: typeof HeadlessPullToRefresh;
+  PanZoom: typeof HeadlessPanZoom;
+  DropZone: typeof HeadlessDropZone;
+  MotionGroup: typeof HeadlessMotionGroup;
+  TextMorph: typeof HeadlessTextMorph;
 };
 
 // ---------------------------------------------------------------------------
@@ -805,6 +812,7 @@ export const UIArc: {
   AnimatedCounter: typeof UIArcAnimatedCounter;
   TextShimmer: typeof UIArcTextShimmer;
   TextReveal: typeof UIArcTextReveal;
+  TextMorph: typeof UIArcTextMorph;
   SlotText: typeof UIArcSlotText;
   JsonViewer: typeof UIArcJsonViewer;
   MarkdownView: typeof UIArcMarkdownView;
@@ -2513,6 +2521,223 @@ export interface HeadlessConfirmMorphProps {
   onArmedChange?: (armed: boolean) => void;
   render?: (state: HeadlessConfirmMorphState) => unknown;
 }
+
+export type SwipeActionTone = "neutral" | "accent" | "danger";
+export interface SwipeActionDef {
+  id: string;
+  label: string;
+  tone?: SwipeActionTone;
+}
+export interface SwipeActionItem {
+  id: string;
+  label: string;
+  description?: string;
+  actions?: SwipeActionDef[];
+}
+export interface HeadlessSwipeActionsProps {
+  items: Reactive<SwipeActionItem[]>;
+  actions?: Reactive<SwipeActionDef[]>;
+  openId?: Reactive<string | null>;
+  defaultOpenId?: string | null;
+  threshold?: number;
+  actionWidth?: number;
+  label?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (id: string | null) => void;
+  onAction?: (actionId: string, itemId: string, action: SwipeActionDef) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  rowStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  actionsStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  actionStyleFor?: (action: SwipeActionDef, item: SwipeActionItem) => StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  toggleStyle?: StyleSpec | (() => StyleSpec);
+  renderToggle?: (item: SwipeActionItem, open: () => boolean) => unknown;
+}
+export interface HeadlessLongPressProps {
+  label?: Reactive<string>;
+  description?: Reactive<string>;
+  pressingLabel?: Reactive<string>;
+  longPressMs?: number;
+  moveTolerance?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onPressStart?: () => void;
+  onPressCancel?: () => void;
+  onLongPress?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  hintStyle?: StyleSpec | (() => StyleSpec);
+  children?: unknown;
+}
+export interface HeadlessPullToRefreshProps {
+  label?: Reactive<string>;
+  pullLabel?: Reactive<string>;
+  readyLabel?: Reactive<string>;
+  refreshingLabel?: Reactive<string>;
+  refreshLabel?: Reactive<string>;
+  refreshing?: Reactive<boolean>;
+  defaultRefreshing?: boolean;
+  threshold?: number;
+  maxPull?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onRefresh?: () => void;
+  onRefreshingChange?: (refreshing: boolean) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  indicatorStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  children?: unknown;
+}
+export interface PanZoomView {
+  zoom: number;
+  x: number;
+  y: number;
+}
+export interface HeadlessPanZoomProps {
+  label?: Reactive<string>;
+  viewportLabel?: Reactive<string>;
+  zoomInLabel?: Reactive<string>;
+  zoomOutLabel?: Reactive<string>;
+  resetLabel?: Reactive<string>;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  contentWidth?: number;
+  contentHeight?: number;
+  minZoom?: number;
+  maxZoom?: number;
+  zoomStep?: number;
+  panStep?: number;
+  zoom?: Reactive<number>;
+  defaultZoom?: number;
+  panX?: Reactive<number>;
+  defaultPanX?: number;
+  panY?: Reactive<number>;
+  defaultPanY?: number;
+  showControls?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onViewChange?: (view: PanZoomView) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  controlsStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  stateStyle?: StyleSpec | (() => StyleSpec);
+  children?: unknown;
+}
+export type DropZoneStatus = "idle" | "accepted" | "rejected";
+export interface HeadlessDropZoneState {
+  dragOver: () => boolean;
+  hovered: () => boolean;
+  files: () => string[];
+  rejected: () => string[];
+  status: () => DropZoneStatus;
+  drop: (names: string[]) => void;
+  browse: () => void;
+  clear: () => void;
+}
+export interface HeadlessDropZoneProps {
+  label?: Reactive<string>;
+  description?: Reactive<string>;
+  activeLabel?: Reactive<string>;
+  browseLabel?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  clearLabel?: Reactive<string>;
+  acceptedLabel?: Reactive<string>;
+  rejectedLabel?: Reactive<string>;
+  accept?: Reactive<string>;
+  files?: Reactive<string[]>;
+  defaultFiles?: string[];
+  dragOver?: Reactive<boolean>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (files: string[]) => void;
+  onBrowse?: () => void;
+  onDrop?: (accepted: string[]) => void;
+  onReject?: (rejected: string[]) => void;
+  onRemove?: (file: string) => void;
+  onClear?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+  zoneStyle?: StyleSpec | (() => StyleSpec);
+  activeStyle?: StyleSpec | (() => StyleSpec);
+  hintStyle?: StyleSpec | (() => StyleSpec);
+  statusStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  fileStyle?: StyleSpec | (() => StyleSpec);
+  fileTextStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  renderFile?: (file: string, remove: () => void) => unknown;
+  renderFooter?: (state: HeadlessDropZoneState) => unknown;
+}
+export interface MotionGroupItem {
+  id?: string | number;
+  key?: string | number;
+  label?: string;
+  text?: string;
+  content?: unknown;
+}
+export interface HeadlessMotionGroupProps {
+  items: Reactive<Array<MotionGroupItem | string | number>>;
+  label?: Reactive<string>;
+  stagger?: number;
+  duration?: number;
+  delay?: number;
+  enterFrom?: "up" | "down" | "fade" | "scale";
+  replay?: Reactive<number>;
+  reducedMotion?: Reactive<boolean>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
+  renderItem?: (
+    item: MotionGroupItem,
+    index: number,
+    state: { reduce: () => boolean; replay: () => number }
+  ) => unknown;
+}
+export type TextMorphMode = "tokens" | "crossfade";
+export interface HeadlessTextMorphProps {
+  value?: Reactive<string>;
+  text?: Reactive<string>;
+  mode?: TextMorphMode;
+  size?: number;
+  weight?: number;
+  stagger?: number;
+  duration?: number;
+  reducedMotion?: Reactive<boolean>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  tokenStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export interface UIArcTextMorphProps
+  extends Omit<HeadlessTextMorphProps, "style" | "tokenStyle" | "reducedMotion"> {
+  reducedMotion?: boolean | (() => boolean);
+  style?: StyleSpec | (() => StyleSpec);
+  tokenStyle?: StyleSpec | (() => StyleSpec);
+}
+
+export function HeadlessSwipeActions(props: HeadlessSwipeActionsProps): unknown;
+export function HeadlessLongPress(props?: HeadlessLongPressProps): unknown;
+export function HeadlessPullToRefresh(props?: HeadlessPullToRefreshProps): unknown;
+export function HeadlessPanZoom(props?: HeadlessPanZoomProps): unknown;
+export function HeadlessDropZone(props?: HeadlessDropZoneProps): unknown;
+export function HeadlessMotionGroup(props: HeadlessMotionGroupProps): unknown;
+export function HeadlessTextMorph(props?: HeadlessTextMorphProps): unknown;
+export function UIArcTextMorph(props?: UIArcTextMorphProps): unknown;
 
 export function HeadlessInputGroup(props?: HeadlessInputGroupProps): unknown;
 export function HeadlessScrubInput(props?: HeadlessScrubInputProps): unknown;
