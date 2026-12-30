@@ -304,20 +304,23 @@ export function UIArcLineChart(props: UIArcLineChartProps = {}): unknown {
     if (showGrid) {
       for (const tick of dom.ticks) {
         const y = yPos(tick);
-        const color = Math.abs(tick) < 1e-9 ? tk.border : tk.borderSubtle;
+        const color = Math.abs(tick) < 1e-9 ? resolveChartColor(tk, tk.border) : resolveChartColor(tk, tk.borderSubtle);
         out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${color}" stroke-width="1"/>`;
       }
     }
     // Left axis ticks: 11px compact numbers, muted.
+    const muted = resolveChartColor(tk, tk.textMuted);
     for (const tick of dom.ticks) {
       const y = yPos(tick);
-      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + 4)}" fill="${tk.textMuted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
+      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + 4)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
     }
     // Bottom ticks (thinned <=6).
     for (const tick of bottomTicks) {
       const x = xPos(tick.index);
-      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - 6)}" fill="${tk.textMuted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
+      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - 6)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
     }
+    const surface = resolveChartColor(tk, tk.surface);
+    const borderStrong = resolveChartColor(tk, tk.borderStrong);
 
     // Series traces
     for (const entry of vis) {
@@ -339,7 +342,7 @@ export function UIArcLineChart(props: UIArcLineChartProps = {}): unknown {
       }
       if (pts.length === 1) {
         const [px, py] = pts[0];
-        out += `<circle cx="${svgNumber(px)}" cy="${svgNumber(py)}" r="5.5" fill="${tk.surface}"/>`;
+        out += `<circle cx="${svgNumber(px)}" cy="${svgNumber(py)}" r="5.5" fill="${surface}"/>`;
         out += `<circle cx="${svgNumber(px)}" cy="${svgNumber(py)}" r="3.5" fill="${color}"/>`;
       } else {
         if (filled) {
@@ -360,14 +363,14 @@ export function UIArcLineChart(props: UIArcLineChartProps = {}): unknown {
     const hi = hoverIdx.get();
     if (hi >= 0 && hi < n) {
       const x = xPos(hi);
-      out += `<line x1="${svgNumber(x)}" y1="${svgNumber(padBox.top)}" x2="${svgNumber(x)}" y2="${svgNumber(padBox.top + padBox.plotH)}" stroke="${tk.borderStrong}" stroke-width="1"/>`;
+      out += `<line x1="${svgNumber(x)}" y1="${svgNumber(padBox.top)}" x2="${svgNumber(x)}" y2="${svgNumber(padBox.top + padBox.plotH)}" stroke="${borderStrong}" stroke-width="1"/>`;
       for (const entry of vis) {
         const v = finiteValue(points[hi].values[entry.key]);
         if (v === null) continue;
         const y = yPos(v);
         if (!Number.isFinite(y)) continue;
         const color = seriesColor(tk, entry.series, entry.index);
-        out += `<circle cx="${svgNumber(x)}" cy="${svgNumber(y)}" r="5.5" fill="${tk.surface}"/>`;
+        out += `<circle cx="${svgNumber(x)}" cy="${svgNumber(y)}" r="5.5" fill="${surface}"/>`;
         out += `<circle cx="${svgNumber(x)}" cy="${svgNumber(y)}" r="3.5" fill="${color}"/>`;
       }
     }

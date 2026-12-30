@@ -373,5 +373,54 @@ for (const key of ["LineChart", "BarChart", "DonutChart", "Sparkline", "Gauge", 
   assert.ok(created("Text", (o) => resolved(o.props.text) === "No activity data"));
 }
 
+// SVG paint attributes must carry concrete #hex colors (never native style
+// wire tokens such as "ld:#..#" or token names); otherwise the native SVG
+// rasterizer falls back to black fills and drops strokes.
+{
+  const paintAttr = /(?:fill|stroke|stop-color)="([^"]*)"/g;
+  const checkSvg = (name, svg) => {
+    assert.ok(svg, name + " svg exists");
+    const markup = resolved(svg.props.svg);
+    const unresolved = [];
+    for (const m of markup.matchAll(paintAttr)) {
+      const value = m[1];
+      if (value === "none" || value === "transparent" || value === "currentColor" || value.startsWith("url(#")) continue;
+      if (!/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value)) unresolved.push(m[0]);
+    }
+    assert.deepEqual(unresolved, [], name + " svg has unresolved paint tokens: " + markup);
+    assert.ok(!markup.includes("ld:"), name + " svg leaked ld wire token");
+    assert.ok(markup.includes("#"), name + " svg has concrete hex colors");
+  };
+  reset();
+  __mountComponent(() =>
+    UIArcLineChart({
+      data: [
+        { label: "A", values: { a: 1, b: 2 } },
+        { label: "B", values: { a: 2, b: 1 } },
+        { label: "C", values: { a: 3, b: 2 } },
+      ],
+      series: [{ key: "a", label: "Alpha" }, { key: "b", label: "Beta", dashed: true }],
+    })
+  );
+  __flushForTests();
+  checkSvg("line", created("Svg", (o) => o.props.label === "line-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcBarChart({ data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }], showAverage: true }));
+  __flushForTests();
+  checkSvg("bar", created("Svg", (o) => o.props.label === "bar-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcDonutChart({ data: [{ label: "A", value: 3 }, { label: "B", value: 1 }] }));
+  __flushForTests();
+  checkSvg("donut", created("Svg", (o) => o.props.label === "donut-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcSparkline({ values: [1, 3, 2, 4], area: true }));
+  __flushForTests();
+  checkSvg("sparkline", created("Svg", (o) => o.props.label === "Trend plot"));
+  reset();
+  __mountComponent(() => UIArcGauge({ value: 64, thresholds: [{ from: 0, tone: "success" }, { from: 75, tone: "warning" }] }));
+  __flushForTests();
+  checkSvg("gauge", created("Svg", (o) => o.props.label === "gauge-plot"));
+}
+
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
 console.log("mygoui-tsx chart tests passed");

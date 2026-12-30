@@ -184,7 +184,7 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
     let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">`;
     if (ringW > 0) {
       const trackR = (innerR + outerR) / 2;
-      out += `<circle cx="${cx}" cy="${cy}" r="${trackR}" fill="none" stroke="${tk.surfaceMuted}" stroke-width="${ringW}"/>`;
+      out += `<circle cx="${cx}" cy="${cy}" r="${trackR}" fill="none" stroke="${resolveChartColor(tk, tk.surfaceMuted)}" stroke-width="${ringW}"/>`;
     }
     let cursor = -90;
     const padApply = multi && vis.length > 1 ? PAD_DEG : 0;

@@ -12,6 +12,7 @@ import {
   formatGroupedFloat,
   gaugeArcPath,
   noticeToneColor,
+  resolveChartColor,
   svgNumber,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
@@ -128,7 +129,7 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
     const { ratio, value } = current();
     const sw = stroke();
     const th = thresholdFor(value);
-    const arcCol = toneColorFor(tk, th.tone);
+    const arcCol = resolveChartColor(tk, toneColorFor(tk, th.tone), tk.info);
     const trackCol = mixOklab(tk.surface, arcCol, 0.14);
     const cx = s / 2;
     let cy = props.semicircle ? visH - sw / 2 - 4 : s / 2;

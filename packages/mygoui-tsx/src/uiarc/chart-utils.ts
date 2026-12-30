@@ -3,7 +3,7 @@
 
 import type { Reactive, Signal, WindowSize } from "@mygo-tsx/core";
 import { readReactive } from "../shared/reactive";
-import { alpha, mixOklab, type Tokens } from "../theme";
+import { alpha, formatColor, mixOklab, parseColor, type Tokens } from "../theme";
 
 export type ChartTone =
   | "accent"
@@ -69,7 +69,7 @@ export function chartColorAt(t: Tokens, colors: string[] | undefined, index: num
     return resolveChartColor(t, colors[index % colors.length]);
   }
   const palette = chartPalette(t);
-  return palette[index % palette.length];
+  return resolveChartColor(t, palette[index % palette.length]);
 }
 
 /** BadgeTone / NoticeTone color mapping used by Sparkline, Gauge and Heatmap. */
@@ -128,64 +128,123 @@ export function noticeToneColor(t: Tokens, tone: string | undefined): string {
   }
 }
 
-/** Resolve a token name or literal #hex color for use inside SVG markup. */
+/**
+ * Convert a MyGo color wire value ("#hex", "ld:light:dark", or a native
+ * theme token name such as "accent"/"textMuted") into concrete #hex/#rrggbbaa
+ * for use inside SVG markup, where the native style resolver does not apply.
+ */
+function concreteChartColor(raw: string | undefined, fallback: string): string {
+  const value = raw === undefined || raw === null ? "" : String(raw).trim();
+  if (value === "") return fallback;
+  try {
+    return formatColor(parseColor(value));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Resolve any token name, wire token, or literal #hex color to concrete hex for SVG markup. */
 export function resolveChartColor(t: Tokens, raw: string | undefined, fallback?: string): string {
   const value = raw === undefined || raw === null ? "" : String(raw).trim();
-  if (value === "") return fallback || t.accent;
-  if (value.startsWith("#")) return value;
+  const fallbackHex = (): string => {
+    const fb = fallback === undefined ? "" : String(fallback).trim();
+    if (fb !== "" && fb !== value) {
+      const inner = resolveChartColor(t, fb, "#000000");
+      if (inner !== "#000000" || fb === "#000000") return inner;
+    }
+    const accent = concreteChartColor(t.accent, "#000000");
+    return accent === "#000000" ? concreteChartColor((t.tones as unknown as Record<string, string>).sky, "#000000") : accent;
+  };
+  if (value === "") return fallbackHex();
+  if (value.startsWith("#")) return concreteChartColor(value, fallbackHex());
   const tones = t.tones as unknown as Record<string, string>;
+  let candidate = value;
   switch (value) {
     case "accent":
-      return t.accent;
+      candidate = t.accent;
+      break;
     case "accentStrong":
-      return t.accentStrong;
+      candidate = t.accentStrong;
+      break;
     case "accentSubtle":
-      return t.accentSubtle;
+      candidate = t.accentSubtle;
+      break;
     case "accentBorder":
-      return t.accentBorder;
+      candidate = t.accentBorder;
+      break;
     case "foreground":
     case "fg":
     case "text":
-      return t.foreground;
+      candidate = t.foreground;
+      break;
     case "textSecondary":
-      return t.textSecondary;
+      candidate = t.textSecondary;
+      break;
     case "textMuted":
     case "muted":
-      return t.textMuted;
+      candidate = t.textMuted;
+      break;
     case "background":
     case "bg":
-      return t.background;
+      candidate = t.background;
+      break;
     case "surface":
-      return t.surface;
+      candidate = t.surface;
+      break;
     case "surfaceRaised":
-      return t.surfaceRaised;
+      candidate = t.surfaceRaised;
+      break;
     case "surfaceMuted":
-      return t.surfaceMuted;
+      candidate = t.surfaceMuted;
+      break;
     case "surfaceHover":
-      return t.surfaceHover;
+      candidate = t.surfaceHover;
+      break;
     case "surfacePressed":
-      return t.surfacePressed;
+      candidate = t.surfacePressed;
+      break;
     case "border":
-      return t.border;
+      candidate = t.border;
+      break;
     case "borderSubtle":
-      return t.borderSubtle;
+      candidate = t.borderSubtle;
+      break;
     case "borderStrong":
-      return t.borderStrong;
+      candidate = t.borderStrong;
+      break;
     case "success":
-    case "green":
-      return value === "success" ? t.success : tones.green;
+      candidate = t.success;
+      break;
     case "warning":
-    case "amber":
-      return value === "warning" ? t.warning : tones.amber;
+      candidate = t.warning;
+      break;
     case "danger":
-    case "rose":
-      return value === "danger" ? t.danger : tones.rose;
+      candidate = t.danger;
+      break;
     case "info":
-      return t.info;
+      candidate = t.info;
+      break;
+    case "green":
+    case "amber":
+    case "rose":
+    case "sky":
+    case "teal":
+    case "violet":
+    case "orchid":
+      candidate = tones[value] || value;
+      break;
     default:
-      if (tones[value]) return tones[value];
-      return fallback || t.accent;
+      if (value.startsWith("ld:")) {
+        candidate = value;
+      } else if (tones[value]) {
+        candidate = tones[value];
+      } else {
+        candidate = value;
+      }
+      break;
   }
+  const resolved = concreteChartColor(candidate, "");
+  return resolved !== "" ? resolved : fallbackHex();
 }
 
 export function chartMix(t: Tokens, color: string, amount: number): string {
