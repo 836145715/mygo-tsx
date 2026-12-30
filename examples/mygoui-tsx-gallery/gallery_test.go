@@ -1015,7 +1015,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-pagination: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 103/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 109/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
 			tt.HasText("Pagination is listed in the mirrored mygoui UIArc navigation.")
 	}, "UIArc Pagination placeholder")
 	if !tt.HasText("TODO") {

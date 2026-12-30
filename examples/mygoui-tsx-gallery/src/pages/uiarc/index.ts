@@ -19,6 +19,12 @@ import dateRangePicker from "./uiarc-date-range-picker";
 import timePicker from "./uiarc-time-picker";
 import colorPicker from "./uiarc-color-picker";
 import colorWell from "./uiarc-color-well";
+import lineChart from "./line-chart";
+import barChart from "./bar-chart";
+import donutChart from "./donut-chart";
+import sparkline from "./sparkline";
+import gauge from "./gauge";
+import activityHeatmap from "./activity-heatmap";
 
 export * from "../controls/types";
 
@@ -43,4 +49,10 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "uiarc-time-picker": timePicker,
   "uiarc-color-picker": colorPicker,
   "uiarc-color-well": colorWell,
+  "line-chart": lineChart,
+  "bar-chart": barChart,
+  "donut-chart": donutChart,
+  "sparkline": sparkline,
+  "gauge": gauge,
+  "activity-heatmap": activityHeatmap,
 };
