@@ -1,7 +1,7 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcDiffViewer } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 const DIFF = [
   "diff --git a/src/theme.ts b/src/theme.ts",

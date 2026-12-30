@@ -1,7 +1,7 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcKbd, UIArcSlotText, UIArcStatusDot } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Compose list rows from leading/trailing slots, primary text and hints.",

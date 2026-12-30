@@ -1,7 +1,7 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcImageCompare } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 const BEFORE =
   '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#e5e7eb"/><circle cx="110" cy="95" r="42" fill="#9ca3af"/><rect x="180" y="120" width="160" height="16" rx="8" fill="#cbd5e1"/></svg>';

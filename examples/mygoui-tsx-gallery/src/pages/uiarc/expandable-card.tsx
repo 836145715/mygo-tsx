@@ -1,7 +1,7 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcExpandableCard } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Collapse secondary card details behind an accessible disclosure header.",

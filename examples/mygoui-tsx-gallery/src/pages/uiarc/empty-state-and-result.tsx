@@ -1,7 +1,7 @@
 import { Column, Show, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcEmptyState, UIArcResult } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Guide users when content is absent or an operation completes.",

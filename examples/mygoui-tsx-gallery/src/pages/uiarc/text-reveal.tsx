@@ -1,7 +1,7 @@
 import { Column, Text } from "@mygo-tsx/core";
 import { UIArcTextReveal } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Reveal a headline word by word with declarative stagger timing.",

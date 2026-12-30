@@ -1,7 +1,7 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
 import { UIArcKbd } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Display keyboard shortcuts as flat keycaps or subtle inline hints.",

@@ -1,7 +1,7 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcToastStack } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 const INITIAL = [
   { id: "build", title: "Build finished", description: "UI bundle compiled in 1.2s.", tone: "success" as const },

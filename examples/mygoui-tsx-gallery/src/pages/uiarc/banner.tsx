@@ -1,7 +1,7 @@
 import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
 import { UIArcBanner, UIArcButton } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Announce workspace-wide notices with an action and dismiss control.",

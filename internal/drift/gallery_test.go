@@ -161,7 +161,10 @@ const BLOCK_GROUPS`,
 	if err := os.WriteFile(catalogPath, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "controls", "badge.tsx"), []byte("export const badge = 1;\n"), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc", "badge.tsx"), []byte("export const badge = 1;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	docs := "Headless 1/2 (1 组 / 2), UIArc 2/2 (1 组 / 2), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n"

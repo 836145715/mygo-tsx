@@ -1,7 +1,7 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcAnimatedCounter, UIArcButton } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Highlight a live metric whose value and rail transition natively.",

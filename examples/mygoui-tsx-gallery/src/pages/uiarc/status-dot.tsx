@@ -1,7 +1,7 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
 import { UIArcStatusDot } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Show compact operational status with colored dots and optional halos.",

@@ -1,7 +1,7 @@
 import { Column, For, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton, UIArcTag } from "mygoui-tsx";
-import { defineControlPage, type ControlPreviewProps } from "./types";
-import { previewContext } from "./preview-context";
+import { defineControlPage, type ControlPreviewProps } from "../controls/types";
+import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Represent compact labels, filters and removable selections with tags.",
