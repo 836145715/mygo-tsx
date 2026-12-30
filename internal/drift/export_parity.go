@@ -729,6 +729,7 @@ var coreDeclarationOnlyTypes = []string{
 	"MaybeGetter",
 	"MenuItemDef",
 	"MenuProps",
+	"NodeReference",
 	"OverflowValue",
 	"OverlayOpenProps",
 	"PopoverBaseProps",

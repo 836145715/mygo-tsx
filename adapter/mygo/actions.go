@@ -1,6 +1,11 @@
 package mygo
 
-import "github.com/egoist/mygo/ui"
+import (
+	"fmt"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // FocusNode implements reconciler.NodeActionHost: it schedules native focus
 // on the UI thread for the node that owns the handle. Called from the JS
@@ -29,4 +34,43 @@ func (a *Adapter) SetChangedNode(id uint32) {
 		}
 		rec.element.SetChanged()
 	})
+}
+
+// ScrollIntoViewNode implements reconciler.NodeActionHost: validates the
+// alignment/animation on the calling goroutine and schedules MyGo's native
+// Element.ScrollIntoView on the UI thread.
+func (a *Adapter) ScrollIntoViewNode(id uint32, align string, nearestContainer bool, animation map[string]any) error {
+	var alignment s.Alignment
+	switch align {
+	case "", "nearest":
+		alignment = 0
+	case "start":
+		alignment = s.Start
+	case "center":
+		alignment = s.Center
+	case "end":
+		alignment = s.End
+	default:
+		return fmt.Errorf("align must be start, center, end or nearest, got %q", align)
+	}
+	var anim *ui.Animation
+	if len(animation) > 0 {
+		tr, err := compileTransition(animation, false, nil)
+		if err != nil {
+			return fmt.Errorf("animation: %w", err)
+		}
+		anim = &tr.Animation
+	}
+	a.Post(func() {
+		rec := a.nodes[id]
+		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() || !rec.element.Valid() {
+			return
+		}
+		rec.element.ScrollIntoView(ui.ScrollIntoViewOptions{
+			Align:            alignment,
+			Animation:        anim,
+			NearestContainer: nearestContainer,
+		})
+	})
+	return nil
 }

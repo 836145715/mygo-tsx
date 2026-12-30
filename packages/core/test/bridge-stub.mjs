@@ -5,6 +5,12 @@ export let errors = [];
 let nextId = 1;
 export let focusCalls = [];
 export let setChangedCalls = [];
+export let boundsCalls = [];
+export let scrollIntoViewCalls = [];
+export let nextBounds = { x: 0, y: 0, width: 0, height: 0, valid: false };
+export function __setNextBounds(b) {
+  nextBounds = b;
+}
 
 export function __resetBridge() {
   ops = [];
@@ -14,6 +20,9 @@ export function __resetBridge() {
   nextId = 1;
   focusCalls = [];
   setChangedCalls = [];
+  boundsCalls = [];
+  scrollIntoViewCalls = [];
+  nextBounds = { x: 0, y: 0, width: 0, height: 0, valid: false };
 }
 
 export function registerStyles(styles) {
@@ -106,4 +115,11 @@ export function focusNode(id, options) {
 }
 export function setChangedNode(id) {
   setChangedCalls.push(id);
+}
+export function nodeBounds(id) {
+  boundsCalls.push(id);
+  return JSON.stringify(nextBounds);
+}
+export function scrollIntoView(id, options) {
+  scrollIntoViewCalls.push({ id, options });
 }

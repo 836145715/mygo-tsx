@@ -146,6 +146,36 @@ func parseAlignment(str string) (s.Alignment, error) {
 	return alignment, nil
 }
 
+// parseTextAlign accepts the alignment values MyGo's TextAlign places text
+// with. Other Alignment values are meaningless for text and rejected instead
+// of silently acting as Start.
+func parseTextAlign(str string) (s.Alignment, error) {
+	switch str {
+	case "start":
+		return s.Start, nil
+	case "center":
+		return s.Center, nil
+	case "end":
+		return s.End, nil
+	default:
+		return 0, fmt.Errorf("MyGo TextAlign supports start, center or end, got %q", str)
+	}
+}
+
+// parseLineStyle maps a borderStyle value onto MyGo's LineStyle. MyGo draws
+// only solid and dashed borders; dotted/double/etc. are rejected with a clear
+// error rather than silently drawn solid.
+func parseLineStyle(str string) (s.LineStyle, error) {
+	switch strings.ToLower(str) {
+	case "solid":
+		return s.Solid, nil
+	case "dashed":
+		return s.Dashed, nil
+	default:
+		return 0, fmt.Errorf("MyGo BorderStyle supports only solid or dashed, got %q", str)
+	}
+}
+
 func alignmentAttr(key string, v any) (s.Attr, error) {
 	str, err := asString(v)
 	if err != nil {

@@ -73,6 +73,9 @@ import {
   windowSizeSubscriptions,
   focusCalls,
   setChangedCalls,
+  boundsCalls,
+  scrollIntoViewCalls,
+  __setNextBounds,
   __resetBridge,
 } from "./bridge-stub.mjs";
 import { runHmrTests } from "./hmr.test.mjs";
@@ -1224,6 +1227,151 @@ function reset() {
     .map((o) => o.event)
     .sort();
   assert.deepEqual(events, ["pointer", "pointerenter", "pointerleave", "pointermove"]);
+}
+
+// Generic style expansion, motion presets/spring objects, ARIA props and
+// bounds/scrollIntoView node-handle queries.
+{
+  reset();
+  __setNextBounds({ x: 1, y: 2, width: 3, height: 4, valid: true });
+  const handleRef = createRef();
+  function App() {
+    return Box({ ref: handleRef, label: "measured-box" });
+  }
+  __mountComponent(App);
+  const box = ops.find((o) => o.op === "createNode" && o.props.label === "measured-box");
+  assert.ok(box);
+  assert.deepEqual(handleRef.current.bounds(), { x: 1, y: 2, width: 3, height: 4 });
+  assert.deepEqual(boundsCalls, [box.id]);
+  __setNextBounds({ x: 0, y: 0, width: 0, height: 0, valid: false });
+  assert.equal(handleRef.current.bounds(), null);
+  handleRef.current.scrollIntoView({
+    align: "center",
+    nearestContainer: true,
+    animation: { duration: 120, easing: "easeOut" },
+  });
+  assert.equal(scrollIntoViewCalls.length, 1);
+  assert.equal(scrollIntoViewCalls[0].id, box.id);
+  assert.equal(scrollIntoViewCalls[0].options.align, "center");
+  assert.equal(scrollIntoViewCalls[0].options.nearestContainer, true);
+  assert.equal(scrollIntoViewCalls[0].options.animation.duration, 120);
+}
+
+{
+  reset();
+  const now = signal(42);
+  function App() {
+    return Column({
+      children: [
+        Box({
+          label: "range-box",
+          role: "slider",
+          range: () => ({ min: 0, max: 100, now: now.get() }),
+          valueText: () => `${now.get()} percent`,
+          step: 5,
+        }),
+        Input({ label: "email", labelledBy: { id: 2 }, describedBy: "Helpful hint" }),
+        Box({
+          label: "style-expanded",
+          style: {
+            borderStyle: "dashed",
+            textAlign: "center",
+            aspectRatio: 1.5,
+            columns: "repeat(auto-fit, minmax(160px, 1fr))",
+            basis: "auto",
+            alignContent: "center",
+            underline: true,
+            singleLine: true,
+            ellipsis: "…",
+            tabSize: 4,
+            m: 4,
+            mx: 8,
+            borderTopWidth: 1,
+            borderRightWidth: 0,
+            selectable: true,
+            hover: { focusWithin: { borderColor: "accent" }, underline: true },
+            groupHover: { bg: "accent" },
+            groupPressed: { opacity: 0.9 },
+            groupFocusWithin: { borderColor: "accent" },
+            invalid: { borderColor: "danger" },
+          },
+        }),
+        Box({
+          label: "animation-generic",
+          enter: { opacity: 0, y: 6 },
+          exit: { opacity: 0, y: -4 },
+          animate: {
+            spring: { duration: 260, bounce: 0 },
+            colors: true,
+            pose: true,
+            opacity: true,
+            shadow: true,
+            width: true,
+            height: true,
+          },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const rangeBox = creates.find((o) => o.props.label === "range-box");
+  assert.ok(rangeBox);
+  assert.deepEqual(rangeBox.props.range, { min: 0, max: 100, now: 42 });
+  assert.equal(rangeBox.props.valueText, "42 percent");
+  assert.equal(rangeBox.props.step, 5);
+  assert.ok(rangeBox.dynamic.includes("range"));
+  assert.ok(rangeBox.dynamic.includes("valueText"));
+  const input = creates.find((o) => o.props.label === "email");
+  assert.deepEqual(input.props.labelledBy, { id: 2 });
+  assert.equal(input.props.describedBy, "Helpful hint");
+
+  const writtenStyles = ops
+    .filter((o) => o.op === "registerStyles")
+    .flatMap((o) => Object.values(o.styles));
+  const expanded = writtenStyles.find((s) => s.borderStyle === "dashed");
+  assert.ok(expanded, "expanded style literal registered");
+  assert.equal(expanded.textAlign, "center");
+  assert.equal(expanded.aspectRatio, 1.5);
+  assert.equal(expanded.columns, "repeat(auto-fit, minmax(160px, 1fr))");
+  assert.equal(expanded.basis, "auto");
+  assert.equal(expanded.alignContent, "center");
+  assert.equal(expanded.underline, true);
+  assert.equal(expanded.singleLine, true);
+  assert.equal(expanded.ellipsis, "…");
+  assert.equal(expanded.tabSize, 4);
+  assert.equal(expanded.m, 4);
+  assert.equal(expanded.mx, 8);
+  assert.equal(expanded.borderTopWidth, 1);
+  assert.equal(expanded.borderRightWidth, 0);
+  assert.equal(expanded.selectable, true);
+  assert.deepEqual(expanded.hover.focusWithin, { borderColor: "accent" });
+  assert.deepEqual(expanded.invalid, { borderColor: "danger" });
+
+  const anim = writtenStyles.find((s) => s.animate && s.animate.spring);
+  assert.ok(anim, "generic animation style registered");
+  assert.deepEqual(anim.animate.spring, { duration: 260, bounce: 0 });
+  assert.equal(anim.animate.colors, true);
+  assert.equal(anim.animate.pose, true);
+  assert.equal(anim.animate.opacity, true);
+  assert.equal(anim.animate.shadow, true);
+  assert.equal(anim.animate.width, true);
+  assert.equal(anim.animate.height, true);
+  assert.deepEqual(anim.enter, { opacity: 0, y: 6 });
+  assert.deepEqual(anim.exit, { opacity: 0, y: -4 });
+
+  ops.length = 0;
+  now.set(77);
+  __flushForTests();
+  const rangeUpdate = ops.find(
+    (o) => o.op === "setProp" && o.id === rangeBox.id && o.key === "range"
+  );
+  assert.ok(rangeUpdate, "reactive range getter updates");
+  assert.deepEqual(rangeUpdate.value, { min: 0, max: 100, now: 77 });
+  const textUpdate = ops.find(
+    (o) => o.op === "setProp" && o.id === rangeBox.id && o.key === "valueText"
+  );
+  assert.ok(textUpdate && textUpdate.value === "77 percent");
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

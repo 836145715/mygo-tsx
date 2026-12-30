@@ -379,7 +379,9 @@ import {
 // packages/core/src/ref.ts
 import {
   focusNode as bridgeFocusNode,
-  setChangedNode as bridgeSetChangedNode
+  setChangedNode as bridgeSetChangedNode,
+  nodeBounds as bridgeNodeBounds,
+  scrollIntoView as bridgeScrollIntoView
 } from "__mygo_bridge";
 
 // packages/core/src/style-sites.ts

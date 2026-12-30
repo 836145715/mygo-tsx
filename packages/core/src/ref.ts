@@ -7,6 +7,8 @@
 import {
   focusNode as bridgeFocusNode,
   setChangedNode as bridgeSetChangedNode,
+  nodeBounds as bridgeNodeBounds,
+  scrollIntoView as bridgeScrollIntoView,
 } from "__mygo_bridge";
 import { reportError } from "./errors";
 
@@ -19,6 +21,39 @@ export interface FocusOptions {
   noRing?: boolean;
 }
 
+/** Element bounds in host window DIPs, as measured on the last laid-out frame. */
+export interface NodeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ScrollIntoViewOptions {
+  /** Where the element lands in its scroll containers (default "nearest"). */
+  align?: "nearest" | "start" | "center" | "end";
+  /** Scroll only the innermost scroll container around the element. */
+  nearestContainer?: boolean;
+  /** Declarative scroll animation (native MyGo ScrollIntoView Animation). */
+  animation?: unknown;
+}
+
+function parseBridgeBounds(raw: unknown): NodeBounds | null {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || !v.valid) return null;
+    const x = Number(v.x);
+    const y = Number(v.y);
+    const width = Number(v.width);
+    const height = Number(v.height);
+    if (![x, y, width, height].every(Number.isFinite)) return null;
+    return { x, y, width, height };
+  } catch (_) {
+    return null;
+  }
+}
+
 export interface NodeHandle {
   /** Session-scoped node handle of the host element. */
   readonly id: number;
@@ -26,6 +61,14 @@ export interface NodeHandle {
   focus(options?: FocusOptions): void;
   /** Run the element's native change handler (native ui.Element.SetChanged). */
   setChanged(): void;
+  /**
+   * Bounds of the element in window DIPs from the last laid-out frame, or null
+   * before the first measurement frame. The first call starts measuring the
+   * node on subsequent frames (native ui.Element.Bounds).
+   */
+  bounds(): NodeBounds | null;
+  /** Scroll the element into view (native ui.Element.ScrollIntoView). */
+  scrollIntoView(options?: ScrollIntoViewOptions): void;
 }
 
 export interface RefObject<T = NodeHandle> {
@@ -64,6 +107,23 @@ class NodeHandleImpl implements NodeHandle {
   setChanged(): void {
     try {
       bridgeSetChangedNode(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  bounds(): NodeBounds | null {
+    try {
+      return parseBridgeBounds(bridgeNodeBounds(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
+    }
+  }
+
+  scrollIntoView(options?: ScrollIntoViewOptions): void {
+    try {
+      bridgeScrollIntoView(this.id, options);
     } catch (err) {
       reportError(err);
     }

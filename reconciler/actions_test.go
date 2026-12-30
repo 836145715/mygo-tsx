@@ -2,6 +2,7 @@ package reconciler_test
 
 import (
 	"context"
+	"encoding/json"
 	"sync"
 	"testing"
 	"time"
@@ -14,11 +15,20 @@ type fakeNodeActions struct {
 	mu        sync.Mutex
 	focus     []focusCall
 	setChange []uint32
+	bounds    []uint32
+	scroll    []scrollCall
 }
 
 type focusCall struct {
 	id                                  uint32
 	preventScroll, focusVisible, noRing bool
+}
+
+type scrollCall struct {
+	id               uint32
+	align            string
+	nearestContainer bool
+	animation        map[string]any
 }
 
 func (a *fakeNodeActions) FocusNode(nodeID uint32, preventScroll, focusVisible, noRing bool) {
@@ -33,14 +43,37 @@ func (a *fakeNodeActions) SetChangedNode(nodeID uint32) {
 	a.mu.Unlock()
 }
 
+func (a *fakeNodeActions) BoundsNode(nodeID uint32) (x, y, width, height float64, ok bool) {
+	a.mu.Lock()
+	a.bounds = append(a.bounds, nodeID)
+	a.mu.Unlock()
+	if nodeID == 1 {
+		return 10, 20, 30, 40, true
+	}
+	return 0, 0, 0, 0, false
+}
+
+func (a *fakeNodeActions) ScrollIntoViewNode(nodeID uint32, align string, nearestContainer bool, animation map[string]any) error {
+	a.mu.Lock()
+	a.scroll = append(a.scroll, scrollCall{nodeID, align, nearestContainer, animation})
+	a.mu.Unlock()
+	return nil
+}
+
 func (a *fakeNodeActions) snapshot() ([]focusCall, []uint32) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return append([]focusCall(nil), a.focus...), append([]uint32(nil), a.setChange...)
 }
 
+func (a *fakeNodeActions) snapshotScroll() ([]uint32, []scrollCall) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]uint32(nil), a.bounds...), append([]scrollCall(nil), a.scroll...)
+}
+
 const actionSessionModule = `
-import { createNode, addEvent, batchCommit, focusNode, setChangedNode } from "__mygo_bridge";
+import { createNode, addEvent, batchCommit, focusNode, setChangedNode, nodeBounds, scrollIntoView } from "__mygo_bridge";
 
 export function __mygo_mount() {
   const root = createNode("Box", {});
@@ -57,6 +90,11 @@ export function __mygo_dispatch(cbId, payloadJson) {
 
 export function callFocus() { focusNode(1, { preventScroll: true, focusVisible: true, noRing: false }); }
 export function callSetChanged() { setChangedNode(1); }
+export function callBounds() { return nodeBounds(1); }
+export function callBoundsMissing() { return nodeBounds(2); }
+export function callScroll() {
+  scrollIntoView(1, { align: "center", nearestContainer: true, animation: { duration: 120, easing: "easeOut" } });
+}
 `
 
 func TestSessionDispatchEventResultAndNodeActions(t *testing.T) {
@@ -113,5 +151,44 @@ func TestSessionDispatchEventResultAndNodeActions(t *testing.T) {
 	}
 	if len(changed) != 1 || changed[0] != 1 {
 		t.Fatalf("setChanged actions = %+v", changed)
+	}
+	boundsRes, err := sess.Script().Call(context.Background(), "callBounds")
+	if err != nil {
+		t.Fatalf("callBounds: %v", err)
+	}
+	var boundsJSON struct {
+		X      float64 `json:"x"`
+		Y      float64 `json:"y"`
+		Width  float64 `json:"width"`
+		Height float64 `json:"height"`
+		Valid  bool    `json:"valid"`
+	}
+	if raw, ok := boundsRes.(string); !ok || json.Unmarshal([]byte(raw), &boundsJSON) != nil {
+		t.Fatalf("callBounds = %#v", boundsRes)
+	}
+	if boundsJSON != (struct {
+		X      float64 `json:"x"`
+		Y      float64 `json:"y"`
+		Width  float64 `json:"width"`
+		Height float64 `json:"height"`
+		Valid  bool    `json:"valid"`
+	}{10, 20, 30, 40, true}) {
+		t.Fatalf("callBounds = %+v", boundsJSON)
+	}
+	if _, err := sess.Script().Call(context.Background(), "callBoundsMissing"); err != nil {
+		t.Fatalf("callBoundsMissing: %v", err)
+	}
+	if _, err := sess.Script().Call(context.Background(), "callScroll"); err != nil {
+		t.Fatalf("callScroll: %v", err)
+	}
+	boundsIDs, scrolls := actions.snapshotScroll()
+	if len(boundsIDs) != 2 || boundsIDs[0] != 1 || boundsIDs[1] != 2 {
+		t.Fatalf("bounds actions = %+v", boundsIDs)
+	}
+	if len(scrolls) != 1 || scrolls[0].id != 1 || scrolls[0].align != "center" || !scrolls[0].nearestContainer {
+		t.Fatalf("scroll actions = %+v", scrolls)
+	}
+	if scrolls[0].animation["duration"] != float64(120) {
+		t.Fatalf("scroll animation = %+v", scrolls[0].animation)
 	}
 }

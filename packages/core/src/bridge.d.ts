@@ -32,4 +32,7 @@ declare module "__mygo_bridge" {
   export function storeDiagnostic(key: string, reason: string): void;
   export function focusNode(id: number, options?: unknown): void;
   export function setChangedNode(id: number): void;
+  /** Returns JSON `{x, y, width, height, valid}` as a string (parsed by core ref.ts). */
+  export function nodeBounds(id: number): string;
+  export function scrollIntoView(id: number, options?: unknown): void;
 }

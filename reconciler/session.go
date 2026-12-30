@@ -68,6 +68,13 @@ type Options struct {
 type NodeActionHost interface {
 	FocusNode(nodeID uint32, preventScroll, focusVisible, noRing bool)
 	SetChangedNode(nodeID uint32)
+	// BoundsNode returns the last frame's cached bounds for nodeID in window
+	// DIPs. The first query marks the node for measurement.
+	BoundsNode(nodeID uint32) (x, y, width, height float64, ok bool)
+	// ScrollIntoViewNode scrolls the containers around nodeID to reveal it.
+	// align is "" (nearest), "start", "center" or "end"; animation is the
+	// declarative animate spec (nil/empty scrolls at once).
+	ScrollIntoViewNode(nodeID uint32, align string, nearestContainer bool, animation map[string]any) error
 }
 
 type callbackRef struct {

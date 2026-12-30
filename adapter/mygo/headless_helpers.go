@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -51,11 +52,16 @@ func parseOrientation(v string) (ui.Orientation, bool) {
 }
 
 func parseAccessRole(v string) (ui.AccessRole, bool) {
+	v = strings.ToLower(strings.TrimSpace(v))
 	switch v {
 	case "":
 		return 0, false
+	case "none", "presentation":
+		return ui.RoleNone, true
 	case "group":
 		return ui.RoleGroup, true
+	case "text":
+		return ui.RoleText, true
 	case "button":
 		return ui.RoleButton, true
 	case "checkbox":
@@ -66,8 +72,12 @@ func parseAccessRole(v string) (ui.AccessRole, bool) {
 		return ui.RoleSlider, true
 	case "progressbar":
 		return ui.RoleProgress, true
-	case "textbox":
+	case "textbox", "textfield":
 		return ui.RoleTextField, true
+	case "image", "img":
+		return ui.RoleImage, true
+	case "scroll":
+		return ui.RoleScroll, true
 	case "radiogroup":
 		return ui.RoleRadioGroup, true
 	case "radio":
@@ -104,6 +114,10 @@ func parseAccessRole(v string) (ui.AccessRole, bool) {
 		return ui.RoleDialog, true
 	case "alertdialog":
 		return ui.RoleAlertDialog, true
+	case "popup":
+		return ui.RolePopup, true
+	case "popupbutton", "popup-button":
+		return ui.RolePopUpButton, true
 	case "separator":
 		return ui.RoleSeparator, true
 	case "status":
@@ -122,6 +136,8 @@ func parseAccessRole(v string) (ui.AccessRole, bool) {
 		return ui.RoleTree, true
 	case "treeitem":
 		return ui.RoleTreeItem, true
+	case "treegrid", "tree-grid":
+		return ui.RoleTreeGrid, true
 	case "grid":
 		return ui.RoleGrid, true
 	case "table":
@@ -168,6 +184,10 @@ func parseAccessRole(v string) (ui.AccessRole, bool) {
 		return ui.RoleSplitter, true
 	case "disclosure":
 		return ui.RoleDisclosure, true
+	case "deletion", "del":
+		return ui.RoleDeletion, true
+	case "insertion", "ins":
+		return ui.RoleInsertion, true
 	default:
 		return 0, false
 	}

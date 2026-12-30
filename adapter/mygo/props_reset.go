@@ -40,9 +40,22 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.accessExp().Set(false)
 	case "accessHidden":
 		rec.accessHide().Set(false)
+	case "description", "error", "valueText", "invalid", "labelledBy", "describedBy":
+		a.propSignal(rec, key).Set(nil)
+	case "range":
+		a.propSignal(rec, key).Set(nil)
+		rec.lastRangeMin, rec.lastRangeMax, rec.lastRangeSet = 0, 0, false
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "step":
+		a.propSignal(rec, key).Set(nil)
+		if rec.built && rec.Type != "Slider" {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
 	case "password", "multiline", "search", "readOnly", "keepScrollbars":
 		a.propSignal(rec, key).Set(nil)
-	case "maxLength", "min", "max", "step":
+	case "maxLength", "min", "max":
 		a.propSignal(rec, key).Set(nil)
 	case "value":
 		switch rec.Type {

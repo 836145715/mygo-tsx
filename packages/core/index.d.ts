@@ -72,6 +72,35 @@ export interface FocusOptions {
   noRing?: boolean;
 }
 
+/** Element bounds in host window DIPs at the last laid-out frame. */
+export interface NodeBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ScrollIntoViewOptions {
+  /** Where the element lands in its scroll containers (default "nearest"). */
+  align?: "nearest" | "start" | "center" | "end";
+  /** Scroll only the innermost scroll container around the element. */
+  nearestContainer?: boolean;
+  /** Declarative scroll animation (native MyGo ScrollIntoView Animation). */
+  animation?: AnimationSpec;
+}
+
+/**
+ * Cross-node reference accepted by LabelledBy/DescribedBy props: a numeric node
+ * ID, a NodeHandle, a RefObject holding one, or an array of these.
+ */
+export type NodeReference =
+  | number
+  | NodeHandle
+  | RefObject<NodeHandle>
+  | null
+  | undefined
+  | Array<number | NodeHandle | RefObject<NodeHandle> | null | undefined>;
+
 export interface NodeHandle {
   /** Session-scoped node handle of the host element. */
   readonly id: number;
@@ -79,6 +108,14 @@ export interface NodeHandle {
   focus(options?: FocusOptions): void;
   /** Run the element's native change handler (native ui.Element.SetChanged). */
   setChanged(): void;
+  /**
+   * Bounds of the element in window DIPs from the last laid-out frame, or null
+   * before the first measurement frame. The first call starts measuring the
+   * node on subsequent frames (native ui.Element.Bounds).
+   */
+  bounds(): NodeBounds | null;
+  /** Scroll the element into view (native ui.Element.ScrollIntoView). */
+  scrollIntoView(options?: ScrollIntoViewOptions): void;
 }
 
 export interface RefObject<T = NodeHandle> {
@@ -258,6 +295,14 @@ export interface StyleSpec {
   pr?: number | (() => number);
   pb?: number | (() => number);
   pl?: number | (() => number);
+  /** Margin shorthand (CSS order: all, vertical/horizontal, top/sides/bottom, top/right/bottom/left). */
+  m?: number | (() => number);
+  mx?: number | (() => number);
+  my?: number | (() => number);
+  mt?: number | (() => number);
+  mr?: number | (() => number);
+  mb?: number | (() => number);
+  ml?: number | (() => number);
   radius?: number | (() => number);
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
@@ -272,11 +317,50 @@ export interface StyleSpec {
   fontFamily?: string;
   /** Maximum rendered text lines (0 = unlimited). */
   maxLines?: number | (() => number);
+  /** Keep text on one line with ellipsis, allowing it to shrink in a row (s.SingleLine). */
+  singleLine?: boolean | (() => boolean);
+  /** Cut-off suffix used by maxLines/singleLine (MyGo s.Ellipsis; default "…"). */
+  ellipsis?: string;
   /** Row wrapping for multi-line layouts. */
   wrap?: boolean;
   /** Pointer cursor shape ("pointer", "default", "text", "grab", ...). */
   cursor?: string | (() => string);
   borderWidth?: number | (() => number);
+  /** Per-side border widths (MyGo merges borderWidth + sides into one edges attr). */
+  borderTopWidth?: number | (() => number);
+  borderRightWidth?: number | (() => number);
+  borderBottomWidth?: number | (() => number);
+  borderLeftWidth?: number | (() => number);
+  /** Border line style; MyGo supports "solid" and "dashed" (dotted/etc. are rejected). */
+  borderStyle?: "solid" | "dashed";
+  /** Horizontal text alignment (MyGo s.TextAlign: start, center or end). */
+  textAlign?: "start" | "center" | "end";
+  /** Width/height ratio (s.AspectRatio; positive number, e.g. 1 for a square). */
+  aspectRatio?: number | (() => number);
+  /** Grid columns on any element (s.Columns; same track spec as Grid.columns). */
+  columns?: TrackSpec | TrackSpec[] | (() => TrackSpec | TrackSpec[]);
+  /** Flex basis length (s.Basis; number or fill/fit/auto/minContent/maxContent). */
+  basis?: LengthValue | (() => LengthValue);
+  /** Cross-axis alignment of wrapped lines / grid rows (s.AlignContent). */
+  alignContent?: AlignValue;
+  /** Underline text (s.Underline; useful inside hover states). */
+  underline?: boolean | (() => boolean);
+  /** Strikethrough text (s.Strikethrough). */
+  strikethrough?: boolean | (() => boolean);
+  /** Tab stop width in font spaces (MyGo s.TabSize; positive number). */
+  tabSize?: number | (() => number);
+  /** Prevent the element from shrinking in a flex row/column (s.NoShrink). */
+  noShrink?: boolean | (() => boolean);
+  /** Break text between any graphemes (s.BreakAll). */
+  breakAll?: boolean | (() => boolean);
+  /** Balance wrapped text lines (s.Balance). */
+  balance?: boolean | (() => boolean);
+  /** Avoid single-word last lines (s.Pretty). */
+  pretty?: boolean | (() => boolean);
+  /** Make this text/container selectable (MyGo Element.Selectable; not allowed in nested states). */
+  selectable?: boolean;
+  /** Keep this text/container out of ancestor selection (MyGo Element.Unselectable; not allowed in nested states). */
+  unselectable?: boolean;
   /** Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow). */
   shadow?: ShadowSpec | ShadowSpec[];
   overflow?: OverflowValue;
@@ -347,25 +431,72 @@ export interface ConstantStyleSpec {
   bg?: ColorToken;
   fg?: ColorToken;
   color?: ColorToken;
+  textColor?: ColorToken;
   borderColor?: ColorToken;
   placeholderColor?: ColorToken;
-  borderWidth?: number;
-  opacity?: number;
-  radius?: number;
   w?: LengthValue;
   h?: LengthValue;
+  minW?: LengthValue;
+  minH?: LengthValue;
+  maxW?: LengthValue;
+  maxH?: LengthValue;
+  gap?: number;
+  gapX?: number;
+  gapY?: number;
+  grow?: number;
+  shrink?: number;
+  p?: number;
+  px?: number;
+  py?: number;
+  pt?: number;
+  pr?: number;
+  pb?: number;
+  pl?: number;
+  m?: number;
+  mx?: number;
+  my?: number;
+  mt?: number;
+  mr?: number;
+  mb?: number;
+  ml?: number;
+  borderWidth?: number;
+  borderTopWidth?: number;
+  borderRightWidth?: number;
+  borderBottomWidth?: number;
+  borderLeftWidth?: number;
+  borderStyle?: "solid" | "dashed";
+  opacity?: number;
+  radius?: number;
+  fontSize?: number;
   fontWeight?: FontWeightValue;
   lineHeight?: number;
   letterSpacing?: number;
   fontFeatures?: string;
   fontFamily?: string;
   maxLines?: number;
+  singleLine?: boolean;
+  ellipsis?: string;
   wrap?: boolean;
+  noWrap?: boolean;
+  breakAll?: boolean;
+  balance?: boolean;
+  pretty?: boolean;
   cursor?: string;
   shadow?: ShadowSpec | ShadowSpec[];
   overflow?: OverflowValue;
-  noWrap?: boolean;
   italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  tabSize?: number;
+  noShrink?: boolean;
+  textAlign?: "start" | "center" | "end";
+  aspectRatio?: number;
+  columns?: TrackSpec | TrackSpec[];
+  basis?: LengthValue;
+  alignContent?: AlignValue;
+  direction?: "horizontal" | "vertical" | "row" | "column";
+  align?: AlignValue;
+  justify?: AlignValue;
   position?: "relative" | "absolute" | "sticky";
   top?: LengthValue;
   right?: LengthValue;
@@ -387,7 +518,7 @@ export interface ConstantStyleSpec {
 
 /** Spring configuration: preset/object with perceptual (duration, bounce) or physical (mass, stiffness, damping) fields. */
 export interface SpringOptionsSpec {
-  preset?: "smooth" | "snappy" | "bouncy";
+  preset?: "smooth" | "snappy" | "morph" | "bouncy";
   /** Spring period in milliseconds (MyGo duration; not the settle time). */
   duration?: number;
   bounce?: number;
@@ -411,8 +542,8 @@ export interface AnimationSpec {
   /** Curve duration in ms (use this or spring, not both). */
   duration?: number;
   easing?: EasingSpec;
-  /** Spring preset or configuration (smooth/snappy/bouncy). */
-  spring?: "smooth" | "snappy" | "bouncy" | SpringOptionsSpec;
+  /** Spring preset or configuration (smooth=400ms, snappy=260ms, morph=420ms, bouncy). */
+  spring?: "smooth" | "snappy" | "morph" | "bouncy" | SpringOptionsSpec;
   delay?: number;
   nonMotion?: boolean;
   oklab?: boolean;
@@ -490,6 +621,31 @@ export interface CommonProps {
   accessExpanded?: Reactive<boolean>;
   /** Hide this subtree from assistive technology while it still renders. */
   accessHidden?: Reactive<boolean>;
+  /**
+   * Associated label element(s) via MyGo Element.LabelledBy (click focuses the
+   * control). A string falls back to Element.Label text association.
+   */
+  labelledBy?: Reactive<NodeReference | string>;
+  /**
+   * Describing element(s) via MyGo Element.DescribedBy (multiple allowed).
+   * A string maps to MyGo Element.Description text (aria-describedby text).
+   */
+  describedBy?: Reactive<NodeReference | string>;
+  /** Accessible help text lines (MyGo Element.Description; reactive). */
+  description?: Reactive<string>;
+  /** Error text; marks the element invalid and announces changes (MyGo Element.Error). */
+  error?: Reactive<string>;
+  /** Explicit invalid state without a message (MyGo Element.Invalid). */
+  invalid?: Reactive<boolean>;
+  /**
+   * Accessible range/value (MyGo Element.Range: min/max/now; now is reactive
+   * when passed as a getter; changes to min/max rebuild the node).
+   */
+  range?: Reactive<{ min: number; max: number; now: number }>;
+  /** Accessible value text (MyGo Element.Value, aria-valuetext). */
+  valueText?: Reactive<string>;
+  /** Accessible step for custom sliders/steppers (MyGo Element.Step; Slider uses its native step). */
+  step?: Reactive<number>;
   /**
    * Observe key presses while focused (payload: { key, mods, repeat }).
    * Return true or call event.preventDefault()/event.consume() to consume the
@@ -748,6 +904,9 @@ export interface SliderProps extends CommonProps {
   orientation?: "horizontal" | "vertical";
   onChange?: (event: EventPayload<number>) => void;
 }
+
+// CommonProps.role accepts any MyGo AccessRole name, including "image",
+// "treegrid", "none", "scroll", "deletion", "insertion" and "popupbutton".
 
 export interface IconProps extends CommonProps {
   /** SVG markup; parsed with ui.ParseSVG. */
