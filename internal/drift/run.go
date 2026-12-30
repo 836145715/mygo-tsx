@@ -39,6 +39,14 @@ func RunAll(rootDir string, log func(string)) []Result {
 	}
 
 	{
+		issues, summary := CheckComponentgen(rootDir)
+		if summary == "" {
+			summary = "checked"
+		}
+		record("componentgen", issues, summary)
+	}
+
+	{
 		info := CollectVersionInfo(rootDir)
 		issues := append(ValidateVersionSet(info.Engine, info.Protocol), info.Notes...)
 		engineVal := ""
