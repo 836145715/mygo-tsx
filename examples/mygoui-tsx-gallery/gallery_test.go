@@ -516,7 +516,7 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("click nav-workspace: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 39/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus and Display are real, while remaining groups are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 44/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus and Display are real, while remaining groups are navigation placeholders.") &&
 			tt.HasText("Workspace is listed in the mirrored mygoui Headless navigation.")
 	}, "placeholder Workspace page")
 	if !tt.HasText("TODO") {
@@ -1003,16 +1003,31 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 	}
 
 	// Placeholder page in UIArc names the mirrored section and progress.
-	if err := tt.Click("nav-copy-button"); err != nil {
-		t.Fatalf("Click nav-copy-button: %v", err)
+	if err := tt.Focus("Filter components"); err != nil {
+		t.Fatalf("Focus UIArc filter for placeholder: %v", err)
+	}
+	tt.Type("Calendar")
+	waitGallery(t, tt, ins, func() bool {
+		_, cal := tt.Find("nav-calendar")
+		return cal
+	}, "UIArc Calendar filtered visible")
+	if err := tt.Click("nav-calendar"); err != nil {
+		t.Fatalf("Click nav-calendar: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 35/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
-			tt.HasText("Copy button is listed in the mirrored mygoui UIArc navigation.")
-	}, "UIArc Copy button placeholder")
+		return tt.HasExactText("Progress: 54/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+			tt.HasText("Calendar is listed in the mirrored mygoui UIArc navigation.")
+	}, "UIArc Calendar placeholder")
 	if !tt.HasText("TODO") {
 		t.Fatalf("UIArc placeholder TODO badge missing")
 	}
+	if err := tt.Click("Clear filter"); err != nil {
+		t.Fatalf("Clear UIArc filter after placeholder: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, button := tt.Find("nav-button")
+		return button
+	}, "UIArc filter cleared after placeholder")
 
 	// Implemented UIArc page in another group still uses the mapped preview.
 	// Collapse the 16-page Controls group so Inputs & Form comes into view.
