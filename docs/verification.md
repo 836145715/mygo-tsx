@@ -72,7 +72,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
 
-`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 9 项子检查：
+`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 10 项子检查：
 
 | 子检查 | 检查内容 | 失败处理 |
 | --- | --- | --- |

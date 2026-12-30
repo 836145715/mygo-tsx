@@ -81,6 +81,14 @@ func RunAll(rootDir string, log func(string)) []Result {
 	}
 
 	{
+		issues, summary := CheckNativegen(rootDir)
+		if summary == "" {
+			summary = "out of sync"
+		}
+		record("nativegen", issues, summary)
+	}
+
+	{
 		issues, summary := CheckPackageExportParity(rootDir, PackageExportParityConfig)
 		if len(issues) > 0 {
 			summary = "source/.d.ts mismatch"

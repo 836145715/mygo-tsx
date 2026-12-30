@@ -55,7 +55,7 @@ go run ./cmd/build-core -check      # 校验 runtime/*_virtual.js 与 packages/c
 go run ./cmd/bridgegen -check       # 校验 schema/bridge.json 生成物与运行时/Go 方法集同步
 go run ./cmd/componentgen -check    # 校验组件清单生成物（barrels/声明壳/catalog/文档计数）同步
 go run ./cmd/iconcodegen -check     # 校验图标表与 types.d.ts union 同步
-go run ./cmd/check-drift            # 9 项只读漂移检查
+go run ./cmd/check-drift            # 10 项只读漂移检查
 go test ./internal/drift/... -count=1
 go test ./packages/core/test ./packages/mygoui-tsx/test -count=1
 go tool tsgo -p tsconfig.json && go tool tsgo -p tsconfig.typed-bindings.json
@@ -72,7 +72,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 - **核心能力**：运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档（Ed25519）/扩展（Widget/Module/Service/Stream）/typed Go service bindings（同步 JSON 方法 + 首参 `context.Context` 异步 Promise）均已支持；高层入口 `mygotsx/quickstart`（`RunSource`/`RunBytes`/`RunFile`/`RunFS`、`*E`/`Prepare*`、`Options.Dev`）；`Instance.Reload` 两阶段换装与失败回滚、`ReloadError` 结构化错误；`devbridge` Event schema v1 与 `Host.Apply`（互斥串行化、按单调世代过滤 `ErrStaleEvent`、`FormatResult` 非 nil 错误一律 `ok=false`）；错误叠加层、`Stats()`/`Diagnostics()`、`defineDevState` 状态快照。
 - **Phase 5 HMR（opt-in）**：M1 同 Runtime 模块热替换与 `--hmr` 产物；M2 组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider、依赖传播与 `hot.accept/dispose/data/decline`；M3 内联静态样式快刷、DevMode source map 反查、opt-in DevTools JSON 快照；M4 `dev --hmr` 增量链路、DevBridge schema v1 + `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、发布剥离 fail-closed 与真实窗口 HMR smoke。P1 加固：更新 manifest/脚本携带并校验 `baseGeneration`/`prevHashes` 基线、kernel/Instance/`ApplyHotUpdateForGeneration` 世代账本一致、`Host.Apply` 串行与过期过滤、`Show`/`For` effect 清理稳定、`RenderFailures` 覆盖普通/`Show`/`For`/proxy 渲染失败、bridge/hmr 导出面 parity。Go-only 审计修复：`TransformFSHMR` 支持工作区包 `PackageSource`（CLI `--hmr` 自动打包 `mygoui-tsx`）、CLI 显式项目根、watcher 仅排除生成产物、`--release` 剥离失败即报错、默认 Reload 回调设置 `MYGO_TSX_RELOAD_MODE=reload`、verify 示例 TSX 构建与 Catalog 求值漂移检查。契约与失败矩阵见 [`docs/hot-reload.md`](../hot-reload.md)；里程碑结果见 [`CHANGELOG.md`](../../CHANGELOG.md) 与 [`README.md`](./README.md)。
 - **已明确边界**：HMR 循环依赖不支持；工作区包（如 `mygoui-tsx`）可经 `PackageSource` 打包进 HMR 产物，但 `dev` watcher 仅监听入口目录（不单独监看包源码目录）；state cell 仅顶层直接命名 `signal()`；样式仅内联静态 literal；source map 仅 HMR/DevMode；未实现：原生 DevTools 面板/overlay/时间线、变量/动态/跨模块样式提取与 Theme bundle、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。L5 Ubuntu 真机/CI 验证仍待手动 `workflow_dispatch`。
-- **代码生成（#135 Phase 1/2）**：`schema/bridge.json` 单一来源经 `cmd/bridgegen` 生成 `packages/core/src/bridge.d.ts`、`bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go` 及方法集测试（37 方法：31 同步/6 异步）；`schema/components/*.json` 经 `cmd/componentgen` 生成 `mygoui-tsx` barrels、`index.d.ts` 声明壳与 `types.d.ts` 拆分、Gallery catalog/页面注册表，并维护文档计数 token。`go run ./cmd/check-drift` 共 9 项（含 `componentgen`、`bridge` 两个生成器校验）。未开始：Phase 3 原生 IDL。
+- **代码生成（#135 Phase 1/2）**：`schema/bridge.json` 单一来源经 `cmd/bridgegen` 生成 `packages/core/src/bridge.d.ts`、`bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go` 及方法集测试（37 方法：31 同步/6 异步）；`schema/components/*.json` 经 `cmd/componentgen` 生成 `mygoui-tsx` barrels、`index.d.ts` 声明壳与 `types.d.ts` 拆分、Gallery catalog/页面注册表，并维护文档计数 token。`go run ./cmd/check-drift` 共 10 项（含 `componentgen`、`bridge` 两个生成器校验）。未开始：Phase 3 原生 IDL。
 - **参考组件库**（独立演进）：`packages/mygoui-tsx`（Theme/Appearance + Headless + UIArc，86/86 Headless 页、121/121 UIArc 预览页；Blocks 22/22、Screens 12/12）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 65 组件）。性能基线见 [`docs/testing-and-performance.md`](../testing-and-performance.md)；缺口见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)。
 
 ## 6. 开发约定与红线
