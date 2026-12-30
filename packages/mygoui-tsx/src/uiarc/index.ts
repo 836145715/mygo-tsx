@@ -229,7 +229,7 @@ import { UIArcTextReveal } from "./text-reveal";
 import { UIArcTextMorph } from "./text-morph";
 import { UIArcSlotText } from "./slot-text";
 import { UIArcJsonViewer } from "./json-viewer";
-import { UIArcMarkdownView } from "./markdown-view";
+import { UIArcMarkdownView, UIArcMarkdownStream } from "./markdown-view";
 import { UIArcDiffViewer } from "./diff-viewer";
 import { UIArcLogViewer } from "./log-viewer";
 import { UIArcChatThread } from "./chat-thread";
@@ -366,6 +366,7 @@ export const UIArc = {
   SlotText: UIArcSlotText,
   JsonViewer: UIArcJsonViewer,
   MarkdownView: UIArcMarkdownView,
+  MarkdownStream: UIArcMarkdownStream,
   DiffViewer: UIArcDiffViewer,
   LogViewer: UIArcLogViewer,
   ChatThread: UIArcChatThread,

@@ -1,0 +1,630 @@
+// Internal shared pieces for UIArc content viewers (CodeBlock, Snippet,
+// JSONViewer, MarkdownView, DiffViewer, LogViewer). Not re-exported.
+
+import { ButtonBase, Input, Row, Show, Text, effect, onCleanup, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { HeadlessCopyButton, type HeadlessCopyButtonState } from "../headless/controls/index";
+import { useStringControl, useValueControl } from "../headless/hooks";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
+import { mergeStyle } from "../shared/style";
+import { MotionTokens, Palette, TypeScale, alpha, type Tokens } from "../theme";
+import { UIArcIcon } from "./icons";
+import { uiarcTheme } from "./styles";
+
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+/** Extra Lucide-compatible glyphs used by the viewer family. */
+export const VIEWER_ICONS = {
+  FileCode2: svg(
+    '<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m5 12-3 3 3 3"/><path d="m9 18 3-3-3-3"/>'
+  ),
+  Hash: svg(
+    '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>'
+  ),
+  ChevronsUpDown: svg('<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>'),
+  ChevronsDownUp: svg('<path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>'),
+  ArrowDownToLine: svg('<path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/>'),
+  Trash2: svg(
+    '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'
+  ),
+  FileText: svg(
+    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'
+  ),
+  FileImage: svg(
+    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><circle cx="10" cy="12" r="2"/><path d="m20 17-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22"/>'
+  ),
+  FileArchive: svg(
+    '<path d="M10 12v-1"/><path d="M10 18v-2"/><path d="M10 7V6"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01"/><circle cx="10" cy="20" r="2"/>'
+  ),
+  File: svg('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'),
+  Copy: svg(
+    '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
+  ),
+  Check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  X: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  Search: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+  ChevronUp: svg('<path d="m18 15-6-6-6 6"/>'),
+  ChevronDown: svg('<path d="m6 9 6 6 6-6"/>'),
+  ChevronRight: svg('<path d="m9 18 6-6-6-6"/>'),
+} as const;
+
+export type ViewerIconName = keyof typeof VIEWER_ICONS;
+
+/** Lucide-compatible file type icon used by DiffViewer headers. */
+export function viewerFileIconName(filename: string): ViewerIconName {
+  const lower = filename.toLowerCase();
+  const dot = lower.lastIndexOf(".");
+  const ext = dot >= 0 ? lower.slice(dot) : "";
+  if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"].includes(ext)) return "FileImage";
+  if ([".zip", ".gz", ".tar", ".tgz", ".rar", ".7z"].includes(ext)) return "FileArchive";
+  if ([".txt", ".md", ".json", ".yaml", ".yml", ".go", ".ts", ".tsx", ".csv", ".log"].includes(ext)) {
+    return "FileText";
+  }
+  return "File";
+}
+
+/** Reference input motion: 160ms Standard with Oklab color interpolation. */
+export function viewerInputMotion(reduceMotion: boolean): StyleSpec["animate"] {
+  return {
+    duration: reduceMotion ? 0 : MotionTokens.duration.fast,
+    easing: MotionTokens.ease.standard,
+    oklab: true,
+    colors: true,
+  };
+}
+
+/** Reference Snappy spring (260ms, bounce 0) with pose/color/shadow channels. */
+export function viewerSnappyMotion(reduceMotion: boolean): StyleSpec["animate"] {
+  if (reduceMotion) return { duration: 0, colors: true, pose: true, opacity: true, shadow: true };
+  return {
+    spring: { ...MotionTokens.spring.snappy },
+    colors: true,
+    pose: true,
+    opacity: true,
+    shadow: true,
+  };
+}
+
+/** Reference Smooth spring (400ms, bounce 0). */
+export function viewerSmoothMotion(reduceMotion: boolean): StyleSpec["animate"] {
+  if (reduceMotion) return { duration: 0, colors: true, pose: true, opacity: true };
+  return {
+    spring: { ...MotionTokens.spring.smooth },
+    colors: true,
+    pose: true,
+    opacity: true,
+  };
+}
+
+/** Shared viewer panel: radius 26, Surface/Border, resting shadow, clipped. */
+export function viewerPanelStyle(t: Tokens, overrides?: StyleSpec): StyleSpec {
+  const base: StyleSpec = {
+    w: "fill",
+    minW: 0,
+    direction: "vertical",
+    gap: 0,
+    radius: 26,
+    borderWidth: 1,
+    borderColor: t.border,
+    bg: t.surface,
+    fg: t.foreground,
+    overflow: "clip",
+    shadow: t.shadows.resting,
+  };
+  return overrides ? { ...base, ...overrides } : base;
+}
+
+/** Ghost icon button face (reference shellIconButtonFace). */
+export function viewerIconButtonStyle(
+  t: Tokens,
+  reduceMotion: boolean,
+  size = 32,
+  radius = 10,
+  overrides?: StyleSpec
+): StyleSpec {
+  const base: StyleSpec = {
+    w: size,
+    h: size,
+    minW: size,
+    minH: size,
+    p: 0,
+    px: 0,
+    py: 0,
+    radius,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t.textMuted,
+    cursor: "pointer",
+    alignSelf: "center",
+    hover: { bg: t.surfaceMuted, fg: t.foreground },
+    pressed: { bg: t.surfaceMuted, fg: t.foreground },
+    disabled: { opacity: 0.4, cursor: "default" },
+    animate: viewerInputMotion(reduceMotion),
+  };
+  return overrides ? { ...base, ...overrides } : base;
+}
+
+/** Oklab match highlight color for search terms. */
+export function matchHighlightColor(t: Tokens): string {
+  // Neutral accent uses a foreground tint; chromatic accents use the accent.
+  if (t.accent === Palette(t.dark, "Neutral").accent) {
+    return alpha(t.foreground, 0.13);
+  }
+  return alpha(t.accent, t.dark ? 0.24 : 0.18);
+}
+
+export interface HighlightSegment {
+  text: string;
+  match: boolean;
+}
+
+/** Split text into plain/matched runs for a case-insensitive search term. */
+export function highlightSegments(text: string, query: string): HighlightSegment[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle || !text) return [{ text, match: false }];
+  const hay = text.toLowerCase();
+  const out: HighlightSegment[] = [];
+  let last = 0;
+  let idx = hay.indexOf(needle, last);
+  while (idx >= 0) {
+    if (idx > last) out.push({ text: text.slice(last, idx), match: false });
+    out.push({ text: text.slice(idx, idx + needle.length), match: true });
+    last = idx + needle.length;
+    idx = hay.indexOf(needle, last);
+  }
+  if (last < text.length) out.push({ text: text.slice(last), match: false });
+  return out.length ? out : [{ text, match: false }];
+}
+
+/** Render text with search matches highlighted using token backgrounds. */
+export function ViewerHighlightedText(props: {
+  text: string;
+  query?: string;
+  style: () => StyleSpec;
+  key?: string | number;
+}): unknown {
+  const { t } = uiarcTheme();
+  const segments = highlightSegments(props.text, props.query || "");
+  if (segments.length === 1 && !segments[0].match) {
+    return <Text style={props.style} key={props.key}>{props.text}</Text>;
+  }
+  return (
+    <Row style={{ direction: "horizontal", align: "center", gap: 0, minW: 0 }} key={props.key}>
+      {segments.map((seg, i) => (
+        <Text
+          key={i}
+          style={(): StyleSpec =>
+            seg.match ? { ...props.style(), bg: matchHighlightColor(t()), radius: 3 } : props.style()
+          }
+        >
+          {seg.text}
+        </Text>
+      ))}
+    </Row>
+  );
+}
+
+/**
+ * Resolve a reactive prop into a writable signal. Signal-like inputs are
+ * used directly; getters are mirrored into a local signal; static values seed
+ * a local signal.
+ */
+export function viewerSignal<T>(
+  prop: Reactive<T> | undefined,
+  fallback: T,
+  normalize?: (raw: unknown) => T
+): Signal<T> {
+  const norm = normalize || ((raw: unknown) => raw as T);
+  if (prop !== undefined && typeof prop !== "function" && typeof prop === "object" && prop !== null && typeof (prop as any).get === "function" && typeof (prop as any).set === "function") {
+    return prop as Signal<T>;
+  }
+  if (typeof prop === "function") {
+    const external = prop as () => T;
+    const sig = signal<T>(norm(external()));
+    effect(() => {
+      sig.set(norm(external()));
+    });
+    return sig;
+  }
+  return signal<T>(norm(prop === undefined ? fallback : prop));
+}
+
+export interface ViewerCopyButtonProps {
+  text: () => string;
+  label: Reactive<string>;
+  variant?: "icon" | "secondary";
+  size?: number;
+  radius?: number;
+  iconSize?: number;
+  iconTone?: "muted" | "foreground";
+  onCopy?: (text: string) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  resetAfter?: number;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+/**
+ * Copy action used by viewers. The host clipboard bridge is not exposed to
+ * TSX yet, so `onCopy` reports the copied payload while this component owns
+ * the copied check state and 2s reset.
+ */
+export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
+  const { t, reduce } = uiarcTheme();
+  const copied = signal(false);
+  let timer: TimerHandle = null;
+  onCleanup(() => {
+    cancelTimer(timer);
+    timer = null;
+  });
+  const handleCopy = (value: string) => {
+    if (props.onCopy) props.onCopy(value);
+    copied.set(true);
+    cancelTimer(timer);
+    timer = scheduleTimer(() => {
+      timer = null;
+      copied.set(false);
+    }, props.resetAfter === undefined ? 2000 : props.resetAfter);
+  };
+  const isIcon = (props.variant || "icon") === "icon";
+  const size = props.size === undefined ? 30 : props.size;
+  const radius = props.radius === undefined ? (isIcon ? 10 : 12) : props.radius;
+  const iconSize = props.iconSize === undefined ? (isIcon ? 16 : 15) : props.iconSize;
+  const render = (state: HeadlessCopyButtonState) => {
+    const copiedNow = () => state.copied();
+    const style = mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        const red = reduce();
+        if (isIcon) {
+          return { ...viewerIconButtonStyle(tk, red, size, radius), fg: tk.textSecondary };
+        }
+        return {
+          direction: "horizontal",
+          align: "center",
+          justify: "center",
+          w: "fit",
+          h: "fit",
+          minH: 36,
+          px: 12,
+          py: 0,
+          gap: 8,
+          shrink: 0,
+          radius: 18,
+          borderWidth: 1,
+          borderColor: tk.border,
+          bg: tk.surface,
+          fg: tk.foreground,
+          fontSize: TypeScale.sm,
+          fontWeight: TypeScale.labelWeight,
+          cursor: "pointer",
+          alignSelf: "center",
+          hover: { bg: tk.surfaceMuted, borderColor: tk.borderStrong, shadow: tk.shadows.resting },
+          pressed: { bg: tk.surfaceMuted, borderColor: tk.borderStrong },
+          animate: viewerSnappyMotion(red),
+        };
+      },
+      props.style
+    );
+    return (
+      <ButtonBase
+        label={props.label}
+        disabled={false}
+        hidden={props.hidden}
+        style={style}
+        onClick={state.copy}
+      >
+        <UIArcIcon
+          svg={() => (copiedNow() ? VIEWER_ICONS.Check : VIEWER_ICONS.Copy)}
+          size={iconSize}
+          style={(): StyleSpec => ({
+            fg: copiedNow()
+              ? t().success
+              : props.iconTone === "foreground"
+              ? t().foreground
+              : undefined,
+            shrink: 0,
+          })}
+        />
+        <Show when={() => !isIcon}>
+          <Text style={() => ({ shrink: 0, noWrap: true })}>{() => state.label()}</Text>
+        </Show>
+      </ButtonBase>
+    );
+  };
+  return (
+    <HeadlessCopyButton
+      text={props.text}
+      label={props.label}
+      copiedLabel="Copied"
+      copied={copied}
+      onCopy={handleCopy}
+      render={render}
+      key={props.key}
+    />
+  );
+}
+
+export interface ViewerIconButtonProps {
+  label: string;
+  icon: ViewerIconName;
+  size?: number;
+  radius?: number;
+  iconSize?: number;
+  tone?: "muted" | "foreground" | "secondary";
+  disabled?: Reactive<boolean>;
+  onClick?: (event: EventPayload) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+
+/** Shell icon button with muted glyph and hover surface. */
+export function ViewerIconButton(props: ViewerIconButtonProps): unknown {
+  const { t, reduce } = uiarcTheme();
+  const size = props.size === undefined ? 32 : props.size;
+  const radius = props.radius === undefined ? 10 : props.radius;
+  const style = mergeStyle(
+    (): StyleSpec => viewerIconButtonStyle(t(), reduce(), size, radius),
+    props.style
+  );
+  return (
+    <ButtonBase
+      label={props.label}
+      disabled={props.disabled}
+      style={style}
+      onClick={props.onClick}
+      key={props.key}
+    >
+      <UIArcIcon
+        svg={VIEWER_ICONS[props.icon]}
+        size={props.iconSize === undefined ? 15 : props.iconSize}
+        style={() => ({
+          fg:
+            props.tone === "foreground"
+              ? t().foreground
+              : props.tone === "secondary"
+              ? t().textSecondary
+              : t().textMuted,
+          shrink: 0,
+        })}
+      />
+    </ButtonBase>
+  );
+}
+
+export interface ViewerSearchInputProps {
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  onClear?: () => void;
+  onEnter?: (shift: boolean) => void;
+  onKeyDown?: (event: EventPayload) => boolean | void;
+  label: string;
+  placeholder?: string;
+  height?: number;
+  radius?: number;
+  minW?: number;
+  clearable?: boolean;
+  clearLabel?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+
+/**
+ * Compact SearchInput used inside viewer toolbars (30-32px, radius 10):
+ * search glyph, native editor, clear pill and Escape-to-clear.
+ */
+export function ViewerSearchInput(props: ViewerSearchInputProps): unknown {
+  const { t, reduce } = uiarcTheme();
+  const ctrl = useStringControl({
+    value: props.value,
+    defaultValue: props.defaultValue ?? "",
+    onChange: props.onChange,
+  });
+  const focused = signal(false);
+  const height = props.height === undefined ? 32 : props.height;
+  const radius = props.radius === undefined ? 10 : props.radius;
+  const clearLabel = props.clearLabel || "Clear";
+  const style = mergeStyle(
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "horizontal",
+        align: "center",
+        w: "fill",
+        minW: 0,
+        h: height,
+        minH: height,
+        px: 12,
+        py: 0,
+        gap: 8,
+        radius,
+        borderWidth: 1,
+        borderColor: focused.get() ? tk.foreground : tk.borderStrong,
+        bg: tk.surface,
+        fg: tk.foreground,
+        hover: { borderColor: tk.foreground },
+        animate: viewerInputMotion(reduce()),
+      };
+    },
+    props.style
+  );
+  const inputStyle = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      grow: 1,
+      h: height - 2,
+      minH: height - 2,
+      px: 0,
+      py: 0,
+      borderWidth: 0,
+      bg: "#00000000",
+      fg: t().foreground,
+      placeholderColor: t().textMuted,
+      fontSize: TypeScale.sm,
+      cursor: "text",
+    })
+  );
+  const clear = () => {
+    ctrl.sync("");
+    if (props.onClear) props.onClear();
+  };
+  const onKeyDown = (e: EventPayload): boolean | void => {
+    const key = String(e.key || "");
+    if (key === "escape" && ctrl.read() !== "") {
+      clear();
+      if (e.preventDefault) e.preventDefault();
+      return true;
+    }
+    if (key === "enter" && props.onEnter) {
+      const mods = Array.isArray(e.mods) ? (e.mods as string[]) : [];
+      props.onEnter(mods.includes("shift"));
+      if (e.preventDefault) e.preventDefault();
+      return true;
+    }
+    return props.onKeyDown ? props.onKeyDown(e) : undefined;
+  };
+  return (
+    <Row
+      role="group"
+      label={props.label}
+      style={style}
+      key={props.key}
+    >
+      <UIArcIcon
+        svg={VIEWER_ICONS.Search}
+        size={15}
+        style={(): StyleSpec => ({
+          fg: ctrl.read() !== "" ? t().foreground : t().textMuted,
+          shrink: 0,
+        })}
+      />
+      <Input
+        label={props.label}
+        placeholder={props.placeholder}
+        value={ctrl.read}
+        style={inputStyle}
+        onChange={(e: EventPayload) => ctrl.sync(e.value === undefined ? "" : String(e.value))}
+        onKeyDown={onKeyDown}
+        onFocusChange={(e: EventPayload) => focused.set(Boolean(e.value))}
+      />
+      <Show when={() => props.clearable !== false && ctrl.read() !== ""}>
+        <ButtonBase
+          label={clearLabel}
+          style={(): StyleSpec => ({
+            w: 24,
+            h: 24,
+            minW: 24,
+            minH: 24,
+            p: 0,
+            px: 0,
+            py: 0,
+            radius: 9999,
+            borderWidth: 0,
+            bg: "#00000000",
+            fg: t().textMuted,
+            cursor: "pointer",
+            alignSelf: "center",
+            shrink: 0,
+            hover: { bg: t().surfaceMuted, fg: t().foreground },
+            pressed: { bg: t().surfaceMuted, fg: t().foreground },
+            animate: viewerInputMotion(reduce()),
+          })}
+          onClick={clear}
+        >
+          <UIArcIcon svg={VIEWER_ICONS.X} size={14} tone="inherit" />
+        </ButtonBase>
+      </Show>
+    </Row>
+  );
+}
+
+export interface ViewerSegmentedItem {
+  value: string;
+  label: string;
+}
+
+export interface ViewerSegmentedProps {
+  items: ViewerSegmentedItem[];
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+
+/** Reference compact SegmentedControl: tray p2 gap2 r10, raised active face. */
+export function ViewerSegmented(props: ViewerSegmentedProps): unknown {
+  const { t, reduce } = uiarcTheme();
+  const ctrl = useValueControl<string>({
+    value: props.value,
+    defaultValue: props.defaultValue ?? (props.items[0] ? props.items[0].value : ""),
+    onChange: props.onChange,
+    normalize: (raw) => (raw === undefined || raw === null ? "" : String(raw)),
+  });
+  const style = mergeStyle(
+    (): StyleSpec => ({
+      direction: "horizontal",
+      align: "center",
+      gap: 2,
+      p: 2,
+      h: 30,
+      minH: 30,
+      radius: 10,
+      borderWidth: 1,
+      borderColor: t().border,
+      bg: t().surfaceMuted,
+      w: "fit",
+      shrink: 0,
+      animate: viewerSnappyMotion(reduce()),
+    }),
+    props.style
+  );
+  return (
+    <Row role="radiogroup" orientation="horizontal" label={props.label || "Options"} style={style} key={props.key}>
+      {props.items.map((item) => {
+        const active = () => ctrl.read() === item.value;
+        return (
+          <ButtonBase
+            key={item.value}
+            role="radio"
+            label={item.label}
+            checked={active}
+            style={(): StyleSpec => {
+              const tk = t();
+              return {
+                direction: "horizontal",
+                align: "center",
+                justify: "center",
+                h: 24,
+                minH: 24,
+                px: 10,
+                py: 0,
+                radius: 8,
+                borderWidth: 1,
+                borderColor: active() ? tk.border : "#00000000",
+                bg: active() ? tk.surface : "#00000000",
+                fg: active() ? tk.foreground : tk.textMuted,
+                shadow: active() ? tk.shadows.resting : undefined,
+                fontSize: TypeScale.xs,
+                fontWeight: TypeScale.labelWeight,
+                cursor: "pointer",
+                shrink: 0,
+                hover: { fg: tk.foreground },
+                animate: viewerSnappyMotion(reduce()),
+              };
+            }}
+            onClick={() => ctrl.sync(item.value)}
+          >
+            <Text style={() => ({ noWrap: true, fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight })}>
+              {item.label}
+            </Text>
+          </ButtonBase>
+        );
+      })}
+    </Row>
+  );
+}

@@ -1,139 +1,448 @@
-import { Column, For, Row, ScrollView, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { strOf } from "../shared/reactive";
+import { Box, Column, For, Row, ScrollView, Show, Text, effect, memo, signal } from "@mygo-tsx/core";
+import type { Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { isSignalLike, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { mixOklab } from "../theme";
-import { monoLineStyle } from "./feedback-parts";
+import { UIArcBadge } from "./badge";
+import {
+  buildSplitRows,
+  diffLines,
+  diffStats,
+  parseUnifiedDiff,
+  type DiffOp,
+} from "./diff-parse";
+import { UIArcIcon } from "./icons";
+import { syntaxTokenColor, tokenizeCodeLines } from "./syntax-highlight";
 import { uiarcTheme } from "./styles";
-
-interface DiffLine {
-  key: string;
-  text: string;
-  kind: "add" | "del" | "hunk" | "meta" | "context";
-  oldNo: string;
-  newNo: string;
-}
+import {
+  VIEWER_ICONS,
+  ViewerCopyButton,
+  ViewerSegmented,
+  viewerFileIconName,
+  viewerPanelStyle,
+} from "./viewers-parts";
 
 export interface UIArcDiffViewerProps {
+  oldText?: Reactive<string>;
+  newText?: Reactive<string>;
+  /** Legacy unified diff input (used when oldText/newText are absent). */
   diff?: Reactive<string>;
   filename?: Reactive<string>;
-  label?: Reactive<string>;
+  language?: Reactive<string>;
+  layout?: "split" | "unified";
+  layoutSignal?: Reactive<"split" | "unified">;
+  hideHeader?: boolean;
+  hideLayoutToggle?: boolean;
+  wrap?: boolean;
+  expandUnchanged?: boolean;
+  contextLines?: number;
   maxHeight?: number;
+  label?: Reactive<string>;
+  onCopy?: (text: string) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-function buildDiffLines(diff: string): DiffLine[] {
-  let oldNo = 0;
-  let newNo = 0;
-  return diff.replace(/\r\n/g, "\n").split("\n").map((text, idx) => {
-    let kind: DiffLine["kind"] = "context";
-    if (text.startsWith("@@")) {
-      const m = /@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)/.exec(text);
-      if (m) {
-        oldNo = Number(m[1]);
-        newNo = Number(m[2]);
-      }
-      kind = "hunk";
-    } else if (text.startsWith("+++") || text.startsWith("---") || text.startsWith("diff ") || text.startsWith("index ")) {
-      kind = "meta";
-    } else if (text.startsWith("+")) {
-      kind = "add";
-    } else if (text.startsWith("-")) {
-      kind = "del";
-    }
-    let oldLabel = "";
-    let newLabel = "";
-    if (kind === "add") {
-      newLabel = String(newNo++);
-    } else if (kind === "del") {
-      oldLabel = String(oldNo++);
-    } else if (kind === "context" && text !== "") {
-      oldLabel = String(oldNo++);
-      newLabel = String(newNo++);
-    }
-    return { key: idx + ":" + text, text, kind, oldNo: oldLabel, newNo: newLabel };
-  });
+interface DiffModel {
+  ops: DiffOp[];
+  added: number;
+  deleted: number;
+  updatedText: string;
 }
 
-/** Unified diff viewer with added/removed line tint and dual line numbers. */
+/** Unified or side-by-side diff viewer with stats, layout toggle, syntax and copy. */
 export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
   const { t } = uiarcTheme();
-  const lines = () => buildDiffLines(strOf(props.diff));
-  const rowBg = (kind: DiffLine["kind"]): string => {
-    const tk = t();
-    if (kind === "add") return mixOklab(tk.surface, tk.success, tk.dark ? 0.22 : 0.13);
-    if (kind === "del") return mixOklab(tk.surface, tk.danger, tk.dark ? 0.22 : 0.12);
-    if (kind === "hunk") return tk.surfaceMuted;
-    return "#00000000";
-  };
-  const fgFor = (kind: DiffLine["kind"]): string => {
-    const tk = t();
-    if (kind === "add") return mixOklab(tk.foreground, tk.success, 0.6);
-    if (kind === "del") return mixOklab(tk.foreground, tk.danger, 0.6);
-    if (kind === "hunk") return tk.accent;
-    if (kind === "meta") return tk.textMuted;
-    return tk.textSecondary;
-  };
-  const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      radius: 12,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      overflow: "clip",
-      gap: 0,
-    }),
+  const filename = () => strOf(props.filename);
+  const language = () => strOf(props.language);
+  const wrap = Boolean(props.wrap);
+  const hideHeader = Boolean(props.hideHeader);
+  const hideLayoutToggle = Boolean(props.hideLayoutToggle);
+  const maxHeight = props.maxHeight === undefined ? 340 : props.maxHeight;
+
+  const hasOldNew = () => props.oldText !== undefined || props.newText !== undefined;
+  const model = memo<DiffModel>(() => {
+    if (hasOldNew()) {
+      const oldText = strOf(props.oldText);
+      const newText = strOf(props.newText);
+      const ops = diffLines(oldText, newText);
+      const stats = diffStats(ops);
+      return { ops, added: stats.added, deleted: stats.deleted, updatedText: newText };
+    }
+    const parsed = parseUnifiedDiff(strOf(props.diff));
+    return {
+      ops: parsed.ops,
+      added: parsed.added,
+      deleted: parsed.deleted,
+      updatedText: parsed.newText,
+    };
+  });
+
+  let layoutSig: Signal<"split" | "unified">;
+  if (props.layoutSignal !== undefined && isSignalLike<"split" | "unified">(props.layoutSignal)) {
+    layoutSig = props.layoutSignal;
+  } else if (typeof props.layoutSignal === "function") {
+    const external = props.layoutSignal as () => "split" | "unified";
+    layoutSig = signal(strOf(external as any) === "unified" ? "unified" : "split");
+    effect(() => {
+      layoutSig.set(strOf(external as any) === "unified" ? "unified" : "split");
+    });
+  } else {
+    layoutSig = signal(props.layout === "unified" ? "unified" : "split");
+  }
+
+  const rootStyle = mergeStyle(
+    (): StyleSpec => viewerPanelStyle(t()),
     props.style
   );
+
+  const addedBg = (): string => {
+    const tk = t();
+    return mixOklab(tk.surface, tk.success, tk.dark ? 0.2 : 0.12);
+  };
+  const deletedBg = (): string => {
+    const tk = t();
+    return mixOklab(tk.surface, tk.danger, tk.dark ? 0.2 : 0.12);
+  };
+  const opBg = (op: DiffOp | null): string => {
+    if (!op) return "#00000000";
+    if (op.type === "insert") return addedBg();
+    if (op.type === "delete") return deletedBg();
+    return "#00000000";
+  };
+
+  const codeLine = (text: string) => {
+    const tokens = tokenizeCodeLines(text, language(), filename())[0]?.tokens || [];
+    if (tokens.length === 0) {
+      return (
+        <Text
+          style={(): StyleSpec => ({
+            fg: t().foreground,
+            fontFamily: "monospace",
+            fontSize: 13,
+            lineHeight: 1.55,
+            noWrap: !wrap,
+            wrap,
+            grow: 1,
+            minW: 0,
+          })}
+        >
+          {" "}
+        </Text>
+      );
+    }
+    return tokens.map((tok, idx) => (
+      <Text
+        key={idx}
+        style={(): StyleSpec => {
+          const tk = t();
+          const color = syntaxTokenColor(tok.kind, tk);
+          return {
+            fg: color.fg,
+            fontFamily: "monospace",
+            fontSize: 13,
+            lineHeight: 1.55,
+            fontWeight: color.bold ? 600 : undefined,
+            italic: color.italic || undefined,
+            noWrap: !wrap,
+            wrap,
+            shrink: 0,
+          };
+        }}
+      >
+        {tok.text}
+      </Text>
+    ));
+  };
+
+  const gutterStyle = (): StyleSpec => ({
+    w: 40,
+    minW: 40,
+    shrink: 0,
+    direction: "horizontal",
+    justify: "end",
+    pr: 6,
+  });
+
+  const lineNo = (no: number | null, active: boolean) => (
+    <Row style={gutterStyle}>
+      <Text
+        style={(): StyleSpec => ({
+          fg: active ? t().foreground : t().textMuted,
+          fontFamily: "monospace",
+          fontSize: 12,
+          lineHeight: 1.55,
+          fontFeatures: "tnum",
+          noWrap: true,
+        })}
+      >
+        {no === null ? "" : String(no)}
+      </Text>
+    </Row>
+  );
+
+  const signFor = (op: DiffOp | null) => {
+    if (!op) return " ";
+    if (op.type === "insert") return "+";
+    if (op.type === "delete") return "-";
+    return " ";
+  };
+
+  const signColor = (op: DiffOp | null): string => {
+    const tk = t();
+    if (op && op.type === "insert") return tk.success;
+    if (op && op.type === "delete") return tk.danger;
+    return tk.textMuted;
+  };
+
+  const unifiedRow = (op: DiffOp, idx: number) => {
+    const active = op.type !== "equal";
+    return (
+      <Row
+        key={idx + ":" + op.type + ":" + op.text}
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          align: "start",
+          w: "fill",
+          minW: 0,
+          minH: 20,
+          px: 0,
+          py: 0,
+          gap: 0,
+          shrink: 0,
+          bg: opBg(op),
+          fontFamily: "monospace",
+          fontSize: 13,
+          lineHeight: 1.55,
+        })}
+      >
+        {lineNo(op.oldNo, active)}
+        {lineNo(op.newNo, active)}
+        <Row style={{ w: 18, minW: 18, shrink: 0, direction: "horizontal", justify: "center" }}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: signColor(op),
+              fontFamily: "monospace",
+              fontSize: 13,
+              lineHeight: 1.55,
+              noWrap: true,
+              fontWeight: 500,
+            })}
+          >
+            {signFor(op)}
+          </Text>
+        </Row>
+        <Row
+          style={{
+            direction: "horizontal",
+            align: "center",
+            wrap,
+            gap: 0,
+            grow: 1,
+            minW: 0,
+            overflow: "clip",
+          }}
+        >
+          {codeLine(op.text)}
+        </Row>
+      </Row>
+    );
+  };
+
+  const splitSide = (op: DiffOp | null, side: "left" | "right") => {
+    const active = Boolean(op && op.type !== "equal");
+    const no = op ? (side === "left" ? op.oldNo : op.newNo) : null;
+    return (
+      <Box
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          align: "start",
+          grow: 1,
+          minW: 0,
+          minH: 20,
+          gap: 0,
+          bg: opBg(op),
+          overflow: "clip",
+        })}
+      >
+        {op ? (
+          <>
+            {lineNo(no, active)}
+            <Row style={{ w: 16, minW: 16, shrink: 0, direction: "horizontal", justify: "center" }}>
+              <Text
+                style={(): StyleSpec => ({
+                  fg: signColor(op),
+                  fontFamily: "monospace",
+                  fontSize: 13,
+                  lineHeight: 1.55,
+                  noWrap: true,
+                  fontWeight: 500,
+                })}
+              >
+                {signFor(op)}
+              </Text>
+            </Row>
+            <Row
+              style={{
+                direction: "horizontal",
+                align: "center",
+                wrap,
+                gap: 0,
+                grow: 1,
+                minW: 0,
+                overflow: "clip",
+              }}
+            >
+              {codeLine(op.text)}
+            </Row>
+          </>
+        ) : null}
+      </Box>
+    );
+  };
+
+  const unifiedView = (
+    <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+      <For
+        each={() => model().ops}
+        key={(op: DiffOp, idx: number) => idx + ":" + op.type + ":" + op.text}
+      >
+        {(op: DiffOp, idx: number) => unifiedRow(op, idx)}
+      </For>
+    </Column>
+  );
+
+  const splitView = (
+    <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+      <For
+        each={() => buildSplitRows(model().ops)}
+        key={(row: { left: DiffOp | null; right: DiffOp | null }, idx: number) =>
+          idx + ":" + (row.left ? row.left.text : "") + ":" + (row.right ? row.right.text : "")
+        }
+      >
+        {(row: { left: DiffOp | null; right: DiffOp | null }, idx: number) => (
+          <Row
+            key={idx}
+            style={(): StyleSpec => ({
+              direction: "horizontal",
+              align: "stretch",
+              w: "fill",
+              minW: 0,
+              minH: 20,
+              gap: 0,
+              shrink: 0,
+              fontFamily: "monospace",
+              fontSize: 13,
+              lineHeight: 1.55,
+            })}
+          >
+            {splitSide(row.left, "left")}
+            <Box style={(): StyleSpec => ({ w: 1, minW: 1, bg: t().borderSubtle, shrink: 0 })} />
+            {splitSide(row.right, "right")}
+          </Row>
+        )}
+      </For>
+    </Column>
+  );
+
+  const title = () => filename() || "Changes";
+  const label = () => {
+    if (props.label !== undefined) return strOf(props.label);
+    if (filename() !== "") return filename() + " diff";
+    return "Diff viewer";
+  };
+
   return (
-    <Column label={props.label || props.filename || (() => "Diff viewer")} style={style} hidden={props.hidden} key={props.key}>
+    <Column
+      role="group"
+      label={label}
+      style={rootStyle}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <Show when={!hideHeader}>
+        <Row
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            w: "fill",
+            minW: 0,
+            minH: 46,
+            pl: 14,
+            pr: 10,
+            py: 6,
+            gap: 8,
+            shrink: 0,
+            bg: t().surface,
+          })}
+        >
+          <UIArcIcon
+            svg={VIEWER_ICONS[viewerFileIconName(title())]}
+            size={15}
+            style={() => ({ fg: t().textMuted, shrink: 0 })}
+          />
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().foreground,
+              fontFamily: "monospace",
+              fontSize: 13,
+              fontWeight: 500,
+              noWrap: true,
+              minW: 0,
+              shrink: 1,
+            })}
+          >
+            {() => title()}
+          </Text>
+          <UIArcBadge tone="success" size="small" style={{ fontFeatures: "tnum" }}>
+            {() => "+" + String(model().added)}
+          </UIArcBadge>
+          <UIArcBadge tone="danger" size="small" style={{ fontFeatures: "tnum" }}>
+            {() => "-" + String(model().deleted)}
+          </UIArcBadge>
+          <Box style={{ grow: 1 }} />
+          <Show when={!hideLayoutToggle}>
+            <ViewerSegmented
+              items={[
+                { value: "split", label: "Split" },
+                { value: "unified", label: "Unified" },
+              ]}
+              value={layoutSig}
+              label="Diff layout"
+            />
+          </Show>
+          <ViewerCopyButton
+            text={() => model().updatedText}
+            label="Copy updated text"
+            variant="icon"
+            size={30}
+            radius={10}
+            iconSize={16}
+            onCopy={props.onCopy}
+            style={() => ({ alignSelf: "center" })}
+          />
+        </Row>
+      </Show>
+      <Show when={!hideHeader}>
+        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
+      </Show>
       <ScrollView
-        label="diff-viewer-scroll"
+        label="Diff content"
         keepScrollbars
         scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
         style={(): StyleSpec => ({
           w: "fill",
           minW: 0,
-          maxH: props.maxHeight || 260,
-          px: 6,
-          py: 8,
+          h: maxHeight > 0 ? maxHeight : undefined,
           gap: 0,
           bg: t().surface,
+          overflow: "scroll",
         })}
       >
-        <Column style={{ w: "fill", minW: 0, gap: 0 }}>
-          <For each={lines} key={(line: DiffLine) => line.key}>
-            {(line: DiffLine) => (
-              <Row
-                style={(): StyleSpec => ({
-                  w: "fill",
-                  minW: 0,
-                  direction: "horizontal",
-                  align: "start",
-                  gap: 8,
-                  px: 6,
-                  py: 1,
-                  radius: 4,
-                  bg: rowBg(line.kind),
-                })}
-              >
-                <Text style={(): StyleSpec => ({ w: 26, shrink: 0, fg: t().textMuted, fontSize: 11, fontFamily: "monospace", noWrap: true })}>
-                  {line.oldNo}
-                </Text>
-                <Text style={(): StyleSpec => ({ w: 26, shrink: 0, fg: t().textMuted, fontSize: 11, fontFamily: "monospace", noWrap: true })}>
-                  {line.newNo}
-                </Text>
-                <Text style={mergeStyle(() => monoLineStyle(t(), { fg: fgFor(line.kind), grow: 1, minW: 0 }))}>
-                  {line.text.length ? line.text : " "}
-                </Text>
-              </Row>
-            )}
-          </For>
-        </Column>
+        <Show when={() => layoutSig.get() === "unified"} fallback={splitView}>
+          {unifiedView}
+        </Show>
       </ScrollView>
     </Column>
   );

@@ -1,42 +1,70 @@
-import { Column, Text } from "@mygo-tsx/core";
+import { Column } from "@mygo-tsx/core";
 import { UIArcDiffViewer } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const DIFF = [
-  "diff --git a/src/theme.ts b/src/theme.ts",
-  "--- a/src/theme.ts",
-  "+++ b/src/theme.ts",
-  "@@ -12,4 +12,5 @@",
-  " export const radii = {",
-  "-  control: 16,",
-  "+  control: 18,",
-  "+  badge: 6,",
-  "   panel: 26,",
-].join("\n");
+const OLD_CODE = `package config
+
+type Server struct {
+	Host string
+	Port int
+	TLS  bool
+}
+
+func DefaultServer() Server {
+	return Server{Host: "127.0.0.1", Port: 8080}
+}`;
+
+const NEW_CODE = `package config
+
+import "time"
+
+type Server struct {
+	Host    string
+	Port    int
+	Timeout time.Duration
+	TLS     bool
+}
+
+func DefaultServer() Server {
+	return Server{
+		Host:    "0.0.0.0",
+		Port:    8443,
+		Timeout: 15 * time.Second,
+		TLS:     true,
+	}
+}`;
 
 export default defineControlPage({
-  summary: "Review additions and removals with dual line numbers and tinted rows.",
+  summary: "Virtualized side-by-side and unified diff viewer powered by beta.13 ui/editor.DiffView with +N/-M stats and Oklab tints.",
   code: [
-    'import { UIArcDiffViewer } from "mygoui-tsx";',
-    "",
-    '<UIArcDiffViewer filename="theme.ts" diff={unifiedDiff} />',
+    "<UIArcDiffViewer",
+    "  oldText={oldSource}",
+    "  newText={newSource}",
+    '  filename="actions.go"',
+    '  layout="split"',
+    "/>",
   ].join("\n"),
   api: [
-    { name: "diff", type: "Reactive<string>", defaultValue: "—", description: "Unified diff text with @@ hunks and +/- lines." },
-    { name: "filename", type: "Reactive<string>", defaultValue: "Diff viewer", description: "Accessible container label fallback." },
-    { name: "maxHeight", type: "number", defaultValue: "260", description: "Scrollable viewport height." },
+    { name: "filename / language", type: "string", defaultValue: "Changes", description: "Header label and syntax highlighter language." },
+    { name: "layout", type: '"split" | "unified"', defaultValue: "split", description: "DiffSplit (side-by-side) or DiffUnified." },
+    { name: "layoutSignal", type: 'Reactive<"split" | "unified">', defaultValue: "—", description: "Optional caller-owned layout signal for hunk navigation/review." },
   ],
-  keyboard: [{ keys: "Tab", description: "Diff content is read-only." }],
-  accessibility: "Added and removed rows also carry +/- prefixes so meaning does not rely on color alone.",
+  keyboard: [{ keys: "Tab", description: "Diff content is read-only; Split/Unified and copy buttons are keyboard focusable." }],
+  accessibility: "Added and removed rows carry +/- signs and tinted backgrounds so meaning does not rely on color alone.",
   related: ["Code block & Snippet", "Log viewer", "Markdown view"],
 }, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
+  void props;
   return (
-    <Column style={{ w: "fill", maxW: 480, gap: 10, align: "start" }}>
-      <UIArcDiffViewer diff={DIFF} filename="src/theme.ts" />
-      <Text style={stateStyle}>{() => "diff: +2 -1"}</Text>
+    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
+      <UIArcDiffViewer
+        oldText={OLD_CODE}
+        newText={NEW_CODE}
+        filename="server.go"
+        language="go"
+        layout="split"
+        maxHeight={280}
+        label="Config diff"
+      />
     </Column>
   );
 });

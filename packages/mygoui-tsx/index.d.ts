@@ -839,6 +839,7 @@ export const UIArc: {
   SlotText: typeof UIArcSlotText;
   JsonViewer: typeof UIArcJsonViewer;
   MarkdownView: typeof UIArcMarkdownView;
+  MarkdownStream: typeof UIArcMarkdownStream;
   DiffViewer: typeof UIArcDiffViewer;
   LogViewer: typeof UIArcLogViewer;
   ChatThread: typeof UIArcChatThread;
@@ -3198,7 +3199,19 @@ export interface UIArcCodeBlockProps {
   code?: Reactive<string>;
   language?: Reactive<string>;
   filename?: Reactive<string>;
+  label?: Reactive<string>;
+  hideHeader?: boolean;
+  lineNumbers?: boolean;
+  /** Legacy alias for `lineNumbers`. */
   showLineNumbers?: boolean;
+  lineNumbersToggle?: boolean;
+  highlightLines?: number[];
+  wrap?: boolean;
+  maxLines?: number;
+  matchQuery?: Reactive<string>;
+  noCopy?: boolean;
+  notifyToast?: boolean;
+  onCopy?: (text: string) => void;
   caption?: Reactive<string>;
   maxHeight?: number;
   style?: StyleSpec | (() => StyleSpec);
@@ -3208,8 +3221,13 @@ export interface UIArcCodeBlockProps {
 export function UIArcCodeBlock(props?: UIArcCodeBlockProps): unknown;
 
 export interface UIArcSnippetProps {
+  command?: Reactive<string>;
   text?: string | number | (() => string | number);
   children?: unknown;
+  prefix?: Reactive<string>;
+  noCopy?: boolean;
+  notifyToast?: boolean;
+  onCopy?: (text: string) => void;
   tone?: "neutral" | "accent";
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -3296,16 +3314,76 @@ export interface UIArcJsonViewerProps {
   data?: Reactive<unknown>;
   json?: Reactive<string>;
   label?: Reactive<string>;
+  rootName?: Reactive<string>;
+  defaultExpandDepth?: number;
+  collapsed?: boolean;
+  hideToolbar?: boolean;
+  hideSearch?: boolean;
+  hidePathBar?: boolean;
   maxHeight?: number;
+  query?: Reactive<string>;
+  onCopy?: (kind: string, path: string, text: string) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcJsonViewer(props?: UIArcJsonViewerProps): unknown;
 
+export interface MarkdownHeadingTheme {
+  size: number;
+  weight: number;
+  color: string;
+  top: number;
+  bottom: number;
+  rule: boolean;
+}
+
+export interface MarkdownThemeTokens {
+  fontSize: number;
+  codeFont: string;
+  lineHeight: number;
+  codeLineHeight: number;
+  text: string;
+  muted: string;
+  link: string;
+  strong: string;
+  strongWeight: number;
+  code: string;
+  codeBackground: string;
+  codeSize: number;
+  inlineCodeSize: number;
+  inlineCodeMargin: number;
+  blockSpacing: number;
+  itemSpacing: number;
+  listIndent: number;
+  quoteBar: string;
+  quoteText: string;
+  quoteBarWidth: number;
+  rule: string;
+  codeBlockBackground: string;
+  codeBlockBorder: string;
+  codeBlockRadius: number;
+  codeBlockPadding: number;
+  tableBorder: string;
+  tableHeader: string;
+  tableStripe: string;
+  tableCellPadding: [number, number];
+  mark: string;
+  checkbox: string;
+  alerts: [string, string, string, string, string];
+  headings: MarkdownHeadingTheme[];
+}
+
+export function MarkdownTheme(tokens?: any): MarkdownThemeTokens;
+
 export interface UIArcMarkdownViewProps {
   source?: Reactive<string>;
   children?: string | (() => string);
+  wrapCode?: boolean;
+  preserveLineBreaks?: boolean;
+  onLink?: (url: string) => void;
+  onTask?: (line: number, checked: boolean) => void;
+  theme?: MarkdownThemeTokens | (() => MarkdownThemeTokens);
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
@@ -3313,26 +3391,53 @@ export interface UIArcMarkdownViewProps {
 }
 export function UIArcMarkdownView(props?: UIArcMarkdownViewProps): unknown;
 
+export interface UIArcMarkdownStreamProps extends UIArcMarkdownViewProps {
+  done?: Reactive<boolean>;
+}
+export function UIArcMarkdownStream(props?: UIArcMarkdownStreamProps): unknown;
+
 export interface UIArcDiffViewerProps {
+  oldText?: Reactive<string>;
+  newText?: Reactive<string>;
   diff?: Reactive<string>;
   filename?: Reactive<string>;
-  label?: Reactive<string>;
+  language?: Reactive<string>;
+  layout?: "split" | "unified";
+  layoutSignal?: Reactive<"split" | "unified">;
+  hideHeader?: boolean;
+  hideLayoutToggle?: boolean;
+  wrap?: boolean;
+  expandUnchanged?: boolean;
+  contextLines?: number;
   maxHeight?: number;
+  label?: Reactive<string>;
+  onCopy?: (text: string) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcDiffViewer(props?: UIArcDiffViewerProps): unknown;
 
+export interface UIArcLogEntry {
+  id?: string;
+  timestamp?: string;
+  time?: string;
+  level?: number | string;
+  message: string;
+}
+
 export interface UIArcLogViewerProps {
-  lines: Reactive<Array<{
-    time?: string;
-    level?: "debug" | "info" | "success" | "warning" | "error" | string;
-    message: string;
-  }>>;
-  title?: Reactive<string>;
+  entries?: Reactive<UIArcLogEntry[]>;
+  lines?: Reactive<UIArcLogEntry[]>;
   label?: Reactive<string>;
+  title?: Reactive<string>;
   maxHeight?: number;
+  follow?: Reactive<boolean>;
+  levelFilter?: Reactive<number>;
+  query?: Reactive<string>;
+  hideToolbar?: boolean;
+  onClear?: () => void;
+  onCopy?: (text: string) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;

@@ -1,144 +1,616 @@
-import { Column, For, Row, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Grid, Row, Show, Text, memo, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { strOf } from "../shared/reactive";
+import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { parseMarkdownBlocks, parseMarkdownInline, type MarkdownBlock } from "./markdown-parse";
+import { TypeScale, alpha, mixOklab, type Tokens } from "../theme";
+import { UIArcCodeBlock } from "./code-block";
+import { UIArcIcon } from "./icons";
+import {
+  parseMarkdownBlocks,
+  parseMarkdownInline,
+  type InlineSegment,
+  type MarkdownBlock,
+  type MarkdownListItem,
+  type MarkdownTableAlign,
+} from "./markdown-parse";
 import { uiarcTheme } from "./styles";
+
+export interface MarkdownHeadingTheme {
+  /** Font size multiplier relative to the base theme font size. */
+  size: number;
+  weight: number;
+  color: string;
+  top: number;
+  bottom: number;
+  rule: boolean;
+}
+
+export interface MarkdownThemeTokens {
+  fontSize: number;
+  codeFont: string;
+  lineHeight: number;
+  codeLineHeight: number;
+  text: string;
+  muted: string;
+  link: string;
+  strong: string;
+  strongWeight: number;
+  code: string;
+  codeBackground: string;
+  codeSize: number;
+  inlineCodeSize: number;
+  inlineCodeMargin: number;
+  blockSpacing: number;
+  itemSpacing: number;
+  listIndent: number;
+  quoteBar: string;
+  quoteText: string;
+  quoteBarWidth: number;
+  rule: string;
+  codeBlockBackground: string;
+  codeBlockBorder: string;
+  codeBlockRadius: number;
+  codeBlockPadding: number;
+  tableBorder: string;
+  tableHeader: string;
+  tableStripe: string;
+  tableCellPadding: [number, number];
+  mark: string;
+  checkbox: string;
+  alerts: [string, string, string, string, string];
+  headings: MarkdownHeadingTheme[];
+}
+
+/** Markdown theme aligned with mygoui tokens, TypeScale, Radii and Oklab colors. */
+export function MarkdownTheme(tokens?: Tokens): MarkdownThemeTokens {
+  const t = tokens || uiarcTheme().t();
+  const headingSizes = [1.55, 1.32, 1.16, 1.02, 0.95, 0.9];
+  const headings: MarkdownHeadingTheme[] = headingSizes.map((size, i) => ({
+    size,
+    weight: TypeScale.headingWeight,
+    color: i === 5 ? t.textMuted : t.foreground,
+    top: 1.25,
+    bottom: 0.45,
+    rule: i === 0,
+  }));
+  return {
+    fontSize: TypeScale.sm,
+    codeFont: "monospace",
+    lineHeight: 1.5,
+    codeLineHeight: 1.45,
+    text: t.foreground,
+    muted: t.textMuted,
+    link: t.tones.sky,
+    strong: t.foreground,
+    strongWeight: TypeScale.labelWeight,
+    code: t.foreground,
+    codeBackground: t.surfaceMuted,
+    codeSize: 0.9,
+    inlineCodeSize: 0.9,
+    inlineCodeMargin: 0.125,
+    blockSpacing: 0.8,
+    itemSpacing: 0.3,
+    listIndent: 1.6,
+    quoteBar: t.borderStrong,
+    quoteText: t.textSecondary,
+    quoteBarWidth: 3,
+    rule: t.border,
+    codeBlockBackground: t.surfaceMuted,
+    codeBlockBorder: t.border,
+    codeBlockRadius: 18,
+    codeBlockPadding: 0.85,
+    tableBorder: t.border,
+    tableHeader: t.surfaceMuted,
+    tableStripe: t.dark ? mixOklab(t.surface, t.surfaceMuted, 0.35) : t.surface,
+    tableCellPadding: [0.65, 0.45],
+    mark: alpha(t.tones.amber, t.dark ? 0.22 : 0.24),
+    checkbox: t.accent,
+    alerts: [t.info, t.success, t.tones.violet, t.warning, t.danger],
+    headings,
+  };
+}
 
 export interface UIArcMarkdownViewProps {
   source?: Reactive<string>;
   children?: string | (() => string);
+  wrapCode?: boolean;
+  preserveLineBreaks?: boolean;
+  onLink?: (url: string) => void;
+  onTask?: (line: number, checked: boolean) => void;
+  theme?: MarkdownThemeTokens | (() => MarkdownThemeTokens);
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-/** Lightweight markdown renderer for headings, lists, code, quotes and inline emphasis. */
-export function UIArcMarkdownView(props: UIArcMarkdownViewProps = {}): unknown {
-  const { t } = uiarcTheme();
-  const source = () => (props.source !== undefined ? strOf(props.source) : strOf(props.children as any));
-  const blocks = () => parseMarkdownBlocks(source());
-  const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
-    props.style
-  );
-  const inline = (text: string, color: string, size: number, lineHeight: number) => (
-    <Row style={{ w: "fill", minW: 0, direction: "horizontal", wrap: true, align: "start", gap: 0 }}>
-      {parseMarkdownInline(text).map((seg, i) => (
+export interface UIArcMarkdownStreamProps extends UIArcMarkdownViewProps {
+  done?: Reactive<boolean>;
+}
+
+interface RenderContext {
+  theme: () => MarkdownThemeTokens;
+  wrapCode: boolean;
+  preserveLineBreaks: boolean;
+  onLink?: (url: string) => void;
+  onTask?: (line: number, checked: boolean) => void;
+  taskOverrides: () => Map<number, boolean>;
+  setTask: (line: number, checked: boolean) => void;
+}
+
+function segmentStyle(
+  th: MarkdownThemeTokens,
+  seg: InlineSegment,
+  baseColor: string,
+  fontSize: number,
+  lineHeight: number,
+  weight: number
+): StyleSpec {
+  let fg = seg.link ? th.link : baseColor;
+  if (seg.strike) fg = th.muted;
+  if (seg.code) fg = th.code;
+  const bg = seg.code ? th.codeBackground : seg.mark ? th.mark : undefined;
+  return {
+    fg,
+    fontSize: seg.code ? fontSize * th.inlineCodeSize : fontSize,
+    fontFamily: seg.code ? th.codeFont : undefined,
+    fontWeight: seg.bold ? th.strongWeight : weight,
+    italic: seg.italic || undefined,
+    lineHeight,
+    noWrap: false,
+    wrap: true,
+    bg,
+    px: seg.code ? 3 : seg.mark ? 2 : undefined,
+    py: seg.code ? 1 : undefined,
+    radius: seg.code ? 4 : undefined,
+    cursor: seg.link ? "pointer" : undefined,
+  };
+}
+
+function InlineLine(props: {
+  text: string;
+  ctx: RenderContext;
+  color: (th: MarkdownThemeTokens) => string;
+  fontSize: number;
+  lineHeight: number;
+  weight?: number;
+  key?: string | number;
+}): unknown {
+  const segments = parseMarkdownInline(props.text);
+  const weight = props.weight === undefined ? TypeScale.bodyWeight : props.weight;
+  return (
+    <Row
+      style={{
+        direction: "horizontal",
+        wrap: true,
+        align: "start",
+        gap: 0,
+        w: "fill",
+        minW: 0,
+      }}
+    >
+      {segments.map((seg, idx) => (
         <Text
-          key={i}
-          style={(): StyleSpec => ({
-            fg: color,
-            fontSize: seg.code ? size - 0.5 : size,
-            lineHeight,
-            fontWeight: seg.bold ? 600 : 400,
-            fontFamily: seg.code ? "monospace" : undefined,
-            bg: seg.code ? t().surfaceMuted : undefined,
-            noWrap: false,
-            wrap: true,
-          })}
+          key={idx}
+          role={seg.link ? "link" : undefined}
+          style={() => {
+            const tk = props.ctx.theme();
+            return segmentStyle(tk, seg, props.color(tk), props.fontSize, props.lineHeight, weight);
+          }}
+          onClick={
+            seg.link
+              ? () => {
+                  if (props.ctx.onLink && seg.link) props.ctx.onLink(seg.link);
+                }
+              : undefined
+          }
         >
           {seg.text}
         </Text>
       ))}
     </Row>
   );
+}
+
+function ParagraphBlock(props: {
+  text: string;
+  ctx: RenderContext;
+  color: (th: MarkdownThemeTokens) => string;
+}): unknown {
+  const th = props.ctx.theme();
+  if (props.ctx.preserveLineBreaks && props.text.includes("\n")) {
+    const lines = props.text.split("\n");
+    return (
+      <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+        {lines.map((line, idx) => (
+          <InlineLine
+            key={idx}
+            text={line}
+            ctx={props.ctx}
+            color={props.color}
+            fontSize={th.fontSize}
+            lineHeight={th.lineHeight}
+          />
+        ))}
+      </Column>
+    );
+  }
+  const text = props.ctx.preserveLineBreaks ? props.text : props.text.replace(/\n/g, " ");
   return (
-    <Column label={props.label || (() => "Markdown view")} style={style} hidden={props.hidden} key={props.key}>
-      <For each={blocks} key={(block: MarkdownBlock) => block.key}>
-        {(block: MarkdownBlock) => {
-          if (block.kind === "heading") {
-            const fs = block.level === 1 ? TypeScale.xl : block.level === 2 ? TypeScale.lg : TypeScale.base;
-            return (
-              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: fs, fontWeight: 600, lineHeight: 1.3, noWrap: false })}>
-                {block.text}
+    <InlineLine
+      text={text}
+      ctx={props.ctx}
+      color={props.color}
+      fontSize={th.fontSize}
+      lineHeight={th.lineHeight}
+    />
+  );
+}
+
+function ListBlock(props: {
+  block: Extract<MarkdownBlock, { kind: "list" }>;
+  ctx: RenderContext;
+  color: (th: MarkdownThemeTokens) => string;
+}): unknown {
+  const th = props.ctx.theme();
+  const gap = Math.max(2, Math.round(th.itemSpacing * th.fontSize));
+  const markerWidth = Math.max(18, Math.round(th.listIndent * th.fontSize * 0.8));
+  return (
+    <Column style={{ w: "fill", minW: 0, gap }}>
+      {props.block.items.map((item: MarkdownListItem, idx: number) => {
+        const marker = props.block.ordered
+          ? String(props.block.start + idx) + "."
+          : "•";
+        const taskChecked = (): boolean => {
+          if (!item.task) return false;
+          const overrides = props.ctx.taskOverrides();
+          return overrides.has(item.line) ? Boolean(overrides.get(item.line)) : item.task.checked;
+        };
+        const toggleTask = () => {
+          if (!item.task) return;
+          const next = !taskChecked();
+          props.ctx.setTask(item.line, next);
+          if (props.ctx.onTask) props.ctx.onTask(item.line, next);
+        };
+        return (
+          <Row
+            key={item.line + ":" + idx}
+            style={{ direction: "horizontal", align: "start", gap: 6, w: "fill", minW: 0 }}
+          >
+            {item.task ? (
+              <ButtonBase
+                role="checkbox"
+                label="Toggle task"
+                checked={taskChecked}
+                style={(): StyleSpec => {
+                  const tk = props.ctx.theme();
+                  const on = taskChecked();
+                  return {
+                    w: 16,
+                    h: 16,
+                    minW: 16,
+                    minH: 16,
+                    p: 0,
+                    px: 0,
+                    py: 0,
+                    radius: 4,
+                    borderWidth: 1,
+                    borderColor: on ? tk.checkbox : tk.quoteBar,
+                    bg: on ? tk.checkbox : "#00000000",
+                    fg: on ? tk.codeBackground : tk.text,
+                    cursor: "pointer",
+                    align: "center",
+                    justify: "center",
+                    shrink: 0,
+                    alignSelf: "start",
+                  };
+                }}
+                onClick={toggleTask}
+              >
+                <Show when={taskChecked}>
+                  <UIArcIcon name="Check" size={12} tone="inverse" />
+                </Show>
+              </ButtonBase>
+            ) : (
+              <Text
+                style={(): StyleSpec => {
+                  const tk = props.ctx.theme();
+                  return {
+                    w: markerWidth,
+                    minW: markerWidth,
+                    shrink: 0,
+                    fg: tk.muted,
+                    fontSize: tk.fontSize,
+                    lineHeight: tk.lineHeight,
+                    noWrap: true,
+                  };
+                }}
+              >
+                {marker}
               </Text>
-            );
-          }
-          if (block.kind === "hr") {
-            return <Row style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle })} />;
-          }
-          if (block.kind === "code") {
-            return (
-              <Column
-                style={(): StyleSpec => ({
-                  w: "fill",
-                  minW: 0,
-                  p: 10,
-                  radius: 10,
-                  borderWidth: 1,
-                  borderColor: t().border,
-                  bg: t().surface,
-                  gap: 2,
-                })}
-              >
-                {block.text.split("\n").map((line, i) => (
-                  <Text
-                    key={i}
-                    style={(): StyleSpec => ({
-                      fg: t().textSecondary,
-                      fontSize: 12.5,
-                      fontFamily: "monospace",
-                      lineHeight: 1.5,
-                      noWrap: false,
-                    })}
-                  >
-                    {line || " "}
-                  </Text>
-                ))}
-              </Column>
-            );
-          }
-          if (block.kind === "quote") {
-            return (
-              <Row
-                style={(): StyleSpec => ({
-                  w: "fill",
-                  minW: 0,
-                  direction: "horizontal",
-                  align: "start",
-                  gap: 10,
-                  pl: 2,
-                })}
-              >
-                <Row style={(): StyleSpec => ({ w: 3, minW: 3, h: "fill", minH: 18, radius: 2, bg: t().accent })} />
-                <Column style={{ w: "fill", minW: 0 }}>
-                  {inline(block.text, t().textSecondary, TypeScale.sm, 1.5)}
-                </Column>
-              </Row>
-            );
-          }
-          if (block.kind === "list") {
-            return (
-              <Column style={{ w: "fill", minW: 0, gap: 4 }}>
-                {block.items.map((item, i) => (
-                  <Row
-                    key={i}
-                    style={(): StyleSpec => ({
-                      w: "fill",
-                      minW: 0,
-                      direction: "horizontal",
-                      align: "start",
-                      gap: 8,
-                      pl: 4,
-                    })}
-                  >
-                    <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.sm, noWrap: true, shrink: 0 })}>
-                      {block.ordered ? String(i + 1) + "." : "•"}
-                    </Text>
-                    <Column style={{ w: "fill", minW: 0 }}>
-                      {inline(item, t().textSecondary, TypeScale.sm, 1.5)}
-                    </Column>
-                  </Row>
-                ))}
-              </Column>
-            );
-          }
-          return <Column style={{ w: "fill", minW: 0 }}>{inline(block.text, t().textSecondary, TypeScale.sm, 1.55)}</Column>;
+            )}
+            <Column style={{ w: "fill", minW: 0, grow: 1, gap: 4 }}>
+              <InlineLine
+                text={item.text}
+                ctx={props.ctx}
+                color={props.color}
+                fontSize={th.fontSize}
+                lineHeight={th.lineHeight}
+              />
+              {item.children.length > 0
+                ? renderBlocks(item.children, props.ctx, props.color)
+                : null}
+            </Column>
+          </Row>
+        );
+      })}
+    </Column>
+  );
+}
+
+function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; ctx: RenderContext }): unknown {
+  const th = props.ctx.theme();
+  const cols = props.block.header.length;
+  const py = Math.round(th.tableCellPadding[0] * th.fontSize);
+  const px = Math.round(th.tableCellPadding[1] * th.fontSize);
+  const justifyFor = (align: MarkdownTableAlign) =>
+    align === "center" ? "center" : align === "right" ? "end" : "start";
+  const cells: unknown[] = [];
+  const addCell = (text: string, col: number, header: boolean, rowIdx: number) => {
+    const align = props.block.align[col] || "left";
+    cells.push(
+      <Row
+        key={(header ? "h" : "r" + rowIdx) + "-" + col}
+        style={(): StyleSpec => {
+          const tk = props.ctx.theme();
+          return {
+            direction: "horizontal",
+            align: "center",
+            justify: justifyFor(align),
+            w: "fill",
+            minW: 0,
+            py,
+            px,
+            gap: 0,
+            borderWidth: 1,
+            borderColor: tk.tableBorder,
+            bg: header ? tk.tableHeader : rowIdx % 2 === 1 ? tk.tableStripe : "#00000000",
+          };
         }}
+      >
+        <InlineLine
+          text={text}
+          ctx={props.ctx}
+          color={(tk) => tk.text}
+          fontSize={th.fontSize}
+          lineHeight={th.codeLineHeight}
+          weight={header ? th.strongWeight : TypeScale.bodyWeight}
+        />
+      </Row>
+    );
+  };
+  for (let c = 0; c < cols; c++) addCell(props.block.header[c] || "", c, true, 0);
+  for (let r = 0; r < props.block.rows.length; r++) {
+    for (let c = 0; c < cols; c++) addCell(props.block.rows[r][c] || "", c, false, r);
+  }
+  return (
+    <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+      <Grid
+        columns={cols}
+        style={(): StyleSpec => ({
+          w: "fill",
+          minW: 0,
+          gap: 0,
+          borderWidth: 1,
+          borderColor: props.ctx.theme().tableBorder,
+          overflow: "clip",
+          radius: 6,
+          bg: props.ctx.theme().tableStripe,
+        })}
+      >
+        {cells}
+      </Grid>
+    </Column>
+  );
+}
+
+function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: MarkdownThemeTokens) => string): unknown {
+  const th = ctx.theme();
+  switch (block.kind) {
+    case "heading": {
+      const headingIdx = Math.max(0, Math.min(5, block.level - 1));
+      const hs = th.headings[headingIdx];
+      const fontSize = Math.round(hs.size * th.fontSize * 100) / 100;
+      const top = Math.round(hs.top * th.fontSize);
+      const bottom = Math.round(hs.bottom * th.fontSize);
+      return (
+        <Column style={{ w: "fill", minW: 0, gap: 6, pt: top, pb: bottom }}>
+          <InlineLine
+            text={block.text}
+            ctx={ctx}
+            color={(tk) => tk.headings[headingIdx].color}
+            fontSize={fontSize}
+            lineHeight={1.3}
+            weight={hs.weight}
+          />
+          {hs.rule ? (
+            <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: ctx.theme().rule })} />
+          ) : null}
+        </Column>
+      );
+    }
+    case "paragraph":
+      return <ParagraphBlock text={block.text} ctx={ctx} color={color} />;
+    case "code":
+      return (
+        <UIArcCodeBlock
+          code={block.text}
+          language={block.lang}
+          hideHeader
+          noCopy
+          wrap={ctx.wrapCode}
+          style={(): StyleSpec => {
+            const tk = ctx.theme();
+            return {
+              bg: tk.codeBlockBackground,
+              borderColor: tk.codeBlockBorder,
+              radius: tk.codeBlockRadius,
+            };
+          }}
+        />
+      );
+    case "quote":
+      return (
+        <Row style={{ direction: "horizontal", align: "stretch", gap: 10, w: "fill", minW: 0 }}>
+          <Box
+            style={(): StyleSpec => ({
+              w: ctx.theme().quoteBarWidth,
+              minW: ctx.theme().quoteBarWidth,
+              minH: 16,
+              bg: ctx.theme().quoteBar,
+              radius: 1,
+              shrink: 0,
+            })}
+          />
+          <Column style={{ w: "fill", minW: 0, grow: 1, gap: Math.round(th.blockSpacing * th.fontSize * 0.75) }}>
+            {renderBlocks(block.blocks, ctx, (tk) => tk.quoteText)}
+          </Column>
+        </Row>
+      );
+    case "alert": {
+      const alertIndex = { note: 0, tip: 1, important: 2, warning: 3, caution: 4 }[block.alert];
+      const alertColor = () => ctx.theme().alerts[alertIndex] || ctx.theme().text;
+      return (
+        <Row style={{ direction: "horizontal", align: "stretch", gap: 10, w: "fill", minW: 0 }}>
+          <Box
+            style={(): StyleSpec => ({
+              w: ctx.theme().quoteBarWidth,
+              minW: ctx.theme().quoteBarWidth,
+              minH: 16,
+              bg: alertColor(),
+              radius: 1,
+              shrink: 0,
+            })}
+          />
+          <Column style={{ w: "fill", minW: 0, grow: 1, gap: Math.round(th.blockSpacing * th.fontSize * 0.75) }}>
+            <Text
+              style={(): StyleSpec => ({
+                fg: alertColor(),
+                fontSize: ctx.theme().fontSize,
+                fontWeight: ctx.theme().strongWeight,
+                lineHeight: ctx.theme().lineHeight,
+                noWrap: false,
+              })}
+            >
+              {block.title}
+            </Text>
+            {renderBlocks(block.blocks, ctx, color)}
+          </Column>
+        </Row>
+      );
+    }
+    case "table":
+      return <TableBlock block={block} ctx={ctx} />;
+    case "list":
+      return <ListBlock block={block} ctx={ctx} color={color} />;
+    case "hr":
+      return <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: ctx.theme().rule })} />;
+    default:
+      return null;
+  }
+}
+
+function renderBlocks(
+  blocks: MarkdownBlock[] | (() => MarkdownBlock[]),
+  ctx: RenderContext,
+  color: (th: MarkdownThemeTokens) => string
+): unknown {
+  const gap = () => Math.max(4, Math.round(ctx.theme().blockSpacing * ctx.theme().fontSize));
+  return (
+    <Column style={(): StyleSpec => ({ w: "fill", minW: 0, gap: gap() })}>
+      <For each={blocks} key={(block: MarkdownBlock) => block.key}>
+        {(block: MarkdownBlock) => renderBlock(block, ctx, color)}
       </For>
+    </Column>
+  );
+}
+
+function MarkdownContent(props: UIArcMarkdownViewProps): unknown {
+  const { t } = uiarcTheme();
+  const source = () =>
+    props.source !== undefined ? strOf(props.source) : strOf(props.children as any);
+  const blocks = memo(() => parseMarkdownBlocks(source()));
+  const taskOverrides = signal<Map<number, boolean>>(new Map<number, boolean>());
+  const theme = (): MarkdownThemeTokens => {
+    if (props.theme) {
+      return typeof props.theme === "function" ? props.theme() : props.theme;
+    }
+    return MarkdownTheme(t());
+  };
+  const ctx: RenderContext = {
+    theme,
+    wrapCode: Boolean(props.wrapCode),
+    preserveLineBreaks: Boolean(props.preserveLineBreaks),
+    onLink: props.onLink,
+    onTask: props.onTask,
+    taskOverrides: () => taskOverrides.get(),
+    setTask: (line: number, checked: boolean) => {
+      const next = new Map(taskOverrides.get());
+      next.set(line, checked);
+      taskOverrides.set(next);
+    },
+  };
+  return renderBlocks(blocks, ctx, (tk) => tk.text);
+}
+
+/** Markdown renderer with headings, lists, tasks, tables, alerts, quotes and code blocks. */
+export function UIArcMarkdownView(props: UIArcMarkdownViewProps = {}): unknown {
+  const style = mergeStyle(
+    (): StyleSpec => ({ w: "fill", minW: 0, direction: "vertical", gap: 0 }),
+    props.style
+  );
+  return (
+    <Column
+      role="group"
+      label={props.label !== undefined ? props.label : "Markdown view"}
+      style={style}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <MarkdownContent {...props} />
+    </Column>
+  );
+}
+
+/** Streaming Markdown view: renders arriving source and shows a caret until done. */
+export function UIArcMarkdownStream(props: UIArcMarkdownStreamProps = {}): unknown {
+  const { t } = uiarcTheme();
+  const style = mergeStyle(
+    (): StyleSpec => ({ w: "fill", minW: 0, direction: "vertical", gap: 4 }),
+    props.style
+  );
+  const done = () => (props.done === undefined ? true : boolOf(props.done));
+  return (
+    <Column
+      role="group"
+      label={props.label !== undefined ? props.label : "Markdown stream"}
+      style={style}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <MarkdownContent {...props} />
+      <Show when={() => !done()}>
+        <Text
+          style={(): StyleSpec => ({
+            fg: t().textMuted,
+            fontSize: TypeScale.sm,
+            lineHeight: 1.2,
+            noWrap: true,
+          })}
+        >
+          {"▍"}
+        </Text>
+      </Show>
     </Column>
   );
 }
