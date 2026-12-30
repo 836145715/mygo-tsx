@@ -43,6 +43,12 @@ export * from "./meter";
 export * from "./progress";
 export * from "./scroll-area";
 export * from "./separator";
+export * from "./sheet";
+export * from "./popconfirm";
+export * from "./dropdown-menu";
+export * from "./split-button";
+export * from "./command-palette";
+export * from "./flyout";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -85,6 +91,12 @@ import { UIArcMeter } from "./meter";
 import { UIArcProgress } from "./progress";
 import { UIArcScrollArea } from "./scroll-area";
 import { UIArcSeparator } from "./separator";
+import { UIArcSheet } from "./sheet";
+import { UIArcPopconfirm } from "./popconfirm";
+import { UIArcDropdownMenu } from "./dropdown-menu";
+import { UIArcSplitButton } from "./split-button";
+import { UIArcCommandPalette } from "./command-palette";
+import { UIArcFlyout } from "./flyout";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -128,4 +140,10 @@ export const UIArc = {
   Progress: UIArcProgress,
   ScrollArea: UIArcScrollArea,
   Separator: UIArcSeparator,
+  Sheet: UIArcSheet,
+  Popconfirm: UIArcPopconfirm,
+  DropdownMenu: UIArcDropdownMenu,
+  SplitButton: UIArcSplitButton,
+  CommandPalette: UIArcCommandPalette,
+  Flyout: UIArcFlyout,
 };

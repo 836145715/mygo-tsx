@@ -50,6 +50,19 @@ import {
   HeadlessScrollArea,
   HeadlessSeparator,
 } from "./display/index";
+import {
+  HeadlessCommandPalette,
+  HeadlessCommandMenu,
+  HeadlessCommandScope,
+  HeadlessContextActions,
+} from "./commands/index";
+import {
+  HeadlessBottomSheet,
+  HeadlessActionSheet,
+  HeadlessFloatingPanel,
+  HeadlessQuickPreview,
+  HeadlessTaskCenter,
+} from "./panels/index";
 
 export * from "./types";
 export * from "./controls/index";
@@ -58,6 +71,8 @@ export * from "./pickers/index";
 export * from "./disclosure/index";
 export * from "./overlays/index";
 export * from "./display/index";
+export * from "./commands/index";
+export * from "./panels/index";
 
 export const Headless = {
   Button: HeadlessButton,
@@ -100,4 +115,13 @@ export const Headless = {
   Progress: HeadlessProgress,
   ScrollArea: HeadlessScrollArea,
   Separator: HeadlessSeparator,
+  CommandPalette: HeadlessCommandPalette,
+  CommandMenu: HeadlessCommandMenu,
+  CommandScope: HeadlessCommandScope,
+  ContextActions: HeadlessContextActions,
+  BottomSheet: HeadlessBottomSheet,
+  ActionSheet: HeadlessActionSheet,
+  FloatingPanel: HeadlessFloatingPanel,
+  QuickPreview: HeadlessQuickPreview,
+  TaskCenter: HeadlessTaskCenter,
 };
