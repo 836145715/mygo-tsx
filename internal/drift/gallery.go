@@ -316,6 +316,18 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			}
 		}
 	}
+	uiarcPageFileSet := map[string]bool{}
+	uiarcDir := filepath.Join(rootDir, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
+	if uiarcEntries, err := os.ReadDir(uiarcDir); err == nil {
+		for _, entry := range uiarcEntries {
+			name := entry.Name()
+			if !entry.IsDir() && strings.HasSuffix(name, ".tsx") {
+				uiarcPageFileSet[strings.TrimSuffix(name, ".tsx")] = true
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		issues = append(issues, fmt.Sprintf("cannot read gallery uiarc pages: %v", err))
+	}
 
 	headlessPages := arrays[sectionVars["headless"]]
 	var headlessImplemented []string
@@ -371,8 +383,8 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			if moduleID == "" {
 				moduleID = id
 			}
-			if !pageFileSet[moduleID] {
-				issues = append(issues, fmt.Sprintf("UIArc catalog marks %q implemented but mapped module %q has no pages/controls/%s.tsx", id, moduleID, moduleID))
+			if !pageFileSet[moduleID] && !uiarcPageFileSet[moduleID] {
+				issues = append(issues, fmt.Sprintf("UIArc catalog marks %q implemented but mapped module %q has no pages/controls/%s.tsx or pages/uiarc/%s.tsx", id, moduleID, moduleID, moduleID))
 			}
 		}
 		mapKeys := make([]string, 0, len(moduleMap))

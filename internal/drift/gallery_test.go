@@ -141,3 +141,61 @@ func TestCheckGalleryCatalogReportsMissingPage(t *testing.T) {
 		t.Fatalf("missing page not reported:\n%s", joined)
 	}
 }
+
+func TestCheckGalleryCatalogAllowsUIArcPagesDirectory(t *testing.T) {
+	root := makeGalleryFixture(t)
+	src := strings.Replace(
+		galleryFixtureCatalog,
+		`export const UIARC_MODULE_MAP: Record<string, string> = {
+  "button": "button",
+};`,
+		`export const UIARC_MODULE_MAP: Record<string, string> = {
+  "button": "button",
+  "calendar": "uiarc-calendar",
+};`,
+		1,
+	)
+	src = strings.Replace(
+		src,
+		`  g("controls", "Controls", true, [
+    p("button", "Button", true),
+  ]),`,
+		`  g("controls", "Controls", true, [
+    p("button", "Button", true),
+    p("calendar", "Calendar", true),
+  ]),`,
+		1,
+	)
+	catalogPath := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts")
+	if err := os.WriteFile(catalogPath, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uiarcDir := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
+	if err := os.MkdirAll(uiarcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(uiarcDir, "uiarc-calendar.tsx"), []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Update the UIArc fraction in the fixture docs from 1/1 to 2/2.
+	for _, rel := range []string{"docs/notes/CURRENT.md", "examples/mygoui-tsx-gallery/README.md", "packages/mygoui-tsx/README.md"} {
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.ReplaceAll(string(data), "UIArc 1/1", "UIArc 2/2")
+		text = strings.ReplaceAll(text, "UIArc 1/1 ", "UIArc 2/2 ")
+		if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	issues, _, _ := CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if strings.Contains(joined, "uiarc-calendar") {
+		t.Fatalf("uiarc pages directory should satisfy mapped module:\n%s", joined)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("issues = %#v", issues)
+	}
+}
