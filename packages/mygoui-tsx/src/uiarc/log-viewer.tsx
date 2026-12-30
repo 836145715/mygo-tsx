@@ -1,151 +1,408 @@
-import { Column, For, Row, ScrollView, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, memo } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, strOf } from "../shared/reactive";
+import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { toneColors, type FeedbackTone } from "./feedback-parts";
+import { TypeScale, alpha } from "../theme";
+import { UIArcBadge } from "./badge";
+import { UIArcEmptyState } from "./empty-state";
+import { UIArcIcon } from "./icons";
 import { uiarcTheme } from "./styles";
+import {
+  VIEWER_ICONS,
+  ViewerCopyButton,
+  ViewerHighlightedText,
+  ViewerIconButton,
+  ViewerSearchInput,
+  viewerInputMotion,
+  viewerPanelStyle,
+  viewerSignal,
+} from "./viewers-parts";
 
-interface LogEntry {
+export interface UIArcLogEntry {
+  id?: string;
+  timestamp?: string;
+  /** Legacy alias for timestamp. */
   time?: string;
-  level?: "debug" | "info" | "success" | "warning" | "error" | string;
+  /** 0 Debug, 1 Info, 2 Warn, 3 Error, or a level name. */
+  level?: number | string;
   message: string;
 }
 
 export interface UIArcLogViewerProps {
-  lines: Reactive<LogEntry[]>;
-  title?: Reactive<string>;
+  entries?: Reactive<UIArcLogEntry[]>;
+  /** Legacy alias for entries. */
+  lines?: Reactive<UIArcLogEntry[]>;
   label?: Reactive<string>;
+  /** Legacy header title (ignored; the reference LogViewer has no header). */
+  title?: Reactive<string>;
   maxHeight?: number;
+  follow?: Reactive<boolean>;
+  levelFilter?: Reactive<number>;
+  query?: Reactive<string>;
+  hideToolbar?: boolean;
+  onClear?: () => void;
+  onCopy?: (text: string) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-function asLogs(raw: unknown): LogEntry[] {
-  return Array.isArray(raw) ? (raw as LogEntry[]) : [];
+interface IndexedLogEntry {
+  index: number;
+  key: string;
+  timestamp: string;
+  level: number;
+  message: string;
 }
 
-function levelTone(level?: string): FeedbackTone {
-  switch ((level || "info").toLowerCase()) {
-    case "error":
-      return "danger";
-    case "warn":
-    case "warning":
-      return "warning";
-    case "success":
-      return "success";
-    case "debug":
-      return "neutral";
-    default:
-      return "info";
+const LEVEL_NAMES = ["DEBUG", "INFO", "WARN", "ERROR"];
+
+function normalizeLevel(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    const n = Math.trunc(raw);
+    return Math.max(0, Math.min(3, n));
   }
+  const text = String(raw === undefined || raw === null ? "info" : raw).toLowerCase();
+  if (text === "debug") return 0;
+  if (text === "warn" || text === "warning") return 2;
+  if (text === "error" || text === "fatal") return 3;
+  return 1;
 }
 
-/** Scrollable log console with level chips, timestamps and monospace messages. */
-export function UIArcLogViewer(props: UIArcLogViewerProps): unknown {
-  const { t } = uiarcTheme();
-  const lines = () => asLogs(readReactive<LogEntry[]>(props.lines, []));
+function levelName(level: number): string {
+  return LEVEL_NAMES[Math.max(0, Math.min(3, level))] || "INFO";
+}
+
+function levelTone(level: number): "neutral" | "info" | "warning" | "danger" {
+  if (level === 0) return "neutral";
+  if (level === 2) return "warning";
+  if (level === 3) return "danger";
+  return "info";
+}
+
+function normalizeEntries(raw: unknown): UIArcLogEntry[] {
+  return Array.isArray(raw) ? (raw as UIArcLogEntry[]) : [];
+}
+
+/** Virtualized-style log stream with level pills, search, Follow and copy/clear. */
+export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
+  const { t, reduce } = uiarcTheme();
+  const source = (): UIArcLogEntry[] =>
+    normalizeEntries(readReactive<UIArcLogEntry[]>(props.entries ?? props.lines, []));
+  const maxHeight = props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 300;
+  const hideToolbar = Boolean(props.hideToolbar);
+  const follow = viewerSignal<boolean>(props.follow, true, (raw) => Boolean(raw));
+  const levelFilter = viewerSignal<number>(props.levelFilter, -1, (raw) => {
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(-1, Math.min(3, Math.trunc(n))) : -1;
+  });
+  const query = viewerSignal<string>(props.query, "", (raw) =>
+    raw === undefined || raw === null ? "" : String(raw)
+  );
+
+  const filtered = memo<IndexedLogEntry[]>(() => {
+    const all = source();
+    const lvl = levelFilter.get();
+    const needle = query.get().trim().toLowerCase();
+    const out: IndexedLogEntry[] = [];
+    for (let i = 0; i < all.length; i++) {
+      const entry = all[i] || { message: "" };
+      const level = normalizeLevel(entry.level);
+      if (lvl >= 0 && level !== lvl) continue;
+      const timestamp = entry.timestamp !== undefined ? String(entry.timestamp) : entry.time !== undefined ? String(entry.time) : "";
+      const message = entry.message === undefined || entry.message === null ? "" : String(entry.message);
+      if (needle !== "") {
+        const hay = (timestamp + " " + levelName(level) + " " + message).toLowerCase();
+        if (!hay.includes(needle)) continue;
+      }
+      const id = entry.id !== undefined && entry.id !== null && String(entry.id) !== "" ? String(entry.id) : "";
+      out.push({
+        index: i,
+        key: id !== "" ? id + ":" + String(i) : String(i),
+        timestamp,
+        level,
+        message,
+      });
+    }
+    return out;
+  });
+
+  const formatCopyText = (): string => {
+    const rows = filtered();
+    const lines: string[] = [];
+    for (const row of rows) {
+      const ts = row.timestamp !== "" ? row.timestamp + " " : "";
+      lines.push(ts + "[" + levelName(row.level) + "] " + row.message);
+    }
+    return lines.join("\n");
+  };
+
+  const clearEntries = () => {
+    if (props.onClear) {
+      props.onClear();
+      return;
+    }
+    const target = props.entries ?? props.lines;
+    if (target !== undefined && isSignalLike(target)) {
+      target.set([]);
+    }
+  };
+
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      radius: 12,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      overflow: "clip",
-      gap: 0,
-    }),
+    (): StyleSpec => viewerPanelStyle(t()),
     props.style
   );
-  const title = () => strOf(props.title) || "Logs";
+
+  const toolbarStyle = (): StyleSpec => {
+    const tk = t();
+    return {
+      direction: "horizontal",
+      align: "center",
+      wrap: true,
+      w: "fill",
+      minW: 0,
+      px: 10,
+      py: 8,
+      gap: 6,
+      shrink: 0,
+      bg: tk.surface,
+    };
+  };
+
+  const filters: Array<{ label: string; value: number }> = [
+    { label: "All", value: -1 },
+    { label: "Debug", value: 0 },
+    { label: "Info", value: 1 },
+    { label: "Warn", value: 2 },
+    { label: "Error", value: 3 },
+  ];
+
+  const label = () => strOf(props.label) || "Log viewer";
+
   return (
-    <Column label={props.label || props.title || (() => "Log viewer")} style={style} hidden={props.hidden} key={props.key}>
-      <Row
-        style={(): StyleSpec => ({
-          w: "fill",
-          minW: 0,
-          direction: "horizontal",
-          align: "center",
-          gap: 8,
-          px: 12,
-          py: 8,
-          bg: t().surfaceMuted,
-          shrink: 0,
-        })}
-      >
-        <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 12, fontWeight: 600, noWrap: true })}>
-          {() => title()}
-        </Text>
-        <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11.5, noWrap: true, grow: 1, minW: 0 })}>
-          {() => lines().length + " entries"}
-        </Text>
-      </Row>
-      <ScrollView
-        label="log-viewer-scroll"
-        keepScrollbars
-        scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
-        style={(): StyleSpec => ({
-          w: "fill",
-          minW: 0,
-          maxH: props.maxHeight || 220,
-          px: 10,
-          py: 8,
-          gap: 0,
-          bg: t().surface,
-        })}
-      >
-        <Column role="log" label={props.label || props.title || (() => "Logs")} style={{ w: "fill", minW: 0, gap: 4 }}>
-          <For each={lines} key={(entry: LogEntry) => (entry.time || "") + ":" + (entry.level || "") + ":" + entry.message}>
-            {(entry: LogEntry) => {
-              const tone = levelTone(entry.level);
+    <Column role="group" label={label} style={style} hidden={props.hidden} key={props.key}>
+      <Show when={!hideToolbar}>
+        <Row style={toolbarStyle}>
+          <Row
+            role="radiogroup"
+            label="Log levels"
+            style={{ direction: "horizontal", align: "center", gap: 3, shrink: 0 }}
+          >
+            {filters.map((f) => {
+              const active = () => levelFilter.get() === f.value;
               return (
-                <Row
-                  style={(): StyleSpec => ({
-                    w: "fill",
-                    minW: 0,
-                    direction: "horizontal",
-                    align: "start",
-                    gap: 8,
-                  })}
-                >
-                  {entry.time ? (
-                    <Text style={(): StyleSpec => ({ w: 62, shrink: 0, fg: t().textMuted, fontSize: 11.5, fontFamily: "monospace", noWrap: true })}>
-                      {entry.time}
-                    </Text>
-                  ) : null}
-                  <Row
-                    style={(): StyleSpec => ({
-                      px: 5,
-                      py: 1,
-                      radius: 5,
+                <ButtonBase
+                  key={f.value}
+                  role="radio"
+                  label={f.label}
+                  checked={active}
+                  style={(): StyleSpec => {
+                    const tk = t();
+                    const red = reduce();
+                    const on = active();
+                    return {
+                      direction: "horizontal",
+                      align: "center",
+                      justify: "center",
+                      h: 30,
+                      minH: 30,
+                      px: 9,
+                      py: 0,
+                      radius: 9999,
+                      borderWidth: 1,
+                      borderColor: on ? tk.foreground : tk.border,
+                      bg: on ? tk.foreground : tk.surfaceMuted,
+                      fg: on ? tk.background : tk.textSecondary,
+                      cursor: "pointer",
                       shrink: 0,
-                      bg: toneColors(t(), tone).bg,
-                    })}
-                  >
-                    <Text style={(): StyleSpec => ({ fg: toneColors(t(), tone).fg, fontSize: 10.5, fontWeight: 600, noWrap: true })}>
-                      {(entry.level || "info").toUpperCase()}
-                    </Text>
-                  </Row>
+                      hover: on
+                        ? { bg: tk.foreground, borderColor: tk.foreground, fg: tk.background }
+                        : { fg: tk.foreground, borderColor: tk.borderStrong },
+                      animate: viewerInputMotion(red),
+                    };
+                  }}
+                  onClick={() => levelFilter.set(f.value)}
+                >
                   <Text
                     style={(): StyleSpec => ({
-                      grow: 1,
-                      minW: 0,
-                      fg: t().textSecondary,
-                      fontSize: 12.5,
-                      fontFamily: "monospace",
-                      lineHeight: 1.45,
-                      noWrap: false,
+                      fg: active() ? t().background : t().textSecondary,
+                      fontSize: TypeScale.xs,
+                      fontWeight: TypeScale.labelWeight,
+                      noWrap: true,
                     })}
                   >
-                    {entry.message}
+                    {f.label}
                   </Text>
-                </Row>
+                </ButtonBase>
               );
+            })}
+          </Row>
+          <ViewerSearchInput
+            value={query}
+            label="Filter logs"
+            placeholder="Filter logs..."
+            height={30}
+            radius={10}
+            clearLabel="Clear"
+            style={() => ({ grow: 1, minW: 96, w: "auto" })}
+          />
+          <ButtonBase
+            role="togglebutton"
+            label="Follow"
+            checked={follow}
+            style={(): StyleSpec => {
+              const tk = t();
+              const red = reduce();
+              const on = follow.get();
+              return {
+                direction: "horizontal",
+                align: "center",
+                justify: "center",
+                gap: 4,
+                h: 30,
+                minH: 30,
+                px: 10,
+                py: 0,
+                radius: 9999,
+                borderWidth: 1,
+                borderColor: on ? alpha(tk.control.on, 0.35) : tk.border,
+                bg: on ? tk.control.onSubtle : tk.surface,
+                fg: on ? tk.foreground : tk.textSecondary,
+                cursor: "pointer",
+                shrink: 0,
+                hover: on ? { fg: tk.foreground } : { fg: tk.foreground },
+                animate: viewerInputMotion(red),
+              };
             }}
-          </For>
-        </Column>
-      </ScrollView>
+            onClick={() => follow.set(!follow.get())}
+          >
+            <UIArcIcon svg={VIEWER_ICONS.ArrowDownToLine} size={13} tone="inherit" />
+            <Text style={() => ({ fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true })}>
+              {"Follow"}
+            </Text>
+          </ButtonBase>
+          <ViewerCopyButton
+            text={formatCopyText}
+            label="Copy logs"
+            variant="icon"
+            size={30}
+            radius={9}
+            iconSize={16}
+            onCopy={props.onCopy}
+          />
+          <ViewerIconButton
+            label="Clear logs"
+            icon="Trash2"
+            size={30}
+            radius={9}
+            iconSize={14}
+            onClick={clearEntries}
+          />
+        </Row>
+      </Show>
+      <Show when={!hideToolbar}>
+        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
+      </Show>
+      <Show when={() => filtered().length > 0}>
+        <ScrollView
+          label="Log entries"
+          keepScrollbars
+          scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
+          style={(): StyleSpec => ({
+            w: "fill",
+            minW: 0,
+            h: maxHeight,
+            p: 6,
+            gap: 0,
+            bg: t().surface,
+            overflow: "scroll",
+          })}
+        >
+          <Column role="log" label="Log entries" style={{ w: "fill", minW: 0, gap: 0 }}>
+            <For each={filtered} key={(row: IndexedLogEntry) => row.key}>
+              {(row: IndexedLogEntry) => (
+              <Row
+                key={row.key}
+                style={(): StyleSpec => {
+                  const tk = t();
+                  return {
+                    direction: "horizontal",
+                    align: "center",
+                    w: "fill",
+                    minW: 0,
+                    h: 32,
+                    minH: 32,
+                    px: 10,
+                    py: 0,
+                    gap: 8,
+                    radius: 10,
+                    shrink: 0,
+                    bg: "#00000000",
+                    hover: { bg: tk.surfaceMuted },
+                    animate: viewerInputMotion(reduce()),
+                  };
+                }}
+              >
+                <Show when={() => row.timestamp !== ""}>
+                  <Text
+                    style={(): StyleSpec => ({
+                      fg: t().textMuted,
+                      fontFamily: "monospace",
+                      fontSize: TypeScale.xs,
+                      fontFeatures: "tnum",
+                      noWrap: true,
+                      shrink: 0,
+                    })}
+                  >
+                    {row.timestamp}
+                  </Text>
+                </Show>
+                <UIArcBadge
+                  tone={levelTone(row.level)}
+                  size="small"
+                  style={{ minW: 52, justify: "center", shrink: 0 }}
+                >
+                  {() => levelName(row.level)}
+                </UIArcBadge>
+                <Box style={{ grow: 1, minW: 0, overflow: "clip" }}>
+                  <ViewerHighlightedText
+                    text={row.message}
+                    query={query.get()}
+                    style={(): StyleSpec => ({
+                      fg: t().foreground,
+                      fontFamily: "monospace",
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                      noWrap: true,
+                      grow: 1,
+                      minW: 0,
+                    })}
+                  />
+                </Box>
+              </Row>
+              )}
+            </For>
+          </Column>
+        </ScrollView>
+      </Show>
+      <Show when={() => filtered().length === 0}>
+        <Box
+          style={(): StyleSpec => ({
+            w: "fill",
+            minW: 0,
+            h: maxHeight,
+            align: "center",
+            justify: "center",
+            p: 20,
+          })}
+        >
+          <UIArcEmptyState
+            title="No matching log entries"
+            description="Adjust the level filter or search query, or wait for new events."
+            style={{ borderWidth: 0, bg: "#00000000", p: 0, w: "fit" }}
+          />
+        </Box>
+      </Show>
     </Column>
   );
 }

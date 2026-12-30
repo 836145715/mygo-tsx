@@ -218,8 +218,10 @@ function clickButton(label) {
     diff: "--- a/x\n+++ b/x\n@@ -1,1 +1,2 @@\n-old\n+new\n+more",
     filename: "x.ts",
   }));
-  assert.ok(created("Text", (o) => String(o.props.text || "").includes("+new")));
-  assert.ok(created("Text", (o) => String(o.props.text || "").includes("-old")));
+  assert.ok(created("Text", (o) => o.props.text === "x.ts"));
+  assert.ok(created("Text", (o) => o.props.text === "new"));
+  assert.ok(created("Text", (o) => o.props.text === "old"));
+  assert.ok(created("Text", (o) => o.props.text === "more"));
 
   reset();
   __mountComponent(() => UIArcMarkdownView({
@@ -228,11 +230,12 @@ function clickButton(label) {
   assert.ok(created("Text", (o) => o.props.text === "Heading"));
   assert.ok(created("Text", (o) => o.props.text === "bold"));
   assert.ok(created("Text", (o) => o.props.text === "code"));
-  assert.ok(created("Text", (o) => o.props.text === "const x = 1;"));
+  assert.ok(created("Text", (o) => o.props.text === "const"));
+  assert.ok(created("Text", (o) => o.props.text === "1"));
 
   reset();
   __mountComponent(() => UIArcJsonViewer({ data: { name: "mygo", ok: true, count: 3 } }));
-  assert.ok(created("Text", (o) => o.props.text === '"name"'));
+  assert.ok(created("Text", (o) => o.props.text === "name"));
   assert.ok(created("Text", (o) => o.props.text === "true"));
 }
 
