@@ -110,3 +110,21 @@ export function scrollIntoView(id, options) {
     options === undefined || options === null ? "" : JSON.stringify(options)
   );
 }
+
+export function scrollTo(id, options) {
+  host.scrollTo(
+    Number(id),
+    options === undefined || options === null ? "" : JSON.stringify(options)
+  );
+}
+
+export function scrollBy(id, options) {
+  host.scrollBy(
+    Number(id),
+    options === undefined || options === null ? "" : JSON.stringify(options)
+  );
+}
+
+export function scrollMetrics(id) {
+  return host.scrollMetrics(Number(id));
+}

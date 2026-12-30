@@ -53,8 +53,10 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.built && rec.Type != "Slider" {
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
-	case "password", "multiline", "search", "readOnly", "keepScrollbars":
+	case "password", "multiline", "search", "readOnly", "keepScrollbars", "followEnd":
 		a.propSignal(rec, key).Set(nil)
+	case "fadeEdges":
+		rec.scrollFade().Set(scrollFadeConfig{})
 	case "maxLength", "min", "max":
 		a.propSignal(rec, key).Set(nil)
 	case "value":

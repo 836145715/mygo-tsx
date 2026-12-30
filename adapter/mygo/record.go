@@ -79,8 +79,19 @@ type NodeRecord struct {
 	events      map[string]uint32
 	props       map[string]any
 	// element is the built MyGo element for imperative bridge actions
-	// (focusNode / setChangedNode). Cleared when the node is disposed.
+	// (focusNode / setChangedNode / scrollTo / scrollBy). Cleared when the
+	// node is disposed.
 	element ui.Element
+	// scrollState is the MyGo ScrollState bound to a ScrollView (observability,
+	// edge fades and relative scrollBy). UI-thread owned.
+	scrollState *ui.ScrollState
+	// scrollFadeSig carries the parsed fadeEdges prop (reactive updates).
+	scrollFadeSig *ui.Signal[scrollFadeConfig]
+	// Coalesced scroll event dispatch state (UI thread): at most one event
+	// batch per presented frame, driven by the native ScrollState watch.
+	scrollEmitScheduled bool
+	scrollEmitted       adapterScrollMetrics
+	scrollEmittedValid  bool
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals        map[string]*ui.Signal[any]
 	propWatchers       map[string][]func(any)
@@ -424,4 +435,11 @@ func (r *NodeRecord) children() *ui.Signal[[]uint32] {
 		r.childrenSig = ui.NewSignalFunc([]uint32(nil), equalIDs)
 	}
 	return r.childrenSig
+}
+
+func (r *NodeRecord) scrollFade() *ui.Signal[scrollFadeConfig] {
+	if r.scrollFadeSig == nil {
+		r.scrollFadeSig = ui.NewSignal(scrollFadeConfig{})
+	}
+	return r.scrollFadeSig
 }

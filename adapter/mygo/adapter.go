@@ -119,6 +119,11 @@ type Adapter struct {
 	bounds      map[uint32]adapterBounds
 	boundsWatch map[uint32]bool
 	boundsHook  bool
+
+	// Scroll metrics cache for NodeHandle.getScrollMetrics(): written by the
+	// ScrollView Watch on the UI thread, read from the JS goroutine.
+	scrollMu      sync.Mutex
+	scrollMetrics map[uint32]adapterScrollMetrics
 }
 
 type adapterBounds struct {
@@ -146,6 +151,7 @@ func NewAdapter(opts Options) *Adapter {
 		pendingRelations: make(map[uint32][]pendingRelation),
 		bounds:           make(map[uint32]adapterBounds),
 		boundsWatch:      make(map[uint32]bool),
+		scrollMetrics:    make(map[uint32]adapterScrollMetrics),
 		auxStyleSeq:      1 << 24,
 		rootReady:        ui.NewSignal(false),
 		errorText:        ui.NewSignal(""),

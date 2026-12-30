@@ -35,6 +35,9 @@ func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 		"setChangedNode":       s.hostSetChangedNode,
 		"nodeBounds":           s.hostNodeBounds,
 		"scrollIntoView":       s.hostScrollIntoView,
+		"scrollTo":             s.hostScrollTo,
+		"scrollBy":             s.hostScrollBy,
+		"scrollMetrics":        s.hostScrollMetrics,
 	}
 }
 

@@ -75,6 +75,17 @@ type NodeActionHost interface {
 	// align is "" (nearest), "start", "center" or "end"; animation is the
 	// declarative animate spec (nil/empty scrolls at once).
 	ScrollIntoViewNode(nodeID uint32, align string, nearestContainer bool, animation map[string]any) error
+	// ScrollToNode scrolls the scroll container nodeID to (x, y). A NaN axis
+	// keeps the current offset; math.MaxFloat32 reaches the scroll end.
+	// animated uses the native smooth spring; animation is an optional
+	// declarative animation spec.
+	ScrollToNode(nodeID uint32, x, y float32, animated bool, animation map[string]any) error
+	// ScrollByNode scrolls the scroll container nodeID by (dx, dy) DIPs.
+	ScrollByNode(nodeID uint32, dx, dy float32, animated bool, animation map[string]any) error
+	// ScrollMetricsNode returns the last-frame scroll metrics cache for nodeID
+	// in JS JSON shape (offset/maxOffset/viewport/content/edges/scrolling).
+	// Safe to call from the JS goroutine.
+	ScrollMetricsNode(nodeID uint32) (metrics map[string]any, ok bool)
 }
 
 type callbackRef struct {

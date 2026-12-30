@@ -40,7 +40,7 @@ var allowedProps = map[string]map[string]bool{
 	"Column":        appendKeys(commonProps),
 	"Row":           appendKeys(commonProps),
 	"TitleBar":      appendKeys(commonProps),
-	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
+	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar", "fadeEdges", "followEnd"),
 	"ButtonBase":    appendKeys(commonProps),
 	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
 	"Text":          appendKeys(commonProps, "text"),
@@ -266,6 +266,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		return err
 	}
 	if handled, err := a.applyMediaProp(rec, key, value, fail); handled {
+		return err
+	}
+	if handled, err := a.applyScrollProp(rec, key, value, fail); handled {
 		return err
 	}
 	switch key {

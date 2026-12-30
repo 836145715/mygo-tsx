@@ -58,6 +58,12 @@ func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Eleme
 			el = el.ScrollbarStyle(style)
 		}
 	}
+	st := ui.NewScrollState()
+	el = el.TrackScroll(st)
+	a.attachScrollView(rec, el, st)
+	if propBoolAny(rec.props["followEnd"]) {
+		el = el.FollowEnd()
+	}
 	el.Children(children)
 	return el
 }
