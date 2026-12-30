@@ -109,6 +109,15 @@ type NodeRecord struct {
 	lastRangeMin float64
 	lastRangeMax float64
 	lastRangeSet bool
+
+	// Overlay runtime state (UI thread only): trigger click toggling,
+	// pending anchor rebuild signal, nested child overlays and hover timers.
+	overlayToggleID   uint32
+	overlayAnchorSig  *ui.Signal[uint32]
+	overlayChildren   []uint32
+	overlayWaiters    []uint32
+	overlayOpenTimer  func()
+	overlayCloseTimer func()
 }
 
 func equalIDs(a, b []uint32) bool {
@@ -263,6 +272,13 @@ func (r *NodeRecord) backdropStyleID() *ui.Signal[uint32] {
 		r.backdropStyleIDSig = ui.NewSignal[uint32](0)
 	}
 	return r.backdropStyleIDSig
+}
+
+func (r *NodeRecord) overlayAnchorVersion() *ui.Signal[uint32] {
+	if r.overlayAnchorSig == nil {
+		r.overlayAnchorSig = ui.NewSignal[uint32](0)
+	}
+	return r.overlayAnchorSig
 }
 
 func (r *NodeRecord) value() *ui.Signal[string] {

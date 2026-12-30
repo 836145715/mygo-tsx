@@ -21,6 +21,7 @@ export { jsx, jsxs, jsxDEV, widget } from "./jsx";
 export * from "./components/basic";
 export * from "./components/controls";
 export * from "./components/overlays";
+export * from "./components/overlay";
 export * from "./components/theme";
 export * from "./components/graphics";
 export * from "./components/controlflow";

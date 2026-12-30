@@ -2,6 +2,7 @@
 export * from "./basic";
 export * from "./controls";
 export * from "./overlays";
+export * from "./overlay";
 export * from "./theme";
 export * from "./graphics";
 export * from "./controlflow";

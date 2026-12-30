@@ -36,52 +36,54 @@ func appendKeys(base []string, extra ...string) map[string]bool {
 }
 
 var allowedProps = map[string]map[string]bool{
-	"Box":           appendKeys(commonProps),
-	"Column":        appendKeys(commonProps),
-	"Row":           appendKeys(commonProps),
-	"TitleBar":      appendKeys(commonProps),
-	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
-	"ButtonBase":    appendKeys(commonProps),
-	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
-	"Text":          appendKeys(commonProps, "text"),
-	"Button":        appendKeys(commonProps, "text"),
-	"Badge":         appendKeys(commonProps, "text"),
-	"Spinner":       appendKeys(commonProps),
-	"Divider":       appendKeys(commonProps),
-	"ErrorCard":     appendKeys(commonProps, "text"),
-	"Grid":          appendKeys(commonProps, "columns", "rows"),
-	"Split":         appendKeys(commonProps, "size", "orientation", "vertical", "percent"),
-	"Tabs":          appendKeys(commonProps, "labels", "selected"),
-	"TabsBase":      appendKeys(commonProps, "selected"),
-	"Sidebar":       appendKeys(commonProps, "items", "sections", "selected"),
-	"List":          appendKeys(commonProps, "items", "selected", "rowHeight"),
-	"Table":         appendKeys(commonProps, "items", "columns", "selected"),
-	"Tree":          appendKeys(commonProps, "items", "expanded", "selected"),
-	"Select":        appendKeys(commonProps, "options", "value"),
-	"ComboboxBase":  appendKeys(commonProps, "options", "value", "placeholder"),
-	"Toggle":        appendKeys(commonProps, "checked", "value"),
-	"Checkbox":      appendKeys(commonProps, "checked", "value"),
-	"Switch":        appendKeys(commonProps, "checked", "value"),
-	"CheckboxBase":  appendKeys(commonProps, "checked", "value"),
-	"SwitchBase":    appendKeys(commonProps, "checked", "value"),
-	"ToggleBase":    appendKeys(commonProps, "checked", "value"),
-	"RadioGroup":    appendKeys(commonProps, "value"),
-	"RadioBase":     appendKeys(commonProps, "value"),
-	"Slider":        appendKeys(commonProps, "value", "min", "max", "step"),
-	"Icon":          appendKeys(commonProps, "svg"),
-	"Image":         appendKeys(commonProps, "src", "fit"),
-	"Svg":           appendKeys(commonProps, "svg", "content", "src", "fit"),
-	"Canvas":        appendKeys(commonProps, "commands", "width", "height"),
-	"ShaderBox":     appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
-	"Progress":      appendKeys(commonProps, "value"),
-	"Popover":       appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
-	"PopoverBase":   appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle"),
-	"Dialog":        appendKeys(commonProps, "open"),
-	"DialogBase":    appendKeys(commonProps, "open", "backdropStyle"),
-	"Menu":          appendKeys(commonProps, "open", "items", "anchor"),
-	"Toast":         appendKeys(commonProps, "message", "title", "description", "type", "timeout", "id"),
-	"Shortcut":      appendKeys(commonProps, "key", "keyName", "hotkey", "mods"),
-	"Input":         appendKeys(commonProps, "value", "placeholder", "password", "multiline", "search", "maxLength", "readOnly", "rows"),
+	"Box":            appendKeys(commonProps),
+	"Column":         appendKeys(commonProps),
+	"Row":            appendKeys(commonProps),
+	"TitleBar":       appendKeys(commonProps),
+	"ScrollView":     appendKeys(commonProps, "keepScrollbars", "scrollbar"),
+	"ButtonBase":     appendKeys(commonProps),
+	"ThemeProvider":  appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
+	"Text":           appendKeys(commonProps, "text"),
+	"Button":         appendKeys(commonProps, "text"),
+	"Badge":          appendKeys(commonProps, "text"),
+	"Spinner":        appendKeys(commonProps),
+	"Divider":        appendKeys(commonProps),
+	"ErrorCard":      appendKeys(commonProps, "text"),
+	"Grid":           appendKeys(commonProps, "columns", "rows"),
+	"Split":          appendKeys(commonProps, "size", "orientation", "vertical", "percent"),
+	"Tabs":           appendKeys(commonProps, "labels", "selected"),
+	"TabsBase":       appendKeys(commonProps, "selected"),
+	"Sidebar":        appendKeys(commonProps, "items", "sections", "selected"),
+	"List":           appendKeys(commonProps, "items", "selected", "rowHeight"),
+	"Table":          appendKeys(commonProps, "items", "columns", "selected"),
+	"Tree":           appendKeys(commonProps, "items", "expanded", "selected"),
+	"Select":         appendKeys(commonProps, "options", "value"),
+	"ComboboxBase":   appendKeys(commonProps, "options", "value", "placeholder"),
+	"Toggle":         appendKeys(commonProps, "checked", "value"),
+	"Checkbox":       appendKeys(commonProps, "checked", "value"),
+	"Switch":         appendKeys(commonProps, "checked", "value"),
+	"CheckboxBase":   appendKeys(commonProps, "checked", "value"),
+	"SwitchBase":     appendKeys(commonProps, "checked", "value"),
+	"ToggleBase":     appendKeys(commonProps, "checked", "value"),
+	"RadioGroup":     appendKeys(commonProps, "value"),
+	"RadioBase":      appendKeys(commonProps, "value"),
+	"Slider":         appendKeys(commonProps, "value", "min", "max", "step"),
+	"Icon":           appendKeys(commonProps, "svg"),
+	"Image":          appendKeys(commonProps, "src", "fit"),
+	"Svg":            appendKeys(commonProps, "svg", "content", "src", "fit"),
+	"Canvas":         appendKeys(commonProps, "commands", "width", "height"),
+	"ShaderBox":      appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
+	"Progress":       appendKeys(commonProps, "value"),
+	"Popover":        appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
+	"PopoverBase":    appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
+	"Overlay":        appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
+	"OverlayTrigger": appendKeys(commonProps),
+	"Dialog":         appendKeys(commonProps, "open"),
+	"DialogBase":     appendKeys(commonProps, "open", "backdropStyle", "motion", "backdrop", "autoFocus"),
+	"Menu":           appendKeys(commonProps, "open", "items", "anchor"),
+	"Toast":          appendKeys(commonProps, "message", "title", "description", "type", "timeout", "id"),
+	"Shortcut":       appendKeys(commonProps, "key", "keyName", "hotkey", "mods"),
+	"Input":          appendKeys(commonProps, "value", "placeholder", "password", "multiline", "search", "maxLength", "readOnly", "rows"),
 }
 
 func (a *Adapter) propAllowed(rec *NodeRecord, key string) bool {
@@ -288,10 +290,13 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		}
 		return nil
 	case "motion", "reduceMotion":
-		if rec.Type != "ThemeProvider" {
+		if rec.Type == "ThemeProvider" {
+			return a.applyThemeMotion(rec, fail)
+		}
+		if key == "reduceMotion" {
 			return fail(key + " prop is only supported on ThemeProvider")
 		}
-		return a.applyThemeMotion(rec, fail)
+		// Overlay/Dialog motion is handled by applyOverlayProp below.
 	}
 	if handled, err := a.applyOverlayProp(rec, key, value, fail); handled {
 		return err

@@ -29,16 +29,16 @@ func (a *Adapter) applyStyleProp(rec *NodeRecord, key string, value any, fail fu
 		}
 		return true, nil
 	case "anchorStyle":
-		if rec.Type != "Popover" && rec.Type != "PopoverBase" {
-			return true, fail("anchorStyle is only supported on Popover/PopoverBase")
+		if rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Overlay" {
+			return true, fail("anchorStyle is only supported on Popover/PopoverBase/Overlay")
 		}
 		if err := a.applyAuxStyle(value, rec.anchorStyleID()); err != nil {
 			return true, fail(err.Error())
 		}
 		return true, nil
 	case "backdropStyle":
-		if rec.Type != "DialogBase" {
-			return true, fail("backdropStyle is only supported on DialogBase")
+		if rec.Type != "DialogBase" && rec.Type != "Overlay" && rec.Type != "Popover" && rec.Type != "PopoverBase" {
+			return true, fail("backdropStyle is only supported on DialogBase/Overlay/Popover")
 		}
 		if err := a.applyAuxStyle(value, rec.backdropStyleID()); err != nil {
 			return true, fail(err.Error())
