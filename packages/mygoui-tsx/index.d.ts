@@ -534,6 +534,12 @@ export const Headless: {
   Progress: typeof HeadlessProgress;
   ScrollArea: typeof HeadlessScrollArea;
   Separator: typeof HeadlessSeparator;
+  VirtualList: typeof HeadlessVirtualList;
+  VirtualGrid: typeof HeadlessVirtualGrid;
+  TreeView: typeof HeadlessTreeView;
+  BoxSelect: typeof HeadlessBoxSelect;
+  ReorderableList: typeof HeadlessReorderableList;
+  DataGrid: typeof HeadlessDataGrid;
 };
 
 // ---------------------------------------------------------------------------
@@ -665,6 +671,13 @@ export const UIArc: {
   Progress: typeof UIArcProgress;
   ScrollArea: typeof UIArcScrollArea;
   Separator: typeof UIArcSeparator;
+  VirtualList: typeof UIArcVirtualList;
+  TreeView: typeof UIArcTreeView;
+  DataTable: typeof UIArcDataTable;
+  ReorderableList: typeof UIArcReorderableList;
+  TreeTable: typeof UIArcTreeTable;
+  FilterToolbar: typeof UIArcFilterToolbar;
+  FilterableCollection: typeof UIArcFilterableCollection;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -1385,3 +1398,325 @@ export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcIconButton(t: Tokens, reduceMotion?: boolean): StyleSpec;
+
+// ---------------------------------------------------------------------------
+// Data & Collections (virtualization, trees, grids, reorder, filtering)
+
+export interface VirtualListProps {
+  items: Reactive<any[]>;
+  itemHeight?: number | ((item: any, index: number) => number);
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  label?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  getKey?: (item: any, index: number) => string | number;
+  renderItem?: (
+    item: any,
+    index: number,
+    state: { offset: () => number; totalHeight: () => number }
+  ) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: (item: any, index: number) => StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  keepScrollbars?: Reactive<boolean>;
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface VirtualGridProps {
+  items: Reactive<any[]>;
+  columns?: number;
+  rowHeight?: number;
+  viewportHeight?: number;
+  overscan?: number;
+  gap?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  label?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  getKey?: (item: any, index: number) => string | number;
+  renderItem?: (
+    item: any,
+    index: number,
+    state: { offset: () => number; totalHeight: () => number }
+  ) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: (rowIndex: number) => StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  keepScrollbars?: Reactive<boolean>;
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface TreeNode {
+  id: string;
+  label: string;
+  children?: TreeNode[];
+  disabled?: boolean;
+  [key: string]: unknown;
+}
+
+export interface TreeViewState {
+  depth: () => number;
+  expanded: () => boolean;
+  selected: () => boolean;
+  toggle: () => void;
+  select: () => void;
+}
+
+export interface HeadlessTreeViewProps {
+  items: Reactive<TreeNode[]>;
+  expanded?: Reactive<string[]>;
+  defaultExpanded?: string[];
+  onExpandedChange?: (ids: string[]) => void;
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelectionChange?: (id: string) => void;
+  label?: Reactive<string>;
+  renderNode?: (node: TreeNode, state: TreeViewState) => unknown;
+  renderIndicator?: (state: TreeViewState, hasChildren: () => boolean) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  rowStyle?: (node: TreeNode, state: TreeViewState) => StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  indicatorStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface BoxSelectItem {
+  id: string;
+  label?: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+}
+
+export interface BoxSelectProps {
+  items: Reactive<BoxSelectItem[]>;
+  selected?: Reactive<string[]>;
+  defaultSelected?: string[];
+  onSelectionChange?: (ids: string[]) => void;
+  label?: Reactive<string>;
+  width?: number;
+  height?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: (
+    item: BoxSelectItem,
+    state: { selected: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
+  marqueeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface ReorderableItem {
+  id: string;
+  label: string;
+  description?: string;
+  [key: string]: unknown;
+}
+
+export interface ReorderableListProps {
+  items: Reactive<ReorderableItem[]>;
+  order?: Reactive<string[]>;
+  defaultOrder?: string[];
+  onReorder?: (ids: string[], items: ReorderableItem[]) => void;
+  label?: Reactive<string>;
+  rowHeight?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  rowStyle?: (
+    item: ReorderableItem,
+    index: number,
+    state: { dragging: () => boolean; dropTarget: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
+  handleStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  renderHandle?: (item: ReorderableItem, state: { dragging: () => boolean }) => unknown;
+  renderMoveUp?: (item: ReorderableItem, disabled: () => boolean) => unknown;
+  renderMoveDown?: (item: ReorderableItem, disabled: () => boolean) => unknown;
+}
+
+export interface DataGridSort {
+  column: string;
+  direction: "asc" | "desc";
+}
+
+export interface DataGridColumn {
+  id: string;
+  header: string;
+  key?: string;
+  accessor?: (row: any) => unknown;
+  render?: (value: unknown, row: any, rowIndex: number) => unknown;
+  width?: number;
+  align?: "start" | "center" | "end";
+  sortable?: boolean;
+}
+
+export interface DataGridProps {
+  columns: Reactive<DataGridColumn[]>;
+  rows: Reactive<any[]>;
+  rowKey?: (row: any, index: number) => string | number;
+  label?: Reactive<string>;
+  selectionMode?: "none" | "single" | "multi" | "checkbox";
+  selected?: Reactive<string[]>;
+  defaultSelected?: string[];
+  onSelectionChange?: (keys: string[]) => void;
+  sort?: Reactive<DataGridSort | null>;
+  defaultSort?: DataGridSort | null;
+  onSortChange?: (sort: DataGridSort | null) => void;
+  loading?: Reactive<boolean>;
+  loadingLabel?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  renderCell?: (column: DataGridColumn, row: any, rowIndex: number) => unknown;
+  renderCheckbox?: (state: {
+    checked: () => boolean;
+    mixed: () => boolean;
+    label: string;
+  }) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  headerCellStyle?: (column: DataGridColumn) => StyleSpec | (() => StyleSpec);
+  rowStyle?: (
+    row: any,
+    index: number,
+    state: { selected: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
+  cellStyle?: (
+    column: DataGridColumn,
+    row: any,
+    index: number,
+    state: { selected: () => boolean; active: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
+  checkboxStyle?: StyleSpec | (() => StyleSpec);
+  stateStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export function HeadlessVirtualList(props: VirtualListProps): unknown;
+export function HeadlessVirtualGrid(props: VirtualGridProps): unknown;
+export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown;
+export function HeadlessBoxSelect(props: BoxSelectProps): unknown;
+export function HeadlessReorderableList(props: ReorderableListProps): unknown;
+export function HeadlessDataGrid(props: DataGridProps): unknown;
+
+export interface UIArcVirtualListProps extends VirtualListProps {}
+export interface UIArcTreeViewProps extends HeadlessTreeViewProps {}
+export interface UIArcDataTableProps extends DataGridProps {}
+export interface UIArcReorderableListProps extends ReorderableListProps {}
+
+export interface TreeTableColumn {
+  id: string;
+  header: string;
+  width?: number;
+  align?: "start" | "center" | "end";
+  accessor?: (node: TreeNode) => string | number | null | undefined;
+  render?: (node: TreeNode, depth: number) => unknown;
+}
+
+export interface UIArcTreeTableProps extends Omit<HeadlessTreeViewProps, "renderNode"> {
+  columns: Reactive<TreeTableColumn[]>;
+}
+
+export interface FilterOption {
+  id: string;
+  label: string;
+}
+
+export interface FilterSortOption {
+  value: string;
+  label: string;
+}
+
+export interface UIArcFilterToolbarProps {
+  label?: Reactive<string>;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  placeholder?: Reactive<string>;
+  searchLabel?: Reactive<string>;
+  filters?: Reactive<FilterOption[]>;
+  activeFilters?: Reactive<string[]>;
+  defaultActiveFilters?: string[];
+  onFiltersChange?: (ids: string[]) => void;
+  filtersLabel?: Reactive<string>;
+  sortOptions?: Reactive<FilterSortOption[]>;
+  sort?: Reactive<string>;
+  defaultSort?: string;
+  onSortChange?: (value: string) => void;
+  sortLabel?: Reactive<string>;
+  clearLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  searchStyle?: StyleSpec | (() => StyleSpec);
+  chipsStyle?: StyleSpec | (() => StyleSpec);
+  chipStyle?: StyleSpec | (() => StyleSpec);
+  sortStyle?: StyleSpec | (() => StyleSpec);
+  clearStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface FilterCollectionItem {
+  id: string;
+  label: string;
+  description?: string;
+  tags?: string[];
+  [key: string]: unknown;
+}
+
+export interface FilterCollectionOption extends FilterOption {
+  match?: (item: FilterCollectionItem) => boolean;
+}
+
+export interface FilterCollectionSortOption extends FilterSortOption {
+  compare?: (a: FilterCollectionItem, b: FilterCollectionItem) => number;
+}
+
+export interface UIArcFilterableCollectionProps
+  extends Omit<UIArcFilterToolbarProps, "filters" | "sortOptions"> {
+  items: Reactive<FilterCollectionItem[]>;
+  filters?: Reactive<FilterCollectionOption[]>;
+  sortOptions?: Reactive<FilterCollectionSortOption[]>;
+  filterMode?: "any" | "all";
+  searchFields?: (item: FilterCollectionItem) => string;
+  renderItem?: (item: FilterCollectionItem, index: number) => unknown;
+  emptyLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: (
+    item: FilterCollectionItem,
+    index: number
+  ) => StyleSpec | (() => StyleSpec);
+  toolbarStyle?: StyleSpec | (() => StyleSpec);
+}
+
+export function UIArcVirtualList(props: UIArcVirtualListProps): unknown;
+export function UIArcTreeView(props: UIArcTreeViewProps): unknown;
+export function UIArcDataTable(props: UIArcDataTableProps): unknown;
+export function UIArcReorderableList(props: UIArcReorderableListProps): unknown;
+export function UIArcTreeTable(props: UIArcTreeTableProps): unknown;
+export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown;
+export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps): unknown;

@@ -50,6 +50,14 @@ import {
   HeadlessScrollArea,
   HeadlessSeparator,
 } from "./display/index";
+import {
+  HeadlessVirtualList,
+  HeadlessVirtualGrid,
+  HeadlessTreeView,
+  HeadlessBoxSelect,
+  HeadlessReorderableList,
+  HeadlessDataGrid,
+} from "./collections/index";
 
 export * from "./types";
 export * from "./controls/index";
@@ -58,6 +66,7 @@ export * from "./pickers/index";
 export * from "./disclosure/index";
 export * from "./overlays/index";
 export * from "./display/index";
+export * from "./collections/index";
 
 export const Headless = {
   Button: HeadlessButton,
@@ -100,4 +109,10 @@ export const Headless = {
   Progress: HeadlessProgress,
   ScrollArea: HeadlessScrollArea,
   Separator: HeadlessSeparator,
+  VirtualList: HeadlessVirtualList,
+  VirtualGrid: HeadlessVirtualGrid,
+  TreeView: HeadlessTreeView,
+  BoxSelect: HeadlessBoxSelect,
+  ReorderableList: HeadlessReorderableList,
+  DataGrid: HeadlessDataGrid,
 };
