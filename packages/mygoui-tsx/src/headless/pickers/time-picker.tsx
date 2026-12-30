@@ -38,6 +38,8 @@ export interface HeadlessTimePickerProps {
   periodStyle?: StyleSpec | (() => StyleSpec);
   buttonStyle?: StyleSpec | (() => StyleSpec);
   separatorStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: StyleSpec | (() => StyleSpec);
+  valueTextStyle?: StyleSpec | (() => StyleSpec);
   onEscape?: () => void;
 }
 
@@ -171,11 +173,14 @@ export function HeadlessTimePicker(props: HeadlessTimePickerProps = {}): unknown
     () => ({ w: "fit", gap: 6, align: "start" }),
     props.style
   );
-  const rowStyle: StyleSpec = {
-    direction: "horizontal",
-    align: "center",
-    gap: 4,
-  };
+  const rowStyle = mergeStyle(
+    () => ({
+      direction: "horizontal" as const,
+      align: "center" as const,
+      gap: 4,
+    }),
+    props.rowStyle
+  );
   const segmentStyle = mergeStyle(
     () => ({ direction: "vertical", align: "center", gap: 2, w: 44, shrink: 0 }),
     props.segmentStyle
@@ -245,7 +250,7 @@ export function HeadlessTimePicker(props: HeadlessTimePickerProps = {}): unknown
         onClick={isPeriod ? () => togglePeriod() : undefined}
         onKeyDown={(event: EventPayload) => handleKey(key, event)}
       >
-        <Text style={{ noWrap: true, fontSize: 15 }}>{text}</Text>
+        <Text style={mergeStyle(() => ({ noWrap: true, fontSize: 15 }), props.valueTextStyle)}>{text}</Text>
       </Box>
       <ButtonBase
         label={"Decrease " + label.toLowerCase()}

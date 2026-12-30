@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Token-styled calendar with keyboard day navigation and month/year controls.",
+  summary: "300px token calendar card with circular 36px day discs in 38px cells, today dot, range bands and [< Today >] header.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcCalendar } from "mygoui-tsx";',

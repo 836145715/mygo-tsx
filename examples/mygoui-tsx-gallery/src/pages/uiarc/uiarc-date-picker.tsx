@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Input-like date trigger with a token-styled calendar popup.",
+  summary: "44px trigger with calendar icon and rotating chevron opening a 20px-radius popup with bare calendar and Clear/Today footer.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDatePicker } from "mygoui-tsx";',
