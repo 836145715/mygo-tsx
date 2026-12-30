@@ -10,84 +10,6 @@ import (
 	"mygotsx/protocol"
 )
 
-type propRule struct {
-	keys map[string]bool
-}
-
-func keySet(keys ...string) map[string]bool {
-	m := make(map[string]bool, len(keys))
-	for _, k := range keys {
-		m[k] = true
-	}
-	return m
-}
-
-var commonProps = []string{
-	"style", "label", "disabled", "hidden",
-	"role", "checked", "mixed", "orientation", "focusGroup", "focusable", "group",
-	"accessSelected", "accessExpanded", "accessHidden",
-	"labelledBy", "describedBy", "description", "error", "invalid",
-	"range", "valueText", "step",
-}
-
-func appendKeys(base []string, extra ...string) map[string]bool {
-	all := append(append([]string(nil), base...), extra...)
-	return keySet(all...)
-}
-
-var allowedProps = map[string]map[string]bool{
-	"Box":            appendKeys(commonProps),
-	"Column":         appendKeys(commonProps),
-	"Row":            appendKeys(commonProps),
-	"TitleBar":       appendKeys(commonProps),
-	"ScrollView":     appendKeys(commonProps, "keepScrollbars", "scrollbar", "fadeEdges", "followEnd"),
-	"ButtonBase":     appendKeys(commonProps),
-	"ThemeProvider":  appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
-	"Text":           appendKeys(commonProps, "text"),
-	"RichText":       appendKeys(commonProps, "runs"),
-	"Button":         appendKeys(commonProps, "text"),
-	"Badge":          appendKeys(commonProps, "text"),
-	"Spinner":        appendKeys(commonProps),
-	"Divider":        appendKeys(commonProps),
-	"ErrorCard":      appendKeys(commonProps, "text"),
-	"Grid":           appendKeys(commonProps, "columns", "rows"),
-	"Split":          appendKeys(commonProps, "size", "orientation", "vertical", "percent"),
-	"Tabs":           appendKeys(commonProps, "labels", "selected"),
-	"TabsBase":       appendKeys(commonProps, "selected"),
-	"Sidebar":        appendKeys(commonProps, "items", "sections", "selected"),
-	"List":           appendKeys(commonProps, "items", "selected", "rowHeight"),
-	"Table":          appendKeys(commonProps, "items", "columns", "selected"),
-	"Tree":           appendKeys(commonProps, "items", "expanded", "selected"),
-	"Select":         appendKeys(commonProps, "options", "value"),
-	"ComboboxBase":   appendKeys(commonProps, "options", "value", "placeholder"),
-	"Toggle":         appendKeys(commonProps, "checked", "value"),
-	"Checkbox":       appendKeys(commonProps, "checked", "value"),
-	"Switch":         appendKeys(commonProps, "checked", "value"),
-	"CheckboxBase":   appendKeys(commonProps, "checked", "value"),
-	"SwitchBase":     appendKeys(commonProps, "checked", "value"),
-	"ToggleBase":     appendKeys(commonProps, "checked", "value"),
-	"RadioGroup":     appendKeys(commonProps, "value"),
-	"RadioBase":      appendKeys(commonProps, "value"),
-	"Slider":         appendKeys(commonProps, "value", "min", "max", "step"),
-	"Icon":           appendKeys(commonProps, "svg"),
-	"Image":          appendKeys(commonProps, "src", "fit"),
-	"Svg":            appendKeys(commonProps, "svg", "content", "src", "fit"),
-	"Canvas":         appendKeys(commonProps, "commands", "width", "height"),
-	"ShaderBox":      appendKeys(commonProps, "preset", "shader", "uniforms", "fps", "radius"),
-	"Draw":           appendKeys(commonProps, "layers", "bounds", "inset", "clip", "motion", "over"),
-	"Progress":       appendKeys(commonProps, "value"),
-	"Popover":        appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
-	"PopoverBase":    appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
-	"Overlay":        appendKeys(commonProps, "open", "anchor", "placement", "align", "offset", "anchorStyle", "edgeMargin", "matchWidth", "swallowOutside", "arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea", "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "backdrop", "backdropStyle", "motion"),
-	"OverlayTrigger": appendKeys(commonProps),
-	"Dialog":         appendKeys(commonProps, "open"),
-	"DialogBase":     appendKeys(commonProps, "open", "backdropStyle", "motion", "backdrop", "autoFocus"),
-	"Menu":           appendKeys(commonProps, "open", "items", "anchor"),
-	"Toast":          appendKeys(commonProps, "message", "title", "description", "type", "timeout", "id"),
-	"Shortcut":       appendKeys(commonProps, "key", "keyName", "hotkey", "mods"),
-	"Input":          appendKeys(commonProps, "value", "placeholder", "password", "multiline", "search", "maxLength", "readOnly", "rows"),
-}
-
 func (a *Adapter) propAllowed(rec *NodeRecord, key string) bool {
 	if a.opts.Widgets[rec.Type] != nil || rec.Type == "ErrorCard" {
 		return true
@@ -185,13 +107,6 @@ func (a *Adapter) setPropValue(rec *NodeRecord, key string, value any) {
 			fn(value)
 		}()
 	}
-}
-
-// controlledProps are the props whose native user edit can be answered by a
-// controlled JS writeback carrying a native-seq revision.
-var controlledProps = map[string]bool{
-	"value": true, "checked": true, "selected": true, "index": true,
-	"open": true, "size": true,
 }
 
 // applyProp writes one property into the node record's signals/maps. Unknown

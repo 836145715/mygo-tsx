@@ -15,8 +15,15 @@ import (
 // primitive/collection dispatch. It validates values and stores reactive
 // signals for the build-time bindings in applyAriaBindings.
 func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail func(string) error) (bool, error) {
-	switch key {
-	case "description", "error", "valueText":
+	if spec, ok := ariaStateProps[key]; ok {
+		return a.applyAriaStateProp(rec, key, spec, value, fail)
+	}
+	kind, ok := ariaPropKinds[key]
+	if !ok {
+		return false, nil
+	}
+	switch kind {
+	case ariaKindString:
 		str, ok := value.(string)
 		if !ok {
 			return true, fail(fmt.Sprintf("expected string, got %T", value))
@@ -27,7 +34,7 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 		return true, nil
-	case "invalid":
+	case ariaKindBool:
 		b, ok := value.(bool)
 		if !ok {
 			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
@@ -38,7 +45,7 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 		return true, nil
-	case "range":
+	case ariaKindRange:
 		minV, maxV, _, err := decodeRangeSpec(value)
 		if err != nil {
 			return true, fail(err.Error())
@@ -51,7 +58,7 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 		return true, nil
-	case "step":
+	case ariaKindPositiveNumber:
 		if rec.Type == "Slider" {
 			return false, nil // native Slider handles its own step prop
 		}
@@ -65,7 +72,7 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 		return true, nil
-	case "labelledBy":
+	case ariaKindNodeRefSingle:
 		if _, ok := value.(string); !ok {
 			ids, err := decodeNodeRefList(value)
 			if err != nil {
@@ -95,7 +102,7 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 			}
 		}
 		return true, nil
-	case "describedBy":
+	case ariaKindNodeRefList:
 		if _, ok := value.(string); !ok {
 			if _, err := decodeNodeRefList(value); err != nil {
 				return true, fail("describedBy: " + err.Error())
@@ -123,6 +130,59 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 		return true, nil
 	}
 	return false, nil
+}
+
+// applyAriaStateProp validates and applies the generated ariaStateProps table:
+// role, checked-state modifiers (mixed/access*), focusability/group presence
+// and orientation/focusGroup hints.
+func (a *Adapter) applyAriaStateProp(rec *NodeRecord, key string, spec ariaStateSpec, value any, fail func(string) error) (bool, error) {
+	var str string
+	var b bool
+	switch spec.Kind {
+	case ariaStateValueString:
+		var ok bool
+		str, ok = value.(string)
+		if !ok {
+			if spec.Target == ariaTargetRole {
+				return true, fail(fmt.Sprintf("expected role string, got %T", value))
+			}
+			return true, fail(fmt.Sprintf("expected string, got %T", value))
+		}
+	case ariaStateValueBool:
+		var ok bool
+		b, ok = value.(bool)
+		if !ok {
+			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+	case ariaStateValueOrientation:
+		var ok bool
+		str, ok = value.(string)
+		if !ok || (str != "horizontal" && str != "vertical") {
+			if spec.Target == ariaTargetFocusGroup {
+				return true, fail("focusGroup expects horizontal or vertical")
+			}
+			return true, fail("orientation expects horizontal or vertical")
+		}
+	default:
+		return false, nil
+	}
+	switch spec.Target {
+	case ariaTargetRole:
+		if _, ok := parseAccessRole(str); !ok {
+			return true, fail(fmt.Sprintf("unknown role %q", str))
+		}
+	case ariaTargetMixed:
+		rec.mixed().Set(b)
+	case ariaTargetAccessSelected:
+		rec.accessSel().Set(b)
+	case ariaTargetAccessExpanded:
+		rec.accessExp().Set(b)
+	case ariaTargetAccessHidden:
+		rec.accessHide().Set(b)
+	case ariaTargetFocusable, ariaTargetGroup, ariaTargetFocusGroup, ariaTargetOrientation:
+		// Validated presence hints; builder reads the stored props.
+	}
+	return true, nil
 }
 
 // applyAriaBindings wires the common accessibility props present at build time

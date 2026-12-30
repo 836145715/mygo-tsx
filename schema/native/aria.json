@@ -1,0 +1,687 @@
+{
+  "version": 1,
+  "description": "Single source for native accessibility/ARIA props, role aliases and orientation mappings between @mygo-tsx/core, adapter/mygo and MyGo ui.Element.",
+  "notes": [
+    "Component value props (value/selected/checked state) are declared in schema/native/props.json; accessible value text is valueText -> MyGo Element.Value and range now flows through Element.Range(min,max,now).",
+    "checked validation is shared with native controls in applyPrimitiveProp; the remaining state props are validated by the generated ariaStateProps table and bound by applyCommon/applyAriaBindings.",
+    "Complex relation/range update rules stay in hand-written applyAriaBindings/applyRelationRef/flushRelations; ariaPropKinds selects the encoder group and MyGo Element method."
+  ],
+  "orientations": [
+    {
+      "name": "horizontal",
+      "go": "ui.Horizontal"
+    },
+    {
+      "name": "vertical",
+      "go": "ui.Vertical"
+    },
+    {
+      "name": "both",
+      "go": "ui.Horizontal | ui.Vertical"
+    }
+  ],
+  "roles": [
+    {
+      "names": [
+        "none",
+        "presentation"
+      ],
+      "go": "ui.RoleNone"
+    },
+    {
+      "names": [
+        "group"
+      ],
+      "go": "ui.RoleGroup"
+    },
+    {
+      "names": [
+        "text"
+      ],
+      "go": "ui.RoleText"
+    },
+    {
+      "names": [
+        "button"
+      ],
+      "go": "ui.RoleButton"
+    },
+    {
+      "names": [
+        "checkbox"
+      ],
+      "go": "ui.RoleCheckBox"
+    },
+    {
+      "names": [
+        "switch"
+      ],
+      "go": "ui.RoleSwitch"
+    },
+    {
+      "names": [
+        "slider"
+      ],
+      "go": "ui.RoleSlider"
+    },
+    {
+      "names": [
+        "progressbar"
+      ],
+      "go": "ui.RoleProgress"
+    },
+    {
+      "names": [
+        "textbox",
+        "textfield"
+      ],
+      "go": "ui.RoleTextField"
+    },
+    {
+      "names": [
+        "image",
+        "img"
+      ],
+      "go": "ui.RoleImage"
+    },
+    {
+      "names": [
+        "scroll"
+      ],
+      "go": "ui.RoleScroll"
+    },
+    {
+      "names": [
+        "radiogroup"
+      ],
+      "go": "ui.RoleRadioGroup"
+    },
+    {
+      "names": [
+        "radio"
+      ],
+      "go": "ui.RoleRadio"
+    },
+    {
+      "names": [
+        "togglebutton"
+      ],
+      "go": "ui.RoleToggleButton"
+    },
+    {
+      "names": [
+        "toolbar"
+      ],
+      "go": "ui.RoleToolbar"
+    },
+    {
+      "names": [
+        "tablist"
+      ],
+      "go": "ui.RoleTabList"
+    },
+    {
+      "names": [
+        "tab"
+      ],
+      "go": "ui.RoleTab"
+    },
+    {
+      "names": [
+        "tabpanel"
+      ],
+      "go": "ui.RoleTabPanel"
+    },
+    {
+      "names": [
+        "list"
+      ],
+      "go": "ui.RoleList"
+    },
+    {
+      "names": [
+        "listitem"
+      ],
+      "go": "ui.RoleListItem"
+    },
+    {
+      "names": [
+        "listbox"
+      ],
+      "go": "ui.RoleListBox"
+    },
+    {
+      "names": [
+        "option"
+      ],
+      "go": "ui.RoleOption"
+    },
+    {
+      "names": [
+        "menu"
+      ],
+      "go": "ui.RoleMenu"
+    },
+    {
+      "names": [
+        "menuitem"
+      ],
+      "go": "ui.RoleMenuItem"
+    },
+    {
+      "names": [
+        "menuitemcheckbox"
+      ],
+      "go": "ui.RoleMenuItemCheckBox"
+    },
+    {
+      "names": [
+        "menuitemradio"
+      ],
+      "go": "ui.RoleMenuItemRadio"
+    },
+    {
+      "names": [
+        "menubar"
+      ],
+      "go": "ui.RoleMenuBar"
+    },
+    {
+      "names": [
+        "dialog"
+      ],
+      "go": "ui.RoleDialog"
+    },
+    {
+      "names": [
+        "alertdialog"
+      ],
+      "go": "ui.RoleAlertDialog"
+    },
+    {
+      "names": [
+        "popup"
+      ],
+      "go": "ui.RolePopup"
+    },
+    {
+      "names": [
+        "popupbutton",
+        "popup-button"
+      ],
+      "go": "ui.RolePopUpButton"
+    },
+    {
+      "names": [
+        "separator"
+      ],
+      "go": "ui.RoleSeparator"
+    },
+    {
+      "names": [
+        "status"
+      ],
+      "go": "ui.RoleStatus"
+    },
+    {
+      "names": [
+        "link"
+      ],
+      "go": "ui.RoleLink"
+    },
+    {
+      "names": [
+        "navigation"
+      ],
+      "go": "ui.RoleNavigation"
+    },
+    {
+      "names": [
+        "region"
+      ],
+      "go": "ui.RoleRegion"
+    },
+    {
+      "names": [
+        "form"
+      ],
+      "go": "ui.RoleForm"
+    },
+    {
+      "names": [
+        "heading"
+      ],
+      "go": "ui.RoleHeading"
+    },
+    {
+      "names": [
+        "tree"
+      ],
+      "go": "ui.RoleTree"
+    },
+    {
+      "names": [
+        "treeitem"
+      ],
+      "go": "ui.RoleTreeItem"
+    },
+    {
+      "names": [
+        "treegrid",
+        "tree-grid"
+      ],
+      "go": "ui.RoleTreeGrid"
+    },
+    {
+      "names": [
+        "grid"
+      ],
+      "go": "ui.RoleGrid"
+    },
+    {
+      "names": [
+        "table"
+      ],
+      "go": "ui.RoleTable"
+    },
+    {
+      "names": [
+        "row"
+      ],
+      "go": "ui.RoleRow"
+    },
+    {
+      "names": [
+        "cell"
+      ],
+      "go": "ui.RoleCell"
+    },
+    {
+      "names": [
+        "columnheader"
+      ],
+      "go": "ui.RoleColumnHeader"
+    },
+    {
+      "names": [
+        "rowheader"
+      ],
+      "go": "ui.RoleRowHeader"
+    },
+    {
+      "names": [
+        "alert"
+      ],
+      "go": "ui.RoleAlert"
+    },
+    {
+      "names": [
+        "log"
+      ],
+      "go": "ui.RoleLog"
+    },
+    {
+      "names": [
+        "timer"
+      ],
+      "go": "ui.RoleTimer"
+    },
+    {
+      "names": [
+        "search"
+      ],
+      "go": "ui.RoleSearch"
+    },
+    {
+      "names": [
+        "article"
+      ],
+      "go": "ui.RoleArticle"
+    },
+    {
+      "names": [
+        "main"
+      ],
+      "go": "ui.RoleMain"
+    },
+    {
+      "names": [
+        "banner"
+      ],
+      "go": "ui.RoleBanner"
+    },
+    {
+      "names": [
+        "contentinfo"
+      ],
+      "go": "ui.RoleContentInfo"
+    },
+    {
+      "names": [
+        "complementary"
+      ],
+      "go": "ui.RoleComplementary"
+    },
+    {
+      "names": [
+        "tooltip"
+      ],
+      "go": "ui.RoleTooltip"
+    },
+    {
+      "names": [
+        "combobox"
+      ],
+      "go": "ui.RoleComboBox"
+    },
+    {
+      "names": [
+        "menubutton"
+      ],
+      "go": "ui.RoleMenuButton"
+    },
+    {
+      "names": [
+        "meter"
+      ],
+      "go": "ui.RoleMeter"
+    },
+    {
+      "names": [
+        "stepper"
+      ],
+      "go": "ui.RoleStepper"
+    },
+    {
+      "names": [
+        "colorwell"
+      ],
+      "go": "ui.RoleColorWell"
+    },
+    {
+      "names": [
+        "splitter"
+      ],
+      "go": "ui.RoleSplitter"
+    },
+    {
+      "names": [
+        "disclosure"
+      ],
+      "go": "ui.RoleDisclosure"
+    },
+    {
+      "names": [
+        "deletion",
+        "del"
+      ],
+      "go": "ui.RoleDeletion"
+    },
+    {
+      "names": [
+        "insertion",
+        "ins"
+      ],
+      "go": "ui.RoleInsertion"
+    }
+  ],
+  "props": [
+    {
+      "name": "label",
+      "ts": "Reactive<string>",
+      "kind": "elementMethod",
+      "handler": "applyPrimitiveProp",
+      "encoder": "primitive",
+      "binding": "applyCommon / panelCommon -> Element.Label",
+      "mygoAPI": "Element.Label(reactive getter)",
+      "validation": "string",
+      "valid": "Label",
+      "invalid": 123
+    },
+    {
+      "name": "role",
+      "ts": "string",
+      "doc": "Native accessibility role name (e.g. \"group\", \"toolbar\", \"checkbox\", \"radio\", \"slider\").",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateRole",
+      "binding": "applyCommon / panelCommon -> Element.Role",
+      "mygoAPI": "Element.Role(parseAccessRole(v))",
+      "validation": "accessRole",
+      "valid": "button",
+      "invalid": "not-a-role"
+    },
+    {
+      "name": "checked",
+      "ts": "Reactive<boolean>",
+      "doc": "Checked/on state for style `checked` and accessibility state.",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "encoder": "primitive",
+      "binding": "rec.checked signal + Element.Checked (native Checkbox/Toggle/Switch bases bind checked themselves)",
+      "mygoAPI": "Element.Checked(reactive getter) / rec.checked()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "mixed",
+      "ts": "Reactive<boolean>",
+      "doc": "Partial selection; exposes aria-checked=\"mixed\" on checkboxes.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateBool",
+      "binding": "applyCommon -> Element.AccessMixed",
+      "mygoAPI": "Element.AccessMixed(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "orientation",
+      "ts": "\"horizontal\" | \"vertical\"",
+      "doc": "ARIA orientation (\"horizontal\" | \"vertical\") for a11y and FocusGroup layout hints.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateOrientation",
+      "binding": "applyCommon -> Element.Orientation; Split/Slider builders use parseOrientation",
+      "mygoAPI": "Element.Orientation(parseOrientation(v))",
+      "validation": "orientation",
+      "valid": "horizontal",
+      "invalid": "diagonal"
+    },
+    {
+      "name": "focusGroup",
+      "ts": "\"horizontal\" | \"vertical\"",
+      "doc": "Roving focus group axis: Tab enters once and arrows move within.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateOrientation",
+      "binding": "applyCommon -> Element.FocusGroup",
+      "mygoAPI": "Element.FocusGroup(parseOrientation(v))",
+      "validation": "orientation",
+      "valid": "horizontal",
+      "invalid": "diagonal"
+    },
+    {
+      "name": "focusable",
+      "ts": "Reactive<boolean>",
+      "doc": "Make a plain element focusable.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "statePresence",
+      "binding": "applyCommon -> Element.Focusable (presence-gated)",
+      "mygoAPI": "Element.Focusable()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "group",
+      "ts": "boolean",
+      "doc": "Marks the element as a style Group() hover/press scope.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "statePresence",
+      "binding": "applyCommon -> Element.Group (presence-gated)",
+      "mygoAPI": "Element.Group()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "accessSelected",
+      "ts": "Reactive<boolean>",
+      "doc": "Expose aria-selected state (does not apply the native Selected look).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateBool",
+      "binding": "applyCommon -> Element.AccessSelected",
+      "mygoAPI": "Element.AccessSelected(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "accessExpanded",
+      "ts": "Reactive<boolean>",
+      "doc": "Expose aria-expanded state.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateBool",
+      "binding": "applyCommon -> Element.Expanded",
+      "mygoAPI": "Element.Expanded(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "accessHidden",
+      "ts": "Reactive<boolean>",
+      "doc": "Hide this subtree from assistive technology while it still renders.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "stateBool",
+      "binding": "applyCommon -> Element.AccessHidden",
+      "mygoAPI": "Element.AccessHidden(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "labelledBy",
+      "ts": "Reactive<NodeReference | string>",
+      "doc": "Associated label element(s) via MyGo Element.LabelledBy (click focuses the\ncontrol). A string falls back to Element.Label text association.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticNodeRefSingle",
+      "binding": "applyAriaBindings/applyRelationRef/flushRelations -> Element.LabelledBy or Element.Label",
+      "mygoAPI": "Element.LabelledBy(target) / Element.Label(text getter)",
+      "validation": "nodeRefSingle",
+      "valid": "label-id",
+      "invalid": {}
+    },
+    {
+      "name": "describedBy",
+      "ts": "Reactive<NodeReference | string>",
+      "doc": "Describing element(s) via MyGo Element.DescribedBy (multiple allowed).\nA string maps to MyGo Element.Description text (aria-describedby text).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticNodeRefList",
+      "binding": "applyAriaBindings/applyRelationRef/flushRelations -> Element.DescribedBy or Element.Description",
+      "mygoAPI": "Element.DescribedBy(target) / Element.Description(text getter)",
+      "validation": "nodeRefList",
+      "valid": "hint-id",
+      "invalid": true
+    },
+    {
+      "name": "description",
+      "ts": "Reactive<string>",
+      "doc": "Accessible help text lines (MyGo Element.Description; reactive).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticString",
+      "binding": "applyAriaBindings -> Element.Description",
+      "mygoAPI": "Element.Description(func() string)",
+      "validation": "string",
+      "valid": "Helpful hint",
+      "invalid": 123
+    },
+    {
+      "name": "error",
+      "ts": "Reactive<string>",
+      "doc": "Error text; marks the element invalid and announces changes (MyGo Element.Error).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticString",
+      "binding": "applyAriaBindings -> Element.Error",
+      "mygoAPI": "Element.Error(func() string)",
+      "validation": "string",
+      "valid": "Invalid email",
+      "invalid": 123
+    },
+    {
+      "name": "invalid",
+      "ts": "Reactive<boolean>",
+      "doc": "Explicit invalid state without a message (MyGo Element.Invalid).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticBool",
+      "binding": "applyAriaBindings -> Element.Invalid",
+      "mygoAPI": "Element.Invalid(func() bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "range",
+      "ts": "Reactive<{ min: number; max: number; now: number }>",
+      "doc": "Accessible range/value (MyGo Element.Range: min/max/now; now is reactive\nwhen passed as a getter; changes to min/max rebuild the node).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticRange",
+      "binding": "applyAriaBindings -> Element.Range(min,max,now getter); min/max change bumps epoch",
+      "mygoAPI": "Element.Range(min, max, func() float64)",
+      "validation": "rangeSpec",
+      "valid": {
+        "min": 0,
+        "max": 100,
+        "now": 42
+      },
+      "invalid": {
+        "min": 10,
+        "max": 0,
+        "now": 5
+      }
+    },
+    {
+      "name": "valueText",
+      "ts": "Reactive<string>",
+      "doc": "Accessible value text (MyGo Element.Value, aria-valuetext).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticString",
+      "binding": "applyAriaBindings -> Element.Value",
+      "mygoAPI": "Element.Value(func() string)",
+      "validation": "string",
+      "valid": "42 percent",
+      "invalid": 123
+    },
+    {
+      "name": "step",
+      "ts": "Reactive<number>",
+      "doc": "Accessible step for custom sliders/steppers (MyGo Element.Step; Slider uses its native step).",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticPositiveNumber",
+      "binding": "applyAriaBindings -> Element.Step (non-Slider); Slider forwards to applyPrimitiveProp",
+      "mygoAPI": "Element.Step(float64)",
+      "validation": "positiveNumber",
+      "valid": 1,
+      "invalid": 0,
+      "invalidByComponent": {
+        "Slider": "x"
+      }
+    }
+  ]
+}

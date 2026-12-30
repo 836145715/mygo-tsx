@@ -1,0 +1,1595 @@
+{
+  "version": 1,
+  "description": "Single source for native/component props accepted by core host preparation, adapter/mygo validation and MyGo element binding. ARIA/accessibility props are defined in schema/native/aria.json and event handler props in schema/native/events.json; this file references both from common/component lists.",
+  "common": [
+    "style",
+    "label",
+    "disabled",
+    "hidden",
+    "role",
+    "checked",
+    "mixed",
+    "orientation",
+    "focusGroup",
+    "focusable",
+    "group",
+    "accessSelected",
+    "accessExpanded",
+    "accessHidden",
+    "labelledBy",
+    "describedBy",
+    "description",
+    "error",
+    "invalid",
+    "range",
+    "valueText",
+    "step"
+  ],
+  "controlled": [
+    "value",
+    "checked",
+    "selected",
+    "index",
+    "open",
+    "size"
+  ],
+  "commonTs": [
+    "style",
+    "ref",
+    "disabled",
+    "hidden",
+    "enter",
+    "exit",
+    "animate",
+    "matchId",
+    "key",
+    "children"
+  ],
+  "props": [
+    {
+      "name": "style",
+      "ts": "StyleSpec | (() => StyleSpec)",
+      "doc": "Style spec or a getter returning one. Fields inside a plain StyleSpec\nobject may also be getters (for example `{ h: () => open() ? 40 : 20 }`);\nthey are evaluated reactively in a single style effect. A field that\nevaluates to undefined is omitted (and a style getter returning undefined\nclears the style).",
+      "kind": "elementMethod",
+      "handler": "applyStyleProp",
+      "binding": "rec.styleID signal -> Element.Style / style table handle",
+      "mygoAPI": "Element.Style(compiled style.Attr or dynamic getter)",
+      "validation": "styleHandle",
+      "valid": 0,
+      "invalid": "bad"
+    },
+    {
+      "name": "ref",
+      "ts": "Ref",
+      "doc": "Imperative handle for this host element: { current } ref object or callback ref.",
+      "kind": "customHandler",
+      "handler": "core:host/entries HostNode.setRef",
+      "binding": "core JS host binding (not serialized to adapter)",
+      "mygoAPI": "none (NodeHandle calls bridge focusNode/setChangedNode/bounds/scroll actions)",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "disabled",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "applyCommon -> Element.Disabled; maybeRebuildForBinding on late add",
+      "mygoAPI": "Element.Disabled(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "hidden",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "applyCommon -> Element.Hidden; maybeRebuildForBinding on late add",
+      "mygoAPI": "Element.Hidden(reactive getter)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "enter",
+      "ts": "ConstantStyleSpec",
+      "doc": "Shorthand for style.enter (merged into the style bundle).",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "style enter attr via internStyle",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "exit",
+      "ts": "ConstantStyleSpec",
+      "doc": "Shorthand for style.exit.",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "style exit attr via internStyle",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "animate",
+      "ts": "AnimationSpec",
+      "doc": "Shorthand for style.animate.",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "style animate attr via internStyle",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "matchId",
+      "ts": "string | number",
+      "doc": "Shorthand for style.matchId.",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "style matchId attr via internStyle",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "key",
+      "ts": "string | number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp (Shortcut key) / JSX key consumed by core",
+      "binding": "rec.props + parseShortcut helpers",
+      "mygoAPI": "ui.Shortcut(mods, key, callback)",
+      "validation": "string",
+      "valid": "k",
+      "invalid": 123
+    },
+    {
+      "name": "index",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "custom widget prop / core CONTROLLED_KEYS",
+      "binding": "rec.nativeSeq revision check in applyPropRev; no builtin adapter handler",
+      "mygoAPI": "none (custom widgets via WidgetContext.PropSignal)",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "children",
+      "ts": "unknown",
+      "kind": "customHandler",
+      "handler": "core:host/mount children descriptors",
+      "binding": "core JS child reconciliation / OpInsertChild",
+      "mygoAPI": "Element.Children",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "keepScrollbars",
+      "ts": "Reactive<boolean>",
+      "kind": "directProp",
+      "handler": "applyOverlayProp validation / buildScrollViewNode",
+      "binding": "buildScrollViewNode if propBoolAny -> Element.KeepScrollbars(true)",
+      "mygoAPI": "Element.KeepScrollbars(bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "scrollbar",
+      "ts": "ScrollbarStyleSpec | (() => ScrollbarStyleSpec)",
+      "kind": "customHandler",
+      "handler": "applyOverlayProp validation / parseScrollbarStyle",
+      "binding": "buildScrollViewNode -> Element.ScrollbarStyle",
+      "mygoAPI": "Element.ScrollbarStyle(ui.ScrollbarStyle)",
+      "validation": "object",
+      "valid": {},
+      "invalid": "bad"
+    },
+    {
+      "name": "fadeEdges",
+      "ts": "Reactive<ScrollFadeSpec>",
+      "kind": "customHandler",
+      "handler": "applyScrollProp / parseScrollFade",
+      "binding": "rec.scrollFade signal -> attachScrollView native Mask fades",
+      "mygoAPI": "Element.Mask(ui.Mask...)",
+      "validation": "scrollFade",
+      "valid": true,
+      "invalid": {
+        "mode": "bogus"
+      }
+    },
+    {
+      "name": "followEnd",
+      "ts": "Reactive<boolean>",
+      "kind": "directProp",
+      "handler": "applyScrollProp",
+      "binding": "buildScrollViewNode -> Element.FollowEnd / late bind on built element",
+      "mygoAPI": "Element.FollowEnd()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "theme",
+      "ts": "Reactive<\"light\" | \"dark\" | \"inherit\">",
+      "kind": "customHandler",
+      "handler": "recomputeTheme",
+      "binding": "rec.theme signal -> ui.Themed / Context.SetTheme for windowTheme",
+      "mygoAPI": "ui.LightTheme/ui.DarkTheme/Themed",
+      "validation": "themeMode",
+      "valid": "light",
+      "invalid": "neon"
+    },
+    {
+      "name": "accent",
+      "ts": "Reactive<string>",
+      "kind": "customHandler",
+      "handler": "recomputeTheme",
+      "binding": "recomputeTheme -> Theme.WithAccent",
+      "mygoAPI": "ui.Theme.WithAccent(style.Color)",
+      "validation": "colorString",
+      "valid": "#ff0000",
+      "invalid": "not-a-color"
+    },
+    {
+      "name": "spacing",
+      "ts": "Reactive<number>",
+      "kind": "customHandler",
+      "handler": "recomputeTheme",
+      "binding": "recomputeTheme -> spacingThemeKey.With",
+      "mygoAPI": "ui.NewThemeKey / ThemeKey.With",
+      "validation": "number",
+      "valid": 3,
+      "invalid": "x"
+    },
+    {
+      "name": "palette",
+      "ts": "Reactive<Record<string, string | number>>",
+      "kind": "customHandler",
+      "handler": "recomputeTheme / applyThemePalette",
+      "binding": "recomputeTheme -> Theme fields",
+      "mygoAPI": "ui.Theme palette overrides",
+      "validation": "palette",
+      "valid": {},
+      "invalid": "x"
+    },
+    {
+      "name": "tokens",
+      "ts": "Reactive<Record<string, unknown>>",
+      "kind": "customHandler",
+      "handler": "recomputeTheme / mergeThemeTokens",
+      "binding": "recomputeTheme -> tokensThemeKey.With",
+      "mygoAPI": "ui.NewThemeKey / ThemeKey.With",
+      "validation": "object",
+      "valid": {},
+      "invalid": "x"
+    },
+    {
+      "name": "extendPalette",
+      "ts": "Reactive<Record<string, unknown>>",
+      "kind": "customHandler",
+      "handler": "recomputeTheme / mergeThemeTokens",
+      "binding": "recomputeTheme -> tokensThemeKey.With (merged after tokens)",
+      "mygoAPI": "ui.NewThemeKey / ThemeKey.With",
+      "validation": "object",
+      "valid": {},
+      "invalid": "x"
+    },
+    {
+      "name": "motion",
+      "ts": "Reactive<\"system\" | \"reduced\" | \"full\"> | OverlayMotionSpec | AnimationSpec",
+      "kind": "customHandler",
+      "handler": "applyThemeMotion / compileOverlayMotion / parseDrawMotion",
+      "binding": "ThemeProvider: Context.SetMotion; Overlay/DialogBase: compileOverlayMotion style attrs; Draw: parseDrawMotion",
+      "mygoAPI": "Context.SetMotion / ui.Animate / draw motion",
+      "validation": "motionSpec",
+      "valid": "system",
+      "invalid": "bogus",
+      "validByComponent": {
+        "Popover": {},
+        "PopoverBase": {},
+        "Overlay": {},
+        "DialogBase": {},
+        "Draw": {
+          "duration": 100
+        }
+      },
+      "invalidByComponent": {
+        "Popover": true,
+        "PopoverBase": true,
+        "Overlay": true,
+        "DialogBase": true,
+        "Draw": {}
+      },
+      "validRejectedByComponent": {
+        "ThemeProvider": true
+      }
+    },
+    {
+      "name": "reduceMotion",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyThemeMotion / parseThemeMotion",
+      "binding": "ThemeProvider only -> Context.SetMotion(reduced/system)",
+      "mygoAPI": "Context.SetMotion(ui.MotionReduced|ui.MotionSystem)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "windowTheme",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyPropRev ThemeProvider branch / buildWindowThemeProviderNode",
+      "binding": "Context.SetTheme for whole window",
+      "mygoAPI": "ui.Context.SetTheme",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "text",
+      "ts": "string | number | Signal<string | number> | (() => string | number)",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.text signal -> ui.Text/ui.Button/ui.Badge (Input aliases to value)",
+      "mygoAPI": "ui.Text / ui.Button / ui.Badge",
+      "validation": "string",
+      "valid": "Hello",
+      "invalid": 123
+    },
+    {
+      "name": "runs",
+      "ts": "Reactive<RichTextRun[]>",
+      "kind": "customHandler",
+      "handler": "applyRichTextProp / parseRichRuns",
+      "binding": "rec.richRuns signal -> buildRichTextNode (ui.RichText native spans)",
+      "mygoAPI": "ui.RichText / ui.Text / ui.Link",
+      "validation": "richRuns",
+      "valid": [],
+      "invalid": "x"
+    },
+    {
+      "name": "columns",
+      "ts": "Reactive<TrackSpec | TrackSpec[]> | TableColumnDef[]",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseTrackList (Grid) or parseTableColumns (Table)",
+      "binding": "Grid: rec.gridCols signal -> gridAttr s.Columns; Table: rec.tableCols signal",
+      "mygoAPI": "style.Columns / ui.Table",
+      "validation": "trackListOrTableColumns",
+      "valid": 1,
+      "invalid": true,
+      "validByComponent": {
+        "Grid": 1,
+        "Table": []
+      },
+      "invalidByComponent": {
+        "Grid": "bogus",
+        "Table": true
+      }
+    },
+    {
+      "name": "rows",
+      "ts": "Reactive<TrackSpec | TrackSpec[]> | Reactive<number>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp",
+      "binding": "Input: propSignal rows -> TextArea.Lines; Grid: rec.gridRows signal -> gridAttr s.Rows",
+      "mygoAPI": "ui.TextArea.Lines / style.Rows",
+      "validation": "positiveIntegerOrTrackList",
+      "valid": 2,
+      "invalid": 0,
+      "validByComponent": {
+        "Input": 2,
+        "Grid": 2
+      },
+      "invalidByComponent": {
+        "Input": 0,
+        "Grid": true
+      }
+    },
+    {
+      "name": "labels",
+      "ts": "Reactive<string[]>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseStringSlice",
+      "binding": "rec.labels signal -> buildTabsNode ui.Tabs",
+      "mygoAPI": "ui.Tabs(rec.index, labels...)",
+      "validation": "stringArray",
+      "valid": [
+        "One"
+      ],
+      "invalid": "x"
+    },
+    {
+      "name": "selected",
+      "ts": "Reactive<number> | Reactive<string>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "Tabs/TabsBase: rec.index; Select/Sidebar/List/Table/Tree: rec.selected",
+      "mygoAPI": "ui.Tabs index / Selectable selected signal",
+      "validation": "componentSelected",
+      "valid": 0,
+      "invalid": true,
+      "validByComponent": {
+        "Tabs": 0,
+        "TabsBase": 0,
+        "Sidebar": "a",
+        "List": "a",
+        "Table": "a",
+        "Tree": "a"
+      },
+      "invalidByComponent": {
+        "Tabs": "x",
+        "TabsBase": "x",
+        "Sidebar": 1,
+        "List": 1,
+        "Table": 1,
+        "Tree": 1
+      }
+    },
+    {
+      "name": "items",
+      "ts": "Reactive<ListItem[] | TableItem[] | TreeItem[] | SidebarItem[] | MenuItemDef[]>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseListItems/parseTableItems/parseTreeItems/parseSidebar/parseMenuItems",
+      "binding": "rec.listItems/tableItems/treeItems/sidebarItems/menuItems signals",
+      "mygoAPI": "ui.List / ui.Table / ui.Tree / ui.Sidebar / ui.Menu",
+      "validation": "itemsArray",
+      "valid": [],
+      "invalid": "x"
+    },
+    {
+      "name": "sections",
+      "ts": "Reactive<SidebarSection[]>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseSidebar",
+      "binding": "rec.sidebarItems signal",
+      "mygoAPI": "ui.Sidebar / ui.SidebarSection",
+      "validation": "sidebar",
+      "valid": [],
+      "invalid": "x"
+    },
+    {
+      "name": "rowHeight",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp validation / buildListNode",
+      "binding": "buildListNode -> ui.List.RowHeight",
+      "mygoAPI": "ui.List.RowHeight(float32)",
+      "validation": "number",
+      "valid": 32,
+      "invalid": "x"
+    },
+    {
+      "name": "expanded",
+      "ts": "string[]",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / toStringSlice (permissive)",
+      "binding": "rec.expandedSet -> ui.Tree.Expanded",
+      "mygoAPI": "ui.Tree.Expanded(*ui.Set[string])",
+      "validation": "stringArrayPermissive",
+      "valid": [
+        "node"
+      ],
+      "invalid": 123,
+      "invalidAccepted": true
+    },
+    {
+      "name": "options",
+      "ts": "Reactive<string[]>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseStringSlice",
+      "binding": "rec.options signal -> Select/ComboboxBase",
+      "mygoAPI": "ui.Select options getter / ComboboxBase items",
+      "validation": "stringArray",
+      "valid": [
+        "Alpha"
+      ],
+      "invalid": "x"
+    },
+    {
+      "name": "value",
+      "ts": "Reactive<string> | Reactive<number> | Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.value/rec.selected/rec.num/rec.checked by component",
+      "mygoAPI": "native control value signals (Input/Select/Combobox/Slider/Progress/Toggle/Checkbox/Switch/RadioGroup)",
+      "validation": "componentValue",
+      "valid": "Alpha",
+      "invalid": true,
+      "validByComponent": {
+        "Input": "Alpha",
+        "ComboboxBase": "Alpha",
+        "Select": "Alpha",
+        "Toggle": true,
+        "Checkbox": true,
+        "Switch": true,
+        "CheckboxBase": true,
+        "SwitchBase": true,
+        "ToggleBase": true,
+        "RadioGroup": "a",
+        "RadioBase": "a",
+        "Slider": 0.5,
+        "Progress": 0.5
+      },
+      "invalidByComponent": {
+        "Input": 1,
+        "ComboboxBase": 1,
+        "Select": 1,
+        "Toggle": "yes",
+        "Checkbox": "yes",
+        "Switch": "yes",
+        "CheckboxBase": "yes",
+        "SwitchBase": "yes",
+        "ToggleBase": "yes",
+        "RadioGroup": 1,
+        "RadioBase": 1,
+        "Slider": "x",
+        "Progress": "x"
+      },
+      "validRejectedByComponent": {
+        "CheckboxBase": true,
+        "SwitchBase": true,
+        "ToggleBase": true
+      }
+    },
+    {
+      "name": "min",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "Slider: rec.propSignal min -> floatProp lo getter",
+      "mygoAPI": "ui.SliderBase(lo getter)",
+      "validation": "number",
+      "valid": 0,
+      "invalid": "x"
+    },
+    {
+      "name": "max",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "Slider: rec.propSignal max -> floatProp hi getter",
+      "mygoAPI": "ui.SliderBase(hi getter)",
+      "validation": "number",
+      "valid": 100,
+      "invalid": "x"
+    },
+    {
+      "name": "size",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "Split: rec.size signal -> ui.Split variants; native change payload",
+      "mygoAPI": "ui.Split / SplitVertical / SplitPercent",
+      "validation": "number",
+      "valid": 240,
+      "invalid": "x"
+    },
+    {
+      "name": "vertical",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp validation / buildSplitNode",
+      "binding": "Split builder uses ui.SplitVertical*",
+      "mygoAPI": "ui.SplitVertical / ui.SplitVerticalPercent",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes",
+      "invalidAccepted": true
+    },
+    {
+      "name": "percent",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp validation / buildSplitNode",
+      "binding": "Split builder uses ui.Split*Percent",
+      "mygoAPI": "ui.SplitPercent / ui.SplitVerticalPercent",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "svg",
+      "ts": "Reactive<string>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp / ui.ParseSVG",
+      "binding": "rec.svg signal -> ui.Icon/ui.Image",
+      "mygoAPI": "ui.ParseSVG + ui.Icon/ui.Image",
+      "validation": "svgString",
+      "valid": "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+      "invalid": "not-svg"
+    },
+    {
+      "name": "content",
+      "ts": "Reactive<string>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp / ui.ParseSVG",
+      "binding": "Svg alias handled by core graphics.ts into svg; adapter shares svg handler",
+      "mygoAPI": "ui.ParseSVG + ui.Image",
+      "validation": "svgString",
+      "valid": "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+      "invalid": "not-svg"
+    },
+    {
+      "name": "src",
+      "ts": "Reactive<string>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp / parse SVG (Svg) or decodeImageProp (Image)",
+      "binding": "rec.svg signal (Svg) or rec.img signal (Image)",
+      "mygoAPI": "ui.ParseSVG / ui.DecodeImage + ui.Image",
+      "validation": "imageSrcOrSvg",
+      "valid": "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+      "invalid": "not-an-image"
+    },
+    {
+      "name": "fit",
+      "ts": "\"contain\" | \"cover\" | \"fill\" | \"scale-down\" | \"natural\"",
+      "kind": "directProp",
+      "handler": "applyMediaProp validation / applyImageFit",
+      "binding": "buildImageNode/buildSvgNode -> Image.Fit",
+      "mygoAPI": "ui.Image.Fit(ui.Contain|Cover|FillBox|ScaleDown|NaturalSize)",
+      "validation": "string",
+      "valid": "contain",
+      "invalid": true
+    },
+    {
+      "name": "commands",
+      "ts": "Reactive<CanvasCommand[]>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp / parseCanvasCommands",
+      "binding": "rec.canvasCmds/canvasVersion signals -> offscreen ui.Canvas + Repaint",
+      "mygoAPI": "ui.Canvas drawing commands",
+      "validation": "canvasCommands",
+      "valid": [],
+      "invalid": "x"
+    },
+    {
+      "name": "width",
+      "ts": "Reactive<number>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp",
+      "binding": "rec.canvasWidth signal (1..2048, area <= 4M pixels)",
+      "mygoAPI": "ui.Canvas.Resize/Repaint",
+      "validation": "canvasDimension",
+      "valid": 16,
+      "invalid": 0
+    },
+    {
+      "name": "height",
+      "ts": "Reactive<number>",
+      "kind": "customHandler",
+      "handler": "applyMediaProp",
+      "binding": "rec.canvasHeight signal (1..2048, area <= 4M pixels)",
+      "mygoAPI": "ui.Canvas.Resize/Repaint",
+      "validation": "canvasDimension",
+      "valid": 16,
+      "invalid": 0
+    },
+    {
+      "name": "preset",
+      "ts": "ShaderPreset",
+      "kind": "customHandler",
+      "handler": "applyShaderProp",
+      "binding": "rec.shaderPreset/compiled -> buildShaderBox",
+      "mygoAPI": "ui.ShaderBox custom shader",
+      "validation": "shaderPreset",
+      "valid": "shimmer",
+      "invalid": "bogus"
+    },
+    {
+      "name": "shader",
+      "ts": "string",
+      "kind": "customHandler",
+      "handler": "applyShaderProp",
+      "binding": "custom Kage source; requires TrustedShaders; empty clears",
+      "mygoAPI": "myshader.Compile / ui.ShaderBox",
+      "validation": "shaderSource",
+      "valid": "",
+      "invalid": 123
+    },
+    {
+      "name": "uniforms",
+      "ts": "Reactive<ShaderUniforms>",
+      "kind": "customHandler",
+      "handler": "applyShaderProp / validateShaderUniforms",
+      "binding": "rec.shaderUniforms -> shaderUniformsMap",
+      "mygoAPI": "ui.ShaderBox uniforms",
+      "validation": "object",
+      "valid": {},
+      "invalid": "x"
+    },
+    {
+      "name": "fps",
+      "ts": "number",
+      "kind": "customHandler",
+      "handler": "applyShaderProp",
+      "binding": "rec.shaderFPS capped 60",
+      "mygoAPI": "ui.ShaderBox frame pacing",
+      "validation": "positiveNumber",
+      "valid": 30,
+      "invalid": 0
+    },
+    {
+      "name": "radius",
+      "ts": "number",
+      "kind": "customHandler",
+      "handler": "applyShaderProp",
+      "binding": "rec.shaderRadius 0..256",
+      "mygoAPI": "ui.ShaderBox radius",
+      "validation": "shaderRadius",
+      "valid": 8,
+      "invalid": 300
+    },
+    {
+      "name": "layers",
+      "ts": "Reactive<DrawLayer[]>",
+      "kind": "customHandler",
+      "handler": "applyDrawProp / compileDrawSpec",
+      "binding": "rec.drawState compiled display list -> Paint/PaintOver",
+      "mygoAPI": "ui.Painter / Element.Draw / DrawOver",
+      "validation": "drawLayers",
+      "valid": [],
+      "invalid": "x"
+    },
+    {
+      "name": "bounds",
+      "ts": "Reactive<DrawBounds>",
+      "kind": "customHandler",
+      "handler": "applyDrawProp / compileDrawSpec / parseDrawBounds",
+      "binding": "drawState.spec.bounds",
+      "mygoAPI": "ui.Painter normalized bounds",
+      "validation": "drawBounds",
+      "valid": {},
+      "invalid": "x"
+    },
+    {
+      "name": "inset",
+      "ts": "Reactive<DrawInset>",
+      "kind": "customHandler",
+      "handler": "applyDrawProp / compileDrawSpec / parseDrawInset",
+      "binding": "drawState.spec.inset",
+      "mygoAPI": "ui.Painter normalized inset",
+      "validation": "drawInset",
+      "valid": 0,
+      "invalid": "x"
+    },
+    {
+      "name": "clip",
+      "ts": "Reactive<boolean | { radius?: number }>",
+      "kind": "customHandler",
+      "handler": "applyDrawProp / compileDrawSpec / parseDrawSpecClip",
+      "binding": "drawState.spec.clip",
+      "mygoAPI": "ui.Painter clip rect",
+      "validation": "drawClip",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "over",
+      "ts": "boolean",
+      "kind": "customHandler",
+      "handler": "applyDrawProp / compileDrawSpec",
+      "binding": "drawState.over selects Draw vs DrawOver paint",
+      "mygoAPI": "Element.DrawOver",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "open",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.open signal -> Dialog/DialogBase/Overlay/Menu; watchOpenChange emits change",
+      "mygoAPI": "ui.Dialog(rec.open) / menu open signal / overlay element",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "anchor",
+      "ts": "Reactive<string> | NodeReference | string | object | null",
+      "kind": "customHandler",
+      "handler": "applyOverlayProp / decodeNodeRefID",
+      "binding": "rec.anchor signal if string else propSignal NodeReference; overlay anchor builder",
+      "mygoAPI": "ui.Popover/Overlay anchor layout",
+      "validation": "overlayAnchor",
+      "valid": "anchor",
+      "invalid": true
+    },
+    {
+      "name": "placement",
+      "ts": "OverlayPlacement",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parsePlacement",
+      "binding": "rec.propSignals via storeOverlayProp; overlay builder placement",
+      "mygoAPI": "ui.Placement Side",
+      "validation": "overlayPlacement",
+      "valid": "bottom",
+      "invalid": "middle"
+    },
+    {
+      "name": "align",
+      "ts": "OverlayAlign",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parsePlacement",
+      "binding": "rec.propSignals via storeOverlayProp; overlay builder alignment",
+      "mygoAPI": "ui.Placement Align",
+      "validation": "overlayAlign",
+      "valid": "start",
+      "invalid": "left"
+    },
+    {
+      "name": "offset",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parsePlacement",
+      "binding": "rec.propSignals via storeOverlayProp; overlay builder offset",
+      "mygoAPI": "ui.Placement Offset",
+      "validation": "finiteNumber",
+      "valid": 4,
+      "invalid": "x"
+    },
+    {
+      "name": "anchorStyle",
+      "ts": "StyleSpec | (() => StyleSpec)",
+      "kind": "customHandler",
+      "handler": "applyStyleProp / applyAuxStyle",
+      "binding": "rec.anchorStyleID signal -> compiled aux style on anchor",
+      "mygoAPI": "Element.Style",
+      "validation": "auxStyle",
+      "valid": {},
+      "invalid": "bad"
+    },
+    {
+      "name": "edgeMargin",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp edgeMargin",
+      "mygoAPI": "overlay edge clamping",
+      "validation": "finiteNumber",
+      "valid": 4,
+      "invalid": "x"
+    },
+    {
+      "name": "matchWidth",
+      "ts": "Reactive<boolean>",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp matchWidth",
+      "mygoAPI": "overlay width matching",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "swallowOutside",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp swallowOutside",
+      "mygoAPI": "ui layer swallow outside press",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "arrow",
+      "ts": "boolean | OverlayArrowSpec",
+      "kind": "customHandler",
+      "handler": "applyOverlayProp / parseOverlayArrow",
+      "binding": "storeOverlayProp arrow; applyOverlayArrow draws on panel",
+      "mygoAPI": "Element.DrawOver arrow path",
+      "validation": "overlayArrow",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "triggerMode",
+      "ts": "OverlayTriggerMode",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp triggerMode",
+      "mygoAPI": "overlay trigger click/hover/manual",
+      "validation": "overlayTriggerMode",
+      "valid": "click",
+      "invalid": "bogus"
+    },
+    {
+      "name": "hoverDelay",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp hoverDelay",
+      "mygoAPI": "overlay hover timer",
+      "validation": "nonNegativeFinite",
+      "valid": 10,
+      "invalid": -1
+    },
+    {
+      "name": "leaveDelay",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp leaveDelay",
+      "mygoAPI": "overlay hover close timer",
+      "validation": "nonNegativeFinite",
+      "valid": 10,
+      "invalid": -1
+    },
+    {
+      "name": "safeHoverArea",
+      "ts": "boolean | number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp safeHoverArea",
+      "mygoAPI": "overlay hover grace area",
+      "validation": "boolOrNonNegativeNumber",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "closeOnScroll",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp closeOnScroll; build/overlay OnScroll handlers",
+      "mygoAPI": "Element.OnScroll dismissal",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "closeOnResize",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp closeOnResize",
+      "mygoAPI": "window resize dismissal",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "modal",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp modal",
+      "mygoAPI": "modal dialog layer / focus trap",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "focusTrap",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp focusTrap",
+      "mygoAPI": "modal dialog focus trap",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "autoFocus",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp autoFocus",
+      "mygoAPI": "Element.AutoFocus",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "x"
+    },
+    {
+      "name": "backdrop",
+      "ts": "boolean | string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / resolveColor",
+      "binding": "storeOverlayProp backdrop",
+      "mygoAPI": "overlay scrim element",
+      "validation": "boolOrColor",
+      "valid": true,
+      "invalid": "not-a-color"
+    },
+    {
+      "name": "backdropStyle",
+      "ts": "StyleSpec | (() => StyleSpec)",
+      "kind": "customHandler",
+      "handler": "applyStyleProp / applyAuxStyle",
+      "binding": "rec.backdropStyleID signal -> compiled aux style on scrim/backdrop",
+      "mygoAPI": "Element.Style",
+      "validation": "auxStyle",
+      "valid": {},
+      "invalid": "bad"
+    },
+    {
+      "name": "message",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / buildToast",
+      "binding": "rec.props -> ui.Toast Title fallback",
+      "mygoAPI": "ui.Toast{Title}",
+      "validation": "string",
+      "valid": "Saved",
+      "invalid": 123
+    },
+    {
+      "name": "title",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / buildToast",
+      "binding": "rec.props -> ui.Toast Title",
+      "mygoAPI": "ui.Toast{Title}",
+      "validation": "string",
+      "valid": "Saved",
+      "invalid": 123
+    },
+    {
+      "name": "type",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / buildToast",
+      "binding": "rec.props -> ui.Toast Type",
+      "mygoAPI": "ui.Toast{Type}",
+      "validation": "string",
+      "valid": "info",
+      "invalid": 123
+    },
+    {
+      "name": "timeout",
+      "ts": "number",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / buildToast",
+      "binding": "rec.props -> ui.Toast Timeout",
+      "mygoAPI": "ui.Toast{Timeout}",
+      "validation": "number",
+      "valid": 3000,
+      "invalid": "x"
+    },
+    {
+      "name": "id",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / buildToast",
+      "binding": "rec.props -> ui.Toast ID",
+      "mygoAPI": "ui.Toast{ID}",
+      "validation": "string",
+      "valid": "toast-1",
+      "invalid": 123
+    },
+    {
+      "name": "keyName",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parseShortcut",
+      "binding": "rec.props -> buildShortcutNode parseShortcut",
+      "mygoAPI": "ui.Shortcut(mods, key, callback)",
+      "validation": "shortcutKey",
+      "valid": "k",
+      "invalid": 123
+    },
+    {
+      "name": "hotkey",
+      "ts": "string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parseShortcut",
+      "binding": "rec.props -> buildShortcutNode parseShortcut",
+      "mygoAPI": "ui.Shortcut(mods, key, callback)",
+      "validation": "shortcutHotkey",
+      "valid": "ctrl+k",
+      "invalid": 123
+    },
+    {
+      "name": "mods",
+      "ts": "string[] | string",
+      "kind": "directProp",
+      "handler": "applyOverlayProp / parseShortcut",
+      "binding": "rec.props -> buildShortcutNode parseShortcut",
+      "mygoAPI": "ui.Modifiers",
+      "validation": "mods",
+      "valid": [],
+      "invalid": 123
+    },
+    {
+      "name": "placeholder",
+      "ts": "Reactive<string>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.placeholder signal -> TextInput/TextArea Placeholder",
+      "mygoAPI": "TextInput.Placeholder / TextArea.Placeholder",
+      "validation": "string",
+      "valid": "Type here",
+      "invalid": 123
+    },
+    {
+      "name": "password",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal password -> TextInput.Password reactive bool",
+      "mygoAPI": "TextInput.Password",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "multiline",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal multiline -> buildInputNode TextArea vs TextInput",
+      "mygoAPI": "ui.TextArea",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "search",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal search -> TextInput.Search",
+      "mygoAPI": "TextInput.Search",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "maxLength",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal maxLength -> TextInput/TextArea.MaxLength",
+      "mygoAPI": "TextInput.MaxLength / TextArea.MaxLength",
+      "validation": "nonNegativeInteger",
+      "valid": 10,
+      "invalid": -1
+    },
+    {
+      "name": "readOnly",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal readOnly -> TextInput/TextArea.ReadOnly",
+      "mygoAPI": "TextInput.ReadOnly / TextArea.ReadOnly",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    }
+  ],
+  "components": [
+    {
+      "name": "Box",
+      "extra": []
+    },
+    {
+      "name": "Column",
+      "extra": []
+    },
+    {
+      "name": "Row",
+      "extra": []
+    },
+    {
+      "name": "TitleBar",
+      "extra": []
+    },
+    {
+      "name": "ScrollView",
+      "extra": [
+        "keepScrollbars",
+        "scrollbar",
+        "fadeEdges",
+        "followEnd"
+      ]
+    },
+    {
+      "name": "ButtonBase",
+      "extra": []
+    },
+    {
+      "name": "ThemeProvider",
+      "extra": [
+        "theme",
+        "accent",
+        "spacing",
+        "palette",
+        "tokens",
+        "extendPalette",
+        "motion",
+        "reduceMotion",
+        "windowTheme"
+      ]
+    },
+    {
+      "name": "Text",
+      "extra": [
+        "text"
+      ]
+    },
+    {
+      "name": "RichText",
+      "extra": [
+        "runs"
+      ]
+    },
+    {
+      "name": "Button",
+      "extra": [
+        "text"
+      ]
+    },
+    {
+      "name": "Badge",
+      "extra": [
+        "text"
+      ]
+    },
+    {
+      "name": "Spinner",
+      "extra": []
+    },
+    {
+      "name": "Divider",
+      "extra": []
+    },
+    {
+      "name": "ErrorCard",
+      "extra": [
+        "text"
+      ]
+    },
+    {
+      "name": "Grid",
+      "extra": [
+        "columns",
+        "rows"
+      ]
+    },
+    {
+      "name": "Split",
+      "extra": [
+        "size",
+        "orientation",
+        "vertical",
+        "percent"
+      ]
+    },
+    {
+      "name": "Tabs",
+      "extra": [
+        "labels",
+        "selected"
+      ]
+    },
+    {
+      "name": "TabsBase",
+      "extra": [
+        "selected"
+      ]
+    },
+    {
+      "name": "Sidebar",
+      "extra": [
+        "items",
+        "sections",
+        "selected"
+      ]
+    },
+    {
+      "name": "List",
+      "extra": [
+        "items",
+        "selected",
+        "rowHeight"
+      ]
+    },
+    {
+      "name": "Table",
+      "extra": [
+        "items",
+        "columns",
+        "selected"
+      ]
+    },
+    {
+      "name": "Tree",
+      "extra": [
+        "items",
+        "expanded",
+        "selected"
+      ]
+    },
+    {
+      "name": "Select",
+      "extra": [
+        "options",
+        "value"
+      ]
+    },
+    {
+      "name": "ComboboxBase",
+      "extra": [
+        "options",
+        "value",
+        "placeholder"
+      ]
+    },
+    {
+      "name": "Toggle",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "Checkbox",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "Switch",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "CheckboxBase",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "SwitchBase",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "ToggleBase",
+      "extra": [
+        "checked",
+        "value"
+      ]
+    },
+    {
+      "name": "RadioGroup",
+      "extra": [
+        "value"
+      ]
+    },
+    {
+      "name": "RadioBase",
+      "extra": [
+        "value"
+      ]
+    },
+    {
+      "name": "Slider",
+      "extra": [
+        "value",
+        "min",
+        "max",
+        "step"
+      ]
+    },
+    {
+      "name": "Icon",
+      "extra": [
+        "svg"
+      ]
+    },
+    {
+      "name": "Image",
+      "extra": [
+        "src",
+        "fit"
+      ]
+    },
+    {
+      "name": "Svg",
+      "extra": [
+        "svg",
+        "content",
+        "src",
+        "fit"
+      ]
+    },
+    {
+      "name": "Canvas",
+      "extra": [
+        "commands",
+        "width",
+        "height"
+      ]
+    },
+    {
+      "name": "ShaderBox",
+      "extra": [
+        "preset",
+        "shader",
+        "uniforms",
+        "fps",
+        "radius"
+      ]
+    },
+    {
+      "name": "Draw",
+      "extra": [
+        "layers",
+        "bounds",
+        "inset",
+        "clip",
+        "motion",
+        "over"
+      ]
+    },
+    {
+      "name": "Progress",
+      "extra": [
+        "value"
+      ]
+    },
+    {
+      "name": "Popover",
+      "extra": [
+        "open",
+        "anchor",
+        "placement",
+        "align",
+        "offset",
+        "anchorStyle",
+        "edgeMargin",
+        "matchWidth",
+        "swallowOutside",
+        "arrow",
+        "triggerMode",
+        "hoverDelay",
+        "leaveDelay",
+        "safeHoverArea",
+        "closeOnScroll",
+        "closeOnResize",
+        "modal",
+        "focusTrap",
+        "autoFocus",
+        "backdrop",
+        "backdropStyle",
+        "motion"
+      ]
+    },
+    {
+      "name": "PopoverBase",
+      "extra": [
+        "open",
+        "anchor",
+        "placement",
+        "align",
+        "offset",
+        "anchorStyle",
+        "edgeMargin",
+        "matchWidth",
+        "swallowOutside",
+        "arrow",
+        "triggerMode",
+        "hoverDelay",
+        "leaveDelay",
+        "safeHoverArea",
+        "closeOnScroll",
+        "closeOnResize",
+        "modal",
+        "focusTrap",
+        "autoFocus",
+        "backdrop",
+        "backdropStyle",
+        "motion"
+      ]
+    },
+    {
+      "name": "Overlay",
+      "extra": [
+        "open",
+        "anchor",
+        "placement",
+        "align",
+        "offset",
+        "anchorStyle",
+        "edgeMargin",
+        "matchWidth",
+        "swallowOutside",
+        "arrow",
+        "triggerMode",
+        "hoverDelay",
+        "leaveDelay",
+        "safeHoverArea",
+        "closeOnScroll",
+        "closeOnResize",
+        "modal",
+        "focusTrap",
+        "autoFocus",
+        "backdrop",
+        "backdropStyle",
+        "motion"
+      ]
+    },
+    {
+      "name": "OverlayTrigger",
+      "extra": []
+    },
+    {
+      "name": "Dialog",
+      "extra": [
+        "open"
+      ]
+    },
+    {
+      "name": "DialogBase",
+      "extra": [
+        "open",
+        "backdropStyle",
+        "motion",
+        "backdrop",
+        "autoFocus"
+      ]
+    },
+    {
+      "name": "Menu",
+      "extra": [
+        "open",
+        "items",
+        "anchor"
+      ]
+    },
+    {
+      "name": "Toast",
+      "extra": [
+        "message",
+        "title",
+        "description",
+        "type",
+        "timeout",
+        "id"
+      ]
+    },
+    {
+      "name": "Shortcut",
+      "extra": [
+        "key",
+        "keyName",
+        "hotkey",
+        "mods"
+      ]
+    },
+    {
+      "name": "Input",
+      "extra": [
+        "value",
+        "placeholder",
+        "password",
+        "multiline",
+        "search",
+        "maxLength",
+        "readOnly",
+        "rows"
+      ]
+    }
+  ],
+  "handwritten": [
+    "applyStyleProp handles style/anchorStyle/backdropStyle style-handle resolution and aux style IDs (stylegen/style files are owned by Phase 3a and not generated here).",
+    "applyRichTextProp, applyMediaProp, applyScrollProp, applyDrawProp, applyShaderProp, applyOverlayProp and theme recompute stay hand-written custom encoders; schema metadata names the handler and MyGo API for each prop.",
+    "applyAriaProp handles generated ARIA encoder groups/state tables; span/relation resolution and reactive binding closures stay in applyAriaBindings/applyRelationRef/flushRelations.",
+    "Component-specific TS prop interfaces (InputProps, ScrollViewProps, Overlay*, etc.) and component-specific event handler signatures remain hand-written in packages/core/index.d.ts; CommonProps, EventPayload, NativeEventProps and AriaProps are generated."
+  ]
+}

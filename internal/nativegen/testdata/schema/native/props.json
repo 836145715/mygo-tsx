@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "description": "fixture native props schema",
+  "common": [
+    "style",
+    "label",
+    "role",
+    "checked",
+    "mixed",
+    "orientation",
+    "focusGroup",
+    "focusable",
+    "group",
+    "accessSelected",
+    "accessExpanded",
+    "accessHidden",
+    "labelledBy",
+    "describedBy",
+    "description",
+    "error",
+    "invalid",
+    "range",
+    "valueText",
+    "step"
+  ],
+  "controlled": [
+    "value"
+  ],
+  "commonTs": [
+    "style",
+    "ref",
+    "children"
+  ],
+  "props": [
+    {
+      "name": "style",
+      "ts": "StyleSpec | (() => StyleSpec)",
+      "doc": "Style spec or a getter returning one. Fields inside a plain StyleSpec\nobject may also be getters (for example `{ h: () => open() ? 40 : 20 }`);\nthey are evaluated reactively in a single style effect. A field that\nevaluates to undefined is omitted (and a style getter returning undefined\nclears the style).",
+      "kind": "elementMethod",
+      "handler": "applyStyleProp",
+      "binding": "rec.styleID signal -> Element.Style / style table handle",
+      "mygoAPI": "Element.Style(compiled style.Attr or dynamic getter)",
+      "validation": "styleHandle",
+      "valid": 0,
+      "invalid": "bad"
+    },
+    {
+      "name": "ref",
+      "ts": "Ref",
+      "doc": "Ref doc.",
+      "kind": "customHandler",
+      "handler": "core:ref",
+      "binding": "core",
+      "mygoAPI": "none",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "children",
+      "ts": "unknown",
+      "kind": "customHandler",
+      "handler": "core:children",
+      "binding": "core",
+      "mygoAPI": "Element.Children",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "value",
+      "ts": "Reactive<string> | Reactive<number> | Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.value/rec.selected/rec.num/rec.checked by component",
+      "mygoAPI": "native control value signals (Input/Select/Combobox/Slider/Progress/Toggle/Checkbox/Switch/RadioGroup)",
+      "validation": "componentValue",
+      "valid": "Alpha",
+      "invalid": true,
+      "validByComponent": {
+        "Box": "Alpha"
+      },
+      "invalidByComponent": {
+        "Box": 1
+      }
+    }
+  ],
+  "components": [
+    {
+      "name": "Box",
+      "extra": [
+        "value"
+      ]
+    },
+    {
+      "name": "Text",
+      "extra": []
+    }
+  ],
+  "handwritten": [
+    "fixture note"
+  ]
+}

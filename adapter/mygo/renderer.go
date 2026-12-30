@@ -210,12 +210,12 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		}
 	}
 	el = a.applyAriaBindings(rec, el)
-	if _, ok := rec.events["keydown"]; ok {
+	if _, ok := rec.events[nativeEventKeydown]; ok {
 		el = el.OnKey(func(k ui.KeyEvent) bool {
 			// Keydown dispatch is synchronous so a handler returning true or
 			// calling event.preventDefault() consumes the key before the native
 			// control or ancestor FocusGroup processes it.
-			res := a.dispatchEventResult(rec, "keydown", map[string]any{
+			res := a.dispatchEventResult(rec, nativeEventKeydown, map[string]any{
 				"type":   "keydown",
 				"target": rec.ID,
 				"key":    keyNameOf(k.Key),
@@ -226,16 +226,16 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			return consumed
 		})
 	}
-	_, hasPointer := rec.events["pointer"]
-	_, hasPointerMove := rec.events["pointermove"]
+	_, hasPointer := rec.events[nativeEventPointer]
+	_, hasPointerMove := rec.events[nativeEventPointermove]
 	if hasPointer || hasPointerMove {
 		el = el.OnPointer(func(ev ui.PointerEvent) {
 			payload := pointerPayload(rec, pointerKindName(ev.Kind), ev.X, ev.Y, ev.Window.X, ev.Window.Y, ev.Button, ev.Clicks, ev.Mods)
 			if hasPointer {
-				a.dispatchEvent(rec, "pointer", payload)
+				a.dispatchEvent(rec, nativeEventPointer, payload)
 			}
 			if hasPointerMove && ev.Kind == ui.PointerMove {
-				a.dispatchEvent(rec, "pointermove", payload)
+				a.dispatchEvent(rec, nativeEventPointermove, payload)
 			}
 		})
 	}
@@ -246,24 +246,24 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			if c := ui.Current(); c != nil {
 				mods = c.Modifiers()
 			}
-			a.dispatchEvent(rec, "pointermove", pointerPayload(rec, "move", x, y, wx, wy, 0, 0, mods))
+			a.dispatchEvent(rec, nativeEventPointermove, pointerPayload(rec, "move", x, y, wx, wy, 0, 0, mods))
 		})
 	}
-	_, hasEnter := rec.events["pointerenter"]
-	_, hasLeave := rec.events["pointerleave"]
+	_, hasEnter := rec.events[nativeEventPointerenter]
+	_, hasLeave := rec.events[nativeEventPointerleave]
 	if hasEnter || hasLeave {
 		el = el.OnHover(func(in bool) {
 			if in && hasEnter {
-				a.dispatchEvent(rec, "pointerenter", pointerPayload(rec, "enter", 0, 0, 0, 0, 0, 0, 0))
+				a.dispatchEvent(rec, nativeEventPointerenter, pointerPayload(rec, "enter", 0, 0, 0, 0, 0, 0, 0))
 			}
 			if !in && hasLeave {
-				a.dispatchEvent(rec, "pointerleave", pointerPayload(rec, "leave", 0, 0, 0, 0, 0, 0, 0))
+				a.dispatchEvent(rec, nativeEventPointerleave, pointerPayload(rec, "leave", 0, 0, 0, 0, 0, 0, 0))
 			}
 		})
 	}
-	if _, ok := rec.events["focuschange"]; ok {
+	if _, ok := rec.events[nativeEventFocuschange]; ok {
 		el = el.OnFocus(func(focused bool) {
-			a.dispatchEvent(rec, "focuschange", map[string]any{
+			a.dispatchEvent(rec, nativeEventFocuschange, map[string]any{
 				"type":   "focuschange",
 				"target": rec.ID,
 				"value":  focused,
@@ -292,14 +292,14 @@ func (a *Adapter) click(rec *NodeRecord, el ui.Element) ui.Element {
 	// children absorb presses before their ancestors, so always attaching
 	// OnClick to every Text/Box would stop clicks reaching a parent ButtonBase
 	// (or a native tab/row).
-	_, hasClick := rec.events["click"]
+	_, hasClick := rec.events[nativeEventClick]
 	toggleID := a.overlayToggleFor(rec)
 	if !hasClick && toggleID == 0 {
 		return el
 	}
 	return el.OnClick(func() {
 		if hasClick {
-			a.dispatchEvent(rec, "click", map[string]any{"type": "click", "target": rec.ID})
+			a.dispatchEvent(rec, nativeEventClick, map[string]any{"type": "click", "target": rec.ID})
 		}
 		if toggleID != 0 {
 			a.toggleOverlay(a.nodes[toggleID])
@@ -488,7 +488,7 @@ func (a *Adapter) applyImageFit(rec *NodeRecord, img *ui.ImageElement) {
 
 func (a *Adapter) watchBoolChange(rec *NodeRecord) {
 	watchNative(rec, a.gen.Load, rec.checked(), &rec.lastChecked, func(v bool, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -496,7 +496,7 @@ func (a *Adapter) watchBoolChange(rec *NodeRecord) {
 
 func (a *Adapter) watchIndexChange(rec *NodeRecord) {
 	watchNative(rec, a.gen.Load, rec.index(), &rec.lastIndex, func(v int, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -504,7 +504,7 @@ func (a *Adapter) watchIndexChange(rec *NodeRecord) {
 
 func (a *Adapter) watchOpenChange(rec *NodeRecord) {
 	watchNative(rec, a.gen.Load, rec.open(), &rec.lastOpen, func(v bool, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
