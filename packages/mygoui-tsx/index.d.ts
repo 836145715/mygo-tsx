@@ -534,6 +534,18 @@ export const Headless: {
   Progress: typeof HeadlessProgress;
   ScrollArea: typeof HeadlessScrollArea;
   Separator: typeof HeadlessSeparator;
+  CopyButton: typeof HeadlessCopyButton;
+  ConfirmMorph: typeof HeadlessConfirmMorph;
+  InputGroup: typeof HeadlessInputGroup;
+  ScrubInput: typeof HeadlessScrubInput;
+  InlineEdit: typeof HeadlessInlineEdit;
+  ShortcutRecorder: typeof HeadlessShortcutRecorder;
+  SearchTokens: typeof HeadlessSearchTokens;
+  TagInput: typeof HeadlessTagInput;
+  Rating: typeof HeadlessRating;
+  FileDropzone: typeof HeadlessFileDropzone;
+  FileUpload: typeof HeadlessFileUpload;
+  MultiSelect: typeof HeadlessMultiSelect;
 };
 
 // ---------------------------------------------------------------------------
@@ -569,6 +581,10 @@ export type UIArcIconName =
   | "Info"
   | "CheckCircle"
   | "AlertTriangle"
+  | "Star"
+  | "Copy"
+  | "Link"
+  | "Upload"
   | "Brand";
 export type UIArcIconSize = keyof typeof IconSizes | number;
 export type UIArcIconTone =
@@ -665,6 +681,25 @@ export const UIArc: {
   Progress: typeof UIArcProgress;
   ScrollArea: typeof UIArcScrollArea;
   Separator: typeof UIArcSeparator;
+  SearchInput: typeof UIArcSearchInput;
+  TextArea: typeof UIArcTextArea;
+  DecimalInput: typeof UIArcDecimalInput;
+  ScrubInput: typeof UIArcScrubInput;
+  Rating: typeof UIArcRating;
+  FileDropzone: typeof UIArcFileDropzone;
+  FileUpload: typeof UIArcFileUpload;
+  InlineEdit: typeof UIArcInlineEdit;
+  ShortcutRecorder: typeof UIArcShortcutRecorder;
+  MultiSelect: typeof UIArcMultiSelect;
+  TagInput: typeof UIArcTagInput;
+  CopyButton: typeof UIArcCopyButton;
+  Link: typeof UIArcLink;
+  ButtonGroup: typeof UIArcButtonGroup;
+  ActionButton: typeof UIArcActionButton;
+  SegmentedControl: typeof UIArcSegmentedControl;
+  ChipGroup: typeof UIArcChipGroup;
+  RadioCards: typeof UIArcRadioCards;
+  ConfirmMorph: typeof UIArcConfirmMorph;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -1385,3 +1420,377 @@ export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcIconButton(t: Tokens, reduceMotion?: boolean): StyleSpec;
+
+// ---------------------------------------------------------------------------
+// Forms & inputs wave 1 (Headless + UIArc)
+
+export interface HeadlessInputGroupProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  addonStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  search?: Reactive<boolean>;
+  clearable?: boolean;
+  clearLabel?: Reactive<string>;
+  prefix?: unknown;
+  suffix?: unknown;
+  onChange?: (value: string) => void;
+  onSubmit?: (value: string) => void;
+  onClear?: () => void;
+  onKeyDown?: (event: EventPayload) => void;
+  onFocusChange?: (event: EventPayload) => void;
+}
+
+export interface HeadlessScrubInputProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  gripStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  gripLabel?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  precision?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  format?: (value: number) => string;
+  onChange?: (value: number) => void;
+}
+
+export interface HeadlessInlineEditProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  displayStyle?: StyleSpec | (() => StyleSpec);
+  displayButtonStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  editing?: Reactive<boolean>;
+  defaultEditing?: boolean;
+  editLabel?: Reactive<string>;
+  saveLabel?: Reactive<string>;
+  cancelLabel?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: string) => void;
+  onSubmit?: (value: string) => void;
+  onEditingChange?: (editing: boolean) => void;
+}
+
+export interface HeadlessShortcutRecorderProps {
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  placeholder?: Reactive<string>;
+  recordLabel?: Reactive<string>;
+  recordingLabel?: Reactive<string>;
+  clearable?: boolean;
+  clearLabel?: Reactive<string>;
+  recording?: Reactive<boolean>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (shortcut: string) => void;
+  onRecordingChange?: (recording: boolean) => void;
+}
+export function formatShortcutEvent(event: EventPayload): string;
+
+export interface HeadlessSearchTokensProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  tokensStyle?: StyleSpec | (() => StyleSpec);
+  tokenStyle?: StyleSpec | (() => StyleSpec);
+  tokenTextStyle?: StyleSpec | (() => StyleSpec);
+  removeStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  tokens?: Reactive<string[]>;
+  defaultTokens?: string[];
+  allowDuplicates?: boolean;
+  maxTokens?: number;
+  clearLabel?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (tokens: string[]) => void;
+  onQueryChange?: (query: string) => void;
+  onSubmit?: (token: string) => void;
+}
+
+export interface HeadlessTagInputProps {
+  style?: StyleSpec | (() => StyleSpec);
+  fieldStyle?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  tagsStyle?: StyleSpec | (() => StyleSpec);
+  tagStyle?: StyleSpec | (() => StyleSpec);
+  tagTextStyle?: StyleSpec | (() => StyleSpec);
+  removeStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  value?: Reactive<string[]>;
+  defaultValue?: string[];
+  inputValue?: Reactive<string>;
+  defaultInputValue?: string;
+  maxTags?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (tags: string[]) => void;
+  onInputChange?: (text: string) => void;
+  renderTag?: (tag: string, remove: () => void) => unknown;
+}
+
+export interface HeadlessRatingProps {
+  style?: StyleSpec | (() => StyleSpec);
+  starStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  max?: Reactive<number>;
+  allowClear?: boolean;
+  readOnly?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: number) => void;
+  renderStar?: (index: number, active: () => boolean) => unknown;
+}
+
+export interface HeadlessFileDropzoneProps {
+  style?: StyleSpec | (() => StyleSpec);
+  zoneStyle?: StyleSpec | (() => StyleSpec);
+  hintStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  fileStyle?: StyleSpec | (() => StyleSpec);
+  fileTextStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  description?: Reactive<string>;
+  browseLabel?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  clearLabel?: Reactive<string>;
+  files?: Reactive<string[]>;
+  defaultFiles?: string[];
+  accept?: Reactive<string>;
+  multiple?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (files: string[]) => void;
+  onBrowse?: () => void;
+  onRemove?: (file: string) => void;
+  onClear?: () => void;
+  renderFile?: (file: string, remove: () => void) => unknown;
+}
+
+export type FileUploadStatus = "uploading" | "done" | "error";
+export interface FileUploadItem {
+  name: string;
+  progress: number;
+  status?: FileUploadStatus;
+  size?: string;
+}
+export interface FileUploadActions {
+  remove: () => void;
+  retry: () => void;
+}
+export interface HeadlessFileUploadProps {
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: StyleSpec | (() => StyleSpec);
+  nameStyle?: StyleSpec | (() => StyleSpec);
+  statusStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  browseStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  files?: Reactive<FileUploadItem[]>;
+  defaultValue?: FileUploadItem[];
+  browseLabel?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  clearLabel?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (items: FileUploadItem[]) => void;
+  onBrowse?: () => void;
+  onRemove?: (name: string) => void;
+  onRetry?: (name: string) => void;
+  renderFile?: (item: FileUploadItem, actions: FileUploadActions) => unknown;
+}
+
+export interface MultiSelectTriggerState {
+  values: () => string[];
+  summary: () => string;
+  open: () => boolean;
+  placeholder: () => string;
+}
+export interface MultiSelectOptionRenderState {
+  selected: () => boolean;
+}
+export interface HeadlessMultiSelectProps {
+  options: Reactive<string[]>;
+  value?: Reactive<string[]>;
+  defaultValue?: string[];
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (values: string[]) => void;
+  onOpenChange?: (open: boolean) => void;
+  renderTrigger?: (state: MultiSelectTriggerState) => unknown;
+  renderOption?: (option: string, state: MultiSelectOptionRenderState) => unknown;
+}
+
+export interface HeadlessCopyButtonState {
+  copied: () => boolean;
+  text: () => string;
+  label: () => string;
+  copy: () => void;
+}
+export interface HeadlessCopyButtonProps {
+  text: Reactive<string>;
+  label?: Reactive<string>;
+  copiedLabel?: Reactive<string>;
+  copied?: Reactive<boolean>;
+  defaultCopied?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  onCopy?: (text: string) => void;
+  onCopiedChange?: (copied: boolean) => void;
+  render?: (state: HeadlessCopyButtonState) => unknown;
+}
+
+export interface HeadlessConfirmMorphState {
+  armed: () => boolean;
+  label: () => string;
+  confirmLabel: () => string;
+  cancelLabel: () => string;
+  arm: () => void;
+  cancel: () => void;
+  confirm: () => void;
+}
+export interface HeadlessConfirmMorphProps {
+  label?: Reactive<string>;
+  confirmLabel?: Reactive<string>;
+  cancelLabel?: Reactive<string>;
+  armed?: Reactive<boolean>;
+  defaultArmed?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  onArm?: () => void;
+  onCancel?: () => void;
+  onConfirm?: () => void;
+  onArmedChange?: (armed: boolean) => void;
+  render?: (state: HeadlessConfirmMorphState) => unknown;
+}
+
+export function HeadlessInputGroup(props?: HeadlessInputGroupProps): unknown;
+export function HeadlessScrubInput(props?: HeadlessScrubInputProps): unknown;
+export function HeadlessInlineEdit(props?: HeadlessInlineEditProps): unknown;
+export function HeadlessShortcutRecorder(props?: HeadlessShortcutRecorderProps): unknown;
+export function HeadlessSearchTokens(props?: HeadlessSearchTokensProps): unknown;
+export function HeadlessTagInput(props?: HeadlessTagInputProps): unknown;
+export function HeadlessRating(props?: HeadlessRatingProps): unknown;
+export function HeadlessFileDropzone(props?: HeadlessFileDropzoneProps): unknown;
+export function HeadlessFileUpload(props?: HeadlessFileUploadProps): unknown;
+export function HeadlessMultiSelect(props: HeadlessMultiSelectProps): unknown;
+export function HeadlessCopyButton(props: HeadlessCopyButtonProps): unknown;
+export function HeadlessConfirmMorph(props?: HeadlessConfirmMorphProps): unknown;
+
+export interface UIArcSearchInputProps extends HeadlessInputGroupProps {}
+export interface UIArcTextAreaProps extends HeadlessInputProps {}
+export interface UIArcDecimalInputProps extends HeadlessNumberFieldProps {
+  decimals?: number;
+}
+export interface UIArcScrubInputProps extends HeadlessScrubInputProps {}
+export interface UIArcRatingProps extends HeadlessRatingProps {}
+export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {}
+export interface UIArcFileUploadProps extends HeadlessFileUploadProps {}
+export interface UIArcInlineEditProps extends HeadlessInlineEditProps {}
+export interface UIArcShortcutRecorderProps extends HeadlessShortcutRecorderProps {}
+export interface UIArcMultiSelectProps extends HeadlessMultiSelectProps {}
+export interface UIArcTagInputProps extends HeadlessTagInputProps {}
+export interface UIArcCopyButtonProps extends HeadlessCopyButtonProps {}
+export interface UIArcLinkProps extends ComponentBaseProps {
+  text?: string | number | (() => string | number);
+  children?: unknown;
+  href?: string;
+  onClick?: (event: EventPayload) => void;
+  onActivate?: (href: string) => void;
+}
+export interface UIArcButtonGroupProps extends ComponentBaseProps {
+  orientation?: "horizontal" | "vertical";
+  wrap?: boolean;
+  gap?: number;
+  children?: unknown;
+}
+export interface UIArcActionButtonProps extends UIArcButtonProps {
+  icon?: UIArcIconName;
+  iconOnly?: boolean;
+}
+export interface UIArcSegmentedControlProps
+  extends Omit<HeadlessToggleGroupProps, "mode" | "orientation"> {}
+export interface UIArcChipGroupProps extends HeadlessToggleGroupProps {}
+export interface UIArcRadioCardOption extends HeadlessRadioOption {
+  description?: string;
+}
+export interface UIArcRadioCardsProps
+  extends Omit<HeadlessRadioGroupProps, "items" | "renderItem"> {
+  items?: UIArcRadioCardOption[];
+  renderItem?: HeadlessRadioGroupProps["renderItem"];
+}
+export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {}
+
+export function UIArcSearchInput(props?: UIArcSearchInputProps): unknown;
+export function UIArcTextArea(props?: UIArcTextAreaProps): unknown;
+export function UIArcDecimalInput(props?: UIArcDecimalInputProps): unknown;
+export function UIArcScrubInput(props?: UIArcScrubInputProps): unknown;
+export function UIArcRating(props?: UIArcRatingProps): unknown;
+export function UIArcFileDropzone(props?: UIArcFileDropzoneProps): unknown;
+export function UIArcFileUpload(props?: UIArcFileUploadProps): unknown;
+export function UIArcInlineEdit(props?: UIArcInlineEditProps): unknown;
+export function UIArcShortcutRecorder(props?: UIArcShortcutRecorderProps): unknown;
+export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown;
+export function UIArcTagInput(props?: UIArcTagInputProps): unknown;
+export function UIArcCopyButton(props: UIArcCopyButtonProps): unknown;
+export function UIArcLink(props?: UIArcLinkProps): unknown;
+export function UIArcButtonGroup(props?: UIArcButtonGroupProps): unknown;
+export function UIArcActionButton(props?: UIArcActionButtonProps): unknown;
+export function UIArcSegmentedControl(props?: UIArcSegmentedControlProps): unknown;
+export function UIArcChipGroup(props?: UIArcChipGroupProps): unknown;
+export function UIArcRadioCards(props?: UIArcRadioCardsProps): unknown;
+export function UIArcConfirmMorph(props?: UIArcConfirmMorphProps): unknown;

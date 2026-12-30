@@ -43,6 +43,25 @@ export * from "./meter";
 export * from "./progress";
 export * from "./scroll-area";
 export * from "./separator";
+export * from "./search-input";
+export * from "./text-area";
+export * from "./decimal-input";
+export * from "./scrub-input";
+export * from "./rating";
+export * from "./file-dropzone";
+export * from "./file-upload";
+export * from "./inline-edit";
+export * from "./shortcut-recorder";
+export * from "./multi-select";
+export * from "./tag-input";
+export * from "./copy-button";
+export * from "./link";
+export * from "./button-group";
+export * from "./action-button";
+export * from "./segmented-control";
+export * from "./chip-group";
+export * from "./radio-cards";
+export * from "./confirm-morph";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -85,6 +104,25 @@ import { UIArcMeter } from "./meter";
 import { UIArcProgress } from "./progress";
 import { UIArcScrollArea } from "./scroll-area";
 import { UIArcSeparator } from "./separator";
+import { UIArcSearchInput } from "./search-input";
+import { UIArcTextArea } from "./text-area";
+import { UIArcDecimalInput } from "./decimal-input";
+import { UIArcScrubInput } from "./scrub-input";
+import { UIArcRating } from "./rating";
+import { UIArcFileDropzone } from "./file-dropzone";
+import { UIArcFileUpload } from "./file-upload";
+import { UIArcInlineEdit } from "./inline-edit";
+import { UIArcShortcutRecorder } from "./shortcut-recorder";
+import { UIArcMultiSelect } from "./multi-select";
+import { UIArcTagInput } from "./tag-input";
+import { UIArcCopyButton } from "./copy-button";
+import { UIArcLink } from "./link";
+import { UIArcButtonGroup } from "./button-group";
+import { UIArcActionButton } from "./action-button";
+import { UIArcSegmentedControl } from "./segmented-control";
+import { UIArcChipGroup } from "./chip-group";
+import { UIArcRadioCards } from "./radio-cards";
+import { UIArcConfirmMorph } from "./confirm-morph";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -128,4 +166,23 @@ export const UIArc = {
   Progress: UIArcProgress,
   ScrollArea: UIArcScrollArea,
   Separator: UIArcSeparator,
+  SearchInput: UIArcSearchInput,
+  TextArea: UIArcTextArea,
+  DecimalInput: UIArcDecimalInput,
+  ScrubInput: UIArcScrubInput,
+  Rating: UIArcRating,
+  FileDropzone: UIArcFileDropzone,
+  FileUpload: UIArcFileUpload,
+  InlineEdit: UIArcInlineEdit,
+  ShortcutRecorder: UIArcShortcutRecorder,
+  MultiSelect: UIArcMultiSelect,
+  TagInput: UIArcTagInput,
+  CopyButton: UIArcCopyButton,
+  Link: UIArcLink,
+  ButtonGroup: UIArcButtonGroup,
+  ActionButton: UIArcActionButton,
+  SegmentedControl: UIArcSegmentedControl,
+  ChipGroup: UIArcChipGroup,
+  RadioCards: UIArcRadioCards,
+  ConfirmMorph: UIArcConfirmMorph,
 };
