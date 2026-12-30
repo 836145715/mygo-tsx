@@ -9,6 +9,7 @@ import popconfirm from "./popconfirm";
 import reorderableList from "./reorderable-list";
 import sheet from "./sheet";
 import splitButton from "./split-button";
+import textMorph from "./text-morph";
 import treeTable from "./tree-table";
 import treeView from "./tree-view";
 import virtualList from "./virtual-list";
@@ -43,4 +44,5 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "uiarc-time-picker": timePicker,
   "uiarc-color-picker": colorPicker,
   "uiarc-color-well": colorWell,
+  "text-morph": textMorph,
 };

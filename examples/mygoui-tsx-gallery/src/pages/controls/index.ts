@@ -47,6 +47,13 @@ import rangeCalendar from "./range-calendar";
 import timePicker from "./time-picker";
 import input from "./input";
 import inputGroup from "./input-group";
+import swipeActions from "./swipe-actions";
+import longPress from "./long-press";
+import pullToRefresh from "./pull-to-refresh";
+import panZoom from "./pan-zoom";
+import dropZone from "./drop-zone";
+import motionGroup from "./motion-group";
+import textMorph from "./text-morph";
 import inlineEdit from "./inline-edit";
 import jsonViewer from "../uiarc/json-viewer";
 import kbd from "../uiarc/kbd";
@@ -155,6 +162,13 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "image-compare": imageCompare,
   input,
   "input-group": inputGroup,
+  "swipe-actions": swipeActions,
+  "long-press": longPress,
+  "pull-to-refresh": pullToRefresh,
+  "pan-zoom": panZoom,
+  "drop-zone": dropZone,
+  "motion-group": motionGroup,
+  "text-morph": textMorph,
   "inline-edit": inlineEdit,
   "json-viewer": jsonViewer,
   kbd,

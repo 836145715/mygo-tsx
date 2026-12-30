@@ -126,11 +126,11 @@ const HEADLESS_GROUPS: GroupEntry[] = [
     p("find-bar", "Find Bar", false),
   ]),
   g("gestures", "Gestures & Drop", false, [
-    p("swipe-actions", "Swipe Actions", false),
-    p("long-press", "Long Press", false),
-    p("pull-to-refresh", "Pull to Refresh", false),
-    p("pan-zoom", "Pan and Zoom", false),
-    p("drop-zone", "Drop Zone", false),
+    p("swipe-actions", "Swipe Actions", true),
+    p("long-press", "Long Press", true),
+    p("pull-to-refresh", "Pull to Refresh", true),
+    p("pan-zoom", "Pan and Zoom", true),
+    p("drop-zone", "Drop Zone", true),
   ]),
   g("editing", "Editing & Pickers", false, [
     p("calendar", "Calendar", true),
@@ -152,8 +152,8 @@ const HEADLESS_GROUPS: GroupEntry[] = [
     p("task-center", "Task Center", true),
   ]),
   g("motion", "Motion", false, [
-    p("motion-group", "Motion Group", false),
-    p("text-morph", "Text Morph", false),
+    p("motion-group", "Motion Group", true),
+    p("text-morph", "Text Morph", true),
   ]),
 ];
 
@@ -281,7 +281,7 @@ const UIARC_GROUPS: GroupEntry[] = [
     p("animated-counter", "Animated counter", true),
     p("text-shimmer", "Text shimmer", true),
     p("text-reveal", "Text reveal", true),
-    p("text-morph", "Text morph", false),
+    p("text-morph", "Text morph", true),
     p("slot-text", "Slot text", true),
   ]),
   g("charts", "Charts", true, [
