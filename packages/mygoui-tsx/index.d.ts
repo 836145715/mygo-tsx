@@ -598,6 +598,15 @@ export const Headless: {
   FileDropzone: typeof HeadlessFileDropzone;
   FileUpload: typeof HeadlessFileUpload;
   MultiSelect: typeof HeadlessMultiSelect;
+  CommandPalette: typeof HeadlessCommandPalette;
+  CommandMenu: typeof HeadlessCommandMenu;
+  CommandScope: typeof HeadlessCommandScope;
+  ContextActions: typeof HeadlessContextActions;
+  BottomSheet: typeof HeadlessBottomSheet;
+  ActionSheet: typeof HeadlessActionSheet;
+  FloatingPanel: typeof HeadlessFloatingPanel;
+  QuickPreview: typeof HeadlessQuickPreview;
+  TaskCenter: typeof HeadlessTaskCenter;
 };
 
 // ---------------------------------------------------------------------------
@@ -786,6 +795,12 @@ export const UIArc: {
   NotificationCenter: typeof UIArcNotificationCenter;
   Carousel: typeof UIArcCarousel;
   ImageCompare: typeof UIArcImageCompare;
+  Sheet: typeof UIArcSheet;
+  Popconfirm: typeof UIArcPopconfirm;
+  DropdownMenu: typeof UIArcDropdownMenu;
+  SplitButton: typeof UIArcSplitButton;
+  CommandPalette: typeof UIArcCommandPalette;
+  Flyout: typeof UIArcFlyout;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -1199,6 +1214,8 @@ export interface HeadlessPopoverProps {
   offset?: number;
   style?: StyleSpec | (() => StyleSpec);
   anchorStyle?: StyleSpec | (() => StyleSpec);
+  /** Override the popup panel accessibility role (e.g. "dialog"). */
+  role?: string;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -1390,6 +1407,347 @@ export interface HeadlessSeparatorProps {
   key?: string | number;
 }
 
+// Commands, contextual actions and panel family (Wave 2 overlays/menus)
+export interface CommandItem {
+  id?: string;
+  value?: string;
+  label: string;
+  group?: string;
+  description?: string;
+  shortcut?: string;
+  keywords?: string[];
+  disabled?: boolean;
+  danger?: boolean;
+  recent?: boolean;
+}
+export type CommandItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((item: CommandItem) => StyleSpec | (() => StyleSpec));
+export function resolveCommandItemStyle(
+  style: CommandItemStyle | undefined,
+  item: CommandItem
+): StyleSpec | (() => StyleSpec) | undefined;
+export interface CommandItemView {
+  item: CommandItem;
+  key: string;
+  group: string;
+  activeIndex: number;
+}
+export interface CommandGroupView {
+  title: string;
+  recent: boolean;
+  items: CommandItemView[];
+}
+export interface CommandScopeEntry {
+  id: string;
+  parent?: string;
+  label: string;
+  commands: CommandItem[];
+}
+export interface CommandScopeRegistration {
+  id: string;
+  parent?: string;
+  label: () => string;
+  commands: () => CommandItem[];
+}
+export interface CommandScope {
+  version: Signal<number>;
+  register(entry: CommandScopeRegistration): () => void;
+  entries(): CommandScopeEntry[];
+  pathOf(id: string): string;
+}
+export function createCommandScope(): CommandScope;
+export function asCommandItems(raw: unknown): CommandItem[];
+export function commandKey(item: CommandItem): string;
+export function commandValue(item: CommandItem): string;
+export function collectCommands(
+  direct: Reactive<CommandItem[]> | undefined,
+  scope: CommandScope | undefined
+): CommandItem[];
+export function commandMatches(item: CommandItem, query: string): boolean;
+export interface CommandGroupingInput {
+  items: CommandItem[];
+  query: string;
+  recentIds: string[];
+}
+export function groupCommands(input: CommandGroupingInput): CommandGroupView[];
+export function selectableCommands(groups: CommandGroupView[]): CommandItem[];
+
+export interface HeadlessCommandScopeProps {
+  scope: CommandScope;
+  id: string;
+  parent?: string;
+  label?: Reactive<string>;
+  commands: Reactive<CommandItem[]>;
+  disabled?: Reactive<boolean>;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+export interface HeadlessCommandPaletteProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  commands?: Reactive<CommandItem[]>;
+  scope?: CommandScope;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  inputLabel?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  recentIds?: Reactive<string[]>;
+  onRecentChange?: (ids: string[]) => void;
+  maxRecent?: number;
+  onSelect?: (value: string, item: CommandItem) => void;
+  emptyText?: Reactive<string>;
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  role?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  groupStyle?: StyleSpec | (() => StyleSpec);
+  groupLabelStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  shortcutStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionTextStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+export interface HeadlessCommandMenuProps {
+  label?: Reactive<string>;
+  menuLabel?: Reactive<string>;
+  commands?: Reactive<CommandItem[]>;
+  scope?: CommandScope;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  inputLabel?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  recentIds?: Reactive<string[]>;
+  onRecentChange?: (ids: string[]) => void;
+  maxRecent?: number;
+  onSelect?: (value: string, item: CommandItem) => void;
+  emptyText?: Reactive<string>;
+  onOpenChange?: (open: boolean) => void;
+  anchorStyle?: StyleSpec | (() => StyleSpec);
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  groupStyle?: StyleSpec | (() => StyleSpec);
+  groupLabelStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  shortcutStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export interface ContextActionItem extends MenuItemDef {
+  description?: string;
+  shortcut?: string;
+}
+export interface ContextActionsTargetState {
+  open: () => boolean;
+  toggle: () => void;
+  openNow: () => void;
+}
+export interface HeadlessContextActionsProps {
+  targetLabel: Reactive<string>;
+  items: Reactive<ContextActionItem[]>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  openOn?: "click" | "context" | "both";
+  renderTarget?: (state: ContextActionsTargetState) => unknown;
+  onOpenChange?: (open: boolean) => void;
+  onSelect?: (value: string, item: ContextActionItem) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  targetStyle?: StyleSpec | (() => StyleSpec);
+  menuStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  shortcutStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export type BottomSheetSide = "bottom" | "right" | "left";
+export interface HeadlessBottomSheetProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  side?: BottomSheetSide;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onOpenChange?: (open: boolean) => void;
+}
+export interface ActionSheetItem {
+  label: string;
+  value?: string;
+  description?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  separator?: boolean;
+}
+export interface HeadlessActionSheetProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  message?: Reactive<string>;
+  actions: Reactive<ActionSheetItem[]>;
+  cancelLabel?: Reactive<string>;
+  showCancel?: boolean;
+  onSelect?: (value: string, item: ActionSheetItem) => void;
+  onCancel?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  messageStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  itemLabelStyle?: StyleSpec | (() => StyleSpec);
+  itemDescriptionStyle?: StyleSpec | (() => StyleSpec);
+  cancelStyle?: StyleSpec | (() => StyleSpec);
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export interface HeadlessFloatingPanelProps {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  x?: Reactive<number>;
+  y?: Reactive<number>;
+  defaultX?: number;
+  defaultY?: number;
+  draggable?: boolean;
+  keyboardStep?: number;
+  triggerLabel?: Reactive<string>;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  onOpenChange?: (open: boolean) => void;
+  onPositionChange?: (x: number, y: number) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  handleStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+export interface HeadlessQuickPreviewProps {
+  triggerLabel: Reactive<string>;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top" | "left" | "right";
+  align?: "start" | "end";
+  offset?: number;
+  openOnHover?: boolean;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  onOpenChange?: (open: boolean) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+export interface TaskItem {
+  id?: string;
+  title: string;
+  description?: string;
+  status?: string;
+  progress?: number;
+}
+export interface HeadlessTaskCenterProps {
+  tasks: Reactive<TaskItem[]>;
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  triggerLabel?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  placement?: "bottom" | "top";
+  align?: "start" | "end";
+  offset?: number;
+  emptyText?: Reactive<string>;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  renderTask?: (task: TaskItem) => unknown;
+  onOpenChange?: (open: boolean) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  itemTitleStyle?: StyleSpec | (() => StyleSpec);
+  itemDescriptionStyle?: StyleSpec | (() => StyleSpec);
+  itemStatusStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+
+export function HeadlessCommandScope(props: HeadlessCommandScopeProps): unknown;
+export function HeadlessCommandPalette(props?: HeadlessCommandPaletteProps): unknown;
+export function HeadlessCommandMenu(props?: HeadlessCommandMenuProps): unknown;
+export function HeadlessContextActions(props: HeadlessContextActionsProps): unknown;
+export function HeadlessBottomSheet(props?: HeadlessBottomSheetProps): unknown;
+export function HeadlessActionSheet(props: HeadlessActionSheetProps): unknown;
+export function HeadlessFloatingPanel(props?: HeadlessFloatingPanelProps): unknown;
+export function HeadlessQuickPreview(props: HeadlessQuickPreviewProps): unknown;
+export function HeadlessTaskCenter(props: HeadlessTaskCenterProps): unknown;
+
 export function HeadlessInput(props: HeadlessInputProps): unknown;
 export function HeadlessField(props?: HeadlessFieldProps): unknown;
 export function HeadlessFieldset(props: HeadlessFieldsetProps): unknown;
@@ -1471,6 +1829,76 @@ export interface UIArcMeterProps extends HeadlessMeterProps {}
 export interface UIArcProgressProps extends HeadlessProgressProps {}
 export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}
 export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}
+export interface UIArcSheetProps extends HeadlessBottomSheetProps {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcPopconfirmProps
+  extends Omit<HeadlessPopoverProps, "anchor" | "children"> {
+  triggerLabel: Reactive<string>;
+  title?: Reactive<string>;
+  message?: Reactive<string>;
+  confirmLabel?: Reactive<string>;
+  cancelLabel?: Reactive<string>;
+  destructive?: boolean;
+  onConfirm?: () => void;
+  onCancel?: () => void;
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  messageStyle?: StyleSpec | (() => StyleSpec);
+  actionsStyle?: StyleSpec | (() => StyleSpec);
+  cancelStyle?: StyleSpec | (() => StyleSpec);
+  confirmStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcDropdownMenuProps
+  extends Omit<HeadlessContextActionsProps, "targetLabel"> {
+  label?: Reactive<string>;
+  targetLabel?: Reactive<string>;
+}
+export interface UIArcSplitButtonProps {
+  label?: Reactive<string>;
+  primaryLabel?: Reactive<string>;
+  items: Reactive<ContextActionItem[]>;
+  variant?: ButtonVariant;
+  size?: LooseSize;
+  menuLabel?: Reactive<string>;
+  onClick?: (event: EventPayload) => void;
+  onPrimary?: () => void;
+  onSelect?: (value: string, item: ContextActionItem) => void;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  disabled?: Reactive<boolean>;
+  style?: StyleSpec | (() => StyleSpec);
+  primaryStyle?: StyleSpec | (() => StyleSpec);
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+  menuStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  itemLabelStyle?: StyleSpec | (() => StyleSpec);
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  shortcutStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export interface UIArcCommandPaletteProps
+  extends Omit<HeadlessCommandPaletteProps, "triggerStyle"> {
+  triggerLabel?: Reactive<string>;
+  triggerStyle?: StyleSpec | (() => StyleSpec);
+}
+export interface UIArcFlyoutProps
+  extends Omit<HeadlessPopoverProps, "children"> {
+  triggerLabel?: Reactive<string>;
+  title?: Reactive<string>;
+  description?: Reactive<string>;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  children?: unknown;
+}
 
 export function UIArcInput(props: UIArcInputProps): unknown;
 export function UIArcField(props?: UIArcFieldProps): unknown;
@@ -1502,6 +1930,12 @@ export function UIArcMeter(props: UIArcMeterProps): unknown;
 export function UIArcProgress(props: UIArcProgressProps): unknown;
 export function UIArcScrollArea(props?: UIArcScrollAreaProps): unknown;
 export function UIArcSeparator(props?: UIArcSeparatorProps): unknown;
+export function UIArcSheet(props?: UIArcSheetProps): unknown;
+export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown;
+export function UIArcDropdownMenu(props: UIArcDropdownMenuProps): unknown;
+export function UIArcSplitButton(props: UIArcSplitButtonProps): unknown;
+export function UIArcCommandPalette(props?: UIArcCommandPaletteProps): unknown;
+export function UIArcFlyout(props: UIArcFlyoutProps): unknown;
 export function uiarcInputFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcPanelFace(t: Tokens, reduceMotion?: boolean): StyleSpec;
 export function uiarcRowFace(t: Tokens, reduceMotion?: boolean): StyleSpec;

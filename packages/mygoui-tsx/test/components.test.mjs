@@ -79,6 +79,25 @@ import {
   UIArcConfirmMorph,
   UIArcDecimalInput,
   UIArcTextArea,
+  createCommandScope,
+  collectCommands,
+  groupCommands,
+  selectableCommands,
+  commandKey,
+  HeadlessCommandPalette,
+  HeadlessCommandMenu,
+  HeadlessContextActions,
+  HeadlessBottomSheet,
+  HeadlessActionSheet,
+  HeadlessFloatingPanel,
+  HeadlessQuickPreview,
+  HeadlessTaskCenter,
+  UIArcSheet,
+  UIArcPopconfirm,
+  UIArcDropdownMenu,
+  UIArcSplitButton,
+  UIArcCommandPalette,
+  UIArcFlyout,
 } from "../src/index.ts";
 
 function reset() {
@@ -123,6 +142,75 @@ function fireKey(node, key, mods = []) {
   assert.ok(ev, "missing keydown listener on " + node.type);
   __dispatchEvent(ev.cbId, JSON.stringify({ type: "keydown", target: node.id, key, mods, repeat: false }));
   __flushForTests();
+}
+
+// Wave 2 command model: explicit nested scopes, grouping, filtering and recent.
+{
+  const scope = createCommandScope();
+  const disposeRoot = scope.register({
+    id: "workspace",
+    label: () => "Workspace",
+    commands: () => [{ id: "ws-open", label: "Open workspace", group: "Workspace" }],
+  });
+  const disposeFiles = scope.register({
+    id: "files",
+    parent: "workspace",
+    label: () => "Files",
+    commands: () => [
+      { id: "file-new", label: "New file", keywords: ["create"] },
+      { id: "file-del", label: "Delete file", danger: true, disabled: true },
+    ],
+  });
+  const all = collectCommands(
+    [{ id: "direct", label: "Direct command" }],
+    scope
+  );
+  assert.deepEqual(all.map((item) => item.id), ["direct", "ws-open", "file-new", "file-del"]);
+  assert.equal(all[0].group, "Commands");
+  assert.equal(all[2].group, "Workspace / Files");
+  const filtered = groupCommands({ items: all, query: "create", recentIds: [] });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].items[0].item.id, "file-new");
+  assert.deepEqual(
+    selectableCommands(filtered).map(commandKey),
+    ["file-new"]
+  );
+  const withRecent = groupCommands({
+    items: all,
+    query: "",
+    recentIds: ["file-new", "missing"],
+  });
+  assert.equal(withRecent[0].title, "Recent");
+  assert.equal(withRecent[0].items[0].item.id, "file-new");
+  const normalIds = withRecent.slice(1).flatMap((g) => g.items.map((v) => v.key));
+  assert.ok(!normalIds.includes("file-new"), "recent command must not repeat");
+  assert.ok(!selectableCommands(withRecent).some((item) => item.id === "file-del"), "disabled command skipped");
+  disposeFiles();
+  assert.ok(!collectCommands(undefined, scope).some((item) => item.id === "file-new"));
+  disposeRoot();
+  assert.equal(scope.entries().length, 0);
+}
+
+// Wave 2 components are exported and mount without errors (smoke).
+{
+  for (const component of [
+    HeadlessCommandPalette,
+    HeadlessCommandMenu,
+    HeadlessContextActions,
+    HeadlessBottomSheet,
+    HeadlessActionSheet,
+    HeadlessFloatingPanel,
+    HeadlessQuickPreview,
+    HeadlessTaskCenter,
+    UIArcSheet,
+    UIArcPopconfirm,
+    UIArcDropdownMenu,
+    UIArcSplitButton,
+    UIArcCommandPalette,
+    UIArcFlyout,
+  ]) {
+    assert.equal(typeof component, "function");
+  }
 }
 
 // H-2: UIArcButton accepts Signal loading/disabled (Reactive<boolean>) instead

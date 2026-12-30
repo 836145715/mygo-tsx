@@ -96,6 +96,12 @@ export * from "./comment-thread";
 export * from "./notification-center";
 export * from "./carousel";
 export * from "./image-compare";
+export * from "./sheet";
+export * from "./popconfirm";
+export * from "./dropdown-menu";
+export * from "./split-button";
+export * from "./command-palette";
+export * from "./flyout";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -191,6 +197,12 @@ import { UIArcCommentThread } from "./comment-thread";
 import { UIArcNotificationCenter } from "./notification-center";
 import { UIArcCarousel } from "./carousel";
 import { UIArcImageCompare } from "./image-compare";
+import { UIArcSheet } from "./sheet";
+import { UIArcPopconfirm } from "./popconfirm";
+import { UIArcDropdownMenu } from "./dropdown-menu";
+import { UIArcSplitButton } from "./split-button";
+import { UIArcCommandPalette } from "./command-palette";
+import { UIArcFlyout } from "./flyout";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -287,4 +299,10 @@ export const UIArc = {
   NotificationCenter: UIArcNotificationCenter,
   Carousel: UIArcCarousel,
   ImageCompare: UIArcImageCompare,
+  Sheet: UIArcSheet,
+  Popconfirm: UIArcPopconfirm,
+  DropdownMenu: UIArcDropdownMenu,
+  SplitButton: UIArcSplitButton,
+  CommandPalette: UIArcCommandPalette,
+  Flyout: UIArcFlyout,
 };

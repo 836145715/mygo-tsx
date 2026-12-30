@@ -13,6 +13,8 @@ export interface HeadlessPopoverProps {
   offset?: number;
   style?: StyleSpec | (() => StyleSpec);
   anchorStyle?: StyleSpec | (() => StyleSpec);
+  /** Override the popup panel accessibility role (e.g. "dialog"). */
+  role?: string;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -43,15 +45,21 @@ export function HeadlessPopover(props: HeadlessPopoverProps = {}): unknown {
     }
     return strOf(props.label || "Open");
   };
+  const panelLabel = (): string => {
+    if (props.label !== undefined) return strOf(props.label);
+    return anchor();
+  };
   return (
     <PopoverBase
       anchor={anchor}
+      label={panelLabel}
       open={ctrl.read}
       placement={props.placement}
       align={props.align}
       offset={props.offset}
       style={props.style}
       anchorStyle={props.anchorStyle}
+      role={props.role}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}

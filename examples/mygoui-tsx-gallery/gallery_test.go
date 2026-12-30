@@ -516,7 +516,7 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("click nav-workspace: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 44/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus and Display are real, while remaining groups are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 53/86 Headless examples implemented; Controls, Inputs & Forms, Pickers, Disclosure & Navigation, Overlays & Menus, Display, Commands & Search, Editing & Pickers and Panels & Activity are real, while remaining groups are navigation placeholders.") &&
 			tt.HasText("Workspace is listed in the mirrored mygoui Headless navigation.")
 	}, "placeholder Workspace page")
 	if !tt.HasText("TODO") {
@@ -1015,7 +1015,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-calendar: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 83/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 89/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
 			tt.HasText("Calendar is listed in the mirrored mygoui UIArc navigation.")
 	}, "UIArc Calendar placeholder")
 	if !tt.HasText("TODO") {

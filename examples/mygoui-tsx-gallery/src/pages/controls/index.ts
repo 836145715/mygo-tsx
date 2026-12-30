@@ -1,6 +1,7 @@
 import type { ControlPageModule } from "./types";
 import accordion from "./accordion";
 import alert from "../uiarc/alert";
+import actionSheet from "./action-sheet";
 import alertDialog from "./alert-dialog";
 import animatedCounter from "../uiarc/animated-counter";
 import autocomplete from "./autocomplete";
@@ -8,6 +9,7 @@ import avatar from "./avatar";
 import badge from "../uiarc/badge";
 import badgeAnchor from "../uiarc/badge-anchor";
 import banner from "../uiarc/banner";
+import bottomSheet from "./bottom-sheet";
 import button from "./button";
 import callout from "../uiarc/callout";
 import cardAndSurface from "../uiarc/card-and-surface";
@@ -19,6 +21,10 @@ import codeBlockAndSnippet from "../uiarc/code-block-and-snippet";
 import collapsible from "./collapsible";
 import combobox from "./combobox";
 import commentThread from "../uiarc/comment-thread";
+import commandMenu from "./command-menu";
+import commandPalette from "./command-palette";
+import commandScope from "./command-scope";
+import contextActions from "./context-actions";
 import contextMenu from "./context-menu";
 import dialog from "./dialog";
 import diffViewer from "../uiarc/diff-viewer";
@@ -27,6 +33,7 @@ import emptyStateAndResult from "../uiarc/empty-state-and-result";
 import expandableCard from "../uiarc/expandable-card";
 import field from "./field";
 import fieldset from "./fieldset";
+import floatingPanel from "./floating-panel";
 import form from "./form";
 import imageCompare from "../uiarc/image-compare";
 import input from "./input";
@@ -49,6 +56,7 @@ import popover from "./popover";
 import previewCard from "./preview-card";
 import progress from "./progress";
 import progressCircleAndSpinner from "../uiarc/progress-circle-and-spinner";
+import quickPreview from "./quick-preview";
 import radioGroup from "./radio-group";
 import scrubInput from "./scrub-input";
 import scrollArea from "./scroll-area";
@@ -66,6 +74,7 @@ import tag from "../uiarc/tag";
 import textReveal from "../uiarc/text-reveal";
 import textShimmer from "../uiarc/text-shimmer";
 import timeline from "../uiarc/timeline";
+import taskCenter from "./task-center";
 import toast from "./toast";
 import toastStack from "../uiarc/toast-stack";
 import toggle from "./toggle";
@@ -94,6 +103,7 @@ export * from "./types";
 export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   accordion,
   alert,
+  "action-sheet": actionSheet,
   "alert-dialog": alertDialog,
   "animated-counter": animatedCounter,
   autocomplete,
@@ -101,6 +111,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   badge,
   "badge-anchor": badgeAnchor,
   banner,
+  "bottom-sheet": bottomSheet,
   button,
   callout,
   "card-and-surface": cardAndSurface,
@@ -112,6 +123,10 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   collapsible,
   combobox,
   "comment-thread": commentThread,
+  "command-menu": commandMenu,
+  "command-palette": commandPalette,
+  "command-scope": commandScope,
+  "context-actions": contextActions,
   "context-menu": contextMenu,
   dialog,
   "diff-viewer": diffViewer,
@@ -120,6 +135,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "expandable-card": expandableCard,
   field,
   fieldset,
+  "floating-panel": floatingPanel,
   form,
   "image-compare": imageCompare,
   input,
@@ -142,6 +158,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "preview-card": previewCard,
   progress,
   "progress-circle-and-spinner": progressCircleAndSpinner,
+  "quick-preview": quickPreview,
   "radio-group": radioGroup,
   "scrub-input": scrubInput,
   "scroll-area": scrollArea,
@@ -159,6 +176,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "text-reveal": textReveal,
   "text-shimmer": textShimmer,
   timeline,
+  "task-center": taskCenter,
   toast,
   "toast-stack": toastStack,
   toggle,
