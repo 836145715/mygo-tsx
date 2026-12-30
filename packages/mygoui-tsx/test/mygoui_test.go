@@ -12,7 +12,7 @@ func TestMygouiSuites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"theme.test.mjs", "components.test.mjs"} {
+	for _, name := range []string{"theme.test.mjs", "components.test.mjs", "compositions.test.mjs"} {
 		name := name
 		t.Run(name, func(t *testing.T) {
 			err := corebuild.RunTest(root, corebuild.TestOptions{
