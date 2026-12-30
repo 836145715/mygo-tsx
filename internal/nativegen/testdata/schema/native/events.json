@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "description": "fixture native events schema",
+  "events": [
+    {
+      "name": "click",
+      "prop": "onClick",
+      "transport": "addEvent",
+      "payloadType": "BaseEvent",
+      "consumption": "async",
+      "binding": "applyCommon -> click(): Element.OnClick only when rec.events[\"click\"] is registered (or overlay trigger)",
+      "handwritten": "applyCommonEventBindings / click / overlay_build",
+      "inCommonProps": true,
+      "ts": "(event: EventPayload) => void",
+      "description": "Pointer click activation on a node with a registered click handler; overlay trigger slots also bind OnClick.",
+      "payloadSample": {
+        "type": "click",
+        "target": 1
+      }
+    },
+    {
+      "name": "keydown",
+      "prop": "onKeyDown",
+      "transport": "addEvent",
+      "payloadType": "KeydownEvent",
+      "consumption": "syncResult",
+      "binding": "applyCommon -> Element.OnKey -> dispatchEventResult; JS return true or preventDefault()/consume() consumes the native key",
+      "handwritten": "renderer.go applyCommon; core host/props.ts keydown binding",
+      "inCommonProps": true,
+      "ts": "(event: EventPayload) => boolean | void",
+      "doc": "Observe key presses while focused (payload: { key, mods, repeat }).\nReturn true or call event.preventDefault()/event.consume() to consume the\nkey so the native control and ancestor key handlers do not process it.",
+      "description": "Synchronous result event: JS callback result/preventDefault decides whether the native control and ancestor key handlers process the key.",
+      "payloadSample": {
+        "type": "keydown",
+        "target": 1,
+        "key": "a",
+        "mods": [
+          "shift"
+        ],
+        "repeat": false
+      }
+    },
+    {
+      "name": "windowSize",
+      "prop": "windowSize()",
+      "transport": "subscribeWindowSize",
+      "payloadType": "WindowSizeEvent",
+      "consumption": "callback",
+      "binding": "bridge subscribeWindowSize callback id; pushes {width,height}",
+      "handwritten": "reconciler/events.go hostSubscribeWindowSize/DispatchWindowSize; core window.ts",
+      "inCommonProps": false,
+      "ts": "",
+      "description": "Host window content size updates feeding windowSize() signal.",
+      "payloadSample": {
+        "width": 800,
+        "height": 600
+      }
+    }
+  ],
+  "clientHandlers": [
+    {
+      "prop": "onOpenChange",
+      "component": "Overlay",
+      "consumption": "callback",
+      "behavior": "Overlay.ts wraps open state: onChange event first invokes user onChange(e), then onOpenChange(Boolean(e.value)); never reaches OpAddEvent."
+    }
+  ]
+}

@@ -6,7 +6,10 @@
 // component/token contract and docs/02-architecture.md for the runtime model.
 
 import type { StyleSpec, ConstantStyleSpec } from "./src/style.generated";
+import type { CommonProps } from "./src/props.generated";
+import type { EventPayload } from "./src/events.generated";
 export type { StyleSpec, ConstantStyleSpec } from "./src/style.generated";
+export type { CommonProps, EventPayload };
 
 export const Fragment: unique symbol;
 
@@ -531,112 +534,8 @@ export interface AnimationSpec {
   scaleContent?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Events
-
-export interface EventPayload<T = any> {
-  type: string;
-  target: number;
-  value?: T;
-  /** Keydown only: consume the key so the native control/ancestors skip it. */
-  preventDefault?: () => void;
-  /** Keydown only: alias of preventDefault(). */
-  consume?: () => void;
-  /** Keydown only: true once preventDefault()/consume() was called. */
-  defaultPrevented?: boolean;
-  [key: string]: unknown;
-}
-
-// ---------------------------------------------------------------------------
-// Common props
-
-export interface CommonProps {
-  /**
-   * Style spec or a getter returning one. Fields inside a plain StyleSpec
-   * object may also be getters (for example `{ h: () => open() ? 40 : 20 }`);
-   * they are evaluated reactively in a single style effect. A field that
-   * evaluates to undefined is omitted (and a style getter returning undefined
-   * clears the style).
-   */
-  style?: StyleSpec | (() => StyleSpec);
-  /** Imperative handle for this host element: { current } ref object or callback ref. */
-  ref?: Ref;
-  onClick?: (event: EventPayload) => void;
-  label?: Reactive<string>;
-  disabled?: Reactive<boolean>;
-  hidden?: Reactive<boolean>;
-  /** Native accessibility role name (e.g. "group", "toolbar", "checkbox", "radio", "slider"). */
-  role?: string;
-  /** Checked/on state for style `checked` and accessibility state. */
-  checked?: Reactive<boolean>;
-  /** Partial selection; exposes aria-checked="mixed" on checkboxes. */
-  mixed?: Reactive<boolean>;
-  /** ARIA orientation ("horizontal" | "vertical") for a11y and FocusGroup layout hints. */
-  orientation?: "horizontal" | "vertical";
-  /** Roving focus group axis: Tab enters once and arrows move within. */
-  focusGroup?: "horizontal" | "vertical";
-  /** Make a plain element focusable. */
-  focusable?: Reactive<boolean>;
-  /** Marks the element as a style Group() hover/press scope. */
-  group?: boolean;
-  /** Expose aria-selected state (does not apply the native Selected look). */
-  accessSelected?: Reactive<boolean>;
-  /** Expose aria-expanded state. */
-  accessExpanded?: Reactive<boolean>;
-  /** Hide this subtree from assistive technology while it still renders. */
-  accessHidden?: Reactive<boolean>;
-  /**
-   * Associated label element(s) via MyGo Element.LabelledBy (click focuses the
-   * control). A string falls back to Element.Label text association.
-   */
-  labelledBy?: Reactive<NodeReference | string>;
-  /**
-   * Describing element(s) via MyGo Element.DescribedBy (multiple allowed).
-   * A string maps to MyGo Element.Description text (aria-describedby text).
-   */
-  describedBy?: Reactive<NodeReference | string>;
-  /** Accessible help text lines (MyGo Element.Description; reactive). */
-  description?: Reactive<string>;
-  /** Error text; marks the element invalid and announces changes (MyGo Element.Error). */
-  error?: Reactive<string>;
-  /** Explicit invalid state without a message (MyGo Element.Invalid). */
-  invalid?: Reactive<boolean>;
-  /**
-   * Accessible range/value (MyGo Element.Range: min/max/now; now is reactive
-   * when passed as a getter; changes to min/max rebuild the node).
-   */
-  range?: Reactive<{ min: number; max: number; now: number }>;
-  /** Accessible value text (MyGo Element.Value, aria-valuetext). */
-  valueText?: Reactive<string>;
-  /** Accessible step for custom sliders/steppers (MyGo Element.Step; Slider uses its native step). */
-  step?: Reactive<number>;
-  /**
-   * Observe key presses while focused (payload: { key, mods, repeat }).
-   * Return true or call event.preventDefault()/event.consume() to consume the
-   * key so the native control and ancestor key handlers do not process it.
-   */
-  onKeyDown?: (event: EventPayload) => boolean | void;
-  /** Observe pointer press/move/release (payload: { kind, button, x, y, ... }). */
-  onPointer?: (event: EventPayload) => void;
-  /** Pointer entered the element (payload kind "enter"). */
-  onPointerEnter?: (event: EventPayload) => void;
-  /** Pointer left the element (payload kind "leave"). */
-  onPointerLeave?: (event: EventPayload) => void;
-  /** Pointer moved over the element (payload kind "move", x/y/windowX/windowY). */
-  onPointerMove?: (event: EventPayload) => void;
-  /** Observe focus true/false transitions. */
-  onFocusChange?: (event: EventPayload) => void;
-  /** Shorthand for style.enter (merged into the style bundle). */
-  enter?: ConstantStyleSpec;
-  /** Shorthand for style.exit. */
-  exit?: ConstantStyleSpec;
-  /** Shorthand for style.animate. */
-  animate?: AnimationSpec;
-  /** Shorthand for style.matchId. */
-  matchId?: string | number;
-  key?: string | number;
-  children?: unknown;
-}
+// Events payload and CommonProps are generated from schema/native/*.json in
+// src/events.generated.d.ts and src/props.generated.d.ts (re-exported above).
 
 // ---------------------------------------------------------------------------
 // Layout and virtualized/complex components

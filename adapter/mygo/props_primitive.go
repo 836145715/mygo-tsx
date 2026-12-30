@@ -46,54 +46,6 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 		rec.hidden().Set(b)
 		a.maybeRebuildForBinding(rec, "hidden")
 		return true, nil
-	case "role":
-		str, ok := value.(string)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected role string, got %T", value))
-		}
-		if _, ok := parseAccessRole(str); !ok {
-			return true, fail(fmt.Sprintf("unknown role %q", str))
-		}
-		return true, nil
-	case "mixed":
-		b, ok := value.(bool)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
-		}
-		rec.mixed().Set(b)
-		return true, nil
-	case "accessSelected":
-		b, ok := value.(bool)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
-		}
-		rec.accessSel().Set(b)
-		return true, nil
-	case "accessExpanded":
-		b, ok := value.(bool)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
-		}
-		rec.accessExp().Set(b)
-		return true, nil
-	case "accessHidden":
-		b, ok := value.(bool)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
-		}
-		rec.accessHide().Set(b)
-		return true, nil
-	case "focusable", "group":
-		if _, ok := value.(bool); !ok {
-			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
-		}
-		return true, nil
-	case "focusGroup":
-		str, ok := value.(string)
-		if !ok || (str != "horizontal" && str != "vertical") {
-			return true, fail("focusGroup expects horizontal or vertical")
-		}
-		return true, nil
 	case "value":
 		switch rec.Type {
 		case "Input", "ComboboxBase":

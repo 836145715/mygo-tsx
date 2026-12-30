@@ -104,7 +104,7 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 	dispatch := func() {
 		rec.lastSelected = rec.value().Peek()
 		rec.nativeSeq++
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type":      "change",
 			"target":    rec.ID,
 			"value":     rec.lastSelected,
@@ -112,7 +112,7 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 		})
 	}
 	submit := func() {
-		a.dispatchEvent(rec, "submit", map[string]any{
+		a.dispatchEvent(rec, nativeEventSubmit, map[string]any{
 			"type":   "submit",
 			"target": rec.ID,
 			"value":  rec.value().Peek(),
@@ -203,7 +203,7 @@ func (a *Adapter) buildSplitNode(rec *NodeRecord) ui.Element {
 		split = ui.Split(rec.size(), first, second)
 	}
 	watchNative(rec, a.gen.Load, rec.size(), &rec.lastSize, func(v float32, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
 		})
 	})

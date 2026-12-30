@@ -82,7 +82,7 @@ func (a *Adapter) buildMenuNode(rec *NodeRecord) ui.Element {
 				mi.Danger()
 			}
 			mi.OnClick(func() {
-				a.dispatchEvent(rec, "select", map[string]any{
+				a.dispatchEvent(rec, nativeEventSelect, map[string]any{
 					"type": "select", "target": rec.ID, "value": item.Value, "label": item.Label,
 				})
 			})
@@ -132,7 +132,7 @@ func (a *Adapter) buildToast(rec *NodeRecord) {
 		}
 	}
 	toast.OnClose = func() {
-		a.dispatchEvent(rec, "close", map[string]any{"type": "close", "target": rec.ID})
+		a.dispatchEvent(rec, nativeEventClose, map[string]any{"type": "close", "target": rec.ID})
 	}
 	id := c.AddToast(toast)
 	rec.disposers = append(rec.disposers, func() { c.CloseToast(id) })

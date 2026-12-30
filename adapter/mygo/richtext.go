@@ -251,7 +251,7 @@ func (a *Adapter) buildRichTextNode(rec *NodeRecord) ui.Element {
 							payload["url"] = r.Link
 							payload["link"] = r.Link
 						}
-						a.dispatchEvent(rec, "runclick", payload)
+						a.dispatchEvent(rec, nativeEventRunclick, payload)
 					})
 				}
 			}

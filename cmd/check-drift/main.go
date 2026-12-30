@@ -10,6 +10,7 @@
 //	gallery-catalog gallery catalog counts vs page files and docs counts
 //	bridge          schema/bridge.json, generated bridge artifacts and runtime/Go method sets agree
 //	stylegen        native style schema, generated Go dispatch/tests and TS declarations agree
+//	nativegen       schema/native/{props,events,aria}.json, generated Go tables/TS/tests and index wiring agree
 //	export-parity   source barrels vs hand-written .d.ts exports
 //	decoupling      core sources independent of mygoui-tsx; mygoui-tsx imports core only
 //	markdown-links  relative links in README.md and docs/**/*.md

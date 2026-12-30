@@ -85,7 +85,7 @@ func (a *Adapter) buildComboboxBaseNode(rec *NodeRecord) ui.Element {
 		}
 	})
 	watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -96,7 +96,7 @@ func (a *Adapter) buildComboboxBaseNode(rec *NodeRecord) ui.Element {
 func (a *Adapter) buildSelectNode(rec *NodeRecord) ui.Element {
 	el := ui.Select(rec.selected(), func() []string { return rec.options().Peek() })
 	watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -106,7 +106,7 @@ func (a *Adapter) buildSelectNode(rec *NodeRecord) ui.Element {
 
 func (a *Adapter) buildSidebarNode(rec *NodeRecord) ui.Element {
 	watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -134,7 +134,7 @@ func (a *Adapter) buildListNode(rec *NodeRecord) ui.Element {
 	}).Select(rec.selected()).
 		RowLabel(func(it listItem) string { return it.Text }).
 		OnActivate(func(it listItem) {
-			a.dispatchEvent(rec, "activate", map[string]any{
+			a.dispatchEvent(rec, nativeEventActivate, map[string]any{
 				"type": "activate", "target": rec.ID, "value": it.Key, "text": it.Text,
 			})
 		})
@@ -142,7 +142,7 @@ func (a *Adapter) buildListNode(rec *NodeRecord) ui.Element {
 		list.RowHeight(float32(rh))
 	}
 	watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -166,12 +166,12 @@ func (a *Adapter) buildTableNode(rec *NodeRecord) ui.Element {
 			return it.Key
 		}).
 		OnActivate(func(it tableItem) {
-			a.dispatchEvent(rec, "activate", map[string]any{
+			a.dispatchEvent(rec, nativeEventActivate, map[string]any{
 				"type": "activate", "target": rec.ID, "value": it.Key,
 			})
 		})
 	watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -187,7 +187,7 @@ func (a *Adapter) buildTreeNode(rec *NodeRecord) ui.Element {
 		}).Select(rec.selected()).
 		RowLabel(func(t treeItem) string { return t.Text }).
 		OnActivate(func(t treeItem) {
-			a.dispatchEvent(rec, "activate", map[string]any{
+			a.dispatchEvent(rec, nativeEventActivate, map[string]any{
 				"type": "activate", "target": rec.ID, "value": t.Key, "text": t.Text,
 			})
 		})
@@ -195,7 +195,7 @@ func (a *Adapter) buildTreeNode(rec *NodeRecord) ui.Element {
 		tree.Expanded(rec.treeExpanded)
 	}
 	watchNative(rec, a.gen.Load, rec.selected(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -238,7 +238,7 @@ func (a *Adapter) buildToggleBaseNode(rec *NodeRecord, children func()) ui.Eleme
 func (a *Adapter) buildRadioGroupNode(rec *NodeRecord) ui.Element {
 	el := ui.RadioGroup(func() { a.buildChildren(rec) })
 	watchNative(rec, a.gen.Load, rec.value(), &rec.lastSelected, func(v string, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -328,7 +328,7 @@ func (a *Adapter) buildSliderNode(rec *NodeRecord) ui.Element {
 	})
 	ui.Watch(rec.num().Get, func(_, _ float64) { el.Repaint() })
 	watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -395,7 +395,7 @@ func (a *Adapter) buildDividerNode(rec *NodeRecord) ui.Element {
 func (a *Adapter) buildProgressNode(rec *NodeRecord) ui.Element {
 	el := ui.ProgressBar(func() float64 { return rec.num().Get() })
 	watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
-		a.dispatchEvent(rec, "change", map[string]any{
+		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
@@ -411,7 +411,7 @@ func (a *Adapter) buildShortcutNode(rec *NodeRecord) ui.Element {
 	}
 	wrapper.Children(func() {
 		ui.Shortcut(mods, key, func() {
-			a.dispatchEvent(rec, "trigger", map[string]any{
+			a.dispatchEvent(rec, nativeEventTrigger, map[string]any{
 				"type": "trigger", "target": rec.ID,
 			})
 		})

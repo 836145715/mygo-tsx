@@ -71,15 +71,11 @@ func (a *Adapter) attachScrollView(rec *NodeRecord, el ui.Element, st *ui.Scroll
 	)
 }
 
-var scrollEventNames = [...]string{
-	"scroll", "scrollmetrics", "edgeschange", "viewportchange", "contentchange",
-}
-
 func scrollEventsRegistered(rec *NodeRecord) bool {
 	if rec == nil || len(rec.events) == 0 {
 		return false
 	}
-	for _, event := range scrollEventNames {
+	for _, event := range nativeScrollEventNames {
 		if _, ok := rec.events[event]; ok {
 			return true
 		}
@@ -106,18 +102,18 @@ func (a *Adapter) emitScrollEvents(rec *NodeRecord, m adapterScrollMetrics) {
 	rec.scrollEmitted = m
 	rec.scrollEmittedValid = true
 	if delta.offset {
-		a.dispatchScrollEvent(rec, "scroll", m)
+		a.dispatchScrollEvent(rec, nativeEventScroll, m)
 	}
 	if delta.viewport {
-		a.dispatchScrollEvent(rec, "viewportchange", m)
+		a.dispatchScrollEvent(rec, nativeEventViewportchange, m)
 	}
 	if delta.content {
-		a.dispatchScrollEvent(rec, "contentchange", m)
+		a.dispatchScrollEvent(rec, nativeEventContentchange, m)
 	}
 	if delta.edges {
-		a.dispatchScrollEvent(rec, "edgeschange", m)
+		a.dispatchScrollEvent(rec, nativeEventEdgeschange, m)
 	}
-	a.dispatchScrollEvent(rec, "scrollmetrics", m)
+	a.dispatchScrollEvent(rec, nativeEventScrollmetrics, m)
 }
 
 func (a *Adapter) dispatchScrollEvent(rec *NodeRecord, event string, m adapterScrollMetrics) {

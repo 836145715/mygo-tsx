@@ -178,12 +178,6 @@ func (a *Adapter) applyOverlayProp(rec *NodeRecord, key string, value any, fail 
 		}
 		a.storeOverlayProp(rec, key, value)
 		return true, nil
-	case "orientation":
-		str, ok := value.(string)
-		if !ok || (str != "horizontal" && str != "vertical") {
-			return true, fail("orientation expects horizontal or vertical")
-		}
-		return true, nil
 	case "vertical", "percent":
 		if rec.Type != "Split" {
 			return true, fail(key + " prop is only supported on Split")
