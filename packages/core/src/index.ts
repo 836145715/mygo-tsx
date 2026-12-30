@@ -23,6 +23,7 @@ export * from "./components/controls";
 export * from "./components/overlays";
 export * from "./components/theme";
 export * from "./components/graphics";
+export * from "./components/draw";
 export * from "./components/controlflow";
 
 export { useTheme, useTokens, useThemeToken } from "./theme-context";

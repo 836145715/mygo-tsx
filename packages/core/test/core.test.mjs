@@ -37,6 +37,8 @@ import {
   Svg,
   Canvas,
   ShaderBox,
+  Draw,
+  DrawOver,
   Badge,
   Divider,
   Progress,
@@ -677,6 +679,61 @@ function reset() {
   assert.equal(shader.props.fps, 30);
   assert.equal(shader.props.uniforms.colorA, "#ff0000");
   assert.equal(shader.props.children, undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Declarative vector draw descriptors (Draw / DrawOver)
+
+{
+  reset();
+  const layers = signal([{ shape: "rect", fill: "#ff0000" }]);
+  function App() {
+    return Column({
+      children: [
+        Draw({
+          label: "vector-draw",
+          layers: () => layers.get(),
+          bounds: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+          inset: 2,
+          clip: { radius: 6 },
+          motion: { duration: 200, easing: "easeOut" },
+          style: { w: 40, h: 40 },
+          children: Box({ label: "draw-child" }),
+        }),
+        DrawOver({
+          label: "vector-over",
+          layers: [{ shape: "circle", cx: 0.5, cy: 0.5, r: 0.4, fill: "accent" }],
+          style: { w: 24, h: 24 },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  assert.equal(errors.length, 0);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const draw = creates.find((o) => o.type === "Draw" && o.props.label === "vector-draw");
+  assert.ok(draw, "missing Draw descriptor");
+  assert.equal(draw.props.over, undefined);
+  assert.equal(draw.props.layers.length, 1);
+  assert.deepEqual(draw.props.bounds, { x: 0.1, y: 0.1, w: 0.8, h: 0.8 });
+  assert.equal(draw.props.inset, 2);
+  assert.deepEqual(draw.props.clip, { radius: 6 });
+  assert.deepEqual(draw.props.motion, { duration: 200, easing: "easeOut" });
+  assert.ok(creates.some((o) => o.type === "Box" && o.props.label === "draw-child"), "Draw keeps children");
+  const over = creates.find((o) => o.type === "Draw" && o.props.label === "vector-over");
+  assert.ok(over, "missing DrawOver descriptor");
+  assert.equal(over.props.over, true);
+  assert.equal(over.props.layers[0].shape, "circle");
+
+  // Reactive layers update through a normal prop set; no JS frame callback.
+  ops.length = 0;
+  layers.set([{ shape: "circle", fill: "#0000ff" }]);
+  __flushForTests();
+  const upd = ops.find((o) => o.op === "setProp" && o.key === "layers" && o.id === draw.id);
+  assert.ok(upd, "layers signal did not emit setProp");
+  assert.equal(upd.value[0].shape, "circle");
+  assert.equal(upd.value[0].fill, "#0000ff");
+  assert.equal(errors.length, 0);
 }
 
 // ---------------------------------------------------------------------------

@@ -1401,6 +1401,14 @@ function ShaderBox(props = {}) {
   return host("ShaderBox", p);
 }
 
+// packages/core/src/components/draw.ts
+function Draw(props = {}) {
+  return host("Draw", { ...props });
+}
+function DrawOver(props = {}) {
+  return host("Draw", { ...props, over: true });
+}
+
 // packages/core/src/window.ts
 import {
   windowSize as bridgeWindowSize,
@@ -4738,6 +4746,8 @@ export {
   Dialog,
   DialogBase,
   Divider,
+  Draw,
+  DrawOver,
   Dynamic,
   For,
   Fragment,
