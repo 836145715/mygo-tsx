@@ -256,7 +256,9 @@ func waitCallback(t *testing.T, basePath, suffix, logPath, what string, pred fun
 
 func loadArtifact(t *testing.T, artifact []byte, devMode bool, id string) (*mygotsx.Instance, *ui.Tester) {
 	t.Helper()
-	eng := mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: devMode, ExecTimeout: 2 * time.Second})
+	// The gallery HMR artifact bundles the whole reference library, which can
+	// take longer than 2s to evaluate under the race detector.
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: devMode, ExecTimeout: 10 * time.Second})
 	ins, err := eng.Load(t.Context(), mygotsx.FromBytesNamed("ui.js", artifact), mygotsx.MountOptions{ID: id})
 	if err != nil {
 		t.Fatalf("Load artifact: %v", err)
