@@ -141,3 +141,66 @@ func TestCheckGalleryCatalogReportsMissingPage(t *testing.T) {
 		t.Fatalf("missing page not reported:\n%s", joined)
 	}
 }
+
+func TestCheckGalleryCatalogAllowsUIArcPagesDirectory(t *testing.T) {
+	root := makeGalleryFixture(t)
+	replace := func(rel, old, new string) {
+		t.Helper()
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Replace(string(data), old, new, 1)
+		if text == string(data) {
+			t.Fatalf("%s: pattern not found: %q", rel, old)
+		}
+		if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	replace("examples/mygoui-tsx-gallery/src/catalog.ts",
+		`p("button", "Button", true),
+  ]),
+];
+const BLOCK_GROUPS`,
+		`p("button", "Button", true),
+    p("copy-button", "Copy button", true),
+  ]),
+];
+const BLOCK_GROUPS`,
+	)
+	replace("docs/notes/CURRENT.md", "UIArc 1/1", "UIArc 2/2")
+	replace("examples/mygoui-tsx-gallery/README.md", "UIArc 1/1", "UIArc 2/2")
+	replace("packages/mygoui-tsx/README.md", "UIArc 1/1", "UIArc 2/2")
+	uiarcPage := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc", "copy-button.tsx")
+	if err := os.MkdirAll(filepath.Dir(uiarcPage), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(uiarcPage, []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues, summary, counts := CheckGalleryCatalog(root)
+	if len(issues) != 0 {
+		t.Fatalf("issues = %#v", issues)
+	}
+	if counts["uiarc"].Implemented != 2 {
+		t.Fatalf("uiarc counts = %+v summary=%q", counts["uiarc"], summary)
+	}
+}
+
+func TestCheckGalleryCatalogReportsOrphanUIArcPage(t *testing.T) {
+	root := makeGalleryFixture(t)
+	uiarcPage := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc", "orphan.tsx")
+	if err := os.MkdirAll(filepath.Dir(uiarcPage), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(uiarcPage, []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, _ := CheckGalleryCatalog(root)
+	joined := strings.Join(issues, "\n")
+	if !strings.Contains(joined, `pages/uiarc/orphan.tsx exists but UIArc catalog does not mark "orphan" implemented`) {
+		t.Fatalf("orphan UIArc page not reported:\n%s", joined)
+	}
+}

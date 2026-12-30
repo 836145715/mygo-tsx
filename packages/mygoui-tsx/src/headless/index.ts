@@ -9,6 +9,8 @@ import {
   HeadlessRadioGroup,
   HeadlessSlider,
   HeadlessToolbar,
+  HeadlessCopyButton,
+  HeadlessConfirmMorph,
 } from "./controls/index";
 import {
   HeadlessInput,
@@ -18,12 +20,22 @@ import {
   HeadlessNumberField,
   HeadlessOTPField,
   HeadlessPasswordField,
+  HeadlessInputGroup,
+  HeadlessScrubInput,
+  HeadlessInlineEdit,
+  HeadlessShortcutRecorder,
+  HeadlessSearchTokens,
+  HeadlessTagInput,
+  HeadlessRating,
+  HeadlessFileDropzone,
+  HeadlessFileUpload,
 } from "./inputs/index";
 import {
   HeadlessSelect,
   HeadlessListbox,
   HeadlessCombobox,
   HeadlessAutocomplete,
+  HeadlessMultiSelect,
 } from "./pickers/index";
 import {
   HeadlessAccordion,
@@ -100,4 +112,16 @@ export const Headless = {
   Progress: HeadlessProgress,
   ScrollArea: HeadlessScrollArea,
   Separator: HeadlessSeparator,
+  CopyButton: HeadlessCopyButton,
+  ConfirmMorph: HeadlessConfirmMorph,
+  InputGroup: HeadlessInputGroup,
+  ScrubInput: HeadlessScrubInput,
+  InlineEdit: HeadlessInlineEdit,
+  ShortcutRecorder: HeadlessShortcutRecorder,
+  SearchTokens: HeadlessSearchTokens,
+  TagInput: HeadlessTagInput,
+  Rating: HeadlessRating,
+  FileDropzone: HeadlessFileDropzone,
+  FileUpload: HeadlessFileUpload,
+  MultiSelect: HeadlessMultiSelect,
 };

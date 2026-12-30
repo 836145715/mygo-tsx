@@ -48,6 +48,37 @@ import {
   useTokens,
   useToken,
   useReduceMotion,
+  HeadlessInputGroup,
+  HeadlessScrubInput,
+  HeadlessInlineEdit,
+  HeadlessShortcutRecorder,
+  HeadlessSearchTokens,
+  HeadlessTagInput,
+  HeadlessRating,
+  HeadlessFileDropzone,
+  HeadlessFileUpload,
+  HeadlessMultiSelect,
+  HeadlessCopyButton,
+  HeadlessConfirmMorph,
+  UIArcSearchInput,
+  UIArcScrubInput,
+  UIArcInlineEdit,
+  UIArcShortcutRecorder,
+  UIArcMultiSelect,
+  UIArcTagInput,
+  UIArcRating,
+  UIArcFileDropzone,
+  UIArcFileUpload,
+  UIArcCopyButton,
+  UIArcLink,
+  UIArcButtonGroup,
+  UIArcActionButton,
+  UIArcSegmentedControl,
+  UIArcChipGroup,
+  UIArcRadioCards,
+  UIArcConfirmMorph,
+  UIArcDecimalInput,
+  UIArcTextArea,
 } from "../src/index.ts";
 
 function reset() {
@@ -60,8 +91,38 @@ function created(type, pred = () => true) {
   return ops.find((o) => o.op === "createNode" && o.type === type && pred(o));
 }
 
+function resolved(v) {
+  return typeof v === "function" ? v() : v;
+}
+
+function latest(type, pred = () => true) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "createNode" && o.type === type && pred(o)) return o;
+  }
+  return undefined;
+}
+
 function changeEvent(node) {
   return ops.find((o) => o.op === "addEvent" && o.id === node.id && o.event === "change");
+}
+
+function eventFor(node, event) {
+  return ops.find((o) => o.op === "addEvent" && o.id === node.id && o.event === event);
+}
+
+function clickNode(node) {
+  const ev = eventFor(node, "click");
+  assert.ok(ev, "missing click listener on " + node.type);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "click", target: node.id }));
+  __flushForTests();
+}
+
+function fireKey(node, key, mods = []) {
+  const ev = eventFor(node, "keydown");
+  assert.ok(ev, "missing keydown listener on " + node.type);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "keydown", target: node.id, key, mods, repeat: false }));
+  __flushForTests();
 }
 
 // H-2: UIArcButton accepts Signal loading/disabled (Reactive<boolean>) instead
@@ -168,7 +229,7 @@ function changeEvent(node) {
   ]);
   __flushForTests();
   assert.ok(created("Text", (o) => o.props.text === "Docs"));
-  assert.ok(created("ButtonBase", (o) => o.props.label === "Guide"));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Guide"));
 }
 
 {
@@ -288,10 +349,10 @@ function changeEvent(node) {
       },
     })
   );
-  const parent = created("CheckboxBase", (o) => o.props.label === "All");
-  const alpha = created("CheckboxBase", (o) => o.props.label === "A");
-  const beta = created("CheckboxBase", (o) => o.props.label === "B");
-  const gamma = created("CheckboxBase", (o) => o.props.label === "C");
+  const parent = created("CheckboxBase", (o) => resolved(o.props.label) === "All");
+  const alpha = created("CheckboxBase", (o) => resolved(o.props.label) === "A");
+  const beta = created("CheckboxBase", (o) => resolved(o.props.label) === "B");
+  const gamma = created("CheckboxBase", (o) => resolved(o.props.label) === "C");
   assert.ok(parent && alpha && beta && gamma);
   assert.equal(alpha.props.checked, true);
   assert.equal(beta.props.checked, false);
@@ -329,7 +390,7 @@ function changeEvent(node) {
       },
     })
   );
-  const beta2 = created("CheckboxBase", (o) => o.props.label === "B");
+  const beta2 = created("CheckboxBase", (o) => resolved(o.props.label) === "B");
   const beta2Event = changeEvent(beta2);
   ops.length = 0;
   __dispatchEvent(beta2Event.cbId, JSON.stringify({ type: "change", target: beta2.id, value: true }));
@@ -354,7 +415,7 @@ function changeEvent(node) {
       },
     })
   );
-  const beta3 = created("CheckboxBase", (o) => o.props.label === "B");
+  const beta3 = created("CheckboxBase", (o) => resolved(o.props.label) === "B");
   const beta3Event = changeEvent(beta3);
   ops.length = 0;
   __dispatchEvent(beta3Event.cbId, JSON.stringify({ type: "change", target: beta3.id, value: true }));
@@ -377,7 +438,7 @@ function changeEvent(node) {
       },
     })
   );
-  const beta4 = created("CheckboxBase", (o) => o.props.label === "B");
+  const beta4 = created("CheckboxBase", (o) => resolved(o.props.label) === "B");
   const beta4Event = changeEvent(beta4);
   ops.length = 0;
   __dispatchEvent(beta4Event.cbId, JSON.stringify({ type: "change", target: beta4.id, value: true }));
@@ -409,8 +470,8 @@ function changeEvent(node) {
       },
     })
   );
-  const group = created("RadioGroup", (o) => o.props.label === "Pick");
-  const nodeC = created("RadioBase", (o) => o.props.label === "C");
+  const group = created("RadioGroup", (o) => resolved(o.props.label) === "Pick");
+  const nodeC = created("RadioBase", (o) => resolved(o.props.label) === "C");
   assert.ok(group && nodeC);
   assert.equal(group.props.value, "a");
   assert.equal(group.props.disabled, false);
@@ -557,10 +618,10 @@ function changeEvent(node) {
       },
     })
   );
-  const root = created("Row", (o) => o.props.label === "View");
-  const nodeA = created("ToggleBase", (o) => o.props.label === "A");
-  const nodeB = created("ToggleBase", (o) => o.props.label === "B");
-  const nodeC = created("ToggleBase", (o) => o.props.label === "C");
+  const root = created("Row", (o) => resolved(o.props.label) === "View");
+  const nodeA = created("ToggleBase", (o) => resolved(o.props.label) === "A");
+  const nodeB = created("ToggleBase", (o) => resolved(o.props.label) === "B");
+  const nodeC = created("ToggleBase", (o) => resolved(o.props.label) === "C");
   assert.ok(root && nodeA && nodeB && nodeC);
   assert.equal(nodeA.props.checked, true);
   assert.equal(nodeB.props.checked, false);
@@ -593,7 +654,7 @@ function changeEvent(node) {
       },
     })
   );
-  const nodeA2 = created("ToggleBase", (o) => o.props.label === "A");
+  const nodeA2 = created("ToggleBase", (o) => resolved(o.props.label) === "A");
   const a2Event = changeEvent(nodeA2);
   ops.length = 0;
   __dispatchEvent(a2Event.cbId, JSON.stringify({ type: "change", target: nodeA2.id, value: false }));
@@ -617,7 +678,7 @@ function changeEvent(node) {
       },
     })
   );
-  const nodeB3 = created("ToggleBase", (o) => o.props.label === "B");
+  const nodeB3 = created("ToggleBase", (o) => resolved(o.props.label) === "B");
   const b3Event = changeEvent(nodeB3);
   ops.length = 0;
   __dispatchEvent(b3Event.cbId, JSON.stringify({ type: "change", target: nodeB3.id, value: true }));
@@ -643,7 +704,7 @@ function changeEvent(node) {
       },
     })
   );
-  const nodeB4 = created("ToggleBase", (o) => o.props.label === "B");
+  const nodeB4 = created("ToggleBase", (o) => resolved(o.props.label) === "B");
   const b4Event = changeEvent(nodeB4);
   ops.length = 0;
   __dispatchEvent(b4Event.cbId, JSON.stringify({ type: "change", target: nodeB4.id, value: true }));
@@ -670,7 +731,7 @@ function changeEvent(node) {
       },
     })
   );
-  const node = created("CheckboxBase", (o) => o.props.label === "Choice");
+  const node = created("CheckboxBase", (o) => resolved(o.props.label) === "Choice");
   assert.ok(node && tri);
   assert.equal(node.props.checked, false);
   assert.equal(node.props.mixed, true);
@@ -740,11 +801,11 @@ function changeEvent(node) {
   const checked = signal(false);
   const disabled = signal(false);
   __mountComponent(() => UIArcCheckbox({ label: "Accept", checked, disabled, markLabel: "mark" }));
-  const node = created("CheckboxBase", (o) => o.props.label === "Accept");
+  const node = created("CheckboxBase", (o) => resolved(o.props.label) === "Accept");
   assert.ok(node);
   assert.equal(node.props.checked, false);
   assert.equal(node.props.disabled, false);
-  assert.ok(created("Box", (o) => o.props.label === "mark"));
+  assert.ok(created("Box", (o) => resolved(o.props.label) === "mark"));
   const nodeEvent = changeEvent(node);
   assert.ok(nodeEvent);
   ops.length = 0;
@@ -759,7 +820,7 @@ function changeEvent(node) {
   reset();
   const stateValue = signal("mixed");
   __mountComponent(() => UIArcTriStateCheckbox({ label: "Partial", state: stateValue }));
-  const triNode = created("CheckboxBase", (o) => o.props.label === "Partial");
+  const triNode = created("CheckboxBase", (o) => resolved(o.props.label) === "Partial");
   assert.ok(triNode);
   assert.equal(triNode.props.checked, false);
   assert.equal(triNode.props.mixed, true);
@@ -780,9 +841,9 @@ function changeEvent(node) {
       value: groupValue,
     })
   );
-  const parent = created("CheckboxBase", (o) => o.props.label === "All");
-  const alpha = created("CheckboxBase", (o) => o.props.label === "A");
-  const beta = created("CheckboxBase", (o) => o.props.label === "B");
+  const parent = created("CheckboxBase", (o) => resolved(o.props.label) === "All");
+  const alpha = created("CheckboxBase", (o) => resolved(o.props.label) === "A");
+  const beta = created("CheckboxBase", (o) => resolved(o.props.label) === "B");
   assert.ok(parent && alpha && beta);
   assert.equal(alpha.props.checked, true);
   assert.equal(parent.props.mixed, true);
@@ -795,7 +856,7 @@ function changeEvent(node) {
   reset();
   const toggleChecked = signal(false);
   __mountComponent(() => UIArcToggle({ label: "Bold", checked: toggleChecked }));
-  const toggleNode = created("ToggleBase", (o) => o.props.label === "Bold");
+  const toggleNode = created("ToggleBase", (o) => resolved(o.props.label) === "Bold");
   assert.ok(toggleNode);
   assert.equal(toggleNode.props.checked, false);
   assert.ok(created("Text", (o) => o.props.text === "Bold"));
@@ -818,9 +879,9 @@ function changeEvent(node) {
       value: toggleGroupValue,
     })
   );
-  const toggleGroupRoot = created("Row", (o) => o.props.label === "Views");
-  const toggleA = created("ToggleBase", (o) => o.props.label === "A");
-  const toggleB = created("ToggleBase", (o) => o.props.label === "B");
+  const toggleGroupRoot = created("Row", (o) => resolved(o.props.label) === "Views");
+  const toggleA = created("ToggleBase", (o) => resolved(o.props.label) === "A");
+  const toggleB = created("ToggleBase", (o) => resolved(o.props.label) === "B");
   assert.ok(toggleGroupRoot && toggleA && toggleB);
   assert.equal(toggleA.props.checked, true);
   assert.equal(toggleB.props.checked, false);
@@ -838,7 +899,460 @@ function changeEvent(node) {
       items: [{ value: "a", label: "A" }],
     })
   );
-  assert.ok(created("Column", (o) => o.props.label === "Vertical"));
+  assert.ok(created("Column", (o) => resolved(o.props.label) === "Vertical"));
+}
+
+// Wave 1 forms & input controls: Headless behavior models.
+{
+  // InputGroup: controlled value, clear action and change notifications.
+  reset();
+  const value = signal("acme");
+  let cleared = 0;
+  __mountComponent(() =>
+    HeadlessInputGroup({
+      label: "Repo",
+      value,
+      clearable: true,
+      clearLabel: "Clear repo",
+      prefix: "github.com/",
+      onClear: () => cleared++,
+    })
+  );
+  const input = created("Input", (o) => resolved(o.props.label) === "Repo");
+  assert.ok(input);
+  assert.equal(input.props.value, "acme");
+  const inputChange = changeEvent(input);
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "nova" }));
+  __flushForTests();
+  assert.equal(value.get(), "nova");
+  const clearButton = created("ButtonBase", (o) => resolved(o.props.label) === "Clear repo");
+  assert.ok(clearButton);
+  clickNode(clearButton);
+  assert.equal(value.get(), "");
+  assert.equal(cleared, 1, "cleared");
+}
+
+{
+  // ScrubInput: text entry, grip keyboard steps and pointer drag deltas.
+  reset();
+  const value = signal(10);
+  __mountComponent(() =>
+    HeadlessScrubInput({
+      label: "Opacity",
+      value,
+      min: 0,
+      max: 100,
+      step: 2,
+      format: (v) => v + "%",
+    })
+  );
+  const input = created("Input", (o) => resolved(o.props.label) === "Opacity");
+  assert.ok(input);
+  const inputChange = changeEvent(input);
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "30" }));
+  __flushForTests();
+  assert.equal(value.get(), 30);
+  const grip = created("Box", (o) => o.props.role === "slider");
+  assert.ok(grip);
+  const keyEv = eventFor(grip, "keydown");
+  const pointerEv = eventFor(grip, "pointer");
+  assert.ok(keyEv && pointerEv);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: grip.id, key: "right", mods: [] }));
+  __flushForTests();
+  assert.equal(value.get(), 32);
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "press", windowX: 100 }));
+  __flushForTests();
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "move", windowX: 112 }));
+  __flushForTests();
+  assert.equal(value.get(), 36);
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "release", windowX: 112 }));
+  __flushForTests();
+  assert.equal(value.get(), 36);
+}
+
+{
+  // InlineEdit: click to edit, Save commits, Cancel restores.
+  reset();
+  const value = signal("Draft title");
+  let submitted = 0;
+  __mountComponent(() =>
+    HeadlessInlineEdit({
+      label: "Title",
+      value,
+      editLabel: "Edit title",
+      onSubmit: () => submitted++,
+    })
+  );
+  const edit = created("ButtonBase", (o) => resolved(o.props.label) === "Edit title");
+  assert.ok(edit);
+  clickNode(edit);
+  let input = created("Input", (o) => resolved(o.props.label) === "Title");
+  assert.ok(input, "inline edit input should mount");
+  let inputChange = changeEvent(input);
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "Q3 plan" }));
+  __flushForTests();
+  const save = created("ButtonBase", (o) => resolved(o.props.label) === "Save");
+  assert.ok(save);
+  clickNode(save);
+  assert.equal(value.get(), "Q3 plan");
+  assert.equal(submitted, 1, "submitted");
+  const editAgain = created("ButtonBase", (o) => resolved(o.props.label) === "Edit title");
+  assert.ok(editAgain);
+  clickNode(editAgain);
+  input = created("Input", (o) => resolved(o.props.label) === "Title");
+  inputChange = changeEvent(input);
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "Temp" }));
+  __flushForTests();
+  const cancel = created("ButtonBase", (o) => resolved(o.props.label) === "Cancel");
+  assert.ok(cancel);
+  clickNode(cancel);
+  assert.equal(value.get(), "Q3 plan");
+}
+
+{
+  // ShortcutRecorder: arm recording, capture modifiers + key, clear.
+  reset();
+  const value = signal("");
+  let recordingChanges = 0;
+  __mountComponent(() =>
+    HeadlessShortcutRecorder({
+      label: "Shortcut",
+      value,
+      clearable: true,
+      onRecordingChange: () => recordingChanges++,
+    })
+  );
+  const trigger = created("Box", (o) => o.props.role === "button");
+  assert.ok(trigger);
+  const keyEv = eventFor(trigger, "keydown");
+  clickNode(trigger);
+  assert.equal(recordingChanges, 1, "recordingChanges");
+  __dispatchEvent(
+    keyEv.cbId,
+    JSON.stringify({ type: "keydown", target: trigger.id, key: "k", mods: ["ctrl", "shift"], repeat: false })
+  );
+  __flushForTests();
+  assert.equal(value.get(), "Ctrl+Shift+K");
+  assert.equal(recordingChanges, 2);
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear shortcut");
+  assert.ok(clear);
+  clickNode(clear);
+  assert.equal(value.get(), "");
+}
+
+{
+  // SearchTokens: submit query, remove token, clear all.
+  reset();
+  const tokens = signal([]);
+  __mountComponent(() =>
+    HeadlessSearchTokens({ label: "Search tokens", tokens, clearLabel: "Clear search" })
+  );
+  const input = created("Input", (o) => resolved(o.props.label) === "Search tokens");
+  assert.ok(input);
+  let submitEv = eventFor(input, "submit");
+  __dispatchEvent(submitEv.cbId, JSON.stringify({ type: "submit", target: input.id, value: "docs" }));
+  __flushForTests();
+  assert.deepEqual(tokens.get(), ["docs"]);
+  __dispatchEvent(submitEv.cbId, JSON.stringify({ type: "submit", target: input.id, value: "api" }));
+  __flushForTests();
+  assert.deepEqual(tokens.get(), ["docs", "api"]);
+  const removeDocs = created("ButtonBase", (o) => resolved(o.props.label) === "Remove docs");
+  assert.ok(removeDocs);
+  clickNode(removeDocs);
+  assert.deepEqual(tokens.get(), ["api"]);
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear search");
+  assert.ok(clear);
+  clickNode(clear);
+  assert.deepEqual(tokens.get(), []);
+}
+
+{
+  // MultiSelect: open, toggle several options without closing.
+  reset();
+  const value = signal([]);
+  __mountComponent(() =>
+    HeadlessMultiSelect({
+      options: ["Photos", "Videos"],
+      value,
+      label: "Media",
+    })
+  );
+  const trigger = created("ButtonBase", (o) => o.props.role === "combobox");
+  assert.ok(trigger);
+  clickNode(trigger);
+  const photos = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
+  const videos = created("ButtonBase", (o) => resolved(o.props.label) === "Videos");
+  assert.ok(photos && videos);
+  clickNode(photos);
+  assert.deepEqual(value.get(), ["Photos"]);
+  const photos2 = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
+  const videos2 = created("ButtonBase", (o) => resolved(o.props.label) === "Videos");
+  clickNode(videos2);
+  assert.deepEqual(value.get(), ["Photos", "Videos"]);
+  const photos3 = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
+  clickNode(photos3);
+  assert.deepEqual(value.get(), ["Videos"]);
+}
+
+{
+  // TagInput: comma commits, submit commits, remove action.
+  reset();
+  const value = signal([]);
+  __mountComponent(() => HeadlessTagInput({ label: "Tags", value }));
+  const input = created("Input", (o) => resolved(o.props.label) === "Tags");
+  assert.ok(input);
+  const inputChange = changeEvent(input);
+  const submitEv = eventFor(input, "submit");
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "design," }));
+  __flushForTests();
+  assert.deepEqual(value.get(), ["design"]);
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "ui" }));
+  __flushForTests();
+  __dispatchEvent(submitEv.cbId, JSON.stringify({ type: "submit", target: input.id, value: "ui" }));
+  __flushForTests();
+  assert.deepEqual(value.get(), ["design", "ui"]);
+  const remove = created("ButtonBase", (o) => resolved(o.props.label) === "Remove design");
+  assert.ok(remove);
+  clickNode(remove);
+  assert.deepEqual(value.get(), ["ui"]);
+}
+
+{
+  // Rating: select star value, allowClear resets active value to 0.
+  reset();
+  const value = signal(2);
+  __mountComponent(() => HeadlessRating({ label: "Rating", value, allowClear: true }));
+  const four = created("ButtonBase", (o) => resolved(o.props.label) === "4 stars");
+  assert.ok(four);
+  clickNode(four);
+  assert.equal(value.get(), 4);
+  const fourAgain = created("ButtonBase", (o) => resolved(o.props.label) === "4 stars");
+  clickNode(fourAgain);
+  assert.equal(value.get(), 0);
+}
+
+{
+  // FileDropzone: browse hook, remove and clear bookkeeping.
+  reset();
+  const files = signal(["a.txt", "b.txt"]);
+  let browsed = 0;
+  __mountComponent(() =>
+    HeadlessFileDropzone({
+      label: "Attachments",
+      files,
+      onBrowse: () => browsed++,
+    })
+  );
+  const browse = created("ButtonBase", (o) => resolved(o.props.label) === "Browse files");
+  assert.ok(browse);
+  clickNode(browse);
+  assert.equal(browsed, 1, "browsed");
+  const removeA = created("ButtonBase", (o) => resolved(o.props.label) === "Remove a.txt");
+  assert.ok(removeA);
+  clickNode(removeA);
+  assert.deepEqual(files.get(), ["b.txt"]);
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear files");
+  assert.ok(clear);
+  clickNode(clear);
+  assert.deepEqual(files.get(), []);
+}
+
+{
+  // FileUpload: retry error row and remove item from queue.
+  reset();
+  const files = signal([
+    { name: "a.zip", progress: 0, status: "error" },
+    { name: "b.pdf", progress: 100, status: "done" },
+  ]);
+  let retried = "";
+  __mountComponent(() =>
+    HeadlessFileUpload({ label: "Uploads", files, onRetry: (name) => (retried = name) })
+  );
+  const retry = created("ButtonBase", (o) => resolved(o.props.label) === "Retry a.zip");
+  assert.ok(retry);
+  clickNode(retry);
+  assert.equal(retried, "a.zip");
+  const removeB = created("ButtonBase", (o) => resolved(o.props.label) === "Remove b.pdf");
+  assert.ok(removeB);
+  clickNode(removeB);
+  assert.deepEqual(files.get().map((f) => f.name), ["a.zip"]);
+}
+
+{
+  // CopyButton: copy callback and copied label state.
+  reset();
+  let copiedText = "";
+  __mountComponent(() =>
+    HeadlessCopyButton({
+      text: "docs.example/guide",
+      onCopy: (text) => (copiedText = text),
+    })
+  );
+  const copy = created("ButtonBase", (o) => typeof resolved(o.props.label) === "function");
+  const buttons = ops.filter((o) => o.op === "createNode" && o.type === "ButtonBase");
+  assert.ok(buttons.length === 1);
+  clickNode(created("ButtonBase"));
+  assert.equal(copiedText, "docs.example/guide");
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Copied"));
+}
+
+{
+  // ConfirmMorph: arm, cancel, arm, confirm.
+  reset();
+  let confirmed = 0;
+  let cancelled = 0;
+  __mountComponent(() =>
+    HeadlessConfirmMorph({
+      label: "Delete",
+      confirmLabel: "Confirm delete",
+      cancelLabel: "Cancel",
+      onConfirm: () => confirmed++,
+      onCancel: () => cancelled++,
+    })
+  );
+  const del = latest("ButtonBase", (o) => resolved(o.props.label) === "Delete");
+  assert.ok(del);
+  clickNode(del);
+  let cancel = latest("ButtonBase", (o) => resolved(o.props.label) === "Cancel");
+  assert.ok(cancel, "cancel should appear when armed");
+  clickNode(cancel);
+  assert.equal(cancelled, 1, "cancelled");
+  let delAgain = latest("ButtonBase", (o) => resolved(o.props.label) === "Delete");
+  assert.ok(delAgain);
+  clickNode(delAgain);
+  const confirm = latest("ButtonBase", (o) => resolved(o.props.label) === "Confirm delete");
+  assert.ok(confirm);
+  clickNode(confirm);
+  assert.equal(confirmed, 1, "confirmed");
+}
+
+// Wave 1 UIArc counterparts: consume Headless behavior with UIArc skins.
+{
+  reset();
+  const value = signal("List");
+  __mountComponent(() =>
+    UIArcSegmentedControl({
+      label: "Mode",
+      value,
+      items: [
+        { value: "List", label: "List" },
+        { value: "Grid", label: "Grid" },
+      ],
+    })
+  );
+  const grid = created("ToggleBase", (o) => resolved(o.props.label) === "Grid");
+  assert.ok(grid);
+  const gridEvent = changeEvent(grid);
+  __dispatchEvent(gridEvent.cbId, JSON.stringify({ type: "change", target: grid.id, value: true }));
+  __flushForTests();
+  assert.equal(value.get(), "Grid");
+}
+
+{
+  reset();
+  const value = signal([]);
+  __mountComponent(() =>
+    UIArcChipGroup({
+      label: "Topics",
+      value,
+      items: [
+        { value: "Design", label: "Design" },
+        { value: "Engineering", label: "Engineering" },
+      ],
+    })
+  );
+  const design = created("ToggleBase", (o) => resolved(o.props.label) === "Design");
+  assert.ok(design);
+  const designEvent = changeEvent(design);
+  __dispatchEvent(designEvent.cbId, JSON.stringify({ type: "change", target: design.id, value: true }));
+  __flushForTests();
+  assert.deepEqual(value.get(), ["Design"]);
+}
+
+{
+  reset();
+  let activated = "";
+  __mountComponent(() =>
+    UIArcLink({
+      text: "Read the guide",
+      href: "https://example.com/guide",
+      onActivate: (href) => (activated = href),
+    })
+  );
+  const link = created("ButtonBase", (o) => o.props.role === "link");
+  assert.ok(link);
+  clickNode(link);
+  assert.equal(activated, "https://example.com/guide");
+}
+
+{
+  reset();
+  let copied = "";
+  __mountComponent(() =>
+    UIArcCopyButton({ text: "docs.example", onCopy: (text) => (copied = text) })
+  );
+  const button = created("ButtonBase");
+  assert.ok(button);
+  clickNode(button);
+  assert.equal(copied, "docs.example");
+}
+
+{
+  reset();
+  __mountComponent(() =>
+    UIArcSearchInput({ label: "Search files", value: signal("design"), clearable: true })
+  );
+  assert.ok(created("Input", (o) => resolved(o.props.label) === "Search files"));
+  assert.ok(created("Icon"));
+  __mountComponent(() => UIArcTextArea({ label: "Notes", rows: 3 }));
+  assert.ok(created("Input", (o) => resolved(o.props.label) === "Notes" && o.props.multiline === true));
+  __mountComponent(() => UIArcDecimalInput({ label: "Price", precision: 2, step: 0.25 }));
+  assert.ok(created("Input", (o) => resolved(o.props.label) === "Price"));
+  __mountComponent(() => UIArcRating({ label: "Stars", defaultValue: 2 }));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "2 stars"));
+  __mountComponent(() => UIArcScrubInput({ label: "Opacity", defaultValue: 5 }));
+  assert.ok(created("Box", (o) => o.props.role === "slider"));
+  __mountComponent(() => UIArcInlineEdit({ label: "Title", defaultValue: "Draft", editLabel: "Edit title" }));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Edit title"));
+  __mountComponent(() => UIArcShortcutRecorder({ label: "Shortcut" }));
+  assert.ok(created("Box", (o) => o.props.role === "button"));
+  __mountComponent(() => UIArcMultiSelect({ options: ["A"], value: signal([]), label: "Media" }));
+  assert.ok(created("ButtonBase", (o) => o.props.role === "combobox"));
+  __mountComponent(() => UIArcTagInput({ label: "Tags" }));
+  assert.ok(created("Input", (o) => resolved(o.props.label) === "Tags"));
+  __mountComponent(() => UIArcFileDropzone({ label: "Files", defaultFiles: ["a.txt"] }));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Browse files"));
+  __mountComponent(() =>
+    UIArcFileUpload({
+      label: "Uploads",
+      defaultValue: [{ name: "a.zip", progress: 50, status: "uploading" }],
+    })
+  );
+  assert.ok(created("Column", (o) => o.props.role === "progressbar"));
+  __mountComponent(() =>
+    UIArcButtonGroup({ label: "Actions", children: [] })
+  );
+  __mountComponent(() => UIArcActionButton({ icon: "RotateCcw", text: "Refresh" }));
+  assert.ok(created("ButtonBase"));
+  __mountComponent(() =>
+    UIArcRadioCards({
+      label: "Plan",
+      defaultValue: "starter",
+      items: [
+        { value: "starter", label: "Starter", description: "For side projects." },
+        { value: "pro", label: "Pro", description: "For growing teams." },
+      ],
+    })
+  );
+  assert.ok(created("RadioBase", (o) => resolved(o.props.label) === "Pro"));
+  __mountComponent(() =>
+    UIArcConfirmMorph({
+      label: "Delete workspace",
+      confirmLabel: "Confirm delete",
+      cancelLabel: "Cancel",
+    })
+  );
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Delete workspace"));
 }
 
 // Nested ThemeProvider/ThemeScope: nearest hooks, custom tokens, palette
