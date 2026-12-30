@@ -78,6 +78,7 @@ func newAssertShimFixtureRoot(t *testing.T) string {
 	for _, rel := range []string{
 		"packages/core/test/assert-shim.mjs",
 		"packages/core/test/bridge-stub.mjs",
+		"packages/core/test/bridge-stub.generated.mjs",
 	} {
 		data, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(rel)))
 		if err != nil {

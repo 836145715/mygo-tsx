@@ -65,6 +65,14 @@ func RunAll(rootDir string, log func(string)) []Result {
 	}
 
 	{
+		issues, summary := CheckBridge(rootDir)
+		if summary == "" {
+			summary = "out of sync"
+		}
+		record("bridge", issues, summary)
+	}
+
+	{
 		issues, summary := CheckPackageExportParity(rootDir, PackageExportParityConfig)
 		if len(issues) > 0 {
 			summary = "source/.d.ts mismatch"
