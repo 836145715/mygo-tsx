@@ -86,6 +86,8 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	case "size":
 		rec.lastSize = 240
 		rec.size().Set(240)
+	case "runs":
+		rec.richRuns().Set(nil)
 	case "options":
 		rec.options().Set(nil)
 	case "labels":

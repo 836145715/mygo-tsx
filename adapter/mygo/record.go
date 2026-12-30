@@ -48,6 +48,7 @@ type NodeRecord struct {
 	gridColsSig        *ui.Signal[s.TrackList]
 	gridRowsSig        *ui.Signal[s.TrackList]
 	tableColsSig       *ui.Signal[[]ui.TableColumn]
+	richRunsSig        *ui.Signal[[]richRun]
 
 	listItemsSig    *ui.Signal[[]listItem]
 	tableItemsSig   *ui.Signal[[]tableItem]
