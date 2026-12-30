@@ -19,6 +19,17 @@ import dateRangePicker from "./uiarc-date-range-picker";
 import timePicker from "./uiarc-time-picker";
 import colorPicker from "./uiarc-color-picker";
 import colorWell from "./uiarc-color-well";
+import breadcrumb from "./breadcrumb";
+import pagination from "./pagination";
+import steps from "./steps";
+import documentTabs from "./document-tabs";
+import titleBar from "./title-bar";
+import scaffold from "./scaffold";
+import sidebar from "./sidebar";
+import splitPane from "./split-pane";
+import toolbarAndStatusBar from "./toolbar-and-status-bar";
+import themeAndUtilities from "./theme-and-utilities";
+import blocksAndChrome from "./blocks-and-chrome";
 
 export * from "../controls/types";
 
@@ -43,4 +54,15 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "uiarc-time-picker": timePicker,
   "uiarc-color-picker": colorPicker,
   "uiarc-color-well": colorWell,
+  "breadcrumb": breadcrumb,
+  "pagination": pagination,
+  "steps": steps,
+  "document-tabs": documentTabs,
+  "title-bar": titleBar,
+  "scaffold": scaffold,
+  "sidebar": sidebar,
+  "split-pane": splitPane,
+  "toolbar-and-status-bar": toolbarAndStatusBar,
+  "theme-and-utilities": themeAndUtilities,
+  "blocks-and-chrome": blocksAndChrome,
 };
