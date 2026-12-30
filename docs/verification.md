@@ -8,11 +8,12 @@
 
 | 命令 | 模式 | 用途 |
 | --- | --- | --- |
-| `go run ./cmd/verify` | `fast`（默认） | 日常快速反馈；耗时取决于 Go 包缓存与本机 |
+| `go run ./cmd/verify` | `fast`（默认） | 日常快速反馈（12 步）；耗时取决于 Go 包缓存与本机 |
 | `go run ./cmd/verify fast` | `fast` | 显式快速模式 |
-| `go run ./cmd/verify full` | `full` | 发布前完整本地验证（含 `check-drift`、typed-bindings 门禁、示例构建检查、Go 全量无头、Gallery 无头与 `-race`） |
+| `go run ./cmd/verify full` | `full` | 发布前完整本地验证（9 步，去重；含 `check-drift`、typed-bindings 门禁、示例构建检查、Go 全量无头含 Gallery 与 TSX 示例构建、`-race`） |
+| `go run ./cmd/verify full --skip=go-race` | `full`（不跑 race） | 快速发布前预检：保留全部非 race 检查与全量无头测试，跳过最慢的 `-race` |
 
-验证入口是纯 Go 命令（`cmd/verify` 编排，漂移检查在 `internal/drift`、构建在 `internal/corebuild`），跨平台通过 `os/exec` 运行；任一选中步骤失败即非 0 退出，每步输出 `PASS`/`FAIL`、耗时、失败命令与截断输出摘要。
+验证入口是纯 Go 命令（`cmd/verify` 编排，漂移检查在 `internal/drift`、构建在 `internal/corebuild`），跨平台通过 `os/exec` 运行；任一选中步骤失败即非 0 退出，每步输出 `PASS`/`FAIL`、耗时、失败命令与截断输出摘要。`full` 对每个测试包/检查只运行一次（`go-test-all` 已覆盖的套件不在单独步骤重复执行，`typed-bindings --check` 由 `drift` 覆盖），默认以 `--jobs=min(4, NumCPU)` 并行独立步骤，重型屏障步骤（`go-test-all`、`go-race`、`go-build-examples-tsx`、`go-core-tests`）独占运行。
 
 ### 1.1 `fast` 步骤（共 12 步，按执行顺序）
 
@@ -28,47 +29,51 @@
 | `go-vet` | `CGO_ENABLED=0 go vet ./...` | Go 静态检查 |
 | `gofmt` | `gofmt -l .` | 期望无输出（直接执行 `gofmt`） |
 | `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | fresh clone 无需预构建即可编译示例入口 |
-| `go-build-examples-tsx` | `CGO_ENABLED=0 go test ./cmd/mygotsx -run ^TestCLIExamplesBuild$ -count=1` | Go CLI 构建全部示例 TSX 入口（含 `examples/smoke-window`） |
+| `go-build-examples-tsx` | `CGO_ENABLED=0 go test ./cmd/mygotsx -run ^TestCLIExamplesBuild$ -count=1` | Go CLI 构建全部示例 TSX 入口（含 `examples/smoke-window`）；内部子测试并行构建，并发上限 `min(4, GOMAXPROCS)` |
 | `go-core-tests` | `go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart ./internal/iconcodegen -count=1 -timeout 240s` | 核心 Go 包 + `compiler`/`quickstart` + `internal/iconcodegen`（含图标生成物同步测试）；不含 `adapter/...`、`archive`、`devbridge`、`examples/...` |
 
-### 1.2 `full` 步骤（共 15 步）
+`fast` 的 `go-build-examples-tsx` 与 `go-core-tests` 是重型屏障步骤，`--jobs>1` 时也会等待此前并行步骤结束后独占运行。
 
-`full` 与 `fast` 同样以 `drift` 开头，包含 `fast` 中除 `go-core-tests` 外的 11 个步骤（`drift`、`typecheck`、`typed-bindings-typecheck`、`core-tests`、`mygoui-tests`、`drift-tests`、`bindings-check`、`go-build-examples`、`go-build-examples-tsx`、`go-vet`、`gofmt`），再加 `mygotsx-smoke`/`go-test-all`/`gallery-headless`/`go-race` 组成：
+### 1.2 `full` 步骤（共 9 步，去重后）
+
+`full` 不再单独重复运行 `go-test-all` 已覆盖的套件：`core-tests`、`mygoui-tests`、`drift-tests`、`go-build-examples-tsx`（`cmd/mygotsx` 的 `TestCLIExamplesBuild`）与 `gallery-headless` 均只由 `go-test-all` 运行一次；`bindings-check` 与 `drift` 的 `typed-bindings` 子检查完全相同，故由 `drift` 覆盖一次。每个测试包/检查仍全部执行，失败明细在 `go-test-all` 输出中按包/子测试定位。
 
 | 步骤名 | 内容 | 备注 |
 | --- | --- | --- |
-| `drift` | `CGO_ENABLED=0 go run ./cmd/check-drift` | 见第 2 节；输出始终显示 |
-| `typecheck` / `typed-bindings-typecheck` | 同 `fast` | 类型检查 |
-| `core-tests` / `mygoui-tests` / `drift-tests` | 同 `fast` | JS 与漂移自测 |
-| `bindings-check` | 同 `fast` | typed-bindings 声明门禁 |
-| `go-build-examples` / `go-build-examples-tsx` | 同 `fast` | 示例 Go 入口与全部示例 TSX 构建 |
+| `drift` | `CGO_ENABLED=0 go run ./cmd/check-drift` | 见第 2 节，11 项含 `typed-bindings --check`（覆盖原 `bindings-check`）；输出始终显示 |
+| `typecheck` / `typed-bindings-typecheck` | 同 `fast` | 类型检查（两个 tsconfig 独立并发） |
+| `go-build-examples` | `CGO_ENABLED=0 go build ./examples/...` | 示例 Go 入口编译（不写入仓库） |
 | `go-vet` / `gofmt` | 同 `fast` | 静态检查与格式 |
 | `mygotsx-smoke` | `CGO_ENABLED=0 go run ./cmd/mygotsx --version` | Go CLI 版本冒烟 |
-| `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip） |
-| `gallery-headless` | `CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s` | Gallery 无头测试单独显式步骤 |
-| `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 较慢；可用 `--skip=go-race` 跳过并在报告中注明 |
+| `go-test-all` | `CGO_ENABLED=0 go test ./... -count=1 -timeout 300s` | 全部 Go 无头测试（真实窗口/指标测试默认 skip）；一次覆盖 `packages/core/test`、`packages/mygoui-tsx/test`、`internal/drift/...`、`examples/mygoui-tsx-gallery`（原 `gallery-headless`）、`cmd/mygotsx`（含 `TestCLIExamplesBuild`，原 `go-build-examples-tsx`）、`internal/iconcodegen` 等所有包 |
+| `go-race` | `CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s` | 全量竞态测试；默认执行、最慢（基线机约 6 分钟）；可用 `--skip=go-race` 跳过并在报告中注明 |
 
 `full` 不包含 `fast` 的 `go-core-tests` 步骤；其覆盖范围由 `go-test-all` 包含。
 
 `full` 结束时打印 opt-in 检查提示（Phase 4/Launcher/Gallery 指标与真实窗口 smoke；`verify` 不会自动设置 `MYGO_TSX_*_METRICS=1` 或 `MYGO_TSX_*_WINDOW=1`，PowerShell 用 `$env:NAME='1'`）。完整 opt-in 命令与口径见 [testing-and-performance.md](./testing-and-performance.md)。
 
+**计时提示**：`go-race` 占 `full` 绝大部分耗时；`verify full --skip=go-race` 适合作为提交前快速预检（仍覆盖全部漂移/类型/构建/无头测试检查），最终发布前再运行完整 `verify full`。`--jobs=N` 只并行独立步骤，`go-test-all` 与 `go-race` 始终独占运行；默认 `--jobs=min(4, NumCPU)`，小机器/内存紧张可用 `--jobs=1` 完全串行。
+
 ### 1.3 参数
 
 ```sh
 go run ./cmd/verify fast --list
+go run ./cmd/verify fast --jobs=2
 go run ./cmd/verify fast --only=bindings-check,typed-bindings-typecheck,go-vet
 go run ./cmd/verify fast --skip=go-core-tests
-go run ./cmd/verify full --skip=go-race,gallery-headless
+go run ./cmd/verify full --skip=go-race
+go run ./cmd/verify full --skip=go-race --jobs=4
 go run ./cmd/verify fast --fail-fast --verbose
 ```
 
+- `--jobs=<n>`（或 `--jobs <n>`）：独立步骤最大并行数，正整数；默认 `0`=自动 `min(4, NumCPU)`。顺序/汇总始终按步骤选择顺序输出（并行时完成日志可能乱序先后到达，但摘要与失败列表保持确定顺序）；重型步骤（`go-test-all`、`go-race`、`go-build-examples-tsx`、`go-core-tests`）作为屏障独占运行，不与其它步骤并行。
 - `--skip=<step,step>`（或 `--skip <step,step>`）：跳过指定步骤；跳过必需步骤时请在提交/报告中注明。
 - `--only=<step,step>`（或空格形式）：只运行指定步骤；与 `--skip` 同时给出时先按 `--only` 过滤再跳过。
-- `--fail-fast`：首个失败即停止，摘要列出未运行步骤。
+- `--fail-fast`：首个失败即停止；已启动的并行步骤会完成，不再启动新步骤，摘要列出未运行步骤。
 - `--verbose` / `-v`：通过步骤也打印命令输出。
 - `--list`：列出当前所选模式的步骤名与命令。
 - `--help` / `-h`：打印用法。
-- 未知参数、未知步骤或空列表（如 `--only=`）以退出码 2 报错并列出可用步骤；未选中任何步骤时提示 `no steps selected` 并返回 0。
+- 未知参数、未知步骤、非法 `--jobs`（0/负数/非整数/空）或空列表（如 `--only=`）以退出码 2 报错并列出可用步骤；未选中任何步骤时提示 `no steps selected` 并返回 0。
 - 在 PowerShell 直接运行 `go test` 需 `$env:CGO_ENABLED='0'`；`go run ./cmd/verify` 会为子进程设置所需环境变量。
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
@@ -110,7 +115,7 @@ go run ./cmd/verify fast --fail-fast --verbose
 ## 4. 已知边界
 
 - `fast` 的 Go 范围有意排除 `adapter/...`、`archive`、`devbridge`、`examples/...` 与除 `cmd/mygotsx-bindings` 外的 `cmd/*`（包含 `compiler`/`quickstart`、`internal/iconcodegen` 与 `packages/*/test` JS 单测）；`go-build-examples-tsx` 单独覆盖 `cmd/mygotsx` 示例 TSX 构建测试，其余由 `full` 的 `go test ./...` 覆盖。
-- `gallery-headless` 与 `go-test-all` 都覆盖 Gallery 包，`full` 保留显式步骤便于单独查看结果；可用 `--skip=gallery-headless` 避免重复。
+- `full` 已去重：不再有独立 `core-tests`/`mygoui-tests`/`drift-tests`/`gallery-headless`/`go-build-examples-tsx`/`bindings-check` 步骤；它们分别由 `go-test-all` 与 `drift` 覆盖，需要单独调试时可分别运行 `go test <pkg> -count=1` 或 `go run ./cmd/mygotsx-bindings ... --check`。汇总中的步骤耗时之和在多线程下可能大于 wall time，两者都在最终行打印。
 - `versions` 只覆盖当前仓库真实存在的版本定义；文档正文与 `CHANGELOG.md` 的版本叙述仍由发布流程人工同步。
 - `markdown-links` 只校验相对路径存在且大小写精确，不校验页面内 anchor 标题，也不检查外部 URL 可达性。
 - `packages/cli` 与 npm 元数据已删除；历史 notes 中的旧命令仅作历史记录。`full` 不含 Node 时代的 `build-examples` 步骤，Go CLI 构建链路由 `cmd/mygotsx`、示例测试及 `go-build-examples` 覆盖。

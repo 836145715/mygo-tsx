@@ -99,8 +99,8 @@ go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out exa
 
 # 聚合与快速验证
 go run ./cmd/check-drift            # 11 项只读漂移检查（含 4 个生成器、core-virtual、typed-bindings）
-go run ./cmd/verify fast            # 12 步：drift（check-drift）+ ... + go-core-tests（含 internal/iconcodegen）
-go run ./cmd/verify full            # 15 步：drift + go-test-all（含 iconcodegen 等）+ ...
+go run ./cmd/verify fast            # 12 步：drift（check-drift）+ ... + go-core-tests（含 internal/iconcodegen）；默认并行独立步骤
+go run ./cmd/verify full            # 9 步去重：drift + go-test-all（含 iconcodegen/Gallery/TSX 构建等一次）+ 全量 -race
 ```
 
 - 计数不要在多篇文档硬编码：各生成器 `-check` 会打印当前计数摘要（stylegen 的 StyleSpec/ConstantStyleSpec keys、properties、states；nativegen 的 props/components/events/ARIA props/roles；bridge methods；iconcodegen 的 canonical/aliases/exported/sha256；componentgen 校验文档计数 token），以命令输出与 `check-drift` 为准；schema 变更后按 `-check` 输出与 `componentgen -update-docs` 更新文档计数 token。
@@ -111,7 +111,7 @@ go run ./cmd/verify full            # 15 步：drift + go-test-all（含 iconcod
 
 ```sh
 go run ./cmd/verify fast    # 日常快速反馈（默认；12 步，首步 drift 即 check-drift）
-go run ./cmd/verify full    # 发布前完整验证（15 步）
+go run ./cmd/verify full    # 发布前完整验证（9 步去重；可用 --skip=go-race 做快速预检）
 go run ./cmd/check-drift    # 只读漂移检查（契约/版本/文档计数/解耦守卫/链接，11 项）
 go run ./cmd/build-core     # 同步 runtime/*_virtual.js（其余生成器见 §4）
 ```

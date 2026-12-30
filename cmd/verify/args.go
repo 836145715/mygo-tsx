@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -10,6 +11,7 @@ type options struct {
 	mode     string
 	skip     []string
 	only     []string
+	jobs     int // 0 means auto: min(4, NumCPU)
 	failFast bool
 	verbose  bool
 	list     bool
@@ -31,6 +33,24 @@ func parseVerifyArgs(argv []string) (options, error) {
 			opts.failFast = true
 		case a == "--verbose" || a == "-v":
 			opts.verbose = true
+		case a == "--jobs" || strings.HasPrefix(a, "--jobs="):
+			val := ""
+			if a == "--jobs" {
+				if i+1 < len(argv) {
+					i++
+					val = argv[i]
+				}
+			} else {
+				val = strings.TrimPrefix(a, "--jobs=")
+			}
+			if val == "" {
+				return opts, fmt.Errorf("--jobs requires a positive integer")
+			}
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 {
+				return opts, fmt.Errorf("--jobs requires a positive integer, got %q", val)
+			}
+			opts.jobs = n
 		case a == "--skip" || strings.HasPrefix(a, "--skip="):
 			val := ""
 			if a == "--skip" {

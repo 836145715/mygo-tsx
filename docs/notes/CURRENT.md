@@ -51,8 +51,9 @@ docs/                    对外文档 + 指南 + notes（内部记录）
 完整命令与参数见 [`docs/verification.md`](../verification.md) 与 [`docs/development.md`](../development.md)。常用：
 
 ```sh
-go run ./cmd/verify fast            # 12 步：drift/check-drift、typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、示例 TSX 构建、Go 核心包（含 internal/iconcodegen）
-go run ./cmd/verify full            # 15 步：check-drift、类型检查、测试/示例构建、CLI 冒烟、go test ./...、Gallery 无头、-race
+go run ./cmd/verify fast            # 12 步：drift/check-drift、typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、示例 TSX 构建、Go 核心包（含 internal/iconcodegen）；默认 --jobs=min(4, NumCPU) 并行独立步骤
+go run ./cmd/verify full            # 9 步去重：check-drift（含 typed-bindings --check）、类型检查、示例构建、vet/gofmt、CLI 冒烟、go test ./...（含 core/mygoui/drift/Gallery/cmd/mygotsx TSX 构建一次）、全量 -race
+go run ./cmd/verify full --skip=go-race  # 发布前快速预检：保留全部非 race 检查与全量无头测试，跳过最慢的 -race
 go run ./cmd/build-core -check      # 校验 runtime/*_virtual.js 与 packages/core/src 同步
 go run ./cmd/bridgegen -check       # 校验 schema/bridge.json 生成物与运行时/Go 方法集同步
 go run ./cmd/componentgen -check    # 校验组件清单生成物（barrels/声明壳/catalog/文档计数）同步

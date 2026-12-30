@@ -12,16 +12,28 @@ func TestParseVerifyArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opts.mode != "fast" || len(opts.skip) != 0 || len(opts.only) != 0 || opts.failFast || opts.verbose || opts.list || opts.help {
+	if opts.mode != "fast" || len(opts.skip) != 0 || len(opts.only) != 0 || opts.jobs != 0 || opts.failFast || opts.verbose || opts.list || opts.help {
 		t.Fatalf("default opts = %+v", opts)
 	}
-	opts, err = parseVerifyArgs([]string{"full", "--skip", "go-race,gofmt", "--only=typecheck,drift", "--fail-fast", "-v"})
+	opts, err = parseVerifyArgs([]string{"full", "--skip", "go-race,gofmt", "--only=typecheck,drift", "--jobs=3", "--fail-fast", "-v"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if opts.mode != "full" || !reflect.DeepEqual(opts.skip, []string{"go-race", "gofmt"}) ||
-		!reflect.DeepEqual(opts.only, []string{"typecheck", "drift"}) || !opts.failFast || !opts.verbose {
+		!reflect.DeepEqual(opts.only, []string{"typecheck", "drift"}) || opts.jobs != 3 || !opts.failFast || !opts.verbose {
 		t.Fatalf("opts = %+v", opts)
+	}
+	opts, err = parseVerifyArgs([]string{"fast", "--jobs", "2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.jobs != 2 {
+		t.Fatalf("--jobs 2 opts = %+v", opts)
+	}
+	for _, bad := range []string{"--jobs", "--jobs=", "--jobs=0", "--jobs=-1", "--jobs=abc"} {
+		if _, err := parseVerifyArgs([]string{bad}); err == nil || !strings.Contains(err.Error(), "--jobs requires a positive integer") {
+			t.Fatalf("%s err = %v", bad, err)
+		}
 	}
 	if _, err := parseVerifyArgs([]string{"--skip"}); err == nil || !strings.Contains(err.Error(), "--skip requires") {
 		t.Fatalf("missing --skip value err = %v", err)
@@ -50,6 +62,22 @@ func TestSelectSteps(t *testing.T) {
 	}
 	if !reflect.DeepEqual(names, wantFast) {
 		t.Fatalf("fast steps = %#v, want %#v", names, wantFast)
+	}
+
+	full, err := selectSteps("full", options{mode: "full"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullNames := make([]string, 0, len(full))
+	for _, s := range full {
+		fullNames = append(fullNames, s.name)
+	}
+	wantFull := []string{
+		"drift", "typecheck", "typed-bindings-typecheck", "go-build-examples",
+		"go-vet", "gofmt", "mygotsx-smoke", "go-test-all", "go-race",
+	}
+	if !reflect.DeepEqual(fullNames, wantFull) {
+		t.Fatalf("full steps = %#v, want %#v", fullNames, wantFull)
 	}
 
 	selected, err := selectSteps("full", options{mode: "full", only: []string{"drift", "typecheck"}, skip: []string{"typecheck"}})
@@ -94,14 +122,27 @@ func TestRunListAndHelp(t *testing.T) {
 		strings.Contains(fullList, "npm") {
 		t.Fatalf("full list output = %q", fullList)
 	}
+	if strings.Count(fullList, "go run ./cmd/check-drift") != 1 {
+		t.Fatalf("full list must include check-drift exactly once:\n%s", fullList)
+	}
+	for _, duplicate := range []string{
+		"packages/core/test", "packages/mygoui-tsx/test", "internal/drift/...",
+		"examples/mygoui-tsx-gallery", "cmd/mygotsx-bindings", "^TestCLIExamplesBuild$",
+	} {
+		if strings.Contains(fullList, duplicate) {
+			t.Fatalf("full list must not run %q twice:\n%s", duplicate, fullList)
+		}
+	}
 
 	stdout.Reset()
 	stderr.Reset()
 	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("help code = %d", code)
 	}
-	if !strings.Contains(stdout.String(), "Usage: go run ./cmd/verify") {
-		t.Fatalf("help output = %q", stdout.String())
+	for _, want := range []string{"Usage: go run ./cmd/verify", "--jobs=<n>", "--skip=go-race"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Fatalf("help output missing %q = %q", want, stdout.String())
+		}
 	}
 
 	stdout.Reset()
@@ -125,7 +166,7 @@ func TestRunVerifyFailFast(t *testing.T) {
 		return true, "never"
 	}}
 	var out bytes.Buffer
-	code := runVerify(t.TempDir(), "fast", []step{pass, fail, skipped}, options{failFast: true, verbose: true}, &out)
+	code := runVerify(t.TempDir(), "fast", []step{pass, fail, skipped}, options{failFast: true, verbose: true, jobs: 1}, &out)
 	if code != 1 {
 		t.Fatalf("code = %d", code)
 	}

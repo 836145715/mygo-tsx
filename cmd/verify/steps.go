@@ -18,7 +18,11 @@ type step struct {
 	timeout     time.Duration
 	commandText string
 	showOutput  bool
-	check       func(rootDir string) (ok bool, output string)
+	// exclusive marks heavy/global steps that run alone as a barrier: the
+	// scheduler drains all in-flight parallel steps before launching one, and
+	// waits for it to finish before launching any following step.
+	exclusive bool
+	check     func(rootDir string) (ok bool, output string)
 }
 
 var (
@@ -39,7 +43,6 @@ const (
 	goBuildExamplesTSXCmd = "CGO_ENABLED=0 go test ./cmd/mygotsx -run ^TestCLIExamplesBuild$ -count=1"
 	mygotsxSmokeCmd       = "CGO_ENABLED=0 go run ./cmd/mygotsx --version"
 	goTestAllCmd          = "CGO_ENABLED=0 go test ./... -count=1 -timeout 300s"
-	galleryHeadlessCmd    = "CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -timeout 300s"
 	goRaceCmd             = "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s"
 )
 
@@ -180,6 +183,7 @@ func sharedSteps() []step {
 			commandText: goBuildExamplesTSXCmd,
 			env:         cgoOff,
 			timeout:     240 * time.Second,
+			exclusive:   true,
 		},
 	}
 }
@@ -202,6 +206,7 @@ func fastSteps() []step {
 		commandText: goCoreTestsCmd,
 		env:         cgoOff,
 		timeout:     360 * time.Second,
+		exclusive:   true,
 	}
 	return []step{
 		driftStep(),
@@ -236,46 +241,37 @@ func fullSteps() []step {
 	}
 	goTestAll := step{
 		name:        "go-test-all",
-		description: "CGO_ENABLED=0 go test ./... -count=1 -timeout 300s",
+		description: "CGO_ENABLED=0 go test ./... -count=1 -timeout 300s (covers core/mygoui/drift/Gallery/cmd/mygotsx suites once)",
 		command:     "go",
 		args:        []string{"test", "./...", "-count=1", "-timeout", "300s"},
 		commandText: goTestAllCmd,
 		env:         cgoOff,
 		timeout:     360 * time.Second,
-	}
-	galleryHeadless := step{
-		name:        "gallery-headless",
-		description: "Gallery full headless package tests",
-		command:     "go",
-		args:        []string{"test", "./examples/mygoui-tsx-gallery", "-count=1", "-timeout", "300s"},
-		commandText: galleryHeadlessCmd,
-		env:         cgoOff,
-		timeout:     360 * time.Second,
+		exclusive:   true,
 	}
 	goRace := step{
 		name:        "go-race",
-		description: "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s (skip with --skip=go-race)",
+		description: "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s (slowest; skip with --skip=go-race)",
 		command:     "go",
 		args:        []string{"test", "-race", "./...", "-count=1", "-timeout", "480s"},
 		commandText: goRaceCmd,
 		env:         cgoOn,
 		timeout:     600 * time.Second,
+		exclusive:   true,
 	}
+	// go-test-all already runs packages/core/test, packages/mygoui-tsx/test,
+	// internal/drift/..., examples/mygoui-tsx-gallery and cmd/mygotsx
+	// (including TestCLIExamplesBuild), while drift runs the typed-bindings
+	// --check. Keep each suite/check once in full to avoid duplicate work.
 	return []step{
 		driftStep(),
 		byName["typecheck"],
 		byName["typed-bindings-typecheck"],
-		byName["core-tests"],
-		byName["mygoui-tests"],
-		byName["drift-tests"],
-		byName["bindings-check"],
 		byName["go-build-examples"],
-		byName["go-build-examples-tsx"],
 		byName["go-vet"],
 		byName["gofmt"],
 		mygotsxSmoke,
 		goTestAll,
-		galleryHeadless,
 		goRace,
 	}
 }
@@ -289,20 +285,27 @@ func usage() string {
 	return `Usage: go run ./cmd/verify [fast|full] [options]
 
 Modes:
-  fast (default)  quick feedback: drift/check-drift, tsgo typecheck,
+  fast (default)  quick feedback (12 steps): drift/check-drift, tsgo typecheck,
                   typed-bindings strict typecheck, core/mygoui JS unit suites
                   (Go + moejs), drift self-tests, typed-bindings --check, go vet,
                   gofmt, fresh example build + TSX example builds via Go CLI,
                   Go core + compiler/quickstart/internal/iconcodegen tests
-  full            release preflight: drift, tsgo typecheck, typed-bindings checks,
-                  core/mygoui unit suites, drift self-tests, fresh example build +
-                  TSX example builds via Go CLI, Go CLI smoke, go vet/gofmt,
-                  go test ./..., Gallery headless, -race
+  full            release preflight (9 steps, deduplicated): drift (includes
+                  typed-bindings --check), tsgo typechecks, go vet/gofmt,
+                  fresh example build, Go CLI smoke, go test ./... (covers
+                  core/mygoui/drift/Gallery/cmd/mygotsx suites + TSX example
+                  builds once), and full go test -race ./...
+                  go-race is the slowest step; use --skip=go-race for a quick
+                  release preflight (all non-race checks still run)
 
 Options:
-  --skip=<a,b>    skip comma-separated step names
+  --jobs=<n>      run up to n independent steps in parallel (default auto:
+                  min(4, NumCPU)); heavy steps (go-test-all, go-race,
+                  go-build-examples-tsx, go-core-tests) run alone
+  --skip=<a,b>    skip comma-separated step names (e.g. --skip=go-race)
   --only=<a,b>    run only comma-separated step names
-  --fail-fast     stop after the first failing step
+  --fail-fast     stop after the first failing step (already-started parallel
+                  steps finish; no new steps are launched)
   --verbose       show output from passing steps
   --list          list steps for the selected mode
   --help          show this help

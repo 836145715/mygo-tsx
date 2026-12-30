@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -22,11 +23,26 @@ var exampleEntries = []string{
 	"workbench",
 }
 
+func exampleBuildConcurrency() int {
+	n := runtime.GOMAXPROCS(0)
+	if n > 4 {
+		n = 4
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
 func TestCLIExamplesBuild(t *testing.T) {
 	root := repoRootDir(t)
 	outDir := t.TempDir()
+	sem := make(chan struct{}, exampleBuildConcurrency())
 	for _, name := range exampleEntries {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			entry := filepath.Join("examples", name, "src", "ui.tsx")
 			if _, err := os.Stat(filepath.Join(root, entry)); err != nil {
 				t.Fatalf("example entry %s: %v", entry, err)

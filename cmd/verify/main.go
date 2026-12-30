@@ -6,8 +6,8 @@
 //	go run ./cmd/verify [fast|full] [options]
 //
 // It runs cross-platform via os/exec only, with modes fast (default) and full,
-// options --skip=, --only=, --fail-fast, --verbose, --list and --help. It
-// never triggers GitHub Actions CI.
+// options --jobs=, --skip=, --only=, --fail-fast, --verbose, --list and
+// --help. It never triggers GitHub Actions CI.
 package main
 
 import (

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -129,42 +130,118 @@ func runStep(rootDir string, s step) stepResult {
 	}
 }
 
+// resolveJobs returns the effective worker count for --jobs (0 = auto).
+func resolveJobs(requested int) int {
+	if requested > 0 {
+		return requested
+	}
+	n := runtime.NumCPU()
+	if n > 4 {
+		n = 4
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
+type stepCompletion struct {
+	idx    int
+	result stepResult
+}
+
 // runVerify executes the selected steps, prints progress and the summary, and
 // returns the process exit code (0 when every selected step passed).
+//
+// Independent (non-exclusive) steps run concurrently up to the resolved job
+// limit. Exclusive steps run alone as barriers, so heavy suites never contend
+// with other steps. Progress lines may finish out of order when jobs > 1, but
+// the summary and failed-command list always follow selection order.
 func runVerify(rootDir, mode string, steps []step, opts options, out io.Writer) int {
 	log := func(format string, args ...any) {
 		fmt.Fprintf(out, format+"\n", args...)
 	}
-	log("verify (%s): %d step(s)", mode, len(steps))
-	var results []stepResult
+	jobs := resolveJobs(opts.jobs)
+	wallStart := time.Now()
+	log("verify (%s): %d step(s), jobs=%d", mode, len(steps), jobs)
+	if mode == "full" {
+		log("hint: heavy steps run alone; --jobs=%d parallelizes independent steps; --skip=go-race skips the slowest check", jobs)
+	}
+	results := make([]stepResult, len(steps))
+	ran := make([]bool, len(steps))
+	doneCh := make(chan stepCompletion, len(steps))
+	running := 0
+	next := 0
+	exclusiveRunning := false
+	stopLaunching := false
 	stoppedEarly := false
-	for idx, s := range steps {
+	launch := func(idx int) {
+		s := steps[idx]
 		log("\n[%d/%d] %s: %s", idx+1, len(steps), s.name, s.commandText)
-		result := runStep(rootDir, s)
-		results = append(results, result)
+		running++
+		go func() {
+			doneCh <- stepCompletion{idx: idx, result: runStep(rootDir, s)}
+		}()
+	}
+	for next < len(steps) || running > 0 {
+		for !stopLaunching && !exclusiveRunning && next < len(steps) && running < jobs {
+			s := steps[next]
+			if s.exclusive && running > 0 {
+				break // drain in-flight steps before a heavy barrier
+			}
+			if s.exclusive {
+				exclusiveRunning = true
+			}
+			launch(next)
+			next++
+			if exclusiveRunning {
+				break
+			}
+		}
+		if running == 0 {
+			if stopLaunching || next >= len(steps) {
+				break
+			}
+			continue
+		}
+		c := <-doneCh
+		running--
+		idx := c.idx
+		result := c.result
+		results[idx] = result
+		ran[idx] = true
+		if steps[idx].exclusive {
+			exclusiveRunning = false
+		}
 		status := "FAIL"
 		if result.ok {
 			status = "PASS"
 		}
-		log("[%d/%d] %s %s (%.2fs)", idx+1, len(steps), status, s.name, result.seconds)
+		log("[%d/%d] %s %s (%.2fs)", idx+1, len(steps), status, steps[idx].name, result.seconds)
 		if !result.ok {
 			if result.output != "" {
 				log("  command output:")
 				log("%s", indent(result.output, "    "))
 			}
 			if opts.failFast {
+				stopLaunching = true
 				stoppedEarly = true
-				break
 			}
-		} else if (opts.verbose || s.showOutput) && result.output != "" {
+		} else if (opts.verbose || steps[idx].showOutput) && result.output != "" {
 			log("%s", indent(result.output, "    "))
 		}
 	}
 
 	passed := 0
 	var failed []stepResult
+	var ordered []stepResult
 	totalSeconds := 0.0
-	for _, r := range results {
+	for i := range results {
+		if !ran[i] {
+			continue
+		}
+		r := results[i]
+		ordered = append(ordered, r)
 		if r.ok {
 			passed++
 		} else {
@@ -173,7 +250,7 @@ func runVerify(rootDir, mode string, steps []step, opts options, out io.Writer) 
 		totalSeconds += r.seconds
 	}
 	log("\n=== verify summary ===")
-	for _, r := range results {
+	for _, r := range ordered {
 		status := "FAIL"
 		if r.ok {
 			status = "PASS"
@@ -181,19 +258,16 @@ func runVerify(rootDir, mode string, steps []step, opts options, out io.Writer) 
 		log("%s  %-16s %7.2fs  %s", status, r.step.name, r.seconds, r.commandText)
 	}
 	if stoppedEarly {
-		ran := map[string]bool{}
-		for _, r := range results {
-			ran[r.step.name] = true
-		}
 		var notRun []string
-		for _, s := range steps {
-			if !ran[s.name] {
+		for i, s := range steps {
+			if !ran[i] {
 				notRun = append(notRun, s.name)
 			}
 		}
 		log("stopped early (--fail-fast); not run: %s", strings.Join(notRun, ", "))
 	}
-	log("%d passed, %d failed, %.2fs total", passed, len(failed), totalSeconds)
+	wallSeconds := time.Since(wallStart).Seconds()
+	log("%d passed, %d failed, %.2fs total (wall %.2fs, jobs=%d)", passed, len(failed), totalSeconds, wallSeconds, jobs)
 	if len(failed) > 0 {
 		log("\nFailed commands:")
 		for _, r := range failed {
