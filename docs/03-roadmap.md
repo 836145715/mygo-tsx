@@ -78,6 +78,6 @@
 - **参考组件库**：[`packages/mygoui-tsx`](../packages/mygoui-tsx/README.md)：主题 Token/Appearance/`ThemeProvider`、基础展示组件、Headless 行为层与 UIArc 样式层。
 - **参考展示示例**：[`examples/mygoui-tsx-gallery`](../examples/mygoui-tsx-gallery/README.md)：分区导航、Headless/UIArc 页面、响应式外壳、滚动与主题切换。
 - **宿主集成示例**：[`examples/launcher`](../examples/launcher/README.md)：多实例、宿主模块、自定义控件 + stream、Popover、Reload 与性能/长稳 dogfooding。
-- **其他示例**：[`examples/counter`](../examples/counter/README.md)、[`examples/workbench`](../examples/workbench/README.md)、[`examples/custom-widget`](../examples/custom-widget/README.md)、[`examples/smoke-window`](../examples/smoke-window/README.md)、[`examples/visuals`](../examples/visuals/README.md)、[`examples/typed-bindings`](../examples/typed-bindings/README.md)。
+- **其他示例**：[`examples/counter`](../examples/counter/README.md)、[`examples/workbench`](../examples/workbench/README.md)、[`examples/custom-widget`](../examples/custom-widget/README.md)、[`examples/custom-theme`](../examples/custom-theme/README.md)、[`examples/smoke-window`](../examples/smoke-window/README.md)、[`examples/visuals`](../examples/visuals/README.md)、[`examples/typed-bindings`](../examples/typed-bindings/README.md)。
 
 参考实现发现的缺口登记在 [docs/notes/README.md](./notes/README.md) 与缺口登记文档中；平台主线优先补齐通用契约、稳定性与开发者体验。

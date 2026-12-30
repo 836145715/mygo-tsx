@@ -33,7 +33,7 @@ cmd/mygopkg/             .mygopkg pack|verify|keygen
 bindinggen/ + cmd/mygotsx-bindings/  typed Go service → ambient .d.ts 生成库/命令
 packages/core/           @mygo-tsx/core 源码/类型/测试（虚拟模块，非 npm 包）
 packages/mygoui-tsx/     参考组件库（Theme/Appearance、Headless、UIArc、归属声明）
-examples/                counter / workbench / custom-widget / smoke-window / launcher /
+examples/                counter / workbench / custom-widget / custom-theme / smoke-window / launcher /
                          visuals / dev-state / mygoui-tsx-gallery / typed-bindings
 docs/                    对外文档 + 指南 + notes（内部记录）
 ```

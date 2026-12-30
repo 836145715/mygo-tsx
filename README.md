@@ -103,6 +103,7 @@ go test ./internal/drift/... -count=1  # 漂移检查辅助函数自测
 - [`examples/counter`](./examples/counter/README.md) — 最小宿主 + TSX 页面（计数、条件显示、输入）
 - [`examples/workbench`](./examples/workbench/README.md) — 复杂布局、数据控件、叠加与自定义控件
 - [`examples/custom-widget`](./examples/custom-widget/README.md) — 自定义原生控件 + Stream 数据面直通
+- [`examples/custom-theme`](./examples/custom-theme/README.md) — 仅依赖 `@mygo-tsx/core` 的第三方主题/动效上下文示例
 - [`examples/smoke-window`](./examples/smoke-window/README.md) — 真实窗口 + automation 端到端 smoke（opt-in）
 - [`examples/launcher`](./examples/launcher/README.md) — 多实例宿主集成、宿主模块/控件/流、Reload 与性能长稳参考
 - [`examples/visuals`](./examples/visuals/README.md) — 声明式动画、`Svg`、离屏 `Canvas`、`ShaderBox`
