@@ -110,3 +110,50 @@ export function scrollIntoView(id, options) {
     options === undefined || options === null ? "" : JSON.stringify(options)
   );
 }
+
+// Generic host actions: capabilities and reactive window/file-drop
+// subscriptions are synchronous bridge calls; OS/async actions return
+// Promises created by the Go runtime's AsyncHostFunc plumbing.
+export function hostCapabilities() {
+  return host.hostCapabilities();
+}
+
+export function hostWindowState() {
+  return host.hostWindowState();
+}
+
+export function hostSubscribeWindowState(cbId) {
+  host.hostSubscribeWindowState(Number(cbId));
+}
+
+export function hostSubscribeFileDrop(cbId) {
+  host.hostSubscribeFileDrop(Number(cbId));
+}
+
+export function hostUnsubscribeFileDrop(cbId) {
+  host.hostUnsubscribeFileDrop(Number(cbId));
+}
+
+export function hostClipboardWriteText(text) {
+  return host.hostClipboardWriteText(String(text));
+}
+
+export function hostClipboardReadText() {
+  return host.hostClipboardReadText();
+}
+
+export function hostOpenURL(url) {
+  return host.hostOpenURL(String(url));
+}
+
+export function hostPickFiles(optionsJson) {
+  return host.hostPickFiles(String(optionsJson));
+}
+
+export function hostWindowStateQuery() {
+  return host.hostWindowStateQuery();
+}
+
+export function hostSetWindowZoom(zoom) {
+  return host.hostSetWindowZoom(Number(zoom));
+}

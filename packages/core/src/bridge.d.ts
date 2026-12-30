@@ -35,4 +35,19 @@ declare module "__mygo_bridge" {
   /** Returns JSON `{x, y, width, height, valid}` as a string (parsed by core ref.ts). */
   export function nodeBounds(id: number): string;
   export function scrollIntoView(id: number, options?: unknown): void;
+  /** Returns HostCapabilities JSON as a string. */
+  export function hostCapabilities(): string;
+  /** Returns HostWindowState JSON as a string. */
+  export function hostWindowState(): string;
+  export function hostSubscribeWindowState(cbId: number): void;
+  export function hostSubscribeFileDrop(cbId: number): void;
+  export function hostUnsubscribeFileDrop(cbId: number): void;
+  export function hostClipboardWriteText(text: string): Promise<void>;
+  export function hostClipboardReadText(): Promise<string>;
+  export function hostOpenURL(url: string): Promise<void>;
+  /** Returns a JSON array string of picked paths. */
+  export function hostPickFiles(optionsJson: string): Promise<string>;
+  /** Returns HostWindowState JSON as a string. */
+  export function hostWindowStateQuery(): Promise<string>;
+  export function hostSetWindowZoom(zoom: number): Promise<number>;
 }

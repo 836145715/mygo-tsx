@@ -60,6 +60,10 @@ type Options struct {
 	// (focusNode/setChangedNode). Calls arrive on the JS goroutine; the
 	// implementation must be thread-safe and schedule UI work asynchronously.
 	NodeActions NodeActionHost
+	// HostActions backs the generic host capability bridge (clipboard,
+	// openURL, file picker/drop, window state/zoom). Optional: nil keeps all
+	// generic host actions disabled with clear capability/error responses.
+	HostActions HostActions
 }
 
 // NodeActionHost receives imperative node commands from the JS bridge. The
@@ -130,6 +134,11 @@ type Session struct {
 
 	// Callback id registered by the JS windowSize() bridge subscriber.
 	windowCb atomic.Uint32
+	// Callback id registered by the JS host.window bridge subscriber.
+	windowStateCb atomic.Uint32
+	// Active host.onFileDrop bridge subscribers (callback id -> cancel).
+	fileDropMu      sync.Mutex
+	fileDropCancels map[uint32]func()
 
 	errMu sync.Mutex
 	err   error
@@ -185,6 +194,7 @@ func NewSession(ctx context.Context, opts Options) (*Session, error) {
 		DisableDynamicCode: opts.DisableDynamicCode,
 		MaxDynamicSource:   opts.MaxDynamicSource,
 		BridgeHost:         s.bridgeHost(),
+		BridgeAsyncHost:    s.bridgeAsyncHost(),
 		Modules:            opts.Modules,
 		OnError:            s.reportError,
 	})

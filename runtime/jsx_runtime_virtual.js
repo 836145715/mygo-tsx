@@ -376,6 +376,21 @@ import {
   subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
 
+// packages/core/src/host.ts
+import {
+  hostCapabilities as bridgeHostCapabilities,
+  hostWindowState as bridgeHostWindowState,
+  hostSubscribeWindowState as bridgeHostSubscribeWindowState,
+  hostSubscribeFileDrop as bridgeHostSubscribeFileDrop,
+  hostUnsubscribeFileDrop as bridgeHostUnsubscribeFileDrop,
+  hostClipboardWriteText as bridgeClipboardWriteText,
+  hostClipboardReadText as bridgeClipboardReadText,
+  hostOpenURL as bridgeOpenURL,
+  hostPickFiles as bridgePickFiles,
+  hostWindowStateQuery as bridgeHostWindowStateQuery,
+  hostSetWindowZoom as bridgeHostSetWindowZoom
+} from "__mygo_bridge";
+
 // packages/core/src/ref.ts
 import {
   focusNode as bridgeFocusNode,

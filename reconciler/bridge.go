@@ -12,29 +12,48 @@ import (
 // virtual module for this Session.
 func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 	return map[string]runtime.HostFunc{
-		"registerStyles":       s.hostRegisterStyles,
-		"createNode":           s.hostCreateNode,
-		"createText":           s.hostCreateText,
-		"setProp":              s.hostSetProp,
-		"insertChild":          s.hostInsertChild,
-		"removeChild":          s.hostRemoveChild,
-		"addEvent":             s.hostAddEvent,
-		"removeEvent":          s.hostRemoveEvent,
-		"batchCommit":          s.hostBatchCommit,
-		"reportError":          s.hostReportError,
-		"hmrRegisterSourceMap": s.bridgeRegisterHMRSourceMap,
-		"hmrValidateStyle":     s.bridgeValidateHMRStyle,
-		"windowSize":           s.hostWindowSize,
-		"subscribeWindowSize":  s.hostSubscribeWindowSize,
-		"storeSnapshot":        s.bridgeStoreSnapshot,
-		"storeContext":         s.bridgeStoreContext,
-		"storeSet":             s.bridgeStoreSet,
-		"storeDelete":          s.bridgeStoreDelete,
-		"storeDiagnostic":      s.bridgeStoreDiagnostic,
-		"focusNode":            s.hostFocusNode,
-		"setChangedNode":       s.hostSetChangedNode,
-		"nodeBounds":           s.hostNodeBounds,
-		"scrollIntoView":       s.hostScrollIntoView,
+		"registerStyles":           s.hostRegisterStyles,
+		"createNode":               s.hostCreateNode,
+		"createText":               s.hostCreateText,
+		"setProp":                  s.hostSetProp,
+		"insertChild":              s.hostInsertChild,
+		"removeChild":              s.hostRemoveChild,
+		"addEvent":                 s.hostAddEvent,
+		"removeEvent":              s.hostRemoveEvent,
+		"batchCommit":              s.hostBatchCommit,
+		"reportError":              s.hostReportError,
+		"hmrRegisterSourceMap":     s.bridgeRegisterHMRSourceMap,
+		"hmrValidateStyle":         s.bridgeValidateHMRStyle,
+		"windowSize":               s.hostWindowSize,
+		"subscribeWindowSize":      s.hostSubscribeWindowSize,
+		"storeSnapshot":            s.bridgeStoreSnapshot,
+		"storeContext":             s.bridgeStoreContext,
+		"storeSet":                 s.bridgeStoreSet,
+		"storeDelete":              s.bridgeStoreDelete,
+		"storeDiagnostic":          s.bridgeStoreDiagnostic,
+		"focusNode":                s.hostFocusNode,
+		"setChangedNode":           s.hostSetChangedNode,
+		"nodeBounds":               s.hostNodeBounds,
+		"scrollIntoView":           s.hostScrollIntoView,
+		"hostCapabilities":         s.hostCapabilities,
+		"hostWindowState":          s.hostWindowState,
+		"hostSubscribeWindowState": s.hostSubscribeWindowState,
+		"hostSubscribeFileDrop":    s.hostSubscribeFileDrop,
+		"hostUnsubscribeFileDrop":  s.hostUnsubscribeFileDrop,
+	}
+}
+
+// bridgeAsyncHost returns the Promise-returning host function table injected
+// into __mygo_bridge. Handlers run on dedicated goroutines with the Session
+// context; JS receives a Promise for each call.
+func (s *Session) bridgeAsyncHost() map[string]runtime.AsyncHostFunc {
+	return map[string]runtime.AsyncHostFunc{
+		"hostClipboardWriteText": s.bridgeClipboardWriteText,
+		"hostClipboardReadText":  s.bridgeClipboardReadText,
+		"hostOpenURL":            s.bridgeOpenURL,
+		"hostPickFiles":          s.bridgePickFiles,
+		"hostWindowStateQuery":   s.bridgeWindowStateQuery,
+		"hostSetWindowZoom":      s.bridgeSetWindowZoom,
 	}
 }
 

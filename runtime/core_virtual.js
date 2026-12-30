@@ -1450,6 +1450,288 @@ function windowSize() {
   return sig;
 }
 
+// packages/core/src/host.ts
+import {
+  hostCapabilities as bridgeHostCapabilities,
+  hostWindowState as bridgeHostWindowState,
+  hostSubscribeWindowState as bridgeHostSubscribeWindowState,
+  hostSubscribeFileDrop as bridgeHostSubscribeFileDrop,
+  hostUnsubscribeFileDrop as bridgeHostUnsubscribeFileDrop,
+  hostClipboardWriteText as bridgeClipboardWriteText,
+  hostClipboardReadText as bridgeClipboardReadText,
+  hostOpenURL as bridgeOpenURL,
+  hostPickFiles as bridgePickFiles,
+  hostWindowStateQuery as bridgeHostWindowStateQuery,
+  hostSetWindowZoom as bridgeHostSetWindowZoom
+} from "__mygo_bridge";
+var DEFAULT_PREFERENCES = {
+  reduceMotion: false,
+  reduceTransparency: false,
+  highContrast: false,
+  alwaysShowScrollbars: false,
+  accent: "",
+  textScale: 1,
+  pointer: "fine",
+  anyPointer: "fine",
+  noHover: false,
+  noAnyHover: false
+};
+var DEFAULT_CAPABILITIES = {
+  available: false,
+  clipboard: false,
+  openURL: false,
+  pickFiles: false,
+  fileDrop: false,
+  window: false
+};
+function finiteNumber(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+function asPointer(value) {
+  return value === "coarse" || value === "none" ? value : "fine";
+}
+function normalizePreferences(raw) {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
+  const textScale = finiteNumber(raw.textScale, 1);
+  return {
+    reduceMotion: Boolean(raw.reduceMotion),
+    reduceTransparency: Boolean(raw.reduceTransparency),
+    highContrast: Boolean(raw.highContrast),
+    alwaysShowScrollbars: Boolean(raw.alwaysShowScrollbars),
+    accent: typeof raw.accent === "string" ? raw.accent : "",
+    textScale: textScale > 0 ? textScale : 1,
+    pointer: asPointer(raw.pointer),
+    anyPointer: asPointer(raw.anyPointer),
+    noHover: Boolean(raw.noHover),
+    noAnyHover: Boolean(raw.noAnyHover)
+  };
+}
+function samePreferences(a, b) {
+  return a.reduceMotion === b.reduceMotion && a.reduceTransparency === b.reduceTransparency && a.highContrast === b.highContrast && a.alwaysShowScrollbars === b.alwaysShowScrollbars && a.accent === b.accent && a.textScale === b.textScale && a.pointer === b.pointer && a.anyPointer === b.anyPointer && a.noHover === b.noHover && a.noAnyHover === b.noAnyHover;
+}
+function parseJSON(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+function parseCapabilities(raw) {
+  const v = typeof raw === "string" ? parseJSON(raw) : raw;
+  if (!v || typeof v !== "object") return { ...DEFAULT_CAPABILITIES };
+  return {
+    available: Boolean(v.available),
+    clipboard: Boolean(v.clipboard),
+    openURL: Boolean(v.openURL),
+    pickFiles: Boolean(v.pickFiles),
+    fileDrop: Boolean(v.fileDrop),
+    window: Boolean(v.window)
+  };
+}
+var windowSignals = null;
+function applyWindowState(signals, raw) {
+  if (!raw || typeof raw !== "object") return;
+  const prefs = normalizePreferences(raw.preferences);
+  if (!samePreferences(signals.preferences.peek(), prefs)) signals.preferences.set(prefs);
+  signals.active.set(Boolean(raw.active));
+  const zoom = finiteNumber(raw.zoom, 1);
+  signals.zoom.set(zoom > 0 ? zoom : 1);
+  signals.vibrancy.set(Boolean(raw.vibrancy));
+  signals.hidden.set(Boolean(raw.hidden));
+}
+function ensureWindowSignals() {
+  if (windowSignals) return windowSignals;
+  const signals = {
+    preferences: new SignalImpl({ ...DEFAULT_PREFERENCES }),
+    active: new SignalImpl(true),
+    zoom: new SignalImpl(1),
+    vibrancy: new SignalImpl(false),
+    hidden: new SignalImpl(false)
+  };
+  windowSignals = signals;
+  try {
+    const initial = parseJSON(bridgeHostWindowState());
+    if (initial && initial.ready === true) applyWindowState(signals, initial);
+  } catch (err) {
+    reportError(err);
+  }
+  const cbId = registerCallback((payload) => {
+    if (!payload || typeof payload !== "object" || payload.ready !== true) return;
+    applyWindowState(signals, payload);
+  });
+  try {
+    bridgeHostSubscribeWindowState(cbId);
+    const latest = parseJSON(bridgeHostWindowState());
+    if (latest && latest.ready === true) applyWindowState(signals, latest);
+  } catch (err) {
+    reportError(err);
+  }
+  return signals;
+}
+function callAsync(fn) {
+  try {
+    const result = fn();
+    if (result && typeof result.then === "function") return result;
+    return Promise.resolve(result);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
+function hostCapabilities() {
+  try {
+    return parseCapabilities(bridgeHostCapabilities());
+  } catch (err) {
+    reportError(err);
+    return { ...DEFAULT_CAPABILITIES };
+  }
+}
+function clipboardWriteText(text) {
+  if (typeof text !== "string") {
+    return Promise.reject(new Error("host.clipboard.writeText: text must be a string"));
+  }
+  return callAsync(() => bridgeClipboardWriteText(text)).then(() => void 0);
+}
+function clipboardReadText() {
+  return callAsync(() => bridgeClipboardReadText()).then(
+    (text) => typeof text === "string" ? text : String(text ?? "")
+  );
+}
+function openURL(url) {
+  if (typeof url !== "string") {
+    return Promise.reject(new Error("host.openURL: url must be a string"));
+  }
+  return callAsync(() => bridgeOpenURL(url)).then(() => void 0);
+}
+function pickFiles(options) {
+  let json = "{}";
+  try {
+    json = JSON.stringify(options === void 0 || options === null ? {} : options);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  return callAsync(() => bridgePickFiles(json)).then((raw) => {
+    const parsed = parseJSON(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error("host.pickFiles: host returned an invalid result");
+    }
+    return parsed.map((p) => String(p));
+  });
+}
+function onFileDrop(callback) {
+  if (typeof callback !== "function") return () => {
+  };
+  if (!hostCapabilities().fileDrop) return () => {
+  };
+  const cbId = registerCallback((payload) => {
+    if (!payload || typeof payload !== "object") return;
+    const rawPaths = Array.isArray(payload.paths) ? payload.paths : [];
+    const paths = [];
+    for (const p of rawPaths) {
+      if (typeof p === "string" && p !== "") paths.push(p);
+    }
+    if (paths.length === 0) return;
+    callback({ paths });
+  });
+  try {
+    bridgeHostSubscribeFileDrop(cbId);
+  } catch (err) {
+    unregisterCallback(cbId);
+    reportError(err);
+    return () => {
+    };
+  }
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    unregisterCallback(cbId);
+    try {
+      bridgeHostUnsubscribeFileDrop(cbId);
+    } catch (err) {
+      reportError(err);
+    }
+  };
+}
+async function queryWindowState() {
+  const raw = await callAsync(() => bridgeHostWindowStateQuery());
+  const parsed = parseJSON(raw);
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("host.window: host returned an invalid state");
+  }
+  return parsed;
+}
+function windowPreferences() {
+  return ensureWindowSignals().preferences;
+}
+function windowActive() {
+  return ensureWindowSignals().active;
+}
+function windowZoom() {
+  return ensureWindowSignals().zoom;
+}
+function windowVibrancy() {
+  return ensureWindowSignals().vibrancy;
+}
+function windowHidden() {
+  return ensureWindowSignals().hidden;
+}
+function getWindowPreferences() {
+  return queryWindowState().then((state) => {
+    const signals = ensureWindowSignals();
+    if (state.ready === true) applyWindowState(signals, state);
+    return normalizePreferences(state.preferences);
+  });
+}
+function windowIsActive() {
+  return queryWindowState().then((state) => {
+    const signals = ensureWindowSignals();
+    if (state.ready === true) applyWindowState(signals, state);
+    return Boolean(state.active);
+  });
+}
+function getWindowZoom() {
+  return queryWindowState().then((state) => {
+    const signals = ensureWindowSignals();
+    if (state.ready === true) applyWindowState(signals, state);
+    const zoom = finiteNumber(state.zoom, 1);
+    return zoom > 0 ? zoom : 1;
+  });
+}
+function setWindowZoom(zoom) {
+  if (typeof zoom !== "number" || !Number.isFinite(zoom) || zoom <= 0) {
+    return Promise.reject(new Error("host.window.setZoom: zoom must be a finite positive number"));
+  }
+  return callAsync(() => bridgeHostSetWindowZoom(zoom)).then((value) => {
+    const next = finiteNumber(value, zoom);
+    const resolved = next > 0 ? next : 1;
+    ensureWindowSignals().zoom.set(resolved);
+    return resolved;
+  });
+}
+var host2 = {
+  capabilities: hostCapabilities,
+  clipboard: {
+    writeText: clipboardWriteText,
+    readText: clipboardReadText
+  },
+  openURL,
+  pickFiles,
+  onFileDrop,
+  window: {
+    preferences: windowPreferences,
+    active: windowActive,
+    zoom: windowZoom,
+    vibrancy: windowVibrancy,
+    hidden: windowHidden,
+    getPreferences: getWindowPreferences,
+    isActive: windowIsActive,
+    getZoom: getWindowZoom,
+    setZoom: setWindowZoom
+  }
+};
+
 // packages/core/src/ref.ts
 import {
   focusNode as bridgeFocusNode,
@@ -3221,12 +3503,12 @@ function disposeHmrModuleComponents(moduleId) {
   for (const inst of list) {
     if (!hasHmrInstance(inst)) continue;
     if (String(inst.proxy.__mygoHmrId).indexOf(prefix) !== 0) continue;
-    const host2 = inst.entry.parentHost;
+    const host3 = inst.entry.parentHost;
     inst.entry.disposeTree();
-    if (host2 && hosts.indexOf(host2) < 0) hosts.push(host2);
+    if (host3 && hosts.indexOf(host3) < 0) hosts.push(host3);
     disposed++;
   }
-  for (const host2 of hosts) host2.syncChildren();
+  for (const host3 of hosts) host3.syncChildren();
   if (disposed > 0) flushOps();
   return disposed;
 }
@@ -3710,25 +3992,25 @@ function mountContextEntry(desc, parentHost, parentOwner) {
 
 // packages/core/src/entry.ts
 function __mountComponent(app, props) {
-  let host2 = null;
+  let host3 = null;
   const mountProps = props && typeof props === "object" ? props : {};
   const topOwner = new Owner(rootOwner);
   const prevOwner = getCurrentOwner();
   setCurrentOwner(topOwner);
   try {
-    host2 = new HostNode("Box", {}, false, void 0, topOwner);
+    host3 = new HostNode("Box", {}, false, void 0, topOwner);
     const desc = { kind: "component", component: app, props: mountProps };
     const entries = [];
-    host2.entries = entries;
-    setCurrentOwner(host2);
-    const child = mountDescriptor(desc, host2);
+    host3.entries = entries;
+    setCurrentOwner(host3);
+    const child = mountDescriptor(desc, host3);
     if (child) entries.push(child);
-    host2.syncChildren();
-    host2.sealCreate();
-    return host2.id;
+    host3.syncChildren();
+    host3.sealCreate();
+    return host3.id;
   } catch (err) {
     reportError(err);
-    if (host2) return host2.id;
+    if (host3) return host3.id;
     return 0;
   } finally {
     setCurrentOwner(prevOwner);
@@ -4797,6 +5079,7 @@ export {
   createStore,
   defineDevState,
   effect,
+  host2 as host,
   jsx,
   jsxDEV,
   jsxs,

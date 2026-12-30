@@ -61,6 +61,99 @@ export interface WindowSize {
 export function windowSize(): Signal<WindowSize>;
 
 // ---------------------------------------------------------------------------
+// Generic host actions (clipboard, URL, file picker/drop, window state).
+// Capabilities are opt-in per host via EngineOptions.EnableHostActions; when
+// disabled every capability is false and async actions reject with a clear
+// error instead of throwing synchronously.
+
+export type HostPointerAccuracy = "fine" | "coarse" | "none";
+
+export interface HostCapabilities {
+  readonly available: boolean;
+  readonly clipboard: boolean;
+  readonly openURL: boolean;
+  readonly pickFiles: boolean;
+  readonly fileDrop: boolean;
+  readonly window: boolean;
+}
+
+export interface HostWindowPreferences {
+  readonly reduceMotion: boolean;
+  readonly reduceTransparency: boolean;
+  readonly highContrast: boolean;
+  readonly alwaysShowScrollbars: boolean;
+  /** Desktop accent color as #rrggbb/#rrggbbaa, or "" when unset. */
+  readonly accent: string;
+  readonly textScale: number;
+  readonly pointer: HostPointerAccuracy;
+  readonly anyPointer: HostPointerAccuracy;
+  readonly noHover: boolean;
+  readonly noAnyHover: boolean;
+}
+
+export interface HostFileFilter {
+  name?: string;
+  extensions?: string[];
+  mimeTypes?: string[];
+}
+
+export interface HostPickFilesOptions {
+  title?: string;
+  defaultPath?: string;
+  buttonLabel?: string;
+  message?: string;
+  directory?: boolean;
+  multiple?: boolean;
+  filters?: HostFileFilter[];
+  showHiddenFiles?: boolean;
+  createDirectories?: boolean;
+  treatPackagesAsDirectories?: boolean;
+}
+
+export interface HostFileDropEvent {
+  readonly paths: string[];
+}
+
+export interface HostClipboardAPI {
+  writeText(text: string): Promise<void>;
+  readText(): Promise<string>;
+}
+
+export interface HostWindowAPI {
+  /** Reactive desktop preferences; updates when the system settings change. */
+  preferences(): Signal<HostWindowPreferences>;
+  /** Reactive whether the window is drawn/behaves active. */
+  active(): Signal<boolean>;
+  /** Reactive content zoom factor (1 = 100%). */
+  zoom(): Signal<number>;
+  /** Reactive whether the window shows a material behind transparent areas. */
+  vibrancy(): Signal<boolean>;
+  /** Reactive whether the window is hidden/occluded. */
+  hidden(): Signal<boolean>;
+  getPreferences(): Promise<HostWindowPreferences>;
+  isActive(): Promise<boolean>;
+  getZoom(): Promise<number>;
+  /** Set content zoom (clamped by the host to 0.25..5) and resolve its value. */
+  setZoom(zoom: number): Promise<number>;
+}
+
+export interface HostAPI {
+  /** Which generic host actions the embedding host enabled. */
+  capabilities(): HostCapabilities;
+  readonly clipboard: HostClipboardAPI;
+  /** Open an http/https/mailto/tel URL with the system handler. */
+  openURL(url: string): Promise<void>;
+  /** Open the native file/directory picker; resolves [] when canceled. */
+  pickFiles(options?: HostPickFilesOptions): Promise<string[]>;
+  /** Subscribe to OS file drops on the window content; returns unsubscribe. */
+  onFileDrop(callback: (event: HostFileDropEvent) => void): () => void;
+  readonly window: HostWindowAPI;
+}
+
+/** Generic host actions exposed to TSX (capability-gated by the host). */
+export const host: HostAPI;
+
+// ---------------------------------------------------------------------------
 // Imperative node refs and focus
 
 export interface FocusOptions {
