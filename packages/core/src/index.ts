@@ -24,6 +24,7 @@ export * from "./components/overlays";
 export * from "./components/theme";
 export * from "./components/graphics";
 export * from "./components/controlflow";
+export * from "./components/richtext";
 
 export { useTheme, useTokens, useThemeToken } from "./theme-context";
 export type { ThemeScopeValue } from "./theme-context";

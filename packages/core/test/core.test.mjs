@@ -14,6 +14,7 @@ import {
   Row,
   Box,
   Text,
+  RichText,
   Button,
   Input,
   widget,
@@ -1372,6 +1373,74 @@ function reset() {
     (o) => o.op === "setProp" && o.id === rangeBox.id && o.key === "valueText"
   );
   assert.ok(textUpdate && textUpdate.value === "77 percent");
+}
+
+// ---------------------------------------------------------------------------
+// Generic RichText: inline runs, per-run callbacks and reactive run lists
+
+{
+  reset();
+  const linkEvents = [];
+  const runClicks = [];
+  const runs = signal([
+    { text: "Read ", key: "lead" },
+    { text: "docs", link: "https://example.com/docs" },
+    { text: "click", onClick: (e) => runClicks.push(e), key: "cta" },
+  ]);
+  function App() {
+    return RichText({
+      label: "rich",
+      style: { w: 200, fontSize: 14 },
+      runs: () => runs.get(),
+      onLink: (e) => linkEvents.push(e),
+    });
+  }
+  __mountComponent(App);
+  const node = ops.find((o) => o.op === "createNode" && o.type === "RichText");
+  assert.ok(node, "RichText host descriptor created");
+  assert.equal(node.props.label, "rich");
+  assert.ok(Array.isArray(node.props.runs));
+  assert.equal(node.props.runs.length, 3);
+  assert.equal(node.props.runs[0].text, "Read ");
+  assert.equal(node.props.runs[0].key, "lead");
+  assert.equal(node.props.runs[1].link, "https://example.com/docs");
+  assert.equal(node.props.runs[1].clickable, true);
+  assert.equal(node.props.runs[2].clickable, true);
+  assert.equal(typeof node.props.runs[2].onClick, "undefined");
+  assert.equal(JSON.stringify(node.props).includes("onClick"), false);
+  const ev = ops.find((o) => o.op === "addEvent" && o.event === "runclick");
+  assert.ok(ev, "RichText registers runclick event");
+  __dispatchEvent(
+    ev.cbId,
+    JSON.stringify({
+      type: "runclick",
+      target: node.id,
+      index: 1,
+      url: "https://example.com/docs",
+      text: "docs",
+    })
+  );
+  assert.equal(linkEvents.length, 1);
+  assert.equal(linkEvents[0].url, "https://example.com/docs");
+  assert.equal(linkEvents[0].index, 1);
+  __dispatchEvent(
+    ev.cbId,
+    JSON.stringify({ type: "runclick", target: node.id, index: 2, text: "click" })
+  );
+  assert.equal(runClicks.length, 1);
+  assert.equal(runClicks[0].index, 2);
+  assert.equal(runClicks[0].text, "click");
+  ops.length = 0;
+  runs.set([
+    { text: "New " },
+    { text: "bold", fontWeight: "bold", code: true },
+  ]);
+  __flushForTests();
+  const update = ops.find((o) => o.op === "setProp" && o.key === "runs");
+  assert.ok(update, "reactive runs update the node prop");
+  assert.equal(update.value.length, 2);
+  assert.equal(update.value[1].fontWeight, "bold");
+  assert.equal(update.value[1].code, true);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

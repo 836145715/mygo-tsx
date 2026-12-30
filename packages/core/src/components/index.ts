@@ -5,3 +5,4 @@ export * from "./overlays";
 export * from "./theme";
 export * from "./graphics";
 export * from "./controlflow";
+export * from "./richtext";
