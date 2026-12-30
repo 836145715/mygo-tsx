@@ -99,3 +99,14 @@ export function focusNode(id, options) {
 export function setChangedNode(id) {
   host.setChangedNode(Number(id));
 }
+
+export function nodeBounds(id) {
+  return host.nodeBounds(Number(id));
+}
+
+export function scrollIntoView(id, options) {
+  host.scrollIntoView(
+    Number(id),
+    options === undefined || options === null ? "" : JSON.stringify(options)
+  );
+}

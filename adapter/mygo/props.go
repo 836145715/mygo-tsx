@@ -26,6 +26,8 @@ var commonProps = []string{
 	"style", "label", "disabled", "hidden",
 	"role", "checked", "mixed", "orientation", "focusGroup", "focusable", "group",
 	"accessSelected", "accessExpanded", "accessHidden",
+	"labelledBy", "describedBy", "description", "error", "invalid",
+	"range", "valueText", "step",
 }
 
 func appendKeys(base []string, extra ...string) map[string]bool {
@@ -252,6 +254,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 	}
 
 	if handled, err := a.applyStyleProp(rec, key, value, fail); handled {
+		return err
+	}
+	if handled, err := a.applyAriaProp(rec, key, value, fail); handled {
 		return err
 	}
 	if handled, err := a.applyPrimitiveProp(rec, key, value, rev, fail); handled {

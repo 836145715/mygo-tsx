@@ -64,10 +64,15 @@ type Adapter struct {
 	sessionToken any
 
 	// UI-thread state.
-	nodes      map[uint32]*NodeRecord
-	rawStyles  map[uint32]map[string]any
-	styles     map[uint32]s.Attr
-	styleCache map[string]s.Attr
+	nodes          map[uint32]*NodeRecord
+	rawStyles      map[uint32]map[string]any
+	styles         map[uint32]s.Attr
+	styleCache     map[string]s.Attr
+	styleFlags     map[uint32]styleFlags
+	styleCacheFlag map[string]styleFlags
+	// pendingRelations defers LabelledBy/DescribedBy associations whose
+	// target node has not been built yet; keyed by target node ID.
+	pendingRelations map[uint32][]pendingRelation
 	// auxStyleSeq allocates IDs for dynamic non-style props (anchorStyle,
 	// backdropStyle) that core sends as raw style specs rather than interned
 	// style handles.
@@ -107,6 +112,23 @@ type Adapter struct {
 	canvasLive   atomic.Int64
 	canvasDraws  atomic.Uint64
 	shaderLive   atomic.Int64
+
+	// Bounds cache for NodeHandle.bounds() measurement queries, snapshotted on
+	// the UI thread in an AfterFrame hook for watched node IDs only.
+	boundsMu    sync.Mutex
+	bounds      map[uint32]adapterBounds
+	boundsWatch map[uint32]bool
+	boundsHook  bool
+}
+
+type adapterBounds struct {
+	X, Y, W, H float64
+	Valid      bool
+}
+
+type pendingRelation struct {
+	sourceID uint32
+	kind     string // "labelledBy" or "describedBy"
 }
 
 // NewAdapter creates an empty adapter. Render(ui) must be called in a MyGo
@@ -114,16 +136,21 @@ type Adapter struct {
 // queued and flushed by BindContext.
 func NewAdapter(opts Options) *Adapter {
 	return &Adapter{
-		opts:        opts,
-		nodes:       make(map[uint32]*NodeRecord),
-		rawStyles:   make(map[uint32]map[string]any),
-		styles:      make(map[uint32]s.Attr),
-		styleCache:  make(map[string]s.Attr),
-		auxStyleSeq: 1 << 24,
-		rootReady:   ui.NewSignal(false),
-		errorText:   ui.NewSignal(""),
-		errorDetail: ui.NewSignal(""),
-		epoch:       ui.NewSignal[uint64](1),
+		opts:             opts,
+		nodes:            make(map[uint32]*NodeRecord),
+		rawStyles:        make(map[uint32]map[string]any),
+		styles:           make(map[uint32]s.Attr),
+		styleCache:       make(map[string]s.Attr),
+		styleFlags:       make(map[uint32]styleFlags),
+		styleCacheFlag:   make(map[string]styleFlags),
+		pendingRelations: make(map[uint32][]pendingRelation),
+		bounds:           make(map[uint32]adapterBounds),
+		boundsWatch:      make(map[uint32]bool),
+		auxStyleSeq:      1 << 24,
+		rootReady:        ui.NewSignal(false),
+		errorText:        ui.NewSignal(""),
+		errorDetail:      ui.NewSignal(""),
+		epoch:            ui.NewSignal[uint64](1),
 	}
 }
 
@@ -234,15 +261,27 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	key := styleCacheKey(raw)
 	if attr, ok := a.styleCache[key]; ok {
 		a.styles[id] = attr
+		a.styleFlags[id] = a.styleCacheFlag[key]
 		return attr, nil
 	}
-	attr, err := compileStyleSpec(raw)
+	attr, flags, err := compileStyleSpecMeta(raw)
 	if err != nil {
 		return s.Attr{}, err
 	}
 	a.styleCache[key] = attr
+	a.styleCacheFlag[key] = flags
 	a.styles[id] = attr
+	a.styleFlags[id] = flags
 	return attr, nil
+}
+
+// styleFlagsForID returns the element-level flags for a style ID; the zero
+// value is returned for id 0 or uncompiled IDs.
+func (a *Adapter) styleFlagsForID(id uint32) styleFlags {
+	if id == 0 {
+		return styleFlags{}
+	}
+	return a.styleFlags[id]
 }
 
 // ValidateStyleSpec preflights one HMR style-site spec with the same compiler
@@ -253,7 +292,7 @@ func (a *Adapter) ValidateStyleSpec(spec map[string]any) error {
 	if spec == nil {
 		return nil
 	}
-	_, err := compileStyleSpec(spec)
+	_, _, err := compileStyleSpecMeta(spec)
 	return err
 }
 

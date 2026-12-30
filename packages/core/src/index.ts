@@ -32,7 +32,15 @@ export { windowSize } from "./window";
 export type { WindowSize } from "./window";
 
 export { createRef, ref } from "./ref";
-export type { FocusOptions, NodeHandle, Ref, RefCallback, RefObject } from "./ref";
+export type {
+  FocusOptions,
+  NodeBounds,
+  NodeHandle,
+  Ref,
+  RefCallback,
+  RefObject,
+  ScrollIntoViewOptions,
+} from "./ref";
 
 export { defineDevState, __mygo_export_dev_state, __mygo_restore_dev_state } from "./devstate";
 export type { DevStateProvider } from "./devstate";

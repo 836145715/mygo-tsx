@@ -33,13 +33,14 @@ func (a *Adapter) syncWindowChrome(t *ui.Theme) {
 
 func (a *Adapter) applyAuxStyle(value any, sig *ui.Signal[uint32]) error {
 	if m, ok := value.(map[string]any); ok {
-		attr, err := compileStyleSpec(m)
+		attr, flags, err := compileStyleSpecMeta(m)
 		if err != nil {
 			return err
 		}
 		a.auxStyleSeq++
 		id := a.auxStyleSeq
 		a.styles[id] = attr
+		a.styleFlags[id] = flags
 		sig.Set(id)
 		return nil
 	}

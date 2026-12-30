@@ -168,21 +168,30 @@ func transitionDuration(v any, key string) (time.Duration, error) {
 	return time.Duration(ms) * time.Millisecond, nil
 }
 
+func springPreset(name string) (ui.SpringOptions, bool) {
+	switch name {
+	case "smooth":
+		return ui.SpringOptions{Duration: 400 * time.Millisecond}, true
+	case "snappy":
+		return ui.SpringOptions{Duration: 260 * time.Millisecond}, true
+	case "morph":
+		return ui.SpringOptions{Duration: 420 * time.Millisecond}, true
+	case "bouncy":
+		return ui.Bouncy.Spring, true
+	default:
+		return ui.SpringOptions{}, false
+	}
+}
+
 func compileSpring(v any) (ui.SpringOptions, error) {
 	switch x := v.(type) {
 	case string:
-		switch x {
-		case "smooth":
-			return ui.Smooth.Spring, nil
-		case "snappy":
-			return ui.Snappy.Spring, nil
-		case "bouncy":
-			return ui.Bouncy.Spring, nil
-		default:
-			return ui.SpringOptions{}, fmt.Errorf("unknown spring preset %q (want smooth, snappy or bouncy)", x)
+		if so, ok := springPreset(x); ok {
+			return so, nil
 		}
+		return ui.SpringOptions{}, fmt.Errorf("unknown spring preset %q (want smooth, snappy, morph or bouncy)", x)
 	case map[string]any:
-		so := ui.Smooth.Spring
+		so, _ := springPreset("smooth")
 		preset := ""
 		if raw, ok := x["preset"]; ok {
 			s, ok := raw.(string)
@@ -190,15 +199,10 @@ func compileSpring(v any) (ui.SpringOptions, error) {
 				return ui.SpringOptions{}, fmt.Errorf("spring.preset expects a string")
 			}
 			preset = s
-			switch s {
-			case "smooth":
-				so = ui.Smooth.Spring
-			case "snappy":
-				so = ui.Snappy.Spring
-			case "bouncy":
-				so = ui.Bouncy.Spring
-			default:
-				return ui.SpringOptions{}, fmt.Errorf("unknown spring preset %q", s)
+			if p, ok := springPreset(s); ok {
+				so = p
+			} else {
+				return ui.SpringOptions{}, fmt.Errorf("unknown spring preset %q (want smooth, snappy, morph or bouncy)", s)
 			}
 		}
 		physical := false

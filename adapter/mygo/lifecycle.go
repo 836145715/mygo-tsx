@@ -145,6 +145,7 @@ func (a *Adapter) refreshErrorDetail() {
 func (a *Adapter) Render() Element {
 	ctx := ui.Current()
 	a.bindContext(ctx)
+	a.installBoundsHook()
 	return ui.Box().Children(func() {
 		ui.Show(func() bool { return a.errorText.Get() != "" }, func() {
 			a.buildErrorCard()
@@ -226,6 +227,10 @@ func (a *Adapter) Cleanup() {
 	a.rawStyles = make(map[uint32]map[string]any)
 	a.styles = make(map[uint32]s.Attr)
 	a.styleCache = make(map[string]s.Attr)
+	a.styleFlags = make(map[uint32]styleFlags)
+	a.styleCacheFlag = make(map[string]styleFlags)
+	a.pendingRelations = make(map[uint32][]pendingRelation)
+	a.resetBounds()
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {

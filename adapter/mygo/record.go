@@ -103,6 +103,12 @@ type NodeRecord struct {
 	lastSize     float32
 	lastNum      float64
 	nativeSeq    uint64
+
+	// lastRange* mirror the accepted accessible `range` prop so a min/max
+	// change rebuilds the element while a now-only change flows reactively.
+	lastRangeMin float64
+	lastRangeMax float64
+	lastRangeSet bool
 }
 
 func equalIDs(a, b []uint32) bool {

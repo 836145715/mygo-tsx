@@ -1453,8 +1453,25 @@ function windowSize() {
 // packages/core/src/ref.ts
 import {
   focusNode as bridgeFocusNode,
-  setChangedNode as bridgeSetChangedNode
+  setChangedNode as bridgeSetChangedNode,
+  nodeBounds as bridgeNodeBounds,
+  scrollIntoView as bridgeScrollIntoView
 } from "__mygo_bridge";
+function parseBridgeBounds(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || !v.valid) return null;
+    const x = Number(v.x);
+    const y = Number(v.y);
+    const width = Number(v.width);
+    const height = Number(v.height);
+    if (![x, y, width, height].every(Number.isFinite)) return null;
+    return { x, y, width, height };
+  } catch (_) {
+    return null;
+  }
+}
 function createRef() {
   return { current: null };
 }
@@ -1476,6 +1493,21 @@ var NodeHandleImpl = class {
   setChanged() {
     try {
       bridgeSetChangedNode(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  bounds() {
+    try {
+      return parseBridgeBounds(bridgeNodeBounds(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
+    }
+  }
+  scrollIntoView(options) {
+    try {
+      bridgeScrollIntoView(this.id, options);
     } catch (err) {
       reportError(err);
     }

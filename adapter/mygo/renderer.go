@@ -113,6 +113,14 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		return el
 	}
 	el = el.Style(a.styleAttr(rec))
+	if flags := a.styleFlagsForID(rec.styleID().Peek()); flags.selectable || flags.unselectable {
+		if flags.selectable {
+			el = el.Selectable()
+		}
+		if flags.unselectable {
+			el = el.Unselectable()
+		}
+	}
 	if rec.dyn("disabled") {
 		rec.hasDisabledBinding = true
 		el = el.Disabled(func() bool { return rec.disabled().Get() })
@@ -201,6 +209,7 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			el = el.AccessHidden(rec.accessHide().Peek())
 		}
 	}
+	el = a.applyAriaBindings(rec, el)
 	if _, ok := rec.events["keydown"]; ok {
 		el = el.OnKey(func(k ui.KeyEvent) bool {
 			// Keydown dispatch is synchronous so a handler returning true or
@@ -331,6 +340,7 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	el := a.buildNodeFor(rec, children)
 	if el.Valid() {
 		rec.element = el
+		a.flushRelations()
 	}
 	return el
 }
