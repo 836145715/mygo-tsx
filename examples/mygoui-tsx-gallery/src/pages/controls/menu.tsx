@@ -29,7 +29,7 @@ export default defineControlPage({
     { keys: "Enter / Space", description: "Activate the focused command." },
     { keys: "Escape", description: "Close the popup menu." },
   ],
-  accessibility: "MyGo's native popup menu supplies menu/menuitem keyboard handling, checked/disabled/danger items and Escape/outside dismissal; panel visuals follow the native theme palette.",
+  accessibility: "The Secondary Small trigger opens a drawn Overlay menu panel (r18 p5 SurfaceRaised floating) with keyboard focus, checked/disabled/danger rows and Escape/outside dismissal.",
   related: ["Context Menu", "Menubar", "Menu (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

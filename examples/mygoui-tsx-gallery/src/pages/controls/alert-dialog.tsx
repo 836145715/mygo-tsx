@@ -31,7 +31,7 @@ export default defineControlPage({
     { keys: "Tab / Shift+Tab", description: "Move between Cancel and Confirm." },
     { keys: "Enter / Space", description: "Activate the focused decision button." },
   ],
-  accessibility: "The modal exposes role=alertdialog named by the title; Escape closes without confirming.",
+  accessibility: "The Overlay modal exposes role=alertdialog named by the title; the w420 r24 p22 panel autofocuses Cancel for destructive decisions, uses token destructive ink and closes on Escape without confirming.",
   related: ["Dialog", "Drawer", "Alert dialog (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

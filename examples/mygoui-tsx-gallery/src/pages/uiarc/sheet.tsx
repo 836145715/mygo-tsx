@@ -27,7 +27,7 @@ export default defineControlPage({
     { keys: "Tab / Shift+Tab", description: "Cycle focus inside the sheet panel." },
     { keys: "Enter / Space", description: "Activate the focused action." },
   ],
-  accessibility: "Built on the native modal layer with role=dialog named by the title, focus containment, dimmed backdrop, Escape/outside dismissal and focus restoration; the panel follows the UIArc surface, border, radius and shadow tokens.",
+  accessibility: "Built on the Overlay modal layer with role=dialog named by the title, focus containment and scrim .42/.56; the SurfaceRaised maxW576 r24 panel adds a 36x5 grabber and structured header/body anatomy.",
   related: ["Drawer", "Bottom Sheet", "Dialog"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

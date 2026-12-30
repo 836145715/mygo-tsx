@@ -32,7 +32,7 @@ export default defineControlPage({
     { keys: "Enter", description: "Run the active command." },
     { keys: "Escape", description: "Dismiss the palette." },
   ],
-  accessibility: "DialogBase supplies the modal backdrop, focus containment and role=dialog named by the title; the search field receives focus through a G25 ref and command rows are role=option with selected/disabled state and shortcut hints.",
+  accessibility: "The Overlay modal supplies the .42/.56 scrim, focus containment and role=dialog; the r20 p0 palette has a 54px search header with clear and ESC buttons, 38px command rows with Command icon and kbd pills, and a search empty state.",
   related: ["Command Palette", "Command Menu", "Command Scope"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

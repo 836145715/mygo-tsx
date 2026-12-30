@@ -581,7 +581,7 @@ func TestComponentLabPages(t *testing.T) {
 		if info.Bounds.X < 150 {
 			t.Fatalf("right drawer should sit on the right edge, bounds=%+v", info.Bounds)
 		}
-		if err := tt.Click("Close drawer"); err != nil {
+		if err := tt.Click("Close"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {

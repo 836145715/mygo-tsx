@@ -271,7 +271,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 		t.Fatalf("send renewal reminder: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasText("Sent renewal reminder to Northstar Labs") }, "account renewal reminder")
-	if err := tt.Click("Close drawer"); err != nil {
+	if err := tt.Click("Close"); err != nil {
 		t.Fatalf("close review drawer: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {

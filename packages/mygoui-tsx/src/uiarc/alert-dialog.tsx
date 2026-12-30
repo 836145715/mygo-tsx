@@ -1,44 +1,21 @@
-import { Column } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Overlay, Row, Show, Text, createRef, effect } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
-import {
-  HeadlessAlertDialog,
-  type HeadlessAlertDialogProps,
-} from "../headless/overlays/index";
+import type { HeadlessAlertDialogProps } from "../headless/overlays/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale, type Tokens } from "../theme";
+import { MotionTokens, TypeScale } from "../theme";
 import { UIArcButton } from "./button";
-import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
+import { arcButtonFace, arcDestructiveFace, arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
 }
 
-function arcActionFace(t: Tokens): StyleSpec {
-  return {
-    direction: "horizontal",
-    align: "center",
-    justify: "center",
-    w: "fit",
-    h: 36,
-    minH: 36,
-    px: 14,
-    radius: 10,
-    borderWidth: 1,
-    borderColor: t.border,
-    bg: t.surface,
-    fg: t.foreground,
-    fontSize: TypeScale.sm,
-    fontWeight: 500,
-    cursor: "pointer",
-    hover: { bg: t.surfaceMuted, borderColor: t.borderStrong },
-    pressed: { bg: t.surfacePressed },
-  };
-}
-
-/** UIArc alert dialog: explicit confirm/cancel decision over a dim backdrop. */
+/** UIArc alert dialog: reference w420 r24 p22 decision modal with token destructive ink. */
 export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
   const { t, reduce } = uiarcTheme();
   const ctrl = useOpenControl({
@@ -46,33 +23,66 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
+  const triggerRef = createRef<NodeHandle>();
+  const cancelRef = createRef<NodeHandle>();
+  const confirmRef = createRef<NodeHandle>();
+  let wasOpen = false;
+  effect(() => {
+    const open = ctrl.read();
+    if (open && !wasOpen) {
+      wasOpen = true;
+      Promise.resolve().then(() => {
+        const target = props.destructive ? cancelRef.current : confirmRef.current;
+        target?.focus({ preventScroll: true, focusVisible: true });
+      });
+    } else if (!open) {
+      wasOpen = false;
+    }
+  });
+  const cancelLabel = () => {
+    const s = strOf(props.cancelLabel || "");
+    return s === "" ? "Cancel" : s;
+  };
+  const confirmLabel = () => {
+    const s = strOf(props.confirmLabel || "");
+    return s === "" ? "Confirm" : s;
+  };
   const panelStyle = mergeStyle(
     (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 20,
-        gap: 12,
-        minW: 280,
-        maxW: 400,
-        radius: 18,
-        shadow: t().shadows.floating,
+      arcModalFace(t(), {
+        w: 420,
+        radius: 24,
+        p: 22,
+        gap: 10,
+        overflow: "clip",
       }),
     props.style
   );
+  const backdropStyle = mergeStyle(
+    (): StyleSpec => ({
+      align: "center",
+      justify: "center",
+      p: 16,
+      bg: arcScrimColor(t()),
+    }),
+    props.backdropStyle
+  );
   const titleStyle = mergeStyle(
-    () => ({
+    (): StyleSpec => ({
       fg: t().foreground,
-      fontSize: 17,
-      fontWeight: 600,
-      letterSpacing: -0.2,
+      fontSize: TypeScale.lg,
+      fontWeight: TypeScale.headingWeight,
+      lineHeight: 1.25,
       noWrap: false,
     }),
     props.titleStyle
   );
   const messageStyle = mergeStyle(
-    () => ({
+    (): StyleSpec => ({
       fg: t().textSecondary,
       fontSize: TypeScale.sm,
-      lineHeight: 1.5,
+      fontWeight: TypeScale.bodyWeight,
+      lineHeight: 1.4,
       noWrap: false,
     }),
     props.messageStyle
@@ -84,57 +94,128 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
       justify: "end",
       gap: 8,
       w: "fill",
+      wrap: true,
+      pt: 10,
     }),
     props.actionsStyle
   );
+  const buttonBase = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "center",
+    w: "fit",
+    minH: 36,
+    px: 12,
+    py: 0,
+    gap: 8,
+    radius: 18,
+    borderWidth: 1,
+    fontSize: TypeScale.sm,
+    fontWeight: TypeScale.labelWeight,
+    cursor: "pointer",
+    animate: reduce()
+      ? { duration: -1, colors: true, pose: true, shadow: true }
+      : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
+  });
   const cancelStyle = mergeStyle(
-    () => arcActionFace(t()),
+    (): StyleSpec => ({
+      ...buttonBase(),
+      ...arcButtonFace(t(), "secondary"),
+      pressed: { ...arcButtonFace(t(), "secondary").pressed, scale: reduce() ? 1 : 0.97 },
+    }),
     props.cancelStyle
   );
   const confirmStyle = mergeStyle(
-    (): StyleSpec => {
-      const danger = Boolean(props.destructive);
-      const base = arcActionFace(t());
-      return {
-        ...base,
-        bg: danger ? t().danger : t().foreground,
-        fg: danger ? "#ffffff" : t().background,
-        borderColor: danger ? t().danger : t().foreground,
-        hover: {
-          bg: danger ? t().danger : t().foreground,
-          opacity: 0.88,
-        },
-        animate: uiarcMotion(reduce()),
-      };
-    },
+    (): StyleSpec => ({
+      ...buttonBase(),
+      ...(props.destructive ? arcDestructiveFace(t()) : arcButtonFace(t(), "primary")),
+      pressed: {
+        ...(props.destructive ? arcDestructiveFace(t()).pressed : arcButtonFace(t(), "primary").pressed),
+        scale: reduce() ? 1 : 0.97,
+      },
+    }),
     props.confirmStyle
   );
-  const triggerStyle = mergeStyle(() => uiarcTriggerStyle(), props.triggerStyle);
-  const dialog = (
-    <HeadlessAlertDialog
-      {...props}
-      open={ctrl.read}
-      defaultOpen={undefined}
-      onOpenChange={(open: boolean) => ctrl.sync(open)}
-      style={panelStyle}
-      titleStyle={titleStyle}
-      messageStyle={messageStyle}
-      actionsStyle={actionsStyle}
-      cancelStyle={cancelStyle}
-      confirmStyle={confirmStyle}
-    />
+  const triggerStyle = mergeStyle(
+    (): StyleSpec => ({ minH: 36, px: 12, radius: 18 }),
+    props.triggerStyle
   );
-  if (props.triggerLabel === undefined) return dialog;
-  return (
-    <Column style={{ w: "fill", minW: 0, gap: 8, align: "start" }}>
+  const trigger =
+    props.triggerLabel !== undefined ? (
       <UIArcButton
         label={props.triggerLabel}
         text={() => strOf(props.triggerLabel)}
         variant={props.destructive ? "danger" : "secondary"}
+        size="small"
         style={triggerStyle}
         onClick={() => ctrl.sync(true)}
       />
-      {dialog}
+    ) : undefined;
+  return (
+    <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
+      {trigger !== undefined ? (
+        <Box
+          ref={(handle: NodeHandle | null) => {
+            triggerRef.current = handle;
+          }}
+          style={{ w: "fit", h: "fit", shrink: 0 }}
+        >
+          {trigger}
+        </Box>
+      ) : null}
+      <Overlay
+        open={ctrl.read}
+        onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
+        triggerMode="manual"
+        anchor={trigger !== undefined ? triggerRef : undefined}
+        modal
+        role="alertdialog"
+        label={() => strOf(props.title)}
+        backdropStyle={backdropStyle}
+        motion={arcModalMotion(reduce(), { scale: 0.96, y: 8, exitScale: 0.98, exitY: 4 })}
+        style={panelStyle}
+      >
+      <Text role="heading" style={titleStyle}>
+        {() => strOf(props.title)}
+      </Text>
+      <Show when={() => props.message === undefined || strOf(props.message) !== ""}>
+        <Text style={messageStyle}>{() => (props.message === undefined ? "" : strOf(props.message))}</Text>
+      </Show>
+      <Row style={actionsStyle}>
+        <ButtonBase
+          ref={(handle: NodeHandle | null) => {
+            cancelRef.current = handle;
+          }}
+          label={cancelLabel}
+          role="button"
+          style={cancelStyle}
+          onClick={() => {
+            if (props.onCancel) props.onCancel();
+            ctrl.sync(false);
+          }}
+        >
+          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+            {cancelLabel}
+          </Text>
+        </ButtonBase>
+        <ButtonBase
+          ref={(handle: NodeHandle | null) => {
+            confirmRef.current = handle;
+          }}
+          label={confirmLabel}
+          role="button"
+          style={confirmStyle}
+          onClick={() => {
+            if (props.onConfirm) props.onConfirm();
+            ctrl.sync(false);
+          }}
+        >
+          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+            {confirmLabel}
+          </Text>
+        </ButtonBase>
+        </Row>
+      </Overlay>
     </Column>
   );
 }

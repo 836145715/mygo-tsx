@@ -26,7 +26,7 @@ export default defineControlPage({
     { keys: "Escape", description: "Dismiss the popover." },
     { keys: "Enter / Space", description: "Toggle the popover from the trigger." },
   ],
-  accessibility: "MyGo PopoverBase gives the panel native popup semantics and dismisses on outside press/Escape; the trigger label is limited to text with anchorStyle (G31).",
+  accessibility: "The generic Overlay host anchors a SurfaceRaised r18 p16 floating panel to any trigger element, dismisses on Escape/outside press and returns focus to the trigger.",
   related: ["Tooltip", "Preview Card", "Popover (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

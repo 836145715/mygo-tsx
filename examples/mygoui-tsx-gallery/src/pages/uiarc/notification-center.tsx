@@ -10,7 +10,7 @@ const INITIAL = [
 ];
 
 export default defineControlPage({
-  summary: "Collect unread notifications with mark-read and dismiss actions.",
+  summary: "Open a bell trigger with unread badge into an Overlay inbox with All/Unread filters and row actions.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcNotificationCenter } from "mygoui-tsx";',
@@ -22,10 +22,10 @@ export default defineControlPage({
   api: [
     { name: "notifications", type: "Reactive<NotificationItem[]>", defaultValue: "[]", description: "Controlled notification list; actions write back into the Signal." },
     { name: "onMarkRead / onDismiss", type: "(id: string) => void", defaultValue: "—", description: "Called after mark-read/dismiss updates." },
-    { name: "maxWidth", type: "number", defaultValue: "360", description: "Panel width." },
+    { name: "maxWidth", type: "number", defaultValue: "380", description: "Panel width." },
   ],
-  keyboard: [{ keys: "Tab, Enter, Space", description: "Mark-all, notification rows and dismiss buttons are native buttons." }],
-  accessibility: "Each row is a named button when unread and a dismiss button is always available; unread state is written in text.",
+  keyboard: [{ keys: "Tab, Enter, Space", description: "Bell, All/Unread tabs, Mark all read, row actions and Clear read are native buttons." }],
+  accessibility: "The bell trigger has an unread BadgeAnchor and opens a 380px r26 Overlay dialog with All/Unread segmented filter, Mark all read, maxH310 scroll list, per-item Mark read/unread and Dismiss actions, empty states and a Clear read footer.",
   related: ["Toast stack", "Badge anchor", "Alert"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

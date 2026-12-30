@@ -23,10 +23,11 @@ export default defineControlPage({
     { name: "open / defaultOpen", type: "Reactive<boolean> / boolean", defaultValue: "false", description: "Controlled or initial panel visibility." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Open the listbox from the trigger or toggle an option." },
-    { keys: "Tab", description: "Move into the option buttons." },
+    { keys: "Enter / Space / ArrowDown", description: "Open the measured Overlay listbox from the trigger." },
+    { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus through options; toggle several without closing." },
+    { keys: "Escape", description: "Close the listbox and restore focus to the trigger." },
   ],
-  accessibility: "The trigger is a combobox with expanded state; options are role=option with selected state.",
+  accessibility: "The trigger is a combobox with 26px chips, +N overflow, clear selection and rotating chevron; the Overlay listbox uses r20 SurfaceRaised panels and 36px option rows with check glyphs.",
   related: ["Select", "Listbox", "Tag input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

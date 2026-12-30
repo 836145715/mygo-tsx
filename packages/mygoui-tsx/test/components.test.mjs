@@ -98,6 +98,17 @@ import {
   UIArcSplitButton,
   UIArcCommandPalette,
   UIArcFlyout,
+  UIArcSelect,
+  UIArcCombobox,
+  UIArcAutocomplete,
+  UIArcPopover,
+  UIArcTooltip,
+  UIArcDialog,
+  UIArcAlertDialog,
+  UIArcDrawer,
+  UIArcContextMenu,
+  UIArcMenubar,
+  UIArcPreviewCard,
 } from "../src/index.ts";
 
 function reset() {
@@ -1577,6 +1588,132 @@ function fireKey(node, key, mods = []) {
   motionApp.reduceMotion.set(false);
   __flushForTests();
   assert.ok(created("Spinner"), "native spinner restored when motion allowed");
+}
+
+// Wave 3 overlay adaptation: picker/menu/modal/tooltip components use the
+// generic Overlay host (anchored via refs) rather than legacy inline panels or
+// PopoverBase/native Menu/Dialog hosts; trigger clicks update controlled state.
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcSelect({
+      label: "Email digest",
+      options: ["Daily", "Weekly", "Monthly", "Never"],
+      defaultValue: "Weekly",
+      open,
+      onChange: () => {},
+    })
+  );
+  assert.equal(created("PopoverBase"), undefined, "select must not use PopoverBase");
+  const overlay = created("Overlay");
+  assert.ok(overlay, "select uses generic Overlay host");
+  assert.equal(overlay.props.role, "listbox");
+  assert.equal(overlay.props.matchWidth, true);
+  assert.equal(overlay.props.offset, 6);
+  assert.ok(overlay.props.anchor && typeof overlay.props.anchor === "object", "overlay anchors to trigger ref");
+  const trigger = created("ButtonBase", (o) => o.props.role === "combobox");
+  assert.ok(trigger, "select trigger");
+  clickNode(trigger);
+  assert.equal(open.get(), true, "select trigger opens controlled state");
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === overlay.id && o.key === "open" && o.value === true),
+    "Overlay open prop follows trigger state"
+  );
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Weekly"), "option row");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcDropdownMenu({
+      label: "Actions",
+      items: [
+        { label: "Duplicate", value: "duplicate", shortcut: "Ctrl D" },
+        { label: "Delete", value: "delete", danger: true },
+      ],
+      open,
+      onSelect: () => {},
+    })
+  );
+  assert.equal(created("Overlay") !== undefined, true, "dropdown uses Overlay");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Actions");
+  assert.ok(trigger);
+  clickNode(trigger);
+  assert.equal(open.get(), true, "dropdown trigger opens");
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Duplicate"));
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcPopover({ anchor: "Editor options", title: "Editor options", open, children: Text({ text: "Wrap lines" }) })
+  );
+  assert.equal(created("PopoverBase"), undefined, "popover uses Overlay not PopoverBase");
+  assert.ok(created("Overlay"), "popover Overlay host");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Editor options");
+  assert.ok(trigger);
+  clickNode(trigger);
+  assert.equal(open.get(), true, "popover trigger opens");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcDialog({
+      triggerLabel: "Rename project",
+      title: "Rename project",
+      description: "Choose a short name.",
+      open,
+      children: Text({ text: "Project name" }),
+    })
+  );
+  const overlay = created("Overlay");
+  assert.ok(overlay && overlay.props.modal === true, "dialog uses Overlay modal");
+  assert.equal(overlay.props.role, "dialog");
+  assert.equal(created("Dialog"), undefined, "dialog does not use native Dialog host");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Rename project");
+  clickNode(trigger);
+  assert.equal(open.get(), true, "dialog trigger opens");
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Close"), "icon close button");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcCombobox({
+      label: "Airport",
+      options: ["LHR", "JFK"],
+      open,
+      onOpenChange: (next) => open.set(next),
+    })
+  );
+  assert.ok(created("Overlay"), "combobox uses Overlay");
+  assert.ok(created("Input", (o) => resolved(o.props.label) === "Airport"));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Toggle options"));
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcTooltip({ label: "Save", text: "Add to reading list", open })
+  );
+  assert.equal(created("Overlay") !== undefined, true, "tooltip uses Overlay");
+  assert.equal(created("Overlay").props.role, "tooltip");
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Save"));
+}
+{
+  reset();
+  for (const component of [
+    UIArcAutocomplete,
+    UIArcAlertDialog,
+    UIArcDrawer,
+    UIArcContextMenu,
+    UIArcMenubar,
+    UIArcPreviewCard,
+  ]) {
+    assert.equal(typeof component, "function");
+  }
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

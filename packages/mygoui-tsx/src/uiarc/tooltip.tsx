@@ -1,33 +1,77 @@
-import { ButtonBase, Row, Text } from "@mygo-tsx/core";
-import type { EventPayload, StyleSpec } from "@mygo-tsx/core";
-import { HeadlessTooltip, type HeadlessTooltipProps } from "../headless/overlays/index";
+import { Box, ButtonBase, Column, Overlay, Row, Text, createRef, onCleanup } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import { useOpenControl } from "../headless/hooks";
+import type { HeadlessTooltipProps } from "../headless/overlays/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcPanelFace, uiarcTheme } from "./styles";
+import { arcButtonFace, arcTooltipFace, arcTooltipMotion } from "./overlay-styles";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcTooltipProps extends HeadlessTooltipProps {}
+export interface UIArcTooltipProps extends HeadlessTooltipProps {
+  /** Arbitrary anchor element; defaults to a secondary hint trigger. */
+  trigger?: unknown;
+  /** Hover-open delay in ms (default 0). */
+  hoverDelay?: number;
+  /** Hover-close delay in ms (default 100). */
+  leaveDelay?: number;
+}
 
-/** UIArc tooltip: compact dark-on-surface hint anchored to a subtle trigger. */
+/** UIArc tooltip: inverse p6/12 r11 hint with hover/focus timing over an Overlay. */
 export function UIArcTooltip(props: UIArcTooltipProps): unknown {
   const { t, reduce } = uiarcTheme();
-  const panelStyle = mergeStyle(
-    (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 8,
-        px: 10,
-        gap: 0,
-        radius: 9,
-        maxW: 260,
-        shadow: t().shadows.raised,
-      }),
-    props.panelStyle
-  );
+  const triggerRef = createRef<NodeHandle>();
+  const ctrl = useOpenControl({
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    onChange: props.onOpenChange,
+  });
+  let openTimer: TimerHandle = null;
+  let closeTimer: TimerHandle = null;
+  const clearTimers = () => {
+    cancelTimer(openTimer);
+    cancelTimer(closeTimer);
+    openTimer = null;
+    closeTimer = null;
+  };
+  onCleanup(clearTimers);
+  const show = () => {
+    cancelTimer(closeTimer);
+    closeTimer = null;
+    ctrl.sync(true);
+  };
+  const hide = () => {
+    cancelTimer(openTimer);
+    openTimer = null;
+    ctrl.sync(false);
+  };
+  const scheduleShow = () => {
+    cancelTimer(closeTimer);
+    closeTimer = null;
+    cancelTimer(openTimer);
+    openTimer = scheduleTimer(() => {
+      openTimer = null;
+      ctrl.sync(true);
+    }, props.hoverDelay ?? 0);
+  };
+  const scheduleHide = () => {
+    cancelTimer(openTimer);
+    openTimer = null;
+    cancelTimer(closeTimer);
+    closeTimer = scheduleTimer(() => {
+      closeTimer = null;
+      ctrl.sync(false);
+    }, props.leaveDelay ?? 100);
+  };
+
+  const panelStyle = mergeStyle((): StyleSpec => arcTooltipFace(t()), props.panelStyle);
   const textStyle = mergeStyle(
-    () => ({
-      fg: t().textSecondary,
-      fontSize: 12.5,
+    (): StyleSpec => ({
+      fg: t().background,
+      fontSize: TypeScale.xs,
+      fontWeight: TypeScale.bodyWeight,
       lineHeight: 1.4,
       noWrap: false,
     }),
@@ -39,49 +83,74 @@ export function UIArcTooltip(props: UIArcTooltipProps): unknown {
       align: "center",
       justify: "center",
       w: "fit",
-      h: 34,
-      minH: 34,
-      px: 10,
-      gap: 6,
-      radius: 9,
+      minH: 36,
+      px: 12,
+      py: 0,
+      gap: 8,
+      radius: 18,
       borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().textSecondary,
       fontSize: TypeScale.sm,
-      fontWeight: 500,
+      fontWeight: TypeScale.labelWeight,
       cursor: "pointer",
-      hover: { bg: t().surfaceMuted, fg: t().foreground },
-      animate: uiarcMotion(reduce()),
+      ...arcButtonFace(t(), "secondary"),
     }),
     props.triggerStyle
   );
   const triggerLabel = () => strOf(props.label || "Show hint");
-  const renderTrigger = (state: { open: () => boolean; show: () => void; hide: () => void }) => (
-    <ButtonBase
-      label={triggerLabel}
-      role="button"
-      disabled={props.disabled}
-      style={triggerStyle}
-      onFocusChange={(e: EventPayload) => {
-        if (e.value) state.show();
-        else state.hide();
-      }}
-      onClick={state.show}
-    >
-      <Row style={{ direction: "horizontal", align: "center", gap: 6 }}>
-        <UIArcIcon name="Info" size={14} tone="muted" />
-        <Text style={{ noWrap: true }}>{triggerLabel}</Text>
-      </Row>
-    </ButtonBase>
-  );
+  const showState = () => ctrl.sync(true);
+  const hideState = () => ctrl.sync(false);
+  const state = { open: () => ctrl.read(), show: showState, hide: hideState };
+  const trigger =
+    props.trigger !== undefined ? (
+      props.trigger
+    ) : props.renderTrigger ? (
+      props.renderTrigger(state)
+    ) : (
+      <ButtonBase
+        label={triggerLabel}
+        role="button"
+        disabled={props.disabled}
+        style={triggerStyle}
+        onFocusChange={(e: EventPayload) => {
+          if (e.value) show();
+          else hide();
+        }}
+        onClick={show}
+      >
+        <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
+          <UIArcIcon name="Info" size={14} tone="muted" accessHidden />
+          <Text style={{ noWrap: true }}>{triggerLabel}</Text>
+        </Row>
+      </ButtonBase>
+    );
   return (
-    <HeadlessTooltip
-      {...props}
-      style={mergeStyle((): StyleSpec => ({ position: "relative", w: "fit" }), props.style)}
-      panelStyle={panelStyle}
-      textStyle={textStyle}
-      renderTrigger={props.renderTrigger || renderTrigger}
-    />
+    <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
+      <Box
+        ref={(handle: NodeHandle | null) => {
+          triggerRef.current = handle;
+        }}
+        style={{ w: "fit", h: "fit", shrink: 0 }}
+        onPointerEnter={scheduleShow}
+        onPointerLeave={scheduleHide}
+      >
+        {trigger}
+      </Box>
+      <Overlay
+        open={ctrl.read}
+        onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
+        triggerMode="manual"
+        anchor={triggerRef}
+        placement={props.placement === "top" ? "top" : "bottom"}
+        align="center"
+        offset={6}
+        label={() => strOf(props.text)}
+        role="tooltip"
+        disabled={props.disabled}
+        motion={arcTooltipMotion(reduce())}
+        style={panelStyle}
+      >
+        <Text style={textStyle}>{() => strOf(props.text)}</Text>
+      </Overlay>
+    </Column>
   );
 }

@@ -1,108 +1,115 @@
-import { Column } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column, Overlay, createRef } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
-import { HeadlessDialog, type HeadlessDialogProps } from "../headless/overlays/index";
+import type { HeadlessDialogProps } from "../headless/overlays/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
-import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
+import { ArcModalContent } from "./modal-shell";
+import { arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcDialogProps extends HeadlessDialogProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
 }
 
-/** UIArc dialog: modal surface with dim backdrop, title/description and actions. */
+/** UIArc dialog: reference w440 r24 modal anatomy over the generic Overlay modal layer. */
 export function UIArcDialog(props: UIArcDialogProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const triggerRef = createRef<NodeHandle>();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
+  const structured =
+    props.title !== undefined || props.description !== undefined || props.actions !== undefined;
+  const showClose = props.showClose === undefined ? true : props.showClose;
+  const closeLabel = () => {
+    const s = strOf(props.closeLabel || "");
+    return s === "" ? "Close" : s;
+  };
   const panelStyle = mergeStyle(
     (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 20,
-        gap: 12,
-        minW: 280,
-        maxW: 420,
-        radius: 18,
-        shadow: t().shadows.floating,
+      arcModalFace(t(), {
+        w: 440,
+        radius: 24,
+        p: structured ? 0 : 20,
+        gap: structured ? 0 : 12,
+        overflow: structured ? "clip" : "scroll",
       }),
     props.style
   );
-  const titleStyle = mergeStyle(
-    () => ({
-      fg: t().foreground,
-      fontSize: TypeScale.lg,
-      fontWeight: 600,
-      letterSpacing: -0.2,
-      noWrap: false,
-    }),
-    props.titleStyle
-  );
-  const descriptionStyle = mergeStyle(
-    () => ({
-      fg: t().textSecondary,
-      fontSize: TypeScale.sm,
-      lineHeight: 1.5,
-      noWrap: false,
-    }),
-    props.descriptionStyle
-  );
-  const closeStyle = mergeStyle(
+  const backdropStyle = mergeStyle(
     (): StyleSpec => ({
-      direction: "horizontal",
       align: "center",
       justify: "center",
-      w: "fit",
-      h: 34,
-      minH: 34,
-      px: 12,
-      radius: 9,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().foreground,
-      fontSize: 13,
-      fontWeight: 500,
-      cursor: "pointer",
-      hover: { bg: t().surfaceMuted },
-      animate: uiarcMotion(reduce()),
+      p: 16,
+      bg: arcScrimColor(t()),
     }),
-    props.closeStyle
+    props.backdropStyle
   );
-  const triggerStyle = mergeStyle(() => uiarcTriggerStyle(), props.triggerStyle);
+  const triggerStyle = mergeStyle(
+    (): StyleSpec => ({ minH: 36, px: 12, radius: 18 }),
+    props.triggerStyle
+  );
   const trigger =
     props.triggerLabel !== undefined ? (
       <UIArcButton
         label={props.triggerLabel}
         text={() => strOf(props.triggerLabel)}
         variant="secondary"
+        size="small"
         style={triggerStyle}
         onClick={() => ctrl.sync(true)}
       />
-    ) : null;
-  const dialog = (
-    <HeadlessDialog
-      {...props}
-      open={ctrl.read}
-      defaultOpen={undefined}
-      onOpenChange={(open: boolean) => ctrl.sync(open)}
-      style={panelStyle}
-      titleStyle={titleStyle}
-      descriptionStyle={descriptionStyle}
-      closeStyle={closeStyle}
-      showClose={props.showClose === undefined ? true : props.showClose}
-    />
-  );
-  if (props.triggerLabel === undefined) return dialog;
+    ) : undefined;
   return (
-    <Column style={{ w: "fill", minW: 0, gap: 8, align: "start" }}>
-      {trigger}
-      {dialog}
+    <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
+      {trigger !== undefined ? (
+        <Box
+          ref={(handle: NodeHandle | null) => {
+            triggerRef.current = handle;
+          }}
+          style={{ w: "fit", h: "fit", shrink: 0 }}
+        >
+          {trigger}
+        </Box>
+      ) : null}
+      <Overlay
+        open={ctrl.read}
+        onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
+        triggerMode="manual"
+        anchor={trigger !== undefined ? triggerRef : undefined}
+        modal
+        role="dialog"
+        label={() => {
+          if (props.label !== undefined) return strOf(props.label);
+          if (props.title !== undefined) return strOf(props.title);
+          return "Dialog";
+        }}
+        disabled={props.disabled}
+        backdropStyle={backdropStyle}
+        motion={arcModalMotion(reduce(), { scale: 0.96, y: 8, exitScale: 0.98, exitY: 4 })}
+        style={panelStyle}
+      >
+        <ArcModalContent
+          t={t()}
+          reduce={reduce()}
+          title={props.title}
+          description={props.description}
+          children={props.children}
+          actions={props.actions}
+          showClose={showClose}
+          closeLabel={closeLabel}
+          onClose={() => ctrl.sync(false)}
+          titleStyle={props.titleStyle}
+          descriptionStyle={props.descriptionStyle}
+          closeStyle={props.closeStyle}
+        />
+      </Overlay>
     </Column>
   );
 }
