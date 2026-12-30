@@ -32,6 +32,8 @@ export interface VirtualGridProps {
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  /** Extra key handling after built-in paging keys (e.g. F2 rename, Ctrl+A). */
+  onKeyDown?: (event: EventPayload) => boolean | void;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -173,6 +175,7 @@ export function HeadlessVirtualGrid(props: VirtualGridProps): unknown {
         scrollTo(maxOffset(lay));
         return true;
       default:
+        if (props.onKeyDown) return props.onKeyDown(e);
         return false;
     }
   };

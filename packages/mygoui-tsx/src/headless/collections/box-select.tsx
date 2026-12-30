@@ -82,12 +82,47 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
     normalize: asStringArray,
   });
   const drag = signal<Marquee | null>(null);
+  const activeId = signal("");
+  const anchorId = signal("");
   const items = () => asArray<BoxSelectItem>(readReactive<BoxSelectItem[]>(props.items, []));
   const selectedIds = () => asStringArray(selectedCtrl.read());
   const isSelected = (id: string) => selectedIds().includes(id);
   const disabled = () => Boolean(readReactive(props.disabled, false));
   const width = () => Math.max(1, Number(props.width ?? 340) || 340);
   const height = () => Math.max(1, Number(props.height ?? 190) || 190);
+  const ordered = () => items().slice().sort((a, b) => a.y - b.y || a.x - b.x);
+  const centerOf = (it: BoxSelectItem) => ({ x: it.x + itemWidth(it) / 2, y: it.y + itemHeight(it) / 2 });
+  const neighbor = (cur: BoxSelectItem, key: string): BoxSelectItem | null => {
+    const c = centerOf(cur);
+    let best: BoxSelectItem | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const it of ordered()) {
+      if (it.id === cur.id) continue;
+      const p = centerOf(it);
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      let ok = false;
+      let score = 0;
+      if (key === "right" && dx > 1) {
+        ok = true;
+        score = dx + Math.abs(dy) * 2;
+      } else if (key === "left" && dx < -1) {
+        ok = true;
+        score = -dx + Math.abs(dy) * 2;
+      } else if (key === "down" && dy > 1) {
+        ok = true;
+        score = dy + Math.abs(dx) * 2;
+      } else if (key === "up" && dy < -1) {
+        ok = true;
+        score = -dy + Math.abs(dx) * 2;
+      }
+      if (ok && score < bestScore) {
+        best = it;
+        bestScore = score;
+      }
+    }
+    return best;
+  };
   const applyMarquee = (m: Marquee, commit: boolean) => {
     const hits = items().filter((it) => marqueeHits(m, it)).map((it) => it.id);
     const next = unique([...m.base, ...hits]);
@@ -110,6 +145,11 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
       if (button !== 0) return;
       const m: Marquee = { x1: x, y1: y, x2: x, y2: y, base: additive ? selectedIds() : [] };
       drag.set(m);
+      const pressedHits = items().filter((it) => marqueeHits(m, it));
+      if (pressedHits.length > 0) {
+        activeId.set(pressedHits[0].id);
+        anchorId.set(pressedHits[0].id);
+      }
       if (!additive) {
         // Clear stale selection immediately unless the press lands on an item.
         const hits = items().filter((it) => marqueeHits(m, it)).map((it) => it.id);
@@ -141,10 +181,39 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
     const mods = Array.isArray(e.mods) ? (e.mods as unknown[]).map(String) : [];
     if (key === "escape") {
       selectedCtrl.sync([]);
+      activeId.set("");
+      anchorId.set("");
       return true;
     }
     if (key === "a" && (mods.includes("ctrl") || mods.includes("super"))) {
       selectedCtrl.sync(items().map((it) => it.id));
+      return true;
+    }
+    if (key === "left" || key === "right" || key === "up" || key === "down") {
+      const list = ordered();
+      if (list.length === 0) return false;
+      const shift = mods.includes("shift");
+      let cur: BoxSelectItem | undefined = list.find((it) => it.id === activeId.get());
+      if (!cur) {
+        cur = (shift && anchorId.get() ? list.find((it) => it.id === anchorId.get()) : undefined) || list[0];
+      }
+      const next = neighbor(cur, key) || cur;
+      const fromId = shift ? anchorId.get() || cur.id : next.id;
+      if (shift) {
+        const a = list.findIndex((it) => it.id === fromId);
+        const b = list.findIndex((it) => it.id === next.id);
+        if (a >= 0 && b >= 0) {
+          const lo = Math.min(a, b);
+          const hi = Math.max(a, b);
+          selectedCtrl.sync(list.slice(lo, hi + 1).map((it) => it.id));
+        }
+        activeId.set(next.id);
+        anchorId.set(fromId);
+      } else {
+        selectedCtrl.sync([next.id]);
+        activeId.set(next.id);
+        anchorId.set(next.id);
+      }
       return true;
     }
     return false;

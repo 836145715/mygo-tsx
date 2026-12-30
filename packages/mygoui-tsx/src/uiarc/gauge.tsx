@@ -1,23 +1,26 @@
-// UIArc gauge: 270-degree arc with value readout, label, min/max range and
-// semantic tone/color states.
+// UIArc gauge: 270deg or 180deg semicircle arc with threshold coloring,
+// tabular-nums centered readout, status label and label/detail caption.
 
-import { Box, Column, Show, Svg, Text } from "@mygo-tsx/core";
+import { Box, Column, Row, Show, Svg, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { ChartHeading } from "./chart-parts";
+import { TypeScale, mixOklab } from "../theme";
 import {
-  SVG_FONT_FAMILY,
-  arcPath,
   chartNumber,
   chartToneColor,
-  escapeSvgText,
-  formatChartNumber,
-  resolveChartColor,
+  formatGroupedFloat,
+  gaugeArcPath,
+  noticeToneColor,
   svgNumber,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
+
+export interface UIArcGaugeThreshold {
+  from: number;
+  tone?: string;
+  label?: string;
+}
 
 export interface UIArcGaugeProps {
   value: Reactive<number>;
@@ -25,87 +28,147 @@ export interface UIArcGaugeProps {
   max?: Reactive<number>;
   size?: Reactive<number>;
   stroke?: Reactive<number>;
+  semicircle?: boolean;
+  tone?: string;
+  thresholds?: UIArcGaugeThreshold[];
+  label?: Reactive<string>;
+  detail?: Reactive<string>;
   unit?: string;
   format?: (value: number, ratio: number) => string;
-  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
   color?: Reactive<string>;
-  showRange?: boolean;
   title?: Reactive<string>;
   subtitle?: Reactive<string>;
-  label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-const GAUGE_START = 135;
-const GAUGE_SWEEP = 270;
-
-function gaugeRatio(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value) || !(max > min)) return 0;
-  return Math.max(0, Math.min(1, (value - min) / (max - min)));
+function clampRatio(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(1, v));
 }
 
-/** Token-based arc gauge with centered value/label and range endpoints. */
+/** Token-based arc gauge with threshold tone rules and semicircle mode. */
 export function UIArcGauge(props: UIArcGaugeProps): unknown {
   const { t } = uiarcTheme();
-  const value = () => chartNumber(props.value, 0);
-  const min = () => chartNumber(props.min, 0);
-  const max = () => chartNumber(props.max, 100);
-  const ratio = () => gaugeRatio(value(), min(), max());
-  const size = () => Math.max(120, Math.round(chartNumber(props.size, 180)));
-  const height = () => Math.round(size() * 0.82);
-  const formatValue = (v: number) => formatChartNumber(v);
-  const display = () => {
-    if (props.format) return props.format(value(), ratio());
-    return formatValue(value()) + (props.unit || "");
+  const size = () => Math.max(96, Math.round(chartNumber(props.size, 168)));
+  const stroke = () => Math.max(2, chartNumber(props.stroke, 11));
+  const bounds = () => {
+    let minV = chartNumber(props.min, 0);
+    let maxV = chartNumber(props.max, minV + 100);
+    if (!Number.isFinite(maxV) || maxV <= minV) maxV = minV + 100;
+    if (!Number.isFinite(maxV - minV)) {
+      minV = 0;
+      maxV = 100;
+    }
+    return { min: minV, max: maxV };
   };
-  const labelText = () => {
-    if (props.label !== undefined) return strOf(props.label);
-    if (props.title !== undefined) return strOf(props.title);
-    return "";
+  const unit = () => {
+    if (props.format) return "";
+    return props.unit === undefined || props.unit === "" ? "%" : String(props.unit);
   };
-  const strokeColor = () => {
-    const tk = t();
-    const custom = strOf(props.color);
-    if (custom !== "") return resolveChartColor(tk, custom);
-    return chartToneColor(tk, props.tone || "accent");
+  const thresholds = () => {
+    const raw = Array.isArray(props.thresholds) ? props.thresholds.slice() : [];
+    return raw.sort((a, b) => a.from - b.from);
+  };
+  const toneColorFor = (tk: ReturnType<typeof t>, tone: string | undefined): string => {
+    switch (tone) {
+      case "success":
+      case "warning":
+      case "danger":
+      case "error":
+      case "info":
+      case "successTone":
+      case "warningTone":
+      case "errorTone":
+      case "infoTone":
+        return noticeToneColor(tk, tone);
+      case "accent":
+        return tk.accent;
+      case "amber":
+      case "green":
+      case "rose":
+      case "sky":
+      case "teal":
+      case "violet":
+      case "orchid":
+        return chartToneColor(tk, tone);
+      default:
+        return tk.info;
+    }
+  };
+  const thresholdFor = (v: number): { tone: string; status: string } => {
+    let tone = props.tone || "info";
+    let status = "";
+    for (const th of thresholds()) {
+      if (v >= th.from - 1e-6) {
+        tone = th.tone || "info";
+        status = th.label === undefined ? "" : String(th.label);
+      }
+    }
+    return { tone, status };
+  };
+  const current = () => {
+    const { min, max } = bounds();
+    const raw = chartNumber(props.value, min);
+    const ratio = clampRatio((raw - min) / (max - min));
+    const value = min + ratio * (max - min);
+    return { ratio, value, min, max };
+  };
+  const geometry = () => {
+    const s = size();
+    const visH = props.semicircle ? s * 0.62 : s * 0.9;
+    const centerTop = props.semicircle ? visH * 0.42 : s * 0.3;
+    return { s, visH, centerTop };
   };
 
-  const svg = (): string => {
+  const ringSvg = (): string => {
     const tk = t();
-    const s = size();
-    const h = height();
+    const { s, visH } = geometry();
+    const { ratio, value } = current();
+    const sw = stroke();
+    const th = thresholdFor(value);
+    const arcCol = toneColorFor(tk, th.tone);
+    const trackCol = mixOklab(tk.surface, arcCol, 0.14);
     const cx = s / 2;
-    const cy = s * 0.44;
-    const radius = Math.max(10, s * 0.37);
-    const strokeWidth = Math.max(6, Math.min(26, chartNumber(props.stroke, s * 0.075)));
-    const color = strokeColor();
-    const r = ratio();
-    const endAngle = GAUGE_START + GAUGE_SWEEP * (r >= 0.9999 ? 0.9999 : r);
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${h}" viewBox="0 0 ${s} ${h}">`;
-    out += `<path d="${arcPath(cx, cy, radius, GAUGE_START, GAUGE_START + GAUGE_SWEEP)}" fill="none" stroke="${tk.surfaceHover}" stroke-width="${svgNumber(strokeWidth)}" stroke-linecap="round"/>`;
-    if (r > 0.0005) {
-      out += `<path d="${arcPath(cx, cy, radius, GAUGE_START, endAngle)}" fill="none" stroke="${color}" stroke-width="${svgNumber(strokeWidth)}" stroke-linecap="round"/>`;
+    let cy = props.semicircle ? visH - sw / 2 - 4 : s / 2;
+    let arcR = Math.min(s, s) / 2 - sw / 2 - 4;
+    let startDeg = -135;
+    let spanDeg = 270;
+    if (props.semicircle) {
+      arcR = Math.min(arcR, visH - sw - 8);
+      startDeg = -90;
+      spanDeg = 180;
     }
-    if (props.showRange !== false) {
-      const labelY = svgNumber(h - 5);
-      const minX = cx - radius * 0.7071 - 2;
-      const maxX = cx + radius * 0.7071 + 2;
-      out += `<text x="${svgNumber(minX)}" y="${labelY}" fill="${tk.textMuted}" font-size="10" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatValue(min()))}</text>`;
-      out += `<text x="${svgNumber(maxX)}" y="${labelY}" fill="${tk.textMuted}" font-size="10" font-family="${SVG_FONT_FAMILY}" text-anchor="start">${escapeSvgText(formatValue(max()))}</text>`;
+    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${visH}" viewBox="0 0 ${s} ${visH}">`;
+    if (arcR <= 0) return out + "</svg>";
+    const trackPath = gaugeArcPath(cx, cy, arcR, startDeg, spanDeg);
+    out += `<path d="${trackPath}" fill="none" stroke="${trackCol}" stroke-width="${svgNumber(sw)}" stroke-linecap="round"/>`;
+    if (ratio > 0.005) {
+      const fgPath = gaugeArcPath(cx, cy, arcR, startDeg, spanDeg * ratio);
+      out += `<path d="${fgPath}" fill="none" stroke="${arcCol}" stroke-width="${svgNumber(sw)}" stroke-linecap="round"/>`;
     }
     out += "</svg>";
     return out;
   };
+
+  const valueText = () => {
+    const { value, ratio } = current();
+    if (props.format) return props.format(value, ratio);
+    return formatGroupedFloat(value, 0, true);
+  };
+  const statusText = () => thresholdFor(current().value).status;
+  const statusTone = () => toneColorFor(t(), thresholdFor(current().value).tone);
+  const hasThresholds = () => thresholds().length > 0;
 
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fit",
       minW: 0,
       gap: 8,
-      align: "start",
+      align: "center",
       alignSelf: "start",
+      shrink: 0,
       animate: { colors: true },
     }),
     props.style
@@ -113,71 +176,112 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
 
   return (
     <Column
-      role="meter"
-      label={() => strOf(props.label) || strOf(props.title) || "Gauge"}
+      role="group"
+      label={() => strOf(props.label) || "Gauge"}
       style={style}
       hidden={props.hidden}
       key={props.key}
     >
-      <ChartHeading title={props.title} subtitle={props.subtitle} />
       <Box
+        role="progressbar"
+        label={() => strOf(props.label) || "Gauge"}
         style={(): StyleSpec => ({
           position: "relative",
           w: size(),
-          h: height(),
+          h: geometry().visH,
           minW: size(),
-          minH: height(),
-          align: "center",
-          justify: "center",
+          minH: geometry().visH,
           shrink: 0,
         })}
       >
         <Svg
           label="gauge-plot"
           fit="fill"
-          svg={svg}
+          svg={ringSvg}
           style={(): StyleSpec => ({
             position: "absolute",
             top: 0,
             left: 0,
             w: size(),
-            h: height(),
+            h: geometry().visH,
           })}
         />
         <Column
           style={(): StyleSpec => ({
-            position: "relative",
-            gap: 1,
+            position: "absolute",
+            top: geometry().centerTop,
+            left: 0,
+            right: 0,
             align: "center",
-            justify: "center",
+            gap: 3,
           })}
         >
-          <Text
-            style={(): StyleSpec => ({
-              fg: t().foreground,
-              fontSize: size() >= 170 ? 24 : 18,
-              fontWeight: 600,
-              letterSpacing: -0.5,
-              fontFeatures: "tnum",
-              noWrap: true,
-            })}
-          >
-            {() => display()}
-          </Text>
-          <Show when={() => labelText() !== ""}>
+          <Row style={{ direction: "horizontal", align: "baseline", gap: 2 }}>
             <Text
               style={(): StyleSpec => ({
-                fg: t().textMuted,
-                fontSize: TypeScale.xs,
-                fontWeight: 500,
+                fg: t().foreground,
+                fontSize: TypeScale.xl2,
+                fontWeight: TypeScale.headingWeight,
+                fontFeatures: "tnum",
+                letterSpacing: -0.6,
                 noWrap: true,
               })}
             >
-              {() => labelText()}
+              {() => valueText()}
+            </Text>
+            <Text
+              style={(): StyleSpec => ({
+                fg: t().textSecondary,
+                fontSize: TypeScale.xs,
+                fontWeight: TypeScale.labelWeight,
+                noWrap: true,
+              })}
+            >
+              {() => unit()}
+            </Text>
+          </Row>
+          <Show when={hasThresholds}>
+            <Text
+              style={(): StyleSpec => ({
+                fg: statusTone(),
+                fontSize: 11,
+                fontWeight: TypeScale.labelWeight,
+                noWrap: true,
+              })}
+            >
+              {() => statusText()}
             </Text>
           </Show>
         </Column>
       </Box>
+      <Show when={() => strOf(props.label) !== "" || strOf(props.detail) !== ""}>
+        <Column style={{ align: "center", gap: 2 }}>
+          <Show when={() => strOf(props.label) !== ""}>
+            <Text
+              style={(): StyleSpec => ({
+                fg: t().foreground,
+                fontSize: TypeScale.sm,
+                fontWeight: TypeScale.labelWeight,
+                noWrap: true,
+              })}
+            >
+              {() => strOf(props.label)}
+            </Text>
+          </Show>
+          <Show when={() => strOf(props.detail) !== ""}>
+            <Text
+              style={(): StyleSpec => ({
+                fg: t().textMuted,
+                fontSize: TypeScale.xs,
+                fontFeatures: "tnum",
+                noWrap: true,
+              })}
+            >
+              {() => strOf(props.detail)}
+            </Text>
+          </Show>
+        </Column>
+      </Show>
     </Column>
   );
 }

@@ -9,18 +9,19 @@ import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcVirtualListProps extends VirtualListProps {}
 
-/** UIArc virtual list: bordered surface with windowed rows and hover states. */
+/** UIArc virtual list: reference 16px container, 40px rows, subtle dividers and hover. */
 export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, maxW: 360, alignSelf: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, alignSelf: "start" }),
     props.style
   );
   const viewportStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      radius: 12,
+      p: 6,
+      radius: 16,
       borderWidth: 1,
       borderColor: t().border,
       bg: t().surface,
@@ -51,12 +52,12 @@ export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
         px: 10,
         gap: 8,
         shrink: 0,
-        radius: 0,
+        radius: 6,
         bg: "#00000000",
         fg: t().foreground,
         fontSize: TypeScale.sm,
         cursor: "default",
-        hover: { bg: t().surfaceHover },
+        hover: { bg: t().surfaceMuted },
         animate: uiarcMotion(reduce()),
       }),
       upstream
@@ -70,6 +71,9 @@ export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
       contentStyle={contentStyle}
       rowStyle={rowStyle}
       itemStyle={itemStyle}
+      rowRole={props.rowRole || "listitem"}
+      showDividers={props.showDividers === undefined ? true : props.showDividers}
+      dividerColor={props.dividerColor || t().borderSubtle}
     />
   );
 }

@@ -1,70 +1,62 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcGauge } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcButton, UIArcGauge, type UIArcGaugeThreshold } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
+
+const THRESHOLDS: UIArcGaugeThreshold[] = [
+  { from: 0, tone: "success", label: "Healthy" },
+  { from: 70, tone: "warning", label: "Elevated" },
+  { from: 88, tone: "danger", label: "Critical" },
+];
 
 export default defineControlPage({
-  summary: "Display a single value against a range with a 270-degree arc, range labels and tone states.",
+  summary: "Animated 270deg or 180deg vector arc gauge with Oklab threshold coloring, round track caps, tabular-nums readout, and ReduceMotion support.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcGauge } from "mygoui-tsx";',
     "",
-    "const load = signal(72);",
+    "const cpuPct = signal(64);",
     "",
-    '<UIArcGauge value={load} min={0} max={100} label="CPU load" format={(v) => Math.round(v) + "%"} />',
+    "<UIArcGauge",
+    "  value={cpuPct}",
+    '  label="CPU Utilization"',
+    "  thresholds={[",
+    '    { from: 0, tone: "success", label: "Healthy" },',
+    '    { from: 70, tone: "warning", label: "Elevated" },',
+    '    { from: 90, tone: "danger", label: "Critical" },',
+    "  ]}",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "value / min / max", type: "Reactive<number>", defaultValue: "required / 0 / 100", description: "Gauge value and range bounds." },
-    { name: "size / stroke", type: "Reactive<number>", defaultValue: "180 / auto", description: "Gauge diameter and arc stroke thickness." },
-    { name: "label / title / subtitle", type: "Reactive<string>", defaultValue: "Gauge / — / —", description: "Center caption, heading and accessible name." },
-    { name: "tone / color", type: "FeedbackTone / Reactive<string>", defaultValue: "accent / —", description: "Semantic arc color state or explicit token/hex color." },
-    { name: "format / unit", type: "function / string", defaultValue: "compact number / —", description: "Center value formatter and suffix." },
-    { name: "showRange", type: "boolean", defaultValue: "true", description: "Show the min/max endpoint labels." },
+    { name: "value", type: "Reactive<number>", defaultValue: "required", description: "Static number, getter or reactive signal." },
+    { name: "min / max / unit", type: "number / string", defaultValue: '0 / 100 / "%"', description: "Domain bounds and suffix unit." },
+    { name: "semicircle / thresholds", type: "boolean / UIArcGaugeThreshold[]", defaultValue: "false / []", description: "180deg semicircle mode and threshold tone/label rules." },
+    { name: "label / detail", type: "string", defaultValue: '""', description: "Caption and secondary detail below the ring." },
+    { name: "size / stroke / tone / format", type: "number / string / function", defaultValue: "168 / 11 / info", description: "Geometry, base tone and optional value formatter." },
   ],
-  keyboard: [{ keys: "Tab", description: "Gauges expose role=meter; use the surrounding buttons to change the value." }],
-  accessibility: "The gauge exposes role=meter named by label; the centered value, caption and range endpoints are visible text.",
+  keyboard: [
+    { keys: "Tab", description: "Gauges expose role=progressbar; use surrounding controls to change the value." },
+  ],
+  accessibility: "The arc ring exposes role=progressbar named by label; value, threshold status, label and detail render as visible text.",
   related: ["Sparkline", "Progress & Meter", "Progress circle & Spinner"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const value = signal(72);
+}, (_props: ControlPreviewProps): unknown => {
+  const val = signal(64);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 20, wrap: true }}>
-        <UIArcGauge
-          value={value}
-          min={0}
-          max={100}
-          label="CPU load"
-          title="Cluster CPU"
-          format={(v) => Math.round(v) + "%"}
-        />
-        <UIArcGauge
-          value={86}
-          min={0}
-          max={100}
-          size={140}
-          label="Cache hit rate"
-          tone="success"
-          format={(v) => Math.round(v) + "%"}
-        />
+        <UIArcGauge value={val} label="Cluster Load" detail="16 cores allocated" thresholds={THRESHOLDS} />
+        <UIArcGauge value={84} label="Memory Quota" detail="Semicircle mode" semicircle thresholds={THRESHOLDS} />
       </Row>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
-        <UIArcButton
-          label="Add load"
-          text="Add load"
-          variant="secondary"
-          size="small"
-          onClick={() => value.update((v) => Math.min(100, v + 12))}
-        />
-        <UIArcButton
-          label="Reset load"
-          text="Reset load"
-          variant="ghost"
-          size="small"
-          onClick={() => value.set(72)}
-        />
-        <Text style={stateStyle}>{() => "value: " + value.get()}</Text>
+        {[38, 76, 94].map((target) => (
+          <UIArcButton
+            key={target}
+            label={target + "%"}
+            text={target + "%"}
+            variant="secondary"
+            size="small"
+            onClick={() => val.set(target)}
+          />
+        ))}
       </Row>
     </Column>
   );

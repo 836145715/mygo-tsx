@@ -2168,7 +2168,21 @@ export interface UIArcProgressProps extends HeadlessProgressProps {
 export interface UIArcProgressWithProps extends HeadlessProgressProps {
   showValue?: boolean;
 }
-export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {}
+export interface ScrollAreaEdges {
+  top: boolean;
+  bottom: boolean;
+  left: boolean;
+  right: boolean;
+}
+export interface UIArcScrollAreaProps extends HeadlessScrollAreaProps {
+  fadeEdges?: boolean;
+  fadeSize?: number;
+  fadeColor?: string;
+  followEnd?: boolean;
+  hideScrollbars?: boolean;
+  state?: unknown;
+  onEdgeChange?: (edges: ScrollAreaEdges) => void;
+}
 export interface UIArcSeparatorProps extends HeadlessSeparatorProps {}
 export interface UIArcSheetProps extends HeadlessBottomSheetProps {
   triggerLabel?: Reactive<string>;
@@ -3436,15 +3450,25 @@ export interface UIArcImageCompareProps {
 }
 export function UIArcImageCompare(props: UIArcImageCompareProps): unknown;
 
+export interface UIArcLinePoint {
+  label: string;
+  axisLabel?: string;
+  values: Record<string, number>;
+}
+
 export interface UIArcLineChartSeries {
+  key?: string;
   id?: string;
   name?: string;
-  values: number[];
+  label?: string;
+  values?: number[];
   color?: string;
+  dashed?: boolean;
   area?: boolean;
 }
 
 export interface UIArcLineChartProps {
+  data?: Reactive<UIArcLinePoint[]>;
   series?: Reactive<UIArcLineChartSeries[]>;
   labels?: Reactive<string[]>;
   width?: Reactive<number>;
@@ -3452,52 +3476,56 @@ export interface UIArcLineChartProps {
   min?: Reactive<number>;
   max?: Reactive<number>;
   colors?: Reactive<string[]>;
-  area?: boolean;
-  showGrid?: boolean;
-  showPoints?: boolean;
+  unit?: string;
+  curve?: "monotone" | "linear";
+  hideLegend?: boolean;
   showLegend?: boolean;
-  showAxes?: boolean;
-  showLabels?: boolean;
-  tooltip?: boolean;
+  showGrid?: boolean;
   formatValue?: (value: number) => string;
-  formatLabel?: (label: string, index: number) => string;
+  onHover?: (index: number) => void;
+  onSelect?: (index: number) => void;
   title?: Reactive<string>;
   subtitle?: Reactive<string>;
   emptyText?: Reactive<string>;
   label?: Reactive<string>;
-  onSelect?: (index: number) => void;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcLineChart(props?: UIArcLineChartProps): unknown;
 
-export type UIArcBarChartOrientation = "vertical" | "horizontal";
+export interface UIArcBarDatum {
+  label: string;
+  value?: number;
+  values?: Record<string, number>;
+}
 
 export interface UIArcBarChartSeries {
+  key?: string;
   id?: string;
   name?: string;
-  values: number[];
+  label?: string;
   color?: string;
+  values?: number[];
 }
 
 export interface UIArcBarChartProps {
+  data?: Reactive<UIArcBarDatum[]>;
   series?: Reactive<UIArcBarChartSeries[]>;
   labels?: Reactive<string[]>;
+  stacked?: Reactive<boolean>;
+  showAverage?: boolean;
+  unit?: string;
   width?: Reactive<number>;
   height?: Reactive<number>;
-  orientation?: Reactive<UIArcBarChartOrientation>;
-  stacked?: Reactive<boolean>;
   min?: Reactive<number>;
   max?: Reactive<number>;
   colors?: Reactive<string[]>;
-  showGrid?: boolean;
+  hideLegend?: boolean;
   showLegend?: boolean;
-  showValues?: boolean;
-  showAxes?: boolean;
-  showLabels?: boolean;
+  showGrid?: boolean;
   formatValue?: (value: number) => string;
-  formatLabel?: (label: string, index: number) => string;
+  onHover?: (index: number) => void;
   title?: Reactive<string>;
   subtitle?: Reactive<string>;
   emptyText?: Reactive<string>;
@@ -3509,6 +3537,7 @@ export interface UIArcBarChartProps {
 export function UIArcBarChart(props?: UIArcBarChartProps): unknown;
 
 export interface UIArcDonutSegment {
+  key?: string;
   id?: string;
   label: string;
   value: number;
@@ -3521,11 +3550,14 @@ export interface UIArcDonutChartProps {
   thickness?: Reactive<number>;
   gap?: number;
   colors?: Reactive<string[]>;
+  totalLabel?: Reactive<string>;
+  centerLabel?: Reactive<string>;
+  centerValue?: Reactive<string>;
+  unit?: string;
+  hideLegend?: boolean;
   showLegend?: boolean;
   showValues?: boolean;
   showCenter?: boolean;
-  centerLabel?: Reactive<string>;
-  centerValue?: Reactive<string>;
   formatValue?: (value: number) => string;
   title?: Reactive<string>;
   subtitle?: Reactive<string>;
@@ -3541,9 +3573,12 @@ export interface UIArcSparklineProps {
   values?: Reactive<number[]>;
   width?: Reactive<number>;
   height?: Reactive<number>;
-  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
+  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral" | "teal" | "sky" | "orchid" | "violet" | "rose" | "amber" | "green";
   color?: Reactive<string>;
   area?: Reactive<boolean>;
+  interactive?: boolean;
+  labels?: string[];
+  formatValue?: (value: number) => string;
   showDot?: Reactive<boolean>;
   min?: Reactive<number>;
   max?: Reactive<number>;
@@ -3554,20 +3589,28 @@ export interface UIArcSparklineProps {
 }
 export function UIArcSparkline(props?: UIArcSparklineProps): unknown;
 
+export interface UIArcGaugeThreshold {
+  from: number;
+  tone?: string;
+  label?: string;
+}
+
 export interface UIArcGaugeProps {
   value: Reactive<number>;
   min?: Reactive<number>;
   max?: Reactive<number>;
   size?: Reactive<number>;
   stroke?: Reactive<number>;
+  semicircle?: boolean;
+  tone?: string;
+  thresholds?: UIArcGaugeThreshold[];
+  label?: Reactive<string>;
+  detail?: Reactive<string>;
   unit?: string;
   format?: (value: number, ratio: number) => string;
-  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
   color?: Reactive<string>;
-  showRange?: boolean;
   title?: Reactive<string>;
   subtitle?: Reactive<string>;
-  label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -3576,7 +3619,8 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown;
 
 export interface UIArcHeatmapDay {
   date: string;
-  value: number;
+  value?: number;
+  count?: number;
   label?: string;
 }
 
@@ -3584,10 +3628,15 @@ export interface UIArcActivityHeatmapProps {
   data?: Reactive<UIArcHeatmapDay[]>;
   cellSize?: number;
   gap?: number;
-  levels?: number;
   colors?: Reactive<string[]>;
-  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral";
+  tone?: "accent" | "success" | "warning" | "danger" | "info" | "neutral" | "teal" | "sky" | "orchid" | "violet" | "rose" | "amber" | "green";
   max?: Reactive<number>;
+  color?: string;
+  weekStartsOn?: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+  period?: string;
+  unit?: string;
+  selected?: Signal<string> | string;
+  onSelect?: (date: string, count: number) => void;
   showLegend?: boolean;
   showWeekdayLabels?: boolean;
   showTooltip?: boolean;
@@ -3708,6 +3757,11 @@ export interface VirtualListProps {
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  rowRole?: "listitem" | "option";
+  rowLabel?: (item: any, index: number) => string;
+  onRowClick?: (item: any, index: number) => void;
+  showDividers?: boolean;
+  dividerColor?: string;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -3738,6 +3792,7 @@ export interface VirtualGridProps {
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  onKeyDown?: (event: any) => boolean | void;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -3775,6 +3830,13 @@ export interface HeadlessTreeViewProps {
   contentStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
+  indentSize?: number;
+  basePadding?: number;
+  rowGap?: number;
+  showGuides?: boolean;
+  guideOffset?: number;
+  guideHeight?: number | string;
+  guideStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -3820,6 +3882,11 @@ export interface ReorderableListProps {
   order?: Reactive<string[]>;
   defaultOrder?: string[];
   onReorder?: (ids: string[], items: ReorderableItem[]) => void;
+  onReorderRows?: (rows: number[], to: number) => void;
+  showPosition?: boolean;
+  positionStyle?: StyleSpec | (() => StyleSpec);
+  showDividers?: boolean;
+  dividerColor?: string;
   label?: Reactive<string>;
   rowHeight?: number;
   style?: StyleSpec | (() => StyleSpec);
@@ -3828,7 +3895,13 @@ export interface ReorderableListProps {
     index: number,
     state: { dragging: () => boolean; dropTarget: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
-  handleStyle?: StyleSpec | (() => StyleSpec);
+  handleStyle?:
+    | StyleSpec
+    | (() => StyleSpec)
+    | ((
+        item: ReorderableItem,
+        state: { dragging: () => boolean; dropTarget: () => boolean }
+      ) => StyleSpec | (() => StyleSpec));
   buttonStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
   descriptionStyle?: StyleSpec | (() => StyleSpec);
@@ -3871,6 +3944,10 @@ export interface DataGridProps {
   loading?: Reactive<boolean>;
   loadingLabel?: Reactive<string>;
   emptyLabel?: Reactive<string>;
+  rowHeight?: number;
+  headerHeight?: number;
+  showDividers?: boolean;
+  dividerColor?: string;
   renderCell?: (column: DataGridColumn, row: any, rowIndex: number) => unknown;
   renderCheckbox?: (state: {
     checked: () => boolean;
@@ -3907,93 +3984,160 @@ export function HeadlessDataGrid(props: DataGridProps): unknown;
 
 export interface UIArcVirtualListProps extends VirtualListProps {}
 export interface UIArcTreeViewProps extends HeadlessTreeViewProps {}
-export interface UIArcDataTableProps extends DataGridProps {}
+export interface UIArcDataTableProps extends DataGridProps {
+  borderless?: boolean;
+}
 export interface UIArcReorderableListProps extends ReorderableListProps {}
 
 export interface TreeTableColumn {
-  id: string;
-  header: string;
+  id?: string;
+  header?: string;
+  title?: string;
   width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  fixed?: boolean;
   align?: "start" | "center" | "end";
+  sortable?: boolean;
+  compare?: (a: any, b: any) => number;
   accessor?: (node: TreeNode) => string | number | null | undefined;
-  render?: (node: TreeNode, depth: number) => unknown;
+  render?: (node: TreeNode, depth: number, state?: TreeTableCellState) => unknown;
 }
 
-export interface UIArcTreeTableProps extends Omit<HeadlessTreeViewProps, "renderNode"> {
+export interface TreeTableSort {
+  column?: string;
+  descending?: boolean;
+}
+
+export interface TreeTableCellState {
+  depth: number;
+  expanded: () => boolean;
+  hasChildren: () => boolean;
+  loading: () => boolean;
+  loadError: () => boolean;
+}
+
+export interface UIArcTreeTableProps {
+  items: Reactive<TreeNode[]>;
   columns: Reactive<TreeTableColumn[]>;
-}
-
-export interface FilterOption {
-  id: string;
-  label: string;
-}
-
-export interface FilterSortOption {
-  value: string;
-  label: string;
-}
-
-export interface UIArcFilterToolbarProps {
   label?: Reactive<string>;
-  query?: Reactive<string>;
-  defaultQuery?: string;
-  onQueryChange?: (query: string) => void;
-  placeholder?: Reactive<string>;
-  searchLabel?: Reactive<string>;
-  filters?: Reactive<FilterOption[]>;
-  activeFilters?: Reactive<string[]>;
-  defaultActiveFilters?: string[];
-  onFiltersChange?: (ids: string[]) => void;
-  filtersLabel?: Reactive<string>;
-  sortOptions?: Reactive<FilterSortOption[]>;
-  sort?: Reactive<string>;
-  defaultSort?: string;
-  onSortChange?: (value: string) => void;
-  sortLabel?: Reactive<string>;
-  clearLabel?: Reactive<string>;
+  rowHeight?: number;
+  headerHeight?: number;
+  selectable?: boolean;
+  selected?: Reactive<string[]> | Reactive<string>;
+  defaultSelected?: string[];
+  onSelectionChange?: (keys: string[]) => void;
+  expanded?: Reactive<string[]>;
+  defaultExpanded?: string[];
+  onExpandedChange?: (keys: string[]) => void;
+  sort?: Reactive<TreeTableSort>;
+  defaultSort?: TreeTableSort;
+  onSortChange?: (sort: TreeTableSort) => void;
+  hasChildren?: (node: TreeNode) => boolean;
+  loadChildren?: (node: TreeNode) => Promise<TreeNode[]> | TreeNode[];
+  rowLabel?: (node: TreeNode) => string;
+  onActivate?: (node: TreeNode) => void;
+  showFooter?: boolean;
+  summary?: (selectedKeys: string[]) => string;
+  footer?: unknown;
+  onReset?: () => void;
+  emptyLabel?: Reactive<string>;
+  borderless?: boolean;
   style?: StyleSpec | (() => StyleSpec);
-  searchStyle?: StyleSpec | (() => StyleSpec);
-  chipsStyle?: StyleSpec | (() => StyleSpec);
-  chipStyle?: StyleSpec | (() => StyleSpec);
-  sortStyle?: StyleSpec | (() => StyleSpec);
-  clearStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-export interface FilterCollectionItem {
+export interface FilterOption {
+  value: string;
+  label?: string;
+  hint?: string;
+  icon?: string;
+}
+
+export interface FilterField {
   id: string;
   label: string;
-  description?: string;
-  tags?: string[];
-  [key: string]: unknown;
+  icon?: string;
+  options: FilterOption[];
 }
 
-export interface FilterCollectionOption extends FilterOption {
-  match?: (item: FilterCollectionItem) => boolean;
+export interface FilterChip {
+  id: string;
+  label: string;
+  value: string;
 }
 
-export interface FilterCollectionSortOption extends FilterSortOption {
-  compare?: (a: FilterCollectionItem, b: FilterCollectionItem) => number;
+export interface FilterSearchOptions {
+  label?: string;
+  placeholder?: string;
+  style?: StyleSpec | (() => StyleSpec);
 }
 
-export interface UIArcFilterableCollectionProps
-  extends Omit<UIArcFilterToolbarProps, "filters" | "sortOptions"> {
+export interface UIArcFilterToolbarProps {
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  search?: FilterSearchOptions;
+  searchLabel?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  searchStyle?: StyleSpec | (() => StyleSpec);
+  fields?: Reactive<FilterField[]>;
+  filters?: Reactive<FilterChip[]>;
+  defaultFilters?: FilterChip[];
+  onAdd?: (chip: FilterChip) => void;
+  onRemove?: (id: string) => void;
+  onClear?: () => void;
+  addLabel?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  resultCount?: Reactive<string> | (() => string);
+  trailing?: unknown;
+  borderless?: boolean;
+  clearLabel?: Reactive<string>;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export type FilterCollectionItem =
+  | string
+  | {
+      id: string;
+      label: string;
+      description?: string;
+      [key: string]: unknown;
+    };
+
+export interface FilterCollectionSearch {
+  label?: string;
+  placeholder?: string;
+}
+
+export interface UIArcFilterableCollectionProps {
   items: Reactive<FilterCollectionItem[]>;
-  filters?: Reactive<FilterCollectionOption[]>;
-  sortOptions?: Reactive<FilterCollectionSortOption[]>;
-  filterMode?: "any" | "all";
-  searchFields?: (item: FilterCollectionItem) => string;
-  renderItem?: (item: FilterCollectionItem, index: number) => unknown;
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelectionChange?: (key: string) => void;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  search?: FilterCollectionSearch;
+  searchLabel?: Reactive<string>;
+  placeholder?: Reactive<string>;
+  listLabel?: Reactive<string>;
+  listHeight?: number;
   emptyLabel?: Reactive<string>;
+  renderItem?: (item: FilterCollectionItem, key: string, index: number) => unknown;
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
-  itemStyle?: (
-    item: FilterCollectionItem,
-    index: number
-  ) => StyleSpec | (() => StyleSpec);
-  toolbarStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: (item: FilterCollectionItem, index: number) => StyleSpec | (() => StyleSpec);
+  searchStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
 }
 
 export function UIArcVirtualList(props: UIArcVirtualListProps): unknown;

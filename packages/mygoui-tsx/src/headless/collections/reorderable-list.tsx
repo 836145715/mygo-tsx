@@ -16,6 +16,15 @@ export interface ReorderableListProps {
   order?: Reactive<string[]>;
   defaultOrder?: string[];
   onReorder?: (ids: string[], items: ReorderableItem[]) => void;
+  /** Reference-style callback exposing moved row indices and insertion index. */
+  onReorderRows?: (rows: number[], to: number) => void;
+  /** Display 1-based tabular-nums position badge at row end. */
+  showPosition?: boolean;
+  positionStyle?: StyleSpec | (() => StyleSpec);
+  /** Draw subtle 1px row dividers (default false). */
+  showDividers?: boolean;
+  /** Divider color token/hex used when showDividers is true. */
+  dividerColor?: string;
   label?: Reactive<string>;
   rowHeight?: number;
   style?: StyleSpec | (() => StyleSpec);
@@ -24,7 +33,13 @@ export interface ReorderableListProps {
     index: number,
     state: { dragging: () => boolean; dropTarget: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
-  handleStyle?: StyleSpec | (() => StyleSpec);
+  handleStyle?:
+    | StyleSpec
+    | (() => StyleSpec)
+    | ((
+        item: ReorderableItem,
+        state: { dragging: () => boolean; dropTarget: () => boolean }
+      ) => StyleSpec | (() => StyleSpec));
   buttonStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
   descriptionStyle?: StyleSpec | (() => StyleSpec);
@@ -88,6 +103,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     const ids = next.map((item) => item.id);
     orderCtrl.sync(ids);
     if (props.onReorder) props.onReorder(ids, next);
+    if (props.onReorderRows) props.onReorderRows([from], to);
   };
   const onHandlePointer = (index: number, e: EventPayload) => {
     if (disabled()) return;
@@ -161,6 +177,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
               role="listitem"
               label={item.label}
               style={() => ({
+                position: "relative",
                 direction: "horizontal",
                 align: "center",
                 gap: 8,
@@ -176,17 +193,26 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                 role="button"
                 label={"Drag " + (strOf(item.label) || item.id)}
                 focusable={!disabled()}
-                style={() => ({
-                  w: 26,
-                  h: 26,
-                  minW: 26,
-                  minH: 26,
-                  shrink: 0,
-                  direction: "horizontal",
-                  align: "center",
-                  justify: "center",
-                  ...resolveStyle(props.handleStyle),
-                })}
+                style={() => {
+                  const hs = props.handleStyle;
+                  const resolved =
+                    typeof hs === "function"
+                      ? (hs as any).length >= 2
+                        ? resolveStyle((hs as any)(item, state))
+                        : resolveStyle(hs as () => StyleSpec)
+                      : hs || {};
+                  return {
+                    w: 26,
+                    h: 26,
+                    minW: 26,
+                    minH: 26,
+                    shrink: 0,
+                    direction: "horizontal",
+                    align: "center",
+                    justify: "center",
+                    ...resolved,
+                  };
+                }}
                 onPointer={(e: EventPayload) => onHandlePointer(index, e)}
                 onKeyDown={(e: EventPayload) => onHandleKeyDown(index, e)}
               >
@@ -230,6 +256,32 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                   <Text style={{ noWrap: true }}>↓</Text>
                 )}
               </ButtonBase>
+              {props.showPosition ? (
+                <Text
+                  style={() => ({
+                    fontSize: 12,
+                    fontFeatures: "tnum",
+                    shrink: 0,
+                    noWrap: true,
+                    ...resolveStyle(props.positionStyle),
+                  })}
+                >
+                  {String(index + 1).padStart(2, "0")}
+                </Text>
+              ) : null}
+              {props.showDividers ? (
+                <Box
+                  style={() => ({
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    h: 1,
+                    minH: 1,
+                    bg: props.dividerColor || "#00000000",
+                  })}
+                />
+              ) : null}
             </Row>
           );
         }}

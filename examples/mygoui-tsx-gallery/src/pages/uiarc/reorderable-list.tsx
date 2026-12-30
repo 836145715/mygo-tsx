@@ -4,44 +4,56 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 const ITEMS = [
-  { id: "design", label: "Design review", description: "Check layout tokens" },
-  { id: "build", label: "Build pipeline", description: "Compile and package" },
-  { id: "ship", label: "Ship release", description: "Tag and publish" },
+  { id: "audit", label: "Audit tokens" },
+  { id: "titlebar", label: "Unify titlebar chrome" },
+  { id: "stage", label: "Build 3-column stage" },
+  { id: "retina", label: "Verify 2x Retina" },
 ];
 
 export default defineControlPage({
-  summary: "UIArc styled reorderable list with drag handle and move buttons.",
+  summary: "Drag-handle and Alt+Up/Down keyboard-reorderable list with neighbor displacement animations.",
   code: [
+    'import { signal } from "@mygo-tsx/core";',
     'import { UIArcReorderableList } from "mygoui-tsx";',
     "",
-    '<UIArcReorderableList items={steps} onReorder={(ids) => setOrder(ids)} />',
+    'const items = signal(["Audit tokens", "Unify titlebar chrome", "Build 3-column stage"]);',
+    "",
+    "<UIArcReorderableList",
+    "  items={items}",
+    '  label="Milestone checklist"',
+    "  showPosition",
+    "  onReorder={(ids) => items.set(ids)}",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<ReorderableItem[]>", defaultValue: "—", description: "Ordered items with id, label and optional description." },
-    { name: "order / defaultOrder", type: "Reactive<string[]>", defaultValue: "item order", description: "Controlled or uncontrolled id order." },
-    { name: "onReorder", type: "(ids, items) => void", defaultValue: "—", description: "Reports the reordered ids and items." },
+    { name: "items / order", type: "Reactive<ReorderableItem[]> / Reactive<string[]>", defaultValue: "item order", description: "Ordered rows with id, label and optional description." },
+    { name: "onReorder / onReorderRows", type: "(ids, items) => void / (rows, to) => void", defaultValue: "—", description: "Reports reordered ids or reference-style moved row indices and insertion index." },
+    { name: "showPosition / rowHeight", type: "boolean / number", defaultValue: "false / 56", description: "1-based tabular-nums position badge and fixed row height." },
+    { name: "borderless / showDividers", type: "boolean", defaultValue: "false / true", description: "Outer border and subtle 1px row dividers." },
   ],
   keyboard: [
-    { keys: "Arrow Up / Down on handle", description: "Move the focused item by one position." },
-    { keys: "Home / End on handle", description: "Move to the first or last position." },
-    { keys: "Move up / down buttons", description: "Keyboard-accessible explicit reorder actions." },
+    { keys: "Alt+↑ / Alt+↓", description: "Move focused row up or down." },
+    { keys: "Home / End", description: "Move focused row to first or last position." },
   ],
-  accessibility: "Role=list/listitem with labelled drag handles and directional move buttons.",
-  related: ["Reorderable List", "Virtual List", "Toolbar"],
+  accessibility: "Role=list/listitem rows with a labelled 36px drag handle button; elevation and handle color indicate active drag.",
+  related: ["Virtual List", "Tree View", "Toolbar"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const order = signal(["design", "build", "ship"]);
-  const orderText = signal("design,build,ship");
+  const order = signal(["audit", "titlebar", "stage", "retina"]);
+  const orderText = signal("audit,titlebar,stage,retina");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 460, gap: 8, align: "start" }}>
       <UIArcReorderableList
-        label="UIArc release steps"
+        label="Milestone checklist"
         items={ITEMS}
         order={order}
-        rowHeight={48}
-        onReorder={(ids) => orderText.set(ids.join(","))}
-        style={{ w: "fill" }}
+        showPosition
+        style={{ w: "fill", h: 248 }}
+        onReorder={(ids) => {
+          order.set(ids);
+          orderText.set(ids.join(","));
+        }}
       />
       <Text style={stateStyle}>{() => "uiarc-reorder: " + orderText.get()}</Text>
     </Column>

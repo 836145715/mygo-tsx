@@ -40,6 +40,7 @@ import activityHeatmap from "./activity-heatmap";
 import avatar from "./avatar";
 import separator from "./separator";
 import meter from "./meter";
+import scrollArea from "./scroll-area";
 
 export * from "../controls/types";
 
@@ -85,4 +86,5 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "avatar": avatar,
   "separator": separator,
   "meter": meter,
+  "scroll-area": scrollArea,
 };

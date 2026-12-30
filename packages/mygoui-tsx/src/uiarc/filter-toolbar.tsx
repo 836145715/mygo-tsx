@@ -1,52 +1,85 @@
-import { ButtonBase, For, Input, Row, Show, Text } from "@mygo-tsx/core";
+// UIArc filter toolbar: bordered card with search shell, active filter chips,
+// Add-filter field/value popover, result count, trailing slot and clear all.
+
+import { Box, ButtonBase, Column, For, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../headless/hooks";
-import { asStringArray } from "../headless/collections/utils";
+import { HeadlessPopover } from "../headless/overlays/index";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
+import { UIArcIcon, type UIArcIconName } from "./icons";
 import { uiarcInputFace, uiarcMotion, uiarcTheme } from "./styles";
 
 export interface FilterOption {
-  id: string;
-  label: string;
+  value: string;
+  label?: string;
+  hint?: string;
+  icon?: UIArcIconName;
 }
 
-export interface FilterSortOption {
-  value: string;
+export interface FilterField {
+  id: string;
   label: string;
+  icon?: UIArcIconName;
+  options: FilterOption[];
+}
+
+export interface FilterChip {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export interface FilterSearchOptions {
+  label?: string;
+  placeholder?: string;
+  style?: StyleSpec | (() => StyleSpec);
 }
 
 export interface UIArcFilterToolbarProps {
   label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
   query?: Reactive<string>;
   defaultQuery?: string;
   onQueryChange?: (query: string) => void;
-  placeholder?: Reactive<string>;
+  search?: FilterSearchOptions;
   searchLabel?: Reactive<string>;
-  filters?: Reactive<FilterOption[]>;
-  activeFilters?: Reactive<string[]>;
-  defaultActiveFilters?: string[];
-  onFiltersChange?: (ids: string[]) => void;
-  filtersLabel?: Reactive<string>;
-  sortOptions?: Reactive<FilterSortOption[]>;
-  sort?: Reactive<string>;
-  defaultSort?: string;
-  onSortChange?: (value: string) => void;
-  sortLabel?: Reactive<string>;
-  clearLabel?: Reactive<string>;
-  style?: StyleSpec | (() => StyleSpec);
+  placeholder?: Reactive<string>;
   searchStyle?: StyleSpec | (() => StyleSpec);
-  chipsStyle?: StyleSpec | (() => StyleSpec);
-  chipStyle?: StyleSpec | (() => StyleSpec);
-  sortStyle?: StyleSpec | (() => StyleSpec);
-  clearStyle?: StyleSpec | (() => StyleSpec);
+  fields?: Reactive<FilterField[]>;
+  filters?: Reactive<FilterChip[]>;
+  defaultFilters?: FilterChip[];
+  onAdd?: (chip: FilterChip) => void;
+  onRemove?: (id: string) => void;
+  onClear?: () => void;
+  addLabel?: Reactive<string>;
+  emptyText?: Reactive<string>;
+  resultCount?: Reactive<string> | (() => string);
+  trailing?: unknown;
+  borderless?: boolean;
+  clearLabel?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-/** UIArc filter toolbar: search input, toggleable filter chips and sort cycle. */
+function asChipArray(raw: unknown): FilterChip[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FilterChip[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const id = obj.id === undefined ? "" : String(obj.id);
+    const label = obj.label === undefined ? id : String(obj.label);
+    const value = obj.value === undefined ? "" : String(obj.value);
+    if (!id) continue;
+    out.push({ id, label, value });
+  }
+  return out;
+}
+
+/** Reference filter toolbar: search + chips + Add-filter popover + count. */
 export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
   const { t, reduce } = uiarcTheme();
   const queryCtrl = useStringControl({
@@ -54,212 +87,538 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     defaultValue: props.defaultQuery ?? "",
     onChange: props.onQueryChange,
   });
-  const filtersCtrl = useValueControl<string[]>({
-    value: props.activeFilters,
-    defaultValue: props.defaultActiveFilters ?? [],
-    onChange: props.onFiltersChange,
-    normalize: asStringArray,
+  const filtersCtrl = useValueControl<FilterChip[]>({
+    value: props.filters,
+    defaultValue: props.defaultFilters ?? [],
+    normalize: asChipArray,
   });
-  const sortCtrl = useStringControl({
-    value: props.sort,
-    defaultValue: props.defaultSort ?? "",
-    onChange: props.onSortChange,
-  });
-  const filters = (): FilterOption[] => {
-    const raw = readReactive<FilterOption[]>(props.filters, []);
-    return Array.isArray(raw) ? (raw as FilterOption[]) : [];
+  const open = signal(false);
+  const activeFieldId = signal("");
+
+  const fields = (): FilterField[] => {
+    const raw = readReactive<FilterField[]>(props.fields, []);
+    return Array.isArray(raw) ? (raw as FilterField[]) : [];
   };
-  const sortOptions = (): FilterSortOption[] => {
-    const raw = readReactive<FilterSortOption[]>(props.sortOptions, []);
-    return Array.isArray(raw) ? (raw as FilterSortOption[]) : [];
+  const chips = (): FilterChip[] => filtersCtrl.read();
+  const hasQuerySearch = () => props.query !== undefined || props.defaultQuery !== undefined || props.onQueryChange !== undefined;
+  const addLabel = () => (props.addLabel !== undefined ? strOf(props.addLabel) : "Add filter");
+  const searchLabel = () =>
+    props.search?.label !== undefined
+      ? props.search.label
+      : props.searchLabel !== undefined
+        ? strOf(props.searchLabel)
+        : "Search";
+  const placeholder = () => {
+    if (props.search?.placeholder !== undefined) return props.search.placeholder;
+    if (props.placeholder !== undefined) return strOf(props.placeholder);
+    return "Search…";
   };
-  const activeIds = () => asStringArray(filtersCtrl.read());
-  const isActive = (id: string) => activeIds().includes(id);
-  const toggleFilter = (id: string) => {
-    const cur = activeIds();
-    filtersCtrl.sync(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+  const currentVal = (fieldId: string): string => {
+    for (const chip of chips()) {
+      if (chip.id === fieldId) return chip.value;
+    }
+    return "";
   };
-  const currentSort = () => {
-    const value = sortCtrl.read();
-    const opts = sortOptions();
-    if (!value) return "";
-    const found = opts.find((opt) => opt.value === value);
-    return found ? found.label : value;
+  const addChip = (chip: FilterChip) => {
+    if (props.onAdd) {
+      props.onAdd(chip);
+      return;
+    }
+    const cur = chips().slice();
+    const idx = cur.findIndex((existing) => existing.id === chip.id);
+    if (idx >= 0) cur[idx] = chip;
+    else cur.push(chip);
+    filtersCtrl.sync(cur);
   };
-  const cycleSort = () => {
-    const opts = sortOptions();
-    if (opts.length === 0) return;
-    const cur = sortCtrl.read();
-    const idx = opts.findIndex((opt) => opt.value === cur);
-    const next = opts[(idx + 1) % opts.length];
-    sortCtrl.sync(next.value);
+  const removeChip = (id: string) => {
+    if (props.onRemove) {
+      props.onRemove(id);
+      return;
+    }
+    filtersCtrl.sync(chips().filter((chip) => chip.id !== id));
   };
-  const canClear = () => queryCtrl.read() !== "" || activeIds().length > 0;
   const clearAll = () => {
-    if (queryCtrl.read() !== "") queryCtrl.sync("");
-    if (activeIds().length > 0) filtersCtrl.sync([]);
+    if (props.onClear) {
+      props.onClear();
+      return;
+    }
+    filtersCtrl.sync([]);
+    if (hasQuerySearch() || props.query !== undefined) queryCtrl.sync("");
   };
+  const hasAnyActive = () => chips().length > 0 || queryCtrl.read() !== "";
+  const emptyText = (): string => {
+    if (props.emptyText !== undefined) return strOf(props.emptyText);
+    if (props.query === undefined) return "No filters applied";
+    return "";
+  };
+  const resultText = (): string => {
+    const raw = props.resultCount;
+    if (raw === undefined) return "";
+    if (typeof raw === "function") return String((raw as () => string)() ?? "");
+    if (raw && typeof raw === "object" && typeof (raw as any).get === "function") {
+      return String((raw as any).get() ?? "");
+    }
+    return String(raw);
+  };
+
   const style = mergeStyle(
     (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
       w: "fill",
       minW: 0,
-      gap: 8,
+      direction: "horizontal",
       wrap: true,
+      align: "start",
+      justify: "spaceBetween",
+      gap: 10,
+      p: 10,
+      px: 14,
+      radius: 26,
+      borderWidth: props.borderless ? 0 : 1,
+      borderColor: t().border,
+      bg: t().surface,
       animate: uiarcMotion(reduce()),
     }),
     props.style
   );
+  const groupStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    wrap: true,
+    align: "center",
+    grow: 1,
+    minW: 0,
+    gap: 8,
+  });
+  const actionsStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    wrap: true,
+    align: "center",
+    shrink: 0,
+    maxW: "fill",
+    minW: 0,
+    gap: 8,
+  });
   const searchStyle = mergeStyle(
-    () => uiarcInputFace(t(), reduce(), { w: 170, minW: 120, h: 34, minH: 34, px: 10 }),
+    (): StyleSpec => ({
+      ...uiarcInputFace(t(), reduce(), {
+        w: 200,
+        minW: 150,
+        h: 36,
+        minH: 36,
+        pl: 30,
+        pr: 10,
+      }),
+      ...(props.search?.style
+        ? typeof props.search.style === "function"
+          ? props.search.style()
+          : props.search.style
+        : {}),
+    }),
     props.searchStyle
   );
-  const chipsStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 6,
-      wrap: true,
-      shrink: 0,
-    }),
-    props.chipsStyle
-  );
-  const chipStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      justify: "center",
-      w: "fit",
-      h: 30,
-      minH: 30,
-      px: 10,
-      py: 0,
-      radius: 15,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().textSecondary,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      checked: {
-        bg: t().accentSubtle,
-        borderColor: t().accent,
-        fg: t().foreground,
-      },
-      disabled: { opacity: 0.45, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.chipStyle
-  );
-  const sortStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      justify: "center",
-      w: "fit",
-      h: 30,
-      minH: 30,
-      px: 10,
-      py: 0,
-      radius: 15,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().foreground,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover },
-      disabled: { opacity: 0.45, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.sortStyle
-  );
-  const clearStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      justify: "center",
-      w: "fit",
-      h: 30,
-      minH: 30,
-      px: 8,
-      py: 0,
-      radius: 15,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().textMuted,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.clearStyle
-  );
-  const searchLabel = () => (props.searchLabel !== undefined ? strOf(props.searchLabel) : "Search");
-  const placeholder = () => (props.placeholder !== undefined ? strOf(props.placeholder) : "Search...");
+  const triggerStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "center",
+    w: "fit",
+    h: 36,
+    minH: 36,
+    px: 12,
+    py: 0,
+    gap: 6,
+    radius: 18,
+    borderWidth: 1,
+    borderColor: open.get() ? t().borderStrong : t().border,
+    bg: open.get() ? t().surfaceMuted : t().surface,
+    fg: t().foreground,
+    fontSize: TypeScale.sm,
+    fontWeight: TypeScale.labelWeight,
+    cursor: "pointer",
+    hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
+    pressed: { bg: t().surfacePressed },
+    animate: uiarcMotion(reduce()),
+  });
+  const panelStyle = (): StyleSpec => ({
+    p: 6,
+    gap: 2,
+    w: 248,
+    minW: 248,
+    maxH: 300,
+    radius: 20,
+    overflow: "scroll",
+    borderWidth: 1,
+    borderColor: t().border,
+    bg: t().surfaceRaised,
+    shadow: t().shadows.floating,
+    animate: uiarcMotion(reduce()),
+  });
+  const optionStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "spaceBetween",
+    w: "fill",
+    minW: 0,
+    minH: 36,
+    p: 8,
+    px: 12,
+    gap: 12,
+    radius: 12,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t().foreground,
+    fontSize: TypeScale.sm,
+    fontWeight: TypeScale.bodyWeight,
+    cursor: "pointer",
+    hover: { bg: t().surfaceMuted },
+    focused: { bg: t().surfaceMuted },
+    animate: { duration: reduce() ? 0 : 80, easing: "easeOut", colors: true },
+  });
+  const iconButton = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "center",
+    w: 22,
+    h: 22,
+    minW: 22,
+    minH: 22,
+    p: 0,
+    radius: 9999,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t().textMuted,
+    cursor: "pointer",
+    hover: { bg: t().surfaceMuted, fg: t().foreground },
+    pressed: { bg: t().surfacePressed, scale: reduce() ? 1 : 0.94 },
+    animate: uiarcMotion(reduce()),
+  });
+
   return (
     <Row
-      role="toolbar"
+      role="group"
       label={props.label ?? "Filter toolbar"}
       style={style}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}
     >
-      <Input
-        label={searchLabel}
-        placeholder={placeholder}
-        value={queryCtrl.read}
-        disabled={props.disabled}
-        style={searchStyle}
-        onChange={(e: EventPayload) =>
-          queryCtrl.sync(e.value === undefined ? "" : String(e.value))
-        }
-      />
-      <Row role="group" label={props.filtersLabel ?? "Filters"} style={chipsStyle}>
-        <For each={filters} key={(filter: FilterOption) => filter.id}>
-          {(filter: FilterOption) => (
-            <ButtonBase
-              label={filter.label}
-              role="button"
-              checked={() => isActive(filter.id)}
-              accessSelected={() => isActive(filter.id)}
+      <Row style={groupStyle}>
+        <Show when={hasQuerySearch}>
+          <Box
+            style={(): StyleSpec => ({
+              position: "relative",
+              w: 200,
+              minW: 150,
+              h: 36,
+              minH: 36,
+              shrink: 0,
+            })}
+          >
+            <UIArcIcon
+              name="Search"
+              size={14}
+              tone="muted"
+              style={(): StyleSpec => ({
+                position: "absolute",
+                left: 10,
+                top: 11,
+                shrink: 0,
+              })}
+            />
+            <Input
+              label={searchLabel}
+              placeholder={placeholder}
+              value={queryCtrl.read}
               disabled={props.disabled}
-              style={chipStyle}
-              onClick={() => toggleFilter(filter.id)}
+              style={searchStyle}
+              onChange={(e: EventPayload) =>
+                queryCtrl.sync(e.value === undefined ? "" : String(e.value))
+              }
+            />
+          </Box>
+        </Show>
+
+        <For each={chips} key={(chip: FilterChip) => chip.id}>
+          {(chip: FilterChip) => (
+            <Row
+              style={(): StyleSpec => ({
+                direction: "horizontal",
+                align: "center",
+                gap: 6,
+                w: "fit",
+                h: 36,
+                minH: 36,
+                pl: 12,
+                pr: 6,
+                radius: 9999,
+                borderWidth: 1,
+                borderColor: t().border,
+                bg: t().surfaceMuted,
+                shrink: 0,
+                animate: uiarcMotion(reduce()),
+              })}
             >
-              <Text style={{ noWrap: true }}>{filter.label}</Text>
-            </ButtonBase>
+              <Text
+                style={(): StyleSpec => ({
+                  fg: t().textSecondary,
+                  fontSize: TypeScale.xs,
+                  noWrap: true,
+                })}
+              >
+                {chip.label}
+              </Text>
+              <Show when={() => chip.value !== ""}>
+                <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs, noWrap: true })}>
+                  ·
+                </Text>
+                <Text
+                  style={(): StyleSpec => ({
+                    fg: t().foreground,
+                    fontSize: TypeScale.xs,
+                    fontWeight: TypeScale.labelWeight,
+                    noWrap: true,
+                  })}
+                >
+                  {chip.value}
+                </Text>
+              </Show>
+              <ButtonBase
+                role="button"
+                label={"Remove " + chip.label}
+                style={iconButton}
+                onClick={() => removeChip(chip.id)}
+              >
+                <UIArcIcon name="X" size={13} tone="muted" />
+              </ButtonBase>
+            </Row>
           )}
         </For>
+
+        <Show when={() => chips().length === 0 && queryCtrl.read() === "" && emptyText() !== ""}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().textMuted,
+              fontSize: TypeScale.sm,
+              noWrap: true,
+            })}
+          >
+            {() => emptyText()}
+          </Text>
+        </Show>
       </Row>
-      <Show when={() => sortOptions().length > 0}>
-        <ButtonBase
-          label={props.sortLabel ?? "Sort"}
-          role="button"
-          disabled={props.disabled}
-          style={sortStyle}
-          onClick={cycleSort}
-        >
-          <Text style={{ noWrap: true }}>{() => "Sort: " + (currentSort() || "Default")}</Text>
-        </ButtonBase>
-      </Show>
-      <Show when={canClear}>
-        <ButtonBase
-          label={props.clearLabel ?? "Clear filters"}
-          role="button"
-          disabled={props.disabled}
-          style={clearStyle}
-          onClick={clearAll}
-        >
-          <Text style={{ noWrap: true }}>{() => strOf(props.clearLabel) || "Clear filters"}</Text>
-        </ButtonBase>
-      </Show>
+
+      <Row style={actionsStyle}>
+        <Show when={() => fields().length > 0}>
+          <HeadlessPopover
+            anchor={() => addLabel()}
+            label="Add filter"
+            open={open}
+            onOpenChange={(next: boolean) => {
+              open.set(next);
+              if (next) activeFieldId.set("");
+            }}
+            placement="bottom"
+            align="start"
+            offset={6}
+            anchorStyle={triggerStyle}
+            style={panelStyle}
+          >
+            <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+              <Show
+                when={() => activeFieldId.get() === ""}
+                fallback={
+                  <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+                    <Row
+                      style={{
+                        direction: "horizontal",
+                        align: "center",
+                        gap: 4,
+                        h: 30,
+                        minH: 30,
+                        px: 6,
+                        shrink: 0,
+                      }}
+                    >
+                      <ButtonBase
+                        role="button"
+                        label="Back to fields"
+                        style={(): StyleSpec => ({
+                          w: 26,
+                          h: 26,
+                          minW: 26,
+                          minH: 26,
+                          radius: 9999,
+                          align: "center",
+                          justify: "center",
+                          shrink: 0,
+                          borderWidth: 0,
+                          bg: "#00000000",
+                          fg: t().textMuted,
+                          cursor: "pointer",
+                          hover: { bg: t().surfaceMuted, fg: t().foreground },
+                        })}
+                        onClick={() => activeFieldId.set("")}
+                      >
+                        <UIArcIcon name="ChevronLeft" size={15} tone="muted" />
+                      </ButtonBase>
+                      <Text
+                        style={(): StyleSpec => ({
+                          fg: t().foreground,
+                          fontSize: TypeScale.sm,
+                          fontWeight: TypeScale.labelWeight,
+                          noWrap: true,
+                        })}
+                      >
+                        {() => {
+                          const id = activeFieldId.get();
+                          const found = fields().find((f) => f.id === id);
+                          return found ? found.label : "";
+                        }}
+                      </Text>
+                    </Row>
+                    <For each={() => fields().filter((f) => f.id === activeFieldId.get())} key={(f: FilterField) => f.id}>
+                      {(field: FilterField) => (
+                        <For each={() => field.options} key={(o: FilterOption) => o.value}>
+                          {(opt: FilterOption) => {
+                            const text = () => (opt.label !== undefined && opt.label !== "" ? opt.label : opt.value);
+                            return (
+                              <ButtonBase
+                                role="button"
+                                label={text}
+                                style={optionStyle}
+                                onClick={() => {
+                                  addChip({ id: field.id, label: field.label, value: text() });
+                                  open.set(false);
+                                  activeFieldId.set("");
+                                }}
+                              >
+                                <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+                                  <Show when={() => opt.icon !== undefined}>
+                                    <UIArcIcon name={opt.icon || "Info"} size={15} tone="muted" />
+                                  </Show>
+                                  <Text style={{ noWrap: true, grow: 1, minW: 0 }}>{() => text()}</Text>
+                                </Row>
+                                <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>
+                                  <Show when={() => opt.hint !== undefined && opt.hint !== ""}>
+                                    <Text
+                                      style={(): StyleSpec => ({
+                                        fg: t().textMuted,
+                                        fontSize: TypeScale.xs,
+                                        fontFeatures: "tnum",
+                                        noWrap: true,
+                                      })}
+                                    >
+                                      {opt.hint || ""}
+                                    </Text>
+                                  </Show>
+                                  <Box style={{ w: 14, minW: 14, h: 14, minH: 14, align: "center", justify: "center" }}>
+                                    <Show when={() => currentVal(field.id) === text()}>
+                                      <UIArcIcon name="Check" size={14} tone="foreground" />
+                                    </Show>
+                                  </Box>
+                                </Row>
+                              </ButtonBase>
+                            );
+                          }}
+                        </For>
+                      )}
+                    </For>
+                  </Column>
+                }
+              >
+                <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+                  <Row style={{ direction: "horizontal", align: "center", h: 30, minH: 30, px: 10, shrink: 0 }}>
+                    <Text
+                      style={(): StyleSpec => ({
+                        fg: t().foreground,
+                        fontSize: TypeScale.sm,
+                        fontWeight: TypeScale.labelWeight,
+                        noWrap: true,
+                      })}
+                    >
+                      {() => addLabel()}
+                    </Text>
+                  </Row>
+                  <For each={fields} key={(f: FilterField) => f.id}>
+                    {(field: FilterField) => (
+                      <ButtonBase
+                        role="button"
+                        label={field.label}
+                        style={optionStyle}
+                        onClick={() => activeFieldId.set(field.id)}
+                      >
+                        <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+                          <Show when={() => field.icon !== undefined}>
+                            <UIArcIcon name={field.icon || "Info"} size={15} tone="muted" />
+                          </Show>
+                          <Text style={{ noWrap: true, grow: 1, minW: 0 }}>{field.label}</Text>
+                        </Row>
+                        <Row style={{ direction: "horizontal", align: "center", gap: 4, shrink: 0 }}>
+                          <Text
+                            style={(): StyleSpec => ({
+                              fg: t().textMuted,
+                              fontSize: TypeScale.xs,
+                              noWrap: true,
+                            })}
+                          >
+                            {() => currentVal(field.id)}
+                          </Text>
+                          <UIArcIcon name="ChevronRight" size={14} tone="muted" />
+                        </Row>
+                      </ButtonBase>
+                    )}
+                  </For>
+                </Column>
+              </Show>
+            </Column>
+          </HeadlessPopover>
+        </Show>
+
+        {props.trailing !== undefined ? props.trailing : null}
+
+        <Show when={() => props.resultCount !== undefined}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: hasAnyActive() ? t().foreground : t().textMuted,
+              fontSize: TypeScale.sm,
+              fontFeatures: "tnum",
+              noWrap: true,
+            })}
+          >
+            {() => resultText()}
+          </Text>
+        </Show>
+
+        <Show when={hasAnyActive}>
+          <ButtonBase
+            role="button"
+            label={props.clearLabel !== undefined ? strOf(props.clearLabel) : "Clear all"}
+            style={(): StyleSpec => ({
+              direction: "horizontal",
+              align: "center",
+              gap: 5,
+              w: "fit",
+              h: 36,
+              minH: 36,
+              px: 10,
+              py: 0,
+              radius: 18,
+              borderWidth: 0,
+              bg: "#00000000",
+              fg: t().textSecondary,
+              fontSize: TypeScale.sm,
+              fontWeight: TypeScale.labelWeight,
+              cursor: "pointer",
+              hover: { bg: t().surfaceMuted, fg: t().foreground },
+              animate: uiarcMotion(reduce()),
+            })}
+            onClick={clearAll}
+          >
+            <UIArcIcon name="X" size={14} tone="muted" />
+            <Text style={{ noWrap: true }}>
+              {() => (props.clearLabel !== undefined ? strOf(props.clearLabel) : "Clear all")}
+            </Text>
+          </ButtonBase>
+        </Show>
+      </Row>
     </Row>
   );
 }

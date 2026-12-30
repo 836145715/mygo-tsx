@@ -5,24 +5,28 @@ import {
   type DataGridProps,
 } from "../headless/collections/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { Radii, TypeScale, alpha, mixOklab } from "../theme";
 import { checkboxMark } from "./checkbox-parts";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
-export interface UIArcDataTableProps extends DataGridProps {}
+export interface UIArcDataTableProps extends DataGridProps {
+  /** Omit the outer 1px border while keeping the rounded surface. */
+  borderless?: boolean;
+}
 
-/** UIArc data table: token-styled sortable grid with row selection surfaces. */
+/** UIArc data table: reference 48px rows, restrained selection wash, subtle dividers. */
 export function UIArcDataTable(props: UIArcDataTableProps): unknown {
   const { t, reduce } = uiarcTheme();
+  const rowHeight = () => Math.max(24, Number(props.rowHeight ?? 48) || 48);
+  const headerHeight = () => Math.max(24, Number(props.headerHeight ?? 40) || 40);
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      maxW: 500,
       alignSelf: "start",
       gap: 0,
-      radius: 14,
-      borderWidth: 1,
+      radius: Radii.control,
+      borderWidth: props.borderless ? 0 : 1,
       borderColor: t().border,
       bg: t().surface,
       overflow: "clip",
@@ -36,32 +40,37 @@ export function UIArcDataTable(props: UIArcDataTableProps): unknown {
       align: "center",
       w: "fill",
       minW: 0,
-      h: 36,
-      minH: 36,
       shrink: 0,
       gap: 0,
-      bg: t().surfaceMuted,
+      bg: t().surface,
     }),
     props.headerStyle
   );
   const headerCellStyle = (col: DataGridColumn): StyleSpec | (() => StyleSpec) => {
     const upstream = props.headerCellStyle ? props.headerCellStyle(col) : undefined;
+    const interactive = col.sortable !== false && col.id !== "__select__";
     return mergeStyle(
-      (): StyleSpec => ({
-        px: 10,
-        h: 36,
-        minH: 36,
-        minW: 0,
-        gap: 4,
-        borderWidth: 0,
-        bg: "#00000000",
-        fg: t().textSecondary,
-        fontSize: TypeScale.xs,
-        fontWeight: TypeScale.labelWeight,
-        cursor: "pointer",
-        hover: { bg: t().surfaceHover, fg: t().foreground },
-        animate: uiarcMotion(reduce()),
-      }),
+      (): StyleSpec => {
+        const tk = t();
+        const base: StyleSpec = {
+          px: 12,
+          h: headerHeight(),
+          minH: headerHeight(),
+          minW: 0,
+          gap: 4,
+          borderWidth: 0,
+          bg: tk.surface,
+          fg: tk.textMuted,
+          fontSize: TypeScale.xs,
+          fontWeight: TypeScale.labelWeight,
+          cursor: interactive ? "pointer" : "default",
+          animate: uiarcMotion(reduce()),
+        };
+        if (interactive) {
+          base.hover = { bg: tk.surfaceHover, fg: tk.foreground };
+        }
+        return base;
+      },
       upstream
     );
   };
@@ -72,19 +81,24 @@ export function UIArcDataTable(props: UIArcDataTableProps): unknown {
   ): StyleSpec | (() => StyleSpec) => {
     const upstream = props.rowStyle ? props.rowStyle(row, index, state) : undefined;
     return mergeStyle(
-      (): StyleSpec => ({
-        direction: "horizontal",
-        align: "center",
-        w: "fill",
-        minW: 0,
-        h: 36,
-        minH: 36,
-        px: 0,
-        gap: 0,
-        bg: state.selected() ? t().accentSubtle : "#00000000",
-        hover: state.selected() ? { bg: t().accentSubtle } : { bg: t().surfaceHover },
-        animate: uiarcMotion(reduce()),
-      }),
+      (): StyleSpec => {
+        const tk = t();
+        const selectedBg = alpha(tk.accent, 0.08);
+        const hoverBg = mixOklab(tk.surface, tk.foreground, 0.03);
+        return {
+          direction: "horizontal",
+          align: "center",
+          w: "fill",
+          minW: 0,
+          h: rowHeight(),
+          minH: rowHeight(),
+          px: 0,
+          gap: 0,
+          bg: state.selected() ? selectedBg : "#00000000",
+          hover: { bg: state.selected() ? selectedBg : hoverBg },
+          animate: uiarcMotion(reduce()),
+        };
+      },
       upstream
     );
   };
@@ -97,9 +111,9 @@ export function UIArcDataTable(props: UIArcDataTableProps): unknown {
     const upstream = props.cellStyle ? props.cellStyle(col, row, index, state) : undefined;
     return mergeStyle(
       (): StyleSpec => ({
-        px: 10,
-        h: 36,
-        minH: 36,
+        px: 12,
+        h: rowHeight(),
+        minH: rowHeight(),
         minW: 0,
         gap: 4,
         borderWidth: 0,
@@ -136,6 +150,10 @@ export function UIArcDataTable(props: UIArcDataTableProps): unknown {
   return (
     <HeadlessDataGrid
       {...props}
+      rowHeight={rowHeight()}
+      headerHeight={headerHeight()}
+      showDividers={props.showDividers === undefined ? true : props.showDividers}
+      dividerColor={props.dividerColor || t().borderSubtle}
       style={style}
       headerStyle={headerStyle}
       headerCellStyle={headerCellStyle}
