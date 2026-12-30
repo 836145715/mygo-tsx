@@ -36,7 +36,7 @@ cmd/stylegen/ + internal/stylegen/  schema/native/styles.json → adapter 样式
 cmd/nativegen/ + internal/nativegen/  schema/native/{props,events,aria}.json → adapter props/events/ARIA 表、测试与 TS 声明生成
 cmd/iconcodegen/ + internal/iconcodegen/  Lucide 图标表与 UIArcIconName 生成
 bindinggen/ + cmd/mygotsx-bindings/  typed Go service → ambient .d.ts 生成库/命令
-schema/                  单一来源清单：bridge.json、components/*.json、native/{styles,props,events,aria}.json
+schema/                  单一来源清单（索引 schema/README.md）：bridge.json、components/*.json、native/{styles,props,events,aria}.json
 packages/core/           @mygo-tsx/core 源码/类型/测试（虚拟模块，非 npm 包）
 packages/mygoui-tsx/     参考组件库（Theme/Appearance、Headless、UIArc、归属声明）
 examples/                counter / workbench / custom-widget / custom-theme / smoke-window / launcher /
@@ -51,7 +51,7 @@ docs/                    对外文档 + 指南 + notes（内部记录）
 完整命令与参数见 [`docs/verification.md`](../verification.md) 与 [`docs/development.md`](../development.md)。常用：
 
 ```sh
-go run ./cmd/verify fast            # 11 步：typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、示例 TSX 构建、Go 核心包
+go run ./cmd/verify fast            # 12 步：drift/check-drift、typecheck（含 typed-bindings 严格门禁）、JS 单测、drift 自测、--check、vet/gofmt、示例 TSX 构建、Go 核心包（含 internal/iconcodegen）
 go run ./cmd/verify full            # 15 步：check-drift、类型检查、测试/示例构建、CLI 冒烟、go test ./...、Gallery 无头、-race
 go run ./cmd/build-core -check      # 校验 runtime/*_virtual.js 与 packages/core/src 同步
 go run ./cmd/bridgegen -check       # 校验 schema/bridge.json 生成物与运行时/Go 方法集同步
@@ -67,6 +67,7 @@ go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out exa
 CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 ```
 
+- **代码生成强制流程**：先改 schema/源 → 运行对应生成器 → 对应 `-check` + `go run ./cmd/check-drift`（11/11）→ schema/源与生成物同提交；生成物一律禁止手改，生成物冲突只合 schema/源后重新生成。完整清单/硬规则/recipes 见 [`docs/development.md` §4](../development.md)，schema 索引见 [`schema/README.md`](../../schema/README.md)。
 - 修改 `packages/core/src` 后必须 `go run ./cmd/build-core` 重新生成 `runtime/*_virtual.js` 并提交；真实窗口/指标 opt-in（默认 skip）用 `MYGO_TSX_SMOKE_WINDOW=1`、`MYGO_TSX_HMR_WINDOW=1`、`MYGO_TSX_GALLERY_WINDOW=1`。
 - **禁止主动触发/等待 GitHub Actions CI**（不 `workflow_dispatch`、不 `gh run watch`）；只做本地验证，按任务指示分阶段提交并推送。
 
@@ -76,7 +77,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 - **核心能力**：运行时/渲染/响应式/组件/动画/图形/错误卡片/诊断统计/归档（Ed25519）/扩展（Widget/Module/Service/Stream）/typed Go service bindings（同步 JSON 方法 + 首参 `context.Context` 异步 Promise）均已支持；高层入口 `mygotsx/quickstart`（`RunSource`/`RunBytes`/`RunFile`/`RunFS`、`*E`/`Prepare*`、`Options.Dev`）；`Instance.Reload` 两阶段换装与失败回滚、`ReloadError` 结构化错误；`devbridge` Event schema v1 与 `Host.Apply`（互斥串行化、按单调世代过滤 `ErrStaleEvent`、`FormatResult` 非 nil 错误一律 `ok=false`）；错误叠加层、`Stats()`/`Diagnostics()`、`defineDevState` 状态快照。
 - **Phase 5 HMR（opt-in）**：M1 同 Runtime 模块热替换与 `--hmr` 产物；M2 组件/节点树复用、顶层 `signal()` state cell、Instance store/Provider、依赖传播与 `hot.accept/dispose/data/decline`；M3 内联静态样式快刷、DevMode source map 反查、opt-in DevTools JSON 快照；M4 `dev --hmr` 增量链路、DevBridge schema v1 + `Host.Apply` 优先 `HotUpdate`/回退 `Reload`、发布剥离 fail-closed 与真实窗口 HMR smoke。P1 加固：更新 manifest/脚本携带并校验 `baseGeneration`/`prevHashes` 基线、kernel/Instance/`ApplyHotUpdateForGeneration` 世代账本一致、`Host.Apply` 串行与过期过滤、`Show`/`For` effect 清理稳定、`RenderFailures` 覆盖普通/`Show`/`For`/proxy 渲染失败、bridge/hmr 导出面 parity。Go-only 审计修复：`TransformFSHMR` 支持工作区包 `PackageSource`（CLI `--hmr` 自动打包 `mygoui-tsx`）、CLI 显式项目根、watcher 仅排除生成产物、`--release` 剥离失败即报错、默认 Reload 回调设置 `MYGO_TSX_RELOAD_MODE=reload`、verify 示例 TSX 构建与 Catalog 求值漂移检查。契约与失败矩阵见 [`docs/hot-reload.md`](../hot-reload.md)；里程碑结果见 [`CHANGELOG.md`](../../CHANGELOG.md) 与 [`README.md`](./README.md)。
 - **已明确边界**：HMR 循环依赖不支持；工作区包（如 `mygoui-tsx`）可经 `PackageSource` 打包进 HMR 产物，但 `dev` watcher 仅监听入口目录（不单独监看包源码目录）；state cell 仅顶层直接命名 `signal()`；样式仅内联静态 literal；source map 仅 HMR/DevMode；未实现：原生 DevTools 面板/overlay/时间线、变量/动态/跨模块样式提取与 Theme bundle、正式路由包、storage 包、通用 Context 框架、hook-slot 状态迁移。L5 Ubuntu 真机/CI 验证仍待手动 `workflow_dispatch`。
-- **代码生成（#135 Phase 1/2/3a/3b）**：`schema/bridge.json` 单一来源经 `cmd/bridgegen` 生成 `packages/core/src/bridge.d.ts`、`bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go` 及方法集测试（37 方法：31 同步/6 异步）；`schema/components/*.json` 经 `cmd/componentgen` 生成 `mygoui-tsx` barrels、`index.d.ts` 声明壳与 `types.d.ts` 拆分、Gallery catalog/页面注册表，并维护文档计数 token；`schema/native/styles.json` 经 `cmd/stylegen` 生成 `adapter/mygo/style_generated.go` 分发表/测试与 `packages/core/src/style.generated.d.ts` 声明；`schema/native/{props,events,aria}.json` 经 `cmd/nativegen` 生成 `adapter/mygo/{props,events,aria}_generated.go` 表/测试与 `packages/core/src/{props,events,aria}.generated.d.ts` 声明（`index.d.ts` 仅 re-export `CommonProps`/`EventPayload`）。`go run ./cmd/check-drift` 共 11 项（含 `componentgen`、`bridge`、`stylegen`、`nativegen` 四个生成器校验）。
+- **代码生成（#135 Phase 1/2/3a/3b）**：`schema/bridge.json` 单一来源经 `cmd/bridgegen` 生成 `packages/core/src/bridge.d.ts`、`bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go` 及方法集测试（37 方法：31 同步/6 异步）；`schema/components/*.json` 经 `cmd/componentgen` 生成 `mygoui-tsx` barrels、`index.d.ts` 声明壳与 `types.d.ts` 拆分、Gallery catalog/页面注册表，并维护文档计数 token；`schema/native/styles.json` 经 `cmd/stylegen` 生成 `adapter/mygo/style_generated.go` 分发表/测试与 `packages/core/src/style.generated.d.ts` 声明；`schema/native/{props,events,aria}.json` 经 `cmd/nativegen` 生成 `adapter/mygo/{props,events,aria}_generated.go` 表/测试与 `packages/core/src/{props,events,aria}.generated.d.ts` 声明（`index.d.ts` 仅 re-export `CommonProps`/`EventPayload`）；`internal/iconcodegen/testdata/lucide-icons.json` 经 `cmd/iconcodegen` 生成 `packages/mygoui-tsx/src/uiarc/icons.generated.ts` 与 `types.d.ts` 的 `UIArcIconName` union（由 `iconcodegen -check` 与 `internal/iconcodegen` 测试校验）。生成域清单、硬规则与 recipes 见 [`docs/development.md` §4](../development.md)。`go run ./cmd/check-drift` 共 11 项（含 `componentgen`、`bridge`、`stylegen`、`nativegen` 四个生成器校验；`iconcodegen` 不在 11 项内，由 `verify fast` 的 `go-core-tests` 与 `full` 的 `go-test-all` 覆盖）。
 - **参考组件库**（独立演进）：`packages/mygoui-tsx`（Theme/Appearance + Headless + UIArc，86/86 Headless 页、121/121 UIArc 预览页；Blocks 22/22、Screens 12/12）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 65 组件）。性能基线见 [`docs/testing-and-performance.md`](../testing-and-performance.md)；缺口见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)。
 
 ## 6. 开发约定与红线
@@ -87,7 +88,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 - **归属**：mygoui/UIArc 参考 `Cyenoch/mygoui` v0.6.0（MIT，保留 `packages/mygoui-tsx/{LICENSE,NOTICE}.md`）；不得大段照搬 Go 源码或引入 mygoui Go 依赖。
 - **Typed service**：`RegisterService` 注册普通 struct（推荐指针）；首参 `context.Context` 自动异步 Promise，其他同步；声明由 `cmd/mygotsx-bindings` 生成并提交、`--check` 通过；仅支持 JSON 形状与协作式 ctx 取消。详见 [`docs/typed-bindings.md`](../typed-bindings.md)。
 - **安全/性能红线**：不可信 TSX 默认无文件系统/网络/进程权限，宿主能力只经显式注册并校验权限；不削弱 `compiler` 的 `fs.FS` 限制、内存/超时、全局隔离、归档/签名校验；不引入 JS 高频/逐帧桥接；优化前先测量并给前后数据。
-- **文档与提交**：对外文档已支持与规划严格区分，更新后核对链接/命令/版本/API；生成物禁止手改，必须从源重新生成；小而聚焦的 Conventional Commits，修改 core 同步 `runtime/*_virtual.js`，依赖升级单独提交并记录原因。
+- **文档与提交**：对外文档已支持与规划严格区分，更新后核对链接/命令/版本/API；生成物禁止手改，必须从 schema/源重新生成并与源同提交（强制流程见 [`docs/development.md` §4](../development.md)）；小而聚焦的 Conventional Commits，修改 core 同步 `runtime/*_virtual.js`，依赖升级单独提交并记录原因。
 
 ## 7. Worker 工作约定
 

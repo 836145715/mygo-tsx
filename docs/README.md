@@ -9,7 +9,7 @@ mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链，提供�
 1. [getting-started.md](./getting-started.md)：写最小 TSX 页面 → Go CLI 或 `quickstart` 启动 → 嵌入 MyGo 窗口 → 错误/关闭 → 基础热重载。
 2. [concepts.md](./concepts.md)：Engine / Instance / Session、生命周期、响应式、NodeRecord 渲染与扩展点。
 3. [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)：组件清单、语义 Token 样式、动画/图形、受控值与禁止事项。
-4. [development.md](./development.md) 与 [verification.md](./verification.md)：工程结构、调试与本地验证命令。
+4. [development.md](./development.md) 与 [verification.md](./verification.md)：工程结构、Schema/代码生成强制流程、调试与本地验证命令。
 
 ## 按任务找文档
 
@@ -22,6 +22,7 @@ mygo-tsx 是面向 MyGo 的通用 TSX 动态 UI 运行时与工具链，提供�
 | 自定义控件、宿主模块、Stream、compiler、归档、安全 | [extensions.md](./extensions.md) · [security.md](./security.md) |
 | Typed Go Service 与 `.d.ts` 生成 | [typed-bindings.md](./typed-bindings.md) |
 | 组件/样式规范 | [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md) |
+| Schema 单一来源、生成器与生成物规则（禁止手改生成物） | [schema/README.md](../schema/README.md) · [development.md](./development.md)（§4） |
 | 需求、架构、路线图 | [01-requirements.md](./01-requirements.md) · [02-architecture.md](./02-architecture.md) · [03-roadmap.md](./03-roadmap.md) |
 | 设计取舍与常见问题 | [design-rationale.md](./design-rationale.md) |
 | 本地开发、测试、性能与验证 | [development.md](./development.md) · [testing-and-performance.md](./testing-and-performance.md) · [verification.md](./verification.md) |

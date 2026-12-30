@@ -5,7 +5,7 @@
 **必读入口（按需）**
 - [`docs/notes/CURRENT.md`](docs/notes/CURRENT.md)：当前状态、常用命令、文档链接（先读，避免翻全部历史记录）
 - [`docs/02-architecture.md`](docs/02-architecture.md)：分层、边界、协议、线程模型
-- [`docs/development.md`](docs/development.md)：目录、构建/热加载流程、本地验证
+- [`docs/development.md`](docs/development.md)：目录、构建/热加载流程、本地验证（§4 为 Schema 单一来源与代码生成强制流程）
 - [`docs/03-roadmap.md`](docs/03-roadmap.md)：当前主线与规划
 - [`docs/notes/README.md`](docs/notes/README.md)：内部记录索引与历史审计摘要（原 `code-organization-audit.md` 等历史记录已移出工作区，可从 git 历史找回）
 
@@ -42,10 +42,33 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 ### 拆分判断原则（不设代码行数硬性上限）
 - 不以行数作为拆分标准：文件/函数是否该拆，取决于**职责是否单一、是否混杂无关概念、是否难以阅读/复用/测试**。内聚且清晰的大文件可以保留。
 - 出现以下情况应拆分：同一文件混放多个组件/页面/数据/样式/生命周期/工具；函数承担多个阶段或多个领域；重复逻辑出现多份；修改一处会引起无关变化。
-- 自动生成文件（`runtime/*_virtual.js`、生成物记录、生成的 `.d.ts`）**禁止手改**，必须改源后重新生成（`go run ./cmd/build-core`、`go run ./cmd/mygotsx-bindings ...` 等）并提交同步结果。
+- 自动生成文件（完整清单与模式见 §3：`runtime/*_virtual.js`、各生成器输出的 `*.generated.*`、`*_generated.go`、`*_generated_test.go`、`packages/mygoui-tsx` barrels/`index.d.ts`、Gallery `catalog.ts`/页面 `index.ts`、`icons.generated.ts`/`UIArcIconName` union、`host-bindings.d.ts` 等）**禁止手改**，必须改 schema/源后运行对应生成器（`cmd/build-core`、`cmd/bridgegen`、`cmd/componentgen`、`cmd/stylegen`、`cmd/nativegen`、`cmd/iconcodegen`、`cmd/mygotsx-bindings`）并提交同步结果。
 - 已有大型遗留文件（历史审计摘要见 `docs/notes/README.md`）不做无关的大爆炸重构；**改到哪就按规范拆哪**，或单独提交纯移动（行为不变）的重构 commit。
 
-## 3. 设计模式与可读性 / 可扩展性
+## 3. Schema 单一来源与代码生成（强制）
+
+**生成物一律禁止手改；先改 schema/源，再运行对应生成器，schema/源与生成物同提交。** 完整清单、recipes 与计数口径见 [`docs/development.md` §4](docs/development.md)，schema 入口索引见 [`schema/README.md`](schema/README.md)。
+
+| 领域 | 单一来源 | 生成命令 | 生成物（DO NOT EDIT） | 校验 |
+| --- | --- | --- | --- | --- |
+| Bridge 契约 | `schema/bridge.json` | `go run ./cmd/bridgegen` | `packages/core/src/bridge.d.ts`、`packages/core/test/bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go`、`reconciler/bridge_contract.generated_test.go` | `bridgegen -check`；`check-drift` 的 `bridge` |
+| 组件/Gallery | `schema/components/*.json` | `go run ./cmd/componentgen`（文档计数 `-update-docs`） | `packages/mygoui-tsx/src/{uiarc,headless,blocks,screens}/index.ts`、`packages/mygoui-tsx/index.d.ts`、`examples/mygoui-tsx-gallery/src/catalog.ts`、`examples/mygoui-tsx-gallery/src/pages/{controls,uiarc,blocks,screens}/index.ts` | `componentgen -check`；`check-drift` 的 `componentgen`/`gallery-catalog` |
+| 原生样式 | `schema/native/styles.json` | `go run ./cmd/stylegen` | `adapter/mygo/style_generated.go`、`adapter/mygo/style_generated_test.go`、`packages/core/src/style.generated.d.ts` | `stylegen -check`；`check-drift` 的 `stylegen` |
+| props/events/ARIA | `schema/native/{props,events,aria}.json` | `go run ./cmd/nativegen` | `adapter/mygo/{props,events,aria}_generated.go`、`adapter/mygo/{props,events,aria}_generated_test.go`、`packages/core/src/{props,events,aria}.generated.d.ts` | `nativegen -check`；`check-drift` 的 `nativegen` |
+| 图标 | `internal/iconcodegen/testdata/lucide-icons.json` + `LUCIDE-LICENSE` + `SourceVersion` | `go run ./cmd/iconcodegen` | `packages/mygoui-tsx/src/uiarc/icons.generated.ts`、`packages/mygoui-tsx/types.d.ts` 的 `UIArcIconName` union | `iconcodegen -check`；`go test ./internal/iconcodegen -count=1` |
+| Core 虚拟模块 | `packages/core/src/**` | `go run ./cmd/build-core` | `runtime/core_virtual.js`、`runtime/jsx_runtime_virtual.js`（esbuild bundle，无 banner，按字节校验） | `build-core -check`；`check-drift` 的 `core-virtual` |
+| Typed bindings | Go service 包（`// mygotsx:service host:<name>`） | `go run ./cmd/mygotsx-bindings --pkg <pkg> --out <file.d.ts>` | `examples/typed-bindings/src/host-bindings.d.ts`（及调用方生成的 `.d.ts`） | `--check`、`typed-bindings-typecheck`；`check-drift` 的 `typed-bindings` |
+
+**不可协商的规则：**
+
+- 禁止手改任何生成物/生成模式：`*.generated.*`、`*_generated.go`、`*_generated_test.go`、上表所有路径、`packages/mygoui-tsx/src/uiarc/icons.generated.ts`、`packages/mygoui-tsx/types.d.ts` 的 `UIArcIconName` union、`runtime/*_virtual.js`、`host-bindings.d.ts`。`-check`/`check-drift` 失败时不得靠改生成物“修绿”。
+- 需要改变生成行为时，改生成器（`internal/bridgegen`、`internal/codegen/componentgen`、`internal/stylegen`、`internal/nativegen`、`internal/iconcodegen`、`internal/corebuild`、`bindinggen`/`cmd/mygotsx-bindings`）或新增/调整手写 custom encoder/handler（`adapter/mygo/style*.go`、`props*.go`、`aria.go`、`renderer*.go` 等），再重新生成；绝不 patch 输出。
+- 保留 header：带 banner 的生成物首行必须保留 `Code generated ... DO NOT EDIT.`；`runtime/*_virtual.js` 例外（无 banner，由 `build-core -check` 字节校验）。
+- 生成后必须运行对应 `-check` 与 `go run ./cmd/check-drift`（11/11）；`go run ./cmd/verify fast`（12 步）已含 `drift`（check-drift）与 `./internal/iconcodegen` 测试，`full`（15 步）含 `drift` 与 `go-test-all`。
+- **合并/并行冲突**：生成物冲突不得手工解决；合并双方 schema/源改动后重新运行全部受影响生成器（不确定时全部生成器都跑），只提交重新生成的结果。生成器/源改动与产物尽量在同一提交。
+- 评审时先看 schema/源与生成器/手写扩展，再核对重新生成的产物；生成物 diff 中不应出现无法由 schema/生成器解释的手改。
+
+## 4. 设计模式与可读性 / 可扩展性
 
 **使用设计模式是为了降低耦合与重复，而不是炫技。**
 
@@ -62,22 +85,22 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
   - 注释解释"为什么/不变量/并发假设"，不复述代码；死代码/未用导出及时删除。
   - 错误信息给出上下文与可操作建议（组件路径、阶段、参数名），优先使用结构化错误类型/错误码。
 
-## 4. 语言/平台约定
+## 5. 语言/平台约定
 
 - **TS/TSX**：开启严格类型（`strict`），避免 `any`；props 类型完整；响应式读取统一走 core 的 Signal/Memo/getter 约定并处理 `undefined`/默认值恢复；公开 props 使用语义 Token/逻辑像素；JSX 必须能被根 `tsconfig.json`（`jsx: react-jsx` + `jsxImportSource: @mygo-tsx/core`）和 CLI 正确解析（避免 TS2875）。
 - **Go**：`gofmt` 格式；`go vet` 干净；错误用 `fmt.Errorf("...: %w", err)` 包装；`context.Context` 传首参；不使用 `panic` 处理可恢复错误；导出 API 注释符合 Go doc 风格；跨平台路径用 `filepath`/`fs.FS`，测试不依赖显示器（真实窗口测试 opt-in，默认 skip）。
-- **生成器/绑定**：新增 Go 类型/方法需同步生成器与声明；生成器 `--check` 必须通过；限制同步写入文档。
+- **生成器/绑定**：严格遵循 §3（Schema 单一来源与代码生成强制）；新增 Go 类型/方法需同步生成器与声明；生成器 `-check` 必须通过；限制同步写入文档。
 - **示例/文档**：面向用户的文档使用通用产品语言，不写内部评审/防御性语句；示例优先展示推荐用法（快速开始入口），并说明生产预编译取舍。
 
-## 5. 测试、验证与交付
+## 6. 测试、验证与交付
 
 - **Bug 修复先写可复现测试**；异步/输入/时序测试用条件等待/显式同步，禁止固定 `sleep` 碰运气；测试必须确定性、可重复。
 - 新增/修改功能至少覆盖：正常路径、错误/边界、清理/生命周期；涉及并发跑 `go test -race`；涉及 UI 加 `ui.NewTester` 无头测试，关键路径再加真实窗口 opt-in smoke 或说明未验证边界。
 - 本地验证入口（纯 Go 工具链，详见 `docs/verification.md`）：
-  - 快速：`go run ./cmd/verify fast`
-  - 完整：`go run ./cmd/verify full`（类型检查、漂移检查、Go 测试、Gallery 无头与 `-race` 等）
+  - 快速：`go run ./cmd/verify fast`（12 步，首步 `drift` 即 `check-drift`，并含 `./internal/iconcodegen` 同步测试）
+  - 完整：`go run ./cmd/verify full`（15 步：类型检查、漂移检查、Go 测试、Gallery 无头与 `-race` 等）
   - 专项：`go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`、`go run ./cmd/build-core -check`、`go run ./cmd/check-drift`、`go test ./internal/drift/...`、`go tool tsgo -p tsconfig.json`、`go run ./cmd/mygotsx-bindings ... --check`
-  - 改动生成代码/类型时先重新生成，再跑 `go run ./cmd/check-drift` 与相关测试。
+  - 改动生成代码/类型时先按 §3 重新生成（schema/源 + 生成物同提交），再跑对应 `-check`、`go run ./cmd/check-drift` 与相关测试。
 - **CI 仅手动触发（`workflow_dispatch`）**：不要在每次改动后主动运行/等待 GitHub Actions，也不要擅自触发 workflow_dispatch 或发布版本；除非任务明确要求，否则只做本地验证并提交/推送。
 - 提交与变更：
   - 小而聚焦的 commit，遵循 Conventional Commits（`feat:`/`fix:`/`docs:`/`refactor:`/`test:`/`chore:`）；重构与行为变更尽量分开提交。
@@ -85,18 +108,19 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
   - 新增/变更公共 API、行为、构建流程、限制时同步更新 `README.md`、`docs/` 对应指南、`docs/notes/CURRENT.md`（里程碑级）与验证记录。
   - 依赖/版本变更必须更新锁文件、类型/生成物并记录原因。
 
-## 6. 安全与性能红线
+## 7. 安全与性能红线
 
 - 不可信 TSX 默认无文件系统/网络/进程权限；宿主能力只能通过显式 `RegisterModule` / `RegisterService` / `RegisterWidget` 暴露；HostFunc 必须校验参数与权限，不能把未经验证的原始危险操作（openPath/exec/fetch 等）直接暴露。
 - 不削弱 `compiler` 的文件导入限制（只允许传入 `fs.FS`/虚拟模块，禁止读取本地任意路径）、memory/timeout 限制、全局隔离与归档/签名校验；安全回归测试必须保留。
 - 不引入 JS 侧高频/逐帧桥接；优化前先测量（基准/`Stats()`/Gallery metrics），优化后给出前后数据并确保行为/内存/延迟不回归；性能预算与实测记录保持在 `docs/testing-and-performance.md`，历史记录摘要见 `docs/notes/README.md`。
 
-## 7. 提交前自检清单
+## 8. 提交前自检清单
 
 - [ ] 改动范围聚焦，没有顺手改无关文件；没有提交构建产物/无关本地修改
 - [ ] 文件/组件/函数已按职责合理拆分，没有新增巨型混杂文件或重复实现
 - [ ] 设计模式使用恰当，没有过度抽象/隐藏全局状态/循环依赖；边界层依赖方向正确
-- [ ] Go/TS 格式、`go vet`、类型检查、`go run ./cmd/check-drift` 通过；生成物已从源重新生成并同步
+- [ ] Go/TS 格式、`go vet`、类型检查、`go run ./cmd/check-drift` 通过；生成物未手改、已从 schema/源重新生成并与 schema/源同提交（§3）
+- [ ] 生成器 `-check` 与 `go run ./cmd/verify fast`（12 步，含 `drift`/check-drift）通过；没有手工解决生成物冲突
 - [ ] 新行为/修复有确定性回归测试；并发改动通过 `-race`；未验证平台/边界已如实记录
 - [ ] 文档/类型/示例/`CURRENT.md` 已同步；没有削弱安全/性能约束
 - [ ] 没有运行或触发 CI（除非任务明确要求）

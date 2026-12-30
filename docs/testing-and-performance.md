@@ -15,7 +15,7 @@
 ### 1.1 无头 `ui.NewTester` 的定位
 
 - `ui.NewTester(view func(), w, h)` 在 CPU 渲染器中构建界面，通过 `tt.Click`/`Focus`/`Type`/`Advance`/`Frame`/`Resize` 驱动并断言文本、可访问树与像素；view 回调调 `ins.Render()`，每次 `Engine.Load` 用独立 `Instance`。
-- 适合功能回归、交互、清理与内存/延迟估算，无需显示器；用条件等待（`tt.Frame()` + 截止时间 + `ins.Err()`），`Close()` 后先 `tt.Frame()` 再等 `ins.Done()`（见 [development.md](./development.md) §4.1）。
+- 适合功能回归、交互、清理与内存/延迟估算，无需显示器；用条件等待（`tt.Frame()` + 截止时间 + `ins.Err()`），`Close()` 后先 `tt.Frame()` 再等 `ins.Done()`（见 [development.md](./development.md) §5.1）。
 - **不覆盖**真实窗口线程循环、GPU 合成、系统输入法与 OS 级窗口/焦点行为。
 
 ### 1.2 真实窗口 smoke 与 Gallery
