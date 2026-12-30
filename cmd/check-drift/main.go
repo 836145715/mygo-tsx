@@ -8,6 +8,7 @@
 //	versions        protocol/core meta/Go CLI version surfaces agree
 //	gallery-catalog gallery catalog counts vs page files and docs counts
 //	export-parity   source barrels vs hand-written .d.ts exports
+//	decoupling      core sources independent of mygoui-tsx; mygoui-tsx imports core only
 //	markdown-links  relative links in README.md and docs/**/*.md
 //
 // It never writes to the repository. Usage:

@@ -11,6 +11,7 @@ import (
 
 var exampleEntries = []string{
 	"counter",
+	"custom-theme",
 	"custom-widget",
 	"dev-state",
 	"launcher",

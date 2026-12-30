@@ -80,7 +80,7 @@ go run ./cmd/mygotsx build src/ui.tsx --outfile dist/ui.js --release
 ```sh
 go run ./cmd/verify fast           # 快速统一验证（11 步：typecheck/typed-bindings 门禁/单测/漂移自测/--check/vet/gofmt/示例 TSX 构建/Go 核心包）
 go run ./cmd/verify full           # 发布前完整验证（15 步：check-drift、类型检查、测试/示例构建、CLI 冒烟、go test ./...、Gallery、-race）
-go run ./cmd/check-drift           # 只读契约/生成物/版本/catalog 计数/相对链接检查
+go run ./cmd/check-drift           # 只读契约/生成物/版本/catalog 计数/解耦守卫/相对链接检查
 go test ./internal/drift/... -count=1  # 漂移检查辅助函数自测
 ```
 
