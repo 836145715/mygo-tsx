@@ -44,7 +44,7 @@ func TestSelectSteps(t *testing.T) {
 		names = append(names, s.name)
 	}
 	wantFast := []string{
-		"typecheck", "typed-bindings-typecheck", "core-tests", "mygoui-tests",
+		"drift", "typecheck", "typed-bindings-typecheck", "core-tests", "mygoui-tests",
 		"drift-tests", "bindings-check", "go-vet", "gofmt",
 		"go-build-examples", "go-build-examples-tsx", "go-core-tests",
 	}
@@ -73,8 +73,14 @@ func TestRunListAndHelp(t *testing.T) {
 		t.Fatalf("list code = %d stderr=%s", code, stderr.String())
 	}
 	list := stdout.String()
-	if !strings.Contains(list, "verify fast steps:") || !strings.Contains(list, "go tool tsgo -p tsconfig.json") || !strings.Contains(list, "go test ./internal/drift/... -count=1") {
+	if !strings.Contains(list, "verify fast steps:") || !strings.Contains(list, "go tool tsgo -p tsconfig.json") ||
+		!strings.Contains(list, "go test ./internal/drift/... -count=1") ||
+		!strings.Contains(list, "CGO_ENABLED=0 go run ./cmd/check-drift") ||
+		!strings.Contains(list, "./internal/iconcodegen") {
 		t.Fatalf("list output = %q", list)
+	}
+	if strings.Count(list, "go run ./cmd/check-drift") != 1 {
+		t.Fatalf("fast list must include check-drift exactly once:\n%s", list)
 	}
 
 	stdout.Reset()
@@ -83,7 +89,9 @@ func TestRunListAndHelp(t *testing.T) {
 		t.Fatalf("full list code = %d", code)
 	}
 	fullList := stdout.String()
-	if !strings.Contains(fullList, "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s") || strings.Contains(fullList, "npm") {
+	if !strings.Contains(fullList, "CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s") ||
+		!strings.Contains(fullList, "CGO_ENABLED=0 go run ./cmd/check-drift") ||
+		strings.Contains(fullList, "npm") {
 		t.Fatalf("full list output = %q", fullList)
 	}
 

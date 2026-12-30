@@ -30,7 +30,8 @@ const (
 	tsgoTypecheckCmd      = "go tool tsgo -p tsconfig.json"
 	tsgoTypedBindingsCmd  = "go tool tsgo -p tsconfig.typed-bindings.json"
 	bindingsCheckCmd      = "go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check"
-	goCoreTestsCmd        = "go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart -count=1 -timeout 240s"
+	driftCheckCmd         = "CGO_ENABLED=0 go run ./cmd/check-drift"
+	goCoreTestsCmd        = "go test . ./protocol ./runtime ./sourcemap ./reconciler ./registry ./bindinggen ./cmd/mygotsx-bindings ./compiler ./quickstart ./internal/iconcodegen -count=1 -timeout 240s"
 	driftTestsCmd         = "go test ./internal/drift/... -count=1"
 	coreJSTestsCmd        = "go test ./packages/core/test -count=1"
 	mygouiJSTestsCmd      = "go test ./packages/mygoui-tsx/test -count=1"
@@ -72,6 +73,19 @@ func gofmtCheck(rootDir string) (bool, string) {
 		return false, "unformatted Go files (run gofmt -w):\n" + strings.Join(files, "\n")
 	}
 	return true, ""
+}
+
+func driftStep() step {
+	return step{
+		name:        "drift",
+		description: "read-only drift checks (Go)",
+		command:     "go",
+		args:        []string{"run", "./cmd/check-drift"},
+		commandText: driftCheckCmd,
+		env:         cgoOff,
+		timeout:     240 * time.Second,
+		showOutput:  true,
+	}
 }
 
 func sharedSteps() []step {
@@ -178,11 +192,11 @@ func fastSteps() []step {
 	}
 	goCore := step{
 		name:        "go-core-tests",
-		description: "Go core packages (root + protocol/runtime/sourcemap/reconciler/registry/bindinggen/cmd/compiler/quickstart)",
+		description: "Go core packages (root + protocol/runtime/sourcemap/reconciler/registry/bindinggen/cmd/compiler/quickstart/internal/iconcodegen)",
 		command:     "go",
 		args: []string{
 			"test", ".", "./protocol", "./runtime", "./sourcemap", "./reconciler", "./registry",
-			"./bindinggen", "./cmd/mygotsx-bindings", "./compiler", "./quickstart",
+			"./bindinggen", "./cmd/mygotsx-bindings", "./compiler", "./quickstart", "./internal/iconcodegen",
 			"-count=1", "-timeout", "240s",
 		},
 		commandText: goCoreTestsCmd,
@@ -190,6 +204,7 @@ func fastSteps() []step {
 		timeout:     360 * time.Second,
 	}
 	return []step{
+		driftStep(),
 		byName["typecheck"],
 		byName["typed-bindings-typecheck"],
 		byName["core-tests"],
@@ -209,16 +224,6 @@ func fullSteps() []step {
 	byName := map[string]step{}
 	for _, s := range shared {
 		byName[s.name] = s
-	}
-	driftStep := step{
-		name:        "drift",
-		description: "read-only drift checks (Go)",
-		command:     "go",
-		args:        []string{"run", "./cmd/check-drift"},
-		commandText: "CGO_ENABLED=0 go run ./cmd/check-drift",
-		env:         cgoOff,
-		timeout:     240 * time.Second,
-		showOutput:  true,
 	}
 	mygotsxSmoke := step{
 		name:        "mygotsx-smoke",
@@ -257,7 +262,7 @@ func fullSteps() []step {
 		timeout:     600 * time.Second,
 	}
 	return []step{
-		driftStep,
+		driftStep(),
 		byName["typecheck"],
 		byName["typed-bindings-typecheck"],
 		byName["core-tests"],
@@ -284,10 +289,11 @@ func usage() string {
 	return `Usage: go run ./cmd/verify [fast|full] [options]
 
 Modes:
-  fast (default)  quick feedback: tsgo typecheck, typed-bindings strict typecheck,
-                  core/mygoui JS unit suites (Go + moejs), drift self-tests,
-                  typed-bindings --check, go vet, gofmt, fresh example build +
-                  TSX example builds via Go CLI, Go core + compiler/quickstart tests
+  fast (default)  quick feedback: drift/check-drift, tsgo typecheck,
+                  typed-bindings strict typecheck, core/mygoui JS unit suites
+                  (Go + moejs), drift self-tests, typed-bindings --check, go vet,
+                  gofmt, fresh example build + TSX example builds via Go CLI,
+                  Go core + compiler/quickstart/internal/iconcodegen tests
   full            release preflight: drift, tsgo typecheck, typed-bindings checks,
                   core/mygoui unit suites, drift self-tests, fresh example build +
                   TSX example builds via Go CLI, Go CLI smoke, go vet/gofmt,
