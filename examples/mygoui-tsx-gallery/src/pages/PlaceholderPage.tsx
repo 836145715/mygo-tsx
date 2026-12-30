@@ -55,15 +55,19 @@ export function PlaceholderPage(props: PlaceholderProps) {
         );
       case "blocks":
         return (
-          "Progress: 0/" +
+          "Progress: " +
+          implementedIn("blocks") +
+          "/" +
           TOTAL_BLOCKS +
-          " Blocks implemented; this section is a navigation placeholder for a later slice."
+          " Blocks implemented as composed mygoui-tsx templates."
         );
       case "screens":
         return (
-          "Progress: 0/" +
+          "Progress: " +
+          implementedIn("screens") +
+          "/" +
           TOTAL_SCREENS +
-          " Screens implemented; this section is a navigation placeholder for a later slice."
+          " Screens implemented as composed mygoui-tsx templates."
         );
       default:
         return "Icons tab is a navigation placeholder for the dynamic Lucide icon browser in mygoui.";

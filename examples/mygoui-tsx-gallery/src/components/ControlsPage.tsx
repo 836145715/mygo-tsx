@@ -2,7 +2,7 @@ import { Column, For, Row, Text } from "@mygo-tsx/core";
 import type { Signal } from "@mygo-tsx/core";
 import { Badge, themedTokens, type Appearance } from "mygoui-tsx";
 import type { GallerySignals } from "../signals";
-import { CONTROL_PAGES } from "../pages/controls";
+import { GALLERY_PAGES } from "../pages/registry";
 import {
   findPage,
   uiarcModuleId,
@@ -37,7 +37,7 @@ export function ControlsPage(props: ControlsPageProps) {
     const found = findPage(sectionId, groupId, pageId);
     if (!found) return null;
     const moduleId = sectionId === "uiarc" ? uiarcModuleId(pageId) : pageId;
-    const module = CONTROL_PAGES[moduleId];
+    const module = GALLERY_PAGES[moduleId];
     if (!module) return null;
     return { found, moduleId, module };
   };
@@ -53,7 +53,7 @@ export function ControlsPage(props: ControlsPageProps) {
   const moduleId = () => current()?.moduleId || "";
   const filename = () => moduleId() + ".tsx";
   const renderPreview = (id: string) => {
-    const module = CONTROL_PAGES[id];
+    const module = GALLERY_PAGES[id];
     return module ? module.Preview({ signals, app }) : null;
   };
   const metaSection = (title: string, children: unknown) => (

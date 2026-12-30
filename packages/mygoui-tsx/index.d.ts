@@ -2410,3 +2410,84 @@ export interface UIArcImageCompareProps {
   key?: string | number;
 }
 export function UIArcImageCompare(props: UIArcImageCompareProps): unknown;
+
+// ---------------------------------------------------------------------------
+// Composed Blocks (templates) and Screens (full-app compositions)
+
+interface CompositionStyleProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  key?: string | number;
+}
+
+export interface KpiDrilldownBlockProps extends CompositionStyleProps {}
+export interface UptimeStatusBlockProps extends CompositionStyleProps {}
+export interface MetricExplorerBlockProps extends CompositionStyleProps {}
+export interface AccountHealthBlockProps extends CompositionStyleProps {}
+export interface CohortRetentionBlockProps extends CompositionStyleProps {}
+export interface UsageForecastBlockProps extends CompositionStyleProps {}
+export interface PlanBillingBlockProps extends CompositionStyleProps {}
+export interface RevenueWaterfallBlockProps extends CompositionStyleProps {}
+export interface PricingCalculatorBlockProps extends CompositionStyleProps {}
+export interface TeamAccessBlockProps extends CompositionStyleProps {}
+export interface WorkspaceSettingsBlockProps extends CompositionStyleProps {}
+export interface AuthOnboardingBlockProps extends CompositionStyleProps {}
+export interface NotificationMatrixBlockProps extends CompositionStyleProps {}
+export interface ReleaseReadinessBlockProps extends CompositionStyleProps {}
+export interface AiCopilotPanelBlockProps extends CompositionStyleProps {}
+export interface DeploymentsLogsBlockProps extends CompositionStyleProps {}
+export interface ApiKeysWebhooksBlockProps extends CompositionStyleProps {}
+export interface PromptStudioBlockProps extends CompositionStyleProps {}
+export interface EnvSecretsManagerBlockProps extends CompositionStyleProps {}
+export interface CodeReviewPanelBlockProps extends CompositionStyleProps {}
+export interface DesktopShellInspectorBlockProps extends CompositionStyleProps {}
+export interface CommandNotificationsBlockProps extends CompositionStyleProps {}
+
+export function KpiDrilldownBlock(props?: KpiDrilldownBlockProps): unknown;
+export function UptimeStatusBlock(props?: UptimeStatusBlockProps): unknown;
+export function MetricExplorerBlock(props?: MetricExplorerBlockProps): unknown;
+export function AccountHealthBlock(props?: AccountHealthBlockProps): unknown;
+export function CohortRetentionBlock(props?: CohortRetentionBlockProps): unknown;
+export function UsageForecastBlock(props?: UsageForecastBlockProps): unknown;
+export function PlanBillingBlock(props?: PlanBillingBlockProps): unknown;
+export function RevenueWaterfallBlock(props?: RevenueWaterfallBlockProps): unknown;
+export function PricingCalculatorBlock(props?: PricingCalculatorBlockProps): unknown;
+export function TeamAccessBlock(props?: TeamAccessBlockProps): unknown;
+export function WorkspaceSettingsBlock(props?: WorkspaceSettingsBlockProps): unknown;
+export function AuthOnboardingBlock(props?: AuthOnboardingBlockProps): unknown;
+export function NotificationMatrixBlock(props?: NotificationMatrixBlockProps): unknown;
+export function ReleaseReadinessBlock(props?: ReleaseReadinessBlockProps): unknown;
+export function AiCopilotPanelBlock(props?: AiCopilotPanelBlockProps): unknown;
+export function DeploymentsLogsBlock(props?: DeploymentsLogsBlockProps): unknown;
+export function ApiKeysWebhooksBlock(props?: ApiKeysWebhooksBlockProps): unknown;
+export function PromptStudioBlock(props?: PromptStudioBlockProps): unknown;
+export function EnvSecretsManagerBlock(props?: EnvSecretsManagerBlockProps): unknown;
+export function CodeReviewPanelBlock(props?: CodeReviewPanelBlockProps): unknown;
+export function DesktopShellInspectorBlock(props?: DesktopShellInspectorBlockProps): unknown;
+export function CommandNotificationsBlock(props?: CommandNotificationsBlockProps): unknown;
+
+export interface MetricsDashboardScreenProps extends CompositionStyleProps {}
+export interface MarketTerminalScreenProps extends CompositionStyleProps {}
+export interface KanbanBoardScreenProps extends CompositionStyleProps {}
+export interface ProjectOverviewScreenProps extends CompositionStyleProps {}
+export interface GanttTimelineScreenProps extends CompositionStyleProps {}
+export interface WeekCalendarScreenProps extends CompositionStyleProps {}
+export interface InboxTriageScreenProps extends CompositionStyleProps {}
+export interface HelpCenterScreenProps extends CompositionStyleProps {}
+export interface TeamDirectoryScreenProps extends CompositionStyleProps {}
+export interface AiWorkbenchScreenProps extends CompositionStyleProps {}
+export interface DesktopSettingsScreenProps extends CompositionStyleProps {}
+export interface InvoiceStudioScreenProps extends CompositionStyleProps {}
+
+export function MetricsDashboardScreen(props?: MetricsDashboardScreenProps): unknown;
+export function MarketTerminalScreen(props?: MarketTerminalScreenProps): unknown;
+export function KanbanBoardScreen(props?: KanbanBoardScreenProps): unknown;
+export function ProjectOverviewScreen(props?: ProjectOverviewScreenProps): unknown;
+export function GanttTimelineScreen(props?: GanttTimelineScreenProps): unknown;
+export function WeekCalendarScreen(props?: WeekCalendarScreenProps): unknown;
+export function InboxTriageScreen(props?: InboxTriageScreenProps): unknown;
+export function HelpCenterScreen(props?: HelpCenterScreenProps): unknown;
+export function TeamDirectoryScreen(props?: TeamDirectoryScreenProps): unknown;
+export function AiWorkbenchScreen(props?: AiWorkbenchScreenProps): unknown;
+export function DesktopSettingsScreen(props?: DesktopSettingsScreenProps): unknown;
+export function InvoiceStudioScreen(props?: InvoiceStudioScreenProps): unknown;
