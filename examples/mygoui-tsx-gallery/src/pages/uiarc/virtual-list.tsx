@@ -1,47 +1,81 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { UIArcVirtualList } from "mygoui-tsx";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
+import { UIArcBadge, UIArcButton, UIArcVirtualList } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
-const ITEMS = Array.from({ length: 400 }, (_, i) => "Entry " + (i + 1) + " · styled virtual row");
+const ITEMS = Array.from({ length: 10000 }, (_, i) => i + 1);
+const BADGES = ["Ready", "Synced", "Active"];
 
 export default defineControlPage({
-  summary: "UIArc styled windowed list with visible scrollbars and bounded rows.",
+  summary: "Bordered 10,000-row virtualized list with subtle dividers, smooth selection, and programmatic scroll-to.",
   code: [
     'import { UIArcVirtualList } from "mygoui-tsx";',
     "",
-    '<UIArcVirtualList items={entries} itemHeight={32} viewportHeight={160} />',
+    "<UIArcVirtualList",
+    "  items={items}",
+    '  label="Virtual rows"',
+    "  viewportHeight={248}",
+    "  scrollOffset={offset}",
+    "  onScrollOffsetChange={(v) => offset.set(v)}",
+    '  rowLabel={(idx) => "Deployment #" + String(idx).padStart(5, "0")}',
+    "/>",
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<any[]>", defaultValue: "—", description: "Large data source rendered through a bounded window." },
-    { name: "itemHeight / viewportHeight", type: "number", defaultValue: "32 / 240", description: "Row height and visible viewport height." },
-    { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number>", defaultValue: "uncontrolled", description: "Controlled offset plus Arrow/Page/Home/End keyboard scrolling (native scroll-offset callback is a documented gap)." },
-    { name: "keepScrollbars / scrollbar", type: "Reactive<boolean> / ScrollbarStyleSpec", defaultValue: "true", description: "Visible native scrollbars while content overflows." },
+    { name: "items / itemHeight", type: "Reactive<any[]> / number", defaultValue: "— / 32", description: "Fixed virtual row height in DIPs (40px reference rows)." },
+    { name: "viewportHeight / overscan", type: "number", defaultValue: "240 / 2", description: "Visible height and extra rows. Window follows controlled offset/keys (native scroll-offset callback is a documented bridge gap)." },
+    { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number> / (offset) => void", defaultValue: "uncontrolled", description: "Controlled offset enabling programmatic scroll-to-row and scroll-to-end." },
+    { name: "rowLabel / onRowClick", type: "function", defaultValue: "—", description: "Accessible row name and row activation callback." },
   ],
   keyboard: [
-    { keys: "Arrow Up / Down", description: "Scroll by one row." },
+    { keys: "Arrow Up / Down", description: "Scroll by one row height." },
     { keys: "Page Up / Down", description: "Scroll by one viewport." },
     { keys: "Home / End", description: "Jump to list boundaries." },
   ],
-  accessibility: "Named role=list with themed hover rows and status empty state.",
-  related: ["Virtual List", "Virtual Grid", "Scroll Area"],
+  accessibility: "Named role=list with labelled listitem rows; only rows intersecting the viewport are mounted.",
+  related: ["Virtual Grid", "Data Table", "Scroll Area"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle } = previewContext(app);
+  const { t } = previewContext(app);
   const offset = signal(0);
+  const selected = signal(1);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 640, gap: 10, align: "start" }}>
+      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
+        <UIArcButton label="Jump to top" text="Jump to top" variant="secondary" size="small" onClick={() => offset.set(0)} />
+        <UIArcButton label="Jump to #5000" text="Jump to #5000" variant="secondary" size="small" onClick={() => offset.set(4999 * 40)} />
+        <UIArcButton label="Jump to end" text="Jump to end" variant="secondary" size="small" onClick={() => offset.set(9999 * 40)} />
+      </Row>
       <UIArcVirtualList
-        label="UIArc virtual list"
+        label="Virtual rows"
         items={ITEMS}
-        itemHeight={32}
-        viewportHeight={160}
-        overscan={1}
+        itemHeight={40}
+        viewportHeight={260}
+        overscan={2}
         scrollOffset={offset}
         onScrollOffsetChange={(v) => offset.set(v)}
+        rowLabel={(idx: number) => "Deployment #" + String(idx).padStart(5, "0")}
+        onRowClick={(idx: number) => selected.set(idx)}
+        rowStyle={(idx: number) => (): import("@mygo-tsx/core").StyleSpec => ({
+          bg: selected.get() === idx ? t().surfaceMuted : "#00000000",
+          hover: { bg: t().surfaceMuted },
+        })}
+        renderItem={(idx: number) => (
+          <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>
+            <Text
+              style={(): import("@mygo-tsx/core").StyleSpec => ({
+                fg: t().foreground,
+                fontSize: 14,
+                fontFeatures: "tnum",
+                noWrap: true,
+              })}
+            >
+              {"Deployment #" + String(idx).padStart(5, "0")}
+            </Text>
+            <UIArcBadge text={BADGES[idx % 3]} tone="neutral" size="small" />
+          </Row>
+        )}
         style={{ w: "fill" }}
       />
-      <Text style={stateStyle}>{() => "uiarc-virtual-list offset: " + offset.get()}</Text>
     </Column>
   );
 });

@@ -1,80 +1,89 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcBarChart, UIArcToggleGroup } from "mygoui-tsx";
+import { Column, Row, Show, signal } from "@mygo-tsx/core";
+import { UIArcBarChart, UIArcSwitch } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
-const SERIES = [
-  { name: "Product", values: [48, 56, 62, 58, 71, 80] },
-  { name: "Services", values: [30, 34, 38, 44, 46, 52] },
-  { name: "Partners", values: [18, 22, 26, 24, 30, 34] },
+const FOCUS_MINUTES = [
+  { label: "Mon", value: 42 },
+  { label: "Tue", value: 68 },
+  { label: "Wed", value: 54 },
+  { label: "Thu", value: 86 },
+  { label: "Fri", value: 74 },
+  { label: "Sat", value: 38 },
+  { label: "Sun", value: 61 },
+];
+
+const CLUSTER_SPEND = [
+  { label: "Q1", values: { compute: 420, storage: 180 } },
+  { label: "Q2", values: { compute: 510, storage: 210 } },
+  { label: "Q3", values: { compute: 640, storage: 260 } },
+  { label: "Q4", values: { compute: 720, storage: 295 } },
+];
+
+const SPEND_SERIES = [
+  { key: "compute", label: "Compute" },
+  { key: "storage", label: "Storage" },
 ];
 
 export default defineControlPage({
-  summary: "Compare categories with grouped or stacked vertical and horizontal bars, labels and legend.",
+  summary: "Grouped and stacked bar chart powered by ui/chart Band, Linear, Stack, and top-rounded Painter.FillRadii bars with average line and hover readout.",
   code: [
     'import { UIArcBarChart } from "mygoui-tsx";',
     "",
-    '<UIArcBarChart',
-    '  labels={["Jan", "Feb", "Mar", "Apr"]}',
-    "  series={[",
-    '    { name: "Product", values: [48, 56, 62, 58] },',
-    '    { name: "Services", values: [30, 34, 38, 44] },',
-    "  ]}",
-    '  orientation="vertical"',
-    "  label=\"Revenue by channel\"",
+    "<UIArcBarChart",
+    "  data={bars}",
+    '  title="Daily active minutes"',
+    "  showAverage",
+    '  unit="min"',
     "/>",
   ].join("\n"),
   api: [
-    { name: "series", type: "Reactive<UIArcBarChartSeries[]>", defaultValue: "[]", description: "Named category series rendered as grouped or stacked bars." },
-    { name: "labels / colors", type: "Reactive<string[]>", defaultValue: "— / palette", description: "Category labels and optional token/hex palette." },
-    { name: "orientation", type: 'Reactive<"vertical" | "horizontal">', defaultValue: "vertical", description: "Bar direction." },
-    { name: "stacked", type: "Reactive<boolean>", defaultValue: "false", description: "Stack series values per category instead of grouping them." },
-    { name: "width / height", type: "Reactive<number>", defaultValue: "responsive / 230", description: "Chart dimensions; width follows the window by default." },
-    { name: "showValues / showGrid / showLegend", type: "boolean", defaultValue: "false / true / true", description: "Value labels, grid lines and legend toggles." },
-    { name: "formatValue / formatLabel", type: "function", defaultValue: "compact number", description: "Axis/value formatting callbacks." },
+    { name: "data / series", type: "UIArcBarDatum[] / UIArcBarChartSeries[]", defaultValue: "single value series", description: "Category slots with value or per-series values map, and optional series definitions." },
+    { name: "stacked / showAverage", type: "boolean", defaultValue: "false", description: "Stack multiple series via chart.Stack or draw a dashed mean rule." },
+    { name: "unit / formatValue", type: "string / (value) => string", defaultValue: '"" / grouped number', description: "Tooltip value suffix and custom formatter." },
+    { name: "height / title / subtitle / hideLegend", type: "number / Reactive<string> / boolean", defaultValue: "200 / — / false", description: "Plot height, card shell heading and legend visibility." },
   ],
-  keyboard: [{ keys: "Tab", description: "Bar charts are read-only; use the surrounding controls to change mode or orientation." }],
-  accessibility: "The chart exposes role=group named by label with a visible legend and axis labels rendered as SVG text.",
+  keyboard: [
+    { keys: "Left / Right / Home / End", description: "Move active bar highlight across categories." },
+    { keys: "Escape", description: "Clear active bar highlight." },
+  ],
+  accessibility: "The chart exposes role=group named by label; legend pills toggle series visibility and bars dim non-hovered categories.",
   related: ["Line chart", "Donut chart", "Gauge"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const orientation = signal<"vertical" | "horizontal">("vertical");
-  const mode = signal<"grouped" | "stacked">("grouped");
+}, (_props: ControlPreviewProps): unknown => {
+  const stacked = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 12, align: "start" }}>
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
-        <UIArcToggleGroup
-          label="Bar mode"
-          items={[
-            { value: "grouped", label: "Grouped" },
-            { value: "stacked", label: "Stacked" },
-          ]}
-          value={mode}
-          style={{ w: "fit" }}
+    <Column style={{ w: "fill", maxW: 620, gap: 12, align: "start" }}>
+      <Show
+        when={() => !stacked.get()}
+        fallback={
+          <UIArcBarChart
+            label="Cluster Spend"
+            title="Cluster Spend"
+            subtitle="Stacked compute and storage cost"
+            data={CLUSTER_SPEND}
+            series={SPEND_SERIES}
+            stacked
+            unit="USD"
+            height={200}
+          />
+        }
+      >
+        <UIArcBarChart
+          label="Focus Minutes"
+          title="Focus Minutes"
+          subtitle="Weekly distribution with mean reference line"
+          data={FOCUS_MINUTES}
+          showAverage
+          unit="min"
+          height={200}
         />
-        <UIArcToggleGroup
-          label="Bar orientation"
-          items={[
-            { value: "vertical", label: "Vertical" },
-            { value: "horizontal", label: "Horizontal" },
-          ]}
-          value={orientation}
-          style={{ w: "fit" }}
+      </Show>
+      <Row style={{ w: "fill", direction: "horizontal", align: "center", gap: 8 }}>
+        <UIArcSwitch
+          label="Stacked multi-series mode"
+          checked={stacked}
+          onChange={(checked) => stacked.set(Boolean(checked))}
         />
       </Row>
-      <Text style={stateStyle}>{() => "mode: " + mode.get() + " · " + orientation.get()}</Text>
-      <UIArcBarChart
-        label="Revenue by channel"
-        title="Revenue by channel"
-        subtitle="Quarterly bookings by segment (k)"
-        labels={LABELS}
-        series={SERIES}
-        orientation={() => orientation.get()}
-        stacked={() => mode.get() === "stacked"}
-        formatValue={(v) => "$" + Math.round(v) + "k"}
-      />
     </Column>
   );
 });

@@ -1,78 +1,67 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcSparkline, UIArcToggleGroup } from "mygoui-tsx";
+import { Column, Row, Text } from "@mygo-tsx/core";
+import { UIArcSparkline } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
-const SERIES = [
-  { label: "Requests", value: "1.2k", tone: "accent" as const, series: [18, 22, 20, 25, 24, 29, 31, 28, 34, 36, 33, 40] },
-  { label: "Sessions", value: "892", tone: "success" as const, series: [120, 128, 124, 136, 142, 138, 150, 158, 152, 164, 170, 178] },
-  { label: "Latency p95", value: "246ms", tone: "warning" as const, series: [210, 226, 218, 240, 232, 255, 248, 262, 241, 236, 250, 238] },
-  { label: "Errors", value: "0.4%", tone: "danger" as const, series: [2, 1, 3, 2, 1, 0, 1, 2, 1, 0, 1, 2] },
-];
+const REQUESTS = [18, 24, 21, 30, 28, 39, 44, 41, 52];
+const ERROR_RATE = [0.42, 0.36, 0.31, 0.28, 0.22, 0.19, 0.16, 0.14];
 
 export default defineControlPage({
-  summary: "Show compact trend lines with semantic tone states and optional area fill.",
+  summary: "Compact inline trend line powered by ui/chart Line/Area with semantic tones, gradient fill, and optional pointer/keyboard scrubbing.",
   code: [
     'import { UIArcSparkline } from "mygoui-tsx";',
     "",
     "<UIArcSparkline",
-    '  values={[18, 22, 20, 25, 24, 29, 31, 28]}',
+    "  values={values}",
+    '  label="Latency"',
     '  tone="success"',
-    '  label="Requests trend"',
+    "  area",
+    "  interactive",
     "/>",
   ].join("\n"),
   api: [
-    { name: "values", type: "Reactive<number[]>", defaultValue: "[]", description: "Trend points rendered without axes." },
-    { name: "tone / color", type: "FeedbackTone / Reactive<string>", defaultValue: "accent / —", description: "Semantic color state; color overrides with a token name or hex." },
-    { name: "width / height", type: "Reactive<number>", defaultValue: "responsive / 36", description: "Sparkline dimensions." },
-    { name: "area / showDot", type: "boolean", defaultValue: "true / true", description: "Soft area fill and end point dot." },
-    { name: "min / max", type: "Reactive<number>", defaultValue: "auto", description: "Optional explicit Y axis bounds." },
-    { name: "label", type: "Reactive<string>", defaultValue: "Sparkline", description: "Accessible name for the mini chart." },
+    { name: "values", type: "Reactive<number[]>", defaultValue: "[]", description: "Trend samples; non-finite values create gaps and show an em dash in the tooltip." },
+    { name: "tone / color", type: "BadgeTone / Reactive<string>", defaultValue: "neutral (Sky) / —", description: "Semantic color tone or custom stroke color." },
+    { name: "area / interactive", type: "boolean", defaultValue: "false", description: "Gradient area under line and pointer/keyboard selection scrubbing." },
+    { name: "width / height / labels", type: "number / string[]", defaultValue: "150 / 44 / —", description: "Sparkline dimensions and optional point labels for tooltips." },
+    { name: "formatValue / label", type: "function / Reactive<string>", defaultValue: "grouped number / Trend", description: "Tooltip value formatter and accessible name." },
   ],
-  keyboard: [{ keys: "Tab", description: "Sparklines are read-only; surrounding controls switch visual state." }],
-  accessibility: "Each sparkline exposes role=group with a descriptive label; captions and values are plain text.",
+  keyboard: [
+    { keys: "Left / Right / Home / End", description: "Scrub data points when Interactive is enabled." },
+    { keys: "Escape", description: "Clear active scrub selection." },
+  ],
+  accessibility: "Non-interactive sparklines are labelled trends; interactive sparklines focus and scrub with a floating tabular-nums tooltip.",
   related: ["Line chart", "Gauge", "Animated counter"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
-  const styleMode = signal("area");
-  return (
-    <Column style={{ w: "fill", maxW: 420, gap: 12, align: "start" }}>
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8, wrap: true }}>
-        <UIArcToggleGroup
-          label="Sparkline style"
-          items={[
-            { value: "area", label: "Area" },
-            { value: "line", label: "Line" },
-          ]}
-          value={styleMode}
-          style={{ w: "fit" }}
-        />
-        <Text style={stateStyle}>{() => "sparkline: " + styleMode.get()}</Text>
+  const { t } = previewContext(app);
+  const card = (title: string, value: string, delta: string, trend: "green" | "sky", values: number[], label: string, tone: "success" | "info") => (
+    <Column
+      style={(): import("@mygo-tsx/core").StyleSpec => ({
+        grow: 1,
+        minW: 220,
+        p: 16,
+        gap: 8,
+        radius: 26,
+        borderWidth: 1,
+        borderColor: t().border,
+        bg: t().surface,
+      })}
+    >
+      <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textSecondary, fontSize: 12, noWrap: true })}>{title}</Text>
+      <Row style={{ direction: "horizontal", align: "baseline", gap: 8 }}>
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().foreground, fontSize: 22, fontWeight: 500, fontFeatures: "tnum", letterSpacing: -0.5, noWrap: true })}>{value}</Text>
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: trend === "green" ? t().success : t().tones.sky, fontSize: 12, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>{delta}</Text>
       </Row>
-      <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-        {SERIES.map((item) => (
-          <Row
-            key={item.label}
-            style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 12 }}
-          >
-            <Column style={{ w: 98, gap: 1, shrink: 0 }}>
-              <Text style={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}>{item.label}</Text>
-              <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 600, fontFeatures: "tnum", noWrap: true })}>
-                {item.value}
-              </Text>
-            </Column>
-            <UIArcSparkline
-              label={item.label + " trend"}
-              values={item.series}
-              tone={item.tone}
-              width={168}
-              height={34}
-              area={() => styleMode.get() === "area"}
-            />
-          </Row>
-        ))}
-      </Column>
+      <UIArcSparkline label={label} values={values} tone={tone} area interactive width={190} height={46} />
+    </Column>
+  );
+  return (
+    <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "stretch", gap: 12, wrap: true }}>
+        {card("Requests / min", "12,480", "+14.2%", "green", REQUESTS, "Requests trend", "info")}
+        {card("Error rate", "0.14%", "-0.08%", "green", ERROR_RATE, "Error rate trend", "success")}
+      </Row>
     </Column>
   );
 });

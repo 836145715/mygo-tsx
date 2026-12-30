@@ -11,7 +11,7 @@ const ITEMS = [
 ];
 
 export default defineControlPage({
-  summary: "Drag a marquee rectangle across positioned items to select their intersection.",
+  summary: "Drag a clipped marquee across positioned items with Ctrl/Shift additive selection, Shift+Arrow ranges, Ctrl/Cmd+A and Escape.",
   code: [
     'import { HeadlessBoxSelect } from "mygoui-tsx";',
     "",
@@ -24,11 +24,13 @@ export default defineControlPage({
     { name: "width / height", type: "number", defaultValue: "340 / 190", description: "Container size in DIPs." },
   ],
   keyboard: [
+    { keys: "Arrow keys", description: "Move the active item across the grid." },
+    { keys: "Shift + Arrows", description: "Extend a range selection from the anchor item." },
     { keys: "Ctrl / Cmd + A", description: "Select every item." },
     { keys: "Escape", description: "Clear selection." },
     { keys: "Shift / Ctrl + drag", description: "Add marquee hits to the current selection." },
   ],
-  accessibility: "Role=listbox surface with role=option items reporting selected; marquee selection is pointer-driven.",
+  accessibility: "Role=listbox surface with role=option items reporting selected; marquee is clipped to the container; range selection via Shift+Arrows.",
   related: ["Data Grid", "Reorderable List", "Listbox"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

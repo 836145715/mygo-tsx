@@ -1,70 +1,365 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { HeadlessVirtualGrid } from "mygoui-tsx";
+import { Column, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { HeadlessVirtualGrid, UIArcButton, UIArcTreeView, type TreeNode } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-const TILES = Array.from({ length: 300 }, (_, i) => "Tile " + (i + 1));
+interface FileItem {
+  id: string;
+  name: string;
+  kind: "Design" | "Code" | "Doc";
+  size: string;
+  folder: string;
+}
+
+const FILES: FileItem[] = Array.from({ length: 160 }, (_, i) => {
+  const n = i + 1;
+  const kind = (["Design", "Code", "Doc"] as const)[i % 3];
+  const ext = kind === "Design" ? ".fig" : kind === "Code" ? ".tsx" : ".md";
+  return {
+    id: "f" + n,
+    name: "asset-" + String(n).padStart(3, "0") + ext,
+    kind,
+    size: 12 + ((i * 37) % 180) + " KB",
+    folder: i % 3 === 0 ? "design" : i % 3 === 1 ? "src" : "docs",
+  };
+});
+
+const FOLDERS: TreeNode[] = [
+  {
+    id: "workspace",
+    label: "Workspace",
+    children: [
+      { id: "design", label: "design" },
+      { id: "src", label: "src" },
+      { id: "docs", label: "docs" },
+    ],
+  },
+];
 
 export default defineControlPage({
-  summary: "Window a large tile grid with fixed row geometry and bounded cells.",
+  summary: "Workspace file grid with folder tree, shared selection, Grid/List density, F2 rename, and QuickPreview.",
   code: [
+    'import { signal } from "@mygo-tsx/core";',
     'import { HeadlessVirtualGrid } from "mygoui-tsx";',
     "",
-    '<HeadlessVirtualGrid items={tiles} columns={3} rowHeight={56} viewportHeight={168} label="Virtual grid" />',
+    '<HeadlessVirtualGrid items={files} columns={4} rowHeight={96} viewportHeight={288} label="Workspace files" />',
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<any[]>", defaultValue: "—", description: "Flat item array laid out row-major." },
-    { name: "columns / rowHeight", type: "number", defaultValue: "3 / 84", description: "Grid columns and fixed row height." },
-    { name: "viewportHeight / overscan", type: "number", defaultValue: "260 / 1", description: "Visible height and extra rows. Windowing follows controlled scrollOffset/keys because native ScrollView has no JS scroll callback yet." },
-    { name: "renderItem", type: "(item, index, state) => unknown", defaultValue: "text", description: "Custom tile renderer; offset/totalHeight state is reactive." },
+    { name: "items / columns / rowHeight", type: "Reactive<any[]> / number / number", defaultValue: "— / 3 / 84", description: "Flat item array laid out row-major with fixed row geometry." },
+    { name: "viewportHeight / overscan", type: "number", defaultValue: "260 / 1", description: "Visible height and extra rows. Window follows controlled scrollOffset/keys (native scroll-offset bridge gap remains)." },
+    { name: "renderItem / onKeyDown", type: "functions", defaultValue: "—", description: "Custom tile renderer and extra key handling after paging keys (F2 rename, Ctrl+A)." },
+    { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number>", defaultValue: "uncontrolled", description: "Controlled offset for programmatic paging." },
   ],
   keyboard: [
     { keys: "Arrow Up / Down", description: "Scroll by one row height." },
     { keys: "Page Up / Down", description: "Scroll by one viewport." },
-    { keys: "Home / End", description: "Jump to the first or last row." },
+    { keys: "F2", description: "Rename the single selected file." },
+    { keys: "Ctrl / Cmd + A", description: "Select all files." },
   ],
-  accessibility: "Role=grid with named gridcells; only rows intersecting the viewport are mounted.",
-  related: ["Virtual List", "Data Table", "Virtual list (UIArc)"],
+  accessibility: "Role=grid with named cells; selection and QuickPreview stay synchronized across Grid/List density switches.",
+  related: ["Virtual List", "Box Select", "Tree View"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { t, stateStyle } = previewContext(app);
+  const files = signal<FileItem[]>(FILES);
   const offset = signal(0);
-  return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
-      <HeadlessVirtualGrid
-        label="Virtual grid"
-        items={TILES}
-        columns={3}
-        rowHeight={56}
-        viewportHeight={168}
-        overscan={1}
-        gap={6}
-        scrollOffset={offset}
-        onScrollOffsetChange={(v) => offset.set(v)}
-        style={{ w: "fill", minW: 0 }}
-        viewportStyle={() => ({
-          w: "fill",
-          radius: 12,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surface,
-          overflow: "clip",
-        })}
-        itemStyle={() => ({
-          px: 8,
-          radius: 8,
-          fg: t().foreground,
-          fontSize: 12,
-          noWrap: true,
+  const folder = signal("workspace");
+  const selected = signal<string[]>(["f1"]);
+  const view = signal<"grid" | "list">("grid");
+  const editing = signal(false);
+  const draft = signal("");
+  const visibleFiles = () => {
+    const f = folder.get();
+    return f === "workspace" ? files.get() : files.get().filter((item) => item.folder === f);
+  };
+  const commitRename = () => {
+    const ids = selected.get();
+    if (ids.length !== 1) {
+      editing.set(false);
+      return;
+    }
+    const nextName = draft.get().trim();
+    if (nextName === "") {
+      editing.set(false);
+      return;
+    }
+    files.set(files.get().map((item) => (item.id === ids[0] ? { ...item, name: nextName } : item)));
+    editing.set(false);
+  };
+  const toggleSelect = (item: FileItem, event: any) => {
+    const mods = Array.isArray(event?.mods) ? event.mods.map(String) : [];
+    const additive = mods.includes("ctrl") || mods.includes("super") || mods.includes("shift");
+    const cur = selected.get();
+    if (additive) {
+      selected.set(cur.includes(item.id) ? cur.filter((id) => id !== item.id) : [...cur, item.id]);
+    } else {
+      selected.set([item.id]);
+    }
+  };
+  const treeSelected = () => folder.get();
+  const onGridKey = (e: any): boolean | void => {
+    const key = String(e.key || "");
+    const mods = Array.isArray(e.mods) ? e.mods.map(String) : [];
+    if (key === "f2") {
+      const ids = selected.get();
+      const target = files.get().find((f) => f.id === ids[0]);
+      if (ids.length === 1 && target && !editing.get()) {
+        draft.set(target.name);
+        editing.set(true);
+        return true;
+      }
+      return false;
+    }
+    if (key === "a" && (mods.includes("ctrl") || mods.includes("super"))) {
+      selected.set(visibleFiles().map((item) => item.id));
+      return true;
+    }
+    return false;
+  };
+  const renderListRow = (item: FileItem): unknown => {
+    const isSelected = (): boolean => selected.get().includes(item.id);
+    return (
+      <Row
+        role="button"
+        label={item.name}
+        onClick={(e: any) => toggleSelect(item, e)}
+        style={(): import("@mygo-tsx/core").StyleSpec => ({
           direction: "horizontal",
           align: "center",
-          justify: "center",
-          bg: t().surfaceMuted,
+          justify: "spaceBetween",
+          w: "fill",
+          minW: 0,
+          h: "fill",
+          px: 10,
+          gap: 8,
+          radius: 8,
           borderWidth: 1,
-          borderColor: t().border,
+          borderColor: isSelected() ? t().accent : "#00000000",
+          bg: isSelected() ? t().accentSubtle : "#00000000",
+          cursor: "pointer",
+          hover: { bg: isSelected() ? t().accentSubtle : t().surfaceMuted },
         })}
-      />
+      >
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().foreground, fontSize: 13, noWrap: true })}>{item.name}</Text>
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textMuted, fontSize: 12, fontFeatures: "tnum", noWrap: true })}>{item.kind + " · " + item.size}</Text>
+      </Row>
+    );
+  };
+  const renderGridTile = (item: FileItem): unknown => {
+    const isSelected = (): boolean => selected.get().includes(item.id);
+    return (
+      <Row
+        role="button"
+        label={item.name}
+        onClick={(e: any) => toggleSelect(item, e)}
+        style={(): import("@mygo-tsx/core").StyleSpec => ({
+          direction: "vertical",
+          align: "start",
+          justify: "center",
+          w: "fill",
+          minW: 0,
+          h: "fill",
+          minH: 0,
+          p: 10,
+          gap: 4,
+          radius: 10,
+          borderWidth: 1,
+          borderColor: isSelected() ? t().accent : t().border,
+          bg: isSelected() ? t().accentSubtle : t().surfaceMuted,
+          cursor: "pointer",
+          hover: { borderColor: isSelected() ? t().accent : t().borderStrong },
+        })}
+      >
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textMuted, fontSize: 11, fontWeight: 500, noWrap: true })}>{item.kind}</Text>
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>{item.name}</Text>
+        <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textSecondary, fontSize: 12, fontFeatures: "tnum", noWrap: true })}>{item.size}</Text>
+      </Row>
+    );
+  };
+  return (
+    <Column style={{ w: "fill", maxW: 820, gap: 10, align: "start" }}>
+      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 12 }}>
+        <Column style={{ w: 190, minW: 170, gap: 8, shrink: 0 }}>
+          <UIArcTreeView
+            label="Folders"
+            items={FOLDERS}
+            defaultExpanded={["workspace"]}
+            selected={treeSelected}
+            onSelectionChange={(id) => {
+              folder.set(id);
+              offset.set(0);
+            }}
+            style={{ w: "fill" }}
+          />
+        </Column>
+        <Column style={{ grow: 1, minW: 0, gap: 8 }}>
+          <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
+            <UIArcButton
+              label="Grid view"
+              text="Grid"
+              variant="secondary"
+              size="small"
+              onClick={() => view.set("grid")}
+            />
+            <UIArcButton
+              label="List view"
+              text="List"
+              variant="secondary"
+              size="small"
+              onClick={() => view.set("list")}
+            />
+            <UIArcButton
+              label="Rename selected"
+              text="Rename"
+              variant="secondary"
+              size="small"
+              disabled={() => selected.get().length !== 1}
+              onClick={() => {
+                const ids = selected.get();
+                const target = files.get().find((f) => f.id === ids[0]);
+                if (target) {
+                  draft.set(target.name);
+                  editing.set(true);
+                }
+              }}
+            />
+            <Text style={stateStyle}>
+              {() => (view.get() === "grid" ? "grid · 4 columns" : "list · 1 column") + " · " + selected.get().length + " selected"}
+            </Text>
+          </Row>
+          <Show when={editing}>
+            <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8 }}>
+              <Input
+                label="Rename file"
+                value={draft}
+                onChange={(e: any) => draft.set(e.value === undefined ? "" : String(e.value))}
+                onSubmit={() => commitRename()}
+                style={(): import("@mygo-tsx/core").StyleSpec => ({
+                  w: 240,
+                  h: 34,
+                  minH: 34,
+                  px: 10,
+                  radius: 10,
+                  borderWidth: 1,
+                  borderColor: t().foreground,
+                  bg: t().surface,
+                  fg: t().foreground,
+                  fontSize: 13,
+                })}
+              />
+              <UIArcButton label="Save rename" text="Save" variant="primary" size="small" onClick={commitRename} />
+            </Row>
+          </Show>
+          <Show
+            when={() => view.get() === "grid"}
+            fallback={
+              <HeadlessVirtualGrid
+                label="Workspace files"
+                items={() => visibleFiles()}
+                columns={1}
+                rowHeight={44}
+                viewportHeight={288}
+                overscan={2}
+                gap={4}
+                scrollOffset={offset}
+                onScrollOffsetChange={(v) => offset.set(v)}
+                onKeyDown={(e: any) => onGridKey(e)}
+                style={{ w: "fill", minW: 0 }}
+                viewportStyle={(): import("@mygo-tsx/core").StyleSpec => ({
+                  w: "fill",
+                  minW: 0,
+                  radius: 16,
+                  borderWidth: 1,
+                  borderColor: t().border,
+                  bg: t().surface,
+                  p: 6,
+                  overflow: "clip",
+                })}
+                itemStyle={(): import("@mygo-tsx/core").StyleSpec => ({
+                  w: "fill",
+                  minW: 0,
+                  h: "fill",
+                  minH: 0,
+                  bg: "#00000000",
+                })}
+                renderItem={(item: FileItem) => renderListRow(item)}
+              />
+            }
+          >
+            <HeadlessVirtualGrid
+              label="Workspace files"
+              items={() => visibleFiles()}
+              columns={4}
+              rowHeight={96}
+              viewportHeight={288}
+              overscan={1}
+              gap={6}
+              scrollOffset={offset}
+              onScrollOffsetChange={(v) => offset.set(v)}
+              onKeyDown={(e: any) => onGridKey(e)}
+              style={{ w: "fill", minW: 0 }}
+              viewportStyle={(): import("@mygo-tsx/core").StyleSpec => ({
+                w: "fill",
+                minW: 0,
+                radius: 16,
+                borderWidth: 1,
+                borderColor: t().border,
+                bg: t().surface,
+                p: 6,
+                overflow: "clip",
+              })}
+              itemStyle={(): import("@mygo-tsx/core").StyleSpec => ({
+                w: "fill",
+                minW: 0,
+                h: "fill",
+                minH: 0,
+                bg: "#00000000",
+              })}
+              renderItem={(item: FileItem) => renderGridTile(item)}
+            />
+          </Show>
+        </Column>
+        <Column
+          style={(): import("@mygo-tsx/core").StyleSpec => ({
+            w: 190,
+            minW: 170,
+            shrink: 0,
+            p: 12,
+            gap: 8,
+            radius: 16,
+            borderWidth: 1,
+            borderColor: t().border,
+            bg: t().surface,
+            align: "start",
+          })}
+        >
+          <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textMuted, fontSize: 11, fontWeight: 500, noWrap: true })}>QuickPreview</Text>
+          <QuickPreview files={files} selected={selected} t={t} />
+        </Column>
+      </Row>
       <Text style={stateStyle}>{() => "virtual-grid offset: " + offset.get()}</Text>
     </Column>
   );
 });
+
+function QuickPreview(props: {
+  files: { get: () => FileItem[] };
+  selected: { get: () => string[] };
+  t: () => any;
+}): unknown {
+  const item = () => {
+    const ids = props.selected.get();
+    if (ids.length !== 1) return null;
+    return props.files.get().find((f) => f.id === ids[0]) || null;
+  };
+  return (
+    <Column style={(): import("@mygo-tsx/core").StyleSpec => ({ gap: 4, w: "fill", minW: 0 })}>
+      <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: props.t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>
+        {() => (item() ? item()!.name : props.selected.get().length + " files selected")}
+      </Text>
+      <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: props.t().textSecondary, fontSize: 12, noWrap: true })}>
+        {() => (item() ? item()!.kind + " · " + item()!.size + " · " + item()!.folder : "Select a single file to preview")}
+      </Text>
+    </Column>
+  );
+}

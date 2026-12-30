@@ -26,6 +26,14 @@ export interface DataGridProps {
   rowKey?: (row: any, index: number) => string | number;
   label?: Reactive<string>;
   selectionMode?: "none" | "single" | "multi" | "checkbox";
+  /** Row height in DIPs (default 34). */
+  rowHeight?: number;
+  /** Header row height in DIPs (default 34). */
+  headerHeight?: number;
+  /** Draw subtle 1px row dividers (default false). */
+  showDividers?: boolean;
+  /** Divider color token/hex used when showDividers is true. */
+  dividerColor?: string;
   selected?: Reactive<string[]>;
   defaultSelected?: string[];
   onSelectionChange?: (keys: string[]) => void;
@@ -112,6 +120,8 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
   const loading = () => Boolean(readReactive(props.loading, false));
   const loadingLabel = () => (props.loadingLabel !== undefined ? strOf(props.loadingLabel) : "Loading...");
   const emptyLabel = () => (props.emptyLabel !== undefined ? strOf(props.emptyLabel) : "No rows");
+  const rowHeight = () => Math.max(24, Number(props.rowHeight ?? 34) || 34);
+  const headerHeight = () => Math.max(24, Number(props.headerHeight ?? 34) || 34);
   const sortCtrl = useValueControl<DataGridSort | null>({
     value: props.sort,
     defaultValue: props.defaultSort ?? null,
@@ -303,8 +313,20 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
     align: "center",
     justify: col.align === "center" ? "center" : col.align === "end" ? "end" : "start",
     px: 8,
-    h: 34,
-    minH: 34,
+    h: rowHeight(),
+    minH: rowHeight(),
+    gap: 4,
+  });
+  const headerCellBase = (col: DataGridColumn): StyleSpec => ({
+    w: col.width ?? "fill",
+    minW: col.width ?? 0,
+    shrink: col.width ? 0 : 1,
+    direction: "horizontal",
+    align: "center",
+    justify: col.align === "center" ? "center" : col.align === "end" ? "end" : "start",
+    px: 8,
+    h: headerHeight(),
+    minH: headerHeight(),
     gap: 4,
   });
   return (
@@ -320,15 +342,31 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
         role="row"
         label="Header row"
         style={() => ({
+          position: "relative",
           direction: "horizontal",
           align: "center",
           w: "fill",
           minW: 0,
+          h: headerHeight(),
+          minH: headerHeight(),
           gap: 0,
           shrink: 0,
           ...resolveStyle(props.headerStyle),
         })}
       >
+        <Show when={() => props.showDividers === true}>
+          <Box
+            style={() => ({
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              h: 1,
+              minH: 1,
+              bg: props.dividerColor || "#00000000",
+            })}
+          />
+        </Show>
         <Show when={hasCheckboxes}>
           <Box
             role="columnheader"
@@ -337,8 +375,8 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
               w: 36,
               minW: 36,
               shrink: 0,
-              h: 34,
-              minH: 34,
+              h: headerHeight(),
+              minH: headerHeight(),
               direction: "horizontal",
               align: "center",
               justify: "center",
@@ -387,7 +425,7 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
                 role="columnheader"
                 label={col.header}
                 style={() => ({
-                  ...cellBase(col),
+                  ...headerCellBase(col),
                   ...resolveStyle(props.headerCellStyle?.(col)),
                 })}
               >
@@ -398,7 +436,7 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
                 role="columnheader"
                 label={col.header}
                 style={() => ({
-                  ...cellBase(col),
+                  ...headerCellBase(col),
                   borderWidth: 0,
                   ...resolveStyle(props.headerCellStyle?.(col)),
                 })}
@@ -429,13 +467,14 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
               role="row"
               label={entry.key}
               style={() => ({
+                position: "relative",
                 direction: "horizontal",
                 align: "center",
                 w: "fill",
                 minW: 0,
                 gap: 0,
-                h: 34,
-                minH: 34,
+                h: rowHeight(),
+                minH: rowHeight(),
                 shrink: 0,
                 ...resolveStyle(props.rowStyle?.(entry.row, entry.index, rowState)),
               })}
@@ -448,8 +487,8 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
                     w: 36,
                     minW: 36,
                     shrink: 0,
-                    h: 34,
-                    minH: 34,
+                    h: rowHeight(),
+                    minH: rowHeight(),
                     direction: "horizontal",
                     align: "center",
                     justify: "center",
@@ -526,6 +565,19 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
                   );
                 }}
               </For>
+              <Show when={() => props.showDividers === true}>
+                <Box
+                  style={() => ({
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    h: 1,
+                    minH: 1,
+                    bg: props.dividerColor || "#00000000",
+                  })}
+                />
+              </Show>
             </Row>
           );
         }}

@@ -1,77 +1,67 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcLineChart, UIArcToggleGroup } from "mygoui-tsx";
+import { Column } from "@mygo-tsx/core";
+import { UIArcLineChart } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const POINTS = [
+  { label: "Mon, May 5", axisLabel: "May 5", values: { requests: 1420, cached: 980 } },
+  { label: "Tue, May 6", axisLabel: "May 6", values: { requests: 1860, cached: 1240 } },
+  { label: "Wed, May 7", axisLabel: "May 7", values: { requests: 1690, cached: 1180 } },
+  { label: "Thu, May 8", axisLabel: "May 8", values: { requests: 2340, cached: 1620 } },
+  { label: "Fri, May 9", axisLabel: "May 9", values: { requests: 2780, cached: 2050 } },
+  { label: "Sat, May 10", axisLabel: "May 10", values: { requests: 2190, cached: 1710 } },
+  { label: "Sun, May 11", axisLabel: "May 11", values: { requests: 2950, cached: 2290 } },
+];
 
-const TRENDS: Record<string, { revenue: number[]; forecast: number[] }> = {
-  "30d": {
-    revenue: [42, 48, 45, 52, 61, 58, 66, 72, 70, 78, 84, 90],
-    forecast: [40, 44, 47, 50, 55, 60, 63, 68, 72, 76, 80, 86],
-  },
-  "90d": {
-    revenue: [120, 128, 135, 130, 142, 150, 158, 154, 168, 176, 184, 196],
-    forecast: [118, 124, 130, 136, 140, 148, 152, 160, 166, 172, 180, 188],
-  },
-};
+const SERIES = [
+  { key: "requests", label: "Total traffic" },
+  { key: "cached", label: "Cache hits", dashed: true },
+];
 
 export default defineControlPage({
-  summary: "Compare multiple time series with lines, optional area fill, axes, legend and point selection.",
+  summary: "Multi-series line and gradient area chart built on native beta.13 ui/chart Plot, Monotone curves, Oklab palette, interactive legend, and TooltipFollowsPointer.",
   code: [
-    'import { signal } from "@mygo-tsx/core";',
     'import { UIArcLineChart } from "mygoui-tsx";',
     "",
-    "const series = signal([",
-    '  { name: "Revenue", values: [42, 48, 45, 52, 61], area: true },',
-    '  { name: "Forecast", values: [40, 44, 47, 50, 55] },',
-    "]);",
+    "const points = [",
+    '  { label: "Mon, May 5", axisLabel: "May 5", values: { requests: 1420, cached: 980 } },',
+    '  { label: "Tue, May 6", axisLabel: "May 6", values: { requests: 1860, cached: 1240 } },',
+    "];",
     "",
-    '<UIArcLineChart series={series} labels={["Jan", "Feb", "Mar", "Apr", "May"]} label="Revenue trend" />',
+    "<UIArcLineChart",
+    "  data={points}",
+    "  series={[",
+    '    { key: "requests", label: "Total traffic" },',
+    '    { key: "cached", label: "Cache hits", dashed: true },',
+    "  ]}",
+    '  title="Gateway Throughput"',
+    '  subtitle="Last 7 days across global edge PoPs"',
+    '  unit="req/s"',
+    "  height={220}",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "series", type: "Reactive<UIArcLineChartSeries[]>", defaultValue: "[]", description: "Named numerical series; set area true per series to fill below the line." },
-    { name: "labels / colors", type: "Reactive<string[]>", defaultValue: "— / palette", description: "X-axis category labels and optional token/hex series palette." },
-    { name: "width / height", type: "Reactive<number>", defaultValue: "responsive / 230", description: "Chart dimensions; width follows the window by default." },
-    { name: "area / showGrid / showPoints / showLegend", type: "boolean", defaultValue: "false / true / true / true", description: "Visual feature toggles." },
-    { name: "tooltip / onSelect", type: "boolean / (index) => void", defaultValue: "true / —", description: "Pointer selection readout and callback." },
-    { name: "formatValue / formatLabel", type: "function", defaultValue: "compact number", description: "Axis and tooltip formatters." },
+    { name: "data / series", type: "UIArcLinePoint[] / UIArcLineChartSeries[]", defaultValue: "[]", description: "Time points with per-series values and series definitions (key, label, dashed, area, color)." },
+    { name: "curve", type: '"monotone" | "linear"', defaultValue: "monotone for >2 points", description: "Monotone cubic curve (default) or straight linear segments." },
+    { name: "hideLegend / onHover", type: "boolean / (index) => void", defaultValue: "false / —", description: "Hide series toggle pills or observe the scrubbed point index." },
+    { name: "unit / formatValue", type: "string / (value) => string", defaultValue: '"" / grouped number', description: "Tooltip value unit suffix and custom formatter." },
+    { name: "height / width / title / subtitle", type: "number / Reactive<string>", defaultValue: "220 / responsive", description: "Plot height, card width and chart shell heading copy." },
   ],
-  keyboard: [{ keys: "Pointer move", description: "Hover across the plot to select the nearest point." }],
-  accessibility: "The chart exposes role=group named by label; the legend lists series names and the selection readout states index values.",
+  keyboard: [
+    { keys: "Left / Right / Home / End", description: "Scrub data points across the plot area." },
+    { keys: "Escape", description: "Clear active scrub selection." },
+  ],
+  accessibility: "The chart exposes role=group named by label; legend pills are buttons with checked state and the plot area scrubs points with a floating tooltip.",
   related: ["Bar chart", "Sparkline", "Donut chart"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const range = signal("30d");
-  return (
-    <Column style={{ w: "fill", maxW: 560, gap: 12, align: "start" }}>
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8, wrap: true }}>
-        <UIArcToggleGroup
-          label="Trend range"
-          items={[
-            { value: "30d", label: "30d" },
-            { value: "90d", label: "90d" },
-          ]}
-          value={range}
-          style={{ w: "fit" }}
-        />
-        <Text style={stateStyle}>{() => "range: " + range.get()}</Text>
-      </Row>
-      <UIArcLineChart
-        label="Revenue trend"
-        title="Revenue vs forecast"
-        subtitle="Monthly recurring revenue (k)"
-        series={() => {
-          const data = TRENDS[range.get()] || TRENDS["30d"];
-          return [
-            { name: "Revenue", values: data.revenue, area: true },
-            { name: "Forecast", values: data.forecast },
-          ];
-        }}
-        labels={LABELS}
-        formatValue={(v) => "$" + Math.round(v) + "k"}
-      />
-    </Column>
-  );
-});
+}, (_props: ControlPreviewProps): unknown => (
+  <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+    <UIArcLineChart
+      label="Gateway Throughput"
+      title="Gateway Throughput"
+      subtitle="Last 7 days across global edge PoPs"
+      data={POINTS}
+      series={SERIES}
+      unit="req/s"
+      height={220}
+    />
+  </Column>
+));

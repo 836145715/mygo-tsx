@@ -37,6 +37,7 @@ import donutChart from "./donut-chart";
 import sparkline from "./sparkline";
 import gauge from "./gauge";
 import activityHeatmap from "./activity-heatmap";
+import scrollArea from "./scroll-area";
 
 export * from "../controls/types";
 
@@ -79,4 +80,5 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "gauge": gauge,
   "activity-heatmap": activityHeatmap,
   "text-morph": textMorph,
+  "scroll-area": scrollArea,
 };

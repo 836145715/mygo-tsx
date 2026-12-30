@@ -1,76 +1,45 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcDonutChart, UIArcToggleGroup } from "mygoui-tsx";
+import { Column } from "@mygo-tsx/core";
+import { UIArcDonutChart } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const DATASETS: Record<string, Array<{ label: string; value: number }>> = {
-  devices: [
-    { label: "Desktop", value: 54.2 },
-    { label: "Mobile", value: 38.6 },
-    { label: "Tablet", value: 12.4 },
-    { label: "Other", value: 4.8 },
-  ],
-  regions: [
-    { label: "North America", value: 46.5 },
-    { label: "Europe", value: 34.2 },
-    { label: "Asia Pacific", value: 21.8 },
-    { label: "Latin America", value: 7.5 },
-  ],
-};
+const CHANNELS = [
+  { key: "direct", label: "Direct", value: 4820 },
+  { key: "organic", label: "Organic search", value: 3190 },
+  { key: "referral", label: "Referral", value: 1640 },
+  { key: "social", label: "Social", value: 950 },
+];
 
 export default defineControlPage({
-  summary: "Break a total into proportional ring segments with a centered value and legend.",
+  summary: "Proportional ring chart powered by ui/chart Pie, Sector, and SliceAt with centered tabular-nums readout, hover lift, and interactive legend.",
   code: [
     'import { UIArcDonutChart } from "mygoui-tsx";',
     "",
-    '<UIArcDonutChart',
-    '  label="Traffic mix"',
-    '  centerLabel="Sessions"',
-    '  data={[',
-    '    { label: "Desktop", value: 54.2 },',
-    '    { label: "Mobile", value: 38.6 },',
-    '    { label: "Tablet", value: 12.4 },',
-    "  ]}",
-    '  formatValue={(v) => v.toFixed(1) + "k"}',
+    "<UIArcDonutChart",
+    "  data={slices}",
+    '  title="Traffic by channel"',
+    '  totalLabel="Visits"',
     "/>",
   ].join("\n"),
   api: [
-    { name: "data", type: "Reactive<UIArcDonutSegment[]>", defaultValue: "[]", description: "Named segments; non-positive values are omitted." },
-    { name: "size / thickness / gap", type: "number", defaultValue: "180 / 26 / 1.5", description: "Outer diameter, ring thickness and gap between segments in degrees." },
-    { name: "centerLabel / centerValue", type: "Reactive<string>", defaultValue: "Total / formatted sum", description: "Center overlay copy." },
-    { name: "colors", type: "Reactive<string[]>", defaultValue: "palette", description: "Optional token/hex segment palette." },
-    { name: "showLegend / showValues / showCenter", type: "boolean", defaultValue: "true", description: "Legend, legend values and center readout toggles." },
-    { name: "formatValue", type: "(value) => string", defaultValue: "compact number", description: "Formats legend values and the default center total." },
+    { name: "data", type: "UIArcDonutSegment[]", defaultValue: "[]", description: "Named slices with positive values; non-positive slices stay in the legend with 0 share." },
+    { name: "size / thickness", type: "number", defaultValue: "196 / 24", description: "Ring outer diameter and stroke thickness." },
+    { name: "totalLabel / unit", type: "string", defaultValue: 'Total / ""', description: "Center resting label and value suffix." },
+    { name: "hideLegend / formatValue", type: "boolean / (value) => string", defaultValue: "false / grouped number", description: "Hide the interactive breakdown list or customise value formatting." },
   ],
-  keyboard: [{ keys: "Tab", description: "Donut charts are read-only; switch datasets with the surrounding controls." }],
-  accessibility: "The chart exposes role=group named by label; the center total and legend values are visible text nodes.",
+  keyboard: [
+    { keys: "Tab", description: "Move between legend toggle buttons." },
+    { keys: "Enter / Space", description: "Toggle a focused legend slice on or off." },
+  ],
+  accessibility: "Role=group chart shell; the ring is labelled, and legend rows are buttons with checked state exposing slice values and shares.",
   related: ["Line chart", "Bar chart", "Progress circle & Spinner"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const dataset = signal("devices");
-  return (
-    <Column style={{ w: "fill", maxW: 560, gap: 12, align: "start" }}>
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8, wrap: true }}>
-        <UIArcToggleGroup
-          label="Donut dataset"
-          items={[
-            { value: "devices", label: "Devices" },
-            { value: "regions", label: "Regions" },
-          ]}
-          value={dataset}
-          style={{ w: "fit" }}
-        />
-        <Text style={stateStyle}>{() => "dataset: " + dataset.get()}</Text>
-      </Row>
-      <UIArcDonutChart
-        label="Traffic mix"
-        title="Traffic mix"
-        subtitle="Sessions by segment (k)"
-        data={() => DATASETS[dataset.get()] || DATASETS.devices}
-        centerLabel="Sessions"
-        formatValue={(v) => v.toFixed(1) + "k"}
-      />
-    </Column>
-  );
-});
+}, (_props: ControlPreviewProps): unknown => (
+  <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+    <UIArcDonutChart
+      label="Acquisition Channels"
+      title="Acquisition Channels"
+      subtitle="Hover a slice or click legend rows to toggle"
+      data={CHANNELS}
+      totalLabel="Sessions"
+    />
+  </Column>
+));

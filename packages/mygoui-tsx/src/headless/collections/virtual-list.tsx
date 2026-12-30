@@ -30,6 +30,16 @@ export interface VirtualListProps {
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  /** Row role for accessible rows (omitted by default). */
+  rowRole?: "listitem" | "option";
+  /** Accessible row name resolver. */
+  rowLabel?: (item: any, index: number) => string;
+  /** Row activation callback. */
+  onRowClick?: (item: any, index: number) => void;
+  /** Draw subtle 1px row dividers (default false). */
+  showDividers?: boolean;
+  /** Divider color token/hex used when showDividers is true. */
+  dividerColor?: string;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -209,7 +219,11 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
             <For each={visibleEntries} key={(entry: VirtualRowEntry) => entry.key}>
               {(entry: VirtualRowEntry) => (
                 <Row
+                  role={props.rowRole}
+                  label={props.rowLabel ? () => props.rowLabel!(entry.item, entry.index) : undefined}
+                  onClick={props.onRowClick ? () => props.onRowClick!(entry.item, entry.index) : undefined}
                   style={() => ({
+                    position: "relative",
                     direction: "horizontal",
                     align: "center",
                     w: "fill",
@@ -225,6 +239,19 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
                   ) : (
                     <Text style={props.itemStyle}>{itemText(entry.item, entry.index)}</Text>
                   )}
+                  <Show when={() => props.showDividers === true}>
+                    <Box
+                      style={() => ({
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        h: 1,
+                        minH: 1,
+                        bg: props.dividerColor || "#00000000",
+                      })}
+                    />
+                  </Show>
                 </Row>
               )}
             </For>

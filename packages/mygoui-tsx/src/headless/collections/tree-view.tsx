@@ -36,6 +36,20 @@ export interface HeadlessTreeViewProps {
   contentStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
+  /** Indent per depth level in DIPs (default 14). */
+  indentSize?: number;
+  /** Leading padding before the first depth level (default 4). */
+  basePadding?: number;
+  /** Gap between indicator and label cell (default 2). */
+  rowGap?: number;
+  /** Draw 1px ancestor guide lines for nested rows. */
+  showGuides?: boolean;
+  /** Offset of the first guide line from the row start (default 17). */
+  guideOffset?: number;
+  /** Height of each guide line in DIPs (default row height). */
+  guideHeight?: number;
+  /** Style for each guide line (background color etc.). */
+  guideStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -206,15 +220,38 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
           return (
             <Row
               style={() => ({
+                position: "relative",
                 direction: "horizontal",
                 align: "center",
                 w: "fill",
                 minW: 0,
-                gap: 2,
-                pl: 4 + entry.depth * 14,
+                gap: props.rowGap === undefined ? 2 : props.rowGap,
+                pl:
+                  (props.basePadding === undefined ? 4 : props.basePadding) +
+                  entry.depth * (props.indentSize === undefined ? 14 : props.indentSize),
                 ...resolveStyle(props.contentStyle),
               })}
             >
+              {props.showGuides
+                ? Array.from({ length: entry.depth }).map((_, level) => (
+                    <Box
+                      key={"guide-" + level}
+                      style={() => ({
+                        position: "absolute",
+                        left:
+                          (props.guideOffset === undefined ? 17 : props.guideOffset) +
+                          level * (props.indentSize === undefined ? 14 : props.indentSize),
+                        top: 0,
+                        w: 1,
+                        minW: 1,
+                        h: props.guideHeight === undefined ? "fill" : props.guideHeight,
+                        shrink: 0,
+                        bg: "#00000000",
+                        ...resolveStyle(props.guideStyle),
+                      })}
+                    />
+                  ))
+                : null}
               {entry.hasChildren ? (
                 <ButtonBase
                   label={() => (isExpanded(node.id) ? "Collapse " : "Expand ") + (strOf(node.label) || node.id)}
