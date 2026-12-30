@@ -1097,9 +1097,6 @@ function Column(props = {}) {
 function Row(props = {}) {
   return host("Row", props);
 }
-function ScrollView(props = {}) {
-  return host("ScrollView", props);
-}
 function TitleBar(props = {}) {
   return host("TitleBar", props);
 }
@@ -1155,6 +1152,109 @@ function Input(props = {}) {
   }
   delete p.children;
   return host("Input", p);
+}
+
+// packages/core/src/scroll.ts
+function finiteNumber(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+function parseOffset(v) {
+  if (!v || typeof v !== "object") return null;
+  const x = v.x;
+  const y = v.y;
+  if (!finiteNumber(x) || !finiteNumber(y)) return null;
+  return { x, y };
+}
+function parseSize(v) {
+  if (!v || typeof v !== "object") return null;
+  const width = v.width;
+  const height = v.height;
+  if (!finiteNumber(width) || !finiteNumber(height)) return null;
+  return { width, height };
+}
+function parseEdges(v) {
+  if (!v || typeof v !== "object") return null;
+  const top = v.top === true;
+  const bottom = v.bottom === true;
+  const left = v.left === true;
+  const right = v.right === true;
+  const atStart = typeof v.atStart === "boolean" ? v.atStart : !top && !left;
+  const atEnd = typeof v.atEnd === "boolean" ? v.atEnd : !bottom && !right;
+  return { top, bottom, left, right, atStart, atEnd };
+}
+function parseBridgeScrollMetrics(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || v.valid !== true) return null;
+    const offset = parseOffset(v.offset);
+    const viewport = parseSize(v.viewport);
+    const content = parseSize(v.content);
+    const edges = parseEdges(v.edges);
+    const maxOffset = parseOffset(v.maxOffset) || { x: 0, y: 0 };
+    if (!offset || !viewport || !content || !edges) return null;
+    return {
+      offset,
+      maxOffset,
+      viewport,
+      content,
+      edges,
+      scrolling: v.scrolling === true
+    };
+  } catch (_) {
+    return null;
+  }
+}
+function sameScrollOffset(a, b) {
+  return !!a && !!b && a.x === b.x && a.y === b.y;
+}
+function sameScrollSize(a, b) {
+  return !!a && !!b && a.width === b.width && a.height === b.height;
+}
+function sameScrollEdges(a, b) {
+  return !!a && !!b && a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right && a.atStart === b.atStart && a.atEnd === b.atEnd;
+}
+
+// packages/core/src/components/scroll.ts
+function takeSignal(p, key) {
+  const v = p[key];
+  delete p[key];
+  return isSignalLike(v) ? v : null;
+}
+function ScrollView(props = {}) {
+  const p = { ...props };
+  const offsetSig = takeSignal(p, "scrollOffset");
+  const viewportSig = takeSignal(p, "viewportSize");
+  const contentSig = takeSignal(p, "contentSize");
+  const edgesSig = takeSignal(p, "edges");
+  if (offsetSig || viewportSig || contentSig || edgesSig) {
+    const userHandler = typeof p.onScrollMetrics === "function" ? p.onScrollMetrics : null;
+    p.onScrollMetrics = (event) => {
+      if (event && typeof event === "object") {
+        if (offsetSig && event.offset && !sameScrollOffset(offsetSig.get(), event.offset)) {
+          offsetSig.set({ x: event.offset.x, y: event.offset.y });
+        }
+        if (viewportSig && event.viewport && !sameScrollSize(viewportSig.get(), event.viewport)) {
+          viewportSig.set({ width: event.viewport.width, height: event.viewport.height });
+        }
+        if (contentSig && event.content && !sameScrollSize(contentSig.get(), event.content)) {
+          contentSig.set({ width: event.content.width, height: event.content.height });
+        }
+        if (edgesSig && event.edges && !sameScrollEdges(edgesSig.get(), event.edges)) {
+          edgesSig.set({
+            top: event.edges.top,
+            bottom: event.edges.bottom,
+            left: event.edges.left,
+            right: event.edges.right,
+            atStart: event.edges.atStart,
+            atEnd: event.edges.atEnd
+          });
+        }
+      }
+      if (userHandler) userHandler(event);
+    };
+  }
+  return host("ScrollView", p);
 }
 
 // packages/core/src/components/controls.ts
@@ -1455,7 +1555,10 @@ import {
   focusNode as bridgeFocusNode,
   setChangedNode as bridgeSetChangedNode,
   nodeBounds as bridgeNodeBounds,
-  scrollIntoView as bridgeScrollIntoView
+  scrollIntoView as bridgeScrollIntoView,
+  scrollTo as bridgeScrollTo,
+  scrollBy as bridgeScrollBy,
+  scrollMetrics as bridgeScrollMetrics
 } from "__mygo_bridge";
 function parseBridgeBounds(raw) {
   if (typeof raw !== "string" || raw === "") return null;
@@ -1510,6 +1613,28 @@ var NodeHandleImpl = class {
       bridgeScrollIntoView(this.id, options);
     } catch (err) {
       reportError(err);
+    }
+  }
+  scrollTo(options) {
+    try {
+      bridgeScrollTo(this.id, options || {});
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  scrollBy(options) {
+    try {
+      bridgeScrollBy(this.id, options || {});
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  getScrollMetrics() {
+    try {
+      return parseBridgeScrollMetrics(bridgeScrollMetrics(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
     }
   }
 };

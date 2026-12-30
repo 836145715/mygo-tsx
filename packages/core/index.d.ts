@@ -89,6 +89,101 @@ export interface ScrollIntoViewOptions {
   animation?: AnimationSpec;
 }
 
+export interface ScrollOffset {
+  x: number;
+  y: number;
+}
+
+export interface ScrollSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * Scroll edge reachability (DIPs, 0.5 DIP tolerance). top/bottom/left/right
+ * are true when more content lies beyond that edge (top: content above the
+ * viewport, bottom: content below, left/right along X); atStart/atEnd are true
+ * when no content is hidden before/after the current offset on either axis.
+ */
+export interface ScrollEdges {
+  top: boolean;
+  bottom: boolean;
+  left: boolean;
+  right: boolean;
+  atStart: boolean;
+  atEnd: boolean;
+}
+
+/** Last-frame scroll metrics of a scroll container (DIPs). */
+export interface ScrollMetrics {
+  /** Current offset from the content start. */
+  offset: ScrollOffset;
+  /** Maximum reachable offset (content - viewport, clamped at 0). */
+  maxOffset: ScrollOffset;
+  /** Visible viewport box size. */
+  viewport: ScrollSize;
+  /** Content extent: viewport + maxOffset (scrollWidth/scrollHeight semantics). */
+  content: ScrollSize;
+  edges: ScrollEdges;
+  /** True while a native animated scrollTo glide is in progress. */
+  scrolling: boolean;
+}
+
+export interface ScrollToOptions {
+  /** Target X offset in DIPs, "end" for the horizontal end, or omitted to keep X. */
+  x?: number | "end";
+  /** Target Y offset in DIPs, "end" for the vertical end, or omitted to keep Y. */
+  y?: number | "end";
+  /** Scroll smoothly with the native spring (MyGo honors reduced motion). */
+  animated?: boolean;
+  /** Declarative animation spec; takes precedence over animated. */
+  animation?: AnimationSpec;
+}
+
+export interface ScrollByOptions {
+  /** Horizontal delta in DIPs (default 0). */
+  x?: number;
+  /** Vertical delta in DIPs (default 0). */
+  y?: number;
+  /** Scroll smoothly with the native spring (MyGo honors reduced motion). */
+  animated?: boolean;
+  /** Declarative animation spec; takes precedence over animated. */
+  animation?: AnimationSpec;
+}
+
+export interface ScrollFadeOptions {
+  /** Maximum fade depth in DIPs (default 28). */
+  size?: number;
+  /**
+   * "reachable" (default) fades only edges with content beyond them;
+   * "always" keeps the configured edges faded regardless of scroll state.
+   */
+  mode?: "reachable" | "always";
+  /** Edges that may fade: all (default), none, vertical, horizontal or a side list. */
+  edges?: "all" | "none" | "vertical" | "horizontal" | Array<"top" | "bottom" | "left" | "right">;
+  /** Set false to disable fading. */
+  enabled?: boolean;
+}
+
+export type ScrollFadeSpec =
+  | boolean
+  | number
+  | "reachable"
+  | "always"
+  | "none"
+  | "vertical"
+  | "horizontal"
+  | ScrollFadeOptions;
+
+export interface ScrollMetricsEvent extends EventPayload {
+  offset: ScrollOffset;
+  maxOffset: ScrollOffset;
+  viewport: ScrollSize;
+  content: ScrollSize;
+  edges: ScrollEdges;
+  scrolling: boolean;
+}
+
 /**
  * Cross-node reference accepted by LabelledBy/DescribedBy props: a numeric node
  * ID, a NodeHandle, a RefObject holding one, or an array of these.
@@ -116,6 +211,19 @@ export interface NodeHandle {
   bounds(): NodeBounds | null;
   /** Scroll the element into view (native ui.Element.ScrollIntoView). */
   scrollIntoView(options?: ScrollIntoViewOptions): void;
+  /**
+   * Scroll this scroll container (native ui.Element.ScrollTo). Missing axes
+   * keep their current offset; "end" reaches the scroll end; animated uses
+   * the native spring and honors reduced motion.
+   */
+  scrollTo(options: ScrollToOptions): void;
+  /** Scroll this scroll container by DIP deltas (tracked ScrollView). */
+  scrollBy(options: ScrollByOptions): void;
+  /**
+   * Last-frame scroll metrics (offset/viewport/content/edges), or null before
+   * the first layout frame. Cached on the UI thread; no frame loop.
+   */
+  getScrollMetrics(): ScrollMetrics | null;
 }
 
 export interface RefObject<T = NodeHandle> {
@@ -705,6 +813,36 @@ export interface ScrollViewProps extends CommonProps {
   keepScrollbars?: Reactive<boolean>;
   /** Optional per-container scroll bar style override. */
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  /**
+   * Generic edge fades. true or a number sets the depth (default 28 DIPs);
+   * an object selects mode ("reachable" default or "always" static), size and
+   * edges. Reactive values are supported. Implemented with native gradient
+   * masks so it works over any background and honors reduced motion.
+   */
+  fadeEdges?: Reactive<ScrollFadeSpec>;
+  /**
+   * Keep the content end in view as content grows or the viewport shrinks
+   * (native ui.Element.FollowEnd). Enabling is one-way while mounted.
+   */
+  followEnd?: Reactive<boolean>;
+  /** Write-back signal receiving the scroll offset (native-driven, coalesced). */
+  scrollOffset?: Signal<ScrollOffset>;
+  /** Write-back signal receiving the viewport size (DIPs). */
+  viewportSize?: Signal<ScrollSize>;
+  /** Write-back signal receiving the content extent (DIPs). */
+  contentSize?: Signal<ScrollSize>;
+  /** Write-back signal receiving edge reachability (top/bottom/left/right/atStart/atEnd). */
+  edges?: Signal<ScrollEdges>;
+  /** Fired when the scroll offset changes (once initially, then coalesced per frame). */
+  onScroll?: (event: ScrollMetricsEvent) => void;
+  /** Fired when any metric (offset/viewport/content/edges/scrolling) changes. */
+  onScrollMetrics?: (event: ScrollMetricsEvent) => void;
+  /** Fired when edge reachability changes. */
+  onEdgesChange?: (event: ScrollMetricsEvent) => void;
+  /** Fired when the viewport size changes. */
+  onViewportChange?: (event: ScrollMetricsEvent) => void;
+  /** Fired when the content extent changes. */
+  onContentChange?: (event: ScrollMetricsEvent) => void;
 }
 
 export type TrackSpec =
