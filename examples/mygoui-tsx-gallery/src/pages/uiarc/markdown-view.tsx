@@ -1,48 +1,47 @@
-import { Column, Text } from "@mygo-tsx/core";
-import { UIArcMarkdownView } from "mygoui-tsx";
+import { Column } from "@mygo-tsx/core";
+import { UIArcMarkdownView, UIArcSurface } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const SOURCE = [
-  "# Release notes",
-  "",
-  "UIArc adds **feedback, viewers and collaboration** components built on tokens.",
-  "",
-  "- Headings, lists and quotes",
-  "- Inline `code` and **bold** emphasis",
-  "- Fenced code blocks",
-  "",
-  "> Every component follows the active light/dark palette.",
-  "",
-  "```tsx",
-  'import { UIArcMarkdownView } from "mygoui-tsx";',
-  "```",
-].join("\n");
+const DOC = `# Architecture Overview
+
+Built on **MyGo beta.13** native layout with *Oklab* color mixing and \`TypeScale\` metrics.
+
+> [!TIP]
+> Theme tokens adapt automatically between Light and Dark modes.
+
+| Module | Role | Status |
+| --- | --- | --- |
+| Tokens | Oklab light & dark palette | Ready |
+| DiffViewer | Virtualized side-by-side diff | Ready |
+
+\`\`\`go
+kit.MarkdownView(doc, kit.MarkdownOptions{})
+\`\`\`
+`;
 
 export default defineControlPage({
-  summary: "Render headings, emphasis, lists, quotes and code from markdown text.",
+  summary: "Native beta.13 ui/markdown parser and renderer styled with mygoui typography, Oklab code tokens, tables, and alerts.",
   code: [
-    'import { UIArcMarkdownView } from "mygoui-tsx";',
-    "",
-    'const source = "# Release notes\\n\\n- Token-based\\n- Theme aware";',
-    "",
-    "<UIArcMarkdownView source={source} />",
+    "<UIArcMarkdownView",
+    "  source={markdownSource}",
+    "  wrapCode",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "source", type: "Reactive<string>", defaultValue: "—", description: "Markdown text parsed into headings, lists, quotes, code and paragraphs." },
-    { name: "children", type: "string | (() => string)", defaultValue: "—", description: "Alternative source when passed as children." },
-    { name: "label", type: "Reactive<string>", defaultValue: "Markdown view", description: "Accessible container name." },
+    { name: "UIArcMarkdownView", type: "(source, options)", defaultValue: "—", description: "Renders complete Markdown document." },
+    { name: "UIArcMarkdownStream / MarkdownTheme", type: "(source, done, options)", defaultValue: "—", description: "Streams incoming Markdown tokens smoothly until done and exposes the theme tokens." },
+    { name: "wrapCode / preserveLineBreaks", type: "boolean", defaultValue: "false", description: "Wrap code fences or keep soft breaks." },
   ],
-  keyboard: [{ keys: "Tab", description: "Markdown content is read-only." }],
-  accessibility: "Headings keep their visual hierarchy and lists use bullet/number text; content stays selectable by readers.",
+  keyboard: [{ keys: "Tab", description: "Markdown content is read-only; links and task checkboxes remain keyboard reachable." }],
+  accessibility: "Headings keep their visual hierarchy, tables expose labelled cells, and alerts keep a readable title plus body.",
   related: ["Code block & Snippet", "Diff viewer", "Card & Surface"],
 }, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
+  void props;
   return (
-    <Column style={{ w: "fill", maxW: 480, gap: 10, align: "start" }}>
-      <UIArcMarkdownView source={SOURCE} label="Release notes" />
-      <Text style={stateStyle}>{() => "markdown: rendered"}</Text>
+    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
+      <UIArcSurface padding={20} radius={26} style={{ w: "fill" }}>
+        <UIArcMarkdownView source={DOC} wrapCode label="Architecture overview" />
+      </UIArcSurface>
     </Column>
   );
 });

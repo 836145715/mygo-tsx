@@ -1,5 +1,6 @@
 import { Column, Row, Text } from "@mygo-tsx/core";
-import { UIArcCallout, UIArcSnippet } from "mygoui-tsx";
+import type { StyleSpec } from "@mygo-tsx/core";
+import { UIArcCallout } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
@@ -21,7 +22,25 @@ export default defineControlPage({
   related: ["Alert", "Banner", "Card & Surface"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle } = previewContext(app);
+  const { stateStyle, t } = previewContext(app);
+  const tokenChip = (text: string) => (
+    <Text
+      style={(): StyleSpec => ({
+        fontFamily: "monospace",
+        fontSize: 12.5,
+        noWrap: true,
+        px: 6,
+        py: 2,
+        radius: 6,
+        borderWidth: 1,
+        borderColor: t().border,
+        bg: t().surfaceMuted,
+        fg: t().foreground,
+      })}
+    >
+      {text}
+    </Text>
+  );
   return (
     <Column style={{ w: "fill", maxW: 440, gap: 12, align: "start" }}>
       <UIArcCallout
@@ -38,9 +57,9 @@ export default defineControlPage({
       <UIArcCallout tone="warning" title="Migration note">
         <Row style={{ direction: "horizontal", gap: 6, align: "center", wrap: true }}>
           <Text style={{ fontSize: 13, lineHeight: 1.45, noWrap: true }}>Replace legacy gradients with</Text>
-          <UIArcSnippet>surface</UIArcSnippet>
+          {tokenChip("surface")}
           <Text style={{ fontSize: 13, lineHeight: 1.45, noWrap: true }}>and</Text>
-          <UIArcSnippet>accent</UIArcSnippet>
+          {tokenChip("accent")}
           <Text style={{ fontSize: 13, lineHeight: 1.45, noWrap: true }}>tokens.</Text>
         </Row>
       </UIArcCallout>

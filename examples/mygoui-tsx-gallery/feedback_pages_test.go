@@ -210,7 +210,9 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("code-block-and-snippet", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "code-block-and-snippet")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("snippet: inline") && tt.HasText("UIArcCodeBlock") && tt.HasExactText("surfaceMuted")
+			return tt.HasText("go run ./cmd/gallery") &&
+				tt.HasExactText("main.go") &&
+				tt.HasExactText("WhenReady")
 		}, "code block mount")
 		closeLabPage(t, ins, tt)
 	})
@@ -274,7 +276,7 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("json-viewer", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "json-viewer")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("json: 6 top-level keys") && tt.HasText("mygo-tsx") && tt.HasText("features")
+			return tt.HasExactText("Cluster status JSON") && tt.HasText("edge-gateway") && tt.HasText("4096")
 		}, "json-viewer mount")
 		closeLabPage(t, ins, tt)
 	})
@@ -282,9 +284,10 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("markdown-view", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "markdown-view")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("markdown: rendered") &&
-				tt.HasExactText("Release notes") &&
-				tt.HasText("feedback, viewers and collaboration")
+			return tt.HasExactText("Architecture Overview") &&
+				tt.HasText("MyGo beta.13") &&
+				tt.HasText("Oklab light & dark palette") &&
+				tt.HasText("Ready")
 		}, "markdown-view mount")
 		closeLabPage(t, ins, tt)
 	})
@@ -292,7 +295,10 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("diff-viewer", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "diff-viewer")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("diff: +2 -1") && tt.HasText("control: 18") && tt.HasText("badge: 6")
+			return tt.HasExactText("Config diff") &&
+				tt.HasExactText("server.go") &&
+				tt.HasExactText("+12") &&
+				tt.HasExactText("-4")
 		}, "diff-viewer mount")
 		closeLabPage(t, ins, tt)
 	})
@@ -300,18 +306,16 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("log-viewer", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "log-viewer")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("logs: 3") && tt.HasText("Server listening on :8080")
+			return tt.HasText("Runtime logs") &&
+				tt.HasText("loading Oklab theme tokens (Neutral)") &&
+				tt.HasText("edge-gateway listening on 0.0.0.0:8443")
 		}, "log-viewer mount")
-		if err := tt.Click("Add error"); err != nil {
+		if err := tt.Click("Append info line"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("logs: 4") && tt.HasText("Disk almost full")
-		}, "log-viewer added")
-		if err := tt.Click("Reset logs"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("logs: 3") }, "log-viewer reset")
+			return tt.HasText("processed batch #6 in 12ms")
+		}, "log-viewer appended")
 		closeLabPage(t, ins, tt)
 	})
 

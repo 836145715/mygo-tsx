@@ -1,48 +1,63 @@
-import { Column, Row, Text } from "@mygo-tsx/core";
+import { Column } from "@mygo-tsx/core";
 import { UIArcCodeBlock, UIArcSnippet } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const SAMPLE = [
-  'import { signal } from "@mygo-tsx/core";',
-  'import { UIArcCodeBlock } from "mygoui-tsx";',
-  "",
-  'const code = signal("const ready = true;");',
-  "",
-  '<UIArcCodeBlock filename="example.tsx" language="tsx" code={code} />',
-].join("\n");
+const MAIN_GO = `package main
+
+import (
+	kit "github.com/Cyenoch/mygoui/uiarc"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(kit.WindowOptions(kit.WindowChrome{
+			Title:   "Hello mygoui",
+			Content: ui.View(func() { kit.Button("Click me", kit.ButtonOptions{}) }),
+		}))
+	})
+	_ = mygo.App.Run()
+}`;
 
 export default defineControlPage({
-  summary: "Present source code in a framed block with inline snippet chips.",
+  summary: "Syntax-highlighted CodeBlock powered by mygo/ui/syntax and single-line Snippet command bar.",
   code: [
-    'import { UIArcCodeBlock, UIArcSnippet } from "mygoui-tsx";',
+    '<UIArcSnippet command="go get github.com/Cyenoch/mygoui" prefix="$" notifyToast />',
     "",
-    '<UIArcCodeBlock filename="example.tsx" language="tsx" code={source} />',
-    '<Text>Mount with <UIArcSnippet>ThemeProvider</UIArcSnippet></Text>',
+    '<UIArcCodeBlock',
+    '  code={sourceCode}',
+    '  filename="main.go"',
+    '  language="go"',
+    "  lineNumbers",
+    "  lineNumbersToggle",
+    "  notifyToast",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "code", type: "Reactive<string>", defaultValue: "—", description: "Source text split into lines." },
-    { name: "filename / language", type: "Reactive<string>", defaultValue: "example.tsx / tsx", description: "Header metadata." },
-    { name: "showLineNumbers / maxHeight", type: "boolean / number", defaultValue: "true / 240", description: "Line gutter and scroll height." },
+    { name: "filename / language", type: "string", defaultValue: "—", description: "Header label and tokenizer language selector." },
+    { name: "lineNumbers / lineNumbersToggle", type: "boolean", defaultValue: "false", description: "Initial gutter visibility and interactive # toggle." },
+    { name: "highlightLines / maxLines", type: "number[] / number", defaultValue: "—", description: "Emphasized rows and Show-all collapse threshold." },
   ],
-  keyboard: [{ keys: "Tab", description: "Scrollable code regions are reachable; text is read-only." }],
-  accessibility: "Code blocks are labelled groups with the filename in the header; snippets keep inline text flow.",
+  keyboard: [
+    { keys: "Tab", description: "Code and command bars are focusable; header buttons expose Copy code and Toggle line numbers." },
+  ],
+  accessibility: "Code blocks are labelled groups named after the filename or language; line numbers are unselectable gutter text.",
   related: ["JSON viewer", "Markdown view", "Diff viewer"],
 }, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle, bodyStyle } = previewContext(app);
+  void props;
   return (
-    <Column style={{ w: "fill", maxW: 480, gap: 12, align: "start" }}>
-      <UIArcCodeBlock code={SAMPLE} filename="feedback.tsx" language="tsx" caption="Equivalent TSX" />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <Text style={bodyStyle}>Import with</Text>
-        <UIArcSnippet>import {"{ UIArcCodeBlock }"} from "mygoui-tsx"</UIArcSnippet>
-      </Row>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <Text style={bodyStyle}>Token</Text>
-        <UIArcSnippet tone="accent">surfaceMuted</UIArcSnippet>
-        <Text style={stateStyle}>{() => "snippet: inline"}</Text>
-      </Row>
+    <Column style={{ w: "fill", maxW: 560, gap: 12, align: "start" }}>
+      <UIArcSnippet command="go run ./cmd/gallery" prefix="$" notifyToast />
+      <UIArcCodeBlock
+        code={MAIN_GO}
+        filename="main.go"
+        language="go"
+        lineNumbers
+        lineNumbersToggle
+        highlightLines={[11]}
+        notifyToast
+      />
     </Column>
   );
 });

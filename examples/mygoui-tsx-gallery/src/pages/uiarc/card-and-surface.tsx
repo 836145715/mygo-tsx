@@ -1,5 +1,6 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcBadge, UIArcButton, UIArcCard, UIArcSnippet, UIArcSurface } from "mygoui-tsx";
+import type { StyleSpec } from "@mygo-tsx/core";
+import { UIArcBadge, UIArcButton, UIArcCard, UIArcSurface } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
@@ -22,7 +23,7 @@ export default defineControlPage({
   related: ["Expandable card", "Surface", "Callout"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle, bodyStyle } = previewContext(app);
+  const { stateStyle, bodyStyle, t } = previewContext(app);
   const clicks = signal(0);
   return (
     <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
@@ -34,7 +35,22 @@ export default defineControlPage({
       >
         <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
           <UIArcBadge tone="success" dot>Healthy</UIArcBadge>
-          <UIArcSnippet>us-east-1</UIArcSnippet>
+          <Text
+            style={(): StyleSpec => ({
+              fontFamily: "monospace",
+              fontSize: 12.5,
+              noWrap: true,
+              px: 6,
+              py: 2,
+              radius: 6,
+              borderWidth: 1,
+              borderColor: t().border,
+              bg: t().surfaceMuted,
+              fg: t().foreground,
+            })}
+          >
+            us-east-1
+          </Text>
         </Row>
         <Text style={bodyStyle}>{() => "All replicas are reporting ready."}</Text>
       </UIArcCard>
