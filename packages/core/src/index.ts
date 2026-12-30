@@ -13,6 +13,9 @@ export { __mygo_tsx_meta__, Fragment } from "./meta";
 export { onCleanup, signal, effect, memo, batch } from "./reactive";
 export type { Signal } from "./reactive";
 
+export { createContext, useContext } from "./context";
+export type { Context } from "./context";
+
 export { jsx, jsxs, jsxDEV, widget } from "./jsx";
 
 export * from "./components/basic";
@@ -21,6 +24,9 @@ export * from "./components/overlays";
 export * from "./components/theme";
 export * from "./components/graphics";
 export * from "./components/controlflow";
+
+export { useTheme, useTokens, useThemeToken } from "./theme-context";
+export type { ThemeScopeValue } from "./theme-context";
 
 export { windowSize } from "./window";
 export type { WindowSize } from "./window";

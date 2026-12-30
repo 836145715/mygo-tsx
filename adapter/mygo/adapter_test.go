@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestCompileStyleExtendedProperties(t *testing.T) {
@@ -219,6 +220,78 @@ func TestRecomputeThemeAccentSpacingKeyAndInherit(t *testing.T) {
 		if err := a.recomputeTheme(r, fail); err == nil {
 			t.Fatalf("bad palette accepted: %#v", badPalette)
 		}
+	}
+}
+
+func TestRecomputeThemeCustomTokensAndMotion(t *testing.T) {
+	a := NewAdapter(Options{})
+	fail := func(msg string) error { return errors.New(msg) }
+	rec := newRecord(1, "ThemeProvider", 1)
+	rec.props["theme"] = "dark"
+	rec.props["tokens"] = map[string]any{"brand": "#112233", "size": float64(4)}
+	rec.props["extendPalette"] = map[string]any{"size": float64(8), "extra": "x"}
+	if err := a.recomputeTheme(rec, fail); err != nil {
+		t.Fatal(err)
+	}
+	th := rec.theme().Peek()
+	if th == nil {
+		t.Fatal("derived theme missing")
+	}
+	tokens, ok := LookupThemeTokens(th)
+	if !ok || tokens["brand"] != "#112233" || tokens["size"] != float64(8) || tokens["extra"] != "x" {
+		t.Fatalf("LookupThemeTokens = (%#v,%v)", tokens, ok)
+	}
+	if _, ok := LookupThemeTokens(ui.DarkTheme()); ok {
+		t.Fatal("base theme unexpectedly carries custom tokens")
+	}
+	for _, bad := range []any{"nope", []any{1}} {
+		r := newRecord(2, "ThemeProvider", 1)
+		r.props["theme"] = "light"
+		r.props["tokens"] = bad
+		if err := a.recomputeTheme(r, fail); err == nil {
+			t.Fatalf("bad tokens accepted: %#v", bad)
+		}
+	}
+	cases := []struct {
+		props map[string]any
+		want  ui.MotionSetting
+		bad   bool
+	}{
+		{map[string]any{}, ui.MotionSystem, false},
+		{map[string]any{"motion": "system"}, ui.MotionSystem, false},
+		{map[string]any{"motion": "reduced"}, ui.MotionReduced, false},
+		{map[string]any{"motion": "full"}, ui.MotionFull, false},
+		{map[string]any{"reduceMotion": true}, ui.MotionReduced, false},
+		{map[string]any{"reduceMotion": false}, ui.MotionSystem, false},
+		{map[string]any{"reduceMotion": true, "motion": "full"}, ui.MotionReduced, false},
+		{map[string]any{"motion": "wobble"}, ui.MotionSystem, true},
+		{map[string]any{"reduceMotion": "yes"}, ui.MotionSystem, true},
+	}
+	for i, tc := range cases {
+		got, err := parseThemeMotion(tc.props)
+		if tc.bad {
+			if err == nil {
+				t.Fatalf("case %d accepted bad motion: %#v", i, tc.props)
+			}
+			continue
+		}
+		if err != nil || got != tc.want {
+			t.Fatalf("case %d parseThemeMotion = (%v,%v), want %v", i, got, err, tc.want)
+		}
+	}
+	// applyProp stores valid motion/reduceMotion props on ThemeProvider and
+	// rejects them on other node types.
+	mrec := newRecord(3, "ThemeProvider", 1)
+	if err := a.applyProp(mrec, "reduceMotion", true); err != nil {
+		t.Fatalf("apply reduceMotion: %v", err)
+	}
+	if mrec.props["reduceMotion"] != true {
+		t.Fatalf("reduceMotion prop not stored: %#v", mrec.props["reduceMotion"])
+	}
+	dev := NewAdapter(Options{DevMode: true})
+	other := newRecord(4, "Box", 1)
+	if err := dev.applyProp(other, "motion", "reduced"); err == nil {
+		t.Fatal("motion accepted on non-ThemeProvider")
 	}
 }
 

@@ -3,6 +3,7 @@
 import { Fragment } from "./meta";
 import { For, Show, Dynamic } from "./components/controlflow";
 import { StoreProvider as StoreProviderImpl } from "./store";
+import { contextForProvider } from "./context";
 
 export function host(type: string, props: any): any {
   return { kind: "host", type, props: props || {} };
@@ -46,6 +47,17 @@ export function jsx(type: any, props: any, key?: any): any {
   }
   if (type === StoreProviderImpl) {
     return StoreProviderImpl({ ...(props || {}), key });
+  }
+  const ctx = contextForProvider(type);
+  if (ctx) {
+    const p = props || {};
+    return {
+      kind: "context",
+      context: ctx,
+      value: p.value,
+      children: p.children,
+      key: key !== undefined ? key : p.key,
+    };
   }
   if (typeof type === "function") {
     return { kind: "component", component: type, props: props || {}, key };

@@ -16,6 +16,42 @@ export interface Signal<T> {
 
 export function signal<T>(initial: T, opts?: { equals?: (a: T, b: T) => boolean }): Signal<T>;
 
+// ---------------------------------------------------------------------------
+// Generic Context / Provider / useContext scoped values
+
+export interface Context<T> {
+  readonly defaultValue: T;
+  /** Provider JSX component supplying `value` to descendants (value may be a getter or Signal). */
+  Provider: (props?: { value?: Reactive<T>; children?: unknown; key?: string | number }) => unknown;
+}
+
+/** Create a lightweight context whose nearest Provider supplies its value. */
+export function createContext<T>(defaultValue: T): Context<T>;
+/** Read the nearest Provider value for ctx during component render/setup. */
+export function useContext<T>(ctx: Context<T>): T;
+
+// ---------------------------------------------------------------------------
+// Theme scopes and custom semantic tokens
+
+/** Theme scope value supplied by ThemeProvider/ThemeScope to descendants. */
+export interface ThemeScopeValue {
+  readonly theme: "light" | "dark" | "inherit";
+  readonly accent?: string;
+  readonly spacing?: number;
+  readonly palette?: Record<string, string | number>;
+  /** Flattened custom tokens (own + ancestor scopes), reactive on access. */
+  readonly tokens: Readonly<Record<string, unknown>>;
+  /** Look up one custom token merged from this scope and its ancestors. */
+  token<T = unknown>(name: string): T | undefined;
+}
+
+/** Current nearest theme scope (defaults outside a ThemeProvider). */
+export function useTheme(): ThemeScopeValue;
+/** Custom semantic tokens from the nearest theme scope (reactive proxy). */
+export function useTokens(): Readonly<Record<string, unknown>>;
+/** Read one custom token from the nearest theme scope. */
+export function useThemeToken<T = unknown>(name: string): T | undefined;
+
 export interface WindowSize {
   width: number;
   height: number;
@@ -822,6 +858,17 @@ export interface ThemeProviderProps extends CommonProps {
    * focusRingWidth, focusRingOffset, radius, fontSize).
    */
   palette?: Reactive<Record<string, string | number>>;
+  /**
+   * Custom semantic tokens available to descendants via useTokens() /
+   * useTheme().token(name) (and attached to the native theme extension).
+   */
+  tokens?: Reactive<Record<string, unknown>>;
+  /** Alias/additional token map merged after `tokens` (later entries win). */
+  extendPalette?: Reactive<Record<string, unknown>>;
+  /** Window motion mode ("system" follows the desktop, "reduced"/"full" override). */
+  motion?: Reactive<"system" | "reduced" | "full">;
+  /** Convenience boolean mapping true -> reduced, false -> full motion. */
+  reduceMotion?: Reactive<boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -895,6 +942,8 @@ export function Menu(props?: MenuProps): unknown;
 export function Toast(props?: ToastProps): unknown;
 export function Shortcut(props?: ShortcutProps): unknown;
 export function ThemeProvider(props?: ThemeProviderProps): unknown;
+/** Subtree-scoped alias of ThemeProvider (same props; nested scopes inherit). */
+export function ThemeScope(props?: ThemeProviderProps): unknown;
 
 export function Show(props: ShowProps): unknown;
 export function For<T>(props: ForProps<T>): unknown;

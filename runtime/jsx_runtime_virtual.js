@@ -24,6 +24,11 @@ function reportError(err) {
 // packages/core/src/bridge-ops.ts
 import { batchCommit as bridgeBatchCommit } from "__mygo_bridge";
 
+// packages/core/src/text.ts
+function isSignalLike(v) {
+  return !!v && typeof v === "object" && typeof v.get === "function" && typeof v.set === "function";
+}
+
 // packages/core/src/metrics.ts
 var runtimeMetrics = {
   enabled: false,
@@ -142,6 +147,29 @@ var Owner = class {
 };
 var rootOwner = new Owner();
 
+// packages/core/src/context.ts
+var providerContexts = /* @__PURE__ */ new WeakMap();
+function createContext(defaultValue) {
+  const ctx = {
+    defaultValue,
+    Provider: null
+  };
+  const provider = (props = {}) => ({
+    kind: "context",
+    context: ctx,
+    value: props.value,
+    children: props.children,
+    key: props.key
+  });
+  providerContexts.set(provider, ctx);
+  ctx.Provider = provider;
+  return ctx;
+}
+function contextForProvider(type) {
+  if (typeof type !== "function") return null;
+  return providerContexts.get(type) || null;
+}
+
 // packages/core/src/components/controlflow.ts
 function Show(props = {}) {
   return {
@@ -217,6 +245,17 @@ function jsx(type, props, key) {
   if (type === StoreProvider) {
     return StoreProvider({ ...props || {}, key });
   }
+  const ctx = contextForProvider(type);
+  if (ctx) {
+    const p = props || {};
+    return {
+      kind: "context",
+      context: ctx,
+      value: p.value,
+      children: p.children,
+      key: key !== void 0 ? key : p.key
+    };
+  }
   if (typeof type === "function") {
     return { kind: "component", component: type, props: props || {}, key };
   }
@@ -227,6 +266,109 @@ function jsx(type, props, key) {
 }
 var jsxs = jsx;
 var jsxDEV = jsx;
+
+// packages/core/src/theme-context.ts
+var ThemeContext = createContext(null);
+var scopeParents = /* @__PURE__ */ new WeakMap();
+var scopeTokenReaders = /* @__PURE__ */ new WeakMap();
+function readReactive(value) {
+  if (value === void 0 || value === null) return void 0;
+  if (typeof value === "function") return value();
+  if (isSignalLike(value)) return value.get();
+  if (typeof value === "object" && typeof value.get === "function") return value.get();
+  return value;
+}
+function readMap(value) {
+  const resolved = readReactive(value);
+  if (!resolved || typeof resolved !== "object" || Array.isArray(resolved)) return void 0;
+  return resolved;
+}
+function resolveTokenValue(value) {
+  if (typeof value === "function") return value();
+  if (value && typeof value === "object" && typeof value.get === "function" && typeof value.set === "function") {
+    return value.get();
+  }
+  return value;
+}
+function createTokensProxy(scope) {
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop !== "string") return void 0;
+        return scope.token(prop);
+      },
+      has(_target, prop) {
+        if (typeof prop !== "string") return false;
+        return scope.token(prop) !== void 0;
+      },
+      ownKeys() {
+        const keys = /* @__PURE__ */ new Set();
+        const seen = /* @__PURE__ */ new Set();
+        for (let cur = scope; cur && !seen.has(cur); cur = scopeParents.get(cur) || null) {
+          seen.add(cur);
+          const reader = scopeTokenReaders.get(cur);
+          const map = reader ? reader() : void 0;
+          if (map) for (const key of Object.keys(map)) keys.add(key);
+        }
+        return Array.from(keys);
+      },
+      getOwnPropertyDescriptor(_target, prop) {
+        if (typeof prop !== "string") return void 0;
+        const value = scope.token(prop);
+        if (value === void 0) return void 0;
+        return { configurable: true, enumerable: true, value, writable: false };
+      }
+    }
+  );
+}
+function createThemeScope(parent, props) {
+  const ownTokens = () => {
+    const primary = readMap(props.tokens);
+    const extended = readMap(props.extendPalette);
+    if (!primary && !extended) return void 0;
+    if (!primary) return extended;
+    if (!extended) return primary;
+    return { ...primary, ...extended };
+  };
+  const scope = {
+    get theme() {
+      const mode = readReactive(props.theme);
+      if (mode === "light" || mode === "dark") return mode;
+      return parent ? parent.theme : "inherit";
+    },
+    get accent() {
+      const value = readReactive(props.accent);
+      if (typeof value === "string" && value !== "") return value;
+      return parent ? parent.accent : void 0;
+    },
+    get spacing() {
+      const value = readReactive(props.spacing);
+      if (typeof value === "number" && Number.isFinite(value)) return value;
+      return parent ? parent.spacing : void 0;
+    },
+    get palette() {
+      const own = readMap(props.palette);
+      const inherited = parent ? parent.palette : void 0;
+      if (!own) return inherited;
+      if (!inherited) return own;
+      return { ...inherited, ...own };
+    },
+    tokens: null,
+    token(name) {
+      const own = ownTokens();
+      if (own && Object.prototype.hasOwnProperty.call(own, name)) {
+        return resolveTokenValue(own[name]);
+      }
+      return parent ? parent.token(name) : void 0;
+    }
+  };
+  scopeParents.set(scope, parent);
+  scopeTokenReaders.set(scope, ownTokens);
+  scope.tokens = createTokensProxy(scope);
+  return scope;
+}
+var defaultScope = createThemeScope(null, {});
 
 // packages/core/src/window.ts
 import {

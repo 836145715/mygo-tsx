@@ -403,7 +403,7 @@ var Effect = class {
     const prevComp = currentComputation;
     const prevOwner = currentOwner;
     currentComputation = this;
-    currentOwner = this.simple ? null : this.runOwner;
+    currentOwner = this.simple ? this.owner : this.runOwner;
     try {
       this.fn();
     } catch (err) {
@@ -507,6 +507,58 @@ function flushDirtyEffectsForTests() {
       eff.run();
     }
   }
+}
+
+// packages/core/src/context.ts
+var providerContexts = /* @__PURE__ */ new WeakMap();
+var ownerContexts = /* @__PURE__ */ new WeakMap();
+function createContext(defaultValue) {
+  const ctx = {
+    defaultValue,
+    Provider: null
+  };
+  const provider = (props = {}) => ({
+    kind: "context",
+    context: ctx,
+    value: props.value,
+    children: props.children,
+    key: props.key
+  });
+  providerContexts.set(provider, ctx);
+  ctx.Provider = provider;
+  return ctx;
+}
+function contextForProvider(type) {
+  if (typeof type !== "function") return null;
+  return providerContexts.get(type) || null;
+}
+function setOwnerContext(owner, ctx, value) {
+  let map = ownerContexts.get(owner);
+  if (!map) {
+    map = /* @__PURE__ */ new Map();
+    ownerContexts.set(owner, map);
+  }
+  map.set(ctx, value);
+}
+function lookupContext(ctx) {
+  let owner = getCurrentOwner();
+  while (owner) {
+    const map = ownerContexts.get(owner);
+    if (map && map.has(ctx)) return map.get(ctx);
+    owner = owner.parent;
+  }
+  return ctx.defaultValue;
+}
+function useContext(ctx) {
+  return lookupContext(ctx);
+}
+function isReactiveContextValue(value) {
+  return typeof value === "function" || isSignalLike(value);
+}
+function resolveContextValue(value) {
+  if (typeof value === "function") return value();
+  if (isSignalLike(value)) return value.get();
+  return value;
 }
 
 // packages/core/src/components/controlflow.ts
@@ -1007,6 +1059,17 @@ function jsx(type, props, key) {
   if (type === StoreProvider) {
     return StoreProvider({ ...props || {}, key });
   }
+  const ctx = contextForProvider(type);
+  if (ctx) {
+    const p = props || {};
+    return {
+      kind: "context",
+      context: ctx,
+      value: p.value,
+      children: p.children,
+      key: key !== void 0 ? key : p.key
+    };
+  }
   if (typeof type === "function") {
     return { kind: "component", component: type, props: props || {}, key };
   }
@@ -1182,9 +1245,134 @@ function Shortcut(props = {}) {
   return host("Shortcut", { ...props });
 }
 
+// packages/core/src/theme-context.ts
+var ThemeContext = createContext(null);
+var scopeParents = /* @__PURE__ */ new WeakMap();
+var scopeTokenReaders = /* @__PURE__ */ new WeakMap();
+function readReactive(value) {
+  if (value === void 0 || value === null) return void 0;
+  if (typeof value === "function") return value();
+  if (isSignalLike(value)) return value.get();
+  if (typeof value === "object" && typeof value.get === "function") return value.get();
+  return value;
+}
+function readMap(value) {
+  const resolved = readReactive(value);
+  if (!resolved || typeof resolved !== "object" || Array.isArray(resolved)) return void 0;
+  return resolved;
+}
+function resolveTokenValue(value) {
+  if (typeof value === "function") return value();
+  if (value && typeof value === "object" && typeof value.get === "function" && typeof value.set === "function") {
+    return value.get();
+  }
+  return value;
+}
+function createTokensProxy(scope) {
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop !== "string") return void 0;
+        return scope.token(prop);
+      },
+      has(_target, prop) {
+        if (typeof prop !== "string") return false;
+        return scope.token(prop) !== void 0;
+      },
+      ownKeys() {
+        const keys = /* @__PURE__ */ new Set();
+        const seen = /* @__PURE__ */ new Set();
+        for (let cur = scope; cur && !seen.has(cur); cur = scopeParents.get(cur) || null) {
+          seen.add(cur);
+          const reader = scopeTokenReaders.get(cur);
+          const map = reader ? reader() : void 0;
+          if (map) for (const key of Object.keys(map)) keys.add(key);
+        }
+        return Array.from(keys);
+      },
+      getOwnPropertyDescriptor(_target, prop) {
+        if (typeof prop !== "string") return void 0;
+        const value = scope.token(prop);
+        if (value === void 0) return void 0;
+        return { configurable: true, enumerable: true, value, writable: false };
+      }
+    }
+  );
+}
+function createThemeScope(parent, props) {
+  const ownTokens = () => {
+    const primary = readMap(props.tokens);
+    const extended = readMap(props.extendPalette);
+    if (!primary && !extended) return void 0;
+    if (!primary) return extended;
+    if (!extended) return primary;
+    return { ...primary, ...extended };
+  };
+  const scope = {
+    get theme() {
+      const mode = readReactive(props.theme);
+      if (mode === "light" || mode === "dark") return mode;
+      return parent ? parent.theme : "inherit";
+    },
+    get accent() {
+      const value = readReactive(props.accent);
+      if (typeof value === "string" && value !== "") return value;
+      return parent ? parent.accent : void 0;
+    },
+    get spacing() {
+      const value = readReactive(props.spacing);
+      if (typeof value === "number" && Number.isFinite(value)) return value;
+      return parent ? parent.spacing : void 0;
+    },
+    get palette() {
+      const own = readMap(props.palette);
+      const inherited = parent ? parent.palette : void 0;
+      if (!own) return inherited;
+      if (!inherited) return own;
+      return { ...inherited, ...own };
+    },
+    tokens: null,
+    token(name) {
+      const own = ownTokens();
+      if (own && Object.prototype.hasOwnProperty.call(own, name)) {
+        return resolveTokenValue(own[name]);
+      }
+      return parent ? parent.token(name) : void 0;
+    }
+  };
+  scopeParents.set(scope, parent);
+  scopeTokenReaders.set(scope, ownTokens);
+  scope.tokens = createTokensProxy(scope);
+  return scope;
+}
+var defaultScope = createThemeScope(null, {});
+function useTheme() {
+  return useContext(ThemeContext) || defaultScope;
+}
+function useTokens() {
+  return useTheme().tokens;
+}
+function useThemeToken(name) {
+  return useTheme().token(name);
+}
+
 // packages/core/src/components/theme.ts
 function ThemeProvider(props = {}) {
-  return host("ThemeProvider", { ...props });
+  const parent = useContext(ThemeContext);
+  const scope = createThemeScope(parent, props);
+  const { children, key: _key, ...rest } = props;
+  const node = host("ThemeProvider", { ...rest, children });
+  return {
+    kind: "context",
+    context: ThemeContext,
+    value: scope,
+    children: node,
+    key: props.key
+  };
+}
+function ThemeScope(props = {}) {
+  return ThemeProvider(props);
 }
 
 // packages/core/src/components/graphics.ts
@@ -1667,6 +1855,19 @@ var ProviderEntry = class extends CompositeEntry {
   constructor(parentOwner, parentHost) {
     super(parentOwner, parentHost);
     this.entryKind = "provider";
+  }
+};
+var ContextEntry = class extends CompositeEntry {
+  context = null;
+  value = void 0;
+  valueDesc = void 0;
+  childrenDesc = void 0;
+  hasMounted = false;
+  reconcileCapable = false;
+  effect = null;
+  constructor(parentOwner, parentHost) {
+    super(parentOwner, parentHost);
+    this.entryKind = "context";
   }
 };
 
@@ -2307,6 +2508,8 @@ function entryMatches(entry, norm) {
       return entry instanceof CompositeEntry && entry.entryKind === "dynamic" && entry.componentFn === norm.component && entry.key === key;
     case "provider":
       return entry instanceof ProviderEntry && entry.key === key;
+    case "context":
+      return entry instanceof ContextEntry && entry.context === norm.context && entry.key === key;
     default:
       return false;
   }
@@ -2419,6 +2622,8 @@ function tryReuseEntry(old, norm, parentHost) {
       return updateDynamicEntry(old, norm, parentHost);
     case "provider":
       return updateProviderEntry(old, norm, parentHost);
+    case "context":
+      return updateContextEntry(old, norm, parentHost);
     default:
       return null;
   }
@@ -2819,6 +3024,41 @@ function updateProviderEntry(entry, norm, parentHost) {
   parentHost.syncChildren();
   return entry;
 }
+function updateContextEntry(entry, norm, parentHost) {
+  const prevOwner = getCurrentOwner();
+  entry.key = getDescriptorKey(norm);
+  entry.childrenDesc = norm.children;
+  entry.valueDesc = norm.value;
+  if (isReactiveContextValue(entry.valueDesc)) {
+    installContextEffect(entry, parentHost);
+    return entry;
+  }
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  const next = entry.valueDesc;
+  if (!entry.hasMounted || !Object.is(next, entry.value)) {
+    setOwnerContext(entry, entry.context, next);
+    entry.value = next;
+    try {
+      renderContextChildren(entry, parentHost);
+    } catch (err) {
+      reportRenderError(err);
+    }
+    return entry;
+  }
+  setCurrentOwner(entry);
+  try {
+    entry.children = reconcileChildrenInto(norm.children, entry.children, parentHost, entry, {
+      hmrTree: true
+    });
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
+  parentHost.syncChildren();
+  return entry;
+}
 function rerenderHmrChangedInstances() {
   beginUpdatePass();
   let changed = 0;
@@ -2975,6 +3215,8 @@ function mountDescriptor(desc, parentHost) {
       return mountDynamicEntry(norm, parentHost, parentOwner);
     case "provider":
       return mountProviderEntry(norm, parentHost, parentOwner);
+    case "context":
+      return mountContextEntry(norm, parentHost, parentOwner);
     default:
       return null;
   }
@@ -3243,6 +3485,89 @@ function mountProviderEntry(desc, parentHost, parentOwner) {
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
   }
+  return entry;
+}
+function renderContextChildren(entry, parentHost) {
+  const prevOwner = getCurrentOwner();
+  const old = entry.children;
+  const next = [];
+  const hmr = entry.reconcileCapable;
+  setCurrentOwner(entry);
+  if (hmr) enterHmrMount();
+  try {
+    mountChildrenInto(entry.childrenDesc, next, parentHost);
+  } catch (err) {
+    for (const child of next) {
+      try {
+        child.disposeTree();
+      } catch (_) {
+      }
+    }
+    throw err;
+  } finally {
+    if (hmr) leaveHmrMount();
+    setCurrentOwner(prevOwner);
+  }
+  entry.children = next;
+  entry.hasMounted = true;
+  parentHost.syncChildren();
+  disposeContextEntries(old);
+}
+function disposeContextEntries(entries) {
+  for (const child of entries) {
+    if (child.disposed) continue;
+    try {
+      child.disposeTree();
+    } catch (err) {
+      reportError(err);
+    }
+  }
+}
+function installContextEffect(entry, parentHost) {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  if (!isReactiveContextValue(entry.valueDesc)) {
+    const next = entry.valueDesc;
+    setOwnerContext(entry, entry.context, next);
+    entry.value = next;
+    if (!entry.hasMounted) {
+      renderContextChildren(entry, parentHost);
+    }
+    return;
+  }
+  entry.effect = createOwnedEffect(
+    entry,
+    () => {
+      let next;
+      try {
+        next = resolveContextValue(entry.valueDesc);
+      } catch (err) {
+        reportRenderError(err);
+        return;
+      }
+      if (entry.hasMounted && Object.is(next, entry.value)) return;
+      setOwnerContext(entry, entry.context, next);
+      entry.value = next;
+      try {
+        renderContextChildren(entry, parentHost);
+      } catch (err) {
+        reportRenderError(err);
+      }
+    },
+    true
+  );
+}
+function mountContextEntry(desc, parentHost, parentOwner) {
+  parentHost.dynamicChildren = true;
+  const entry = new ContextEntry(parentOwner, parentHost);
+  entry.key = getDescriptorKey(desc);
+  entry.context = desc.context;
+  entry.valueDesc = desc.value;
+  entry.childrenDesc = desc.children;
+  entry.reconcileCapable = isHmrMountActive();
+  installContextEffect(entry, parentHost);
   return entry;
 }
 
@@ -4309,6 +4634,7 @@ export {
   TabsBase,
   Text,
   ThemeProvider,
+  ThemeScope,
   Toast,
   Toggle,
   ToggleBase,
@@ -4327,6 +4653,7 @@ export {
   __mygo_store_reset,
   __mygo_tsx_meta__,
   batch,
+  createContext,
   createStore,
   defineDevState,
   effect,
@@ -4339,7 +4666,11 @@ export {
   resetAllStores,
   resetStore,
   signal,
+  useContext,
   useStore,
+  useTheme,
+  useThemeToken,
+  useTokens,
   widget,
   windowSize
 };

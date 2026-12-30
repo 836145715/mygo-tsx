@@ -78,7 +78,11 @@ func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error
 	if hasPalette && rawPalette == nil {
 		hasPalette = false
 	}
-	if base == nil && (hasAccent || hasSpacing || hasPalette) {
+	customTokens, hasTokens, err := mergeThemeTokens(rec.props)
+	if err != nil {
+		return fail(err.Error())
+	}
+	if base == nil && (hasAccent || hasSpacing || hasPalette || hasTokens) {
 		// Inheriting theme cannot be derived without a UI context in the
 		// adapter batch; use the light base for explicit overrides.
 		base = ui.LightTheme()
@@ -102,9 +106,88 @@ func (a *Adapter) recomputeTheme(rec *NodeRecord, fail func(string) error) error
 			}
 			t = &cp
 		}
+		if hasTokens {
+			t = tokensThemeKey.With(t, customTokens)
+		}
 		result = t
 	}
 	rec.theme().Set(result)
+	return nil
+}
+
+// mergeThemeTokens parses the ThemeProvider tokens/extendPalette props into
+// one custom token map (extendPalette wins on duplicate keys).
+func mergeThemeTokens(props map[string]any) (map[string]any, bool, error) {
+	var merged map[string]any
+	add := func(key string) error {
+		raw, ok := props[key]
+		if !ok || raw == nil {
+			return nil
+		}
+		m, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s expects an object, got %T", key, raw)
+		}
+		if merged == nil {
+			merged = make(map[string]any, len(m))
+		}
+		for k, v := range m {
+			merged[k] = v
+		}
+		return nil
+	}
+	if err := add("tokens"); err != nil {
+		return nil, false, err
+	}
+	if err := add("extendPalette"); err != nil {
+		return nil, false, err
+	}
+	return merged, merged != nil, nil
+}
+
+// parseThemeMotion resolves motion/reduceMotion props to a MyGo MotionSetting.
+// A boolean reduceMotion true maps to reduced motion; false follows the
+// desktop (System), while explicit motion="full" forces full motion.
+func parseThemeMotion(props map[string]any) (ui.MotionSetting, error) {
+	if raw, ok := props["reduceMotion"]; ok && raw != nil {
+		b, ok := raw.(bool)
+		if !ok {
+			return ui.MotionSystem, fmt.Errorf("reduceMotion expects a boolean, got %T", raw)
+		}
+		if b {
+			return ui.MotionReduced, nil
+		}
+		return ui.MotionSystem, nil
+	}
+	if raw, ok := props["motion"]; ok && raw != nil {
+		mode := strings.ToLower(strings.TrimSpace(propStringAny(raw)))
+		switch mode {
+		case "", "system":
+			return ui.MotionSystem, nil
+		case "reduced", "reduce":
+			return ui.MotionReduced, nil
+		case "full":
+			return ui.MotionFull, nil
+		default:
+			return ui.MotionSystem, fmt.Errorf("unknown motion %q (want system, reduced or full)", mode)
+		}
+	}
+	return ui.MotionSystem, nil
+}
+
+func (a *Adapter) applyThemeMotion(rec *NodeRecord, fail func(string) error) error {
+	setting, err := parseThemeMotion(rec.props)
+	if err != nil {
+		return fail("motion: " + err.Error())
+	}
+	a.Post(func() {
+		a.dispMu.Lock()
+		ctx := a.ctx
+		a.dispMu.Unlock()
+		if ctx != nil {
+			ctx.SetMotion(setting)
+		}
+	})
 	return nil
 }
 
@@ -177,10 +260,19 @@ func applyThemePalette(t *ui.Theme, raw any, base *ui.Theme) error {
 // token via ui.NewThemeKey / ThemeKey.With, in addition to updating Theme.Spacing.
 var spacingThemeKey = ui.NewThemeKey[float32]()
 
+// tokensThemeKey attaches ThemeProvider custom tokens to the derived theme.
+var tokensThemeKey = ui.NewThemeKey[map[string]any]()
+
 // LookupThemeSpacing reads the ThemeProvider spacing extension token from a
 // derived theme (useful to components/tests that consume ui.ThemeKey values).
 func LookupThemeSpacing(t *ui.Theme) (float32, bool) {
 	return spacingThemeKey.Lookup(t)
+}
+
+// LookupThemeTokens reads the ThemeProvider custom token extension map from a
+// derived theme.
+func LookupThemeTokens(t *ui.Theme) (map[string]any, bool) {
+	return tokensThemeKey.Lookup(t)
 }
 
 func resolveThemeColor(str string, base *ui.Theme) (s.Color, error) {

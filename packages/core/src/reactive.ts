@@ -288,7 +288,9 @@ class Effect implements Subscriber {
     const prevComp = currentComputation;
     const prevOwner = currentOwner;
     currentComputation = this;
-    currentOwner = this.simple ? null : this.runOwner;
+    // Simple effects still expose their owning node so context lookups inside
+    // reactive style/prop getters resolve the nearest Provider scope.
+    currentOwner = this.simple ? this.owner : this.runOwner;
     try {
       this.fn();
     } catch (err) {
