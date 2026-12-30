@@ -39,18 +39,18 @@ var blockPageChecks = []galleryPageCheck{
 }
 
 var screenPageChecks = []galleryPageCheck{
-	{"metrics-dashboard", "Full analytics dashboard with period switching, KPI tiles, trend chart and recent signals."},
-	{"market-terminal", "Simulated market terminal with watchlist, chart ranges and a simulated buy ticket."},
-	{"kanban-board", "Kanban board with Backlog, In progress and Done columns; clicking a card advances it."},
-	{"project-overview", "Project hub with Overview, Milestones and Activity tabs, progress and interactive checklist."},
-	{"gantt-timeline", "Six-week gantt timeline with selectable task rows, zoom toggle and progress advancement."},
-	{"week-calendar", "Work-week calendar with day columns, selectable events and week navigation."},
-	{"inbox-triage", "Support inbox triage with thread list, unread tracking and inline reply composer."},
-	{"help-center", "Searchable help center with category filters, article reader and feedback actions."},
-	{"team-directory", "Team directory with search, department filter, people grid and profile detail panel."},
-	{"ai-workbench", "Multi-thread AI workbench with thread list, model select, conversation history and composer."},
-	{"desktop-settings", "Desktop settings app with section nav, general/appearance/notifications/shortcuts panels and reset."},
-	{"invoice-studio", "Invoice editor with client fields, editable line items, totals and status controls."},
+	{"metrics-dashboard", "Product analytics app with site sidebar, clickable KPI cards, baseline comparison chart, and breakdown tabs."},
+	{"market-terminal", "Brokerage trading desk where the watchlist switches tickers, updating the dual-series chart and live order ticket."},
+	{"kanban-board", "Issue tracker with project navigation, live search and priority filters, column movement, and a New issue dialog."},
+	{"project-overview", "Project workspace combining live milestone completion, interactive task checkboxes, Timeline, and team roster."},
+	{"gantt-timeline", "Project roadmap application with horizontal GPU FadeEdges timeline, zoom scale switcher, Timeline/List toggle, and task schedule Drawer."},
+	{"week-calendar", "Desktop scheduling workspace with mini Calendar picker, calendar layer toggles, 5-day time grid, RSVP drawer, and event creation dialog."},
+	{"inbox-triage", "Three-pane customer triage workspace with unread/starred/archived queues, channel filters, ChatThread reply/note modes, and Undo archive."},
+	{"help-center", "Knowledge base studio with instant article search, category filtering, MarkdownView reader, inline editor, and helpfulness voting."},
+	{"team-directory", "Organization directory with office timezone and department filters, Cards/Table toggle, member profile Drawer, and Invite dialog."},
+	{"ai-workbench", "Three-pane AI engineering studio with per-thread Sessions, Two-Lane AIChatThread, code artifacts, and real Tool trace / Token budget."},
+	{"desktop-settings", "Native desktop preferences app with searchable categories, ShortcutRecorder bindings, TagInput, and Save bar."},
+	{"invoice-studio", "Interactive billing studio with editable line items, currency and tax-rate controls, live WYSIWYG invoice preview, and payment recording."},
 }
 
 func openPageDirect(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, pageID, marker string) {
@@ -233,7 +233,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		return tt.HasExactText("Ran: Open deployments") && tt.HasExactText("3 notices")
 	}, "command ran")
 
-	// Screens: all 12 pages render real compositions.
+	// Screens: all 12 pages render real compositions using the reference app shells.
 	if err := tt.Click("tab-Screens"); err != nil {
 		t.Fatalf("Click tab-Screens: %v", err)
 	}
@@ -254,192 +254,16 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		openPageDirect(t, tt, ins, page.id, page.summary)
 	}
 
-	// Metrics dashboard period switching.
+	// Sanity interactions are exercised in depth by screens_parity_test.go.
 	openPageDirect(t, tt, ins, "metrics-dashboard", screenPageChecks[0].summary)
-	if err := tt.Click("30d"); err != nil {
-		t.Fatalf("dashboard period 30d: %v", err)
-	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("86,420") && tt.HasExactText("64.2M")
-	}, "dashboard period updates")
+		return tt.HasExactText("halden.io") && tt.HasExactText("Visitors") && tt.HasExactText("55,333")
+	}, "metrics dashboard content")
 
-	// Market terminal symbol switch and simulated order.
-	openPageDirect(t, tt, ins, "market-terminal", screenPageChecks[1].summary)
-	if err := tt.Click("symbol-AAPL"); err != nil {
-		t.Fatalf("select AAPL: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("AAPL · Apple Inc")
-	}, "market symbol detail")
-	if err := tt.Click("Simulate buy order"); err != nil {
-		t.Fatalf("simulate buy: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Bought 25 shares of AAPL")
-	}, "simulated order confirmed")
-
-	// Kanban card move and add task.
-	openPageDirect(t, tt, ins, "kanban-board", screenPageChecks[2].summary)
-	if err := tt.Click("task-Draft launch checklist"); err != nil {
-		t.Fatalf("move kanban card: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Moved") && tt.HasText("Draft launch checklist") && tt.HasText("In progress")
-	}, "kanban card moved")
-	if err := tt.Click("Add task"); err != nil {
-		t.Fatalf("add kanban task: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Review empty states")
-	}, "kanban task added")
-
-	// Project overview tabs and checklist.
-	openPageDirect(t, tt, ins, "project-overview", screenPageChecks[3].summary)
-	if err := tt.Click("Milestones"); err != nil {
-		t.Fatalf("open milestones tab: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.Find("Beta rollout")
-		return ok
-	}, "project milestones panel")
-	if err := tt.Click("Beta rollout"); err != nil {
-		t.Fatalf("toggle milestone: %v", err)
-	}
-	if err := tt.Click("Activity"); err != nil {
-		t.Fatalf("open activity tab: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Priya Nair") && tt.HasText("moved Dashboard rebuild")
-	}, "project activity panel")
-
-	// Gantt selection and progress advancement.
-	openPageDirect(t, tt, ins, "gantt-timeline", screenPageChecks[4].summary)
-	if err := tt.Click("gantt-API groundwork"); err != nil {
-		t.Fatalf("select gantt task: %v", err)
-	}
-	if err := tt.Click("Advance task progress"); err != nil {
-		t.Fatalf("advance gantt task: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("API groundwork advanced to 100% complete")
-	}, "gantt progress advanced")
-
-	// Week calendar event selection and week navigation.
-	openPageDirect(t, tt, ins, "week-calendar", screenPageChecks[5].summary)
-	if err := tt.Click("calendar-Pairing session"); err != nil {
-		t.Fatalf("select calendar event: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Pair on kanban drag interactions") && tt.HasText("Thu · 13:00")
-	}, "calendar event detail")
-	if err := tt.Click("Next week"); err != nil {
-		t.Fatalf("next calendar week: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("+1 week") }, "calendar week advanced")
-
-	// Inbox triage unread clearing and reply.
-	openPageDirect(t, tt, ins, "inbox-triage", screenPageChecks[6].summary)
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("2 unread") }, "inbox initial unread")
-	if err := tt.Click("thread-Jonas Weber"); err != nil {
-		t.Fatalf("open inbox thread: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("1 unread") && tt.HasText("Review feedback on PR #482")
-	}, "inbox thread opened")
-	if err := tt.Focus("Reply to thread"); err != nil {
-		t.Fatalf("focus reply: %v", err)
-	}
-	tt.Type("Thanks, adding fallback test.")
-	if err := tt.Click("Send reply"); err != nil {
-		t.Fatalf("send reply: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Reply sent") && tt.HasText("Thanks, adding fallback test.")
-	}, "inbox reply sent")
-
-	// Help center search, selection and feedback.
-	openPageDirect(t, tt, ins, "help-center", screenPageChecks[7].summary)
-	if err := tt.Focus("Search help articles"); err != nil {
-		t.Fatalf("focus help search: %v", err)
-	}
-	tt.Type("webhook")
-	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.Find("article-Verify webhook signatures")
-		return ok
-	}, "help search filtered")
-	if err := tt.Click("article-Verify webhook signatures"); err != nil {
-		t.Fatalf("open help article: %v", err)
-	}
-	if err := tt.Click("Helpful yes"); err != nil {
-		t.Fatalf("helpful feedback: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Compute an HMAC") && tt.HasText("marked as helpful")
-	}, "help article feedback")
-
-	// Team directory search and message action.
-	openPageDirect(t, tt, ins, "team-directory", screenPageChecks[8].summary)
-	if err := tt.Focus("Search team directory"); err != nil {
-		t.Fatalf("focus team search: %v", err)
-	}
-	tt.Type("Tokyo")
-	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.Find("person-Kenji Sato")
-		return ok
-	}, "team search filtered")
-	if err := tt.Click("person-Kenji Sato"); err != nil {
-		t.Fatalf("select person: %v", err)
-	}
-	if err := tt.Click("Message teammate"); err != nil {
-		t.Fatalf("message teammate: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Message composer opened for Kenji Sato")
-	}, "team message action")
-
-	// AI workbench send message.
-	openPageDirect(t, tt, ins, "ai-workbench", screenPageChecks[9].summary)
-	if err := tt.Focus("Workbench message"); err != nil {
-		t.Fatalf("focus workbench message: %v", err)
-	}
-	tt.Type("milestone")
-	if err := tt.Click("Send workbench message"); err != nil {
-		t.Fatalf("send workbench message: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("I would keep Dashboard rebuild in review")
-	}, "workbench response appended")
-
-	// Desktop settings section navigation.
-	openPageDirect(t, tt, ins, "desktop-settings", screenPageChecks[10].summary)
-	if err := tt.Click("settings-Appearance"); err != nil {
-		t.Fatalf("settings appearance: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Accent color") && tt.HasText("Interface scale")
-	}, "settings appearance panel")
-	if err := tt.Click("settings-Shortcuts"); err != nil {
-		t.Fatalf("settings shortcuts: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Open command palette") && tt.HasText("Toggle preview panel")
-	}, "settings shortcuts panel")
-
-	// Invoice studio add line item and export.
 	openPageDirect(t, tt, ins, "invoice-studio", screenPageChecks[11].summary)
-	if err := tt.Click("Add invoice line item"); err != nil {
-		t.Fatalf("add invoice item: %v", err)
-	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Support retainer") && tt.HasExactText("$6,048")
-	}, "invoice item added and totals updated")
-	if err := tt.Click("Download invoice PDF"); err != nil {
-		t.Fatalf("download invoice: %v", err)
-	}
-	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Exported invoice #INV-2048 as PDF and marked Sent")
-	}, "invoice exported")
-
+		return tt.HasExactText("INV-2026-104") && tt.HasExactText("Invoice editor")
+	}, "invoice studio content")
 	// Responsive check: a block and a screen page reflow at phone width.
 	tt.Resize(360, 640)
 	waitGallery(t, tt, ins, func() bool {

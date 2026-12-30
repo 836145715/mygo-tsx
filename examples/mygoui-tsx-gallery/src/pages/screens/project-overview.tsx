@@ -3,19 +3,18 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Project hub with Overview, Milestones and Activity tabs, progress and interactive checklist.",
-    code: "import { ProjectOverviewScreen } from \"mygoui-tsx\";\n\n<ProjectOverviewScreen />",
-    api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "tab / milestones", type: "UIArcTabs + signals", defaultValue: "Overview", description: "Switch sections; checking milestones updates progress." },
-    ],
-    keyboard: [
-    { keys: "Left / Right", description: "Move focus between project tabs." },
-    { keys: "Enter / Space", description: "Select tab or toggle a milestone checkbox." },
-    ],
-    accessibility: "Tabs expose role=tab with selected state and named panels; milestones are labelled checkboxes.",
-    related: ["Kanban board", "Gantt timeline", "UIArc Tabs"],
+    summary: "Project workspace combining live milestone completion, interactive task checkboxes, Timeline, and team roster.",
+    code: `kit.Scaffold(kit.ScaffoldOptions{
+\tEmbedded:     true,
+\tSidebarWidth: ui.NewSignal[float32](184),
+\tSidebar:      func() { kit.SidebarWith(nav, "Workspace projects", kit.SidebarOptions{Borderless: true}, sidebarFn) },
+\tTitleBar:     kit.TitleBarOptions{Embedded: true, Leading: breadcrumbFn, Trailing: actionsFn},
+\tContent:      func() { kit.ProgressWith(completionRatio, kit.ProgressOptions{Label: "Complete", ShowValue: true}); kit.Timeline(events, kit.TimelineOptions{}) },
+})`,
+    api: [],
+    keyboard: [],
+    accessibility: "Tidewater project workspace with sidebar projects, project health select, overview/tasks/activity segmented tabs, interactive milestone checkboxes, activity timeline and team roster.",
+    related: ["Kanban board", "Gantt timeline", "Week calendar"],
   },
   () => <ProjectOverviewScreen />
 );

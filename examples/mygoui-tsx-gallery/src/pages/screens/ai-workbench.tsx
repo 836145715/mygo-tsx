@@ -3,19 +3,20 @@ import { defineGalleryPage } from "../gallery-page";
 
 export default defineGalleryPage(
   {
-    summary: "Multi-thread AI workbench with thread list, model select, conversation history and composer.",
-    code: "import { AiWorkbenchScreen } from \"mygoui-tsx\";\n\n<AiWorkbenchScreen />",
-    api: [
-    { name: "style", type: "StyleSpec | (() => StyleSpec)", defaultValue: "—", description: "Overrides the outer surface style." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Sets the outer surface accessibility label." },
-    { name: "threads / model", type: "internal signals", defaultValue: "2 threads / Balanced", description: "Create chats, switch threads and send deterministic preview replies." },
-    ],
-    keyboard: [
-    { keys: "Tab / Enter", description: "Select threads, New chat, model select and Run." },
-    { keys: "Space", description: "Activate focused buttons." },
-    ],
-    accessibility: "Threads are named buttons; message bubbles include role text; composer is labelled and model select is a named combobox.",
-    related: ["AI Copilot panel", "Prompt studio", "UIArc Select"],
+    summary: "Three-pane AI engineering studio with per-thread Sessions, Two-Lane AIChatThread, code artifacts, and real Tool trace / Token budget.",
+    code: `chat := ai.UseSession(threadSession, ai.WithStateSignal(persistedSnap))
+kit.Scaffold(kit.ScaffoldOptions{
+\tEmbedded:          true,
+\tFullWidthTitleBar: true,
+\tSidebarWidth:      ui.NewSignal[float32](190),
+\tSidebar:           func() { kit.SidebarWith(threadID, "AI sessions", kit.SidebarOptions{Borderless: true}, threadsFn) },
+\tTitleBar:          kit.TitleBarOptions{Embedded: true, Title: "AI Workbench", Trailing: modelSelectFn},
+\tContent:           func() { kit.AIChatThread(chat, kit.AIChatOptions{Height: 292, OnSend: sendFn}) },
+})`,
+    api: [],
+    keyboard: [],
+    accessibility: "AI Workbench with session sidebar/search, model select, two-lane conversation, prompt suggestions, context Markdown, code/diff artifact, patch approval, tool trace/token budget inspector and rename dialog.",
+    related: ["AI Copilot panel", "Prompt studio", "UIArc JSON viewer"],
   },
   () => <AiWorkbenchScreen />
 );
