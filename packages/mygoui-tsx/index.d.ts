@@ -609,6 +609,18 @@ export const Headless: {
   CommandMenu: typeof HeadlessCommandMenu;
   CommandScope: typeof HeadlessCommandScope;
   ContextActions: typeof HeadlessContextActions;
+  KeyboardHint: typeof HeadlessKeyboardHint;
+  FindBar: typeof HeadlessFindBar;
+  Workspace: typeof HeadlessWorkspace;
+  SplitPane: typeof HeadlessSplitPane;
+  ResizableGroup: typeof HeadlessResizableGroup;
+  Sidebar: typeof HeadlessSidebar;
+  Inspector: typeof HeadlessInspector;
+  NavigationSplitView: typeof HeadlessNavigationSplitView;
+  TitleBar: typeof HeadlessTitleBar;
+  NavigationStack: typeof HeadlessNavigationStack;
+  DocumentTabs: typeof HeadlessDocumentTabs;
+  Breadcrumb: typeof HeadlessBreadcrumb;
   BottomSheet: typeof HeadlessBottomSheet;
   ActionSheet: typeof HeadlessActionSheet;
   FloatingPanel: typeof HeadlessFloatingPanel;
@@ -828,6 +840,18 @@ export const UIArc: {
   TreeTable: typeof UIArcTreeTable;
   FilterToolbar: typeof UIArcFilterToolbar;
   FilterableCollection: typeof UIArcFilterableCollection;
+  Breadcrumb: typeof UIArcBreadcrumb;
+  Pagination: typeof UIArcPagination;
+  Steps: typeof UIArcSteps;
+  DocumentTabs: typeof UIArcDocumentTabs;
+  TitleBar: typeof UIArcTitleBar;
+  Scaffold: typeof UIArcScaffold;
+  Sidebar: typeof UIArcSidebar;
+  SplitPane: typeof UIArcSplitPane;
+  ToolbarBar: typeof UIArcToolbarBar;
+  StatusBar: typeof UIArcStatusBar;
+  ThemeUtilities: typeof UIArcThemeUtilities;
+  BlocksChrome: typeof UIArcBlocksChrome;
 };
 
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
@@ -3521,3 +3545,569 @@ export function UIArcReorderableList(props: UIArcReorderableListProps): unknown;
 export function UIArcTreeTable(props: UIArcTreeTableProps): unknown;
 export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown;
 export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps): unknown;
+
+// ---------------------------------------------------------------------------
+// Wave 3 Navigation / Workspace / Desktop Chrome (Headless + UIArc)
+
+export interface SidebarNavItem {
+  id: string;
+  label: string;
+  icon?: string;
+  badge?: string;
+  disabled?: boolean;
+  content?: string;
+}
+
+export interface SidebarNavGroup {
+  id: string;
+  label: string;
+  items: SidebarNavItem[];
+  disabled?: boolean;
+  open?: boolean;
+}
+
+export interface HeadlessSidebarProps {
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  groups?: Reactive<SidebarNavGroup[]>;
+  items?: Reactive<SidebarNavItem[]>;
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelect?: (id: string, item: SidebarNavItem) => void;
+  collapsed?: Reactive<boolean>;
+  defaultCollapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  collapsible?: boolean;
+  collapseLabel?: Reactive<string>;
+  expandLabel?: Reactive<string>;
+  header?: unknown;
+  footer?: unknown;
+  renderIcon?: (item: SidebarNavItem) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  collapseButtonStyle?: StyleSpec | (() => StyleSpec);
+  groupStyle?: StyleSpec | (() => StyleSpec);
+  groupHeaderStyle?: StyleSpec | (() => StyleSpec);
+  groupLabelStyle?: StyleSpec | (() => StyleSpec);
+  itemsStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  activeItemStyle?: StyleSpec | (() => StyleSpec);
+  itemLabelStyle?: StyleSpec | (() => StyleSpec);
+  iconStyle?: StyleSpec | (() => StyleSpec);
+  badgeStyle?: StyleSpec | (() => StyleSpec);
+  footerStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessSplitPaneProps {
+  orientation?: "horizontal" | "vertical";
+  size?: Reactive<number>;
+  defaultSize?: number;
+  minSize?: number;
+  maxSize?: number;
+  step?: number;
+  first?: unknown;
+  second?: unknown;
+  label?: Reactive<string>;
+  separatorLabel?: Reactive<string>;
+  onSizeChange?: (size: number) => void;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+  firstStyle?: StyleSpec | (() => StyleSpec);
+  secondStyle?: StyleSpec | (() => StyleSpec);
+  handleStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface ResizableGroupItem {
+  id: string;
+  label?: string;
+  content?: string;
+  render?: () => unknown;
+  minSize?: number;
+}
+
+export interface HeadlessResizableGroupProps {
+  items: Reactive<ResizableGroupItem[]>;
+  sizes?: Reactive<number[]>;
+  defaultSizes?: number[];
+  minSize?: number;
+  step?: number;
+  orientation?: "horizontal" | "vertical";
+  onSizesChange?: (sizes: number[]) => void;
+  separatorLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  paneStyle?: StyleSpec | (() => StyleSpec);
+  handleStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessWorkspaceProps {
+  label?: Reactive<string>;
+  sidebar?: unknown;
+  sidebarWidth?: number;
+  sidebarOpen?: Reactive<boolean>;
+  defaultSidebarOpen?: boolean;
+  onSidebarOpenChange?: (open: boolean) => void;
+  inspector?: unknown;
+  inspectorWidth?: number;
+  inspectorOpen?: Reactive<boolean>;
+  defaultInspectorOpen?: boolean;
+  onInspectorOpenChange?: (open: boolean) => void;
+  compactBelow?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  sidebarStyle?: StyleSpec | (() => StyleSpec);
+  mainStyle?: StyleSpec | (() => StyleSpec);
+  inspectorStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+
+export interface InspectorAction {
+  id: string;
+  label: string;
+  disabled?: boolean;
+}
+
+export interface InspectorRow {
+  id: string;
+  label: string;
+  value?: string;
+  actions?: InspectorAction[];
+}
+
+export interface InspectorSection {
+  id: string;
+  title: string;
+  rows: InspectorRow[];
+  open?: boolean;
+}
+
+export interface HeadlessInspectorProps {
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  sections?: Reactive<InspectorSection[]>;
+  emptyLabel?: Reactive<string>;
+  collapsible?: boolean;
+  onAction?: (action: InspectorAction, row: InspectorRow, section: InspectorSection) => void;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  sectionStyle?: StyleSpec | (() => StyleSpec);
+  sectionHeaderStyle?: StyleSpec | (() => StyleSpec);
+  sectionTitleStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  actionStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface NavigationSplitItem extends SidebarNavItem {}
+
+export interface HeadlessNavigationSplitViewProps {
+  label?: Reactive<string>;
+  sidebarLabel?: Reactive<string>;
+  items: Reactive<NavigationSplitItem[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onSelect?: (item: NavigationSplitItem) => void;
+  detail?: unknown;
+  renderDetail?: (item: NavigationSplitItem | undefined) => unknown;
+  emptyLabel?: Reactive<string>;
+  sidebarWidth?: number;
+  sidebarOpen?: Reactive<boolean>;
+  defaultSidebarOpen?: boolean;
+  onSidebarOpenChange?: (open: boolean) => void;
+  collapseLabel?: Reactive<string>;
+  expandLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  sidebarStyle?: StyleSpec | (() => StyleSpec);
+  sidebarHeaderStyle?: StyleSpec | (() => StyleSpec);
+  sidebarTitleStyle?: StyleSpec | (() => StyleSpec);
+  toggleStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  activeItemStyle?: StyleSpec | (() => StyleSpec);
+  itemLabelStyle?: StyleSpec | (() => StyleSpec);
+  detailStyle?: StyleSpec | (() => StyleSpec);
+  detailHeaderStyle?: StyleSpec | (() => StyleSpec);
+  detailTitleStyle?: StyleSpec | (() => StyleSpec);
+  detailBodyStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessTitleBarProps {
+  label?: Reactive<string>;
+  title?: Reactive<string>;
+  subtitle?: Reactive<string>;
+  leading?: unknown;
+  trailing?: unknown;
+  showWindowControls?: boolean;
+  controlsPosition?: "left" | "right";
+  minimizeLabel?: Reactive<string>;
+  maximizeLabel?: Reactive<string>;
+  closeLabel?: Reactive<string>;
+  onMinimize?: () => void;
+  onMaximize?: () => void;
+  onClose?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+  leadingStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  subtitleStyle?: StyleSpec | (() => StyleSpec);
+  trailingStyle?: StyleSpec | (() => StyleSpec);
+  controlsStyle?: StyleSpec | (() => StyleSpec);
+  controlStyle?: StyleSpec | (() => StyleSpec);
+  closeControlStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface NavigationStackLink {
+  id: string;
+  label: string;
+}
+
+export interface NavigationStackPage {
+  id: string;
+  title?: string;
+  content?: string;
+  links?: NavigationStackLink[];
+  render?: () => unknown;
+}
+
+export interface HeadlessNavigationStackProps {
+  label?: Reactive<string>;
+  pages: Reactive<NavigationStackPage[]>;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (id: string) => void;
+  onNavigate?: (id: string, page: NavigationStackPage) => void;
+  onBack?: (id: string) => void;
+  backLabel?: Reactive<string>;
+  linksLabel?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  headerStyle?: StyleSpec | (() => StyleSpec);
+  backButtonStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  linksStyle?: StyleSpec | (() => StyleSpec);
+  linkStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface DocumentTab {
+  id: string;
+  title: string;
+  dirty?: boolean;
+  closable?: boolean;
+}
+
+export interface HeadlessDocumentTabsProps {
+  label?: Reactive<string>;
+  tabs?: Reactive<DocumentTab[]>;
+  defaultTabs?: DocumentTab[];
+  onTabsChange?: (tabs: DocumentTab[]) => void;
+  value?: Reactive<string>;
+  defaultValue?: string;
+  onChange?: (id: string) => void;
+  onClose?: (id: string) => void;
+  onAdd?: () => void;
+  closable?: boolean;
+  addable?: boolean;
+  addLabel?: Reactive<string>;
+  closeLabel?: Reactive<string>;
+  overflowLabel?: Reactive<string>;
+  maxVisible?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  listStyle?: StyleSpec | (() => StyleSpec);
+  cellStyle?: StyleSpec | (() => StyleSpec);
+  tabStyle?: StyleSpec | (() => StyleSpec);
+  activeTabStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  dirtyStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  addStyle?: StyleSpec | (() => StyleSpec);
+  overflowStyle?: StyleSpec | (() => StyleSpec);
+  menuStyle?: StyleSpec | (() => StyleSpec);
+  menuItemStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface BreadcrumbItem {
+  id?: string;
+  label: string;
+  href?: string;
+  disabled?: boolean;
+  current?: boolean;
+}
+
+export interface HeadlessBreadcrumbProps {
+  items: Reactive<BreadcrumbItem[]>;
+  onNavigate?: (item: BreadcrumbItem, index: number) => void;
+  label?: Reactive<string>;
+  separator?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  currentStyle?: StyleSpec | (() => StyleSpec);
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface KeyboardHintItem {
+  id?: string;
+  keys: string | string[];
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface HeadlessKeyboardHintProps {
+  hints: Reactive<KeyboardHintItem[]>;
+  label?: Reactive<string>;
+  orientation?: "horizontal" | "vertical";
+  onHintClick?: (hint: KeyboardHintItem, index: number) => void;
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  keysStyle?: StyleSpec | (() => StyleSpec);
+  keyStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export interface HeadlessFindBarProps {
+  label?: Reactive<string>;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  onQueryChange?: (query: string) => void;
+  text?: Reactive<string>;
+  matchCount?: Reactive<number>;
+  placeholder?: Reactive<string>;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onNext?: (query: string, active: number, total: number) => void;
+  onPrevious?: (query: string, active: number, total: number) => void;
+  onClose?: () => void;
+  previousLabel?: Reactive<string>;
+  nextLabel?: Reactive<string>;
+  closeLabel?: Reactive<string>;
+  showClose?: boolean;
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  counterStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+export function HeadlessSidebar(props?: HeadlessSidebarProps): unknown;
+export function HeadlessSplitPane(props?: HeadlessSplitPaneProps): unknown;
+export function HeadlessResizableGroup(props?: HeadlessResizableGroupProps): unknown;
+export function HeadlessWorkspace(props?: HeadlessWorkspaceProps): unknown;
+export function HeadlessInspector(props?: HeadlessInspectorProps): unknown;
+export function HeadlessNavigationSplitView(props?: HeadlessNavigationSplitViewProps): unknown;
+export function HeadlessTitleBar(props?: HeadlessTitleBarProps): unknown;
+export function HeadlessNavigationStack(props?: HeadlessNavigationStackProps): unknown;
+export function HeadlessDocumentTabs(props?: HeadlessDocumentTabsProps): unknown;
+export function HeadlessBreadcrumb(props?: HeadlessBreadcrumbProps): unknown;
+export function HeadlessKeyboardHint(props?: HeadlessKeyboardHintProps): unknown;
+export function HeadlessFindBar(props?: HeadlessFindBarProps): unknown;
+
+export interface UIArcBreadcrumbProps extends HeadlessBreadcrumbProps {}
+export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown;
+
+export interface UIArcPaginationProps {
+  label?: Reactive<string>;
+  totalPages: Reactive<number>;
+  page?: Reactive<number>;
+  defaultPage?: number;
+  onPageChange?: (page: number) => void;
+  siblingCount?: number;
+  showPrevNext?: boolean;
+  previousLabel?: Reactive<string>;
+  nextLabel?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  pageStyle?: StyleSpec | (() => StyleSpec);
+  activePageStyle?: StyleSpec | (() => StyleSpec);
+  navButtonStyle?: StyleSpec | (() => StyleSpec);
+  ellipsisStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcPagination(props: UIArcPaginationProps): unknown;
+
+export interface StepItem {
+  id?: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+export interface UIArcStepsProps {
+  steps: Reactive<StepItem[]>;
+  current?: Reactive<number>;
+  defaultCurrent?: number;
+  onChange?: (index: number) => void;
+  clickable?: boolean;
+  orientation?: "horizontal" | "vertical";
+  showNumbers?: boolean;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  stepStyle?: StyleSpec | (() => StyleSpec);
+  activeStepStyle?: StyleSpec | (() => StyleSpec);
+  doneStepStyle?: StyleSpec | (() => StyleSpec);
+  markerStyle?: StyleSpec | (() => StyleSpec);
+  activeMarkerStyle?: StyleSpec | (() => StyleSpec);
+  doneMarkerStyle?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  connectorStyle?: StyleSpec | (() => StyleSpec);
+  emptyStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcSteps(props: UIArcStepsProps): unknown;
+
+export interface UIArcDocumentTabsProps extends HeadlessDocumentTabsProps {}
+export function UIArcDocumentTabs(props?: UIArcDocumentTabsProps): unknown;
+
+export interface UIArcTitleBarProps extends HeadlessTitleBarProps {}
+export function UIArcTitleBar(props?: UIArcTitleBarProps): unknown;
+
+export interface UIArcScaffoldProps {
+  label?: Reactive<string>;
+  titleBar?: unknown;
+  toolbar?: unknown;
+  sidebar?: unknown;
+  inspector?: unknown;
+  statusBar?: unknown;
+  sidebarWidth?: number;
+  inspectorWidth?: number;
+  sidebarOpen?: Reactive<boolean>;
+  defaultSidebarOpen?: boolean;
+  onSidebarOpenChange?: (open: boolean) => void;
+  inspectorOpen?: Reactive<boolean>;
+  defaultInspectorOpen?: boolean;
+  onInspectorOpenChange?: (open: boolean) => void;
+  compactBelow?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  titleBarStyle?: StyleSpec | (() => StyleSpec);
+  toolbarStyle?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  workspaceStyle?: StyleSpec | (() => StyleSpec);
+  sidebarStyle?: StyleSpec | (() => StyleSpec);
+  mainStyle?: StyleSpec | (() => StyleSpec);
+  inspectorStyle?: StyleSpec | (() => StyleSpec);
+  statusBarStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  children?: unknown;
+}
+export function UIArcScaffold(props?: UIArcScaffoldProps): unknown;
+
+export interface UIArcSidebarProps extends HeadlessSidebarProps {
+  width?: number;
+  collapsedWidth?: number;
+}
+export function UIArcSidebar(props?: UIArcSidebarProps): unknown;
+
+export interface UIArcSplitPaneProps extends HeadlessSplitPaneProps {}
+export function UIArcSplitPane(props?: UIArcSplitPaneProps): unknown;
+
+export interface UIArcToolbarBarProps {
+  label?: Reactive<string>;
+  leading?: unknown;
+  trailing?: unknown;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  leadingStyle?: StyleSpec | (() => StyleSpec);
+  trailingStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcToolbarBar(props?: UIArcToolbarBarProps): unknown;
+
+export type StatusBarTone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+export interface StatusBarItem {
+  id: string;
+  label: string;
+  tone?: StatusBarTone;
+}
+
+export interface UIArcStatusBarProps {
+  label?: Reactive<string>;
+  items?: Reactive<StatusBarItem[]>;
+  leading?: unknown;
+  trailing?: unknown;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcStatusBar(props?: UIArcStatusBarProps): unknown;
+
+export interface UIArcThemeUtilitiesProps {
+  label?: Reactive<string>;
+  appearance?: Appearance;
+  showTheme?: boolean;
+  showAccent?: boolean;
+  showMotion?: boolean;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcThemeUtilities(props?: UIArcThemeUtilitiesProps): unknown;
+
+export interface UIArcBlocksChromeProps {
+  label?: Reactive<string>;
+  onWindowAction?: (action: "minimize" | "maximize" | "close") => void;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcBlocksChrome(props?: UIArcBlocksChromeProps): unknown;

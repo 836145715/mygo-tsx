@@ -76,6 +76,8 @@ import {
   HeadlessCommandMenu,
   HeadlessCommandScope,
   HeadlessContextActions,
+  HeadlessKeyboardHint,
+  HeadlessFindBar,
 } from "./commands/index";
 import {
   HeadlessBottomSheet,
@@ -92,6 +94,18 @@ import {
   HeadlessReorderableList,
   HeadlessDataGrid,
 } from "./collections/index";
+import {
+  HeadlessWorkspace,
+  HeadlessSplitPane,
+  HeadlessResizableGroup,
+  HeadlessSidebar,
+  HeadlessInspector,
+  HeadlessNavigationSplitView,
+  HeadlessTitleBar,
+  HeadlessNavigationStack,
+  HeadlessDocumentTabs,
+  HeadlessBreadcrumb,
+} from "./workspace/index";
 
 export * from "./types";
 export * from "./controls/index";
@@ -103,6 +117,7 @@ export * from "./display/index";
 export * from "./commands/index";
 export * from "./panels/index";
 export * from "./collections/index";
+export * from "./workspace/index";
 
 export const Headless = {
   Button: HeadlessButton,
@@ -170,6 +185,18 @@ export const Headless = {
   CommandMenu: HeadlessCommandMenu,
   CommandScope: HeadlessCommandScope,
   ContextActions: HeadlessContextActions,
+  KeyboardHint: HeadlessKeyboardHint,
+  FindBar: HeadlessFindBar,
+  Workspace: HeadlessWorkspace,
+  SplitPane: HeadlessSplitPane,
+  ResizableGroup: HeadlessResizableGroup,
+  Sidebar: HeadlessSidebar,
+  Inspector: HeadlessInspector,
+  NavigationSplitView: HeadlessNavigationSplitView,
+  TitleBar: HeadlessTitleBar,
+  NavigationStack: HeadlessNavigationStack,
+  DocumentTabs: HeadlessDocumentTabs,
+  Breadcrumb: HeadlessBreadcrumb,
   BottomSheet: HeadlessBottomSheet,
   ActionSheet: HeadlessActionSheet,
   FloatingPanel: HeadlessFloatingPanel,
