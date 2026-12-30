@@ -1,5 +1,5 @@
-import { Row, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { RichText, Row, Show, Text } from "@mygo-tsx/core";
+import type { Reactive, RichTextRun, StyleSpec } from "@mygo-tsx/core";
 import { propText, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { uiarcTheme } from "./styles";
@@ -82,7 +82,18 @@ export function UIArcSnippet(props: UIArcSnippetProps = {}): unknown {
             {() => prefix()}
           </Text>
         </Show>
-        <Text
+        <RichText
+          label={copyLabel}
+          runs={(): RichTextRun[] => [
+            {
+              key: "command",
+              text: command(),
+              color: t().foreground,
+              fontFamily: "monospace",
+              fontSize: 13,
+              lineHeight: 1.4,
+            },
+          ]}
           style={(): StyleSpec => ({
             fg: t().foreground,
             fontFamily: "monospace",
@@ -91,9 +102,7 @@ export function UIArcSnippet(props: UIArcSnippetProps = {}): unknown {
             grow: 1,
             minW: 0,
           })}
-        >
-          {() => command()}
-        </Text>
+        />
       </Row>
       <Show when={!noCopy}>
         <ViewerCopyButton
@@ -104,6 +113,7 @@ export function UIArcSnippet(props: UIArcSnippetProps = {}): unknown {
           radius={11}
           iconSize={16}
           onCopy={props.onCopy}
+          notifyToast={props.notifyToast}
           style={() => ({ alignSelf: "center" })}
         />
       </Show>

@@ -1,7 +1,8 @@
-import { Box, ButtonBase, Column, For, Row, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, ScrollView, Text, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
+import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, asStringArray, clampNumber, resolveStyle } from "./utils";
 
 export interface ReorderableItem {
@@ -27,6 +28,14 @@ export interface ReorderableListProps {
   dividerColor?: string;
   label?: Reactive<string>;
   rowHeight?: number;
+  /** Visible viewport height in DIPs; defaults to the styled container height. */
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   style?: StyleSpec | (() => StyleSpec);
   rowStyle?: (
     item: ReorderableItem,
@@ -71,8 +80,29 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     normalize: asStringArray,
   });
   const drag = signal<DragState | null>(null);
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
+  });
   const items = () => asArray<ReorderableItem>(readReactive<ReorderableItem[]>(props.items, []));
   const disabled = () => Boolean(readReactive(props.disabled, false));
+  const rowHeight = () => Math.max(1, Number(props.rowHeight ?? 40) || 40);
+  const styleHeight = (): number => {
+    const st = resolveStyle(props.style);
+    const h = (st as any).h !== undefined ? (st as any).h : (st as any).height;
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+  };
+  const viewportHeight = (): number => {
+    if (props.viewportHeight !== undefined && Number(props.viewportHeight) > 0) {
+      return Math.max(1, Number(props.viewportHeight));
+    }
+    const h = styleHeight();
+    return h > 12 ? Math.max(1, h - 12) : 320;
+  };
+  const measuredViewport = () => Math.max(1, viewportHeight());
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const orderIds = () => asStringArray(orderCtrl.read());
   const ordered = (): ReorderableItem[] => {
     const list = items();
@@ -93,6 +123,41 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     }
     return out;
   };
+  const maxOffset = (): number => Math.max(0, ordered().length * rowHeight() - measuredViewport());
+  const effectiveOffset = (): number => clampNumber(scroll.offset(), 0, maxOffset());
+  const visibleWindow = (): { rows: { item: ReorderableItem; index: number }[]; start: number; end: number } => {
+    const list = ordered();
+    if (list.length === 0) return { rows: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    const rh = rowHeight();
+    let start = Math.floor(offset / rh);
+    let end = Math.floor((offset + vh - 1) / rh) + 1;
+    const os = overscan();
+    start = clampNumber(start - os, 0, list.length);
+    end = clampNumber(end + os, start, list.length);
+    const rows: { item: ReorderableItem; index: number }[] = [];
+    for (let i = start; i < end; i++) rows.push({ item: list[i], index: i });
+    return { rows, start, end };
+  };
+  const topHeight = (): number => {
+    const w = visibleWindow();
+    return w.rows.length === 0 ? 0 : w.start * rowHeight();
+  };
+  const bottomHeight = (): number => {
+    const w = visibleWindow();
+    if (w.rows.length === 0) return 0;
+    return Math.max(0, ordered().length * rowHeight() - w.end * rowHeight());
+  };
+  const ensureRowVisible = (index: number) => {
+    if (index < 0) return;
+    const top = index * rowHeight();
+    const bottom = top + rowHeight();
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
+  };
   const moveItem = (from: number, to: number) => {
     if (disabled()) return;
     const list = ordered();
@@ -102,6 +167,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     next.splice(to, 0, moved);
     const ids = next.map((item) => item.id);
     orderCtrl.sync(ids);
+    ensureRowVisible(to);
     if (props.onReorder) props.onReorder(ids, next);
     if (props.onReorderRows) props.onReorderRows([from], to);
   };
@@ -121,8 +187,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     if (kind === "move") {
       const cur = drag.get();
       if (!cur) return;
-      const rowH = Math.max(1, Number(props.rowHeight ?? 40) || 40);
-      const target = clampNumber(cur.from + Math.round((y - cur.startY) / rowH), 0, list.length - 1);
+      const target = clampNumber(cur.from + Math.round((y - cur.startY) / rowHeight()), 0, list.length - 1);
       if (target !== cur.target) drag.set({ ...cur, target });
       return;
     }
@@ -164,8 +229,26 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      <For each={ordered} key={(item: ReorderableItem, index: number) => item.id + "@" + index}>
-        {(item: ReorderableItem, index: number) => {
+      <ScrollView
+        {...scroll.scrollProps()}
+        label={() => (strOf(props.label) || "Reorderable list") + " scroll"}
+        keepScrollbars={false}
+        fadeEdges={props.fadeEdges}
+        style={() => ({
+          w: "fill",
+          minW: 0,
+          h: viewportHeight(),
+          minH: 0,
+          overflow: "scroll",
+          shrink: 0,
+        })}
+      >
+        <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+          <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+          <For each={() => visibleWindow().rows} key={(entry: { item: ReorderableItem; index: number }) => entry.item.id + "@" + entry.index}>
+            {(entry: { item: ReorderableItem; index: number }) => {
+          const item = entry.item;
+          const index = entry.index;
           const state = {
             dragging: () => drag.get()?.id === item.id,
             dropTarget: () => drag.get()?.target === index,
@@ -183,8 +266,8 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                 gap: 8,
                 w: "fill",
                 minW: 0,
-                h: Math.max(1, Number(props.rowHeight ?? 40) || 40),
-                minH: Math.max(1, Number(props.rowHeight ?? 40) || 40),
+                h: rowHeight(),
+                minH: rowHeight(),
                 shrink: 0,
                 ...resolveStyle(props.rowStyle?.(item, index, state)),
               })}
@@ -285,7 +368,10 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
             </Row>
           );
         }}
-      </For>
+          </For>
+          <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
+        </Column>
+      </ScrollView>
     </Column>
   );
 }

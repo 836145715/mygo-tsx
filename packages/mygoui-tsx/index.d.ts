@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { EventPayload, MenuItemDef, Reactive, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, MenuItemDef, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -6228,6 +6228,8 @@ export interface VirtualListProps {
   scrollOffset?: Reactive<number>;
   defaultScrollOffset?: number;
   onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   label?: Reactive<string>;
   emptyLabel?: Reactive<string>;
   getKey?: (item: any, index: number) => string | number;
@@ -6258,11 +6260,18 @@ export interface VirtualGridProps {
   columns?: number;
   rowHeight?: number;
   viewportHeight?: number;
+  viewportWidth?: number;
   overscan?: number;
   gap?: number;
   scrollOffset?: Reactive<number>;
   defaultScrollOffset?: number;
   onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
+  selected?: Reactive<string[]>;
+  defaultSelected?: string[];
+  onSelectionChange?: (keys: string[]) => void;
+  boxSelect?: boolean;
   label?: Reactive<string>;
   emptyLabel?: Reactive<string>;
   getKey?: (item: any, index: number) => string | number;
@@ -6323,6 +6332,14 @@ export interface HeadlessTreeViewProps {
   guideOffset?: number;
   guideHeight?: number | string;
   guideStyle?: StyleSpec | (() => StyleSpec);
+  rowHeight?: number;
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -6345,6 +6362,11 @@ export interface BoxSelectProps {
   label?: Reactive<string>;
   width?: number;
   height?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   style?: StyleSpec | (() => StyleSpec);
   itemStyle?: (
     item: BoxSelectItem,
@@ -6375,6 +6397,13 @@ export interface ReorderableListProps {
   dividerColor?: string;
   label?: Reactive<string>;
   rowHeight?: number;
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   style?: StyleSpec | (() => StyleSpec);
   rowStyle?: (
     item: ReorderableItem,
@@ -6432,6 +6461,13 @@ export interface DataGridProps {
   emptyLabel?: Reactive<string>;
   rowHeight?: number;
   headerHeight?: number;
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   showDividers?: boolean;
   dividerColor?: string;
   renderCell?: (column: DataGridColumn, row: any, rowIndex: number) => unknown;
@@ -6509,6 +6545,13 @@ export interface UIArcTreeTableProps {
   label?: Reactive<string>;
   rowHeight?: number;
   headerHeight?: number;
+  viewportHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   selectable?: boolean;
   selected?: Reactive<string[]> | Reactive<string>;
   defaultSelected?: string[];
@@ -6615,6 +6658,12 @@ export interface UIArcFilterableCollectionProps {
   placeholder?: Reactive<string>;
   listLabel?: Reactive<string>;
   listHeight?: number;
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   emptyLabel?: Reactive<string>;
   renderItem?: (item: FilterCollectionItem, key: string, index: number) => unknown;
   style?: StyleSpec | (() => StyleSpec);

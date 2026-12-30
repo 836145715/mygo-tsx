@@ -2,9 +2,10 @@
 // automatic query match highlighting, single selection and keyboard navigation.
 
 import { Box, Column, For, Input, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../headless/hooks";
 import { readReactive, strOf } from "../shared/reactive";
+import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
@@ -37,6 +38,13 @@ export interface UIArcFilterableCollectionProps {
   placeholder?: Reactive<string>;
   listLabel?: Reactive<string>;
   listHeight?: number;
+  /** Extra rows rendered above and below the viewport (default 2). */
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   emptyLabel?: Reactive<string>;
   renderItem?: (item: FilterCollectionItem, key: string, index: number) => unknown;
   style?: StyleSpec | (() => StyleSpec);
@@ -110,6 +118,17 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
     onChange: props.onSelectionChange,
   });
   const hoverKey = signal("");
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
+  });
+  const rowHeight = () => 40;
+  const listHeight = () => Math.max(80, Number(props.listHeight ?? 210) || 210);
+  const viewportHeight = () => Math.max(1, listHeight() - 12);
+  const measuredViewport = () => Math.max(1, viewportHeight());
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
 
   const allEntries = (): CollectionEntry[] => {
     const raw = readReactive<FilterCollectionItem[]>(props.items, []);
@@ -121,6 +140,39 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
     const entries = allEntries();
     if (q === "") return entries;
     return entries.filter((entry) => entry.name.toLowerCase().includes(q));
+  };
+  const maxOffset = (): number => Math.max(0, filtered().length * rowHeight() - measuredViewport());
+  const effectiveOffset = (): number => Math.min(Math.max(0, scroll.offset()), maxOffset());
+  const visibleWindow = (): { rows: CollectionEntry[]; start: number; end: number } => {
+    const entries = filtered();
+    if (entries.length === 0) return { rows: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    const rh = rowHeight();
+    let start = Math.floor(offset / rh);
+    let end = Math.floor((offset + vh - 1) / rh) + 1;
+    const os = overscan();
+    start = Math.max(0, Math.min(entries.length, start - os));
+    end = Math.max(start, Math.min(entries.length, end + os));
+    return { rows: entries.slice(start, end), start, end };
+  };
+  const topHeight = (): number => {
+    const w = visibleWindow();
+    return w.rows.length === 0 ? 0 : w.start * rowHeight();
+  };
+  const bottomHeight = (): number => {
+    const w = visibleWindow();
+    if (w.rows.length === 0) return 0;
+    return Math.max(0, filtered().length * rowHeight() - w.end * rowHeight());
+  };
+  const ensureRowVisible = (index: number) => {
+    if (index < 0) return;
+    const top = index * rowHeight();
+    const bottom = top + rowHeight();
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
   };
   const selectedKey = () => selectedCtrl.read();
   const selectEntry = (entry: CollectionEntry) => {
@@ -170,6 +222,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
       default:
         return false;
     }
+    ensureRowVisible(next);
     selectEntry(entries[next]);
     return true;
   };
@@ -214,7 +267,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      h: Math.max(80, Number(props.listHeight ?? 210) || 210),
+      h: listHeight(),
       minH: 80,
       shrink: 0,
       overflow: "clip",
@@ -273,8 +326,10 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
           style={paneStyle}
         >
           <ScrollView
+            {...scroll.scrollProps()}
             label={() => listLabel() + " scroll"}
             keepScrollbars={false}
+            fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 18 } : props.fadeEdges}
             style={(): StyleSpec => ({
               w: "fill",
               minW: 0,
@@ -284,7 +339,8 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
             })}
           >
             <Column style={{ w: "fill", minW: 0, p: 6, gap: 0 }}>
-            <For each={filtered} key={(entry: CollectionEntry) => entry.key + "@" + entry.index}>
+            <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+            <For each={() => visibleWindow().rows} key={(entry: CollectionEntry) => entry.key + "@" + entry.index}>
               {(entry: CollectionEntry) => {
                 const isSelected = () => selectedKey() === entry.key;
                 const isHover = () => hoverKey.get() === entry.key;
@@ -352,6 +408,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
                 );
               }}
             </For>
+            <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
             </Column>
           </ScrollView>
         </Column>

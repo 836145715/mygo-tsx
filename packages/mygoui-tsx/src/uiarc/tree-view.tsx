@@ -109,6 +109,8 @@ export function UIArcTreeView(props: UIArcTreeViewProps): unknown {
   return (
     <HeadlessTreeView
       {...props}
+      rowHeight={props.rowHeight === undefined ? 36 : props.rowHeight}
+      fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 16 } : props.fadeEdges}
       indentSize={props.indentSize === undefined ? 18 : props.indentSize}
       basePadding={props.basePadding === undefined ? 10 : props.basePadding}
       rowGap={props.rowGap === undefined ? 6 : props.rowGap}

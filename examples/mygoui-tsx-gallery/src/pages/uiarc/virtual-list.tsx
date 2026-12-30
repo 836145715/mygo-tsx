@@ -22,7 +22,7 @@ export default defineControlPage({
   ].join("\n"),
   api: [
     { name: "items / itemHeight", type: "Reactive<any[]> / number", defaultValue: "— / 32", description: "Fixed virtual row height in DIPs (40px reference rows)." },
-    { name: "viewportHeight / overscan", type: "number", defaultValue: "240 / 2", description: "Visible height and extra rows. Window follows controlled offset/keys (native scroll-offset callback is a documented bridge gap)." },
+    { name: "viewportHeight / overscan", type: "number", defaultValue: "240 / 2", description: "Visible height and extra rows. Window follows native ScrollView scrollOffset metrics, wheel, controlled offset and keys." },
     { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number> / (offset) => void", defaultValue: "uncontrolled", description: "Controlled offset enabling programmatic scroll-to-row and scroll-to-end." },
     { name: "rowLabel / onRowClick", type: "function", defaultValue: "—", description: "Accessible row name and row activation callback." },
   ],

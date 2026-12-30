@@ -1,7 +1,8 @@
-import { Box, For, Show, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, For, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive } from "../../shared/reactive";
+import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, asStringArray, resolveStyle } from "./utils";
 
 export interface BoxSelectItem {
@@ -21,6 +22,11 @@ export interface BoxSelectProps {
   label?: Reactive<string>;
   width?: number;
   height?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  followEnd?: Reactive<boolean>;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   style?: StyleSpec | (() => StyleSpec);
   itemStyle?: (
     item: BoxSelectItem,
@@ -68,11 +74,13 @@ function unique(ids: string[]): string[] {
 }
 
 /**
- * Marquee selection surface. Items are positioned in container coordinates
- * (`x`/`y`/`w`/`h`); pressing the primary pointer and dragging paints a
- * selection rectangle whose intersecting items become selected. Hold Shift or
- * Ctrl to add to the existing selection, press a single item to pick it,
- * Ctrl/Cmd+A selects all and Escape clears.
+ * Marquee selection surface. Items are positioned in content coordinates
+ * (`x`/`y`/`w`/`h`); the content scrolls through a native ScrollView when it
+ * exceeds the viewport and only items intersecting the native offset window
+ * mount. Pressing the primary pointer and dragging paints a selection
+ * rectangle whose intersecting items become selected. Hold Shift or Ctrl to
+ * add to the existing selection, press a single item to pick it, Ctrl/Cmd+A
+ * selects all and Escape clears.
  */
 export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
   const selectedCtrl = useValueControl<string[]>({
@@ -80,6 +88,12 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
     defaultValue: props.defaultSelected ?? [],
     onChange: props.onSelectionChange,
     normalize: asStringArray,
+  });
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
   });
   const drag = signal<Marquee | null>(null);
   const activeId = signal("");
@@ -90,6 +104,37 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
   const disabled = () => Boolean(readReactive(props.disabled, false));
   const width = () => Math.max(1, Number(props.width ?? 340) || 340);
   const height = () => Math.max(1, Number(props.height ?? 190) || 190);
+  const measuredViewport = () => Math.max(1, height());
+  const contentWidth = (): number => {
+    let w = width();
+    for (const it of items()) w = Math.max(w, it.x + itemWidth(it));
+    return w;
+  };
+  const contentHeight = (): number => {
+    let h = height();
+    for (const it of items()) h = Math.max(h, it.y + itemHeight(it));
+    return h;
+  };
+  const maxOffset = (): number => Math.max(0, contentHeight() - measuredViewport());
+  const effectiveOffset = (): number => Math.min(Math.max(0, scroll.offset()), maxOffset());
+  const visibleItems = (): BoxSelectItem[] => {
+    const off = effectiveOffset();
+    const vh = measuredViewport();
+    const pad = 24;
+    return items().filter((it) => {
+      const top = it.y;
+      const bottom = it.y + itemHeight(it);
+      return bottom >= off - pad && top <= off + vh + pad;
+    });
+  };
+  const ensureItemVisible = (item: BoxSelectItem) => {
+    const top = item.y;
+    const bottom = item.y + itemHeight(item);
+    const off = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < off) scroll.setOffset(top);
+    else if (bottom > off + vh) scroll.setOffset(bottom - vh);
+  };
   const ordered = () => items().slice().sort((a, b) => a.y - b.y || a.x - b.x);
   const centerOf = (it: BoxSelectItem) => ({ x: it.x + itemWidth(it) / 2, y: it.y + itemHeight(it) / 2 });
   const neighbor = (cur: BoxSelectItem, key: string): BoxSelectItem | null => {
@@ -151,7 +196,6 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
         anchorId.set(pressedHits[0].id);
       }
       if (!additive) {
-        // Clear stale selection immediately unless the press lands on an item.
         const hits = items().filter((it) => marqueeHits(m, it)).map((it) => it.id);
         if (hits.length === 0 && selectedIds().length > 0) selectedCtrl.sync([]);
       }
@@ -214,6 +258,7 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
         activeId.set(next.id);
         anchorId.set(next.id);
       }
+      ensureItemVisible(next);
       return true;
     }
     return false;
@@ -230,14 +275,6 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
   };
   return (
     <Box
-      role="listbox"
-      label={props.label ?? "Box selection"}
-      focusable
-      onPointer={onPointer}
-      onKeyDown={onKeyDown}
-      disabled={props.disabled}
-      hidden={props.hidden}
-      key={props.key}
       style={() => ({
         position: "relative",
         w: width(),
@@ -247,48 +284,80 @@ export function HeadlessBoxSelect(props: BoxSelectProps): unknown {
         overflow: "clip",
         ...resolveStyle(props.style),
       })}
+      hidden={props.hidden}
+      key={props.key}
     >
-      <For each={() => items()} key={(item: BoxSelectItem) => item.id}>
-        {(item: BoxSelectItem) => {
-          const state = { selected: () => isSelected(item.id) };
-          return (
-            <Box
-              role="option"
-              label={item.label ?? item.id}
-              accessSelected={() => isSelected(item.id)}
-              style={() => ({
-                position: "absolute",
-                left: item.x,
-                top: item.y,
-                w: itemWidth(item),
-                h: itemHeight(item),
-                direction: "horizontal",
-                align: "center",
-                justify: "center",
-                ...resolveStyle(props.itemStyle?.(item, state)),
-              })}
-            >
-              <Text style={{ noWrap: true }}>{item.label ?? item.id}</Text>
-            </Box>
-          );
-        }}
-      </For>
-      <Show when={() => drag.get() !== null}>
+      <ScrollView
+        {...scroll.scrollProps()}
+        label={() => (props.label !== undefined ? String(readReactive(props.label, "Box selection")) : "Box selection") + " scroll"}
+        keepScrollbars={false}
+        fadeEdges={props.fadeEdges}
+        style={() => ({
+          w: width(),
+          h: height(),
+          minW: 0,
+          minH: 0,
+          overflow: contentWidth() > width() ? "scrollBoth" : "scroll",
+        })}
+      >
         <Box
-          label="box-select-marquee"
-          style={() => {
-            const r = rect();
-            return {
-              position: "absolute",
-              left: r.x,
-              top: r.y,
-              w: r.w,
-              h: r.h,
-              ...resolveStyle(props.marqueeStyle),
-            };
-          }}
-        />
-      </Show>
+          role="listbox"
+          label={props.label ?? "Box selection"}
+          focusable
+          onPointer={onPointer}
+          onKeyDown={onKeyDown}
+          disabled={props.disabled}
+          style={() => ({
+            position: "relative",
+            w: contentWidth(),
+            h: contentHeight(),
+            minW: 0,
+            minH: 0,
+          })}
+        >
+          <For each={visibleItems} key={(item: BoxSelectItem) => item.id}>
+            {(item: BoxSelectItem) => {
+              const state = { selected: () => isSelected(item.id) };
+              return (
+                <Box
+                  role="option"
+                  label={item.label ?? item.id}
+                  accessSelected={() => isSelected(item.id)}
+                  style={() => ({
+                    position: "absolute",
+                    left: item.x,
+                    top: item.y,
+                    w: itemWidth(item),
+                    h: itemHeight(item),
+                    direction: "horizontal",
+                    align: "center",
+                    justify: "center",
+                    ...resolveStyle(props.itemStyle?.(item, state)),
+                  })}
+                >
+                  <Text style={{ noWrap: true }}>{item.label ?? item.id}</Text>
+                </Box>
+              );
+            }}
+          </For>
+          <Show when={() => drag.get() !== null}>
+            <Box
+              label="box-select-marquee"
+              style={() => {
+                const r = rect();
+                return {
+                  position: "absolute",
+                  left: r.x,
+                  top: r.y,
+                  w: r.w,
+                  h: r.h,
+                  ...resolveStyle(props.marqueeStyle),
+                };
+              }}
+            />
+          </Show>
+        </Box>
+      </ScrollView>
     </Box>
   );
 }

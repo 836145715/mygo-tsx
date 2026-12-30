@@ -1,10 +1,12 @@
 // Internal shared pieces for UIArc content viewers (CodeBlock, Snippet,
 // JSONViewer, MarkdownView, DiffViewer, LogViewer). Not re-exported.
 
-import { ButtonBase, Input, Row, Show, Text, effect, onCleanup, signal } from "@mygo-tsx/core";
+import { ButtonBase, Input, Row, Show, Text, effect, host, onCleanup, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessCopyButton, type HeadlessCopyButtonState } from "../headless/controls/index";
+import { HeadlessToast } from "../headless/overlays/index";
 import { useStringControl, useValueControl } from "../headless/hooks";
+import { strOf } from "../shared/reactive";
 import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, Palette, TypeScale, alpha, type Tokens } from "../theme";
@@ -239,6 +241,8 @@ export interface ViewerCopyButtonProps {
   iconSize?: number;
   iconTone?: "muted" | "foreground";
   onCopy?: (text: string) => void;
+  /** Show the native toast confirmation after a copy (reference NotifyToast). */
+  notifyToast?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   resetAfter?: number;
   hidden?: Reactive<boolean>;
@@ -246,26 +250,54 @@ export interface ViewerCopyButtonProps {
 }
 
 /**
- * Copy action used by viewers. The host clipboard bridge is not exposed to
- * TSX yet, so `onCopy` reports the copied payload while this component owns
+ * Copy action used by viewers. Writes through host.clipboard when the host
+ * grants the clipboard capability; otherwise `onCopy` reports the payload
+ * (fallback for hosts/tests without the capability) while this component owns
  * the copied check state and 2s reset.
  */
 export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
   const { t, reduce } = uiarcTheme();
   const copied = signal(false);
+  const toastOpen = signal(false);
   let timer: TimerHandle = null;
   onCleanup(() => {
     cancelTimer(timer);
     timer = null;
   });
-  const handleCopy = (value: string) => {
+  const finishCopy = (value: string) => {
     if (props.onCopy) props.onCopy(value);
     copied.set(true);
+    if (props.notifyToast) toastOpen.set(true);
     cancelTimer(timer);
     timer = scheduleTimer(() => {
       timer = null;
       copied.set(false);
     }, props.resetAfter === undefined ? 2000 : props.resetAfter);
+  };
+  const handleCopy = (value: string) => {
+    let clipboardEnabled = false;
+    try {
+      clipboardEnabled = Boolean(host.capabilities().clipboard);
+    } catch (_) {
+      clipboardEnabled = false;
+    }
+    if (clipboardEnabled) {
+      try {
+        const pending = host.clipboard.writeText(value);
+        if (pending && typeof (pending as any).then === "function") {
+          (pending as Promise<void>).then(
+            () => finishCopy(value),
+            () => finishCopy(value)
+          );
+        } else {
+          finishCopy(value);
+        }
+        return;
+      } catch (_) {
+        // Fall through to the callback-only fallback below.
+      }
+    }
+    finishCopy(value);
   };
   const isIcon = (props.variant || "icon") === "icon";
   const size = props.size === undefined ? 30 : props.size;
@@ -334,15 +366,27 @@ export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
     );
   };
   return (
-    <HeadlessCopyButton
-      text={props.text}
-      label={props.label}
-      copiedLabel="Copied"
-      copied={copied}
-      onCopy={handleCopy}
-      render={render}
-      key={props.key}
-    />
+    <>
+      <HeadlessCopyButton
+        text={props.text}
+        label={props.label}
+        copiedLabel="Copied"
+        copied={copied}
+        onCopy={handleCopy}
+        render={render}
+        key={props.key}
+      />
+      {props.notifyToast ? (
+        <HeadlessToast
+          open={toastOpen}
+          title="Copied"
+          description={() => (strOf(props.label) || "Copied") + " copied to clipboard"}
+          type="success"
+          timeout={2000}
+          onOpenChange={(open: boolean) => toastOpen.set(open)}
+        />
+      ) : null}
+    </>
   );
 }
 

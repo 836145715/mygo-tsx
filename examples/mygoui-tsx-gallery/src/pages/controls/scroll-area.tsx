@@ -18,7 +18,7 @@ export default defineControlPage({
     { name: "orientation", type: '"vertical" | "horizontal" | "both"', defaultValue: "vertical", description: "Scroll axis mapped to native overflow mode." },
     { name: "keepScrollbars", type: "Reactive<boolean>", defaultValue: "true", description: "Keep native bars visible while content overflows." },
     { name: "scrollbar", type: "ScrollbarStyleSpec", defaultValue: "11px track / 5px thumb", description: "Per-container thumb/track widths and colors." },
-    { name: "fadeEdges / fadeSize / fadeColor", type: "boolean / number / string", defaultValue: "false / 28 / Surface", description: "Optional scroll edge fade overlays." },
+    { name: "fadeEdges / fadeSize / fadeColor", type: "boolean / number / string", defaultValue: "false / 28 / Surface", description: "Reachable native ScrollView edge fades with optional depth." },
     { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Names the scroll region." },
   ],
   keyboard: [

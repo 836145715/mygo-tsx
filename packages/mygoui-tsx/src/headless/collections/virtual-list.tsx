@@ -1,7 +1,13 @@
 import { Box, Column, For, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, ScrollbarStyleSpec, StyleSpec } from "@mygo-tsx/core";
-import { useNumberControl } from "../hooks";
+import type {
+  EventPayload,
+  Reactive,
+  ScrollFadeSpec,
+  ScrollbarStyleSpec,
+  StyleSpec,
+} from "@mygo-tsx/core";
 import { readReactive, strOf } from "../../shared/reactive";
+import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, clampNumber, itemText, keyText, resolveStyle } from "./utils";
 
 export interface VirtualListProps {
@@ -15,6 +21,10 @@ export interface VirtualListProps {
   scrollOffset?: Reactive<number>;
   defaultScrollOffset?: number;
   onScrollOffsetChange?: (offset: number) => void;
+  /** Keep the content end in view as content grows (native ScrollView FollowEnd). */
+  followEnd?: Reactive<boolean>;
+  /** Native ScrollView edge fades (reachable edges by default). */
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   label?: Reactive<string>;
   emptyLabel?: Reactive<string>;
   getKey?: (item: any, index: number) => string | number;
@@ -59,20 +69,22 @@ interface VirtualLayout {
 }
 
 /**
- * Windowed vertical list. Only the rows intersecting the viewport (plus
- * overscan) are mounted; top/bottom spacers preserve the full scroll extent.
- * Native ScrollView has no JS scroll-offset callback yet (G25 limitation), so
- * the window follows the component's own offset state, driven by Arrow/Page/
- * Home/End keys, the controlled `scrollOffset` prop or `onScrollOffsetChange`.
+ * Windowed vertical list backed by native ScrollView metrics. The window
+ * follows the native scroll offset/viewport (wheel, thumb drag, keyboard,
+ * controlled offset, scrollTo and FollowEnd) and mounts only rows intersecting
+ * the viewport plus overscan; top/bottom spacers preserve the full scroll
+ * extent.
  */
 export function HeadlessVirtualList(props: VirtualListProps): unknown {
-  const offsetCtrl = useNumberControl({
-    value: props.scrollOffset,
-    defaultValue: props.defaultScrollOffset ?? 0,
-    onChange: props.onScrollOffsetChange,
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
   });
   const items = () => asArray<any>(readReactive<any[]>(props.items, []));
   const viewportHeight = () => Math.max(1, Number(props.viewportHeight ?? 240) || 240);
+  const measuredViewport = () => Math.max(1, viewportHeight());
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const rowHeightOf = (item: any, index: number): number => {
     const raw = typeof props.itemHeight === "function" ? props.itemHeight(item, index) : props.itemHeight;
@@ -91,14 +103,14 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     return { list, heights, offsets, total: offsets[list.length] };
   };
   const maxOffset = (lay: VirtualLayout = layout()): number =>
-    Math.max(0, lay.total - viewportHeight());
+    Math.max(0, lay.total - measuredViewport());
   const effectiveOffset = (lay: VirtualLayout = layout()): number =>
-    clampNumber(offsetCtrl.read(), 0, maxOffset(lay));
+    clampNumber(scroll.offset(), 0, maxOffset(lay));
   const visibleRange = (): { lay: VirtualLayout; start: number; end: number } => {
     const lay = layout();
     if (lay.list.length === 0) return { lay, start: 0, end: 0 };
     const offset = effectiveOffset(lay);
-    const vh = viewportHeight();
+    const vh = measuredViewport();
     let start = 0;
     while (start < lay.list.length && lay.offsets[start + 1] <= offset) start++;
     let end = start;
@@ -140,18 +152,18 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     const lay = layout();
     const cur = effectiveOffset(lay);
     const next = clampNumber(cur + delta, 0, maxOffset(lay));
-    if (next !== cur) offsetCtrl.sync(next);
+    if (next !== cur) scroll.setOffset(next);
   };
   const scrollTo = (next: number) => {
     const lay = layout();
     const clamped = clampNumber(next, 0, maxOffset(lay));
-    if (clamped !== effectiveOffset(lay)) offsetCtrl.sync(clamped);
+    if (clamped !== effectiveOffset(lay)) scroll.setOffset(clamped);
   };
   const onKeyDown = (e: EventPayload): boolean | void => {
     const key = String(e.key || "");
     if (!key) return false;
     const lay = layout();
-    const vh = viewportHeight();
+    const vh = measuredViewport();
     const cur = effectiveOffset(lay);
     let first = 0;
     while (first < lay.list.length && lay.offsets[first + 1] <= cur) first++;
@@ -203,9 +215,11 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
       </Show>
       <Show when={() => items().length > 0}>
         <ScrollView
+          {...scroll.scrollProps()}
           label={label}
           keepScrollbars={props.keepScrollbars === undefined ? true : props.keepScrollbars}
           scrollbar={props.scrollbar}
+          fadeEdges={props.fadeEdges}
           style={() => ({
             w: "fill",
             minW: 0,

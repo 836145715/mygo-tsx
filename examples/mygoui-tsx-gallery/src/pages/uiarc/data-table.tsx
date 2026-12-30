@@ -1,4 +1,4 @@
-import { Column, Input, Row, ScrollView, Text, signal } from "@mygo-tsx/core";
+import { Column, Input, Row, Text, signal } from "@mygo-tsx/core";
 import {
   UIArcButton,
   UIArcDataTable,
@@ -9,7 +9,7 @@ import {
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
-const TOTAL = 40;
+const TOTAL = 10000;
 const TEAMS = ["Design", "Platform", "Security"];
 
 function recordName(idx: number): string {
@@ -26,12 +26,14 @@ export default defineControlPage({
     "  columns={columns}",
     '  label="Records"',
     "  rowHeight={48}",
+    "  viewportHeight={340}",
     "  onSortChange={setSort}",
     "/>",
   ].join("\n"),
   api: [
     { name: "rows / columns", type: "Reactive<any[]> / Reactive<DataGridColumn[]>", defaultValue: "—", description: "Row source and column definitions; 48px default row height." },
     { name: "rowHeight / headerHeight", type: "number", defaultValue: "48 / 40", description: "Fixed table row and header heights." },
+    { name: "viewportHeight / overscan", type: "number", defaultValue: "panel height / 2", description: "Body viewport height and overscan rows; only the visible window mounts through native ScrollView metrics." },
     { name: "sort / onSortChange", type: "Reactive<DataGridSort | null>", defaultValue: "uncontrolled", description: "Header clicks cycle asc, desc and none." },
     { name: "selectionMode / selected", type: '"none" | "single" | "multi" | "checkbox"', defaultValue: "none", description: "Row selection with restrained accent wash and select-all." },
     { name: "borderless / showDividers", type: "boolean", defaultValue: "false / true", description: "Outer border and subtle 1px row dividers." },
@@ -181,30 +183,18 @@ export default defineControlPage({
         <UIArcButton label="First row" text="First row" variant="secondary" size="small" onClick={() => query.set("Record 00001")} />
         <UIArcButton label="Last row" text="Last row" variant="secondary" size="small" onClick={() => query.set(recordName(TOTAL))} />
       </Row>
-      <ScrollView
-        label="Records scroll"
-        keepScrollbars={false}
-        style={(): import("@mygo-tsx/core").StyleSpec => ({
-          w: "fill",
-          minW: 0,
-          h: 340,
-          minH: 340,
-          radius: 18,
-          overflow: "scroll",
-          shrink: 0,
-        })}
-      >
-        <UIArcDataTable
-          label="Records"
-          columns={columns}
-          rows={rows}
-          rowKey={(row: { id: number }) => row.id}
-          sort={sort}
-          onSortChange={(next) => sort.set(next)}
-          rowHeight={48}
-          style={{ w: "fill" }}
-        />
-      </ScrollView>
+      <UIArcDataTable
+        label="Records"
+        columns={columns}
+        rows={rows}
+        rowKey={(row: { id: number }) => row.id}
+        sort={sort}
+        onSortChange={(next) => sort.set(next)}
+        rowHeight={48}
+        viewportHeight={340}
+        fadeEdges={{ edges: "vertical", size: 18 }}
+        style={() => ({ w: "fill", radius: 18, overflow: "clip" })}
+      />
     </Column>
   );
 });

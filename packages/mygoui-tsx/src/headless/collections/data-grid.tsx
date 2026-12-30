@@ -1,7 +1,8 @@
-import { Box, ButtonBase, CheckboxBase, Column, For, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, CheckboxBase, Column, For, Row, ScrollView, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, RefObject, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
+import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, asStringArray, clampNumber, keyText, resolveStyle } from "./utils";
 
 export interface DataGridSort {
@@ -30,6 +31,17 @@ export interface DataGridProps {
   rowHeight?: number;
   /** Header row height in DIPs (default 34). */
   headerHeight?: number;
+  /** Visible body viewport height in DIPs; defaults to the styled panel height minus the header. */
+  viewportHeight?: number;
+  /** Extra rows rendered above and below the viewport (default 2). */
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  /** Keep the content end in view as rows grow (native ScrollView FollowEnd). */
+  followEnd?: Reactive<boolean>;
+  /** Native ScrollView edge fades. */
+  fadeEdges?: Reactive<ScrollFadeSpec>;
   /** Draw subtle 1px row dividers (default false). */
   showDividers?: boolean;
   /** Divider color token/hex used when showDividers is true. */
@@ -122,6 +134,27 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
   const emptyLabel = () => (props.emptyLabel !== undefined ? strOf(props.emptyLabel) : "No rows");
   const rowHeight = () => Math.max(24, Number(props.rowHeight ?? 34) || 34);
   const headerHeight = () => Math.max(24, Number(props.headerHeight ?? 34) || 34);
+  const scroll = createVirtualScroll({
+    scrollOffset: props.scrollOffset,
+    defaultScrollOffset: props.defaultScrollOffset,
+    onScrollOffsetChange: props.onScrollOffsetChange,
+    followEnd: props.followEnd,
+  });
+  const styleHeight = (): number => {
+    const st = resolveStyle(props.style);
+    const h = (st as any).h !== undefined ? (st as any).h : (st as any).height;
+    return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 0;
+  };
+  const viewportHeight = (): number => {
+    if (props.viewportHeight !== undefined && Number(props.viewportHeight) > 0) {
+      return Math.max(1, Number(props.viewportHeight));
+    }
+    const h = styleHeight();
+    if (h > headerHeight()) return Math.max(1, h - headerHeight());
+    return 320;
+  };
+  const measuredViewport = () => Math.max(1, viewportHeight());
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const sortCtrl = useValueControl<DataGridSort | null>({
     value: props.sort,
     defaultValue: props.defaultSort ?? null,
@@ -173,6 +206,43 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
       return a.index - b.index;
     });
     return copy;
+  };
+  const totalHeight = (): number => sortedEntries().length * rowHeight();
+  const maxOffset = (): number => Math.max(0, totalHeight() - measuredViewport());
+  const effectiveOffset = (): number => clampNumber(scroll.offset(), 0, maxOffset());
+  const visibleWindow = (): { entries: RowEntry[]; start: number; end: number } => {
+    const entries = sortedEntries();
+    if (entries.length === 0) return { entries: [], start: 0, end: 0 };
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    const rh = rowHeight();
+    let start = Math.floor(offset / rh);
+    let end = Math.floor((offset + vh - 1) / rh) + 1;
+    const os = overscan();
+    start = clampNumber(start - os, 0, entries.length);
+    end = clampNumber(end + os, start, entries.length);
+    return { entries: entries.slice(start, end), start, end };
+  };
+  const topHeight = (): number => {
+    const w = visibleWindow();
+    return w.entries.length === 0 ? 0 : w.start * rowHeight();
+  };
+  const bottomHeight = (): number => {
+    const w = visibleWindow();
+    if (w.entries.length === 0) return 0;
+    return Math.max(0, totalHeight() - w.end * rowHeight());
+  };
+  const ensureRowVisible = (rowIndex: number) => {
+    if (rowIndex < 0) return;
+    const top = rowIndex * rowHeight();
+    const bottom = top + rowHeight();
+    const offset = effectiveOffset();
+    const vh = measuredViewport();
+    if (top < offset) {
+      scroll.setOffset(top);
+    } else if (bottom > offset + vh) {
+      scroll.setOffset(bottom - vh);
+    }
   };
   const toggleSort = (colId: string) => {
     const col = columns().find((c) => c.id === colId);
@@ -247,6 +317,7 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
     if (ci < 0) ci = 0;
     const nri = clampNumber(ri + dRow, 0, entries.length - 1);
     const nci = clampNumber(ci + dCol, 0, cols.length - 1);
+    ensureRowVisible(nri);
     focusCell(entries[nri].key, cols[nci].id);
   };
   const onCellKeyDown = (e: EventPayload, entryKey: string, colId: string): boolean | void => {
@@ -459,8 +530,25 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
           <Text style={props.stateStyle}>{emptyLabel}</Text>
         </Box>
       </Show>
-      <For each={() => (loading() ? [] : sortedEntries())} key={(entry: RowEntry) => entry.key}>
-        {(entry: RowEntry) => {
+      <Show when={() => !loading() && sortedEntries().length > 0}>
+        <ScrollView
+          {...scroll.scrollProps()}
+          label={() => (strOf(props.label) || "Data grid") + " rows"}
+          keepScrollbars={false}
+          fadeEdges={props.fadeEdges}
+          style={() => ({
+            w: "fill",
+            minW: 0,
+            h: viewportHeight(),
+            minH: 0,
+            overflow: "scroll",
+            shrink: 0,
+          })}
+        >
+          <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+            <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+            <For each={() => visibleWindow().entries} key={(entry: RowEntry) => entry.key}>
+              {(entry: RowEntry) => {
           const rowState = { selected: () => isSelected(entry.key) };
           return (
             <Row
@@ -581,7 +669,11 @@ export function HeadlessDataGrid(props: DataGridProps): unknown {
             </Row>
           );
         }}
-      </For>
+            </For>
+            <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
+          </Column>
+        </ScrollView>
+      </Show>
     </Column>
   );
 }

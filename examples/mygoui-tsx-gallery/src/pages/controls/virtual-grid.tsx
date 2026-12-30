@@ -46,7 +46,7 @@ export default defineControlPage({
   ].join("\n"),
   api: [
     { name: "items / columns / rowHeight", type: "Reactive<any[]> / number / number", defaultValue: "— / 3 / 84", description: "Flat item array laid out row-major with fixed row geometry." },
-    { name: "viewportHeight / overscan", type: "number", defaultValue: "260 / 1", description: "Visible height and extra rows. Window follows controlled scrollOffset/keys (native scroll-offset bridge gap remains)." },
+    { name: "viewportHeight / overscan", type: "number", defaultValue: "260 / 1", description: "Visible height and extra rows. Window follows native ScrollView scrollOffset metrics, wheel, controlled offset and keys; pointer drag paints a box-selection overlay." },
     { name: "renderItem / onKeyDown", type: "functions", defaultValue: "—", description: "Custom tile renderer and extra key handling after paging keys (F2 rename, Ctrl+A)." },
     { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number>", defaultValue: "uncontrolled", description: "Controlled offset for programmatic paging." },
   ],
@@ -263,6 +263,9 @@ export default defineControlPage({
                 gap={4}
                 scrollOffset={offset}
                 onScrollOffsetChange={(v) => offset.set(v)}
+                boxSelect
+                selected={selected}
+                onSelectionChange={(keys) => selected.set(keys)}
                 onKeyDown={(e: any) => onGridKey(e)}
                 style={{ w: "fill", minW: 0 }}
                 viewportStyle={(): import("@mygo-tsx/core").StyleSpec => ({
@@ -296,6 +299,9 @@ export default defineControlPage({
               gap={6}
               scrollOffset={offset}
               onScrollOffsetChange={(v) => offset.set(v)}
+              boxSelect
+              selected={selected}
+              onSelectionChange={(keys) => selected.set(keys)}
               onKeyDown={(e: any) => onGridKey(e)}
               style={{ w: "fill", minW: 0 }}
               viewportStyle={(): import("@mygo-tsx/core").StyleSpec => ({

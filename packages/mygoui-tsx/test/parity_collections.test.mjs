@@ -151,20 +151,88 @@ function dispatch(node, event, payload) {
   assert.deepEqual(rowsCalls[0], [[0], 1]);
 }
 
-// Scroll area: fade edge overlays and hideScrollbars forwarding.
+// Scroll area: native reachable fadeEdges, hideScrollbars and edge metrics forwarding.
 {
   reset();
+  const edgesSeen = [];
   __mountComponent(() =>
     UIArcScrollArea({
       label: "Feed",
       fadeEdges: true,
       hideScrollbars: true,
+      onEdgeChange: (edges) => edgesSeen.push(edges),
     })
   );
   __flushForTests();
-  assert.ok(created("Svg", (o) => o.props.label === "scroll-fade-top"), "top fade overlay");
-  assert.ok(created("Svg", (o) => o.props.label === "scroll-fade-bottom"), "bottom fade overlay");
-  assert.ok(created("ScrollView", (o) => o.props.label === "Feed" && resolved(o.props.keepScrollbars) === false));
+  const sv = created("ScrollView", (o) => o.props.label === "Feed" && resolved(o.props.keepScrollbars) === false);
+  assert.ok(sv, "scroll view created");
+  const fade = resolved(sv.props.fadeEdges);
+  assert.equal(fade.mode, "reachable");
+  assert.equal(fade.edges, "vertical");
+  assert.equal(fade.size, 28);
+  const ev = ops.find((o) => o.op === "addEvent" && o.id === sv.id && o.event === "scrollmetrics");
+  assert.ok(ev, "scroll metrics listener");
+  __dispatchEvent(
+    ev.cbId,
+    JSON.stringify({
+      type: "scrollmetrics",
+      target: sv.id,
+      offset: { x: 0, y: 40 },
+      maxOffset: { x: 0, y: 120 },
+      viewport: { width: 200, height: 120 },
+      content: { width: 200, height: 280 },
+      edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+      scrolling: false,
+    })
+  );
+  __flushForTests();
+  assert.ok(edgesSeen.length > 0, "onEdgeChange fired");
+  assert.deepEqual(edgesSeen[edgesSeen.length - 1], { top: true, bottom: true, left: false, right: false });
+}
+
+// TreeTable: windowed body follows native ScrollView offset while footer stays outside.
+{
+  reset();
+  const roots = Array.from({ length: 60 }, (_, i) => ({ id: "r" + i, label: "Root " + String(i) }));
+  __mountComponent(() =>
+    UIArcTreeTable({
+      label: "Big tree",
+      items: roots,
+      columns: [
+        {
+          id: "Name",
+          title: "Name",
+          render: (node) => Text({ text: node.label }),
+        },
+      ],
+      viewportHeight: 132,
+      overscan: 0,
+      rowHeight: 44,
+      headerHeight: 40,
+      showFooter: true,
+    })
+  );
+  __flushForTests();
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big tree rows");
+  assert.ok(sv, "tree table ScrollView");
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Root 0"));
+  assert.equal(created("Text", (o) => resolved(o.props.text) === "Root 20"), undefined);
+  const mark = ops.length;
+  dispatch(sv, "scrollmetrics", {
+    type: "scrollmetrics",
+    target: sv.id,
+    offset: { x: 0, y: 440 },
+    maxOffset: { x: 0, y: 2508 },
+    viewport: { width: 400, height: 132 },
+    content: { width: 400, height: 2640 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  const createdSince = (m, type, pred) =>
+    ops.slice(m).find((o) => o.op === "createNode" && o.type === type && pred(o));
+  assert.ok(createdSince(mark, "Text", (o) => resolved(o.props.text) === "Root 10"));
+  assert.equal(createdSince(mark, "Text", (o) => resolved(o.props.text) === "Root 0"), undefined);
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "No rows selected"), "footer remains rendered");
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
