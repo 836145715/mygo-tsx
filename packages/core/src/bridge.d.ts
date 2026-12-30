@@ -35,4 +35,8 @@ declare module "__mygo_bridge" {
   /** Returns JSON `{x, y, width, height, valid}` as a string (parsed by core ref.ts). */
   export function nodeBounds(id: number): string;
   export function scrollIntoView(id: number, options?: unknown): void;
+  export function scrollTo(id: number, options?: unknown): void;
+  export function scrollBy(id: number, options?: unknown): void;
+  /** Returns JSON ScrollMetrics `{offset, maxOffset, viewport, content, edges, scrolling, valid}`. */
+  export function scrollMetrics(id: number): string;
 }

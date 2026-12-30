@@ -12,11 +12,30 @@ import (
 )
 
 type fakeNodeActions struct {
-	mu        sync.Mutex
-	focus     []focusCall
-	setChange []uint32
-	bounds    []uint32
-	scroll    []scrollCall
+	mu           sync.Mutex
+	focus        []focusCall
+	setChange    []uint32
+	bounds       []uint32
+	scroll       []scrollCall
+	scrollTo     []scrollToCall
+	scrollBy     []scrollByCall
+	metrics      map[string]any
+	metricsOK    bool
+	metricsCalls []uint32
+}
+
+type scrollToCall struct {
+	id        uint32
+	x, y      float32
+	animated  bool
+	animation map[string]any
+}
+
+type scrollByCall struct {
+	id        uint32
+	dx, dy    float32
+	animated  bool
+	animation map[string]any
 }
 
 type focusCall struct {
@@ -58,6 +77,29 @@ func (a *fakeNodeActions) ScrollIntoViewNode(nodeID uint32, align string, neares
 	a.scroll = append(a.scroll, scrollCall{nodeID, align, nearestContainer, animation})
 	a.mu.Unlock()
 	return nil
+}
+
+func (a *fakeNodeActions) ScrollToNode(nodeID uint32, x, y float32, animated bool, animation map[string]any) error {
+	a.mu.Lock()
+	a.scrollTo = append(a.scrollTo, scrollToCall{nodeID, x, y, animated, animation})
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *fakeNodeActions) ScrollByNode(nodeID uint32, dx, dy float32, animated bool, animation map[string]any) error {
+	a.mu.Lock()
+	a.scrollBy = append(a.scrollBy, scrollByCall{nodeID, dx, dy, animated, animation})
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *fakeNodeActions) ScrollMetricsNode(nodeID uint32) (map[string]any, bool) {
+	a.mu.Lock()
+	a.metricsCalls = append(a.metricsCalls, nodeID)
+	m := a.metrics
+	ok := a.metricsOK
+	a.mu.Unlock()
+	return m, ok
 }
 
 func (a *fakeNodeActions) snapshot() ([]focusCall, []uint32) {

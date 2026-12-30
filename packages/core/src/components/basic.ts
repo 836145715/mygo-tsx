@@ -14,10 +14,6 @@ export function Row(props: any = {}): any {
   return host("Row", props);
 }
 
-export function ScrollView(props: any = {}): any {
-  return host("ScrollView", props);
-}
-
 // TitleBar maps to a MyGo Row that drags a hidden-titlebar window and clears
 // the native window controls using Context.TitleBar insets.
 export function TitleBar(props: any = {}): any {

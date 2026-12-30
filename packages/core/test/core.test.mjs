@@ -13,6 +13,7 @@ import {
   Column,
   Row,
   Box,
+  ScrollView,
   Text,
   Button,
   Input,
@@ -75,7 +76,11 @@ import {
   setChangedCalls,
   boundsCalls,
   scrollIntoViewCalls,
+  scrollToCalls,
+  scrollByCalls,
+  scrollMetricsCalls,
   __setNextBounds,
+  __setNextScrollMetrics,
   __resetBridge,
 } from "./bridge-stub.mjs";
 import { runHmrTests } from "./hmr.test.mjs";
@@ -1372,6 +1377,125 @@ function reset() {
     (o) => o.op === "setProp" && o.id === rangeBox.id && o.key === "valueText"
   );
   assert.ok(textUpdate && textUpdate.value === "77 percent");
+}
+
+// Generic ScrollView observability: signal write-back props, metrics/edge
+// callbacks, fadeEdges/followEnd forwarding and coalesced event handlers.
+{
+  reset();
+  const offset = signal({ x: 0, y: 0 });
+  const viewport = signal({ width: 0, height: 0 });
+  const content = signal({ width: 0, height: 0 });
+  const edges = signal({ top: false, bottom: false, left: false, right: false, atStart: true, atEnd: true });
+  const calls = { scroll: [], metrics: [], edges: [], viewport: [], content: [] };
+  let effectRuns = 0;
+  effect(() => {
+    effectRuns++;
+    offset.get();
+  });
+  __mountComponent(() =>
+    ScrollView({
+      label: "scroll-view",
+      fadeEdges: { size: 24, mode: "always" },
+      followEnd: true,
+      keepScrollbars: true,
+      scrollOffset: offset,
+      viewportSize: viewport,
+      contentSize: content,
+      edges,
+      onScroll: (e) => calls.scroll.push(e),
+      onScrollMetrics: (e) => calls.metrics.push(e),
+      onEdgesChange: (e) => calls.edges.push(e),
+      onViewportChange: (e) => calls.viewport.push(e),
+      onContentChange: (e) => calls.content.push(e),
+    })
+  );
+  const scrollNode = ops.find((o) => o.op === "createNode" && o.type === "ScrollView");
+  assert.ok(scrollNode);
+  for (const key of ["scrollOffset", "viewportSize", "contentSize", "edges"]) {
+    assert.equal(scrollNode.props[key], undefined, key + " must not be serialized as a host prop");
+  }
+  assert.deepEqual(scrollNode.props.fadeEdges, { size: 24, mode: "always" });
+  assert.equal(scrollNode.props.followEnd, true);
+  const events = ops.filter((o) => o.op === "addEvent" && o.id === scrollNode.id);
+  assert.deepEqual(
+    events.map((e) => e.event).sort(),
+    ["contentchange", "edgeschange", "scroll", "scrollmetrics", "viewportchange"]
+  );
+  const cb = (name) => events.find((e) => e.event === name).cbId;
+  const payload = {
+    type: "scrollmetrics",
+    target: scrollNode.id,
+    offset: { x: 0, y: 40 },
+    maxOffset: { x: 0, y: 160 },
+    viewport: { width: 200, height: 120 },
+    content: { width: 200, height: 280 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  };
+  __dispatchEvent(cb("scrollmetrics"), JSON.stringify(payload));
+  __flushForTests();
+  assert.deepEqual(offset.get(), { x: 0, y: 40 });
+  assert.deepEqual(viewport.get(), { width: 200, height: 120 });
+  assert.deepEqual(content.get(), { width: 200, height: 280 });
+  assert.deepEqual(edges.get(), { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false });
+  assert.equal(calls.metrics.length, 1);
+  const runsAfterFirst = effectRuns;
+  // A duplicate metrics payload still reaches the user callback but does not
+  // set identical signal values or retrigger effects.
+  __dispatchEvent(cb("scrollmetrics"), JSON.stringify(payload));
+  __flushForTests();
+  assert.equal(effectRuns, runsAfterFirst);
+  assert.equal(calls.metrics.length, 2);
+  __dispatchEvent(cb("scroll"), JSON.stringify({ ...payload, type: "scroll" }));
+  __dispatchEvent(cb("edgeschange"), JSON.stringify({ ...payload, type: "edgeschange" }));
+  __dispatchEvent(cb("viewportchange"), JSON.stringify({ ...payload, type: "viewportchange" }));
+  __dispatchEvent(cb("contentchange"), JSON.stringify({ ...payload, type: "contentchange" }));
+  assert.equal(calls.scroll.length, 1);
+  assert.equal(calls.scroll[0].offset.y, 40);
+  assert.equal(calls.edges.length, 1);
+  assert.equal(calls.viewport.length, 1);
+  assert.equal(calls.content.length, 1);
+}
+
+// Generic NodeHandle scroll control and cached metrics queries.
+{
+  reset();
+  __setNextScrollMetrics({
+    valid: true,
+    offset: { x: 2, y: 34 },
+    maxOffset: { x: 10, y: 120 },
+    viewport: { width: 100, height: 80 },
+    content: { width: 110, height: 200 },
+    edges: { top: true, bottom: true, left: false, right: true, atStart: false, atEnd: false },
+    scrolling: true,
+  });
+  const handleRef = createRef();
+  __mountComponent(() => ScrollView({ ref: handleRef, label: "ref-scroll" }));
+  const node = ops.find((o) => o.op === "createNode" && o.type === "ScrollView");
+  assert.ok(node);
+  assert.ok(handleRef.current);
+  handleRef.current.scrollTo({ y: 60, animated: true });
+  handleRef.current.scrollBy({ x: 0, y: 20, animation: { duration: 80, easing: "easeOut" } });
+  assert.equal(scrollToCalls.length, 1);
+  assert.equal(scrollToCalls[0].id, node.id);
+  assert.deepEqual(scrollToCalls[0].options, { y: 60, animated: true });
+  assert.equal(scrollByCalls.length, 1);
+  assert.equal(scrollByCalls[0].id, node.id);
+  assert.equal(scrollByCalls[0].options.y, 20);
+  assert.deepEqual(scrollByCalls[0].options.animation, { duration: 80, easing: "easeOut" });
+  const metrics = handleRef.current.getScrollMetrics();
+  assert.deepEqual(metrics, {
+    offset: { x: 2, y: 34 },
+    maxOffset: { x: 10, y: 120 },
+    viewport: { width: 100, height: 80 },
+    content: { width: 110, height: 200 },
+    edges: { top: true, bottom: true, left: false, right: true, atStart: false, atEnd: false },
+    scrolling: true,
+  });
+  assert.deepEqual(scrollMetricsCalls, [node.id]);
+  __setNextScrollMetrics({ valid: false });
+  assert.equal(handleRef.current.getScrollMetrics(), null);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

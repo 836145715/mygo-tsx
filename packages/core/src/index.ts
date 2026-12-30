@@ -19,6 +19,7 @@ export type { Context } from "./context";
 export { jsx, jsxs, jsxDEV, widget } from "./jsx";
 
 export * from "./components/basic";
+export { ScrollView } from "./components/scroll";
 export * from "./components/controls";
 export * from "./components/overlays";
 export * from "./components/theme";
@@ -30,6 +31,18 @@ export type { ThemeScopeValue } from "./theme-context";
 
 export { windowSize } from "./window";
 export type { WindowSize } from "./window";
+
+export type {
+  ScrollByOptions,
+  ScrollEdges,
+  ScrollFadeOptions,
+  ScrollFadeSpec,
+  ScrollMetrics,
+  ScrollMetricsEvent,
+  ScrollOffset,
+  ScrollSize,
+  ScrollToOptions,
+} from "./scroll";
 
 export { createRef, ref } from "./ref";
 export type {

@@ -9,8 +9,17 @@ import {
   setChangedNode as bridgeSetChangedNode,
   nodeBounds as bridgeNodeBounds,
   scrollIntoView as bridgeScrollIntoView,
+  scrollTo as bridgeScrollTo,
+  scrollBy as bridgeScrollBy,
+  scrollMetrics as bridgeScrollMetrics,
 } from "__mygo_bridge";
 import { reportError } from "./errors";
+import {
+  parseBridgeScrollMetrics,
+  type ScrollByOptions,
+  type ScrollMetrics,
+  type ScrollToOptions,
+} from "./scroll";
 
 export interface FocusOptions {
   /** Leave surrounding scroll containers where they are (MyGo FocusOptions.PreventScroll). */
@@ -69,6 +78,19 @@ export interface NodeHandle {
   bounds(): NodeBounds | null;
   /** Scroll the element into view (native ui.Element.ScrollIntoView). */
   scrollIntoView(options?: ScrollIntoViewOptions): void;
+  /**
+   * Scroll this scroll container (native ui.Element.ScrollTo). Missing axes
+   * keep their current offset; "end" reaches the scroll end; animated uses
+   * the native spring and honors reduced motion.
+   */
+  scrollTo(options: ScrollToOptions): void;
+  /** Scroll this scroll container by DIP deltas (tracked ScrollView). */
+  scrollBy(options: ScrollByOptions): void;
+  /**
+   * Last-frame scroll metrics (offset/viewport/content/edges), or null before
+   * the first layout frame. Cached on the UI thread; no frame loop.
+   */
+  getScrollMetrics(): ScrollMetrics | null;
 }
 
 export interface RefObject<T = NodeHandle> {
@@ -126,6 +148,31 @@ class NodeHandleImpl implements NodeHandle {
       bridgeScrollIntoView(this.id, options);
     } catch (err) {
       reportError(err);
+    }
+  }
+
+  scrollTo(options: ScrollToOptions): void {
+    try {
+      bridgeScrollTo(this.id, options || {});
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  scrollBy(options: ScrollByOptions): void {
+    try {
+      bridgeScrollBy(this.id, options || {});
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  getScrollMetrics(): ScrollMetrics | null {
+    try {
+      return parseBridgeScrollMetrics(bridgeScrollMetrics(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
     }
   }
 }

@@ -7,9 +7,16 @@ export let focusCalls = [];
 export let setChangedCalls = [];
 export let boundsCalls = [];
 export let scrollIntoViewCalls = [];
+export let scrollToCalls = [];
+export let scrollByCalls = [];
+export let scrollMetricsCalls = [];
+export let nextScrollMetrics = { valid: false };
 export let nextBounds = { x: 0, y: 0, width: 0, height: 0, valid: false };
 export function __setNextBounds(b) {
   nextBounds = b;
+}
+export function __setNextScrollMetrics(m) {
+  nextScrollMetrics = m;
 }
 
 export function __resetBridge() {
@@ -22,6 +29,10 @@ export function __resetBridge() {
   setChangedCalls = [];
   boundsCalls = [];
   scrollIntoViewCalls = [];
+  scrollToCalls = [];
+  scrollByCalls = [];
+  scrollMetricsCalls = [];
+  nextScrollMetrics = { valid: false };
   nextBounds = { x: 0, y: 0, width: 0, height: 0, valid: false };
 }
 
@@ -122,4 +133,14 @@ export function nodeBounds(id) {
 }
 export function scrollIntoView(id, options) {
   scrollIntoViewCalls.push({ id, options });
+}
+export function scrollTo(id, options) {
+  scrollToCalls.push({ id, options });
+}
+export function scrollBy(id, options) {
+  scrollByCalls.push({ id, options });
+}
+export function scrollMetrics(id) {
+  scrollMetricsCalls.push(id);
+  return JSON.stringify(nextScrollMetrics);
 }

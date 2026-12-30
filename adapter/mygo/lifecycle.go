@@ -189,6 +189,8 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	rec.canvasElem = ui.Element{}
 	rec.shaderElem = ui.Element{}
 	rec.element = ui.Element{}
+	rec.scrollState = nil
+	a.clearScrollMetrics(rec.ID)
 	if rec.shaderTracked {
 		rec.shaderTracked = false
 		a.shaderLive.Add(-1)
@@ -231,6 +233,7 @@ func (a *Adapter) Cleanup() {
 	a.styleCacheFlag = make(map[string]styleFlags)
 	a.pendingRelations = make(map[uint32][]pendingRelation)
 	a.resetBounds()
+	a.resetScrollMetrics()
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {
