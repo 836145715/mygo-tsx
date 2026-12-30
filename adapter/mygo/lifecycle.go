@@ -188,6 +188,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.canvasElem = ui.Element{}
 	rec.shaderElem = ui.Element{}
+	a.disposeDraw(rec)
 	rec.element = ui.Element{}
 	if rec.shaderTracked {
 		rec.shaderTracked = false
