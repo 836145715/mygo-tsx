@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture style schema for stylegen golden tests.",
+  "nestingRules": {
+    "statesMayContainStates": false,
+    "statesMayContainEnterExit": false,
+    "enterExitMayContainStates": false,
+    "enterExitMayContainEnterExit": false,
+    "metaAllowedInNestedStyles": false,
+    "motionAllowedInNestedStyles": false,
+    "baseAllowedInNestedStyles": true
+  },
+  "properties": [
+    {
+      "key": "w", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "Width",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "opacity", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Opacity",
+      "description": "Element opacity.",
+      "tests": {"valid": [{"value": 0.5}], "invalid": [{"value": "half", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "bg", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token or hex string", "mode": "generated", "adapterEncoder": "resolveColor", "goTarget": "Background",
+      "tests": {"valid": [{"value": "#ffffff"}], "invalid": [{"value": "nope", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "shadow", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "shadow", "tsType": "ShadowSpec | ShadowSpec[]", "constantTsType": "ShadowSpec | ShadowSpec[]",
+      "validation": "shadow object", "mode": "custom", "adapterEncoder": "encodeStyleShadow",
+      "tests": {"valid": [{"value": {"y": 1}}], "invalid": [{"value": {"bogus": 1}, "errorContains": "unknown shadow property"}]}
+    },
+    {
+      "key": "borderWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": -1, "errorContains": "non-negative"}]}
+    },
+    {
+      "key": "selectable", "category": "meta", "scopes": ["style"],
+      "valueKind": "flag", "tsType": "boolean", "validation": "boolean; top-level only",
+      "mode": "meta", "adapterEncoder": "encodeStyleMetaKey",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "animate", "category": "motion", "scopes": ["style"],
+      "valueKind": "animationSpec", "tsType": "AnimationSpec", "validation": "AnimationSpec object; top-level only",
+      "mode": "motion", "adapterEncoder": "compileTransition",
+      "tests": {"valid": [{"value": {"duration": 100}}], "invalid": [{"value": "nope", "errorContains": "animate expects an object"}]}
+    },
+    {
+      "key": "matchId", "category": "motion", "scopes": ["style"],
+      "valueKind": "matchId", "tsType": "string | number", "validation": "non-empty string or number; top-level only",
+      "mode": "motion", "adapterEncoder": "compileTransition",
+      "tests": {"valid": [{"value": "card"}], "invalid": [{"value": "", "errorContains": "matchId must not be empty"}]}
+    },
+    {
+      "key": "borderTopColor", "category": "border", "scopes": [],
+      "valueKind": "rejected", "validation": "unsupported", "mode": "reject", "adapterEncoder": "rejectStyleKey",
+      "tests": {"invalid": [{"value": "#ff0000", "errorContains": "single borderColor"}]}
+    }
+  ],
+  "states": [
+    {
+      "key": "hover", "mode": "state", "adapterEncoder": "s.Hover",
+      "tests": {"valid": [{"value": {"opacity": 0.5}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "pressed", "mode": "state", "adapterEncoder": "s.Pressed",
+      "tests": {"valid": [{"value": {"bg": "#ffffff"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    }
+  ],
+  "enterExit": [
+    {
+      "key": "enter", "mode": "enterExit", "adapterEncoder": "s.Enter",
+      "tests": {"valid": [{"value": {"opacity": 0}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    }
+  ],
+  "constraints": [
+    {
+      "spec": {"selectable": true, "unselectable": true},
+      "errorContains": "cannot both be true"
+    }
+  ]
+}

@@ -81,6 +81,14 @@ func RunAll(rootDir string, log func(string)) []Result {
 	}
 
 	{
+		issues, summary := CheckStylegen(rootDir)
+		if summary == "" {
+			summary = "checked"
+		}
+		record("stylegen", issues, summary)
+	}
+
+	{
 		issues, summary := CheckPackageExportParity(rootDir, PackageExportParityConfig)
 		if len(issues) > 0 {
 			summary = "source/.d.ts mismatch"
