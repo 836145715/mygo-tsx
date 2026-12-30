@@ -81,6 +81,7 @@ export default function App() {
   const listen = () => {
     if (off) return;
     off = host.onFileDrop((event) => drops.set(event.paths.join(",")));
+    drops.set("listening");
   };
   const stop = () => {
     if (off) {
@@ -184,6 +185,7 @@ export default function App() {
 	if err := tt.Click("Listen"); err != nil {
 		t.Fatalf("Click Listen: %v", err)
 	}
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("drops:listening") }, "file drop listener registered")
 	if !tt.DropFiles(ui.Point{X: 40, Y: 40}, "/tmp/a.txt", "/tmp/b.txt") {
 		t.Fatal("DropFiles not accepted by rendered adapter root")
 	}
