@@ -139,9 +139,12 @@ func TestComponentLabWave1(t *testing.T) {
 
 	t.Run("link", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "link")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("visited: (none)") }, "link mount")
-		clickAccess(t, tt, ins, ui.RoleLink, "Read the guide")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("visited: https://example.com/guide") }, "link activated")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Documentation") && tt.HasExactText("GitHub Repository") && tt.HasExactText("Accent link")
+		}, "link mount")
+		if _, ok := tt.AccessByRole(ui.RoleLink, "GitHub Repository"); !ok {
+			t.Fatalf("external link role missing; access=%v", tt.AccessAll())
+		}
 		closeLabPage(t, ins, tt)
 	})
 

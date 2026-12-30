@@ -1,45 +1,48 @@
-import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Column, Show, signal } from "@mygo-tsx/core";
 import { UIArcBanner, UIArcButton } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Announce workspace-wide notices with an action and dismiss control.",
+  summary: "Full-width edge-to-edge announcement strip with optional Inverted high-contrast mode and actions.",
   code: [
-    'import { UIArcBanner, UIArcButton } from "mygoui-tsx";',
+    'import { UIArcBanner } from "mygoui-tsx";',
     "",
-    '<UIArcBanner tone="accent" title="v0.6 is available" dismissible',
-    '  description="Review the new components before upgrading."',
-    '  action={<UIArcButton text="Review" />} />',
+    '<UIArcBanner tone="info" inverted',
+    '  title="Scheduled maintenance Sunday 02:00 UTC" />',
   ].join("\n"),
   api: [
-    { name: "tone", type: "FeedbackTone", defaultValue: "accent", description: "Banner background and icon tint." },
-    { name: "action", type: "unknown", defaultValue: "—", description: "Trailing action slot such as a button." },
-    { name: "dismissible / onDismiss", type: "boolean / () => void", defaultValue: "false", description: "Shows a dismiss button in the trailing edge." },
+    { name: "inverted", type: "boolean", defaultValue: "false", description: "High-contrast Foreground background with Background ink" },
+    { name: "tone", type: "NoticeTone", defaultValue: "info", description: "Semantic tone for the leading icon." },
+    { name: "action / onDismiss", type: "unknown / () => void", defaultValue: "—", description: "Trailing action slot and optional dismiss." },
   ],
   keyboard: [{ keys: "Tab, Enter, Space", description: "Action and dismiss controls follow native button behavior." }],
-  accessibility: "Banners expose role=region named by their title or label.",
+  accessibility: "Banners expose role=status named by their title or label.",
   related: ["Alert", "Callout", "Toast stack"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
+}, (_props: ControlPreviewProps): unknown => {
   const visible = signal(true);
   return (
-    <Column style={{ w: "fill", maxW: 480, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 620, gap: 10, align: "start" }}>
+      <UIArcBanner
+        tone="info"
+        inverted
+        title="v0.5.0 is available with unified native TitleBar"
+        action={
+          <UIArcButton
+            label="Release notes"
+            text="Release notes"
+            variant="secondary"
+            size="small"
+          />
+        }
+      />
       <Show when={visible}>
         <UIArcBanner
-          tone="accent"
-          title="v0.6 is available"
-          description="Review the new feedback and viewer components before upgrading."
+          tone="warning"
+          title="Read-only preview mode"
           dismissible
           onDismiss={() => visible.set(false)}
-          action={<UIArcButton label="Review" text="Review" variant="secondary" size="small" />}
         />
       </Show>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton label="Restore banner" text="Restore banner" variant="secondary" size="small" onClick={() => visible.set(true)} />
-        <Text style={stateStyle}>{() => "banner: " + (visible.get() ? "visible" : "dismissed")}</Text>
-      </Row>
     </Column>
   );
 });

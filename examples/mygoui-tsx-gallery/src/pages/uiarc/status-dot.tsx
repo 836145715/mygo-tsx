@@ -4,41 +4,36 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Show compact operational status with colored dots and optional halos.",
+  summary: "Semantic indicator dot with optional Pulse ripple (live) and Breathe opacity animation (syncing).",
   code: [
     'import { UIArcStatusDot } from "mygoui-tsx";',
     "",
-    '<UIArcStatusDot tone="success" label="Online" />',
-    '<UIArcStatusDot tone="warning" label="Degraded" />',
+    '<UIArcStatusDot tone="success" pulse label="Connected" />',
   ].join("\n"),
   api: [
-    { name: "tone", type: "FeedbackTone", defaultValue: "neutral", description: "Dot/mark color derived from semantic tokens." },
-    { name: "halo", type: "boolean", defaultValue: "true", description: "Wrap the dot in a soft tinted ring." },
-    { name: "size", type: "small | medium | large", defaultValue: "medium", description: "Dot diameter 6/8/10 DIP." },
+    { name: "Tone", type: "BadgeTone", defaultValue: "neutral", description: "Semantic or categorical dot color" },
+    { name: "Pulse / Breathe", type: "boolean", defaultValue: "false", description: "Respects ReduceMotion automatically" },
   ],
   keyboard: [{ keys: "Tab", description: "Status dots are not focusable." }],
-  accessibility: "Pass label to expose role=status; unlabeled dots are hidden from assistive technology.",
+  accessibility: "Unlabelled dots expose role=status named Status; visible labels name the status inline.",
   related: ["Badge", "Alert", "Avatar"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle, bodyStyle } = previewContext(app);
-  const rows: Array<[any, string, string]> = [
-    ["success", "Online", "All systems operational"],
-    ["warning", "Degraded", "Elevated response times"],
-    ["danger", "Offline", "Connection lost"],
-    ["info", "Syncing", "Fetching latest changes"],
-  ];
+  const { bodyStyle } = previewContext(app);
   return (
     <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
-      <Column style={{ w: "fill", gap: 8 }}>
-        {rows.map(([tone, name, detail]) => (
-          <Row key={name} style={{ direction: "horizontal", gap: 10, align: "center", w: "fill" }}>
-            <UIArcStatusDot tone={tone} label={name} />
-            <Text style={bodyStyle}>{name + " — " + detail}</Text>
-          </Row>
-        ))}
-      </Column>
-      <Text style={stateStyle}>{() => "status: 4 states"}</Text>
+      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
+        <UIArcStatusDot tone="success" pulse label="Live" />
+        <Text style={bodyStyle}>Live</Text>
+      </Row>
+      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
+        <UIArcStatusDot tone="warning" breathe label="Syncing" />
+        <Text style={bodyStyle}>Syncing</Text>
+      </Row>
+      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
+        <UIArcStatusDot tone="danger" label="Offline" />
+        <Text style={bodyStyle}>Offline</Text>
+      </Row>
     </Column>
   );
 });

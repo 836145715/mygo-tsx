@@ -11,98 +11,85 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 
 	t.Run("badge", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "badge")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("badges: 6 tones") && tt.HasExactText("Ready") }, "badge mount")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Healthy") && tt.HasExactText("Failed") && tt.HasExactText("Categorical Oklab tones")
+		}, "badge mount")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("badge-anchor", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "badge-anchor")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("badge: 2") }, "badge-anchor mount")
-		if err := tt.Click("Add notification"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Inbox") && tt.HasExactText("7") }, "badge-anchor mount")
+		if err := tt.Click("Inbox"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("badge: 3") }, "badge-anchor add")
-		if err := tt.Click("Clear notifications"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("badge: 0") }, "badge-anchor clear")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("8") }, "badge-anchor add")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("tag", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tag")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Design, API, Release") }, "tag mount")
-		if err := tt.Click("Remove Design"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Static tag") && tt.HasExactText("Beta") && tt.HasExactText("Production")
+		}, "tag mount")
+		if err := tt.Click("Remove"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tags: API, Release") && !tt.HasExactText("Design")
+			return !tt.HasExactText("Production") && tt.HasExactText("Zero-trust") && tt.HasExactText("us-east-1")
 		}, "tag removed")
-		if err := tt.Click("Add tag"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: API, Release, Beta") }, "tag added")
-		if err := tt.Click("Reset tags"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Design, API, Release") }, "tag reset")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("kbd", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "kbd")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("kbd: Ctrl + Shift + K") && tt.HasExactText("Ctrl") }, "kbd mount")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Ctrl Shift P") && tt.HasExactText("ESC") && tt.HasExactText("Ctrl K")
+		}, "kbd mount")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("status-dot", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "status-dot")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("status: 4 states") && tt.HasText("Online")
+			return tt.HasExactText("Live") && tt.HasExactText("Syncing") && tt.HasExactText("Offline")
 		}, "status-dot mount")
-		if _, ok := tt.AccessByRole(ui.RoleStatus, "Online"); !ok {
-			t.Fatalf("status role Online missing; access=%v", tt.AccessAll())
-		}
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("alert", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "alert")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("alert: open") && tt.HasExactText("Low storage") }, "alert mount")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Deployment completed") && tt.HasExactText("Certificate expires in 5 days")
+		}, "alert mount")
 		if err := tt.Click("Dismiss"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("alert: closed") && !tt.HasExactText("Low storage")
+			return !tt.HasExactText("Certificate expires in 5 days") && tt.HasExactText("Deployment completed")
 		}, "alert dismissed")
-		if err := tt.Click("Show alert"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("alert: open") && tt.HasExactText("Low storage") }, "alert restored")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("callout", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "callout")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("callouts: 3") && tt.HasExactText("Design tip") && tt.HasExactText("surface") && tt.HasExactText("accent")
+			return tt.HasExactText("Neutral by default") && tt.HasExactText("Check your Go version")
 		}, "callout mount")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("banner", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "banner")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("banner: visible") }, "banner mount")
-		if err := tt.Click("Dismiss banner"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("v0.5.0 is available with unified native TitleBar") && tt.HasExactText("Read-only preview mode")
+		}, "banner mount")
+		if err := tt.Click("Dismiss"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("banner: dismissed") && !tt.HasExactText("v0.6 is available")
+			return !tt.HasExactText("Read-only preview mode") && tt.HasExactText("v0.5.0 is available with unified native TitleBar")
 		}, "banner dismissed")
-		if err := tt.Click("Restore banner"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("banner: visible") }, "banner restored")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -128,60 +115,45 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 
 	t.Run("progress-circle-and-spinner", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "progress-circle-and-spinner")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("circle: 65%") }, "progress circle mount")
-		if _, ok := tt.AccessByRole(ui.RoleProgress, "Upload progress"); !ok {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Build progress") && tt.HasExactText("72%") && tt.HasExactText("Memory") && tt.HasExactText("40%")
+		}, "progress circle mount")
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "Build progress"); !ok {
 			t.Fatalf("progress circle role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Advance progress"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "Memory"); !ok {
+			t.Fatalf("progress circle Memory role missing; access=%v", tt.AccessAll())
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("circle: 90%") }, "progress circle advance")
-		if err := tt.Click("Reset progress"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("circle: 0%") }, "progress circle reset")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("skeleton-and-loading", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "skeleton-and-loading")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("loading: on") && tt.HasExactText("Loading dashboard")
+			return tt.HasExactText("Toggle LoadingOverlay") && tt.HasExactText("Profile summary")
 		}, "skeleton mount")
-		if err := tt.Click("Toggle loading"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleSwitch, "Toggle LoadingOverlay"); !ok {
+			t.Fatalf("loading switch missing; access=%v", tt.AccessAll())
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("loading: off") }, "loading toggled off")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("empty-state-and-result", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "empty-state-and-result")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("view: empty") && tt.HasExactText("No projects found")
+			return tt.HasExactText("No matching services") && tt.HasExactText("Workspace ready") && tt.HasExactText("Clear filters")
 		}, "empty state mount")
-		if err := tt.Click("Create project"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("view: success") && tt.HasExactText("Project created")
-		}, "result shown")
-		if err := tt.Click("View empty state"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("view: empty") }, "empty state restored")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("card-and-surface", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "card-and-surface")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("card clicks: 0") && tt.HasExactText("Deployment")
+			return tt.HasExactText("API credentials") && tt.HasExactText("Key prefix") && tt.HasExactText("arc_live_98a7")
 		}, "card mount")
-		if err := tt.Click("Interactive card"); err != nil {
-			t.Fatal(err)
+		if !tt.HasExactText("SurfaceMuted") || !tt.HasExactText("SurfaceRaised") {
+			t.Fatalf("surface variants missing; texts=%v", tt.Texts())
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("card clicks: 1") }, "card clicked")
 		closeLabPage(t, ins, tt)
 	})
 
