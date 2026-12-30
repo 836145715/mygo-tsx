@@ -1,6 +1,6 @@
 # examples/mygoui-tsx-gallery
 
-mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小 360×480）+ Go CLI（`cmd/mygotsx`）构建的 TSX。
+mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小 360×480），默认在进程内直接编译 `src/ui.tsx` 并监听源码热更新（HMR 增量，无需预构建 `dist/ui.js`）。
 
 - **5 个顶部 section tabs 联动左侧导航（对齐 mygoui v0.6.0 `internal/gallery/chrome.go`）**：
   - `Headless`：13 组 / 86 个示例（**86/86 已实现**：Controls 9、Inputs & Forms 7、Pickers 4、Disclosure & Navigation 4、Overlays & Menus 10、Display 5、Workspace 10、Collections 6、Commands & Search 9、Gestures & Drop 5、Editing & Pickers 10、Panels & Activity 5、Motion 2；无 TODO 占位页）。
@@ -60,16 +60,18 @@ examples/mygoui-tsx-gallery/src/
 约定：
 
 - 入口 `ui.tsx` 只挂载；`App.tsx` 负责状态/布局/分区切换；导航数据纯数据；通用 UI 放 `components/`；响应式指标集中在 `responsive.ts`；每个 Controls 示例的预览、代码片段与 API/键盘/无障碍/Related 元数据在各自 `pages/controls/<id>.tsx`，`pages/controls/index.ts` 汇总为 `CONTROL_PAGES`。
-- 页面使用**相对静态 import** 与各目录 barrel；Go CLI（`cmd/mygotsx`）的 esbuild 自动打包为单文件 `dist/ui.js`（`mygoui-tsx` 是工作区包说明符，不是 npm 包）。
+- 页面使用**相对静态 import** 与各目录 barrel；运行时由 `internal/gallerydev` 调用 Go esbuild 内存编译（工作区 `mygoui-tsx` 通过 `PackageSource` 打包，不是 npm 包）；也可用 Go CLI（`cmd/mygotsx build`）预编译单文件产物。
 - 样式只用原生语义 props + `Palette`/Token/hex8（含 `letterSpacing`/`lineHeight`/`fontFeatures`/`fontFamily`/`wrap`/`cursor`/`placeholderColor`/`position`/`top`/`right`/`bottom`/`left`/`zIndex` 等运行时能力），不使用 Tailwind/CSS class。
 
 ## 构建与运行
 
 ```sh
-go run ./cmd/build-core
-go run ./cmd/mygotsx build examples/mygoui-tsx-gallery/src/ui.tsx --outfile examples/mygoui-tsx-gallery/dist/ui.js
-CGO_ENABLED=0 go run ./examples/mygoui-tsx-gallery
+go run ./examples/mygoui-tsx-gallery
 ```
+
+- 默认从当前目录 / 仓库根 / 可执行文件目录定位 `src/ui.tsx` 并在进程内编译为 HMR 产物，监听 `src/` 与工作区 `packages/mygoui-tsx/src/`（轮询 watcher，无 Node）；保存源码后增量 `HotUpdate`，编译或 HMR 失败保留旧 UI 并打印错误。
+- `MYGO_TSX_GALLERY_SRC` 指定源码目录（或入口 `.tsx` 文件）；`MYGO_TSX_GALLERY_WATCH=0` 关闭自动监听；`MYGO_TSX_UI` 或 `MYGO_TSX_GALLERY_UI` 改为加载预编译产物（例如用 `go run ./cmd/mygotsx build examples/mygoui-tsx-gallery/src/ui.tsx --outfile examples/mygoui-tsx-gallery/dist/ui.js` 生成的 `dist/ui.js`）。
+- 修改 `packages/core/src` 后仍需 `go run ./cmd/build-core` 同步内嵌虚拟模块。
 
 Go-only 工具链：无需 npm install / Node。
 
@@ -78,8 +80,9 @@ Windows PowerShell：`$env:CGO_ENABLED='0'`。
 ## 验证
 
 ```sh
-# 无头测试：真实 Go CLI 构建 + ui.NewTester 渲染/交互/键盘/无障碍/像素/Tab 数据集/多视口响应式/主题/清理
+# 无头测试：Go CLI 构建（进程内 + os.TempDir 内容寻址缓存）+ ui.NewTester 渲染/交互/键盘/无障碍/像素/Tab 数据集/多视口响应式/主题/清理
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
+# 可选：MYGO_TSX_GALLERY_UI / MYGO_TSX_UI 指定预编译 Gallery 产物复用；MYGO_TSX_GALLERY_LAB_UI 指定 lab 产物
 
 # 可选：把无头测试生成的 PNG 截图保存到指定临时目录（不提交仓库）
 $env:MYGO_TSX_GALLERY_EVIDENCE_DIR='C:\Users\<you>\AppData\Local\Temp\mygoui-uiarc-evidence'
@@ -90,4 +93,4 @@ $env:MYGO_TSX_GALLERY_WINDOW='1'
 CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -count=1 -v -timeout 120s
 ```
 
-无头测试覆盖：`TestGalleryHeadless` 保留 9 个 Controls 页的点击/Space·Enter/方向键/Home·End/指针拖动/受控信号/无障碍/像素/主题/清理与 Foundations 回归，并适配 UIArc tab/Foundations 入口；`TestGalleryTabNavigationDatasets` 校验 Headless 13 组计数、UIArc 12 组计数/过滤/复用预览（进度 86/86 与 121/121；Undo and Redo 历史预览交互）、Headless↔UIArc 状态保留、Blocks 22 页/Screens 12 页真实组合页面、Icons 占位与 tab 高亮；`TestGalleryBlocksAndScreensPages`（`blocks_screens_test.go`）逐页打开 22 个 Blocks 与 12 个 Screens，校验摘要/无占位文案/无 DevMode 错误，覆盖 KPI 范围与指标、Plan dialog、通知矩阵、发布清单、Copilot、部署日志、API key、Code review、命令面板、看板、甘特、日历、收件箱、帮助中心、团队目录、AI Workbench、设置、发票等交互，并检查 360px 窄屏下页面与预览卡不横向溢出；`TestGalleryResponsiveLayout` 在 1280×800、900×700、640×480、360×640 与 `Tester.Resize` 往返中校验侧栏显隐/宽度/抽屉、堆叠 tabs、图标顶栏、标题/卡片缩放、API/键盘/代码不横向溢出、抽屉导航与交互仍可用；`TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll` 校验主区/侧栏/代码块/抽屉静止滚动条像素与滚轮独立滚动；`TestGalleryNewComponentPages` 校验新组件页与 UIArc 映射在 Gallery 外壳下的路由/Dialog Escape/Preview Card 交互；`TestGalleryPickerPages`、`TestComponentLabPickerPages`、`TestComponentLabUIArcPickerPages` 覆盖 Calendar/Range Calendar/Date Picker/Date Range Picker/Time Picker/Color Picker/Color Well 的 Headless 与 UIArc 页面交互/键盘/无障碍；`TestComponentLabPages`（`lab_test.go`）、`TestGalleryOverlayWavePages`/`TestOverlayComponentLabPages` 与 `TestGalleryCollectionLabPages`/`TestGalleryCollectionPagesRoute` 用真实 Go CLI 构建的 lab 产物逐页验证 Wave 1 与 Wave 2 组件的交互/键盘/无障碍/视觉像素/Close 清理归零。真实窗口 smoke 实机验证 640×480↔1040×720 缩放、抽屉导航、新组件输入/Dialog/Accordion/主区滚轮滚动与滚动条。截图写入测试临时目录（或 `MYGO_TSX_GALLERY_EVIDENCE_DIR`），不提交大二进制。
+无头测试覆盖：`TestGalleryHeadless` 保留 9 个 Controls 页的点击/Space·Enter/方向键/Home·End/指针拖动/受控信号/无障碍/像素/主题/清理与 Foundations 回归，并适配 UIArc tab/Foundations 入口；`TestGalleryTabNavigationDatasets` 校验 Headless 13 组计数、UIArc 12 组计数/过滤/复用预览（进度 86/86 与 121/121；Undo and Redo 历史预览交互）、Headless↔UIArc 状态保留、Blocks 22 页/Screens 12 页真实组合页面、Icons 占位与 tab 高亮；`TestGalleryBlocksAndScreensPages`（`blocks_screens_test.go`）逐页打开 22 个 Blocks 与 12 个 Screens，校验摘要/无占位文案/无 DevMode 错误，覆盖 KPI 范围与指标、Plan dialog、通知矩阵、发布清单、Copilot、部署日志、API key、Code review、命令面板、看板、甘特、日历、收件箱、帮助中心、团队目录、AI Workbench、设置、发票等交互，并检查 360px 窄屏下页面与预览卡不横向溢出；`TestGalleryResponsiveLayout` 在 1280×800、900×700、640×480、360×640 与 `Tester.Resize` 往返中校验侧栏显隐/宽度/抽屉、堆叠 tabs、图标顶栏、标题/卡片缩放、API/键盘/代码不横向溢出、抽屉导航与交互仍可用；`TestGalleryScrollAreas` / `TestGalleryCompactDrawerScroll` 校验主区/侧栏/代码块/抽屉静止滚动条像素与滚轮独立滚动；`TestGalleryNewComponentPages` 校验新组件页与 UIArc 映射在 Gallery 外壳下的路由/Dialog Escape/Preview Card 交互；`TestGalleryPickerPages`、`TestComponentLabPickerPages`、`TestComponentLabUIArcPickerPages` 覆盖 Calendar/Range Calendar/Date Picker/Date Range Picker/Time Picker/Color Picker/Color Well 的 Headless 与 UIArc 页面交互/键盘/无障碍；`TestComponentLabPages`（`lab_test.go`）、`TestGalleryOverlayWavePages`/`TestOverlayComponentLabPages` 与 `TestGalleryCollectionLabPages`/`TestGalleryCollectionPagesRoute` 用缓存的 Go CLI 构建 lab 产物逐页验证 Wave 1 与 Wave 2 组件的交互/键盘/无障碍/视觉像素/Close 清理归零。真实窗口 smoke 实机验证 640×480↔1040×720 缩放、抽屉导航、新组件输入/Dialog/Accordion/主区滚轮滚动与滚动条。截图写入测试临时目录（或 `MYGO_TSX_GALLERY_EVIDENCE_DIR`），不提交大二进制。
