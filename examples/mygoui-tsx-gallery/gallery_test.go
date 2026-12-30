@@ -1121,8 +1121,8 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click tab-Screens: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Full analytics dashboard with period switching, KPI tiles, trend chart and recent signals.") &&
-			tt.HasExactText("Acme Analytics") && tt.HasExactText("Active users")
+		return tt.HasExactText("Product analytics app with site sidebar, clickable KPI cards, baseline comparison chart, and breakdown tabs.") &&
+			tt.HasExactText("halden.io") && tt.HasExactText("Visitors")
 	}, "Screens default page")
 	checkGroups(t, tt, map[string]string{
 		"Dashboards":          "2",
