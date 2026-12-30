@@ -1509,6 +1509,64 @@ function DrawOver(props = {}) {
   return host("Draw", { ...props, over: true });
 }
 
+// packages/core/src/components/richtext.ts
+function readReactive2(value) {
+  if (isSignalLike(value)) return value.get();
+  if (typeof value === "function") return value();
+  return value;
+}
+function normalizeRichTextRun(run) {
+  if (run === null || run === void 0) return { text: "" };
+  if (typeof run !== "object") return { text: normalizeText(run) };
+  const out = {};
+  for (const key of Object.keys(run)) {
+    if (key === "onClick" || key === "children" || key === "text" || key === "key") continue;
+    const v = run[key];
+    if (v === void 0 || typeof v === "function") continue;
+    out[key] = v;
+  }
+  if (run.key !== void 0 && run.key !== null) out.key = run.key;
+  out.text = normalizeText(run.text !== void 0 ? run.text : run.children);
+  if (typeof run.onClick === "function") out.clickable = true;
+  if (typeof run.link === "string" && run.link !== "") {
+    out.link = run.link;
+    out.clickable = true;
+  }
+  return out;
+}
+function normalizeRichTextRuns(value) {
+  const arr = readReactive2(value);
+  if (!Array.isArray(arr)) return [];
+  return arr.map(normalizeRichTextRun);
+}
+function RichText(props = {}) {
+  const p = { ...props };
+  delete p.children;
+  const getRuns = () => {
+    const arr = readReactive2(p.runs);
+    return Array.isArray(arr) ? arr : [];
+  };
+  const onRunClick = (event) => {
+    const ev = event && typeof event === "object" ? { ...event } : {};
+    const runs = getRuns();
+    const idx = typeof ev.index === "number" ? ev.index : -1;
+    const run = idx >= 0 && idx < runs.length ? runs[idx] : void 0;
+    if (run && typeof run === "object") {
+      if (ev.url === void 0 && typeof run.link === "string" && run.link !== "") ev.url = run.link;
+      if (ev.text === void 0) ev.text = normalizeText(run.text);
+    }
+    if (ev.url && typeof p.onLink === "function") p.onLink(ev);
+    if (run && typeof run === "object" && typeof run.onClick === "function") run.onClick(ev);
+    if (typeof p.onRunClick === "function") p.onRunClick(ev);
+  };
+  const hostProps = { ...p };
+  delete hostProps.onLink;
+  delete hostProps.onRunClick;
+  hostProps.runs = () => normalizeRichTextRuns(p.runs);
+  hostProps.onRunClick = onRunClick;
+  return host("RichText", hostProps);
+}
+
 // packages/core/src/window.ts
 import {
   windowSize as bridgeWindowSize,
@@ -5170,6 +5228,7 @@ export {
   Progress,
   RadioBase,
   RadioGroup,
+  RichText,
   Row,
   ScrollView,
   Select,

@@ -368,6 +368,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildButtonBaseNode(rec, children)
 	case "Text":
 		return a.buildTextNode(rec)
+	case "RichText":
+		return a.buildRichTextNode(rec)
 	case "Button":
 		return a.buildButtonNode(rec)
 	case "Input":

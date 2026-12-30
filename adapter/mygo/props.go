@@ -44,6 +44,7 @@ var allowedProps = map[string]map[string]bool{
 	"ButtonBase":    appendKeys(commonProps),
 	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
 	"Text":          appendKeys(commonProps, "text"),
+	"RichText":      appendKeys(commonProps, "runs"),
 	"Button":        appendKeys(commonProps, "text"),
 	"Badge":         appendKeys(commonProps, "text"),
 	"Spinner":       appendKeys(commonProps),
@@ -264,6 +265,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 		return err
 	}
 	if handled, err := a.applyCollectionProp(rec, key, value, fail); handled {
+		return err
+	}
+	if handled, err := a.applyRichTextProp(rec, key, value, fail); handled {
 		return err
 	}
 	if handled, err := a.applyMediaProp(rec, key, value, fail); handled {

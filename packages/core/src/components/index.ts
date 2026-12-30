@@ -6,3 +6,4 @@ export * from "./theme";
 export * from "./graphics";
 export * from "./draw";
 export * from "./controlflow";
+export * from "./richtext";

@@ -1059,6 +1059,67 @@ export interface TextProps extends CommonProps {
   text?: string | number | Signal<string | number> | (() => string | number);
 }
 
+/**
+ * One inline run of a RichText paragraph. Style tokens apply per run over the
+ * paragraph's block style; text wraps across lines as one paragraph.
+ */
+export interface RichTextRun {
+  /** Run text (static per run; update the runs array reactively). */
+  text?: string | number;
+  /** Font weight token or numeric weight (1..1000). */
+  fontWeight?: FontWeightValue;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  /** Inline code look: monospace, subtle surface background, padding, radius. */
+  code?: boolean;
+  /** Monospace font without the code background. */
+  monospace?: boolean;
+  fontFamily?: string;
+  fontSize?: number;
+  lineHeight?: number;
+  letterSpacing?: number;
+  /** Text color token or hex string (aliases: fg, textColor). */
+  color?: ColorToken;
+  fg?: ColorToken;
+  textColor?: ColorToken;
+  /** Inline background/highlight token or hex string (alias: bg). */
+  background?: ColorToken;
+  bg?: ColorToken;
+  /** Inline background padding and corner radius. */
+  px?: number;
+  py?: number;
+  p?: number;
+  mx?: number;
+  radius?: number;
+  opacity?: number;
+  /** Link target; the run becomes a keyboard-focusable link. */
+  link?: string;
+  /** Run click handler; makes the run interactive and keyboard-focusable. */
+  onClick?: (event: RichTextRunEvent) => void;
+  /** Stable key echoed in run events. */
+  key?: string | number;
+}
+
+export interface RichTextRunEvent extends EventPayload {
+  /** Zero-based index of the activated run. */
+  index: number;
+  text?: string;
+  url?: string;
+  link?: string;
+  key?: string | number;
+}
+
+export interface RichTextProps extends CommonProps {
+  /** Inline runs of the paragraph; a signal/function updates the paragraph reactively. */
+  runs: Reactive<RichTextRun[]>;
+  /** Called when a run with `link` is activated (click, Enter or Space). */
+  onLink?: (event: RichTextRunEvent) => void;
+  /** Called when any interactive run is activated, after onLink/run.onClick. */
+  onRunClick?: (event: RichTextRunEvent) => void;
+  children?: unknown;
+}
+
 export interface ButtonProps extends CommonProps {
   text?: string | number | Signal<string | number> | (() => string | number);
   onClick?: (event: EventPayload) => void;
@@ -1609,6 +1670,8 @@ export function Table(props?: TableProps): unknown;
 export function Tree(props?: TreeProps): unknown;
 
 export function Text(props?: TextProps): unknown;
+/** Paragraph of inline styled runs mapped to MyGo ui.RichText. */
+export function RichText(props?: RichTextProps): unknown;
 export function Button(props?: ButtonProps): unknown;
 export function ButtonBase(props?: ButtonBaseProps): unknown;
 export function Input(props?: InputProps): unknown;

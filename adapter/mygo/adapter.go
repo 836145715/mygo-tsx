@@ -536,7 +536,7 @@ func (a *Adapter) markRootReady() {
 
 func (a *Adapter) isBuiltin(typ string) bool {
 	switch typ {
-	case "Box", "Column", "Row", "TitleBar", "ScrollView", "Text", "Button", "Input", "ErrorCard",
+	case "Box", "Column", "Row", "TitleBar", "ScrollView", "Text", "RichText", "Button", "Input", "ErrorCard",
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
 		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider",
