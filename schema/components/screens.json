@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "screens",
+    "label": "Screens",
+    "directoryLabel": "Screens directory",
+    "filterPlaceholder": "Filter screens",
+    "order": 4
+  },
+  "groups": [
+    {
+      "id": "screen-dashboards",
+      "title": "Dashboards",
+      "open": true,
+      "pages": [
+        {
+          "id": "metrics-dashboard",
+          "title": "Metrics dashboard",
+          "implemented": true,
+          "page": "screens/metrics-dashboard"
+        },
+        {
+          "id": "market-terminal",
+          "title": "Market terminal",
+          "implemented": true,
+          "page": "screens/market-terminal"
+        }
+      ]
+    },
+    {
+      "id": "screen-projects",
+      "title": "Projects",
+      "open": true,
+      "pages": [
+        {
+          "id": "kanban-board",
+          "title": "Kanban board",
+          "implemented": true,
+          "page": "screens/kanban-board"
+        },
+        {
+          "id": "project-overview",
+          "title": "Project overview",
+          "implemented": true,
+          "page": "screens/project-overview"
+        },
+        {
+          "id": "gantt-timeline",
+          "title": "Gantt timeline",
+          "implemented": true,
+          "page": "screens/gantt-timeline"
+        }
+      ]
+    },
+    {
+      "id": "screen-calendars",
+      "title": "Calendars",
+      "open": true,
+      "pages": [
+        {
+          "id": "week-calendar",
+          "title": "Week calendar",
+          "implemented": true,
+          "page": "screens/week-calendar"
+        }
+      ]
+    },
+    {
+      "id": "screen-inbox-support",
+      "title": "Inbox & Support",
+      "open": true,
+      "pages": [
+        {
+          "id": "inbox-triage",
+          "title": "Inbox triage",
+          "implemented": true,
+          "page": "screens/inbox-triage"
+        },
+        {
+          "id": "help-center",
+          "title": "Help center",
+          "implemented": true,
+          "page": "screens/help-center"
+        }
+      ]
+    },
+    {
+      "id": "screen-people",
+      "title": "People & Operations",
+      "open": true,
+      "pages": [
+        {
+          "id": "team-directory",
+          "title": "Team directory",
+          "implemented": true,
+          "page": "screens/team-directory"
+        }
+      ]
+    },
+    {
+      "id": "screen-workspace",
+      "title": "Workspace & AI",
+      "open": true,
+      "pages": [
+        {
+          "id": "ai-workbench",
+          "title": "AI Workbench",
+          "implemented": true,
+          "page": "screens/ai-workbench"
+        },
+        {
+          "id": "desktop-settings",
+          "title": "Desktop Settings App",
+          "implemented": true,
+          "page": "screens/desktop-settings"
+        }
+      ]
+    },
+    {
+      "id": "screen-commerce",
+      "title": "Commerce",
+      "open": true,
+      "pages": [
+        {
+          "id": "invoice-studio",
+          "title": "Invoice studio",
+          "implemented": true,
+          "page": "screens/invoice-studio"
+        }
+      ]
+    }
+  ],
+  "package": {
+    "components": [
+      {
+        "module": "metrics-dashboard",
+        "name": "MetricsDashboardScreen",
+        "props": "MetricsDashboardScreenProps"
+      },
+      {
+        "module": "market-terminal",
+        "name": "MarketTerminalScreen",
+        "props": "MarketTerminalScreenProps"
+      },
+      {
+        "module": "kanban-board",
+        "name": "KanbanBoardScreen",
+        "props": "KanbanBoardScreenProps"
+      },
+      {
+        "module": "project-overview",
+        "name": "ProjectOverviewScreen",
+        "props": "ProjectOverviewScreenProps"
+      },
+      {
+        "module": "gantt-timeline",
+        "name": "GanttTimelineScreen",
+        "props": "GanttTimelineScreenProps"
+      },
+      {
+        "module": "week-calendar",
+        "name": "WeekCalendarScreen",
+        "props": "WeekCalendarScreenProps"
+      },
+      {
+        "module": "inbox-triage",
+        "name": "InboxTriageScreen",
+        "props": "InboxTriageScreenProps"
+      },
+      {
+        "module": "help-center",
+        "name": "HelpCenterScreen",
+        "props": "HelpCenterScreenProps"
+      },
+      {
+        "module": "team-directory",
+        "name": "TeamDirectoryScreen",
+        "props": "TeamDirectoryScreenProps"
+      },
+      {
+        "module": "ai-workbench",
+        "name": "AiWorkbenchScreen",
+        "props": "AiWorkbenchScreenProps"
+      },
+      {
+        "module": "desktop-settings",
+        "name": "DesktopSettingsScreen",
+        "props": "DesktopSettingsScreenProps"
+      },
+      {
+        "module": "invoice-studio",
+        "name": "InvoiceStudioScreen",
+        "props": "InvoiceStudioScreenProps"
+      }
+    ]
+  }
+}

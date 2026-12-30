@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "icons",
+    "label": "Icons",
+    "directoryLabel": "Icons browser",
+    "filterPlaceholder": "Filter icons",
+    "order": 5
+  },
+  "groups": [
+    {
+      "id": "icons",
+      "title": "Icons",
+      "open": true,
+      "pages": [
+        {
+          "id": "browse-icons",
+          "title": "Browse Icons",
+          "implemented": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "blocks",
+    "label": "Blocks",
+    "directoryLabel": "Blocks directory",
+    "filterPlaceholder": "Filter blocks",
+    "order": 3
+  },
+  "groups": [
+    {
+      "id": "block-analytics",
+      "title": "Analytics",
+      "open": true,
+      "pages": [
+        {"id": "kpi", "title": "KPI", "implemented": true, "page": "blocks/kpi"}
+      ]
+    }
+  ],
+  "package": {
+    "components": [
+      {"module": "kpi", "name": "KpiBlock", "props": "KpiBlockProps"}
+    ]
+  }
+}

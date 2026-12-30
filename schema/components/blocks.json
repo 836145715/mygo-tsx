@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "blocks",
+    "label": "Blocks",
+    "directoryLabel": "Blocks directory",
+    "filterPlaceholder": "Filter blocks",
+    "order": 3
+  },
+  "groups": [
+    {
+      "id": "block-analytics",
+      "title": "Analytics",
+      "open": true,
+      "pages": [
+        {
+          "id": "kpi-drilldown",
+          "title": "KPI drilldown",
+          "implemented": true,
+          "page": "blocks/kpi-drilldown"
+        },
+        {
+          "id": "uptime-status",
+          "title": "Uptime status",
+          "implemented": true,
+          "page": "blocks/uptime-status"
+        },
+        {
+          "id": "metric-explorer",
+          "title": "Metric explorer",
+          "implemented": true,
+          "page": "blocks/metric-explorer"
+        },
+        {
+          "id": "account-health",
+          "title": "Account health",
+          "implemented": true,
+          "page": "blocks/account-health"
+        },
+        {
+          "id": "cohort-retention",
+          "title": "Cohort retention",
+          "implemented": true,
+          "page": "blocks/cohort-retention"
+        },
+        {
+          "id": "usage-forecast",
+          "title": "Usage forecast",
+          "implemented": true,
+          "page": "blocks/usage-forecast"
+        }
+      ]
+    },
+    {
+      "id": "block-commerce",
+      "title": "Commerce & Finance",
+      "open": true,
+      "pages": [
+        {
+          "id": "plan-billing",
+          "title": "Plan & billing",
+          "implemented": true,
+          "page": "blocks/plan-billing"
+        },
+        {
+          "id": "revenue-waterfall",
+          "title": "Revenue waterfall",
+          "implemented": true,
+          "page": "blocks/revenue-waterfall"
+        },
+        {
+          "id": "pricing-calculator",
+          "title": "Pricing calculator",
+          "implemented": true,
+          "page": "blocks/pricing-calculator"
+        }
+      ]
+    },
+    {
+      "id": "block-workspace",
+      "title": "Workspace & Team",
+      "open": false,
+      "pages": [
+        {
+          "id": "team-access",
+          "title": "Team & access",
+          "implemented": true,
+          "page": "blocks/team-access"
+        },
+        {
+          "id": "workspace-settings",
+          "title": "Workspace settings",
+          "implemented": true,
+          "page": "blocks/workspace-settings"
+        },
+        {
+          "id": "auth-onboarding",
+          "title": "Auth & onboarding",
+          "implemented": true,
+          "page": "blocks/auth-onboarding"
+        },
+        {
+          "id": "notification-matrix",
+          "title": "Notification matrix",
+          "implemented": true,
+          "page": "blocks/notification-matrix"
+        },
+        {
+          "id": "release-readiness",
+          "title": "Release readiness",
+          "implemented": true,
+          "page": "blocks/release-readiness"
+        }
+      ]
+    },
+    {
+      "id": "block-ai-dev",
+      "title": "AI & Developer",
+      "open": false,
+      "pages": [
+        {
+          "id": "ai-copilot-panel",
+          "title": "AI Copilot panel",
+          "implemented": true,
+          "page": "blocks/ai-copilot-panel"
+        },
+        {
+          "id": "deployments-logs",
+          "title": "Deployments & logs",
+          "implemented": true,
+          "page": "blocks/deployments-logs"
+        },
+        {
+          "id": "api-keys-webhooks",
+          "title": "API keys & webhooks",
+          "implemented": true,
+          "page": "blocks/api-keys-webhooks"
+        },
+        {
+          "id": "prompt-studio",
+          "title": "Prompt studio",
+          "implemented": true,
+          "page": "blocks/prompt-studio"
+        },
+        {
+          "id": "env-secrets-manager",
+          "title": "Environment variables",
+          "implemented": true,
+          "page": "blocks/env-secrets-manager"
+        },
+        {
+          "id": "code-review-panel",
+          "title": "Code review",
+          "implemented": true,
+          "page": "blocks/code-review-panel"
+        }
+      ]
+    },
+    {
+      "id": "block-desktop",
+      "title": "Desktop Chrome",
+      "open": false,
+      "pages": [
+        {
+          "id": "desktop-shell-inspector",
+          "title": "Desktop shell & inspector",
+          "implemented": true,
+          "page": "blocks/desktop-shell-inspector"
+        },
+        {
+          "id": "command-notifications",
+          "title": "Command & notifications",
+          "implemented": true,
+          "page": "blocks/command-notifications"
+        }
+      ]
+    }
+  ],
+  "package": {
+    "components": [
+      {
+        "module": "kpi-drilldown",
+        "name": "KpiDrilldownBlock",
+        "props": "KpiDrilldownBlockProps"
+      },
+      {
+        "module": "uptime-status",
+        "name": "UptimeStatusBlock",
+        "props": "UptimeStatusBlockProps"
+      },
+      {
+        "module": "metric-explorer",
+        "name": "MetricExplorerBlock",
+        "props": "MetricExplorerBlockProps"
+      },
+      {
+        "module": "account-health",
+        "name": "AccountHealthBlock",
+        "props": "AccountHealthBlockProps"
+      },
+      {
+        "module": "cohort-retention",
+        "name": "CohortRetentionBlock",
+        "props": "CohortRetentionBlockProps"
+      },
+      {
+        "module": "usage-forecast",
+        "name": "UsageForecastBlock",
+        "props": "UsageForecastBlockProps"
+      },
+      {
+        "module": "plan-billing",
+        "name": "PlanBillingBlock",
+        "props": "PlanBillingBlockProps"
+      },
+      {
+        "module": "revenue-waterfall",
+        "name": "RevenueWaterfallBlock",
+        "props": "RevenueWaterfallBlockProps"
+      },
+      {
+        "module": "pricing-calculator",
+        "name": "PricingCalculatorBlock",
+        "props": "PricingCalculatorBlockProps"
+      },
+      {
+        "module": "team-access",
+        "name": "TeamAccessBlock",
+        "props": "TeamAccessBlockProps"
+      },
+      {
+        "module": "workspace-settings",
+        "name": "WorkspaceSettingsBlock",
+        "props": "WorkspaceSettingsBlockProps"
+      },
+      {
+        "module": "auth-onboarding",
+        "name": "AuthOnboardingBlock",
+        "props": "AuthOnboardingBlockProps"
+      },
+      {
+        "module": "notification-matrix",
+        "name": "NotificationMatrixBlock",
+        "props": "NotificationMatrixBlockProps"
+      },
+      {
+        "module": "release-readiness",
+        "name": "ReleaseReadinessBlock",
+        "props": "ReleaseReadinessBlockProps"
+      },
+      {
+        "module": "ai-copilot-panel",
+        "name": "AiCopilotPanelBlock",
+        "props": "AiCopilotPanelBlockProps"
+      },
+      {
+        "module": "deployments-logs",
+        "name": "DeploymentsLogsBlock",
+        "props": "DeploymentsLogsBlockProps"
+      },
+      {
+        "module": "api-keys-webhooks",
+        "name": "ApiKeysWebhooksBlock",
+        "props": "ApiKeysWebhooksBlockProps"
+      },
+      {
+        "module": "prompt-studio",
+        "name": "PromptStudioBlock",
+        "props": "PromptStudioBlockProps"
+      },
+      {
+        "module": "env-secrets-manager",
+        "name": "EnvSecretsManagerBlock",
+        "props": "EnvSecretsManagerBlockProps"
+      },
+      {
+        "module": "code-review-panel",
+        "name": "CodeReviewPanelBlock",
+        "props": "CodeReviewPanelBlockProps"
+      },
+      {
+        "module": "desktop-shell-inspector",
+        "name": "DesktopShellInspectorBlock",
+        "props": "DesktopShellInspectorBlockProps"
+      },
+      {
+        "module": "command-notifications",
+        "name": "CommandNotificationsBlock",
+        "props": "CommandNotificationsBlockProps"
+      }
+    ]
+  }
+}

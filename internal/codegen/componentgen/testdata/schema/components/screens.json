@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "screens",
+    "label": "Screens",
+    "directoryLabel": "Screens directory",
+    "filterPlaceholder": "Filter screens",
+    "order": 4
+  },
+  "groups": [
+    {
+      "id": "screen-dashboards",
+      "title": "Dashboards",
+      "open": true,
+      "pages": [
+        {"id": "metrics", "title": "Metrics", "implemented": true, "page": "screens/metrics"}
+      ]
+    }
+  ],
+  "package": {
+    "components": [
+      {"module": "metrics", "name": "MetricsScreen", "props": "MetricsScreenProps"}
+    ]
+  }
+}
