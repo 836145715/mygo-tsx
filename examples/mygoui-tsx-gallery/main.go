@@ -1,14 +1,19 @@
 // Command mygoui-tsx-gallery is the mygoui Headless parity gallery: it opens
-// a real MyGo window and loads TSX built by the Go mygotsx CLI, mirroring the 13
-// mygoui Headless groups and 86 examples in the navigation (all 13 groups /
-// 86 pages implemented). The UIArc section mirrors 12 groups / 121 components
-// and the pinned Foundations page keeps the 5 base components (Badge,
-// Separator, Kbd, Spinner, Button).
+// a real MyGo window and loads the Gallery TSX compiled in process, mirroring
+// the 13 mygoui Headless groups and 86 examples in the navigation (all 13
+// groups / 86 pages implemented). The UIArc section mirrors 12 groups / 121
+// components and the pinned Foundations page keeps the 5 base components
+// (Badge, Separator, Kbd, Spinner, Button).
 //
-// Build & run:
+// Run:
 //
-//	go run ./cmd/mygotsx build examples/mygoui-tsx-gallery/src/ui.tsx --outfile examples/mygoui-tsx-gallery/dist/ui.js
-//	CGO_ENABLED=0 go run ./examples/mygoui-tsx-gallery
+//	go run ./examples/mygoui-tsx-gallery
+//
+// By default src/ui.tsx is compiled at startup (HMR format with the workspace
+// mygoui-tsx package) and source files are watched for incremental hot updates.
+// MYGO_TSX_GALLERY_SRC overrides the source dir, MYGO_TSX_GALLERY_WATCH=0
+// disables auto-watch, and MYGO_TSX_UI or MYGO_TSX_GALLERY_UI loads a prebuilt
+// artifact instead.
 //
 // Headless tests: CGO_ENABLED=0 go test ./examples/mygoui-tsx-gallery -count=1 -v
 // Real-window opt-in smoke: MYGO_TSX_GALLERY_WINDOW=1 go test ./examples/mygoui-tsx-gallery -run TestRealWindowGallery -v
@@ -24,8 +29,7 @@ import (
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/plugins/automation"
 
-	mygotsx "mygotsx"
-	"mygotsx/examples/internal/demo"
+	"mygotsx/internal/gallerydev"
 )
 
 func main() {
@@ -44,20 +48,25 @@ func main() {
 		})
 	}
 
-	uiPath, err := demo.FindUI("mygoui-tsx-gallery")
+	ctx := context.Background()
+	opts := gallerydev.Options{
+		ID:      "mygoui-tsx-gallery",
+		Watch:   gallerydev.WatchEnabled(),
+		Logf:    log.Printf,
+		OnError: func(err error) { log.Printf("gallery: %v", err) },
+	}
+	var dev *gallerydev.Dev
+	var err error
+	if prebuilt := gallerydev.PrebuiltPath(); prebuilt != "" {
+		dev, err = gallerydev.OpenPrebuilt(ctx, prebuilt, opts)
+	} else {
+		dev, err = gallerydev.OpenSource(ctx, opts)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
-	src, err := mygotsx.FromFile(uiPath)
-	if err != nil {
-		log.Fatal(err)
-	}
-	engine := mygotsx.NewEngine(mygotsx.EngineOptions{})
-	inst, err := engine.Load(context.Background(), src, mygotsx.MountOptions{ID: "mygoui-tsx-gallery"})
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer func() { _ = inst.Close() }()
+	defer func() { _ = dev.Close() }()
+	inst := dev.Instance()
 
 	var win *mygo.Window
 	menuItems := []*mygo.MenuItem{
