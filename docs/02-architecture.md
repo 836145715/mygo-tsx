@@ -87,7 +87,7 @@ mygo-tsx/
 ├── devbridge/                      # 可选：构建器无关开发期通知（Event/Bus/FileWatcher/Host）
 ├── quickstart/                     # 可选：高层启动入口（Run*/Prepare*/Dev），依赖 MyGo/compiler/devbridge
 ├── bindinggen/                     # typed Go service 的 TS 声明生成库
-├── cmd/                            # mygotsx · build-core · verify · check-drift · mygopkg · mygotsx-bindings
+├── cmd/                            # mygotsx · build-core · verify · check-drift · mygopkg · mygotsx-bindings · bridgegen · componentgen · stylegen · iconcodegen
 ├── internal/drift/                 # 漂移检查实现与自测
 ├── packages/
 │   ├── core/                       # @mygo-tsx/core 运行时源码/类型/单测（虚拟模块）
@@ -153,7 +153,7 @@ NodeID/StyleID/CallbackID 为 uint32 单调递增不复用，关闭后失效；�
 
 - `build [entry] [--outfile] [--module-id] [--hmr | --release]`：esbuild（`0.28.2`）打包 TSX 为单文件 ESM，内联 core，`__mygo_bridge` 与裸说明符保持 external，源码首行写协议 meta；显式选择项目根（最近 tsconfig/jsconfig 祖先 → 含入口 cwd → 入口目录），模块 ID 相对该根；默认/`--release` 不含 HMR bootstrap/source map，`--release` 剥离 `__mygo_devtools_*` fail-closed；`--hmr`（opt-in、与 `--release` 互斥）输出 CJS factory 模块注册表 bootstrap（`format:"mygo-tsx-hmr"`、`hmrSchema:1`、`entryId`）与 DevMode source map，并打包工作区包 `PackageSource`。
 - `dev [--hmr] [--on-build] [--on-reload] [--manifest]`：监听入口目录/去抖重建（仅排除生成的精确产物与严格位于监听根下的 outDir）、失败保留上次产物并写 `schema:1` manifest；`--on-build` 每次构建后执行（`MYGO_TSX_RELOAD_*`，Reload 事件成功/失败均设 `MYGO_TSX_RELOAD_MODE=reload`，HMR 为 `hmr`），`--on-reload` 仅成功后执行；`dev --hmr` 写 `mode:"hmr"` 事件与增量/source map 通知并校验更新 manifest 的 `baseGeneration`/`prevHashes` 基线。契约见 [hot-reload.md](./hot-reload.md)。
-- 配套工具：`cmd/build-core`、`cmd/verify`、`cmd/check-drift` + `internal/drift`、`cmd/mygotsx-bindings`；类型检查用 `go tool tsgo`；仓库不含 Node CLI、npm 脚本或 `package.json`。
+- 配套工具：`cmd/build-core`、`cmd/verify`、`cmd/check-drift` + `internal/drift`、`cmd/mygotsx-bindings`、`cmd/bridgegen`、`cmd/componentgen`、`cmd/stylegen`、`cmd/iconcodegen`；类型检查用 `go tool tsgo`；仓库不含 Node CLI、npm 脚本或 `package.json`。
 - **compiler/**：`TransformTSX`/`TransformTSXContext` 内存编译（内置 core，拒绝本地路径与 URL scheme，上限 2 MiB）；`TransformFS` 只在传入 `fsys` 内解析相对 import 与可选 `PackageSource`；`LoadTSX` 失败返回结构化 `CompileError` 且不改 Engine 状态；`TransformFSHMR` 接受同形 `PackageSource`（工作区包编译为 HMR 模块），输出模块元数据与 bootstrap（词法扫描组件段 hash/`initHash`，顶层 `signal()` 注入 state cell，循环本地 import 报错），`BuildHMRUpdate` 只发新增/变化模块并在 manifest/脚本写入 `baseGeneration`/`prevHashes` 基线，入口变化要求 Reload；核心包不导入 esbuild。
 - **archive/ 与 bindinggen/**：`.mygopkg` ZIP（`manifest.json`、`ui.js`、可选 `resources/`、`signature.json`），Ed25519 签名覆盖 `mygo-tsx-package-v1\n || manifest.json` 原始字节，`ModuleSource.Archive` + `TrustedKeys` 在 Load/Reload 前校验；`bindinggen` + `cmd/mygotsx-bindings` 生成 ambient `declare module "host:<name>"` `.d.ts`，支持源码标记/`--bind`/`--check`（见 [typed-bindings.md](./typed-bindings.md)）。
 - **devbridge/ 与 quickstart/**：`devbridge` 提供 Dev Bridge 单一 schema v1（`mode` 区分 Reload/HMR）、`Bus`、`FileWatcher`、`Host.Apply` 与 `quickstart.Options.Dev`；`quickstart` 封装 `Run*`/`Prepare*`，源码模式复用 `compiler.TransformFS`，预编译模式加载 CLI 产物，不进入 Runtime Core 依赖图。见 [getting-started.md](./getting-started.md)。
