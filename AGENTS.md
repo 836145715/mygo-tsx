@@ -64,7 +64,7 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 - 禁止手改任何生成物/生成模式：`*.generated.*`、`*_generated.go`、`*_generated_test.go`、上表所有路径、`packages/mygoui-tsx/src/uiarc/icons.generated.ts`、`packages/mygoui-tsx/types.d.ts` 的 `UIArcIconName` union、`runtime/*_virtual.js`、`host-bindings.d.ts`。`-check`/`check-drift` 失败时不得靠改生成物“修绿”。
 - 需要改变生成行为时，改生成器（`internal/bridgegen`、`internal/codegen/componentgen`、`internal/stylegen`、`internal/nativegen`、`internal/iconcodegen`、`internal/corebuild`、`bindinggen`/`cmd/mygotsx-bindings`）或新增/调整手写 custom encoder/handler（`adapter/mygo/style*.go`、`props*.go`、`aria.go`、`renderer*.go` 等），再重新生成；绝不 patch 输出。
 - 保留 header：带 banner 的生成物首行必须保留 `Code generated ... DO NOT EDIT.`；`runtime/*_virtual.js` 例外（无 banner，由 `build-core -check` 字节校验）。
-- 生成后必须运行对应 `-check` 与 `go run ./cmd/check-drift`（11/11）；`go run ./cmd/verify fast`（12 步）已含 `drift`（check-drift）与 `./internal/iconcodegen` 测试，`full`（15 步）含 `drift` 与 `go-test-all`。
+- 生成后必须运行对应 `-check` 与 `go run ./cmd/check-drift`（11/11）；`go run ./cmd/verify fast`（12 步）已含 `drift`（check-drift）与 `./internal/iconcodegen` 测试，`full`（9 步去重）含 `drift` 与 `go-test-all`（一次覆盖 iconcodegen/Gallery/TSX 构建等）。
 - **合并/并行冲突**：生成物冲突不得手工解决；合并双方 schema/源改动后重新运行全部受影响生成器（不确定时全部生成器都跑），只提交重新生成的结果。生成器/源改动与产物尽量在同一提交。
 - 评审时先看 schema/源与生成器/手写扩展，再核对重新生成的产物；生成物 diff 中不应出现无法由 schema/生成器解释的手改。
 
@@ -98,7 +98,7 @@ mygo-tsx 是面向 MyGo 的**通用 TSX 动态 UI 运行时与工具链**：原�
 - 新增/修改功能至少覆盖：正常路径、错误/边界、清理/生命周期；涉及并发跑 `go test -race`；涉及 UI 加 `ui.NewTester` 无头测试，关键路径再加真实窗口 opt-in smoke 或说明未验证边界。
 - 本地验证入口（纯 Go 工具链，详见 `docs/verification.md`）：
   - 快速：`go run ./cmd/verify fast`（12 步，首步 `drift` 即 `check-drift`，并含 `./internal/iconcodegen` 同步测试）
-  - 完整：`go run ./cmd/verify full`（15 步：类型检查、漂移检查、Go 测试、Gallery 无头与 `-race` 等）
+  - 完整：`go run ./cmd/verify full`（9 步去重：漂移检查、类型检查、示例构建、vet/gofmt、CLI 冒烟、`go test ./...` 含 Gallery 无头与 TSX 构建、全量 `-race`；默认 `--jobs=min(4, NumCPU)` 并行独立步骤，可用 `--skip=go-race` 做提交前快速预检）
   - 专项：`go test ./packages/core/test ./packages/mygoui-tsx/test -count=1`、`go run ./cmd/build-core -check`、`go run ./cmd/check-drift`、`go test ./internal/drift/...`、`go tool tsgo -p tsconfig.json`、`go run ./cmd/mygotsx-bindings ... --check`
   - 改动生成代码/类型时先按 §3 重新生成（schema/源 + 生成物同提交），再跑对应 `-check`、`go run ./cmd/check-drift` 与相关测试。
 - **CI 仅手动触发（`workflow_dispatch`）**：不要在每次改动后主动运行/等待 GitHub Actions，也不要擅自触发 workflow_dispatch 或发布版本；除非任务明确要求，否则只做本地验证并提交/推送。
