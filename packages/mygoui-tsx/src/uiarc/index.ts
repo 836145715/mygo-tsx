@@ -127,6 +127,12 @@ export * from "./split-pane";
 export * from "./toolbar-status-bar";
 export * from "./theme-utilities";
 export * from "./blocks-chrome";
+export * from "./line-chart";
+export * from "./bar-chart";
+export * from "./donut-chart";
+export * from "./sparkline";
+export * from "./gauge";
+export * from "./activity-heatmap";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -253,6 +259,12 @@ import { UIArcSplitPane } from "./split-pane";
 import { UIArcToolbarBar, UIArcStatusBar } from "./toolbar-status-bar";
 import { UIArcThemeUtilities } from "./theme-utilities";
 import { UIArcBlocksChrome } from "./blocks-chrome";
+import { UIArcLineChart } from "./line-chart";
+import { UIArcBarChart } from "./bar-chart";
+import { UIArcDonutChart } from "./donut-chart";
+import { UIArcSparkline } from "./sparkline";
+import { UIArcGauge } from "./gauge";
+import { UIArcActivityHeatmap } from "./activity-heatmap";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -381,4 +393,10 @@ export const UIArc = {
   StatusBar: UIArcStatusBar,
   ThemeUtilities: UIArcThemeUtilities,
   BlocksChrome: UIArcBlocksChrome,
+  LineChart: UIArcLineChart,
+  BarChart: UIArcBarChart,
+  DonutChart: UIArcDonutChart,
+  Sparkline: UIArcSparkline,
+  Gauge: UIArcGauge,
+  ActivityHeatmap: UIArcActivityHeatmap,
 };

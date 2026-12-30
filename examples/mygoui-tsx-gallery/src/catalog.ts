@@ -285,12 +285,12 @@ const UIARC_GROUPS: GroupEntry[] = [
     p("slot-text", "Slot text", true),
   ]),
   g("charts", "Charts", true, [
-    p("line-chart", "Line chart", false),
-    p("bar-chart", "Bar chart", false),
-    p("donut-chart", "Donut chart", false),
-    p("sparkline", "Sparkline", false),
-    p("gauge", "Gauge", false),
-    p("activity-heatmap", "Activity heatmap", false),
+    p("line-chart", "Line chart", true),
+    p("bar-chart", "Bar chart", true),
+    p("donut-chart", "Donut chart", true),
+    p("sparkline", "Sparkline", true),
+    p("gauge", "Gauge", true),
+    p("activity-heatmap", "Activity heatmap", true),
   ]),
   g("desktop-shell", "Desktop & Shell", false, [
     p("title-bar", "Title bar & Window", true),
@@ -506,5 +506,11 @@ export const UIARC_MODULE_MAP: Record<string, string> = {
   "toolbar-and-status-bar": "toolbar-and-status-bar",
   "theme-and-utilities": "theme-and-utilities",
   "blocks-and-chrome": "blocks-and-chrome",
+  "line-chart": "line-chart",
+  "bar-chart": "bar-chart",
+  "donut-chart": "donut-chart",
+  "sparkline": "sparkline",
+  "gauge": "gauge",
+  "activity-heatmap": "activity-heatmap",
 };
 export function uiarcModuleId(pageId: string): string { return UIARC_MODULE_MAP[pageId] || pageId; }

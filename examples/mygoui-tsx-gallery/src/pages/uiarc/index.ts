@@ -30,6 +30,12 @@ import splitPane from "./split-pane";
 import toolbarAndStatusBar from "./toolbar-and-status-bar";
 import themeAndUtilities from "./theme-and-utilities";
 import blocksAndChrome from "./blocks-and-chrome";
+import lineChart from "./line-chart";
+import barChart from "./bar-chart";
+import donutChart from "./donut-chart";
+import sparkline from "./sparkline";
+import gauge from "./gauge";
+import activityHeatmap from "./activity-heatmap";
 
 export * from "../controls/types";
 
@@ -65,4 +71,10 @@ export const UIARC_PAGES: Record<string, ControlPageModule> = {
   "toolbar-and-status-bar": toolbarAndStatusBar,
   "theme-and-utilities": themeAndUtilities,
   "blocks-and-chrome": blocksAndChrome,
+  "line-chart": lineChart,
+  "bar-chart": barChart,
+  "donut-chart": donutChart,
+  "sparkline": sparkline,
+  "gauge": gauge,
+  "activity-heatmap": activityHeatmap,
 };
