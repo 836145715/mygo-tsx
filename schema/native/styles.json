@@ -1,0 +1,719 @@
+{
+  "schemaVersion": 1,
+  "description": "Single source for the native style surface: TS StyleSpec/ConstantStyleSpec declarations, Go adapter dispatch/mapping and generated validation tests.",
+  "nestingRules": {
+    "statesMayContainStates": false,
+    "statesMayContainEnterExit": false,
+    "enterExitMayContainStates": false,
+    "enterExitMayContainEnterExit": false,
+    "metaAllowedInNestedStyles": false,
+    "motionAllowedInNestedStyles": false,
+    "baseAllowedInNestedStyles": true
+  },
+  "properties": [
+    {
+      "key": "w", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "Width",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "h", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "Height",
+      "tests": {"valid": [{"value": 24}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "minW", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "MinWidth",
+      "tests": {"valid": [{"value": 0}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "minH", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "MinHeight",
+      "tests": {"valid": [{"value": 0}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "maxW", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "MaxWidth",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "maxH", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated",
+      "adapterEncoder": "asLength", "goTarget": "MaxHeight",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "gap", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Gap",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "gapX", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "GapX",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "gapY", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "GapY",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "grow", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Grow",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "shrink", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Shrink",
+      "tests": {"valid": [{"value": 0}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "p", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Padding",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "px", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingX",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "py", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingY",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "pt", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingTop",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "pr", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingRight",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "pb", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingBottom",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "pl", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "PaddingLeft",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "m", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Margin",
+      "description": "Margin shorthand (CSS order: all, vertical/horizontal, top/sides/bottom, top/right/bottom/left).",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "mx", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginX",
+      "tests": {"valid": [{"value": -4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "my", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginY",
+      "tests": {"valid": [{"value": 2}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "mt", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginTop",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "mr", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginRight",
+      "tests": {"valid": [{"value": 2}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "mb", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginBottom",
+      "tests": {"valid": [{"value": 3}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "ml", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginLeft",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "radius", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Radius",
+      "tests": {"valid": [{"value": 12}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "opacity", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Opacity",
+      "tests": {"valid": [{"value": 0.8}], "invalid": [{"value": "half", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "fontSize", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "FontSize",
+      "tests": {"valid": [{"value": 14}], "invalid": [{"value": "big", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "fontWeight", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "fontWeight", "tsType": "FontWeightValue | (() => FontWeightValue)", "constantTsType": "FontWeightValue",
+      "validation": "1..1000 or thin|light|regular|normal|medium|semibold|semi-bold|bold|black", "mode": "custom",
+      "adapterEncoder": "encodeStyleFontWeight",
+      "tests": {"valid": [{"value": "semibold"}, {"value": 600}], "invalid": [{"value": "ultra", "errorContains": "unknown fontWeight"}]}
+    },
+    {
+      "key": "lineHeight", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "nonNegativeNumber", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "LineHeight",
+      "description": "Multiplier for line height (1.4 = 1.4x font size; 0 resets to default).",
+      "tests": {"valid": [{"value": 1.4}], "invalid": [{"value": -1, "errorContains": "must not be negative"}]}
+    },
+    {
+      "key": "letterSpacing", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "LetterSpacing",
+      "description": "Tracking in DIPs (negative tightens display headings).",
+      "tests": {"valid": [{"value": -0.5}], "invalid": [{"value": "tight", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "fontFeatures", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "string", "tsType": "string", "constantTsType": "string",
+      "validation": "string", "mode": "generated", "adapterEncoder": "asString", "goTarget": "FontFeatures",
+      "description": "OpenType feature tags, e.g. \"tnum\" for tabular numerals.",
+      "tests": {"valid": [{"value": "tnum"}], "invalid": [{"value": 1, "errorContains": "expected string"}]}
+    },
+    {
+      "key": "fontFamily", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "nonEmptyString", "tsType": "string", "constantTsType": "string",
+      "validation": "non-empty string", "mode": "generated", "adapterEncoder": "asString", "goTarget": "Font",
+      "description": "Font family name, e.g. \"monospace\".",
+      "tests": {"valid": [{"value": "monospace"}], "invalid": [{"value": "", "errorContains": "must not be empty"}]}
+    },
+    {
+      "key": "maxLines", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "nonNegativeInt", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative integer", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MaxLines",
+      "description": "Maximum rendered text lines (0 = unlimited).",
+      "tests": {"valid": [{"value": 2}], "invalid": [{"value": 1.5, "errorContains": "non-negative integer"}]}
+    },
+    {
+      "key": "singleLine", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "SingleLine",
+      "description": "Keep text on one line with ellipsis, allowing it to shrink in a row (s.SingleLine).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "ellipsis", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "string", "tsType": "string", "constantTsType": "string",
+      "validation": "string", "mode": "generated", "adapterEncoder": "asString", "goTarget": "Ellipsis",
+      "description": "Cut-off suffix used by maxLines/singleLine (MyGo s.Ellipsis; default \"…\").",
+      "tests": {"valid": [{"value": "..."}], "invalid": [{"value": 1, "errorContains": "expected string"}]}
+    },
+    {
+      "key": "wrap", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Wrap",
+      "description": "Row wrapping for multi-line layouts.",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "cursor", "category": "interaction", "scopes": ["style", "constant"],
+      "valueKind": "cursor", "tsType": "string | (() => string)", "constantTsType": "string",
+      "validation": "pointer/default/text/grab/grabbing/copy/alias/move/resize/crosshair/not-allowed", "mode": "custom",
+      "adapterEncoder": "encodeStyleCursor",
+      "description": "Pointer cursor shape (\"pointer\", \"default\", \"text\", \"grab\", ...).",
+      "tests": {"valid": [{"value": "pointer"}], "invalid": [{"value": "spinning", "errorContains": "unknown value"}]}
+    },
+    {
+      "key": "borderWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": -2, "errorContains": "non-negative"}]}
+    },
+    {
+      "key": "borderTopWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "description": "Per-side border widths (MyGo merges borderWidth + sides into one edges attr).",
+      "tests": {"valid": [{"value": 2}], "invalid": [{"value": "1px", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "borderRightWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "tests": {"valid": [{"value": 0}], "invalid": [{"value": -1, "errorContains": "non-negative"}]}
+    },
+    {
+      "key": "borderBottomWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": "1px", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "borderLeftWidth", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "borderWidth", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative finite number", "mode": "prepass", "adapterEncoder": "compileBorderWidthAttr",
+      "tests": {"valid": [{"value": 3}], "invalid": [{"value": "1px", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "borderStyle", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "lineStyle", "tsType": "\"solid\" | \"dashed\"", "constantTsType": "\"solid\" | \"dashed\"",
+      "validation": "solid or dashed", "mode": "custom", "adapterEncoder": "encodeStyleBorderStyle",
+      "description": "Border line style; MyGo supports \"solid\" and \"dashed\" (dotted/etc. are rejected).",
+      "tests": {"valid": [{"value": "dashed"}], "invalid": [{"value": "dotted", "errorContains": "solid or dashed"}]}
+    },
+    {
+      "key": "borderTopColor", "category": "border", "scopes": [],
+      "valueKind": "rejected", "validation": "unsupported: MyGo style supports only a single borderColor", "mode": "reject",
+      "adapterEncoder": "rejectStyleKey",
+      "description": "Rejected alias kept for a clear error instead of generic unknown-property.",
+      "tests": {"invalid": [{"value": "#ff0000", "errorContains": "single borderColor"}]}
+    },
+    {
+      "key": "borderRightColor", "category": "border", "scopes": [],
+      "valueKind": "rejected", "validation": "unsupported: MyGo style supports only a single borderColor", "mode": "reject",
+      "adapterEncoder": "rejectStyleKey",
+      "tests": {"invalid": [{"value": "#ff0000", "errorContains": "single borderColor"}]}
+    },
+    {
+      "key": "borderBottomColor", "category": "border", "scopes": [],
+      "valueKind": "rejected", "validation": "unsupported: MyGo style supports only a single borderColor", "mode": "reject",
+      "adapterEncoder": "rejectStyleKey",
+      "tests": {"invalid": [{"value": "#ff0000", "errorContains": "single borderColor"}]}
+    },
+    {
+      "key": "borderLeftColor", "category": "border", "scopes": [],
+      "valueKind": "rejected", "validation": "unsupported: MyGo style supports only a single borderColor", "mode": "reject",
+      "adapterEncoder": "rejectStyleKey",
+      "tests": {"invalid": [{"value": "#ff0000", "errorContains": "single borderColor"}]}
+    },
+    {
+      "key": "textAlign", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "textAlign", "tsType": "\"start\" | \"center\" | \"end\"", "constantTsType": "\"start\" | \"center\" | \"end\"",
+      "validation": "start, center or end", "mode": "custom", "adapterEncoder": "encodeStyleTextAlign",
+      "description": "Horizontal text alignment (MyGo s.TextAlign: start, center or end).",
+      "tests": {"valid": [{"value": "center"}], "invalid": [{"value": "justify", "errorContains": "start, center or end"}]}
+    },
+    {
+      "key": "aspectRatio", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "positiveNumber", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "positive finite number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "AspectRatio",
+      "description": "Width/height ratio (s.AspectRatio; positive number, e.g. 1 for a square).",
+      "tests": {"valid": [{"value": 1.5}], "invalid": [{"value": 0, "errorContains": "positive finite"}]}
+    },
+    {
+      "key": "columns", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "trackList", "tsType": "TrackSpec | TrackSpec[] | (() => TrackSpec | TrackSpec[])", "constantTsType": "TrackSpec | TrackSpec[]",
+      "validation": "grid track list (number, string or array)", "mode": "custom", "adapterEncoder": "encodeStyleColumns",
+      "description": "Grid columns on any element (s.Columns; same track spec as Grid.columns).",
+      "tests": {"valid": [{"value": 3}, {"value": "repeat(auto-fit, minmax(220px, 1fr))"}], "invalid": [{"value": "bogus-track", "errorContains": "unknown grid track"}]}
+    },
+    {
+      "key": "basis", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Basis",
+      "description": "Flex basis length (s.Basis; number or fill/fit/auto/minContent/maxContent).",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "alignContent", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end|stretch|spaceBetween|spaceAround|spaceEvenly|baseline", "mode": "generated",
+      "adapterEncoder": "parseAlignment", "goTarget": "AlignContent",
+      "description": "Cross-axis alignment of wrapped lines / grid rows (s.AlignContent).",
+      "tests": {"valid": [{"value": "center"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "underline", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Underline",
+      "description": "Underline text (s.Underline; useful inside hover states).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "strikethrough", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Strikethrough",
+      "description": "Strikethrough text (s.Strikethrough).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "tabSize", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "positiveNumber", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "positive finite number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "TabSize",
+      "description": "Tab stop width in font spaces (MyGo s.TabSize; positive number).",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": 0, "errorContains": "positive finite"}]}
+    },
+    {
+      "key": "noShrink", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "NoShrink",
+      "description": "Prevent the element from shrinking in a flex row/column (s.NoShrink).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "breakAll", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "BreakAll",
+      "description": "Break text between any graphemes (s.BreakAll).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "balance", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Balance",
+      "description": "Balance wrapped text lines (s.Balance).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "pretty", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Pretty",
+      "description": "Avoid single-word last lines (s.Pretty).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "selectable", "category": "meta", "scopes": ["style"],
+      "valueKind": "flag", "tsType": "boolean",
+      "validation": "boolean; top-level only", "mode": "meta", "adapterEncoder": "encodeStyleMetaKey",
+      "description": "Make this text/container selectable (MyGo Element.Selectable; not allowed in nested states).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "unselectable", "category": "meta", "scopes": ["style"],
+      "valueKind": "flag", "tsType": "boolean",
+      "validation": "boolean; top-level only", "mode": "meta", "adapterEncoder": "encodeStyleMetaKey",
+      "description": "Keep this text/container out of ancestor selection (MyGo Element.Unselectable; not allowed in nested states).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "shadow", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "shadow", "tsType": "ShadowSpec | ShadowSpec[]", "constantTsType": "ShadowSpec | ShadowSpec[]",
+      "validation": "shadow object or array of shadow objects (x/y/blur/spread/color/inset)", "mode": "custom",
+      "adapterEncoder": "encodeStyleShadow",
+      "description": "Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow).",
+      "tests": {"valid": [{"value": {"y": 1, "blur": 2, "color": "#000000"}}], "invalid": [{"value": {"bogus": 1}, "errorContains": "unknown shadow property"}]}
+    },
+    {
+      "key": "overflow", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "overflow", "tsType": "OverflowValue", "constantTsType": "OverflowValue",
+      "validation": "visible|clip|scroll|scrollX|scroll-x|scrollBoth|scroll-both|clipX|clip-x|clipY|clip-y", "mode": "custom",
+      "adapterEncoder": "encodeStyleOverflow",
+      "tests": {"valid": [{"value": "clip"}], "invalid": [{"value": "nope", "errorContains": "unknown overflow"}]}
+    },
+    {
+      "key": "noWrap", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "NoWrap",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "italic", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Italic",
+      "description": "Italic text (mapped to MyGo s.Italic).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "position", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "position", "tsType": "\"relative\" | \"absolute\" | \"sticky\" | (() => \"relative\" | \"absolute\" | \"sticky\")", "constantTsType": "\"relative\" | \"absolute\" | \"sticky\"",
+      "validation": "relative|absolute|sticky", "mode": "custom", "adapterEncoder": "encodeStylePosition",
+      "description": "Placement mode (absolute takes the element out of flow for overlays/drawers).",
+      "tests": {"valid": [{"value": "absolute"}], "invalid": [{"value": "fixed", "errorContains": "unknown value"}]}
+    },
+    {
+      "key": "top", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Top",
+      "tests": {"valid": [{"value": 10}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "right", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Right",
+      "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "bottom", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Bottom",
+      "tests": {"valid": [{"value": "auto"}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "left", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Left",
+      "tests": {"valid": [{"value": -4}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "zIndex", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "intRange", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "integer within -32768..32767", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "ZIndex",
+      "tests": {"valid": [{"value": 20}], "invalid": [{"value": 40000, "errorContains": "integer within -32768..32767"}]}
+    },
+    {
+      "key": "alignSelf", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end|stretch|spaceBetween|spaceAround|spaceEvenly|baseline", "mode": "generated",
+      "adapterEncoder": "parseAlignment", "goTarget": "AlignSelf",
+      "description": "Alignment of this element within its parent's cross axis.",
+      "tests": {"valid": [{"value": "start"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "x", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "X",
+      "description": "Pose translation X in DIPs (painter-side, after layout).",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "y", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Y",
+      "description": "Pose translation Y in DIPs.",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "scale", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Scale",
+      "tests": {"valid": [{"value": 1.1}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "scaleX", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "ScaleX",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "scaleY", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "ScaleY",
+      "tests": {"valid": [{"value": 1}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "rotate", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Rotate",
+      "description": "Clockwise rotation in degrees.",
+      "tests": {"valid": [{"value": 45}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "rotateX", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "RotateX",
+      "tests": {"valid": [{"value": 10}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "rotateY", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "RotateY",
+      "tests": {"valid": [{"value": 10}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "blur", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "nonNegativeNumber", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Blur",
+      "description": "Blur in DIPs (commonly used in enter/exit).",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": -1, "errorContains": "must not be negative"}]}
+    },
+    {
+      "key": "collapse", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "bool", "tsType": "boolean | (() => boolean)", "constantTsType": "boolean",
+      "validation": "boolean", "mode": "generated", "adapterEncoder": "asBool", "goTarget": "Collapse",
+      "description": "Collapse room along the parent direction (commonly used in enter/exit).",
+      "tests": {"valid": [{"value": true}], "invalid": [{"value": "yes", "errorContains": "expected boolean"}]}
+    },
+    {
+      "key": "bg", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "Background",
+      "tests": {"valid": [{"value": "#ffffff"}, {"value": "surface"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "fg", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "TextColor",
+      "tests": {"valid": [{"value": "text"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "color", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "TextColor",
+      "tests": {"valid": [{"value": "#112233"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "textColor", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "TextColor",
+      "tests": {"valid": [{"value": "muted"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "borderColor", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "BorderColor",
+      "tests": {"valid": [{"value": "border"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "borderColorToken", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "BorderColor",
+      "description": "Compatibility alias of borderColor accepted by the adapter.",
+      "tests": {"valid": [{"value": "border"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "placeholderColor", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "color", "tsType": "ColorToken", "constantTsType": "ColorToken",
+      "validation": "color token, hex string or ld:light:dark pair", "mode": "generated",
+      "adapterEncoder": "resolveColor", "goTarget": "PlaceholderColor",
+      "description": "Placeholder text color for native inputs.",
+      "tests": {"valid": [{"value": "#abcdef"}], "invalid": [{"value": "not-a-color", "errorContains": "unknown color token"}]}
+    },
+    {
+      "key": "direction", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "direction", "tsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\"", "constantTsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\"",
+      "validation": "horizontal|row|vertical|column", "mode": "custom", "adapterEncoder": "encodeStyleDirection",
+      "tests": {"valid": [{"value": "row"}], "invalid": [{"value": "diagonal", "errorContains": "unknown value"}]}
+    },
+    {
+      "key": "align", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end|stretch|spaceBetween|spaceAround|spaceEvenly|baseline", "mode": "generated",
+      "adapterEncoder": "parseAlignment", "goTarget": "Align",
+      "tests": {"valid": [{"value": "stretch"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "justify", "category": "layout", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end|stretch|spaceBetween|spaceAround|spaceEvenly|baseline", "mode": "generated",
+      "adapterEncoder": "parseAlignment", "goTarget": "Justify",
+      "tests": {"valid": [{"value": "spaceBetween"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "animate", "category": "motion", "scopes": ["style"],
+      "valueKind": "animationSpec", "tsType": "AnimationSpec",
+      "validation": "AnimationSpec object; top-level only", "mode": "motion", "adapterEncoder": "compileTransition",
+      "description": "Declarative transition intent (mapped to ui.Animate(&ui.Transition{...})); interpolation runs natively, never in JS rAF.",
+      "tests": {"valid": [{"value": {"duration": 200, "easing": "easeOut", "colors": true}}], "invalid": [{"value": "nope", "errorContains": "animate expects an object"}]}
+    },
+    {
+      "key": "matchId", "category": "motion", "scopes": ["style"],
+      "valueKind": "matchId", "tsType": "string | number",
+      "validation": "non-empty string or number; top-level only", "mode": "motion", "adapterEncoder": "compileTransition",
+      "description": "Shared-element identity (mapped to ui.Transition.Match); equal matchId values across branches animate as one element.",
+      "tests": {"valid": [{"value": "card"}], "invalid": [{"value": "", "errorContains": "matchId must not be empty"}, {"value": true, "errorContains": "matchId expects a string or number"}]}
+    }
+  ],
+  "states": [
+    {
+      "key": "hover", "mode": "state", "adapterEncoder": "s.Hover",
+      "tests": {"valid": [{"value": {"bg": "#ffffff"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "pressed", "mode": "state", "adapterEncoder": "s.Pressed",
+      "tests": {"valid": [{"value": {"opacity": 0.8}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "focused", "mode": "state", "adapterEncoder": "s.Focused",
+      "tests": {"valid": [{"value": {"borderColor": "#ff0000"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "focusVisible", "mode": "state", "adapterEncoder": "s.FocusVisible",
+      "description": "Style applied only while focus came from the keyboard (:focus-visible).",
+      "tests": {"valid": [{"value": {"borderColor": "#ff0000"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "checked", "mode": "state", "adapterEncoder": "s.Checked",
+      "description": "Style applied while checked/on (buttons, toggles, checkboxes, radios).",
+      "tests": {"valid": [{"value": {"bg": "#eee"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "disabled", "mode": "state", "adapterEncoder": "s.Disabled",
+      "tests": {"valid": [{"value": {"opacity": 0.5}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "groupHover", "mode": "state", "adapterEncoder": "s.GroupHover",
+      "description": "Style while an ancestor Group is hovered/pressed/focus-within.",
+      "tests": {"valid": [{"value": {"bg": "#f0f0f0"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "groupPressed", "mode": "state", "adapterEncoder": "s.GroupPressed",
+      "tests": {"valid": [{"value": {"bg": "#e0e0e0"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "groupFocusWithin", "mode": "state", "adapterEncoder": "s.GroupFocusWithin",
+      "tests": {"valid": [{"value": {"borderColor": "#00ff00"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "focusWithin", "mode": "state", "adapterEncoder": "s.FocusWithin",
+      "description": "Style while a descendant has focus.",
+      "tests": {"valid": [{"value": {"borderColor": "#0000ff"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "invalid", "mode": "state", "adapterEncoder": "s.Invalid",
+      "description": "Style while the element is marked invalid.",
+      "tests": {"valid": [{"value": {"borderColor": "#ff0000"}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    }
+  ],
+  "enterExit": [
+    {
+      "key": "enter", "mode": "enterExit", "adapterEncoder": "s.Enter",
+      "description": "Starting style when the element mounts (mapped to MyGo s.Enter).",
+      "tests": {"valid": [{"value": {"opacity": 0, "y": 4}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    },
+    {
+      "key": "exit", "mode": "enterExit", "adapterEncoder": "s.Exit",
+      "description": "Target style when the element leaves (mapped to MyGo s.Exit).",
+      "tests": {"valid": [{"value": {"opacity": 0, "y": -4}}], "invalid": [{"value": "yes", "errorContains": "expects an object"}]}
+    }
+  ],
+  "constraints": [
+    {
+      "spec": {"selectable": true, "unselectable": true},
+      "errorContains": "cannot both be true"
+    },
+    {
+      "spec": {"bogusStyleKey": 1},
+      "errorContains": "unknown style property"
+    }
+  ]
+}
