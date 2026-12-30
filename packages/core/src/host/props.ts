@@ -86,6 +86,8 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
   for (const key in props) {
     if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
     if (key === "children") continue;
+    // Refs are host-tree bindings (mount/dispose), never serialized props.
+    if (key === "ref") continue;
     if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
     let val = props[key];
     if (
@@ -297,15 +299,36 @@ export function bindHostProps(node: HostNode, prep: PreparedHostProps): void {
           event,
         };
         binding.cbId = registerCallback((payload: any) => {
-          if (!hasCallback(binding.cbId)) return;
-          const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
+          if (!hasCallback(binding.cbId)) return undefined;
+          const ev = payload && typeof payload === "object" ? payload : {};
+          const seq = Number(ev.nativeSeq) || 0;
           if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
+          if (event === "keydown") {
+            // Let handlers consume the key either by returning true or by
+            // calling event.preventDefault()/event.consume().
+            let consumed = false;
+            const prevent = () => {
+              consumed = true;
+              ev.defaultPrevented = true;
+            };
+            ev.preventDefault = prevent;
+            ev.consume = prevent;
+            let result: any;
+            try {
+              result = binding.handler(ev);
+            } catch (err) {
+              reportError(err);
+              return false;
+            }
+            return result === true || consumed || ev.defaultPrevented === true;
+          }
           try {
-            binding.handler(payload);
+            binding.handler(ev);
           } catch (err) {
             reportError(err);
           }
-          if (event === "change") resyncControlledProps(node, binding.controlledGetters, payload);
+          if (event === "change") resyncControlledProps(node, binding.controlledGetters, ev);
+          return undefined;
         });
         node.eventBindings![event] = binding;
         opAddEvent(node.id, event, binding.cbId);

@@ -3,6 +3,8 @@
 // helper. Entries carry stable identity metadata (kind/key/component) so an
 // HMR parent rerender can reuse unchanged child entries and node handles.
 import { Owner, rootOwner } from "../reactive";
+import { reportError } from "../errors";
+import { __mygo_node_handle, type NodeHandle } from "../ref";
 import {
   opCreateNode,
   opCreateText,
@@ -55,6 +57,10 @@ export class HostNode extends Owner implements Entry {
   // Stable per-event callback bindings reused across host prop rebinding so
   // callback IDs/handle counts do not grow on HMR rerenders.
   eventBindings: Record<string, any> | null = null;
+  // Attached imperative ref (object or callback) and its detach cleanup.
+  private refValue: any = null;
+  private refCleanup: (() => void) | null = null;
+  private nodeHandle: NodeHandle | null = null;
 
   constructor(
     type: string,
@@ -102,8 +108,51 @@ export class HostNode extends Owner implements Entry {
     out.push(this.id);
   }
 
+  // Attach an imperative ref object ({ current }) or callback ref. The same
+  // ref instance is left untouched on reuse; a changed ref detaches the old
+  // one before attaching the new one.
+  setRef(next: any): void {
+    if (this.disposed) return;
+    next = next === undefined ? null : next;
+    if (next === this.refValue) return;
+    this.clearRef();
+    this.refValue = next;
+    if (!next) return;
+    const handle = this.nodeHandle || (this.nodeHandle = __mygo_node_handle(this.id));
+    try {
+      if (typeof next === "function") {
+        next(handle);
+      } else if (typeof next === "object") {
+        next.current = handle;
+      }
+    } catch (err) {
+      reportError(err);
+    }
+    const ref = next;
+    this.refCleanup = () => {
+      if (this.refValue !== ref) return;
+      this.refValue = null;
+      try {
+        if (typeof ref === "function") {
+          ref(null);
+        } else if (typeof ref === "object") {
+          if (ref.current === handle) ref.current = null;
+        }
+      } catch (err) {
+        reportError(err);
+      }
+    };
+  }
+
+  clearRef(): void {
+    const cleanup = this.refCleanup;
+    this.refCleanup = null;
+    if (cleanup) cleanup();
+  }
+
   dispose(): void {
     if (this.disposed) return;
+    this.clearRef();
     const entries = this.entries;
     this.entries = null;
     this.synced = null;

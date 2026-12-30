@@ -1259,6 +1259,41 @@ function windowSize() {
   return sig;
 }
 
+// packages/core/src/ref.ts
+import {
+  focusNode as bridgeFocusNode,
+  setChangedNode as bridgeSetChangedNode
+} from "__mygo_bridge";
+function createRef() {
+  return { current: null };
+}
+function ref() {
+  return { current: null };
+}
+var NodeHandleImpl = class {
+  id;
+  constructor(id) {
+    this.id = id;
+  }
+  focus(options) {
+    try {
+      bridgeFocusNode(this.id, options);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  setChanged() {
+    try {
+      bridgeSetChangedNode(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+};
+function __mygo_node_handle(id) {
+  return new NodeHandleImpl(id);
+}
+
 // packages/core/src/devstate.ts
 var devStateProvider = null;
 var pendingDevState = void 0;
@@ -1447,6 +1482,10 @@ var HostNode = class extends Owner {
   // Stable per-event callback bindings reused across host prop rebinding so
   // callback IDs/handle counts do not grow on HMR rerenders.
   eventBindings = null;
+  // Attached imperative ref (object or callback) and its detach cleanup.
+  refValue = null;
+  refCleanup = null;
+  nodeHandle = null;
   constructor(type, initialProps, createText, dynamic, parentOwner) {
     super(parentOwner || rootOwner);
     this.type = type;
@@ -1478,8 +1517,49 @@ var HostNode = class extends Owner {
     if (this.disposed) return;
     out.push(this.id);
   }
+  // Attach an imperative ref object ({ current }) or callback ref. The same
+  // ref instance is left untouched on reuse; a changed ref detaches the old
+  // one before attaching the new one.
+  setRef(next) {
+    if (this.disposed) return;
+    next = next === void 0 ? null : next;
+    if (next === this.refValue) return;
+    this.clearRef();
+    this.refValue = next;
+    if (!next) return;
+    const handle = this.nodeHandle || (this.nodeHandle = __mygo_node_handle(this.id));
+    try {
+      if (typeof next === "function") {
+        next(handle);
+      } else if (typeof next === "object") {
+        next.current = handle;
+      }
+    } catch (err) {
+      reportError(err);
+    }
+    const ref2 = next;
+    this.refCleanup = () => {
+      if (this.refValue !== ref2) return;
+      this.refValue = null;
+      try {
+        if (typeof ref2 === "function") {
+          ref2(null);
+        } else if (typeof ref2 === "object") {
+          if (ref2.current === handle) ref2.current = null;
+        }
+      } catch (err) {
+        reportError(err);
+      }
+    };
+  }
+  clearRef() {
+    const cleanup = this.refCleanup;
+    this.refCleanup = null;
+    if (cleanup) cleanup();
+  }
   dispose() {
     if (this.disposed) return;
+    this.clearRef();
     const entries = this.entries;
     this.entries = null;
     this.synced = null;
@@ -1759,6 +1839,7 @@ function prepareHostProps(props) {
   for (const key in props) {
     if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
     if (key === "children") continue;
+    if (key === "ref") continue;
     if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
     let val = props[key];
     if (key !== "style" && val && typeof val === "object" && typeof val.get === "function" && typeof val.set === "function") {
@@ -1949,15 +2030,34 @@ function bindHostProps(node, prep) {
           event
         };
         binding.cbId = registerCallback((payload) => {
-          if (!hasCallback(binding.cbId)) return;
-          const seq = payload && typeof payload === "object" ? Number(payload.nativeSeq) : 0;
+          if (!hasCallback(binding.cbId)) return void 0;
+          const ev = payload && typeof payload === "object" ? payload : {};
+          const seq = Number(ev.nativeSeq) || 0;
           if (Number.isFinite(seq) && seq > node.lastNativeSeq) node.lastNativeSeq = seq;
+          if (event === "keydown") {
+            let consumed = false;
+            const prevent = () => {
+              consumed = true;
+              ev.defaultPrevented = true;
+            };
+            ev.preventDefault = prevent;
+            ev.consume = prevent;
+            let result;
+            try {
+              result = binding.handler(ev);
+            } catch (err) {
+              reportError(err);
+              return false;
+            }
+            return result === true || consumed || ev.defaultPrevented === true;
+          }
           try {
-            binding.handler(payload);
+            binding.handler(ev);
           } catch (err) {
             reportError(err);
           }
-          if (event === "change") resyncControlledProps(node, binding.controlledGetters, payload);
+          if (event === "change") resyncControlledProps(node, binding.controlledGetters, ev);
+          return void 0;
         });
         node.eventBindings[event] = binding;
         opAddEvent(node.id, event, binding.cbId);
@@ -2432,6 +2532,7 @@ function tryReuseHost(old, norm) {
   }
   const hasNewChildren = norm.type !== "Text" && norm.type !== "Button" && props.children !== void 0;
   if (hasNewChildren && !old.hasDynamicChildren) return null;
+  old.setRef(props.ref !== void 0 ? props.ref : null);
   old.disposeBindings();
   const nextBound = new Set(prep.boundKeys);
   for (const oldKey of old.boundKeys) {
@@ -3000,6 +3101,7 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
   node.key = getDescriptorKey(desc);
   node.boundKeys = prep.boundKeys;
   bindHostProps(node, prep);
+  node.setRef(props.ref !== void 0 ? props.ref : null);
   const childrenValue = props.children;
   if (type !== "Text" && type !== "Button" && childrenValue !== void 0) {
     const prevOwner = getCurrentOwner();
@@ -3276,16 +3378,17 @@ function __mountComponent(app, props) {
 function __dispatchEvent(cbId, payloadJson) {
   try {
     const fn = getCallback(Number(cbId));
-    if (!fn) return;
+    if (!fn) return void 0;
     let payload = null;
     try {
       payload = JSON.parse(String(payloadJson));
     } catch (_) {
       payload = {};
     }
-    fn(payload);
+    return fn(payload);
   } catch (err) {
     reportError(err);
+    return void 0;
   }
 }
 function __flushForTests() {
@@ -4327,6 +4430,7 @@ export {
   __mygo_store_reset,
   __mygo_tsx_meta__,
   batch,
+  createRef,
   createStore,
   defineDevState,
   effect,
@@ -4336,6 +4440,7 @@ export {
   listStores,
   memo,
   onCleanup,
+  ref,
   resetAllStores,
   resetStore,
   signal,

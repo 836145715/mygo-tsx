@@ -23,6 +23,40 @@ export interface WindowSize {
 
 /** Reactive size of the hosting MyGo window content in DIPs (ui.Context.Size). */
 export function windowSize(): Signal<WindowSize>;
+
+// ---------------------------------------------------------------------------
+// Imperative node refs and focus
+
+export interface FocusOptions {
+  /** Leave surrounding scroll containers where they are (MyGo FocusOptions.PreventScroll). */
+  preventScroll?: boolean;
+  /** Show the focus ring as keyboard focus does, even after a pointer. */
+  focusVisible?: boolean;
+  /** Focus without a ring, FocusVisible style or tooltip. */
+  noRing?: boolean;
+}
+
+export interface NodeHandle {
+  /** Session-scoped node handle of the host element. */
+  readonly id: number;
+  /** Give this element keyboard focus (native ui.Element.Focus). */
+  focus(options?: FocusOptions): void;
+  /** Run the element's native change handler (native ui.Element.SetChanged). */
+  setChanged(): void;
+}
+
+export interface RefObject<T = NodeHandle> {
+  current: T | null;
+}
+
+export type RefCallback<T = NodeHandle> = (handle: T | null) => void;
+
+export type Ref<T = NodeHandle> = RefObject<T> | RefCallback<T>;
+
+/** Create a mutable ref object to attach with `<Input ref={inputRef} />`. */
+export function createRef<T = NodeHandle>(): RefObject<T>;
+/** Shorthand alias for createRef(). */
+export function ref<T = NodeHandle>(): RefObject<T>;
 export function memo<T>(fn: () => T): () => T;
 export function effect(fn: () => void): void;
 export function batch<T>(fn: () => T): T;
@@ -365,6 +399,12 @@ export interface EventPayload<T = any> {
   type: string;
   target: number;
   value?: T;
+  /** Keydown only: consume the key so the native control/ancestors skip it. */
+  preventDefault?: () => void;
+  /** Keydown only: alias of preventDefault(). */
+  consume?: () => void;
+  /** Keydown only: true once preventDefault()/consume() was called. */
+  defaultPrevented?: boolean;
   [key: string]: unknown;
 }
 
@@ -380,6 +420,8 @@ export interface CommonProps {
    * clears the style).
    */
   style?: StyleSpec | (() => StyleSpec);
+  /** Imperative handle for this host element: { current } ref object or callback ref. */
+  ref?: Ref;
   onClick?: (event: EventPayload) => void;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
@@ -404,10 +446,20 @@ export interface CommonProps {
   accessExpanded?: Reactive<boolean>;
   /** Hide this subtree from assistive technology while it still renders. */
   accessHidden?: Reactive<boolean>;
-  /** Observe key presses while focused (payload: { key, mods, repeat }). */
-  onKeyDown?: (event: EventPayload) => void;
+  /**
+   * Observe key presses while focused (payload: { key, mods, repeat }).
+   * Return true or call event.preventDefault()/event.consume() to consume the
+   * key so the native control and ancestor key handlers do not process it.
+   */
+  onKeyDown?: (event: EventPayload) => boolean | void;
   /** Observe pointer press/move/release (payload: { kind, button, x, y, ... }). */
   onPointer?: (event: EventPayload) => void;
+  /** Pointer entered the element (payload kind "enter"). */
+  onPointerEnter?: (event: EventPayload) => void;
+  /** Pointer left the element (payload kind "leave"). */
+  onPointerLeave?: (event: EventPayload) => void;
+  /** Pointer moved over the element (payload kind "move", x/y/windowX/windowY). */
+  onPointerMove?: (event: EventPayload) => void;
   /** Observe focus true/false transitions. */
   onFocusChange?: (event: EventPayload) => void;
   /** Shorthand for style.enter (merged into the style bundle). */

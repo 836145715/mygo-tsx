@@ -52,13 +52,23 @@ import {
   Shortcut,
   ThemeProvider,
   defineDevState,
+  createRef,
+  ref,
   __mountComponent,
   __dispatchEvent,
   __mygo_export_dev_state,
   __mygo_restore_dev_state,
   __flushForTests,
 } from "../src/index.ts";
-import { ops, errors, windowSizeCalls, windowSizeSubscriptions, __resetBridge } from "./bridge-stub.mjs";
+import {
+  ops,
+  errors,
+  windowSizeCalls,
+  windowSizeSubscriptions,
+  focusCalls,
+  setChangedCalls,
+  __resetBridge,
+} from "./bridge-stub.mjs";
 import { runHmrTests } from "./hmr.test.mjs";
 import { runHmrM2CoreTests } from "./hmr-m2.test.mjs";
 import { runHmrM3CoreTests } from "./hmr-m3.test.mjs";
@@ -859,6 +869,133 @@ function reset() {
   assert.equal(seen.get(), 7);
   defineDevState(null);
   assert.equal(__mygo_export_dev_state(), undefined);
+}
+
+// ---------------------------------------------------------------------------
+// G25: consumable keydown, imperative refs/focus, pointer enter/leave/move
+{
+  reset();
+  const log = signal("");
+  let mode = "consume";
+  function App() {
+    return Box({
+      label: "key-box",
+      onKeyDown: (e) => {
+        log.set(String(e.key) + ":" + String(e.mods) + ":" + String(e.repeat));
+        if (e.key === "space") return true;
+        if (e.key === "escape") {
+          e.preventDefault();
+          return;
+        }
+        if (e.key === "enter") {
+          e.consume();
+          return;
+        }
+        return false;
+      },
+    });
+  }
+  __mountComponent(App);
+  const keyEvent = ops.find((o) => o.op === "addEvent" && o.event === "keydown");
+  assert.ok(keyEvent);
+  const payload = JSON.stringify({ type: "keydown", target: keyEvent.id, key: "space", mods: ["shift"], repeat: true });
+  const r1 = __dispatchEvent(keyEvent.cbId, payload);
+  assert.equal(r1, true);
+  assert.equal(log.get(), "space:shift:true");
+  assert.equal(
+    __dispatchEvent(keyEvent.cbId, JSON.stringify({ type: "keydown", target: keyEvent.id, key: "escape", mods: [], repeat: false })),
+    true
+  );
+  assert.equal(
+    __dispatchEvent(keyEvent.cbId, JSON.stringify({ type: "keydown", target: keyEvent.id, key: "enter", mods: [], repeat: false })),
+    true
+  );
+  assert.equal(
+    __dispatchEvent(keyEvent.cbId, JSON.stringify({ type: "keydown", target: keyEvent.id, key: "a", mods: [], repeat: false })),
+    false
+  );
+  // Observed payload is unchanged by consume helpers.
+  assert.equal(log.get(), "a::false");
+}
+
+{
+  reset();
+  const inputRef = createRef();
+  const inputRef2 = ref();
+  const show = signal(true);
+  const cbCalls = [];
+  function App() {
+    return Column({
+      children: [
+        Show({
+          when: () => show.get(),
+          children: Input({ ref: inputRef, label: "name-field", value: "x", onChange: () => {} }),
+        }),
+        Box({ ref: inputRef2, label: "second" }),
+        Box({ ref: (h) => cbCalls.push(h ? h.id : null), label: "cb-box" }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const inputNode = creates.find((o) => o.type === "Input");
+  const secondNode = creates.find((o) => o.props.label === "second");
+  const cbNode = creates.find((o) => o.props.label === "cb-box");
+  assert.ok(inputNode && secondNode && cbNode);
+  assert.equal(inputNode.props.ref, undefined, "ref must not be serialized as a prop");
+  assert.ok(inputRef.current && inputRef.current.id === inputNode.id);
+  assert.ok(inputRef2.current && inputRef2.current.id === secondNode.id);
+  inputRef.current.focus({ preventScroll: true, focusVisible: true });
+  assert.equal(focusCalls.length, 1);
+  assert.equal(focusCalls[0].id, inputNode.id);
+  assert.equal(focusCalls[0].options.preventScroll, true);
+  assert.equal(focusCalls[0].options.focusVisible, true);
+  inputRef.current.setChanged();
+  assert.deepEqual(setChangedCalls, [inputNode.id]);
+  assert.equal(cbCalls.length, 1);
+  assert.equal(cbCalls[0], cbNode.id);
+
+  show.set(false);
+  __flushForTests();
+  assert.equal(inputRef.current, null, "ref cleared on unmount");
+}
+
+{
+  reset();
+  const refs = [];
+  const show = signal(true);
+  function App() {
+    return Show({
+      when: () => show.get(),
+      children: Box({ ref: (h) => refs.push(h ? h.id : null), label: "mounted-box" }),
+    });
+  }
+  __mountComponent(App);
+  const box = ops.find((o) => o.op === "createNode" && o.props.label === "mounted-box");
+  assert.ok(box);
+  assert.deepEqual(refs, [box.id]);
+  show.set(false);
+  __flushForTests();
+  assert.deepEqual(refs, [box.id, null]);
+}
+
+{
+  reset();
+  function App() {
+    return Box({
+      label: "pointer-props",
+      onPointer: () => {},
+      onPointerEnter: () => {},
+      onPointerLeave: () => {},
+      onPointerMove: () => {},
+    });
+  }
+  __mountComponent(App);
+  const events = ops
+    .filter((o) => o.op === "addEvent")
+    .map((o) => o.event)
+    .sort();
+  assert.deepEqual(events, ["pointer", "pointerenter", "pointerleave", "pointermove"]);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

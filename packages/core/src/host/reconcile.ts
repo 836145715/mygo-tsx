@@ -421,6 +421,7 @@ function tryReuseHost(old: HostNode, norm: any): Entry | null {
   const hasNewChildren =
     norm.type !== "Text" && norm.type !== "Button" && props.children !== undefined;
   if (hasNewChildren && !old.hasDynamicChildren) return null;
+  old.setRef(props.ref !== undefined ? props.ref : null);
   old.disposeBindings();
   const nextBound = new Set<string>(prep.boundKeys);
   for (const oldKey of old.boundKeys) {

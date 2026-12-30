@@ -78,6 +78,9 @@ type NodeRecord struct {
 	childrenSig *ui.Signal[[]uint32]
 	events      map[string]uint32
 	props       map[string]any
+	// element is the built MyGo element for imperative bridge actions
+	// (focusNode / setChangedNode). Cleared when the node is disposed.
+	element ui.Element
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals        map[string]*ui.Signal[any]
 	propWatchers       map[string][]func(any)

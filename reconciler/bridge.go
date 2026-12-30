@@ -31,6 +31,8 @@ func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 		"storeSet":             s.bridgeStoreSet,
 		"storeDelete":          s.bridgeStoreDelete,
 		"storeDiagnostic":      s.bridgeStoreDiagnostic,
+		"focusNode":            s.hostFocusNode,
+		"setChangedNode":       s.hostSetChangedNode,
 	}
 }
 

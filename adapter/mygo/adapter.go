@@ -97,8 +97,9 @@ type Adapter struct {
 
 	onWindowSize func(w, h float32)
 
-	onEvent  func(nodeID uint32, event string, payload map[string]any)
-	onReload func()
+	onEvent       func(nodeID uint32, event string, payload map[string]any)
+	onEventResult func(nodeID uint32, event string, payload map[string]any) any
+	onReload      func()
 
 	cleanupCount atomic.Uint64
 	buildCount   atomic.Uint64
@@ -146,6 +147,13 @@ func (a *Adapter) BeginSession(token any) uint64 {
 // SetOnEvent wires native UI events to Session.DispatchEvent.
 func (a *Adapter) SetOnEvent(fn func(nodeID uint32, event string, payload map[string]any)) {
 	a.onEvent = fn
+}
+
+// SetOnEventResult wires synchronous event dispatch used by handlers that
+// return a value to the native side (keydown consumption). When set it is
+// preferred for those events; SetOnEvent stays the async path for all others.
+func (a *Adapter) SetOnEventResult(fn func(nodeID uint32, event string, payload map[string]any) any) {
+	a.onEventResult = fn
 }
 
 // SetOnReload wires the error card's reload button.

@@ -3,6 +3,8 @@
 export let ops = [];
 export let errors = [];
 let nextId = 1;
+export let focusCalls = [];
+export let setChangedCalls = [];
 
 export function __resetBridge() {
   ops = [];
@@ -10,6 +12,8 @@ export function __resetBridge() {
   windowSizeCalls = 0;
   windowSizeSubscriptions = [];
   nextId = 1;
+  focusCalls = [];
+  setChangedCalls = [];
 }
 
 export function registerStyles(styles) {
@@ -96,4 +100,10 @@ export function storeDelete(key) {
 }
 export function storeDiagnostic(key, reason) {
   storeDiagnosticsLog.push({ key: String(key), reason: String(reason) });
+}
+export function focusNode(id, options) {
+  focusCalls.push({ id, options });
+}
+export function setChangedNode(id) {
+  setChangedCalls.push(id);
 }

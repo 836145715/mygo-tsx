@@ -88,3 +88,14 @@ export function storeDelete(key) {
 export function storeDiagnostic(key, reason) {
   host.storeDiagnostic(String(key), String(reason));
 }
+
+export function focusNode(id, options) {
+  host.focusNode(
+    Number(id),
+    options === undefined || options === null ? "" : JSON.stringify(options)
+  );
+}
+
+export function setChangedNode(id) {
+  host.setChangedNode(Number(id));
+}

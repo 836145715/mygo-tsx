@@ -69,6 +69,12 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 			cur.DispatchEvent(nodeID, event, payload)
 		}
 	})
+	adapter.SetOnEventResult(func(nodeID uint32, event string, payload map[string]any) any {
+		if cur := inst.active.Load(); cur != nil {
+			return cur.DispatchEventResult(nodeID, event, payload)
+		}
+		return nil
+	})
 	adapter.SetOnWindowSize(func(w, h float32) {
 		if cur := inst.active.Load(); cur != nil {
 			cur.DispatchWindowSize(w, h)

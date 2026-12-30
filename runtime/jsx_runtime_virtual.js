@@ -234,6 +234,12 @@ import {
   subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
 
+// packages/core/src/ref.ts
+import {
+  focusNode as bridgeFocusNode,
+  setChangedNode as bridgeSetChangedNode
+} from "__mygo_bridge";
+
 // packages/core/src/style-sites.ts
 import { hmrValidateStyle } from "__mygo_bridge";
 

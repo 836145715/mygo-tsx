@@ -39,19 +39,22 @@ export function __mountComponent(app: any, props?: any): number {
   }
 }
 
-export function __dispatchEvent(cbId: any, payloadJson: any): void {
+export function __dispatchEvent(cbId: any, payloadJson: any): any {
   try {
     const fn = getCallback(Number(cbId));
-    if (!fn) return;
+    if (!fn) return undefined;
     let payload: any = null;
     try {
       payload = JSON.parse(String(payloadJson));
     } catch (_) {
       payload = {};
     }
-    fn(payload);
+    // Keydown callbacks return whether they consumed the key; other callbacks
+    // return undefined and the Go side ignores the result.
+    return fn(payload);
   } catch (err) {
     reportError(err);
+    return undefined;
   }
 }
 

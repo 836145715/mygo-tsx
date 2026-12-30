@@ -203,30 +203,53 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	}
 	if _, ok := rec.events["keydown"]; ok {
 		el = el.OnKey(func(k ui.KeyEvent) bool {
-			a.dispatchEvent(rec, "keydown", map[string]any{
+			// Keydown dispatch is synchronous so a handler returning true or
+			// calling event.preventDefault() consumes the key before the native
+			// control or ancestor FocusGroup processes it.
+			res := a.dispatchEventResult(rec, "keydown", map[string]any{
 				"type":   "keydown",
 				"target": rec.ID,
 				"key":    keyNameOf(k.Key),
 				"mods":   modsList(k.Mods),
 				"repeat": k.Repeat,
 			})
-			return false
+			consumed, _ := res.(bool)
+			return consumed
 		})
 	}
-	if _, ok := rec.events["pointer"]; ok {
+	_, hasPointer := rec.events["pointer"]
+	_, hasPointerMove := rec.events["pointermove"]
+	if hasPointer || hasPointerMove {
 		el = el.OnPointer(func(ev ui.PointerEvent) {
-			a.dispatchEvent(rec, "pointer", map[string]any{
-				"type":    "pointer",
-				"target":  rec.ID,
-				"kind":    pointerKindName(ev.Kind),
-				"button":  ev.Button,
-				"x":       float64(ev.X),
-				"y":       float64(ev.Y),
-				"windowX": float64(ev.Window.X),
-				"windowY": float64(ev.Window.Y),
-				"clicks":  ev.Clicks,
-				"mods":    modsList(ev.Mods),
-			})
+			payload := pointerPayload(rec, pointerKindName(ev.Kind), ev.X, ev.Y, ev.Window.X, ev.Window.Y, ev.Button, ev.Clicks, ev.Mods)
+			if hasPointer {
+				a.dispatchEvent(rec, "pointer", payload)
+			}
+			if hasPointerMove && ev.Kind == ui.PointerMove {
+				a.dispatchEvent(rec, "pointermove", payload)
+			}
+		})
+	}
+	if hasPointerMove {
+		el = el.OnPointerMove(func(x, y float32) {
+			wx, wy := rec.element.LocalToWindow(x, y)
+			mods := ui.Modifiers(0)
+			if c := ui.Current(); c != nil {
+				mods = c.Modifiers()
+			}
+			a.dispatchEvent(rec, "pointermove", pointerPayload(rec, "move", x, y, wx, wy, 0, 0, mods))
+		})
+	}
+	_, hasEnter := rec.events["pointerenter"]
+	_, hasLeave := rec.events["pointerleave"]
+	if hasEnter || hasLeave {
+		el = el.OnHover(func(in bool) {
+			if in && hasEnter {
+				a.dispatchEvent(rec, "pointerenter", pointerPayload(rec, "enter", 0, 0, 0, 0, 0, 0, 0))
+			}
+			if !in && hasLeave {
+				a.dispatchEvent(rec, "pointerleave", pointerPayload(rec, "leave", 0, 0, 0, 0, 0, 0, 0))
+			}
 		})
 	}
 	if _, ok := rec.events["focuschange"]; ok {
@@ -295,7 +318,8 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 
 // buildNode is the recursive NodeRecord descriptor renderer. It must run in
 // a MyGo view construction context (view root, Children, For row, Show branch,
-// Dynamic or DynamicOn).
+// Dynamic or DynamicOn). The resulting element is retained on the record so
+// imperative bridge actions (focusNode/setChangedNode) can reach it.
 func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	a.buildCount.Add(1)
 	rec.built = true
@@ -304,7 +328,14 @@ func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	})
 
 	children := func() { a.buildChildren(rec) }
+	el := a.buildNodeFor(rec, children)
+	if el.Valid() {
+		rec.element = el
+	}
+	return el
+}
 
+func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 	// A registered custom widget overrides a built-in component of the same
 	// name (keeps Phase 1's Badge registration working and lets hosts wrap or
 	// replace a built-in).

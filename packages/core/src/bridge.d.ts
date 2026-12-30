@@ -30,4 +30,6 @@ declare module "__mygo_bridge" {
   export function storeSet(key: string, entry: unknown): void;
   export function storeDelete(key: string): void;
   export function storeDiagnostic(key: string, reason: string): void;
+  export function focusNode(id: number, options?: unknown): void;
+  export function setChangedNode(id: number): void;
 }

@@ -201,6 +201,7 @@ export function mountHostEntry(desc: any, _parentHost: HostNode, parentOwner: Ow
   node.key = getDescriptorKey(desc);
   node.boundKeys = prep.boundKeys;
   bindHostProps(node, prep);
+  node.setRef(props.ref !== undefined ? props.ref : null);
 
   // Container children
   const childrenValue = props.children;

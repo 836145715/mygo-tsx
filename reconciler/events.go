@@ -1,6 +1,7 @@
 package reconciler
 
 import (
+	"context"
 	"encoding/json"
 
 	"mygotsx/protocol"
@@ -93,4 +94,45 @@ func (s *Session) DispatchEvent(nodeID uint32, event string, payload any) bool {
 		return false
 	}
 	return true
+}
+
+// DispatchEventResult delivers an event synchronously and returns the JS
+// callback's result (for keydown consumption: true means the key was taken).
+// It is used only by native handlers that must decide immediately whether to
+// process the event; other events use the non-blocking DispatchEvent. The
+// caller runs on the UI thread while the JS event loop is separate, so the
+// bounded Script.Call completes without waiting on UI work; errors are
+// reported like async event errors.
+func (s *Session) DispatchEventResult(nodeID uint32, event string, payload any) any {
+	if s.closed.Load() {
+		s.dropped.Add(1)
+		return nil
+	}
+	s.uiMu.Lock()
+	var cbID uint32
+	if m := s.uiEvents[nodeID]; m != nil {
+		cbID = m[event]
+	}
+	s.uiMu.Unlock()
+	if cbID == 0 {
+		return nil
+	}
+	if payload == nil {
+		payload = map[string]any{"type": event, "target": nodeID}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.reportError(&protocol.BridgeError{Op: "dispatchEvent", Handle: nodeID, Reason: "cannot marshal payload", Err: err})
+		return nil
+	}
+	script := s.script
+	if script == nil {
+		return nil
+	}
+	res, err := script.Call(context.Background(), "__mygo_dispatch", int64(cbID), string(data))
+	if err != nil {
+		s.reportError(err)
+		return nil
+	}
+	return res
 }

@@ -56,6 +56,18 @@ type Options struct {
 	// StoreHost backs the Instance-level store bridge (Phase 5 M2). Optional;
 	// nil keeps all bridge store operations as safe no-ops.
 	StoreHost StoreHost
+	// NodeActions receives imperative bridge commands for rendered nodes
+	// (focusNode/setChangedNode). Calls arrive on the JS goroutine; the
+	// implementation must be thread-safe and schedule UI work asynchronously.
+	NodeActions NodeActionHost
+}
+
+// NodeActionHost receives imperative node commands from the JS bridge. The
+// adapter implements it without importing reconciler; calls arrive on the JS
+// event-loop goroutine.
+type NodeActionHost interface {
+	FocusNode(nodeID uint32, preventScroll, focusVisible, noRing bool)
+	SetChangedNode(nodeID uint32)
 }
 
 type callbackRef struct {

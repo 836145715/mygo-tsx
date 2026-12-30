@@ -72,8 +72,9 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 			w, h, ok := ins.adapter.WindowSize()
 			return float64(w), float64(h), ok
 		},
-		OnError:   onError,
-		StoreHost: storeHost,
+		OnError:     onError,
+		StoreHost:   storeHost,
+		NodeActions: ins.adapter,
 	})
 	if err != nil {
 		return nil, err

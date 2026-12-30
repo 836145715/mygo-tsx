@@ -205,6 +205,24 @@ func pointerKindName(k ui.PointerEventKind) string {
 	}
 }
 
+// pointerPayload builds the shared onPointer/onPointerMove/onPointerEnter/
+// onPointerLeave payload shape. Enter/leave use zero coordinates because the
+// native OnHover callback carries only the boolean transition.
+func pointerPayload(rec *NodeRecord, kind string, x, y, windowX, windowY float32, button, clicks int, mods ui.Modifiers) map[string]any {
+	return map[string]any{
+		"type":    "pointer",
+		"target":  rec.ID,
+		"kind":    kind,
+		"button":  button,
+		"x":       float64(x),
+		"y":       float64(y),
+		"windowX": float64(windowX),
+		"windowY": float64(windowY),
+		"clicks":  clicks,
+		"mods":    modsList(mods),
+	}
+}
+
 func keyNameOf(k ui.Key) string {
 	switch k {
 	case ui.KeyEnter:

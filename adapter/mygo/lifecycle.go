@@ -187,6 +187,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.canvasElem = ui.Element{}
 	rec.shaderElem = ui.Element{}
+	rec.element = ui.Element{}
 	if rec.shaderTracked {
 		rec.shaderTracked = false
 		a.shaderLive.Add(-1)
@@ -237,6 +238,22 @@ func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[strin
 	if a.onEvent != nil {
 		a.onEvent(rec.ID, event, payload)
 	}
+}
+
+func (a *Adapter) dispatchEventResult(rec *NodeRecord, event string, payload map[string]any) any {
+	if rec == nil || rec.disposed || rec.Gen != a.gen.Load() {
+		return nil
+	}
+	if _, ok := rec.events[event]; !ok {
+		return nil
+	}
+	if a.onEventResult != nil {
+		return a.onEventResult(rec.ID, event, payload)
+	}
+	// Fallback for hosts that only wired the async event hook: preserve the
+	// old observe-only behavior.
+	a.dispatchEvent(rec, event, payload)
+	return nil
 }
 
 func safeCall(fn func()) {
