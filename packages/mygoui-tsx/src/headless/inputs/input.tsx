@@ -1,8 +1,9 @@
 import { Input } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl } from "../hooks";
 
-export interface HeadlessInputProps {
+export interface HeadlessInputProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   placeholder?: Reactive<string>;
@@ -36,6 +37,7 @@ export function HeadlessInput(props: HeadlessInputProps = {}): unknown {
   });
   return (
     <Input
+      {...ariaProps(props as Record<string, unknown>)}
       label={props.label}
       placeholder={props.placeholder}
       value={ctrl.read}
@@ -54,7 +56,6 @@ export function HeadlessInput(props: HeadlessInputProps = {}): unknown {
       onSubmit={(e: EventPayload) => {
         if (props.onSubmit) props.onSubmit(String(e.value === undefined ? ctrl.read() : e.value));
       }}
-      key={props.key}
     />
   );
 }

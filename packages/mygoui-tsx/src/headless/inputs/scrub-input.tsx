@@ -1,9 +1,10 @@
 import { Box, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useNumberControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessScrubInputProps {
+export interface HeadlessScrubInputProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   inputStyle?: StyleSpec | (() => StyleSpec);
   gripStyle?: StyleSpec | (() => StyleSpec);
@@ -20,6 +21,11 @@ export interface HeadlessScrubInputProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   format?: (value: number) => string;
+  handle?: unknown;
+  unit?: string;
+  /** Optional absolute overlay painted behind the grip/editor (progress fill). */
+  overlay?: unknown;
+  onScrubbingChange?: (scrubbing: boolean) => void;
   onChange?: (value: number) => void;
 }
 
@@ -37,9 +43,6 @@ function roundTo(n: number, digits: number): number {
 
 /**
  * Numeric editor with both direct text entry and a focusable scrub grip.
- * Dragging the grip horizontally adjusts the value by scrub step increments
- * (observed through native pointer events); Arrow/Home/End keys on the grip
- * step the value as well. Native TextInput owns typing and caret movement.
  */
 export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown {
   const ctrl = useNumberControl({
@@ -69,20 +72,30 @@ export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown
   const bump = (steps: number) => setValue(ctrl.read() + steps * step());
   let dragStartX: number | null = null;
   let dragStartValue = 0;
+  let scrubbing = false;
+  const setScrubbing = (next: boolean) => {
+    if (scrubbing === next) return;
+    scrubbing = next;
+    if (props.onScrubbingChange) props.onScrubbingChange(next);
+  };
   const onPointer = (e: EventPayload) => {
     const kind = String(e.kind || "");
     if (kind === "press") {
       dragStartX = Number(e.windowX);
       dragStartValue = ctrl.read();
+      setScrubbing(true);
     } else if (kind === "move" && dragStartX !== null) {
       const delta = Number(e.windowX) - dragStartX;
       const steps = Math.round(delta / 6);
       setValue(dragStartValue + steps * step());
     } else if (kind === "release" || kind === "cancel") {
       dragStartX = null;
+      setScrubbing(false);
     }
   };
   const onKeyDown = (e: EventPayload) => {
+    const mods = e.mods;
+    if (Array.isArray(mods) && mods.length > 0) return;
     const key = String(e.key || "").toLowerCase();
     if (key === "right" || key === "up") bump(1);
     else if (key === "left" || key === "down") bump(-1);
@@ -100,22 +113,13 @@ export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown
   const gripLabel = () => strOf(props.gripLabel || "Scrub value");
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
       role="group"
       label={props.label}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
-      {props.label !== undefined ? (
-        <Text style={props.labelStyle}>{label}</Text>
-      ) : null}
-      <Input
-        label={label() || "Value"}
-        value={() => format(ctrl.read())}
-        disabled={props.disabled}
-        style={props.inputStyle}
-        onChange={(e: EventPayload) => onText(e.value === undefined ? "" : String(e.value))}
-      />
+      {props.overlay}
       <Box
         role="slider"
         label={gripLabel}
@@ -126,8 +130,23 @@ export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown
         onKeyDown={onKeyDown}
         onPointer={onPointer}
       >
-        <Text style={{ noWrap: true }}>⟷</Text>
+        {props.handle !== undefined ? (
+          props.handle
+        ) : (
+          <Text style={{ noWrap: true }}>↔</Text>
+        )}
       </Box>
+      <Input
+        {...ariaProps(props as Record<string, unknown>)}
+        label={label() || "Value"}
+        value={() => format(ctrl.read())}
+        disabled={props.disabled}
+        style={props.inputStyle}
+        onChange={(e: EventPayload) => onText(e.value === undefined ? "" : String(e.value))}
+      />
+      {props.unit ? (
+        <Text style={{ noWrap: true, shrink: 0 }}>{props.unit}</Text>
+      ) : null}
     </Row>
   );
 }

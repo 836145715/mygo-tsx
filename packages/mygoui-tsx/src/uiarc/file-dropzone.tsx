@@ -1,48 +1,165 @@
-import { ButtonBase, Row, Text } from "@mygo-tsx/core";
-import type { StyleSpec } from "@mygo-tsx/core";
-import {
-  HeadlessFileDropzone,
-  type HeadlessFileDropzoneProps,
-} from "../headless/inputs/index";
+import { Box, ButtonBase, Column, For, Row, Text, host, onCleanup } from "@mygo-tsx/core";
+import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { HeadlessFileDropzoneProps } from "../headless/inputs/index";
+import { useValueControl } from "../headless/hooks";
+import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
+import { uiarcInputMotion, uiarcReduce } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
-import { uiarcIconButton, uiarcMotion, uiarcTheme } from "./styles";
+import { emptyIconBoxStyle, shellIconButtonFace } from "./inputs-helpers";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {}
+export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {
+  multiple?: boolean;
+  pickOptions?: Record<string, unknown>;
+  hint?: Reactive<string>;
+  onAdd?: (paths: string[]) => void;
+}
 
-/** UIArc file dropzone: centered dashed-look browse zone plus attached files. */
+function asFiles(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.map((f) => String(f)).filter((f) => f !== "") : [];
+}
+
+/** UIArc file dropzone: dashed r26 zone, host drop/picker bridge and file list. */
 export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const ctrl = useValueControl<string[]>({
+    value: props.files,
+    defaultValue: props.defaultFiles ? props.defaultFiles.slice() : [],
+    onChange: props.onChange,
+    normalize: asFiles,
+  });
+  const files = () => ctrl.read();
+  const disabled = () => Boolean(readReactive(props.disabled, false));
+  const remove = (file: string) => {
+    if (disabled()) return;
+    const index = files().indexOf(file);
+    if (index < 0) return;
+    const next = files().slice();
+    next.splice(index, 1);
+    ctrl.sync(next);
+    if (props.onRemove) props.onRemove(file);
+  };
+  const clear = () => {
+    if (disabled()) return;
+    ctrl.sync([]);
+    if (props.onClear) props.onClear();
+  };
+  const addFiles = (paths: string[]) => {
+    if (disabled()) return;
+    const clean = paths.map((p) => String(p)).filter((p) => p !== "");
+    if (clean.length === 0) return;
+    const multiple = props.multiple !== false;
+    const next = multiple ? files().concat(clean) : clean.slice(0, 1);
+    ctrl.sync(next);
+    if (props.onAdd) props.onAdd(clean);
+  };
+  try {
+    if (host.capabilities().fileDrop) {
+      const unsubscribe = host.onFileDrop((event) => {
+        addFiles(event.paths || []);
+      });
+      onCleanup(unsubscribe);
+    }
+  } catch (_) {
+    // Host drop capability unavailable; browse stub remains.
+  }
+  const browse = () => {
+    if (disabled()) return;
+    let pickEnabled = false;
+    try {
+      pickEnabled = Boolean(host.capabilities().pickFiles);
+    } catch (_) {
+      pickEnabled = false;
+    }
+    if (pickEnabled) {
+      try {
+        const result = host.pickFiles({
+          multiple: props.multiple !== false,
+          ...(props.pickOptions || {}),
+        });
+        if (result && typeof (result as any).then === "function") {
+          (result as Promise<string[]>).then(
+            (paths) => addFiles(paths || []),
+            () => {
+              if (props.onBrowse) props.onBrowse();
+            }
+          );
+        }
+      } catch (_) {
+        if (props.onBrowse) props.onBrowse();
+      }
+      return;
+    }
+    if (props.onBrowse) props.onBrowse();
+  };
+  const label = (): string => strOf(props.label);
+  const hint = (): string => {
+    const custom = strOf(props.description);
+    if (custom) return custom;
+    return strOf(props.hint) || "Drag & drop files here, or click to browse";
+  };
+  const browseLabel = (): string => strOf(props.browseLabel || "Browse files");
+  const emptyLabel = (): string => strOf(props.emptyLabel || "No files attached");
+  const clearLabel = (): string => strOf(props.clearLabel || "Clear files");
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, maxW: 420, gap: 8, align: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
     props.style
   );
   const zoneStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "vertical",
-      align: "center",
-      justify: "center",
-      w: "fill",
-      minH: 96,
-      p: 14,
-      gap: 6,
-      radius: 14,
-      borderWidth: 1,
-      borderColor: t().borderStrong,
-      bg: t().surfaceMuted,
-      cursor: "pointer",
-      hover: { borderColor: t().accent, bg: t().surfaceHover },
-      pressed: { bg: t().surfacePressed },
-      disabled: { opacity: 0.5, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      const red = uiarcReduce(reduce);
+      return {
+        direction: "vertical",
+        align: "center",
+        justify: "center",
+        position: "relative",
+        overflow: "clip",
+        shrink: 0,
+        w: "fill",
+        minH: 96,
+        py: 24,
+        px: 20,
+        gap: 10,
+        radius: 26,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        cursor: "pointer",
+        textAlign: "center",
+        bg: tk.surface,
+        borderColor: tk.borderStrong,
+        fg: tk.foreground,
+        hover: { bg: tk.surfaceMuted, borderColor: tk.textMuted },
+        focused: { borderColor: tk.foreground },
+        disabled: { opacity: 0.5, cursor: "default" },
+        animate: uiarcInputMotion(red),
+      };
+    },
     props.zoneStyle
   );
+  const iconBoxStyle = mergeStyle(
+    (): StyleSpec => ({
+      ...emptyIconBoxStyle(),
+      bg: t().surfaceMuted,
+      borderColor: t().border,
+      animate: uiarcInputMotion(uiarcReduce(reduce)),
+    }),
+    undefined
+  );
+  const titleStyle = (): StyleSpec => ({
+    fg: t().foreground,
+    fontSize: TypeScale.sm,
+    fontWeight: TypeScale.labelWeight,
+    textAlign: "center",
+    noWrap: false,
+  });
   const hintStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().textSecondary,
-      fontSize: TypeScale.sm,
+      fg: t().textMuted,
+      fontSize: TypeScale.xs,
+      textAlign: "center",
       noWrap: false,
     }),
     props.hintStyle
@@ -57,12 +174,13 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
       align: "center",
       gap: 8,
       w: "fill",
-      p: 8,
+      minW: 0,
+      py: 6,
       px: 10,
-      radius: 10,
+      radius: 12,
       borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
+      borderColor: t().borderSubtle,
+      bg: t().surfaceMuted,
     }),
     props.fileStyle
   );
@@ -77,31 +195,75 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
     props.fileTextStyle
   );
   const actionStyle = mergeStyle(
-    () => uiarcIconButton(t(), reduce(), { w: 24, h: 24, minW: 24, minH: 24 }),
+    (): StyleSpec =>
+      shellIconButtonFace(t(), uiarcReduce(reduce), {
+        w: 24,
+        h: 24,
+        minW: 24,
+        minH: 24,
+        radius: 9999,
+      }),
     props.actionStyle
   );
   const renderFile =
     props.renderFile ||
-    ((file: string, remove: () => void) => (
+    ((file: string, removeOne: () => void) => (
       <Row style={fileStyle}>
-        <UIArcIcon name="Upload" size={14} tone="muted" />
+        <UIArcIcon name="File" size={14} tone="muted" />
         <Text style={fileTextStyle}>{file}</Text>
-        <ButtonBase label={"Remove " + file} style={actionStyle} onClick={remove}>
-          <UIArcIcon name="X" size={12} tone="muted" />
+        <ButtonBase label={"Remove " + file} style={actionStyle} onClick={removeOne}>
+          <UIArcIcon name="X" size={13} accessHidden />
         </ButtonBase>
       </Row>
     ));
   return (
-    <HeadlessFileDropzone
-      {...props}
-      style={style}
-      zoneStyle={zoneStyle}
-      hintStyle={hintStyle}
-      listStyle={listStyle}
-      fileStyle={fileStyle}
-      fileTextStyle={fileTextStyle}
-      actionStyle={actionStyle}
-      renderFile={renderFile}
-    />
+    <Column style={style} hidden={props.hidden} key={props.key}>
+      <ButtonBase
+        label={browseLabel}
+        disabled={props.disabled}
+        style={zoneStyle}
+        onClick={browse}
+      >
+        <Column style={{ direction: "vertical", align: "center", gap: 10, minW: 0 }}>
+          <Box style={iconBoxStyle} accessHidden>
+            <UIArcIcon name="Upload" size={20} tone="secondary" accessHidden />
+          </Box>
+          <Column style={{ direction: "vertical", align: "center", gap: 3, minW: 0 }}>
+            <Text style={titleStyle}>{() => label() || "Files"}</Text>
+            <Text style={hintStyle}>{hint}</Text>
+          </Column>
+        </Column>
+      </ButtonBase>
+      <Column style={listStyle} role="list" label="Attached files">
+        <For each={() => files()} key={(file, index) => file + ":" + index}>
+          {(file: string) => {
+            const removeOne = () => remove(file);
+            if (props.renderFile) return props.renderFile(file, removeOne);
+            return renderFile(file, removeOne);
+          }}
+        </For>
+      </Column>
+      <Row style={{ direction: "horizontal", align: "center", gap: 6, minW: 0 }}>
+        <Text
+          style={() => ({
+            grow: 1,
+            fg: t().textMuted,
+            fontSize: TypeScale.xs,
+            noWrap: true,
+          })}
+        >
+          {() => (files().length === 0 ? emptyLabel() : "")}
+        </Text>
+        <ButtonBase
+          label={clearLabel}
+          disabled={props.disabled}
+          style={actionStyle}
+          onClick={clear}
+          hidden={() => files().length === 0}
+        >
+          <UIArcIcon name="Trash2" size={13} accessHidden />
+        </ButtonBase>
+      </Row>
+    </Column>
   );
 }

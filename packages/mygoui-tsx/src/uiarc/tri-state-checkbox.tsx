@@ -7,7 +7,8 @@ import {
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { checkboxLabel, checkboxMark } from "./checkbox-parts";
-import { uiarcOptionRow, uiarcTheme } from "./styles";
+import { checkRowStyle } from "./controls-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcTriStateCheckboxProps extends HeadlessTriStateCheckboxProps {
   description?: Reactive<string>;
@@ -19,8 +20,12 @@ export function UIArcTriStateCheckbox(
   props: UIArcTriStateCheckboxProps = {}
 ): unknown {
   const { t, reduce } = uiarcTheme();
+  const hasDescription = (): boolean => props.description !== undefined;
   const rowStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
+    () => ({
+      ...checkRowStyle(),
+      align: hasDescription() ? "start" : "center",
+    }),
     props.style
   );
   const label = () => strOf(props.label);
@@ -38,7 +43,8 @@ export function UIArcTriStateCheckbox(
             reduce,
             state.checked,
             state.mixed,
-            props.markLabel
+            props.markLabel,
+            hasDescription()
           )}
           {checkboxLabel(label, description, t)}
         </>
@@ -51,3 +57,7 @@ export function UIArcTriStateCheckbox(
     />
   );
 }
+
+/** Reference CheckboxState name for the tri-state checkbox. */
+export const UIArcCheckboxState = UIArcTriStateCheckbox;
+export type UIArcCheckboxStateProps = UIArcTriStateCheckboxProps;

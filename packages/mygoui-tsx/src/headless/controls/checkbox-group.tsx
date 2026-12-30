@@ -1,11 +1,13 @@
 import { CheckboxBase, Column, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessCheckboxOption {
   value: string;
   label: string;
+  description?: string;
   disabled?: boolean;
 }
 
@@ -18,7 +20,7 @@ export interface HeadlessCheckboxGroupState {
   toggle: (value: string) => void;
 }
 
-export interface HeadlessCheckboxGroupProps {
+export interface HeadlessCheckboxGroupProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   parentLabel?: string;
@@ -152,12 +154,12 @@ export function HeadlessCheckboxGroup(
   );
   return (
     <Column
+      {...ariaProps(props)}
       role="group"
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
       style={rootStyle}
-      key={props.key}
     >
       <CheckboxBase
         label={props.parentLabel || "All"}

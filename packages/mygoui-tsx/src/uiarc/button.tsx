@@ -1,14 +1,23 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { tokenStyle } from "../appearance";
+import { ariaProps } from "../shared/aria";
 import { boolOf, propText } from "../shared/reactive";
 import { mergeStyle, normalizeSize } from "../shared/style";
-import { Radii, TypeScale, mix, mixOklab, type Tokens } from "../theme";
+import { Radii, TypeScale } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { Spinner } from "../components/spinner";
-import { uiarcSpring, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
+import {
+  BUTTON_HEIGHTS,
+  BUTTON_PAD_X,
+  buttonFace,
+  uiarcControlMotion,
+  uiarcReduce,
+  type ButtonVariant,
+} from "./controls-helpers";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type { ButtonVariant } from "./controls-helpers";
 
 export interface UIArcButtonProps extends ComponentBaseProps {
   text?: string | number | (() => string | number);
@@ -22,92 +31,15 @@ export interface UIArcButtonProps extends ComponentBaseProps {
   size?: LooseSize;
   loading?: Reactive<boolean>;
   onClick?: (event: EventPayload) => void;
+  // Wave 1 generic ARIA props forwarded to the native button base.
+  role?: any;
+  accessExpanded?: Reactive<boolean>;
+  accessHidden?: Reactive<boolean>;
+  labelledBy?: any;
+  describedBy?: any;
+  description?: Reactive<string>;
+  onKeyDown?: (event: EventPayload) => boolean | void;
 }
-
-function buttonFace(variant: ButtonVariant, t: Tokens): StyleSpec {
-  switch (variant) {
-    case "secondary":
-      return {
-        bg: t.surface,
-        fg: t.foreground,
-        borderColor: t.border,
-        hover: {
-          bg: t.surfaceMuted,
-          borderColor: t.borderStrong,
-          shadow: t.shadows.resting,
-        },
-        pressed: {
-          bg: t.surfaceMuted,
-          borderColor: t.borderStrong,
-        },
-        disabled: {
-          opacity: 1,
-          bg: t.surfaceMuted,
-          fg: t.textMuted,
-          borderColor: t.border,
-        },
-      };
-    case "ghost":
-      return {
-        bg: "#00000000",
-        fg: t.textSecondary,
-        borderColor: "#00000000",
-        hover: {
-          bg: t.surfaceMuted,
-          fg: t.foreground,
-        },
-        pressed: {
-          bg: t.surfaceMuted,
-          fg: t.foreground,
-        },
-        disabled: {
-          opacity: 1,
-          fg: t.textMuted,
-        },
-      };
-    case "danger":
-      return {
-        bg: t.surface,
-        fg: t.danger,
-        borderColor: t.border,
-        hover: {
-          bg: t.surfaceMuted,
-          borderColor: t.danger,
-          fg: t.danger,
-        },
-        pressed: {
-          bg: t.surfaceMuted,
-          borderColor: t.danger,
-          fg: t.danger,
-        },
-        disabled: {
-          opacity: 1,
-          bg: t.surfaceMuted,
-          fg: mixOklab(t.danger, t.textMuted, 0.28),
-          borderColor: t.border,
-        },
-      };
-    default:
-      return {
-        bg: t.foreground,
-        fg: t.background,
-        borderColor: t.foreground,
-        hover: {
-          bg: mix(t.foreground, t.background, 0.09),
-          shadow: t.shadows.resting,
-        },
-        pressed: {
-          bg: mix(t.foreground, t.background, 0.16),
-        },
-        disabled: {
-          opacity: 0.52,
-        },
-      };
-  }
-}
-
-const buttonHeight = { small: 36, medium: 44, large: 50 };
-const buttonPadX = { small: 12, medium: 16, large: 20 };
 
 function isTextLikeChild(v: unknown): boolean {
   return (
@@ -118,10 +50,17 @@ function isTextLikeChild(v: unknown): boolean {
   );
 }
 
+function isReactiveText(v: unknown): boolean {
+  return (
+    typeof v === "function" ||
+    (!!v && typeof v === "object" && typeof (v as any).get === "function")
+  );
+}
+
 /**
  * UIArc Button: monochrome primary, bordered secondary, subtle ghost and safe
  * danger variants in three sizes, with leading/trailing slots, loading
- * spinner, native keyboard/focus behavior and pressed scale.
+ * spinner, native keyboard/focus behavior and pressed scale (.95 icon-only).
  */
 export function UIArcButton(props: UIArcButtonProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
@@ -129,22 +68,34 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
   const size = normalizeSize(props.size);
   const hasExplicitText = props.text !== undefined;
   const richChildren =
-    props.children !== undefined && !isTextLikeChild(props.children);
+    props.children !== undefined &&
+    props.children !== null &&
+    !isTextLikeChild(props.children);
   const text = hasExplicitText || !richChildren ? propText(props, "") : () => "";
   const loading = (): boolean => boolOf(props.loading);
   const isDisabled = (): boolean => loading() || boolOf(props.disabled);
+  const iconOnly = (): boolean => {
+    if (richChildren) return true;
+    if (hasExplicitText) return isStaticEmpty(props.text);
+    if (props.children === null || props.children === undefined) return true;
+    return isStaticEmpty(props.children);
+  };
+  const reactiveLabel = hasExplicitText
+    ? isReactiveText(props.text)
+    : isReactiveText(props.children ?? props.label);
   const baseStyle = (): StyleSpec => {
     const tk = t();
     const face = buttonFace(variant, tk);
-    const pressedScale = reduce() ? 1 : 0.97;
+    const red = uiarcReduce(reduce);
+    const pressedScale = red ? 1 : iconOnly() ? 0.95 : 0.97;
     return {
       direction: "horizontal",
       align: "center",
       justify: "center",
       w: "fit",
       h: "fit",
-      minH: buttonHeight[size],
-      px: buttonPadX[size],
+      minH: BUTTON_HEIGHTS[size],
+      px: BUTTON_PAD_X[size],
       py: 0,
       shrink: 0,
       gap: 8,
@@ -153,23 +104,11 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
       fontWeight: TypeScale.labelWeight,
       fontSize: TypeScale.sm,
       cursor: "pointer",
-      animate: reduce()
-        ? { duration: -1, colors: true, pose: true, shadow: true, width: true }
-        : {
-            spring: uiarcSpring("snappy"),
-            colors: true,
-            pose: true,
-            shadow: true,
-            width: true,
-          },
+      animate: uiarcControlMotion(red, reactiveLabel),
       ...face,
       pressed: {
         ...(face.pressed || {}),
         scale: pressedScale,
-      },
-      disabled: {
-        ...(face.disabled || {}),
-        cursor: "default",
       },
     };
   };
@@ -187,20 +126,20 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
       : () => text();
 
   const textNode =
-    hasExplicitText || !richChildren
-      ? (
-        <Text style={{ shrink: 0, noWrap: true }}>{() => text()}</Text>
-      )
-      : props.children;
+    hasExplicitText || !richChildren ? (
+      <Text style={{ shrink: 0, noWrap: true }}>{() => text()}</Text>
+    ) : (
+      props.children
+    );
 
   return (
     <ButtonBase
+      {...ariaProps(props as Record<string, unknown>)}
       style={style}
       label={label}
       disabled={() => isDisabled()}
       hidden={props.hidden}
       onClick={props.onClick}
-      key={props.key}
     >
       {props.leading !== undefined ? props.leading : null}
       <Show when={() => loading()}>
@@ -214,4 +153,10 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
       {props.trailing !== undefined ? props.trailing : null}
     </ButtonBase>
   );
+}
+
+function isStaticEmpty(v: unknown): boolean {
+  if (v === "" || v === null) return true;
+  if (typeof v === "string") return v === "";
+  return false;
 }

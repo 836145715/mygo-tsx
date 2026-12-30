@@ -1,4 +1,4 @@
-import { Box, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, Row, Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessRadioGroup,
@@ -7,8 +7,8 @@ import {
   type HeadlessRadioRenderState,
 } from "../headless/controls/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { mixOklab, TypeScale, type Tokens } from "../theme";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcRadioCardOption extends HeadlessRadioOption {
   description?: string;
@@ -20,17 +20,65 @@ export interface UIArcRadioCardsProps
   renderItem?: HeadlessRadioGroupProps["renderItem"];
 }
 
+function cardIndicator(tk: Tokens, active: () => boolean) {
+  return (
+    <Box
+      style={() => {
+        const on = active();
+        return {
+          w: 18,
+          h: 18,
+          minW: 18,
+          minH: 18,
+          radius: 9,
+          shrink: 0,
+          align: "center",
+          justify: "center",
+          borderWidth: 1.5,
+          borderColor: on ? tk.control.on : tk.borderStrong,
+          bg: on ? tk.control.on : "#00000000",
+          groupHover: { borderColor: on ? tk.control.on : tk.textMuted },
+          groupPressed: { scale: 0.9 },
+          animate: {
+            spring: { duration: 260, bounce: 0 },
+            colors: true,
+            pose: true,
+          },
+        };
+      }}
+    >
+      <Box
+        style={() => ({
+          w: 6,
+          h: 6,
+          minW: 6,
+          minH: 6,
+          radius: 3,
+          shrink: 0,
+          bg: tk.control.glyph,
+          scale: active() ? 1 : 0,
+          animate: {
+            spring: { duration: 260, bounce: 0 },
+            colors: true,
+            pose: true,
+          },
+        })}
+      />
+    </Box>
+  );
+}
+
 /** UIArc radio cards: stacked selectable cards with label + description. */
 export function UIArcRadioCards(props: UIArcRadioCardsProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
+  const orientation = props.orientation || "vertical";
   const style = mergeStyle(
     (): StyleSpec => ({
-      direction: "vertical",
+      direction: orientation === "horizontal" ? "horizontal" : "vertical",
       align: "start",
       gap: 8,
       w: "fill",
       minW: 0,
-      maxW: 420,
     }),
     props.style
   );
@@ -50,76 +98,71 @@ export function UIArcRadioCards(props: UIArcRadioCardsProps = {}): unknown {
   );
   const renderItem =
     props.renderItem ||
-    ((item: UIArcRadioCardOption, state: HeadlessRadioRenderState) => (
-      <Row
-        style={() => ({
-          direction: "horizontal",
-          align: "start",
-          gap: 10,
-          w: "fill",
-          p: 12,
-          radius: 12,
-          borderWidth: 1,
-          borderColor: state.selected() ? t().accent : t().border,
-          bg: state.selected() ? t().accentSubtle : t().surface,
-          hover: { borderColor: t().borderStrong },
-          animate: uiarcMotion(reduce()),
-        })}
-      >
-        <Box
-          style={() => ({
-            w: 18,
-            h: 18,
-            radius: 9,
-            p: 3,
-            align: "center",
-            justify: "center",
-            shrink: 0,
-            borderWidth: 1,
-            borderColor: state.selected() ? t().accent : t().textMuted,
-            animate: uiarcMotion(reduce()),
-          })}
+    ((rawItem: HeadlessRadioOption, state: HeadlessRadioRenderState) => {
+      const item = rawItem as UIArcRadioCardOption;
+      return (
+        <Row
+          style={() => {
+            const tk = t();
+            const on = state.selected();
+            return {
+              direction: "horizontal",
+              align: "center",
+              gap: 12,
+              w: "fill",
+              minW: 0,
+              py: 14,
+              px: 16,
+              radius: 20,
+              borderWidth: 1,
+              borderColor: on ? tk.control.on : tk.border,
+              bg: on ? mixOklab(tk.surface, tk.control.on, 0.04) : tk.surface,
+              fg: tk.foreground,
+              shadow: on
+                ? { inset: true, spread: 1, color: tk.control.on }
+                : [],
+              hover: { borderColor: tk.borderStrong },
+              groupPressed: { bg: tk.surfaceMuted },
+              animate: {
+                spring: { duration: 260, bounce: 0 },
+                colors: true,
+                shadow: true,
+                pose: true,
+              },
+            };
+          }}
         >
-          <Show when={state.selected}>
-            <Box
-              style={() => ({
-                w: 10,
-                h: 10,
-                radius: 5,
-                bg: t().accent,
-              })}
-            />
-          </Show>
-        </Box>
-        <Column style={{ grow: 1, minW: 0, gap: 3, align: "start" }}>
-          <Text
-            style={() => ({
-              fg: t().foreground,
-              fontSize: TypeScale.sm,
-              fontWeight: 600,
-              noWrap: true,
-            })}
-          >
-            {item.label}
-          </Text>
-          {item.description ? (
+          {cardIndicator(t(), state.selected)}
+          <Box style={{ direction: "vertical", gap: 2, grow: 1, minW: 0, align: "start" }}>
             <Text
               style={() => ({
-                fg: t().textSecondary,
-                fontSize: TypeScale.xs,
-                lineHeight: 1.45,
-                noWrap: false,
+                fg: t().foreground,
+                fontSize: TypeScale.sm,
+                fontWeight: TypeScale.labelWeight,
+                noWrap: true,
               })}
             >
-              {item.description}
+              {item.label}
             </Text>
-          ) : null}
-        </Column>
-      </Row>
-    ));
+            {item.description ? (
+              <Text
+                style={() => ({
+                  fg: t().textSecondary,
+                  fontSize: TypeScale.xs,
+                  noWrap: false,
+                })}
+              >
+                {item.description}
+              </Text>
+            ) : null}
+          </Box>
+        </Row>
+      );
+    });
   return (
     <HeadlessRadioGroup
       {...props}
+      orientation={orientation}
       items={props.items || []}
       style={style}
       itemStyle={itemStyle}

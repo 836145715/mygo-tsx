@@ -1,5 +1,6 @@
 import { Column, Row, Text, ToggleBase } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
@@ -12,11 +13,22 @@ export interface HeadlessToggleOption {
 export interface HeadlessToggleRenderState {
   checked: () => boolean;
   select: () => void;
+  /** Reactive selection lookup for computing joined corners across siblings. */
+  isChecked?: (value: string) => boolean;
 }
 
-export interface HeadlessToggleGroupProps {
+export type HeadlessToggleItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((
+      state: HeadlessToggleRenderState,
+      item: HeadlessToggleOption,
+      index: number
+    ) => StyleSpec | (() => StyleSpec));
+
+export interface HeadlessToggleGroupProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: HeadlessToggleItemStyle;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
@@ -93,21 +105,26 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
   };
   const items = props.items || [];
   const orientation = props.orientation || "horizontal";
-  const itemNodes = items.map((item) => {
+  const itemNodes = items.map((item, index) => {
     const checked = () => selected(item.value);
     const state: HeadlessToggleRenderState = {
       checked,
       select: () => select(item.value),
+      isChecked: selected,
     };
     const content = props.renderItem
       ? props.renderItem(item, state)
       : <Text style={{ noWrap: true }}>{item.label}</Text>;
+    const rawStyle =
+      typeof props.itemStyle === "function" && (props.itemStyle as any).length >= 2
+        ? (props.itemStyle as any)(state, item, index)
+        : props.itemStyle;
     return (
       <ToggleBase
         key={item.value}
         label={item.label}
         disabled={item.disabled || undefined}
-        style={props.itemStyle}
+        style={rawStyle}
         checked={checked}
         onChange={() => select(item.value)}
       >
@@ -121,6 +138,7 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
     gap: 4,
   });
   const rootProps = {
+    ...ariaProps(props as Record<string, unknown>),
     role: "group",
     orientation,
     focusGroup: orientation,

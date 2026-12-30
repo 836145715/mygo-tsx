@@ -7,52 +7,33 @@ import {
   type HeadlessToggleOption,
 } from "../headless/controls/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcTrayItemStyle, uiarcTrayStyle, uiarcTheme } from "./styles";
+import { raisedTabStyle, trayStyle } from "./choices-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSegmentedControlProps
   extends Omit<HeadlessToggleGroupProps, "mode" | "orientation"> {}
 
-/** UIArc segmented control: single-choice pill tray over HeadlessToggleGroup. */
+/** UIArc segmented control: p3/r18 tray with neutral raised active segment. */
 export function UIArcSegmentedControl(
   props: UIArcSegmentedControlProps = {}
 ): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec =>
-      uiarcTrayStyle(t(), reduce(), {
+      trayStyle(t(), reduce(), 3, 2, t().surfaceMuted, {
         align: "center",
-        p: 3,
-        gap: 3,
-        radius: 12,
-        bg: t().surfaceHover,
       }),
     props.style
   );
   const itemStyle = mergeStyle(
     (): StyleSpec =>
-      uiarcTrayItemStyle(t(), reduce(), {
-        radius: 9,
-        px: 12,
-        py: 6,
-        checked: { bg: t().accent },
-      }),
-    props.itemStyle
+      raisedTabStyle(t(), reduce(), t().foreground, 15, true),
+    props.itemStyle as any
   );
   const renderItem =
     props.renderItem ||
-    ((item: HeadlessToggleOption, state: HeadlessToggleRenderState) => (
-      <Text
-        style={() => ({
-          fg: state.checked() ? t().accentForeground : t().foreground,
-          fontSize: TypeScale.sm,
-          fontWeight: TypeScale.labelWeight,
-          noWrap: true,
-          animate: uiarcMotion(reduce()),
-        })}
-      >
-        {item.label}
-      </Text>
+    ((item: HeadlessToggleOption, _state: HeadlessToggleRenderState) => (
+      <Text style={{ fontSize: 14, fontWeight: 500, noWrap: true }}>{item.label}</Text>
     ));
   const items = props.items || [];
   return (

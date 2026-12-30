@@ -3,42 +3,41 @@ import {
   HeadlessInputGroup,
   type HeadlessInputGroupProps,
 } from "../headless/inputs/index";
+import { useFieldContext } from "../shared/field-context";
+import { boolOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { uiarcReduce } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
-import { uiarcIconButton, uiarcInputFace, uiarcTheme } from "./styles";
+import {
+  shellIconButtonFace,
+  uiarcShellBoxFace,
+  uiarcShellEditorStyle,
+} from "./inputs-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSearchInputProps extends HeadlessInputGroupProps {}
 
-/** UIArc search input: search glyph, native search editor and clear action. */
+/** UIArc search input: 44/r18 shell, 15px search glyph and 24px pill clear action. */
 export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const field = useFieldContext();
+  const invalid = (): boolean => {
+    if (props.invalid !== undefined) return boolOf(props.invalid);
+    return field.invalid();
+  };
   const style = mergeStyle(
     (): StyleSpec =>
-      uiarcInputFace(t(), reduce(), {
+      uiarcShellBoxFace(t(), uiarcReduce(reduce), invalid(), {
         direction: "horizontal",
         align: "center",
+        px: 12,
+        py: 0,
         gap: 8,
-        px: 10,
       }),
     props.style
   );
   const inputStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      grow: 1,
-      h: 34,
-      minH: 34,
-      px: 0,
-      py: 0,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().foreground,
-      placeholderColor: t().textMuted,
-      fontSize: TypeScale.sm,
-      cursor: "text",
-    }),
+    (): StyleSpec => uiarcShellEditorStyle(t()),
     props.inputStyle
   );
   const addonStyle = mergeStyle(
@@ -46,32 +45,47 @@ export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
     props.addonStyle
   );
   const actionStyle = mergeStyle(
-    () =>
-      uiarcIconButton(t(), reduce(), {
+    (): StyleSpec =>
+      shellIconButtonFace(t(), uiarcReduce(reduce), {
         w: 24,
         h: 24,
         minW: 24,
         minH: 24,
+        radius: 9999,
       }),
     props.actionStyle
   );
+  const prefix =
+    props.prefix !== undefined
+      ? props.prefix
+      : (read: () => string) => (
+        <UIArcIcon
+          name="Search"
+          size={15}
+          accessHidden
+          style={() => ({
+            fg: read() !== "" ? t().foreground : t().textMuted,
+            groupFocusWithin: { fg: t().foreground },
+          })}
+        />
+      );
   return (
     <HeadlessInputGroup
       {...props}
       search={props.search === undefined ? true : props.search}
       clearable={props.clearable === undefined ? true : props.clearable}
       clearLabel={props.clearLabel || "Clear search"}
+      clearContent={<UIArcIcon name="X" size={14} accessHidden />}
+      invalid={invalid}
       style={style}
       inputStyle={inputStyle}
       addonStyle={addonStyle}
       actionStyle={actionStyle}
-      prefix={
-        props.prefix !== undefined ? (
-          props.prefix
-        ) : (
-          <UIArcIcon name="Search" size={14} tone="muted" />
-        )
-      }
+      prefix={prefix}
+      onFocusChange={(e) => {
+        if (e.value === false) field.touch();
+        if (props.onFocusChange) props.onFocusChange(e);
+      }}
     />
   );
 }

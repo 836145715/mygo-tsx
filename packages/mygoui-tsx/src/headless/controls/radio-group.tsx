@@ -1,11 +1,14 @@
 import { RadioBase, RadioGroup as CoreRadioGroup, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { mergeStyle } from "../../shared/style";
 
 export interface HeadlessRadioOption {
   value: string;
   label: string;
+  description?: string;
+  meta?: string;
   disabled?: boolean;
 }
 
@@ -15,7 +18,7 @@ export interface HeadlessRadioRenderState {
   select: () => void;
 }
 
-export interface HeadlessRadioGroupProps {
+export interface HeadlessRadioGroupProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
@@ -33,8 +36,7 @@ export interface HeadlessRadioGroupProps {
 
 /**
  * Radio group with one Tab stop and arrow-key selection (MyGo RadioBase /
- * RadioGroup). Controlled value, uncontrolled defaultValue or a writable
- * Signal all work; disabled items are skipped by navigation.
+ * RadioGroup).
  */
 export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown {
   const { read, sync } = useValueControl<string>({
@@ -75,6 +77,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
   });
   return (
     <CoreRadioGroup
+      {...ariaProps(props as Record<string, unknown>)}
       style={mergeStyle(baseStyle, props.style)}
       label={props.label}
       disabled={props.disabled}
@@ -85,7 +88,6 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
       onChange={(e: EventPayload<string>) => {
         sync(e.value === undefined ? "" : String(e.value));
       }}
-      key={props.key}
     >
       {nodes}
     </CoreRadioGroup>

@@ -1,5 +1,6 @@
 import { ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
@@ -17,7 +18,7 @@ export interface FileUploadActions {
   retry: () => void;
 }
 
-export interface HeadlessFileUploadProps {
+export interface HeadlessFileUploadProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
   rowStyle?: StyleSpec | (() => StyleSpec);
@@ -105,11 +106,11 @@ export function HeadlessFileUpload(props: HeadlessFileUploadProps = {}): unknown
   };
   return (
     <Column
+      {...ariaProps(props as Record<string, unknown>)}
       role="group"
       label={props.label}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
       <Show when={props.onBrowse !== undefined}>
         <ButtonBase

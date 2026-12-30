@@ -1,11 +1,12 @@
 import { CheckboxBase } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useBoolControl } from "../hooks";
 import type { HeadlessControlState } from "../types";
 import { isDisabled, boolOf } from "../../shared/reactive";
 import { renderChildren } from "../../shared/render";
 
-export interface HeadlessCheckboxProps {
+export interface HeadlessCheckboxProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
@@ -35,6 +36,7 @@ export function HeadlessCheckbox(props: HeadlessCheckboxProps = {}): unknown {
   };
   return (
     <CheckboxBase
+      {...ariaProps(props as Record<string, unknown>)}
       style={props.style}
       label={props.label}
       disabled={props.disabled}
@@ -42,7 +44,6 @@ export function HeadlessCheckbox(props: HeadlessCheckboxProps = {}): unknown {
       checked={read}
       mixed={props.mixed}
       onChange={(e: EventPayload<boolean>) => sync(Boolean(e.value))}
-      key={props.key}
     >
       {renderChildren(props.children, state)}
     </CheckboxBase>

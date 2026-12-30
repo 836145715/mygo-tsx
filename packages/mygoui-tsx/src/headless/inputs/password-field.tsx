@@ -1,9 +1,10 @@
 import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl, useValueControl } from "../hooks";
 import { strOf } from "../../shared/reactive";
 
-export interface HeadlessPasswordFieldProps {
+export interface HeadlessPasswordFieldProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   inputStyle?: StyleSpec | (() => StyleSpec);
   toggleStyle?: StyleSpec | (() => StyleSpec);
@@ -46,11 +47,13 @@ export function HeadlessPasswordField(props: HeadlessPasswordFieldProps = {}): u
   };
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
+      group
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
       <Input
+        {...ariaProps(props as Record<string, unknown>)}
         label={props.label}
         placeholder={props.placeholder}
         value={valueCtrl.read}
@@ -58,10 +61,12 @@ export function HeadlessPasswordField(props: HeadlessPasswordFieldProps = {}): u
         disabled={props.disabled}
         style={props.inputStyle}
         onChange={(e: EventPayload) => valueCtrl.sync(e.value === undefined ? "" : String(e.value))}
+        onFocusChange={props.onFocusChange}
       />
       <ButtonBase
         label={toggleLabel}
         role="button"
+        checked={revealed}
         accessExpanded={revealed}
         disabled={props.disabled}
         style={props.toggleStyle}
