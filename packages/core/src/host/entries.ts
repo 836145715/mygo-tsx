@@ -28,7 +28,8 @@ export type EntryKind =
   | "show"
   | "for"
   | "dynamic"
-  | "provider";
+  | "provider"
+  | "context";
 
 export const CONTROLLED_KEYS = new Set(["value", "checked", "selected", "index", "open", "size"]);
 
@@ -376,5 +377,20 @@ export class ProviderEntry extends CompositeEntry {
   constructor(parentOwner: Owner, parentHost: HostNode) {
     super(parentOwner, parentHost);
     this.entryKind = "provider";
+  }
+}
+
+export class ContextEntry extends CompositeEntry {
+  context: any = null;
+  value: any = undefined;
+  valueDesc: any = undefined;
+  childrenDesc: any = undefined;
+  hasMounted = false;
+  reconcileCapable = false;
+  effect: { dispose(): void } | null = null;
+
+  constructor(parentOwner: Owner, parentHost: HostNode) {
+    super(parentOwner, parentHost);
+    this.entryKind = "context";
   }
 }

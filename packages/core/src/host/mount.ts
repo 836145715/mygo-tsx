@@ -18,9 +18,15 @@ import {
   ShowEntry,
   ForEntry,
   ProviderEntry,
+  ContextEntry,
   type Entry,
   type ForRow,
 } from "./entries";
+import {
+  isReactiveContextValue,
+  resolveContextValue,
+  setOwnerContext,
+} from "../context";
 import {
   prepareHostProps,
   bindHostProps,
@@ -172,6 +178,8 @@ export function mountDescriptor(desc: any, parentHost: HostNode): Entry | null {
       return mountDynamicEntry(norm, parentHost, parentOwner);
     case "provider":
       return mountProviderEntry(norm, parentHost, parentOwner);
+    case "context":
+      return mountContextEntry(norm, parentHost, parentOwner);
     default:
       return null;
   }
@@ -468,6 +476,97 @@ export function mountProviderEntry(desc: any, parentHost: HostNode, parentOwner:
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
   }
+  return entry;
+}
+
+// Context Provider entries: provide a value to the mounted subtree through
+// the owner chain. Reactive values (getter/Signal) update and remount the
+// subtree when they change; static values reconcile children normally.
+export function renderContextChildren(entry: ContextEntry, parentHost: HostNode): void {
+  const prevOwner = getCurrentOwner();
+  const old = entry.children;
+  const next: Entry[] = [];
+  const hmr = entry.reconcileCapable;
+  setCurrentOwner(entry);
+  if (hmr) enterHmrMount();
+  try {
+    mountChildrenInto(entry.childrenDesc, next, parentHost);
+  } catch (err) {
+    for (const child of next) {
+      try {
+        child.disposeTree();
+      } catch (_) {
+        // best-effort cleanup of partially mounted context children
+      }
+    }
+    throw err;
+  } finally {
+    if (hmr) leaveHmrMount();
+    setCurrentOwner(prevOwner);
+  }
+  entry.children = next;
+  entry.hasMounted = true;
+  parentHost.syncChildren();
+  disposeContextEntries(old);
+}
+
+export function disposeContextEntries(entries: Entry[]): void {
+  for (const child of entries) {
+    if (child.disposed) continue;
+    try {
+      child.disposeTree();
+    } catch (err) {
+      reportError(err);
+    }
+  }
+}
+
+export function installContextEffect(entry: ContextEntry, parentHost: HostNode): void {
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  if (!isReactiveContextValue(entry.valueDesc)) {
+    const next = entry.valueDesc;
+    setOwnerContext(entry, entry.context, next);
+    entry.value = next;
+    if (!entry.hasMounted) {
+      renderContextChildren(entry, parentHost);
+    }
+    return;
+  }
+  entry.effect = createOwnedEffect(
+    entry,
+    () => {
+      let next: any;
+      try {
+        next = resolveContextValue(entry.valueDesc);
+      } catch (err) {
+        reportRenderError(err);
+        return;
+      }
+      if (entry.hasMounted && Object.is(next, entry.value)) return;
+      setOwnerContext(entry, entry.context, next);
+      entry.value = next;
+      try {
+        renderContextChildren(entry, parentHost);
+      } catch (err) {
+        reportRenderError(err);
+      }
+    },
+    true
+  );
+}
+
+export function mountContextEntry(desc: any, parentHost: HostNode, parentOwner: Owner): Entry {
+  parentHost.dynamicChildren = true;
+  const entry = new ContextEntry(parentOwner, parentHost);
+  entry.key = getDescriptorKey(desc);
+  entry.context = desc.context;
+  entry.valueDesc = desc.value;
+  entry.childrenDesc = desc.children;
+  entry.reconcileCapable = isHmrMountActive();
+  installContextEffect(entry, parentHost);
   return entry;
 }
 

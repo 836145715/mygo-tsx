@@ -51,6 +51,12 @@ import {
   Toast,
   Shortcut,
   ThemeProvider,
+  ThemeScope,
+  createContext,
+  useContext,
+  useTheme,
+  useTokens,
+  useThemeToken,
   defineDevState,
   createRef,
   ref,
@@ -869,6 +875,189 @@ function reset() {
   assert.equal(seen.get(), 7);
   defineDevState(null);
   assert.equal(__mygo_export_dev_state(), undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Generic Context/Provider/useContext and nested ThemeScope/custom tokens
+{
+  reset();
+  const CounterCtx = createContext("default");
+  assert.equal(useContext(CounterCtx), "default", "context default outside provider");
+  let seen = [];
+  function Reader(props) {
+    const value = useContext(CounterCtx);
+    seen.push(props.label + "=" + value);
+    return Text({ label: props.label, text: props.label + "=" + value });
+  }
+  function App() {
+    const value = signal("a");
+    globalThis.__ctxSignal = value;
+    return Column({
+      label: "ctx-root",
+      children: [
+        jsx(Reader, { label: "outer" }),
+        jsx(CounterCtx.Provider, {
+          value: "root",
+          children: jsx(CounterCtx.Provider, {
+            value: () => value.get(),
+            children: jsx(Reader, { label: "dynamic" }),
+          }),
+        }),
+        jsx(CounterCtx.Provider, {
+          value: "fixed",
+          children: jsx(Reader, { label: "fixed" }),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const textNodes = () =>
+    ops
+      .filter((o) => o.op === "createNode" && o.type === "Text")
+      .map((o) => String(o.props.text));
+  const texts = textNodes();
+  assert.ok(texts.includes("outer=default"), "outer default: " + texts.join(","));
+  assert.ok(texts.includes("dynamic=a"), "dynamic initial: " + texts.join(","));
+  assert.ok(texts.includes("fixed=fixed"), "nested sibling provider: " + texts.join(","));
+  assert.equal(seen.filter((s) => s.startsWith("fixed=")).length, 1, "sibling provider isolated");
+  ops.length = 0;
+  globalThis.__ctxSignal.set("b");
+  __flushForTests();
+  const updatedTexts = textNodes();
+  assert.ok(updatedTexts.includes("dynamic=b"), "reactive provider rerenders subtree: " + updatedTexts.join(","));
+  assert.ok(ops.some((o) => o.op === "removeChild"), "old reactive provider child disposed");
+  delete globalThis.__ctxSignal;
+}
+
+{
+  reset();
+  const brand = signal("#111111");
+  function Reader(props) {
+    const theme = useTheme();
+    const tokens = useTokens();
+    const brandToken = useThemeToken("brand");
+    return jsx(Column, {
+      label: props.label,
+      children: [
+        Text({
+          label: props.label + "-meta",
+          text: () =>
+            props.label +
+            "|" +
+            theme.theme +
+            ":" +
+            (theme.accent || "-") +
+            ":" +
+            String(theme.spacing) +
+            ":" +
+            String(tokens.brand) +
+            ":" +
+            String(tokens.size) +
+            ":" +
+            String(tokens.extra) +
+            ":" +
+            String(brandToken),
+        }),
+        Box({
+          label: props.label + "-box",
+          style: () => ({ bg: tokens.brand, w: Number(tokens.size) || 10 }),
+        }),
+        Box({
+          label: props.label + "-hook-style-box",
+          // Calling a hook directly in a reactive getter must resolve the
+          // nearest scope during initial capture and later effect reruns.
+          style: () => {
+            const live = useTokens();
+            return { bg: live.brand, w: Number(live.size) || 10 };
+          },
+        }),
+      ],
+    });
+  }
+  function App() {
+    return jsx(ThemeProvider, {
+      theme: "light",
+      tokens: { brand: "#aaaaaa", size: 42 },
+      children: [
+        jsx(Reader, { label: "outer" }),
+        jsx(ThemeProvider, {
+          theme: "dark",
+          accent: "#ff0000",
+          spacing: 7,
+          tokens: () => ({ brand: () => brand.get() }),
+          extendPalette: { extra: "y" },
+          children: [
+            jsx(Reader, { label: "inner" }),
+            jsx(ThemeScope, {
+              theme: "inherit",
+              tokens: { nested: 42 },
+              children: jsx(Reader, { label: "inherit" }),
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const hosts = ops.filter((o) => o.op === "createNode" && o.type === "ThemeProvider");
+  assert.equal(hosts.length, 3, "nested providers emit host descriptors");
+  assert.equal(hosts[0].props.theme, "light");
+  assert.equal(hosts[1].props.theme, "dark");
+  assert.equal(hosts[1].props.spacing, 7);
+  assert.equal(hosts[1].props.extendPalette.extra, "y");
+  assert.equal(hosts[2].props.theme, "inherit");
+  const metaTexts = () =>
+    ops
+      .filter((o) => o.op === "createNode" && o.type === "Text")
+      .map((o) => String(o.props.text));
+  const meta = metaTexts();
+  assert.ok(
+    meta.some((t) => t.startsWith("outer|light:-:undefined:#aaaaaa:42:undefined:#aaaaaa")),
+    "outer scope values: " + JSON.stringify(meta)
+  );
+  assert.ok(
+    meta.some((t) => t.startsWith("inner|dark:#ff0000:7:#111111:42:y:#111111")),
+    "inner scope values with inherited tokens: " + JSON.stringify(meta)
+  );
+  assert.ok(
+    meta.some((t) => t.startsWith("inherit|dark:#ff0000:7:#111111:42:y:#111111")),
+    "inherit scope inherits parent theme/accent/spacing/tokens: " + JSON.stringify(meta)
+  );
+  const styles = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(styles.some((s) => s.bg === "#aaaaaa" && s.w === 42), "outer concrete token style");
+  assert.ok(styles.some((s) => s.bg === "#111111" && s.w === 42), "inner custom token style");
+  const innerBox = ops.find((o) => o.op === "createNode" && o.props.label === "inner-box");
+  assert.ok(innerBox, "inner box node");
+  const outerBox = ops.find((o) => o.op === "createNode" && o.props.label === "outer-box");
+  assert.ok(outerBox, "outer box node");
+  const innerHookBox = ops.find(
+    (o) => o.op === "createNode" && o.props.label === "inner-hook-style-box"
+  );
+  assert.ok(innerHookBox, "inner hook style box node");
+  assert.ok(styles.some((s) => s.bg === "#111111" && s.w === 42), "hook style resolves nearest scope");
+  ops.length = 0;
+  brand.set("#222222");
+  __flushForTests();
+  const updated = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(updated.some((s) => s.bg === "#222222" && s.w === 42), "custom token signal updates style");
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === innerBox.id && o.key === "style"),
+    "inner box style updated"
+  );
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === innerHookBox.id && o.key === "style"),
+    "hook style getter updates with nearest scope"
+  );
+  assert.ok(
+    !ops.some((o) => o.op === "setProp" && o.id === outerBox.id && o.key === "style"),
+    "outer scope unaffected by inner token update"
+  );
+  assert.ok(
+    ops.some(
+      (o) => o.op === "setProp" && o.key === "text" && String(o.value).startsWith("inner|dark:#ff0000:7:#222222:")
+    ),
+    "inner meta text updated with dynamic token"
+  );
 }
 
 // ---------------------------------------------------------------------------

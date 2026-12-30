@@ -1,5 +1,5 @@
 import { Row, Text } from "@mygo-tsx/core";
-import { activeAppearance, themedTokens } from "../appearance";
+import { currentAppearance, themedTokens } from "../appearance";
 import { Radii, TypeScale } from "../theme";
 import type { ComponentBaseProps } from "../types";
 import { labelProp, propText, type TextSource } from "../shared/reactive";
@@ -14,7 +14,7 @@ export interface KbdProps extends ComponentBaseProps {
 
 /** Flat keyboard shortcut badge or subtle hint, matching mygoui KbdText. */
 export function Kbd(props: KbdProps = {}): unknown {
-  const app = activeAppearance;
+  const app = currentAppearance();
   const text = propText(props, "");
   const subtle = Boolean(props.subtle);
   const baseStyle = (): StyleSpec => {

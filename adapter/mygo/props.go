@@ -39,7 +39,7 @@ var allowedProps = map[string]map[string]bool{
 	"Row":           appendKeys(commonProps),
 	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
 	"ButtonBase":    appendKeys(commonProps),
-	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette"),
+	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion"),
 	"Text":          appendKeys(commonProps, "text"),
 	"Button":        appendKeys(commonProps, "text"),
 	"Badge":         appendKeys(commonProps, "text"),
@@ -268,11 +268,16 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(key + " prop is only supported on ShaderBox")
 		}
 		return a.applyShaderProp(rec, key, value, fail)
-	case "theme", "accent", "spacing", "palette":
+	case "theme", "accent", "spacing", "palette", "tokens", "extendPalette":
 		if rec.Type != "ThemeProvider" {
 			return fail(key + " prop is only supported on ThemeProvider")
 		}
 		return a.recomputeTheme(rec, fail)
+	case "motion", "reduceMotion":
+		if rec.Type != "ThemeProvider" {
+			return fail(key + " prop is only supported on ThemeProvider")
+		}
+		return a.applyThemeMotion(rec, fail)
 	}
 	if handled, err := a.applyOverlayProp(rec, key, value, fail); handled {
 		return err

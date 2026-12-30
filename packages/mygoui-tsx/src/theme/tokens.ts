@@ -213,6 +213,8 @@ export interface TypographyTokens {
 }
 
 export interface Tokens {
+  /** Custom semantic tokens registered via ThemeProvider/ThemeScope tokens or extendPalette. */
+  [token: string]: unknown;
   dark: boolean;
   background: string;
   surface: string;

@@ -1,11 +1,15 @@
-// Window-level appearance signals bound to the active mygo-tsx runtime.
+// Appearance (window-level light/dark/accent/motion signals), nested ThemeScope
+// contexts and reactive token views (built-in Palette + custom tokens).
 
-import { signal } from "@mygo-tsx/core";
-import type { Signal } from "@mygo-tsx/core";
+import { createContext, signal, useContext } from "@mygo-tsx/core";
+import type { Reactive, Signal } from "@mygo-tsx/core";
 import { __setThemeColorResolver } from "./theme/color";
-import { Palette, type AccentName, type Tokens, type Tones } from "./theme/tokens";
+import { Palette, nativePalette, type AccentName, type Tokens, type Tones } from "./theme/tokens";
 
-// Appearance (window-level light/dark/accent/motion signals)
+export type { AccentName } from "./theme/tokens";
+
+// ---------------------------------------------------------------------------
+// Appearance signals
 
 export interface Appearance {
   dark: Signal<boolean>;
@@ -32,15 +36,164 @@ export function createAppearance(init: AppearanceInit = {}): Appearance {
 
 export let activeAppearance: Appearance = createAppearance();
 
-/** The Appearance currently bound to this JS runtime (set by ThemeProvider). */
-export function currentAppearance(): Appearance {
-  return activeAppearance;
-}
-
-/** Bind a new active Appearance (called by ThemeProvider on mount/render). */
+/** Bind a new active window-level Appearance (called by root ThemeProvider). */
 export function activateAppearance(app: Appearance): Appearance {
   activeAppearance = app;
   return app;
+}
+
+// ---------------------------------------------------------------------------
+// Theme scope context (nested ThemeProvider / ThemeScope)
+
+export interface ThemeScopeRuntime {
+  parent: ThemeScopeRuntime | null;
+  appearance: Appearance;
+  readPaletteOverrides: () => Record<string, unknown> | undefined;
+  readCustomTokens: () => Record<string, unknown> | undefined;
+}
+
+export const ThemeScopeContext = createContext<ThemeScopeRuntime | null>(null);
+
+const scopeByAppearance = new WeakMap<Appearance, ThemeScopeRuntime>();
+
+function isSignalLike<T>(value: unknown): value is Signal<T> {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as any).get === "function" &&
+    typeof (value as any).set === "function"
+  );
+}
+
+function readReactive<T>(value: Reactive<T> | undefined, track = true): T | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "function") return (value as () => T)();
+  if (isSignalLike<T>(value)) return track ? value.get() : value.peek();
+  return value as T;
+}
+
+function readMapProp(value: any): Record<string, unknown> | undefined {
+  const resolved = readReactive<any>(value, true);
+  if (!resolved || typeof resolved !== "object" || Array.isArray(resolved)) return undefined;
+  return resolved as Record<string, unknown>;
+}
+
+function resolveTokenValue(value: unknown): unknown {
+  if (typeof value === "function") return (value as () => unknown)();
+  if (isSignalLike(value)) return value.get();
+  return value;
+}
+
+function mergeTokenMaps(
+  primary: Record<string, unknown> | undefined,
+  extended: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!primary && !extended) return undefined;
+  if (!primary) return extended;
+  if (!extended) return primary;
+  return { ...primary, ...extended };
+}
+
+function derivedSignal<T>(readBase: (track: boolean) => T, prop?: unknown): Signal<T> {
+  const local = signal<T | undefined>(undefined);
+  const writeTarget = isSignalLike<T>(prop) ? prop : null;
+  const read = (track: boolean): T => {
+    const localValue = track ? local.get() : local.peek();
+    if (localValue !== undefined) return localValue;
+    return readBase(track);
+  };
+  return {
+    get: () => read(true),
+    peek: () => read(false),
+    set: (v: T) => {
+      if (writeTarget) writeTarget.set(v);
+      else local.set(v);
+    },
+    update: (fn: (v: T) => T) => {
+      const next = fn(read(true));
+      if (writeTarget) writeTarget.set(next);
+      else local.set(next);
+    },
+  };
+}
+
+function deriveAppearance(base: Appearance, props: any): Appearance {
+  const hasTheme = props.theme !== undefined;
+  const darkBase = hasTheme
+    ? (track: boolean): boolean => {
+        const mode = readReactive<"light" | "dark" | "inherit">(props.theme, track);
+        if (mode === "dark") return true;
+        if (mode === "light") return false;
+        return track ? base.dark.get() : base.dark.peek();
+      }
+    : props.dark !== undefined
+      ? (track: boolean): boolean => Boolean(readReactive<boolean>(props.dark, track))
+      : (track: boolean): boolean => (track ? base.dark.get() : base.dark.peek());
+  const accentBase =
+    props.accent !== undefined
+      ? (track: boolean): AccentName => (readReactive<AccentName>(props.accent, track) || "Neutral") as AccentName
+      : (track: boolean): AccentName => (track ? base.accent.get() : base.accent.peek());
+  const spacingBase =
+    props.spacing !== undefined
+      ? (track: boolean): number => Number(readReactive<number>(props.spacing, track) ?? 4)
+      : (track: boolean): number => (track ? base.spacing.get() : base.spacing.peek());
+  const reduceBase =
+    props.reduceMotion !== undefined
+      ? (track: boolean): boolean => Boolean(readReactive<boolean>(props.reduceMotion, track))
+      : (track: boolean): boolean => (track ? base.reduceMotion.get() : base.reduceMotion.peek());
+  return {
+    dark: derivedSignal(darkBase, hasTheme ? undefined : props.dark),
+    accent: derivedSignal(accentBase, props.accent),
+    spacing: derivedSignal(spacingBase, props.spacing),
+    reduceMotion: derivedSignal(reduceBase, props.reduceMotion),
+  };
+}
+
+/** Whether scope props contain any theme/appearance/token override. */
+export function hasThemeOverrides(props: any): boolean {
+  return (
+    props.theme !== undefined ||
+    props.dark !== undefined ||
+    props.accent !== undefined ||
+    props.spacing !== undefined ||
+    props.reduceMotion !== undefined ||
+    props.palette !== undefined ||
+    props.tokens !== undefined ||
+    props.extendPalette !== undefined
+  );
+}
+
+/**
+ * Create a theme scope runtime for a ThemeProvider (root) or ThemeScope
+ * (nested). `reuseBase` keeps the base appearance identity when there are no
+ * appearance overrides (root ThemeProvider compatibility).
+ */
+export function createThemeScopeRuntime(
+  parent: ThemeScopeRuntime | null,
+  base: Appearance,
+  props: any,
+  reuseBase = false
+): ThemeScopeRuntime {
+  const app = reuseBase && !hasThemeOverrides(props) ? base : deriveAppearance(base, props);
+  const runtime: ThemeScopeRuntime = {
+    parent,
+    appearance: app,
+    readPaletteOverrides: () => readMapProp(props.palette),
+    readCustomTokens: () => mergeTokenMaps(readMapProp(props.tokens), readMapProp(props.extendPalette)),
+  };
+  scopeByAppearance.set(app, runtime);
+  return runtime;
+}
+
+/** Nearest theme scope runtime during component render (null outside providers). */
+export function currentThemeScope(): ThemeScopeRuntime | null {
+  return useContext(ThemeScopeContext);
+}
+
+/** The Appearance visible at the current component render position. */
+export function currentAppearance(): Appearance {
+  const scope = useContext(ThemeScopeContext);
+  return scope ? scope.appearance : activeAppearance;
 }
 
 // Appearances whose colors are rendered through a native ThemeProvider palette
@@ -148,6 +301,75 @@ function nativeField(app: Appearance, prop: string): any {
   return (Palette(app.dark.get(), app.accent.get()) as any)[prop];
 }
 
+interface ScopeTokenHit {
+  found: boolean;
+  value?: unknown;
+}
+
+function lookupScopeToken(app: Appearance, name: string): ScopeTokenHit {
+  for (
+    let runtime: ThemeScopeRuntime | null = scopeByAppearance.get(app) || null;
+    runtime;
+    runtime = runtime.parent
+  ) {
+    const custom = runtime.readCustomTokens();
+    if (custom && Object.prototype.hasOwnProperty.call(custom, name)) {
+      return { found: true, value: resolveTokenValue(custom[name]) };
+    }
+    const palette = runtime.readPaletteOverrides();
+    if (palette && Object.prototype.hasOwnProperty.call(palette, name)) {
+      return { found: true, value: resolveTokenValue(palette[name]) };
+    }
+  }
+  return { found: false };
+}
+
+function concreteTokensForApp(app: Appearance): Tokens {
+  const base = Palette(app.dark.get(), app.accent.get()) as any;
+  const runtime = scopeByAppearance.get(app);
+  if (!runtime) return base as Tokens;
+  const chain: ThemeScopeRuntime[] = [];
+  for (let cur: ThemeScopeRuntime | null = runtime; cur; cur = cur.parent) chain.push(cur);
+  let merged: any = null;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const maps = [chain[i].readPaletteOverrides(), chain[i].readCustomTokens()];
+    for (const map of maps) {
+      if (!map) continue;
+      for (const key of Object.keys(map)) {
+        if (!Object.prototype.hasOwnProperty.call(base, key)) continue;
+        const value = resolveTokenValue(map[key]);
+        if (value === undefined) continue;
+        if (!merged) merged = { ...base };
+        merged[key] = value;
+      }
+    }
+  }
+  return (merged || base) as Tokens;
+}
+
+/** Native palette for an appearance, including scoped palette/token overrides. */
+export function scopedNativePalette(app: Appearance): Record<string, string | number> {
+  return nativePalette(concreteTokensForApp(app));
+}
+
+/** Flattened JSON-safe custom tokens from a scope and its ancestors. */
+export function flattenScopeCustomTokens(runtime: ThemeScopeRuntime | null): Record<string, unknown> {
+  if (!runtime) return {};
+  const chain: ThemeScopeRuntime[] = [];
+  for (let cur: ThemeScopeRuntime | null = runtime; cur; cur = cur.parent) chain.push(cur);
+  const out: Record<string, unknown> = {};
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const map = chain[i].readCustomTokens();
+    if (!map) continue;
+    for (const key of Object.keys(map)) {
+      const value = resolveTokenValue(map[key]);
+      if (typeof value === "function" || typeof value === "symbol" || value === undefined) continue;
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 const tokenProxyCache = new WeakMap<Appearance, Tokens>();
 
 /**
@@ -155,6 +377,7 @@ const tokenProxyCache = new WeakMap<Appearance, Tokens>();
  * reads the appearance signals that the requested token actually depends on.
  * Inside a native ThemeProvider (markNativeTheme) common color tokens resolve
  * through the MyGo theme palette so theme switches do not rebuild every style.
+ * Nearest ThemeScope custom tokens and palette overrides take precedence.
  */
 export function themedTokens(app: Appearance): Tokens {
   const cached = tokenProxyCache.get(app);
@@ -164,11 +387,32 @@ export function themedTokens(app: Appearance): Tokens {
     {
       get(_target, prop) {
         if (typeof prop !== "string") return undefined;
+        const hit = lookupScopeToken(app, prop);
+        if (hit.found) return hit.value;
         if (nativeApps.has(app)) return nativeField(app, prop);
         return (Palette(app.dark.get(), app.accent.get()) as any)[prop];
       },
       has(_target, prop) {
         return typeof prop === "string";
+      },
+      ownKeys() {
+        const keys = new Set<string>(Object.keys(Palette(app.dark.peek(), app.accent.peek())));
+        for (
+          let runtime: ThemeScopeRuntime | null = scopeByAppearance.get(app) || null;
+          runtime;
+          runtime = runtime.parent
+        ) {
+          for (const map of [runtime.readCustomTokens(), runtime.readPaletteOverrides()]) {
+            if (map) for (const key of Object.keys(map)) keys.add(key);
+          }
+        }
+        return Array.from(keys);
+      },
+      getOwnPropertyDescriptor(_target, prop) {
+        if (typeof prop !== "string") return undefined;
+        const value = (proxy as any)[prop];
+        if (value === undefined) return undefined;
+        return { configurable: true, enumerable: true, value, writable: false };
       },
     }
   ) as Tokens;
@@ -176,12 +420,66 @@ export function themedTokens(app: Appearance): Tokens {
   return proxy;
 }
 
+/** Current scoped tokens (alias of useTokens for imperative/test use). */
 export function tokens(): Tokens {
-  return themedTokens(activeAppearance);
+  return themedTokens(currentAppearance());
 }
 
 export function tokenStyle<T>(compute: (t: Tokens, app: Appearance) => T): () => T {
-  return () => compute(themedTokens(activeAppearance), activeAppearance);
+  const app = currentAppearance();
+  return () => compute(themedTokens(app), app);
+}
+
+// ---------------------------------------------------------------------------
+// Theme hooks
+
+export interface ThemeHandle {
+  appearance: Appearance;
+  tokens: Tokens;
+  dark: () => boolean;
+  accent: () => AccentName;
+  spacing: () => number;
+  reduceMotion: () => boolean;
+  token<T = unknown>(name: string, fallback?: T): T | undefined;
+  nativePalette: () => Record<string, string | number>;
+}
+
+function makeThemeHandle(app: Appearance): ThemeHandle {
+  return {
+    appearance: app,
+    tokens: themedTokens(app),
+    dark: () => app.dark.get(),
+    accent: () => app.accent.get(),
+    spacing: () => app.spacing.get(),
+    reduceMotion: () => app.reduceMotion.get(),
+    token<T = unknown>(name: string, fallback?: T): T | undefined {
+      const hit = lookupScopeToken(app, name);
+      const value = hit.found ? resolveTokenValue(hit.value) : undefined;
+      return (value === undefined ? fallback : value) as T | undefined;
+    },
+    nativePalette: () => scopedNativePalette(app),
+  };
+}
+
+/** Nearest theme scope handle: appearance signals, tokens and custom lookup. */
+export function useTheme(): ThemeHandle {
+  const scope = useContext(ThemeScopeContext);
+  return makeThemeHandle(scope ? scope.appearance : activeAppearance);
+}
+
+/** Nearest theme tokens including built-in Palette and custom tokens. */
+export function useTokens(): Tokens {
+  return useTheme().tokens;
+}
+
+/** Read one custom token from the nearest theme scope. */
+export function useToken<T = unknown>(name: string, fallback?: T): T | undefined {
+  return useTheme().token<T>(name, fallback);
+}
+
+/** Whether reduced motion is requested in the nearest theme scope. */
+export function useReduceMotion(): boolean {
+  return currentAppearance().reduceMotion.get();
 }
 
 // Resolve native token names and "ld:light:dark" pairs for the exported color

@@ -33,6 +33,7 @@ import {
   ShowEntry,
   ForEntry,
   ProviderEntry,
+  ContextEntry,
   type Entry,
   type ForRow,
 } from "./entries";
@@ -51,8 +52,11 @@ import {
   leaveHmrMount,
   installShowEffect,
   installForEffect,
+  installContextEffect,
+  renderContextChildren,
   disposeForRow,
 } from "./mount";
+import { isReactiveContextValue, setOwnerContext } from "../context";
 import {
   getCurrentProviderScope,
   setCurrentProviderScope,
@@ -279,6 +283,8 @@ function entryMatches(entry: Entry, norm: any): boolean {
       );
     case "provider":
       return entry instanceof ProviderEntry && entry.key === key;
+    case "context":
+      return entry instanceof ContextEntry && entry.context === norm.context && entry.key === key;
     default:
       return false;
   }
@@ -406,6 +412,8 @@ function tryReuseEntry(old: Entry, norm: any, parentHost: HostNode): Entry | nul
       return updateDynamicEntry(old as CompositeEntry, norm, parentHost);
     case "provider":
       return updateProviderEntry(old as ProviderEntry, norm, parentHost);
+    case "context":
+      return updateContextEntry(old as ContextEntry, norm, parentHost);
     default:
       return null;
   }
@@ -838,6 +846,44 @@ function updateProviderEntry(entry: ProviderEntry, norm: any, parentHost: HostNo
   } finally {
     setCurrentOwner(prevOwner);
     setCurrentProviderScope(prevScope);
+  }
+  parentHost.syncChildren();
+  return entry;
+}
+
+function updateContextEntry(entry: ContextEntry, norm: any, parentHost: HostNode): Entry {
+  const prevOwner = getCurrentOwner();
+  entry.key = getDescriptorKey(norm);
+  entry.childrenDesc = norm.children;
+  entry.valueDesc = norm.value;
+  if (isReactiveContextValue(entry.valueDesc)) {
+    // Recreate the value watcher (disposes the old effect first); the effect
+    // re-renders only when the resolved value actually changes.
+    installContextEffect(entry, parentHost);
+    return entry;
+  }
+  if (entry.effect) {
+    entry.effect.dispose();
+    entry.effect = null;
+  }
+  const next = entry.valueDesc;
+  if (!entry.hasMounted || !Object.is(next, entry.value)) {
+    setOwnerContext(entry, entry.context, next);
+    entry.value = next;
+    try {
+      renderContextChildren(entry, parentHost);
+    } catch (err) {
+      reportRenderError(err);
+    }
+    return entry;
+  }
+  setCurrentOwner(entry);
+  try {
+    entry.children = reconcileChildrenInto(norm.children, entry.children, parentHost, entry, {
+      hmrTree: true,
+    });
+  } finally {
+    setCurrentOwner(prevOwner);
   }
   parentHost.syncChildren();
   return entry;
