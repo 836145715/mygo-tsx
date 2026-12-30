@@ -444,9 +444,18 @@ export interface HeadlessToggleRenderState {
   select: () => void;
 }
 
+export type HeadlessToggleItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((
+      state: HeadlessToggleRenderState,
+      item: HeadlessToggleOption,
+      index: number
+    ) => StyleSpec | (() => StyleSpec));
+
 export interface HeadlessToggleGroupProps {
   style?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: HeadlessToggleItemStyle;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
@@ -3100,20 +3109,30 @@ export interface UIArcTriStateCheckboxProps extends HeadlessTriStateCheckboxProp
   description?: Reactive<string>;
   markLabel?: string;
 }
+export type UIArcCheckboxStateProps = UIArcTriStateCheckboxProps;
 export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
+export interface UIArcRadioOption extends HeadlessRadioOption {
+  description?: string;
+  meta?: string;
+}
 export interface UIArcSwitchProps extends HeadlessSwitchProps {
   description?: Reactive<string>;
   trackLabel?: string;
 }
 export interface UIArcToggleProps extends HeadlessToggleProps {}
 export interface UIArcToggleGroupProps extends HeadlessToggleGroupProps {}
-export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}
+export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {
+  bordered?: boolean;
+  items?: UIArcRadioOption[];
+  renderItem?: HeadlessRadioGroupProps["renderItem"];
+}
 export interface UIArcSliderProps extends HeadlessSliderProps {}
 export interface UIArcToolbarProps extends HeadlessToolbarProps {}
 
 export function UIArcButton(props?: UIArcButtonProps): unknown;
 export function UIArcCheckbox(props?: UIArcCheckboxProps): unknown;
 export function UIArcTriStateCheckbox(props?: UIArcTriStateCheckboxProps): unknown;
+export const UIArcCheckboxState: typeof UIArcTriStateCheckbox;
 export function UIArcCheckboxGroup(props: UIArcCheckboxGroupProps): unknown;
 export function UIArcSwitch(props?: UIArcSwitchProps): unknown;
 export function UIArcToggle(props?: UIArcToggleProps): unknown;
@@ -3126,6 +3145,7 @@ export const UIArc: {
   Button: typeof UIArcButton;
   Checkbox: typeof UIArcCheckbox;
   TriStateCheckbox: typeof UIArcTriStateCheckbox;
+  CheckboxState: typeof UIArcTriStateCheckbox;
   CheckboxGroup: typeof UIArcCheckboxGroup;
   Switch: typeof UIArcSwitch;
   Toggle: typeof UIArcToggle;
@@ -3139,6 +3159,7 @@ export const UIArc: {
   Fieldset: typeof UIArcFieldset;
   Form: typeof UIArcForm;
   NumberField: typeof UIArcNumberField;
+  NumberInput: typeof UIArcNumberField;
   OTPField: typeof UIArcOTPField;
   PasswordField: typeof UIArcPasswordField;
   Select: typeof UIArcSelect;
@@ -3155,6 +3176,7 @@ export const UIArc: {
   Accordion: typeof UIArcAccordion;
   Collapsible: typeof UIArcCollapsible;
   Tabs: typeof UIArcTabs;
+  TabsUnderline: typeof UIArcTabsUnderline;
   NavigationMenu: typeof UIArcNavigationMenu;
   Dialog: typeof UIArcDialog;
   AlertDialog: typeof UIArcAlertDialog;
@@ -4556,10 +4578,36 @@ export function HeadlessSeparator(props?: HeadlessSeparatorProps): unknown;
 
 // UIArc new components
 export interface UIArcInputProps extends HeadlessInputProps {}
-export interface UIArcFieldProps extends HeadlessFieldProps {}
+export class UIArcFieldState<T> {
+  constructor(value: Signal<T>, validate: (value: T) => string, pending?: () => boolean);
+  touched(): boolean;
+  touch(): void;
+  dirty(): boolean;
+  pending(): boolean;
+  valid(): boolean;
+  error(): string;
+  reset(): void;
+}
+export function NewField<T>(value: Signal<T>, validate: (value: T) => string, pending?: () => boolean): UIArcFieldState<T>;
+export class UIArcFormState {
+  constructor(...fields: Array<UIArcFieldState<any>>);
+  dirty(): boolean;
+  pending(): boolean;
+  valid(): boolean;
+  validate(): boolean;
+  reset(): void;
+}
+export function NewForm(...fields: Array<UIArcFieldState<any>>): UIArcFormState;
+export interface UIArcFieldProps extends HeadlessFieldProps {
+  state?: UIArcFieldState<any>;
+  gate?: boolean;
+}
 export interface UIArcFieldsetProps extends HeadlessFieldsetProps {}
 export interface UIArcFormProps extends HeadlessFormProps {}
-export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {}
+export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {
+  prefix?: string;
+  suffix?: string;
+}
 export interface UIArcOTPFieldProps extends HeadlessOTPFieldProps {}
 export interface UIArcPasswordFieldProps extends HeadlessPasswordFieldProps {}
 export interface UIArcSelectProps extends HeadlessSelectProps {}
@@ -4576,6 +4624,7 @@ export interface UIArcColorWellProps extends HeadlessColorWellProps {}
 export interface UIArcAccordionProps extends HeadlessAccordionProps {}
 export interface UIArcCollapsibleProps extends HeadlessCollapsibleProps {}
 export interface UIArcTabsProps extends HeadlessTabsProps {}
+export function UIArcTabsUnderline(props: UIArcTabsProps): unknown;
 export interface UIArcNavigationMenuProps extends HeadlessNavigationMenuProps {}
 export interface UIArcDialogProps extends HeadlessDialogProps {
   triggerLabel?: Reactive<string>;
@@ -4721,6 +4770,8 @@ export function UIArcField(props?: UIArcFieldProps): unknown;
 export function UIArcFieldset(props: UIArcFieldsetProps): unknown;
 export function UIArcForm(props: UIArcFormProps): unknown;
 export function UIArcNumberField(props?: UIArcNumberFieldProps): unknown;
+export const UIArcNumberInput: typeof UIArcNumberField;
+export type UIArcNumberInputProps = UIArcNumberFieldProps;
 export function UIArcOTPField(props?: UIArcOTPFieldProps): unknown;
 export function UIArcPasswordField(props?: UIArcPasswordFieldProps): unknown;
 export function UIArcSelect(props: UIArcSelectProps): unknown;
@@ -4906,6 +4957,11 @@ export interface HeadlessTagInputProps {
   renderTag?: (tag: string, remove: () => void) => unknown;
 }
 
+export interface HeadlessRatingInfo {
+  value: number;
+  hover: number;
+}
+
 export interface HeadlessRatingProps {
   style?: StyleSpec | (() => StyleSpec);
   starStyle?: StyleSpec | (() => StyleSpec);
@@ -4920,7 +4976,7 @@ export interface HeadlessRatingProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (value: number) => void;
-  renderStar?: (index: number, active: () => boolean) => unknown;
+  renderStar?: (index: number, active: () => boolean, info?: () => HeadlessRatingInfo) => unknown;
 }
 
 export interface HeadlessFileDropzoneProps {
@@ -5295,18 +5351,70 @@ export function HeadlessConfirmMorph(props?: HeadlessConfirmMorphProps): unknown
 
 export interface UIArcSearchInputProps extends HeadlessInputGroupProps {}
 export interface UIArcTextAreaProps extends HeadlessInputProps {}
-export interface UIArcDecimalInputProps extends HeadlessNumberFieldProps {
+export interface UIArcDecimalInputProps {
+  style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  prefixStyle?: StyleSpec | (() => StyleSpec);
+  suffixStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<any>;
+  defaultValue?: number | string;
+  min?: Reactive<number | string>;
+  max?: Reactive<number | string>;
+  step?: Reactive<number | string>;
+  precision?: number;
   decimals?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  format?: (value: number) => string;
+  prefix?: Reactive<string> | string;
+  suffix?: Reactive<string> | string;
+  error?: Reactive<string>;
+  invalid?: Reactive<boolean>;
+  onChange?: (value: any) => void;
 }
-export interface UIArcScrubInputProps extends HeadlessScrubInputProps {}
+export interface UIArcScrubInputProps extends HeadlessScrubInputProps {
+  unit?: string;
+}
 export interface UIArcRatingProps extends HeadlessRatingProps {}
-export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {}
+export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {
+  multiple?: boolean;
+  pickOptions?: Record<string, unknown>;
+  hint?: Reactive<string>;
+  onAdd?: (paths: string[]) => void;
+}
 export interface UIArcFileUploadProps extends HeadlessFileUploadProps {}
-export interface UIArcInlineEditProps extends HeadlessInlineEditProps {}
+export interface UIArcInlineEditProps extends HeadlessInlineEditProps {
+  variant?: "body" | "title";
+  validate?: (value: string) => string;
+  error?: Reactive<string>;
+  showActions?: boolean;
+}
 export interface UIArcShortcutRecorderProps extends HeadlessShortcutRecorderProps {}
 export interface UIArcMultiSelectProps extends HeadlessMultiSelectProps {}
 export interface UIArcTagInputProps extends HeadlessTagInputProps {}
-export interface UIArcCopyButtonProps extends HeadlessCopyButtonProps {}
+export interface UIArcCopyButtonProps {
+  text: Reactive<string>;
+  label?: Reactive<string>;
+  copiedLabel?: Reactive<string>;
+  copied?: Reactive<boolean>;
+  defaultCopied?: boolean;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  style?: StyleSpec | (() => StyleSpec);
+  onCopy?: (text: string) => void;
+  onCopiedChange?: (copied: boolean) => void;
+  render?: (state: any) => unknown;
+  success?: Reactive<string>;
+  failure?: Reactive<string>;
+  onSuccess?: () => void;
+  onError?: (error: unknown) => void;
+  notifyToast?: boolean;
+  resetAfter?: number;
+}
 export interface UIArcLinkProps extends ComponentBaseProps {
   text?: string | number | (() => string | number);
   children?: unknown;
@@ -5316,15 +5424,42 @@ export interface UIArcLinkProps extends ComponentBaseProps {
   onClick?: (event: EventPayload) => void;
   onActivate?: (href: string) => void;
 }
+export type ButtonGroupOrientation = "horizontal" | "vertical";
+export type ButtonGroupVariant = "outline" | "solid";
+export interface UIArcButtonGroupItem {
+  id?: string;
+  label?: string;
+  text?: string;
+  icon?: UIArcIconName | unknown;
+  iconOnly?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+  leading?: unknown;
+  trailing?: unknown;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+}
 export interface UIArcButtonGroupProps extends ComponentBaseProps {
-  orientation?: "horizontal" | "vertical";
+  orientation?: ButtonGroupOrientation;
+  variant?: ButtonGroupVariant;
+  size?: LooseSize;
+  items?: UIArcButtonGroupItem[];
   wrap?: boolean;
   gap?: number;
   children?: unknown;
 }
+export type ActionPhase = "idle" | "loading" | "success" | "error";
 export interface UIArcActionButtonProps extends UIArcButtonProps {
   icon?: UIArcIconName;
   iconOnly?: boolean;
+  action?: () => Promise<void> | void;
+  loadingLabel?: Reactive<string>;
+  successLabel?: Reactive<string>;
+  errorLabel?: Reactive<string>;
+  resetAfter?: number;
+  minWidth?: number;
+  phase?: Reactive<ActionPhase>;
+  onError?: (error: unknown) => void;
 }
 export interface UIArcSegmentedControlProps
   extends Omit<HeadlessToggleGroupProps, "mode" | "orientation"> {}
@@ -5337,7 +5472,18 @@ export interface UIArcRadioCardsProps
   items?: UIArcRadioCardOption[];
   renderItem?: HeadlessRadioGroupProps["renderItem"];
 }
-export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {}
+export type UIArcConfirmPhase = "idle" | "confirming" | "pending" | "done" | "error";
+export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {
+  prompt?: Reactive<string>;
+  destructive?: boolean;
+  size?: LooseSize;
+  pendingLabel?: Reactive<string>;
+  doneLabel?: Reactive<string>;
+  errorLabel?: Reactive<string>;
+  confirmTimeout?: number;
+  resultTimeout?: number;
+  onError?: (error: Error) => void;
+}
 
 export function UIArcSearchInput(props?: UIArcSearchInputProps): unknown;
 export function UIArcTextArea(props?: UIArcTextAreaProps): unknown;

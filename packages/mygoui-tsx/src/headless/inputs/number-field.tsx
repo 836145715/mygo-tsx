@@ -1,12 +1,15 @@
-import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useNumberControl } from "../hooks";
-import { readReactive } from "../../shared/reactive";
+import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessNumberFieldProps {
+export interface HeadlessNumberFieldProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   inputStyle?: StyleSpec | (() => StyleSpec);
   buttonStyle?: StyleSpec | (() => StyleSpec);
+  prefixStyle?: StyleSpec | (() => StyleSpec);
+  suffixStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   value?: Reactive<number>;
   defaultValue?: number;
@@ -18,6 +21,10 @@ export interface HeadlessNumberFieldProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   format?: (value: number) => string;
+  prefix?: Reactive<string>;
+  suffix?: Reactive<string>;
+  decrementContent?: unknown;
+  incrementContent?: unknown;
   onChange?: (value: number) => void;
 }
 
@@ -72,13 +79,26 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
     ctrl.sync(clampTo(roundTo(parsed, 8), min(), max()));
   };
   const disabled = () => (props.disabled === undefined ? false : Boolean(readReactive(props.disabled)));
+  const prefix = () => strOf(props.prefix);
+  const suffix = () => strOf(props.suffix);
+  const hasAffix = () => prefix() !== "" || suffix() !== "";
+  const inputNode = (
+    <Input
+      {...ariaProps(props as Record<string, unknown>)}
+      label={props.label}
+      value={() => format(ctrl.read())}
+      disabled={props.disabled}
+      style={props.inputStyle}
+      onChange={(e: EventPayload) => onText(e.value === undefined ? "" : String(e.value))}
+    />
+  );
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
       role="group"
       label={props.label}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
       <ButtonBase
         label="Decrease"
@@ -88,15 +108,34 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
           if (!disabled()) bump(-1);
         }}
       >
-        <Text style={{ noWrap: true }}>-</Text>
+        {props.decrementContent !== undefined ? (
+          props.decrementContent
+        ) : (
+          <Text style={{ noWrap: true }}>-</Text>
+        )}
       </ButtonBase>
-      <Input
-        label={props.label}
-        value={() => format(ctrl.read())}
-        disabled={props.disabled}
-        style={props.inputStyle}
-        onChange={(e: EventPayload) => onText(e.value === undefined ? "" : String(e.value))}
-      />
+      <Box
+        style={{
+          direction: "horizontal",
+          align: "center",
+          justify: "center",
+          grow: 1,
+          minW: 0,
+          h: "fill",
+          gap: 2,
+          overflow: "clip",
+        }}
+      >
+        {hasAffix() ? (
+          <Text style={props.prefixStyle}>{() => prefix()}</Text>
+        ) : null}
+        <Box style={hasAffix() ? { grow: 1, minW: 0, h: "fill" } : { grow: 1, minW: 0, h: "fill" }}>
+          {inputNode}
+        </Box>
+        {hasAffix() ? (
+          <Text style={props.suffixStyle}>{() => suffix()}</Text>
+        ) : null}
+      </Box>
       <ButtonBase
         label="Increase"
         disabled={props.disabled}
@@ -105,7 +144,11 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
           if (!disabled()) bump(1);
         }}
       >
-        <Text style={{ noWrap: true }}>+</Text>
+        {props.incrementContent !== undefined ? (
+          props.incrementContent
+        ) : (
+          <Text style={{ noWrap: true }}>+</Text>
+        )}
       </ButtonBase>
     </Row>
   );

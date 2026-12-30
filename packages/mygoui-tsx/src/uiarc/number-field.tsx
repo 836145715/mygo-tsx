@@ -3,76 +3,68 @@ import {
   HeadlessNumberField,
   type HeadlessNumberFieldProps,
 } from "../headless/inputs/index";
+import { useFieldContext } from "../shared/field-context";
+import { boolOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { UIArcIcon } from "./icons";
+import {
+  numberAffixStyle,
+  numberEditorStyle,
+  numberShellStyle,
+  numberStepButtonStyle,
+} from "./numeric-helpers";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {}
+export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {
+  prefix?: string;
+  suffix?: string;
+}
 
-/** UIArc bounded number field: capsule shell with concentric steppers. */
+/** UIArc bounded number input: 180x44 r18 shell with 34px r13 steppers. */
 export function UIArcNumberField(props: UIArcNumberFieldProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const field = useFieldContext();
+  const invalid = (): boolean => {
+    if (props.invalid !== undefined) return boolOf(props.invalid);
+    return field.invalid();
+  };
   const style = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      w: "fill",
-      maxW: 220,
-      h: 38,
-      minH: 38,
-      px: 4,
-      gap: 4,
-      radius: 10,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      hover: { borderColor: t().borderStrong },
-    }),
+    (): StyleSpec =>
+      numberShellStyle(t(), reduce(), invalid()),
     props.style
   );
   const buttonStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: 28,
-      h: 28,
-      minW: 28,
-      minH: 28,
-      px: 0,
-      py: 0,
-      radius: 8,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().textSecondary,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      pressed: { bg: t().surfacePressed, scale: reduce() ? 1 : 0.94 },
-      disabled: { opacity: 0.4, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec =>
+      numberStepButtonStyle(t(), reduce()),
     props.buttonStyle
   );
   const inputStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      h: 32,
-      minH: 32,
-      px: 4,
-      py: 0,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().foreground,
-      fontSize: TypeScale.base,
-      fontFeatures: "tnum",
-      cursor: "text",
-    }),
+    (): StyleSpec => numberEditorStyle(t()),
     props.inputStyle
+  );
+  const prefixStyle = mergeStyle(
+    (): StyleSpec => numberAffixStyle(t()),
+    props.prefixStyle
+  );
+  const suffixStyle = mergeStyle(
+    (): StyleSpec => numberAffixStyle(t()),
+    props.suffixStyle
   );
   return (
     <HeadlessNumberField
       {...props}
+      invalid={invalid}
       style={style}
       buttonStyle={buttonStyle}
       inputStyle={inputStyle}
+      prefixStyle={prefixStyle}
+      suffixStyle={suffixStyle}
+      decrementContent={<UIArcIcon name="Minus" size={14} accessHidden />}
+      incrementContent={<UIArcIcon name="Plus" size={14} accessHidden />}
     />
   );
 }
+
+/** Reference NumberInput name alias. */
+export const UIArcNumberInput = UIArcNumberField;
+export type UIArcNumberInputProps = UIArcNumberFieldProps;

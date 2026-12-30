@@ -1,8 +1,9 @@
 import { ButtonBase, Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessFormProps {
+export interface HeadlessFormProps extends AriaProps {
   label: Reactive<string>;
   children?: unknown;
   submitLabel?: Reactive<string>;
@@ -21,10 +22,14 @@ export interface HeadlessFormProps {
 
 /**
  * Form region (role=form) owning submission intent and readable status.
- * Field-level validation stays on HeadlessField; submit() runs only when the
- * submit control is activated.
+ * Submission controls and live status render only when configured, matching
+ * the reference UIArc.Form composition model.
  */
 export function HeadlessForm(props: HeadlessFormProps): unknown {
+  const hasSubmit =
+    props.submit !== undefined ||
+    props.submitLabel !== undefined ||
+    props.onSubmit !== undefined;
   const label = () => strOf(props.submitLabel || "Submit");
   const submit = () => {
     if (props.disabled !== undefined && Boolean(readReactive(props.disabled))) {
@@ -45,17 +50,17 @@ export function HeadlessForm(props: HeadlessFormProps): unknown {
   );
   return (
     <Column
+      {...ariaProps(props)}
       role="form"
       label={props.label}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
       {props.children}
-      {props.submit ? props.submit(submit, label) : defaultButton()}
-      <Show when={() => strOf(props.status) !== ""}>
+      {hasSubmit ? (props.submit ? props.submit(submit, label) : defaultButton()) : null}
+      <Show when={() => props.status !== undefined && strOf(props.status) !== ""}>
         <Text role={props.statusRole || "status"} style={props.statusStyle}>
-          {() => strOf(props.status)}
+          {() => (props.status === undefined ? "" : strOf(props.status))}
         </Text>
       </Show>
     </Column>

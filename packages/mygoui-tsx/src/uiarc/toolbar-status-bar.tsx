@@ -1,9 +1,9 @@
-import { Box, For, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, For, Row, Show, Text, host } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcToolbarBarProps {
   label?: Reactive<string>;
@@ -20,34 +20,45 @@ export interface UIArcToolbarBarProps {
 }
 
 /**
- * UIArc desktop toolbar bar: token surface strip with leading/trailing slots
- * and a wrapped action area. Distinct from `UIArcToolbar` (segmented control
- * tray); this one frames application-level commands.
+ * UIArc desktop toolbar bar: reference toolbarFace (minH48, p8/12, gap8,
+ * border-bottom Border, Background / transparent when vibrant).
  */
 export function UIArcToolbarBar(props: UIArcToolbarBarProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 8,
-      w: "fill",
-      minW: 0,
-      px: 10,
-      py: 6,
-      radius: 10,
-      borderWidth: 1,
-      borderColor: t().borderSubtle,
-      bg: t().surface,
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      let vibrant = false;
+      try {
+        vibrant = Boolean(host.window.vibrancy().get());
+      } catch (_) {
+        vibrant = false;
+      }
+      return {
+        direction: "horizontal",
+        align: "center",
+        w: "fill",
+        minW: 0,
+        minH: 48,
+        py: 8,
+        px: 12,
+        gap: 8,
+        borderWidth: 0,
+        borderBottomWidth: 1,
+        borderColor: tk.border,
+        bg: vibrant ? "#00000000" : tk.background,
+        fg: tk.foreground,
+        alignSelf: "stretch",
+        shrink: 0,
+      };
+    },
     props.style
   );
   const contentStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
-      gap: 6,
+      gap: 8,
       grow: 1,
       w: "fill",
       minW: 0,
@@ -66,13 +77,33 @@ export function UIArcToolbarBar(props: UIArcToolbarBarProps = {}): unknown {
       key={props.key}
     >
       <Show when={() => props.leading !== undefined && props.leading !== null}>
-        <Row style={mergeStyle((): StyleSpec => ({ direction: "horizontal", align: "center", gap: 6, shrink: 0 }), props.leadingStyle)}>
+        <Row
+          style={mergeStyle(
+            (): StyleSpec => ({
+              direction: "horizontal",
+              align: "center",
+              gap: 8,
+              shrink: 0,
+            }),
+            props.leadingStyle
+          )}
+        >
           {props.leading}
         </Row>
       </Show>
       <Row style={contentStyle}>{props.children}</Row>
       <Show when={() => props.trailing !== undefined && props.trailing !== null}>
-        <Row style={mergeStyle((): StyleSpec => ({ direction: "horizontal", align: "center", gap: 6, shrink: 0 }), props.trailingStyle)}>
+        <Row
+          style={mergeStyle(
+            (): StyleSpec => ({
+              direction: "horizontal",
+              align: "center",
+              gap: 8,
+              shrink: 0,
+            }),
+            props.trailingStyle
+          )}
+        >
           {props.trailing}
         </Row>
       </Show>
@@ -104,9 +135,9 @@ function asItems(raw: unknown): StatusBarItem[] {
   return Array.isArray(raw) ? (raw as StatusBarItem[]) : [];
 }
 
-/** UIArc status bar: compact token-styled strip with tiny tonal segments. */
+/** UIArc status bar: p6/12 gap10 top border, 12/tnum muted text, wrap. */
 export function UIArcStatusBar(props: UIArcStatusBarProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const items = (): StatusBarItem[] => asItems(readReactive(props.items, []));
   const toneColor = (tone: StatusBarTone | undefined): string => {
     switch (tone) {
@@ -123,22 +154,34 @@ export function UIArcStatusBar(props: UIArcStatusBarProps = {}): unknown {
     }
   };
   const style = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 10,
-      w: "fill",
-      minW: 0,
-      h: 26,
-      minH: 26,
-      px: 10,
-      py: 0,
-      radius: 8,
-      borderWidth: 1,
-      borderColor: t().borderSubtle,
-      bg: t().surfaceMuted,
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      let vibrant = false;
+      try {
+        vibrant = Boolean(host.window.vibrancy().get());
+      } catch (_) {
+        vibrant = false;
+      }
+      return {
+        direction: "horizontal",
+        align: "center",
+        gap: 10,
+        w: "fill",
+        minW: 0,
+        py: 6,
+        px: 12,
+        borderWidth: 0,
+        borderTopWidth: 1,
+        borderColor: tk.border,
+        bg: vibrant ? "#00000000" : tk.background,
+        fg: tk.textMuted,
+        fontSize: TypeScale.xs,
+        fontFeatures: "tnum",
+        shrink: 0,
+        wrap: true,
+        alignSelf: "stretch",
+      };
+    },
     props.style
   );
   const itemStyle = mergeStyle(
@@ -162,12 +205,24 @@ export function UIArcStatusBar(props: UIArcStatusBarProps = {}): unknown {
       key={props.key}
     >
       <Show when={() => props.leading !== undefined && props.leading !== null}>
-        <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>{props.leading}</Row>
+        <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>
+          {props.leading}
+        </Row>
       </Show>
       <For each={() => items()} key={(item: StatusBarItem) => item.id}>
         {(item: StatusBarItem) => (
           <Row style={itemStyle}>
-            <Box style={() => ({ w: 6, h: 6, minW: 6, minH: 6, radius: 3, bg: toneColor(item.tone), shrink: 0 })} />
+            <Box
+              style={() => ({
+                w: 6,
+                h: 6,
+                minW: 6,
+                minH: 6,
+                radius: 3,
+                bg: toneColor(item.tone),
+                shrink: 0,
+              })}
+            />
             <Text
               style={() => ({
                 fg: toneColor(item.tone),
@@ -185,7 +240,9 @@ export function UIArcStatusBar(props: UIArcStatusBarProps = {}): unknown {
         {props.children}
       </Row>
       <Show when={() => props.trailing !== undefined && props.trailing !== null}>
-        <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>{props.trailing}</Row>
+        <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>
+          {props.trailing}
+        </Row>
       </Show>
     </Row>
   );

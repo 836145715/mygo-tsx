@@ -1,8 +1,9 @@
 import { Column, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { strOf } from "../../shared/reactive";
 
-export interface HeadlessFieldsetProps {
+export interface HeadlessFieldsetProps extends AriaProps {
   legend: Reactive<string>;
   children?: unknown;
   style?: StyleSpec | (() => StyleSpec);
@@ -16,12 +17,12 @@ export interface HeadlessFieldsetProps {
 export function HeadlessFieldset(props: HeadlessFieldsetProps): unknown {
   return (
     <Column
+      {...ariaProps(props)}
       role="group"
       label={() => strOf(props.legend)}
       disabled={props.disabled}
       hidden={props.hidden}
       style={props.style}
-      key={props.key}
     >
       <Text style={props.legendStyle}>{() => strOf(props.legend)}</Text>
       {props.children}

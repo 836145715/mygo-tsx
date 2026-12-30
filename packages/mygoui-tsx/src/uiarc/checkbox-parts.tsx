@@ -1,40 +1,41 @@
 // Internal UIArc checkbox visuals shared by checkbox, tri-state and group
 // components. Not part of the public barrel.
-
-import { Box, Show, Text } from "@mygo-tsx/core";
-import type { AnimationSpec } from "@mygo-tsx/core";
+import { Box, Draw, Text } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer } from "@mygo-tsx/core";
 import { TypeScale, type Tokens } from "../theme";
-import { UIArcIcon } from "./icons";
-import { uiarcSpring } from "./styles";
+import { uiarcPoseMotion } from "./controls-helpers";
 
 function markMotion(reduce: () => boolean): AnimationSpec {
-  if (reduce()) {
-    return { duration: -1, colors: true, pose: true, opacity: true };
-  }
-  return { spring: uiarcSpring("snappy"), colors: true, pose: true, opacity: true };
+  return uiarcPoseMotion(reduce(), true);
 }
 
-function markGlyph(
-  t: () => Tokens,
+const CHECK_POINTS: Array<[number, number]> = [
+  [4.25 / 18, 9.25 / 18],
+  [7.25 / 18, 12.25 / 18],
+  [13.75 / 18, 5.75 / 18],
+];
+
+function glyphBox(
   reduce: () => boolean,
-  checked: () => boolean,
-  mixed: () => boolean
+  active: () => boolean,
+  layers: () => DrawLayer[]
 ) {
-  const glyphStyle = () => ({
-    fg: t().control.glyph,
-    enter: { scale: 0.6, opacity: 0 },
-    exit: { scale: 0.6, opacity: 0 },
-    animate: markMotion(reduce),
-  });
   return (
-    <>
-      <Show when={() => mixed()}>
-        <UIArcIcon name="Minus" size={14} style={glyphStyle} />
-      </Show>
-      <Show when={() => checked() && !mixed()}>
-        <UIArcIcon name="Check" size={14} style={glyphStyle} />
-      </Show>
-    </>
+    <Box
+      style={() => ({
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        align: "center",
+        justify: "center",
+        scale: active() ? 1 : 0,
+        animate: markMotion(reduce),
+      })}
+    >
+      <Draw style={{ w: 18, h: 18 }} layers={layers} />
+    </Box>
   );
 }
 
@@ -44,33 +45,65 @@ export function checkboxMark(
   reduce: () => boolean,
   checked: () => boolean,
   mixed: () => boolean,
-  markLabel?: string
+  markLabel?: string,
+  opticalTop = false
 ) {
   const active = () => checked() || mixed();
+  const checkActive = () => checked() && !mixed();
   return (
     <Box
       label={markLabel || undefined}
+      checked={active}
       style={() => {
         const tk = t();
-        const on = active();
         const red = reduce();
         return {
           w: 18,
           h: 18,
+          minW: 18,
+          minH: 18,
+          mt: opticalTop ? 1 : undefined,
           radius: 5,
           align: "center",
           justify: "center",
           shrink: 0,
           borderWidth: 1,
-          borderColor: on ? tk.control.on : tk.borderStrong,
-          bg: on ? tk.control.on : tk.surface,
-          groupHover: { borderColor: on ? tk.control.on : tk.textMuted },
+          borderColor: tk.borderStrong,
+          bg: tk.surface,
+          groupHover: { borderColor: tk.textMuted },
           groupPressed: { scale: red ? 1 : 0.95 },
+          checked: {
+            bg: tk.control.on,
+            borderColor: tk.control.on,
+          },
           animate: markMotion(reduce),
         };
       }}
     >
-      {markGlyph(t, reduce, checked, mixed)}
+      {glyphBox(reduce, checkActive, () => [
+        {
+          shape: "polyline",
+          points: CHECK_POINTS,
+          fill: null,
+          stroke: t().control.glyph,
+          strokeWidth: 1.85,
+          lineCap: "round",
+          lineJoin: "round",
+        },
+      ])}
+      {glyphBox(reduce, mixed, () => [
+        {
+          shape: "line",
+          x1: 3.75 / 18,
+          y1: 0.5,
+          x2: 14.25 / 18,
+          y2: 0.5,
+          fill: null,
+          stroke: t().control.glyph,
+          strokeWidth: 2,
+          lineCap: "round",
+        },
+      ])}
     </Box>
   );
 }
@@ -83,18 +116,46 @@ export function checkboxLabel(
 ) {
   if (description) {
     return (
-      <Box style={{ direction: "vertical", gap: 2, align: "start", shrink: 1 }}>
-        <Text style={() => ({ fg: t().foreground, fontWeight: 500, noWrap: true })}>
+      <Box
+        style={{
+          direction: "vertical",
+          gap: 2,
+          minW: 0,
+          shrink: 1,
+          align: "start",
+        }}
+      >
+        <Text
+          style={() => ({
+            fg: t().foreground,
+            fontSize: TypeScale.sm,
+            fontWeight: TypeScale.labelWeight,
+            noWrap: false,
+          })}
+        >
           {() => label()}
         </Text>
-        <Text style={() => ({ fg: t().textMuted, fontSize: TypeScale.xs, noWrap: false })}>
+        <Text
+          style={() => ({
+            fg: t().textMuted,
+            fontSize: TypeScale.xs,
+            noWrap: false,
+          })}
+        >
           {() => description()}
         </Text>
       </Box>
     );
   }
   return (
-    <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
+    <Text
+      style={() => ({
+        fg: t().foreground,
+        fontSize: TypeScale.sm,
+        fontWeight: TypeScale.bodyWeight,
+        noWrap: false,
+      })}
+    >
       {() => label()}
     </Text>
   );

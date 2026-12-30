@@ -1,32 +1,23 @@
 import type { StyleSpec } from "@mygo-tsx/core";
 import { HeadlessFieldset, type HeadlessFieldsetProps } from "../headless/inputs/index";
 import { mergeStyle } from "../shared/style";
+import { fieldsetFaceStyle } from "./inputs-helpers";
 import { uiarcTheme } from "./styles";
-import { TypeScale } from "../theme";
 
 export interface UIArcFieldsetProps extends HeadlessFieldsetProps {}
 
-/** UIArc fieldset: medium legend above grouped fields. */
+/** UIArc fieldset: plain gap12 group with 14/Medium legend (no card chrome). */
 export function UIArcFieldset(props: UIArcFieldsetProps): unknown {
   const { t } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 10,
-      p: 14,
-      radius: 14,
-      borderWidth: 1,
-      borderColor: t().borderSubtle,
-      bg: t().surface,
-    }),
+    () => fieldsetFaceStyle(),
     props.style
   );
   const legendStyle = mergeStyle(
-    () => ({
+    (): StyleSpec => ({
       fg: t().foreground,
       fontSize: 14,
-      fontWeight: TypeScale.labelWeight,
+      fontWeight: 500,
       noWrap: false,
     }),
     props.legendStyle

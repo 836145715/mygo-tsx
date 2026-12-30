@@ -1,9 +1,10 @@
-import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
+import { ButtonBase, Input, Row, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessInputGroupProps {
+export interface HeadlessInputGroupProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   inputStyle?: StyleSpec | (() => StyleSpec);
   addonStyle?: StyleSpec | (() => StyleSpec);
@@ -18,8 +19,9 @@ export interface HeadlessInputGroupProps {
   search?: Reactive<boolean>;
   clearable?: boolean;
   clearLabel?: Reactive<string>;
-  prefix?: unknown;
-  suffix?: unknown;
+  clearContent?: unknown;
+  prefix?: unknown | ((value: () => string) => unknown);
+  suffix?: unknown | ((value: () => string) => unknown);
   onChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
   onClear?: () => void;
@@ -46,16 +48,24 @@ export function HeadlessInputGroup(props: HeadlessInputGroupProps = {}): unknown
     ctrl.sync("");
     if (props.onClear) props.onClear();
   };
+  const renderAddon = (value: unknown) => {
+    if (typeof value === "function" && (value as any).length >= 1) {
+      return (value as (read: () => string) => unknown)(ctrl.read);
+    }
+    return value;
+  };
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
       role="group"
+      group={props.group === undefined ? true : props.group}
       label={props.label}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
-      {props.prefix !== undefined ? props.prefix : null}
+      {props.prefix !== undefined ? renderAddon(props.prefix) : null}
       <Input
+        {...ariaProps(props as Record<string, unknown>)}
         label={props.label}
         placeholder={props.placeholder}
         value={ctrl.read}
@@ -69,16 +79,22 @@ export function HeadlessInputGroup(props: HeadlessInputGroupProps = {}): unknown
         onKeyDown={props.onKeyDown}
         onFocusChange={props.onFocusChange}
       />
-      {props.suffix !== undefined ? props.suffix : null}
+      {props.suffix !== undefined ? renderAddon(props.suffix) : null}
       {props.clearable ? (
-        <ButtonBase
-          label={clearLabel}
-          style={props.actionStyle}
-          accessHidden={() => !showClear()}
-          onClick={clear}
-        >
-          <Text style={{ noWrap: true }}>×</Text>
-        </ButtonBase>
+        <Show when={showClear}>
+          <ButtonBase
+            label={clearLabel}
+            disabled={props.disabled}
+            style={props.actionStyle}
+            onClick={clear}
+          >
+            {props.clearContent !== undefined ? (
+              props.clearContent
+            ) : (
+              <Text style={{ noWrap: true }}>×</Text>
+            )}
+          </ButtonBase>
+        </Show>
       ) : null}
     </Row>
   );

@@ -3,6 +3,7 @@
 
 export * from "./icons";
 export * from "./styles";
+export * from "./field-state";
 export * from "./button";
 export * from "./checkbox";
 export * from "./tri-state-checkbox";
@@ -138,7 +139,7 @@ export * from "./activity-heatmap";
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
 import { UIArcCheckbox } from "./checkbox";
-import { UIArcTriStateCheckbox } from "./tri-state-checkbox";
+import { UIArcTriStateCheckbox, UIArcCheckboxState } from "./tri-state-checkbox";
 import { UIArcCheckboxGroup } from "./checkbox-group";
 import { UIArcSwitch } from "./switch";
 import { UIArcToggle } from "./toggle";
@@ -150,7 +151,7 @@ import { UIArcInput } from "./input";
 import { UIArcField } from "./field";
 import { UIArcFieldset } from "./fieldset";
 import { UIArcForm } from "./form";
-import { UIArcNumberField } from "./number-field";
+import { UIArcNumberField, UIArcNumberInput } from "./number-field";
 import { UIArcOTPField } from "./otp-field";
 import { UIArcPasswordField } from "./password-field";
 import { UIArcSelect } from "./select";
@@ -166,7 +167,7 @@ import { UIArcColorPicker } from "./color-picker";
 import { UIArcColorWell } from "./color-well";
 import { UIArcAccordion } from "./accordion";
 import { UIArcCollapsible } from "./collapsible";
-import { UIArcTabs } from "./tabs";
+import { UIArcTabs, UIArcTabsUnderline } from "./tabs";
 import { UIArcNavigationMenu } from "./navigation-menu";
 import { UIArcDialog } from "./dialog";
 import { UIArcAlertDialog } from "./alert-dialog";
@@ -272,6 +273,7 @@ export const UIArc = {
   Button: UIArcButton,
   Checkbox: UIArcCheckbox,
   TriStateCheckbox: UIArcTriStateCheckbox,
+  CheckboxState: UIArcCheckboxState,
   CheckboxGroup: UIArcCheckboxGroup,
   Switch: UIArcSwitch,
   Toggle: UIArcToggle,
@@ -285,6 +287,7 @@ export const UIArc = {
   Fieldset: UIArcFieldset,
   Form: UIArcForm,
   NumberField: UIArcNumberField,
+  NumberInput: UIArcNumberInput,
   OTPField: UIArcOTPField,
   PasswordField: UIArcPasswordField,
   Select: UIArcSelect,
@@ -301,6 +304,7 @@ export const UIArc = {
   Accordion: UIArcAccordion,
   Collapsible: UIArcCollapsible,
   Tabs: UIArcTabs,
+  TabsUnderline: UIArcTabsUnderline,
   NavigationMenu: UIArcNavigationMenu,
   Dialog: UIArcDialog,
   AlertDialog: UIArcAlertDialog,

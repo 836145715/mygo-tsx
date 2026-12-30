@@ -1,13 +1,17 @@
-import { Box, ButtonBase, Row, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl, useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessShortcutRecorderProps {
+export interface HeadlessShortcutRecorderProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   triggerStyle?: StyleSpec | (() => StyleSpec);
   valueStyle?: StyleSpec | (() => StyleSpec);
   actionStyle?: StyleSpec | (() => StyleSpec);
+  placeholderStyle?: StyleSpec | (() => StyleSpec);
+  promptStyle?: StyleSpec | (() => StyleSpec);
+  dotStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   value?: Reactive<string>;
   defaultValue?: string;
@@ -20,6 +24,8 @@ export interface HeadlessShortcutRecorderProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  /** Optional validator returning an error message to refuse a shortcut. */
+  validate?: (shortcut: string) => string | void;
   onChange?: (shortcut: string) => void;
   onRecordingChange?: (recording: boolean) => void;
 }
@@ -94,10 +100,12 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
     defaultValue: false,
     onChange: props.onRecordingChange,
   });
+  const refused = signal("");
   const recording = () => Boolean(recCtrl.read());
   const disabled = () => Boolean(readReactive(props.disabled, false));
   const toggle = () => {
     if (disabled()) return;
+    refused.set("");
     recCtrl.sync(!recording());
   };
   const onKeyDown = (e: EventPayload) => {
@@ -105,32 +113,53 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
       const key = String(e.key || "").toLowerCase();
       if (key === "enter" || key === "space") {
         toggle();
+        if (e.preventDefault) e.preventDefault();
       }
       return;
     }
     if (String(e.key || "").toLowerCase() === "escape") {
+      refused.set("");
       recCtrl.sync(false);
+      if (e.preventDefault) e.preventDefault();
       return;
     }
     const shortcut = formatShortcutEvent(e);
     if (!shortcut) return;
+    if (props.validate) {
+      const problem = props.validate(shortcut);
+      if (problem !== undefined && problem !== null && String(problem) !== "") {
+        refused.set(String(problem));
+        if (e.preventDefault) e.preventDefault();
+        return;
+      }
+    }
+    refused.set("");
     valueCtrl.sync(shortcut);
+    recCtrl.sync(false);
+  };
+  const stopRecording = () => {
+    refused.set("");
     recCtrl.sync(false);
   };
   const clear = () => {
     if (disabled()) return;
+    if (recording()) {
+      stopRecording();
+      return;
+    }
     valueCtrl.sync("");
   };
   const recordLabel = () => strOf(props.recordLabel || "Record shortcut");
-  const recordingLabel = () => strOf(props.recordingLabel || "Press keys");
-  const placeholder = () => strOf(props.placeholder || "Not set");
+  const recordingLabel = () => strOf(props.recordingLabel || "Press shortcut...");
+  const placeholder = () => strOf(props.placeholder || "Record shortcut");
   const clearLabel = () => strOf(props.clearLabel || "Clear shortcut");
-  const showClear = () => Boolean(props.clearable) && valueCtrl.read() !== "";
+  const showClear = () => Boolean(props.clearable) && !disabled() && (recording() || valueCtrl.read() !== "");
+  const actionLabel = () => (recording() ? "Cancel recording" : clearLabel());
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
       style={props.style}
       hidden={props.hidden}
-      key={props.key}
     >
       <Box
         role="button"
@@ -142,16 +171,24 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
         onClick={toggle}
         onKeyDown={onKeyDown}
       >
-        <Text style={{ noWrap: true }}>{() => (recording() ? recordingLabel() : recordLabel())}</Text>
+        <Show when={recording}>
+          <Box style={props.dotStyle} accessHidden />
+          <Text style={props.promptStyle}>
+            {() => refused.get() || recordingLabel()}
+          </Text>
+        </Show>
+        <Show when={() => !recording() && valueCtrl.read() !== ""}>
+          <Text style={props.valueStyle}>{() => valueCtrl.read()}</Text>
+        </Show>
+        <Show when={() => !recording() && valueCtrl.read() === ""}>
+          <Text style={props.placeholderStyle}>{() => placeholder()}</Text>
+        </Show>
       </Box>
-      <Text style={props.valueStyle}>
-        {() => valueCtrl.read() || placeholder()}
-      </Text>
       {props.clearable ? (
         <ButtonBase
-          label={clearLabel}
-          accessHidden={() => !showClear()}
+          label={actionLabel}
           disabled={props.disabled}
+          hidden={() => !showClear()}
           style={props.actionStyle}
           onClick={clear}
         >

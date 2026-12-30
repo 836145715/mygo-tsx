@@ -1,6 +1,6 @@
-import { Box, Show, Text } from "@mygo-tsx/core";
-import type { AnimationSpec } from "@mygo-tsx/core";
-import { TypeScale } from "../theme";
+import { Box, Row, Text } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
+import { mixOklab, TypeScale, type Tokens } from "../theme";
 import {
   HeadlessRadioGroup,
   type HeadlessRadioGroupProps,
@@ -8,15 +8,121 @@ import {
   type HeadlessRadioRenderState,
 } from "../headless/index";
 import { mergeStyle } from "../shared/style";
-import { uiarcOptionRow, uiarcSpring, uiarcTheme } from "./styles";
+import { checkRowStyle } from "./controls-helpers";
+import { radioDotStyle } from "./choices-helpers";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {}
+export interface UIArcRadioOption extends HeadlessRadioOption {
+  description?: string;
+  meta?: string;
+}
 
-function radioMotion(reduce: () => boolean, colors = false): AnimationSpec {
-  if (reduce()) {
-    return { duration: -1, colors, pose: true, opacity: colors };
+export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {
+  bordered?: boolean;
+  items?: UIArcRadioOption[];
+  renderItem?: HeadlessRadioGroupProps["renderItem"];
+}
+
+function indicator(t: Tokens, reduce: () => boolean, active: () => boolean) {
+  const on = () => active();
+  return (
+    <Box
+      style={() => {
+        const tk = t;
+        const red = reduce();
+        const isOn = active();
+        return {
+          direction: "horizontal",
+          align: "center",
+          justify: "center",
+          w: 18,
+          h: 18,
+          minW: 18,
+          minH: 18,
+          shrink: 0,
+          radius: 9,
+          borderWidth: 1,
+          borderColor: isOn ? tk.control.on : tk.borderStrong,
+          bg: isOn ? tk.control.on : "#00000000",
+          groupHover: { borderColor: isOn ? tk.control.on : tk.textMuted },
+          disabled: { borderColor: tk.border, bg: "#00000000" },
+          groupPressed: { scale: red ? 1 : 0.9 },
+          animate: {
+            spring: { duration: 260, bounce: 0 },
+            colors: true,
+            pose: true,
+          },
+        };
+      }}
+    >
+      <Box style={() => radioDotStyle(t, reduce(), on())} />
+    </Box>
+  );
+}
+
+function choiceText(
+  t: Tokens,
+  item: UIArcRadioOption,
+  selected: () => boolean
+) {
+  const labelColor = () => (selected() ? t.foreground : t.textSecondary);
+  if (item.description !== undefined && item.description !== "") {
+    return (
+      <Box style={{ direction: "vertical", gap: 2, minW: 0, grow: 1, align: "start" }}>
+        <Text
+          style={() => ({
+            fg: labelColor(),
+            fontSize: TypeScale.sm,
+            fontWeight: TypeScale.labelWeight,
+            noWrap: false,
+          })}
+        >
+          {item.label}
+        </Text>
+        <Text
+          style={() => ({
+            fg: t.textSecondary,
+            fontSize: TypeScale.xs,
+            noWrap: false,
+          })}
+        >
+          {item.description}
+        </Text>
+      </Box>
+    );
   }
-  return { spring: uiarcSpring("snappy"), colors, pose: true, ...(colors ? { opacity: true } : {}) };
+  const label = (
+    <Text
+      style={() => ({
+        fg: labelColor(),
+        fontSize: TypeScale.sm,
+        noWrap: true,
+      })}
+    >
+      {item.label}
+    </Text>
+  );
+  if (item.meta !== undefined && item.meta !== "") {
+    return (
+      <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+        {label}
+        <Box style={{ grow: 1 }} />
+        <Text
+          style={() => ({
+            fg: labelColor(),
+            fontSize: TypeScale.sm,
+            fontWeight: TypeScale.labelWeight,
+            fontFeatures: "tnum",
+            noWrap: true,
+            shrink: 0,
+          })}
+        >
+          {item.meta}
+        </Text>
+      </Row>
+    );
+  }
+  return label;
 }
 
 /** UIArc RadioGroup built on HeadlessRadioGroup with 18px Control ring + 7px dot. */
@@ -25,74 +131,83 @@ export function UIArcRadioGroup(
 ): unknown {
   const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "vertical";
-  const baseStyle = () => {
-    const row = uiarcOptionRow(t(), reduce());
-    return {
-      direction: orientation === "horizontal" ? ("horizontal" as const) : ("vertical" as const),
-      align: orientation === "horizontal" ? ("center" as const) : ("start" as const),
-      alignSelf: "start" as const,
-      gap: 8,
-      w: "fit" as const,
-      animate: row.animate,
-    };
-  };
+  const bordered = Boolean(props.bordered);
+  const baseStyle = (): StyleSpec => ({
+    direction: orientation === "horizontal" ? "horizontal" : "vertical",
+    align: orientation === "horizontal" ? "center" : "start",
+    alignSelf: "start",
+    gap: 8,
+    w: "fit",
+  });
   const style = mergeStyle(baseStyle, props.style);
   const itemStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
+    (): StyleSpec =>
+      bordered
+        ? {
+            w: "fill",
+            h: "fit",
+            p: 0,
+            borderWidth: 0,
+            bg: "#00000000",
+            shrink: 0,
+            alignSelf: "start",
+          }
+        : {
+            ...checkRowStyle(),
+            w: "fit",
+            alignSelf: "start",
+          },
     props.itemStyle
   );
   const renderItem =
     props.renderItem ||
-    ((item: HeadlessRadioOption, state: HeadlessRadioRenderState) => (
-      <>
-        <Box
+    ((rawItem: HeadlessRadioOption, state: HeadlessRadioRenderState) => {
+      const item = rawItem as UIArcRadioOption;
+      if (!bordered) {
+        return (
+          <>
+            {indicator(t(), reduce, state.selected)}
+            {choiceText(t(), item, state.selected)}
+          </>
+        );
+      }
+      return (
+        <Row
           style={() => {
             const tk = t();
             const on = state.selected();
             return {
-              w: 18,
-              h: 18,
-              radius: 9,
-              p: 3,
+              direction: "horizontal",
               align: "center",
-              justify: "center",
-              shrink: 0,
+              w: "fill",
+              minW: 0,
+              py: 12,
+              px: 12,
+              gap: 12,
+              radius: 18,
               borderWidth: 1,
-              borderColor: on ? tk.control.on : tk.borderStrong,
-              bg: on ? tk.control.on : "#00000000",
-              groupHover: { borderColor: on ? tk.control.on : tk.textMuted },
-              groupPressed: { scale: reduce() ? 1 : 0.9 },
-              disabled: { borderColor: tk.border },
-              animate: radioMotion(reduce, true),
+              borderColor: on ? tk.control.on : tk.border,
+              bg: on ? mixOklab(tk.surface, tk.control.on, 0.05) : tk.surface,
+              fg: on ? tk.foreground : tk.textSecondary,
+              hover: {
+                bg: on ? mixOklab(tk.surface, tk.control.on, 0.05) : tk.surfaceMuted,
+                fg: tk.foreground,
+              },
+              groupPressed: { bg: tk.surfaceMuted },
+              animate: {
+                spring: { duration: 260, bounce: 0 },
+                colors: true,
+                shadow: true,
+                pose: true,
+              },
             };
           }}
         >
-          <Show when={state.selected}>
-            <Box
-              style={() => ({
-                w: 7,
-                h: 7,
-                radius: 3.5,
-                bg: t().control.glyph,
-                enter: { scale: 0 },
-                exit: { scale: 0 },
-                animate: radioMotion(reduce),
-              })}
-            />
-          </Show>
-        </Box>
-        <Text
-          style={() => ({
-            fg: state.selected() ? t().foreground : t().textSecondary,
-            fontSize: TypeScale.sm,
-            noWrap: true,
-            animate: { colors: true },
-          })}
-        >
-          {item.label}
-        </Text>
-      </>
-    ));
+          {indicator(t(), reduce, state.selected)}
+          {choiceText(t(), item, state.selected)}
+        </Row>
+      );
+    });
   const items = props.items || [];
   return (
     <HeadlessRadioGroup

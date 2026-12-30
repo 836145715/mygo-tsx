@@ -1,15 +1,15 @@
 import { Column, Row } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { mergeStyle } from "../../shared/style";
 
-export interface HeadlessToolbarProps {
+export interface HeadlessToolbarProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   orientation?: "horizontal" | "vertical";
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
-  /** Accepted for API parity; MyGo FocusGroup currently wraps by default. */
   noLoop?: boolean;
   children?: unknown;
 }
@@ -23,6 +23,7 @@ export function HeadlessToolbar(props: HeadlessToolbarProps = {}): unknown {
     gap: 4,
   });
   const common = {
+    ...ariaProps(props as Record<string, unknown>),
     role: "toolbar",
     orientation,
     focusGroup: orientation,
@@ -37,6 +38,3 @@ export function HeadlessToolbar(props: HeadlessToolbarProps = {}): unknown {
   }
   return <Row {...common}>{props.children}</Row>;
 }
-
-// Export a convenience namespace object for <Headless.Button> style use in
-// plain TSX if desired (JSX member expressions call the functions directly).

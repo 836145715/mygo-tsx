@@ -7,22 +7,35 @@ import {
   type HeadlessCheckboxOption,
 } from "../headless/index";
 import { mergeStyle } from "../shared/style";
-import { checkboxMark } from "./checkbox-parts";
-import { uiarcOptionRow, uiarcTheme } from "./styles";
+import { checkboxLabel, checkboxMark } from "./checkbox-parts";
+import { checkRowStyle } from "./controls-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
 
-/** UIArc CheckboxGroup: mixed parent + indented checkbox items. */
+/** UIArc CheckboxGroup: mixed parent + 27px indented checkbox items. */
 export function UIArcCheckboxGroup(
   props: UIArcCheckboxGroupProps
 ): unknown {
   const { t, reduce } = uiarcTheme();
-  const parentStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
-    props.parentStyle
+  const groupStyle = mergeStyle(
+    () => ({
+      direction: "vertical",
+      align: "start",
+      alignSelf: "start",
+      gap: 4,
+      minW: 0,
+    }),
+    props.style
   );
+  const parentStyle = mergeStyle(() => checkRowStyle(), props.parentStyle);
   const itemStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce(), { alignSelf: "start" }),
+    () => ({
+      ...checkRowStyle(),
+      align: props.items.some((it) => it.description !== undefined && it.description !== "")
+        ? "start"
+        : "center",
+    }),
     props.itemStyle
   );
   const renderParent =
@@ -30,7 +43,14 @@ export function UIArcCheckboxGroup(
     ((state: HeadlessCheckboxGroupState) => (
       <>
         {checkboxMark(t, reduce, state.all, state.mixed)}
-        <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
+        <Text
+          style={() => ({
+            fg: t().foreground,
+            fontSize: TypeScale.sm,
+            fontWeight: TypeScale.bodyWeight,
+            noWrap: false,
+          })}
+        >
           {props.parentLabel || "All"}
         </Text>
       </>
@@ -40,23 +60,31 @@ export function UIArcCheckboxGroup(
     ((
       item: HeadlessCheckboxOption,
       state: HeadlessCheckboxGroupState & { checked: () => boolean }
-    ) => (
-      <>
-        {checkboxMark(t, reduce, state.checked, () => false)}
-        <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
-          {item.label}
-        </Text>
-      </>
-    ));
+    ) => {
+      const description = item.description !== undefined ? () => String(item.description) : undefined;
+      return (
+        <>
+          {checkboxMark(
+            t,
+            reduce,
+            state.checked,
+            () => false,
+            undefined,
+            description !== undefined
+          )}
+          {checkboxLabel(() => item.label, description, t)}
+        </>
+      );
+    });
   return (
     <HeadlessCheckboxGroup
       {...props}
-      style={props.style}
+      style={groupStyle}
       parentStyle={parentStyle}
       itemStyle={itemStyle}
       renderParent={renderParent}
       renderItem={renderItem}
-      indent={props.indent === undefined ? 18 : props.indent}
+      indent={props.indent === undefined ? 27 : props.indent}
     />
   );
 }

@@ -1,9 +1,15 @@
-import { ButtonBase, Row, Text } from "@mygo-tsx/core";
+import { ButtonBase, Row, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
-export interface HeadlessRatingProps {
+export interface HeadlessRatingInfo {
+  value: number;
+  hover: number;
+}
+
+export interface HeadlessRatingProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   starStyle?: StyleSpec | (() => StyleSpec);
   valueStyle?: StyleSpec | (() => StyleSpec);
@@ -17,7 +23,11 @@ export interface HeadlessRatingProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (value: number) => void;
-  renderStar?: (index: number, active: () => boolean) => unknown;
+  renderStar?: (
+    index: number,
+    active: () => boolean,
+    info?: () => HeadlessRatingInfo
+  ) => unknown;
 }
 
 function clampRating(n: number, max: number): number {
@@ -30,10 +40,10 @@ function clampRating(n: number, max: number): number {
 
 /**
  * Star rating group: 1..max focusable star buttons with a controlled or
- * uncontrolled numeric value. Clicking/activating a star selects it; when
- * `allowClear` is set, activating the current value clears it to 0.
+ * uncontrolled numeric value and reactive hover preview state.
  */
 export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
+  const hover = signal(-1);
   const max = () => {
     const raw = Number(readReactive(props.max, 5));
     return Number.isFinite(raw) ? Math.max(1, Math.min(10, Math.floor(raw))) : 5;
@@ -56,15 +66,16 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
   const labelText = () => strOf(props.label || "Rating");
   return (
     <Row
+      {...ariaProps(props as Record<string, unknown>)}
       role="group"
       label={labelText}
       style={props.style}
       disabled={props.disabled}
       hidden={props.hidden}
-      key={props.key}
     >
       {stars.map((index) => {
         const active = () => current() >= index;
+        const info = () => ({ value: current(), hover: hover.get() });
         return (
           <ButtonBase
             key={index}
@@ -72,10 +83,16 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
             checked={active}
             disabled={props.disabled || props.readOnly || undefined}
             style={props.starStyle}
+            onPointerEnter={() => {
+              if (!Boolean(readReactive(props.disabled, false))) hover.set(index);
+            }}
+            onPointerLeave={() => {
+              if (hover.peek() === index) hover.set(-1);
+            }}
             onClick={() => choose(index)}
           >
             {props.renderStar ? (
-              props.renderStar(index, active)
+              props.renderStar(index, active, info)
             ) : (
               <Text style={props.valueStyle}>{() => (active() ? "★" : "☆")}</Text>
             )}

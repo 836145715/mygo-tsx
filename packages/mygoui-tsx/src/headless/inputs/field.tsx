@@ -1,10 +1,12 @@
 import { Column, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
+import { FieldContext } from "../../shared/field-context";
 import { useStringControl, type ValueControlModel } from "../hooks";
-import { strOf } from "../../shared/reactive";
+import { readReactive, strOf } from "../../shared/reactive";
 import { HeadlessInput } from "./input";
 
-export interface HeadlessFieldProps {
+export interface HeadlessFieldProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   description?: Reactive<string>;
@@ -21,6 +23,10 @@ export interface HeadlessFieldProps {
   descriptionStyle?: StyleSpec | (() => StyleSpec);
   controlStyle?: StyleSpec | (() => StyleSpec);
   errorStyle?: StyleSpec | (() => StyleSpec);
+  /** Optional touched gate; when supplied, errors only show after touch. */
+  touched?: Reactive<boolean>;
+  /** Called when the default editor loses focus (touch). */
+  onTouch?: () => void;
   onChange?: (value: string) => void;
   /** Override the default editor; receives the controlled input model. */
   control?: (model: ValueControlModel<string>) => unknown;
@@ -29,8 +35,8 @@ export interface HeadlessFieldProps {
 
 /**
  * Connects a visible label, optional description, one editor and inline
- * validation feedback in a named group. Native editors get the field label;
- * MyGo has no LabelledBy binding yet (G15), so association is name-based.
+ * validation feedback in a named group. Native editors get the field label
+ * and generic ARIA props; touched gating is opt-in through `touched`.
  */
 export function HeadlessField(props: HeadlessFieldProps = {}): unknown {
   const ctrl = useStringControl({
@@ -38,7 +44,12 @@ export function HeadlessField(props: HeadlessFieldProps = {}): unknown {
     defaultValue: props.defaultValue,
     onChange: props.onChange,
   });
+  const touched = (): boolean => {
+    if (props.touched === undefined) return true;
+    return Boolean(readReactive(props.touched, false));
+  };
   const errorText = (): string => {
+    if (!touched()) return "";
     if (props.error !== undefined) {
       const e = strOf(props.error);
       if (e !== "") return e;
@@ -53,40 +64,52 @@ export function HeadlessField(props: HeadlessFieldProps = {}): unknown {
     return "";
   };
   const invalid = () => errorText() !== "";
+  const touch = () => {
+    if (props.onTouch) props.onTouch();
+  };
+  const ctx = { invalid, touch };
   const control = () => {
     if (typeof props.control === "function") return props.control(ctrl);
     if (props.children !== undefined) return props.children;
     return (
       <HeadlessInput
+        {...ariaProps(props as Record<string, unknown>)}
         label={props.label}
         placeholder={props.placeholder}
         value={ctrl.read}
         disabled={props.disabled}
+        invalid={invalid}
+        error={errorText}
         style={props.controlStyle}
         onChange={(v) => ctrl.sync(v)}
+        onFocusChange={(e: EventPayload) => {
+          if (e.value === false) touch();
+        }}
       />
     );
   };
   return (
-    <Column
-      label={props.label}
-      role="group"
-      style={props.style}
-      hidden={props.hidden}
-      key={props.key}
-    >
-      {props.label !== undefined ? (
-        <Text style={props.labelStyle}>{() => strOf(props.label)}</Text>
-      ) : null}
-      {props.description !== undefined ? (
-        <Text style={props.descriptionStyle}>{() => strOf(props.description)}</Text>
-      ) : null}
-      {control()}
-      <Show when={invalid}>
-        <Text role="alert" style={props.errorStyle}>
-          {() => errorText()}
-        </Text>
-      </Show>
-    </Column>
+    <FieldContext.Provider value={ctx}>
+      <Column
+        {...ariaProps(props as Record<string, unknown>)}
+        label={props.label}
+        role="group"
+        style={props.style}
+        hidden={props.hidden}
+      >
+        {props.label !== undefined ? (
+          <Text style={props.labelStyle}>{() => strOf(props.label)}</Text>
+        ) : null}
+        {props.description !== undefined ? (
+          <Text style={props.descriptionStyle}>{() => strOf(props.description)}</Text>
+        ) : null}
+        {control()}
+        <Show when={invalid}>
+          <Text role="alert" style={props.errorStyle}>
+            {() => errorText()}
+          </Text>
+        </Show>
+      </Column>
+    </FieldContext.Provider>
   );
 }

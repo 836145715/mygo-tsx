@@ -7,7 +7,8 @@ import {
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { checkboxLabel, checkboxMark } from "./checkbox-parts";
-import { uiarcOptionRow, uiarcTheme } from "./styles";
+import { checkRowStyle } from "./controls-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcCheckboxProps extends HeadlessCheckboxProps {
   description?: Reactive<string>;
@@ -18,8 +19,12 @@ export interface UIArcCheckboxProps extends HeadlessCheckboxProps {
 /** UIArc Checkbox built on HeadlessCheckbox. */
 export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const hasDescription = (): boolean => props.description !== undefined;
   const rowStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
+    () => ({
+      ...checkRowStyle(),
+      align: hasDescription() ? "start" : "center",
+    }),
     props.style
   );
   const label = () => strOf(props.label);
@@ -32,7 +37,14 @@ export function UIArcCheckbox(props: UIArcCheckboxProps = {}): unknown {
       ? props.children
       : (state: HeadlessControlState) => (
         <>
-          {checkboxMark(t, reduce, state.checked, state.mixed, props.markLabel)}
+          {checkboxMark(
+            t,
+            reduce,
+            state.checked,
+            state.mixed,
+            props.markLabel,
+            hasDescription()
+          )}
           {checkboxLabel(label, description, t)}
         </>
       );

@@ -1,59 +1,64 @@
-import { Column, Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessPasswordField,
   type HeadlessPasswordFieldProps,
 } from "../headless/inputs/index";
-import { strOf } from "../shared/reactive";
+import { useFieldContext } from "../shared/field-context";
+import { boolOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { Radii } from "../theme";
+import { uiarcReduce } from "./controls-helpers";
 import { UIArcIcon, UIARC_ICONS } from "./icons";
-import { uiarcFieldLabelStyle, uiarcIconButton, uiarcMotion, uiarcTheme } from "./styles";
+import {
+  shellIconButtonFace,
+  uiarcShellBoxFace,
+  uiarcShellEditorStyle,
+} from "./inputs-helpers";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcPasswordFieldProps extends HeadlessPasswordFieldProps {}
 
-/** UIArc password field: masked editor with a ghost eye reveal toggle. */
+/** UIArc password field: 44/r18 shell with 30px r12 eye reveal toggle. */
 export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const field = useFieldContext();
+  const invalid = (): boolean => {
+    if (props.invalid !== undefined) return boolOf(props.invalid);
+    return field.invalid();
+  };
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 0,
-      direction: "horizontal",
-      align: "center",
-      h: 38,
-      minH: 38,
-      radius: 10,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      pr: 3,
-      hover: { borderColor: t().borderStrong },
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec =>
+      uiarcShellBoxFace(t(), uiarcReduce(reduce), invalid(), {
+        direction: "horizontal",
+        align: "center",
+        pr: 6,
+        pl: 12,
+        py: 0,
+        gap: 6,
+      }),
     props.style
   );
   const inputStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      grow: 1,
-      h: 34,
-      minH: 34,
-      px: 11,
-      py: 0,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().foreground,
-      placeholderColor: t().textMuted,
-      fontSize: TypeScale.sm,
-      cursor: "text",
-    }),
+    (): StyleSpec => uiarcShellEditorStyle(t(), { px: 0, py: 0 }),
     props.inputStyle
   );
   const toggleStyle = mergeStyle(
-    () => uiarcIconButton(t(), reduce()),
+    (): StyleSpec =>
+      shellIconButtonFace(t(), uiarcReduce(reduce), {
+        w: 30,
+        h: 30,
+        minW: 30,
+        minH: 30,
+        radius: Radii.control - 6,
+        animate: {
+          spring: { duration: 260, bounce: 0 },
+          colors: true,
+          pose: true,
+          shadow: true,
+        },
+        pressed: { scale: uiarcReduce(reduce) ? 1 : 0.94 },
+        checked: { fg: t().foreground },
+      }),
     props.toggleStyle
   );
   const toggle =
@@ -62,27 +67,21 @@ export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown
       <UIArcIcon
         svg={() => (revealed() ? UIARC_ICONS.EyeOff : UIARC_ICONS.Eye)}
         size={16}
-        tone="muted"
+        accessHidden
       />
     ));
-  const field = (
+  return (
     <HeadlessPasswordField
       {...props}
+      invalid={invalid}
       style={style}
       inputStyle={inputStyle}
       toggleStyle={toggleStyle}
       toggle={toggle}
+      onFocusChange={(e) => {
+        if (e.value === false) field.touch();
+        if (props.onFocusChange) props.onFocusChange(e);
+      }}
     />
-  );
-  const label = () => strOf(props.label);
-  return (
-    <Column style={{ w: "fill", minW: 0, gap: 6 }}>
-      {props.label !== undefined ? (
-        <Text style={() => uiarcFieldLabelStyle(t())}>
-          {label}
-        </Text>
-      ) : null}
-      {field}
-    </Column>
   );
 }

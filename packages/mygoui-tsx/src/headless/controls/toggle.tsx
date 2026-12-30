@@ -1,11 +1,12 @@
 import { ToggleBase } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useBoolControl } from "../hooks";
 import type { HeadlessControlState } from "../types";
 import { isDisabled } from "../../shared/reactive";
 import { renderChildren } from "../../shared/render";
 
-export interface HeadlessToggleProps {
+export interface HeadlessToggleProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
@@ -33,13 +34,13 @@ export function HeadlessToggle(props: HeadlessToggleProps = {}): unknown {
   };
   return (
     <ToggleBase
+      {...ariaProps(props as Record<string, unknown>)}
       style={props.style}
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
       checked={read}
       onChange={(e: EventPayload<boolean>) => sync(Boolean(e.value))}
-      key={props.key}
     >
       {renderChildren(props.children, state)}
     </ToggleBase>
