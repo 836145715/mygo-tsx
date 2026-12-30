@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -36,20 +37,29 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 	t.Run("virtual-grid", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "virtual-grid")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("virtual-grid offset: 0") && tt.HasExactText("Tile 1")
+			return tt.HasExactText("grid · 4 columns · 1 selected") &&
+				tt.HasExactText("asset-001.fig") && tt.HasExactText("QuickPreview")
 		}, "virtual-grid mount")
-		if _, ok := tt.AccessByRole(ui.RoleGrid, "Virtual grid"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleGrid, "Workspace files"); !ok {
 			t.Fatalf("virtual grid role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Focus("Virtual grid"); err != nil {
+		if err := tt.Focus("Workspace files"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyPageDown)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("virtual-grid offset: 168") &&
-				tt.HasExactText("Tile 10") &&
-				!tt.HasExactText("Tile 1")
+			return tt.HasExactText("virtual-grid offset: 288") &&
+				tt.HasExactText("asset-013.fig") &&
+				!tt.HasExactText("asset-003.md")
 		}, "virtual-grid page down")
+		clickAccess(t, tt, ins, ui.RoleButton, "List view")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("list · 1 column · 1 selected")
+		}, "virtual-grid list density")
+		clickAccess(t, tt, ins, ui.RoleButton, "Grid view")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("grid · 4 columns · 1 selected")
+		}, "virtual-grid grid density")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -220,56 +230,118 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 	t.Run("uiarc-tree-view", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:tree-view")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-tree: src / expanded: src")
+			return tt.HasExactText("mygoui") && tt.HasExactText("chrome.go") && tt.HasExactText("titlebar.go")
 		}, "uiarc tree mount")
-		if err := tt.Click("Expand docs"); err != nil {
+		if _, ok := tt.AccessByRole(ui.RoleTree, "Repository tree"); !ok {
+			t.Fatalf("uiarc tree role missing; access=%v", tt.AccessAll())
+		}
+		if err := tt.Click("chrome.go"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-tree: src / expanded: src,docs")
-		}, "uiarc tree expand")
-		if err := tt.Click("README.md"); err != nil {
+			_, ok := tt.AccessByRole(ui.RoleTreeItem, "chrome.go")
+			return ok
+		}, "uiarc tree select")
+		// Keyboard collapse internal hides its nested gallery children.
+		if err := tt.Focus("internal"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-tree: readme / expanded: src,docs")
-		}, "uiarc tree selection")
+		tt.Key(0, ui.KeyLeft)
+		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("chrome.go") }, "uiarc tree keyboard collapse")
+		tt.Key(0, ui.KeyRight)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("chrome.go") }, "uiarc tree keyboard expand")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-tree-table", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:tree-table")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tree-table: src / expanded: src") &&
-				tt.HasExactText("Name") && tt.HasExactText("4 KB")
+			return tt.HasExactText("Platform") && tt.HasExactText("API gateway") &&
+				tt.HasExactText("api-prod") && tt.HasExactText("Select rows to total their spend")
 		}, "uiarc tree table mount")
-		if err := tt.Click("Expand docs"); err != nil {
+		if _, ok := tt.AccessByRole(ui.RoleGrid, "Service spend tree"); !ok {
+			t.Fatalf("uiarc tree table grid role missing; access=%v", tt.AccessAll())
+		}
+		if tt.HasExactText("warehouse-pg") {
+			t.Fatalf("collapsed Data branch should hide warehouse-pg")
+		}
+		clickAccess(t, tt, ins, ui.RoleButton, "Select api-prod")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("1 service(s) selected · $1,840/mo")
+		}, "uiarc tree table leaf selection summary")
+		clickAccess(t, tt, ins, ui.RoleButton, "Select API gateway")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("2 service(s) selected · $2,150/mo")
+		}, "uiarc tree table tri-state subtree selection")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "Select all rows")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("9 service(s) selected · $9,835/mo")
+		}, "uiarc tree table select all")
+		clickAccess(t, tt, ins, ui.RoleButton, "Clear")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Select rows to total their spend")
+		}, "uiarc tree table clear selection")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "Monthly")
+		waitGallery(t, tt, ins, func() bool {
+			growth, okG := tt.Find("Growth")
+			platform, okP := tt.Find("Platform")
+			return okG && okP && growth.Y < platform.Y
+		}, "uiarc tree table sort ascending by Monthly")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "Monthly")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "Monthly")
+		clickAccess(t, tt, ins, ui.RoleButton, "Reset")
+		waitGallery(t, tt, ins, func() bool {
+			platform, okP := tt.Find("Platform")
+			growth, okG := tt.Find("Growth")
+			return okP && okG && platform.Y < growth.Y && !tt.HasExactText("warehouse-pg")
+		}, "uiarc tree table reset restores expansion and sort")
+		clickAccess(t, tt, ins, ui.RoleButton, "Expand or collapse all")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("warehouse-pg") }, "uiarc tree table expand all")
+		clickAccess(t, tt, ins, ui.RoleButton, "Expand or collapse all")
+		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("warehouse-pg") }, "uiarc tree table collapse all")
+		clickAccess(t, tt, ins, ui.RoleButton, "Reset")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("api-prod") }, "uiarc tree table reset")
+		if err := tt.Focus("Service spend tree"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tree-table: src / expanded: src,docs")
-		}, "uiarc tree table expand")
-		if err := tt.Click("README.md"); err != nil {
-			t.Fatal(err)
+		if !tt.Focused("Service spend tree") {
+			t.Fatalf("tree table grid did not take focus; focused=%v", tt.Focused("Service spend tree"))
 		}
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeySpace)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tree-table: readme / expanded: src,docs")
-		}, "uiarc tree table select")
+			return tt.HasExactText("5 service(s) selected · $4,450/mo")
+		}, "uiarc tree table keyboard space selects focused subtree")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-virtual-list", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:virtual-list")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-virtual-list offset: 0") && tt.HasExactText("Entry 1 · styled virtual row")
+			return tt.HasExactText("Deployment #00001") && tt.HasExactText("Jump to #5000") &&
+				tt.HasExactText("Ready")
 		}, "uiarc virtual list mount")
-		if err := tt.Focus("UIArc virtual list"); err != nil {
+		if _, ok := tt.AccessByRole(ui.RoleList, "Virtual rows"); !ok {
+			t.Fatalf("uiarc virtual list role missing; access=%v", tt.AccessAll())
+		}
+		clickAccess(t, tt, ins, ui.RoleButton, "Jump to #5000")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Deployment #05000") && !tt.HasExactText("Deployment #00001")
+		}, "uiarc virtual list jump to 5000")
+		clickAccess(t, tt, ins, ui.RoleButton, "Jump to end")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Deployment #10000")
+		}, "uiarc virtual list jump to end")
+		clickAccess(t, tt, ins, ui.RoleButton, "Jump to top")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Deployment #00001")
+		}, "uiarc virtual list jump to top")
+		if err := tt.Focus("Virtual rows"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyPageDown)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-virtual-list offset: 160") &&
-				tt.HasExactText("Entry 6 · styled virtual row")
+			return tt.HasExactText("Deployment #00007")
 		}, "uiarc virtual list page down")
 		closeLabPage(t, ins, tt)
 	})
@@ -277,139 +349,178 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 	t.Run("uiarc-reorderable-list", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:reorderable-list")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-reorder: design,build,ship")
+			return tt.HasExactText("uiarc-reorder: audit,titlebar,stage,retina") &&
+				tt.HasExactText("Audit tokens") && tt.HasExactText("01") && tt.HasExactText("04")
 		}, "uiarc reorder mount")
-		if err := tt.Click("Move Build pipeline up"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-reorder: build,design,ship")
-		}, "uiarc reorder move up")
-		if err := tt.Focus("Drag Design review"); err != nil {
+		if err := tt.Focus("Drag Unify titlebar chrome"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyEnd)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-reorder: build,ship,design")
+			return tt.HasExactText("uiarc-reorder: audit,stage,retina,titlebar")
 		}, "uiarc reorder keyboard end")
+		handle, ok := tt.Find("Drag Audit tokens")
+		if !ok {
+			t.Fatalf("uiarc reorder handle missing")
+		}
+		tt.Drag(
+			ui.Point{X: handle.Center().X, Y: handle.Center().Y},
+			ui.Point{X: handle.Center().X, Y: handle.Center().Y + 56},
+		)
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("uiarc-reorder: stage,audit,retina,titlebar")
+		}, "uiarc reorder pointer drag")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-data-table", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:data-table")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("data-table: sort=none selected=none") && tt.HasExactText("Ada")
+			return tt.HasExactText("Record 00001") && tt.HasExactText("Record 00002")
 		}, "uiarc data table mount")
-		if err := tt.Click("Score"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleGrid, "Records"); !ok {
+			t.Fatalf("uiarc data table grid role missing; access=%v", tt.AccessAll())
 		}
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("data-table: sort=score:asc selected=none")
-		}, "uiarc data table sort")
-		if err := tt.Click("Select ben"); err != nil {
-			t.Fatal(err)
-		}
+			a, okA := tt.Find("Record 00001")
+			b, okB := tt.Find("Record 00002")
+			return okA && okB && a.Y < b.Y
+		}, "uiarc data table sort ascending")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("data-table: sort=score:asc selected=ben")
-		}, "uiarc data table select")
-		if err := tt.Click("Table loading"); err != nil {
-			t.Fatal(err)
-		}
+			a, okA := tt.Find("Record 00040")
+			b, okB := tt.Find("Record 00039")
+			return okA && okB && a.Y < b.Y
+		}, "uiarc data table sort descending")
+		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Loading...")
-		}, "uiarc data table loading")
-		if err := tt.Click("Table loading"); err != nil {
-			t.Fatal(err)
-		}
-		if err := tt.Click("Table empty"); err != nil {
-			t.Fatal(err)
-		}
+			a, okA := tt.Find("Record 00001")
+			b, okB := tt.Find("Record 00002")
+			return okA && okB && a.Y < b.Y
+		}, "uiarc data table sort cleared")
+		clickAccess(t, tt, ins, ui.RoleButton, "First row")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("No rows")
-		}, "uiarc data table empty")
+			return tt.HasExactText("Record 00001") && !tt.HasExactText("Record 00002")
+		}, "uiarc data table first row filter")
+		clickAccess(t, tt, ins, ui.RoleButton, "Last row")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Record 00040") && !tt.HasExactText("Record 00001")
+		}, "uiarc data table last row filter")
+		clickAccess(t, tt, ins, ui.RoleButton, "Edit Record 00040")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Edit record 40")
+			return ok
+		}, "uiarc data table inline edit input")
+		if err := tt.Focus("Edit record 40"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("X")
+		clickAccess(t, tt, ins, ui.RoleButton, "Save")
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "Record 00040X")
+		}, "uiarc data table inline edit saved")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("filter-toolbar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:filter-toolbar")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filter-toolbar: q=- filters=none sort=recent")
+			return tt.HasExactText("filter-toolbar: q=- filters=status") &&
+				tt.HasExactText("Status") && tt.HasExactText("Active") &&
+				tt.HasExactText("1 filter(s) active") && tt.HasExactText("Add filter")
 		}, "filter toolbar mount")
-		if err := tt.Focus("Filter toolbar search"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Service filters"); !ok {
+			t.Fatalf("filter toolbar group role missing; access=%v", tt.AccessAll())
 		}
-		tt.Type("grid")
+		clickAccess(t, tt, ins, ui.RoleButton, "Remove Status")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filter-toolbar: q=grid filters=none sort=recent")
-		}, "filter toolbar query")
-		if err := tt.Click("Engineering"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filter-toolbar: q=grid filters=Engineering sort=recent")
-		}, "filter toolbar chip")
-		if err := tt.Click("Sort"); err != nil {
+			return tt.HasExactText("filter-toolbar: q=- filters=none") && tt.HasExactText("0 filter(s) active")
+		}, "filter toolbar remove chip")
+		if err := tt.Click("Add filter"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filter-toolbar: q=grid filters=Engineering sort=title") &&
-				tt.HasExactText("Sort: A-Z")
-		}, "filter toolbar sort")
-		if err := tt.Click("Clear filters"); err != nil {
+			_, ok := tt.AccessByRole(ui.RoleButton, "Region")
+			return ok
+		}, "filter toolbar add popover fields")
+		clickAccess(t, tt, ins, ui.RoleButton, "Status")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleButton, "Archived")
+			return ok
+		}, "filter toolbar add popover options")
+		clickAccess(t, tt, ins, ui.RoleButton, "Paused")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("filter-toolbar: q=- filters=status") &&
+				tt.HasExactText("Paused") && tt.HasExactText("1 filter(s) active")
+		}, "filter toolbar add option chip")
+		if err := tt.Focus("Search"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Type("api")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filter-toolbar: q=- filters=none sort=title")
-		}, "filter toolbar clear")
+			return tt.HasExactText("filter-toolbar: q=api filters=status")
+		}, "filter toolbar search")
+		clickAccess(t, tt, ins, ui.RoleButton, "Clear all")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("filter-toolbar: q=- filters=none") && tt.HasExactText("0 filter(s) active")
+		}, "filter toolbar clear all")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("filterable-collection", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:filterable-collection")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filterable: q=- filters=none sort=name") &&
-				tt.HasExactText("Alpha Grid") && tt.HasExactText("Beta Chart") && tt.HasExactText("Gamma Docs")
+			return tt.HasExactText("filterable: q=- selected=TreeTable") &&
+				tt.HasExactText("TreeTable") && tt.HasExactText("DataTable") && tt.HasExactText("TitleBar")
 		}, "filterable collection mount")
-		if err := tt.Focus("Search collection"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleList, "Components"); !ok {
+			t.Fatalf("filterable listbox role missing; access=%v", tt.AccessAll())
 		}
-		tt.Type("Gamma")
+		clickAccess(t, tt, ins, ui.RoleListItem, "DataTable")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Gamma Docs") && !tt.HasExactText("Alpha Grid") && !tt.HasExactText("Beta Chart")
-		}, "filterable search")
-		if err := tt.Click("Clear filters"); err != nil {
+			return tt.HasExactText("filterable: q=- selected=DataTable")
+		}, "filterable selection click")
+		if err := tt.Focus("Components"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Alpha Grid") && tt.HasExactText("Gamma Docs")
-		}, "filterable clear search")
-		if err := tt.Click("Design"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Alpha Grid") && tt.HasExactText("Beta Chart") && !tt.HasExactText("Gamma Docs")
-		}, "filterable chip")
-		if err := tt.Click("Sort"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("filterable: q=- filters=Design sort=name-desc")
-		}, "filterable sort")
-		a, okA := tt.Find("Alpha Grid")
-		b, okB := tt.Find("Beta Chart")
-		if !okA || !okB || b.Y >= a.Y {
-			t.Fatalf("filterable sort order wrong: alpha=%v(%v) beta=%v(%v)", a, okA, b, okB)
-		}
-		if err := tt.Click("Clear filters"); err != nil {
-			t.Fatal(err)
-		}
-		if err := tt.Focus("Search collection"); err != nil {
+			return tt.HasExactText("filterable: q=- selected=FilterToolbar")
+		}, "filterable keyboard navigation")
+		if err := tt.Focus("Search components"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("zzz")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("No matching items")
-		}, "filterable empty")
+			return tt.HasExactText("No matching component") && !tt.HasExactText("TitleBar")
+		}, "filterable empty state")
+		for range 3 {
+			tt.Key(0, ui.KeyBackspace)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("filterable: q=- selected=FilterToolbar") && tt.HasExactText("TitleBar")
+		}, "filterable search cleared")
+		closeLabPage(t, ins, tt)
+	})
+
+	t.Run("uiarc-scroll-area", func(t *testing.T) {
+		ins, tt := openLabPage(t, uiPath, "uiarc:scroll-area")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Solid surface") && tt.HasExactText("Transparent") &&
+				tt.HasExactText("Review requested") && tt.HasExactText("Branch archived") &&
+				tt.HasExactText("09:12")
+		}, "uiarc scroll area mount")
+		before := tt.Image()
+		bufBefore := append([]byte(nil), before.Pix...)
+		if rect, ok := tt.Find("Solid surface activity"); ok {
+			tt.Scroll(ui.Point{X: rect.Center().X, Y: rect.Center().Y}, 0, 120)
+		}
+		tt.Frame()
+		after := tt.Image()
+		if bytes.Equal(bufBefore, after.Pix) {
+			t.Fatalf("scroll area wheel did not scroll its viewport")
+		}
 		closeLabPage(t, ins, tt)
 	})
 }
@@ -471,13 +582,36 @@ func TestGalleryCollectionPagesRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Combine nested tree rows with aligned column headers and cells.") &&
-			tt.HasExactText("tree-table: src / expanded: src")
+		return tt.HasExactText("A table with nested rows, tri-state selection, hierarchy-preserving sort, and lazy-loaded children.") &&
+			tt.HasExactText("Service spend tree") &&
+			tt.HasExactText("Select rows to total their spend")
 	}, "UIArc Tree table page")
-	if err := tt.Click("Expand docs"); err != nil {
+	clickAccess(t, tt, ins, ui.RoleButton, "Select api-prod")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("1 service(s) selected · $1,840/mo")
+	}, "UIArc Tree table selection from gallery")
+
+	// UIArc Scroll area now routes to its own page with the two faded frames.
+	if err := tt.Click("Clear filter"); err != nil {
 		t.Fatal(err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("tree-table: src / expanded: src,docs")
-	}, "UIArc Tree table expand from gallery")
+		_, ok := tt.Find("nav-line-chart")
+		return ok
+	}, "UIArc filter cleared after tree table")
+	if err := tt.Focus("Filter components"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Scroll area")
+	waitGallery(t, tt, ins, func() bool {
+		_, item := tt.Find("nav-scroll-area")
+		return item
+	}, "filtered UIArc Scroll area")
+	if err := tt.Click("nav-scroll-area"); err != nil {
+		t.Fatal(err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Edges fade only where there’s more to scroll. Try the same list on two backgrounds.") &&
+			tt.HasExactText("Solid surface") && tt.HasExactText("Transparent")
+	}, "UIArc Scroll area page")
 }

@@ -26,6 +26,10 @@ function created(type, pred = () => true) {
   return ops.find((o) => o.op === "createNode" && o.type === type && pred(o));
 }
 
+function allCreated(type, pred = () => true) {
+  return ops.filter((o) => o.op === "createNode" && o.type === type && pred(o));
+}
+
 function resolved(v) {
   return typeof v === "function" ? v() : v;
 }
@@ -34,28 +38,46 @@ function eventFor(node, event) {
   return ops.find((o) => o.op === "addEvent" && o.id === node.id && o.event === event);
 }
 
-function dispatchPointer(node, x) {
+function dispatchPointer(node, x, y = 40) {
   const ev = eventFor(node, "pointer") || eventFor(node, "pointermove");
   assert.ok(ev, "missing pointer listener on " + node.type);
   __dispatchEvent(
     ev.cbId,
-    JSON.stringify({ type: "pointer", target: node.id, kind: "move", button: 0, x, y: 40, windowX: x, windowY: 0, mods: [] })
+    JSON.stringify({ type: "pointer", target: node.id, kind: "move", button: 0, x, y, windowX: x, windowY: y, mods: [] })
   );
+  __flushForTests();
+}
+
+function dispatchKey(node, key) {
+  const ev = eventFor(node, "keydown");
+  assert.ok(ev, "missing keydown listener on " + node.type);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "keydown", target: node.id, key, mods: [] }));
+  __flushForTests();
+}
+
+function dispatchClick(node) {
+  const ev = eventFor(node, "click");
+  assert.ok(ev, "missing click listener on " + node.type);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "click", target: node.id }));
   __flushForTests();
 }
 
 function latestTextIncludes(needle) {
   for (let i = ops.length - 1; i >= 0; i--) {
     const o = ops[i];
+    if (o.op === "setProp" && o.key === "text" && typeof o.value === "string" && o.value.includes(needle)) {
+      return true;
+    }
     if (o.op === "createNode" && o.type === "Text") {
       const text = resolved(o.props.text);
       if (typeof text === "string" && text.includes(needle)) return true;
     }
-    if (o.op === "setProp" && o.key === "text" && typeof o.value === "string" && o.value.includes(needle)) {
-      return true;
-    }
   }
   return false;
+}
+
+function textNodesWith(txt) {
+  return allCreated("Text", (o) => resolved(o.props.text) === txt);
 }
 
 // UIArc namespace exposes the chart family.
@@ -63,203 +85,288 @@ for (const key of ["LineChart", "BarChart", "DonutChart", "Sparkline", "Gauge", 
   assert.equal(typeof UIArc[key], "function", "UIArc." + key + " missing");
 }
 
-// Line chart: multi-series paths, legend, pointer selection and empty state.
+// Line chart: reference data/series API, interactive legend, keyboard scrub and tooltip.
 {
   reset();
-  const series = signal([
-    { name: "Revenue", values: [42, 48, 55], area: true },
-    { name: "Forecast", values: [40, 44, 50] },
-  ]);
-  let selected = -1;
+  const data = [
+    { label: "Mon, May 5", axisLabel: "May 5", values: { requests: 1420, cached: 980 } },
+    { label: "Tue, May 6", axisLabel: "May 6", values: { requests: 1860, cached: 1240 } },
+    { label: "Wed, May 7", axisLabel: "May 7", values: { requests: 1690, cached: 1180 } },
+  ];
+  const series = [
+    { key: "requests", label: "Total traffic" },
+    { key: "cached", label: "Cache hits", dashed: true },
+  ];
+  let hovered = -99;
   __mountComponent(() =>
     UIArcLineChart({
+      data,
       series,
-      labels: ["Jan", "Feb", "Mar"],
-      label: "Trend",
-      formatValue: (v) => "$" + v + "k",
-      onSelect: (i) => {
-        selected = i;
+      label: "Gateway Throughput",
+      title: "Gateway Throughput",
+      unit: "req/s",
+      onHover: (i) => {
+        hovered = i;
       },
     })
   );
   __flushForTests();
-  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Trend"));
-  const svg = created("Svg");
+  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Gateway Throughput"));
+  const svg = created("Svg", (o) => o.props.label === "line-chart-plot");
   assert.ok(svg, "line chart renders Svg");
   const markup = resolved(svg.props.svg);
-  assert.ok(typeof markup === "string" && markup.includes("<path") && markup.includes("Jan") && markup.includes("$"), "line chart svg: " + markup);
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Revenue"));
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Forecast"));
-  // Width defaults to 560 at the 920px test window; x=250 maps near index 1 (Feb).
+  assert.ok(markup.includes("<path") && markup.includes("May 5") && markup.includes("stroke-dasharray=\"5 4\""), "line svg: " + markup);
+  assert.ok(markup.includes("linearGradient") && markup.includes("stop-opacity=\"0.20\""), "area gradient");
+  // Interactive legend pills
+  const totalPill = created("ButtonBase", (o) => o.props.label === "Toggle Total traffic");
+  const cachePill = created("ButtonBase", (o) => o.props.label === "Toggle Cache hits");
+  assert.ok(totalPill && cachePill, "legend toggle pills");
+  // Keyboard scrub to first point
+  dispatchKey(svg, "right");
+  assert.equal(hovered, 0);
+  assert.ok(latestTextIncludes("Mon, May 5"));
+  assert.ok(latestTextIncludes("1,420 req/s"));
+  dispatchKey(svg, "end");
+  assert.equal(hovered, 2);
+  assert.ok(latestTextIncludes("Wed, May 7"));
+  // Pointer scrub near index 1
   dispatchPointer(svg, 250);
-  assert.equal(selected, 1);
-  assert.ok(latestTextIncludes("Feb"), "selection tooltip should include the selected label");
-  assert.ok(latestTextIncludes("Revenue $48k"), "selection tooltip should include series values");
-  series.set([{ name: "Revenue", values: [10, 20, 30] }]);
-  __flushForTests();
-  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "svg" && String(resolved(o.value)).includes("Jan")));
+  assert.equal(hovered, 1);
+  assert.ok(latestTextIncludes("Tue, May 6"));
+  assert.ok(latestTextIncludes("1,860 req/s"));
+  // Toggle Cache hits off: the tooltip removes the hidden series row
+  const mark = ops.length;
+  dispatchClick(cachePill);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.id === cachePill.id && o.key === "checked" && o.value === false), "pill checked false");
+  assert.ok(ops.slice(mark).some((o) => o.op === "removeChild"), "hidden series row removed from tooltip");
+  // Cannot hide the last visible series
+  dispatchClick(totalPill);
+  assert.ok(ops.slice(mark).every((o) => !(o.op === "setProp" && o.id === totalPill.id && o.key === "checked" && o.value === false)), "last series stays visible");
+  dispatchKey(svg, "escape");
+  assert.equal(hovered, -1);
 
   reset();
-  __mountComponent(() => UIArcLineChart({ series: [], emptyText: "Nothing plotted" }));
+  __mountComponent(() => UIArcLineChart({ data: [], series: [], emptyText: "Nothing plotted" }));
   __flushForTests();
   assert.ok(created("Text", (o) => resolved(o.props.text) === "Nothing plotted"));
   assert.equal(created("Svg"), undefined);
 }
 
-// Bar chart: vertical/horizontal and grouped/stacked rendering plus labels.
+// Bar chart: reference data, average rule, stacked series and keyboard scrub.
 {
   reset();
-  const orientation = signal("vertical");
   const stacked = signal(false);
   __mountComponent(() =>
     UIArcBarChart({
-      labels: ["Q1", "Q2"],
-      series: [
-        { name: "Product", values: [12, 18] },
-        { name: "Services", values: [8, 10] },
+      data: [
+        { label: "Mon", value: 42 },
+        { label: "Tue", value: 68 },
+        { label: "Wed", value: 54 },
       ],
-      orientation,
-      stacked,
-      label: "Bookings",
-      formatValue: (v) => "$" + v + "k",
+      title: "Focus Minutes",
+      showAverage: true,
+      unit: "min",
+      label: "Focus Minutes",
+      height: 200,
     })
   );
   __flushForTests();
-  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Bookings"));
-  const svg = created("Svg");
+  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Focus Minutes"));
+  const svg = created("Svg", (o) => o.props.label === "bar-chart-plot");
   assert.ok(svg);
-  const vertical = resolved(svg.props.svg);
-  assert.ok(vertical.includes("<rect") && vertical.includes("Q1") && vertical.includes("$"), "bar chart svg: " + vertical);
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Product"));
-  orientation.set("horizontal");
-  __flushForTests();
-  const horizontal = ops
-    .filter((o) => o.op === "setProp" && o.key === "svg")
-    .map((o) => resolved(o.value))
-    .pop();
-  assert.ok(String(horizontal).includes("<rect") && String(horizontal).includes("Q2"));
-  stacked.set(true);
-  __flushForTests();
-  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "svg"));
+  const markup = resolved(svg.props.svg);
+  assert.ok(markup.includes("<path") && markup.includes("Mon") && markup.includes("stroke-dasharray=\"4 4\""), "bar svg with average rule: " + markup);
+  dispatchKey(svg, "right");
+  assert.ok(latestTextIncludes("42 min"));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Toggle Focus Minutes") === undefined, "single series has no legend");
   reset();
-  __mountComponent(() => UIArcBarChart({ series: [] }));
+  __mountComponent(() =>
+    UIArcBarChart({
+      data: [
+        { label: "Q1", values: { compute: 420, storage: 180 } },
+        { label: "Q2", values: { compute: 510, storage: 210 } },
+      ],
+      series: [
+        { key: "compute", label: "Compute" },
+        { key: "storage", label: "Storage" },
+      ],
+      stacked,
+      unit: "USD",
+      label: "Cluster Spend",
+    })
+  );
   __flushForTests();
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "No data"));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Toggle Compute"));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Toggle Storage"));
+  const svg2 = created("Svg", (o) => o.props.label === "bar-chart-plot");
+  dispatchKey(svg2, "end");
+  assert.ok(latestTextIncludes("210 USD"));
+  reset();
+  __mountComponent(() => UIArcBarChart({ data: [] }));
+  __flushForTests();
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "No bar data"));
 }
 
-// Donut chart: ring paths, center total/label and legend values.
+// Donut chart: reference slices, center readout, hover lift and legend toggles.
 {
   reset();
   __mountComponent(() =>
     UIArcDonutChart({
-      label: "Traffic",
-      centerLabel: "Sessions",
+      label: "Acquisition Channels",
+      title: "Acquisition Channels",
+      totalLabel: "Sessions",
       data: [
-        { label: "Desktop", value: 54 },
-        { label: "Mobile", value: 46 },
+        { key: "desktop", label: "Desktop", value: 54 },
+        { key: "mobile", label: "Mobile", value: 46 },
       ],
       formatValue: (v) => v + "k",
     })
   );
   __flushForTests();
-  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Traffic"));
-  const svg = created("Svg");
+  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Acquisition Channels"));
+  const svg = created("Svg", (o) => o.props.label === "donut-chart-plot");
   assert.ok(svg);
   const markup = resolved(svg.props.svg);
-  assert.ok(markup.includes("<path") && markup.split("<path").length === 3, "two ring slices");
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "100k"), "center total should be formatted");
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Sessions"));
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Desktop"));
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "54k · 54%"));
+  assert.ok(markup.includes("<circle") && markup.split("<path").length === 3, "track circle and two ring slices");
+  assert.ok(textNodesWith("100k").length >= 1, "center total should be formatted");
+  assert.ok(textNodesWith("Sessions").length >= 1);
+  assert.ok(textNodesWith("Desktop").length >= 1);
+  assert.ok(textNodesWith("54k").length >= 1 && textNodesWith("54%").length >= 1, "legend value and percent separated");
+  // Hover right-center of a 196px ring at (178, 98) hits Desktop.
+  dispatchPointer(svg, 178, 98);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Desktop"));
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "54%"));
+  const mobileRow = created("ButtonBase", (o) => o.props.label === "Mobile");
+  assert.ok(mobileRow, "legend rows are buttons");
+  dispatchClick(mobileRow);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "54k"), "center total hides Mobile");
   reset();
   __mountComponent(() => UIArcDonutChart({ data: [] }));
   __flushForTests();
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "No data"));
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "No segments"));
 }
 
-// Sparkline: tone color state, area toggle, end dot and empty fallback.
+// Sparkline: monotone curve, optional area gradient, end dot and interactive scrub.
 {
   reset();
-  const area = signal(true);
+  const area = signal(false);
   __mountComponent(() =>
     UIArcSparkline({
       values: [3, 6, 4, 8, 9],
       tone: "success",
       area,
+      interactive: true,
       label: "Trend",
+      labels: ["A", "B", "C", "D", "E"],
     })
   );
   __flushForTests();
-  assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Trend"));
-  const svg = created("Svg");
+  assert.ok(created("Box", (o) => o.props.role === "group" && resolved(o.props.label) === "Trend"));
+  const svg = created("Svg", (o) => o.props.label === "Trend plot");
   assert.ok(svg);
   const markup = resolved(svg.props.svg);
-  assert.ok(markup.includes("<path") && markup.includes("<circle"));
-  area.set(false);
+  assert.ok(markup.includes("<path") && markup.includes("<circle") && !markup.includes("linearGradient"), "line mode default");
+  area.set(true);
   __flushForTests();
-  const updated = ops
-    .filter((o) => o.op === "setProp" && o.key === "svg")
-    .map((o) => resolved(o.value))
-    .pop();
-  assert.ok(String(updated).includes("<path") && !String(updated).includes('stroke="none"'));
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "svg" && String(resolved(o.value)).includes("linearGradient")));
+  dispatchKey(svg, "right");
+  assert.ok(latestTextIncludes("A: 3"));
+  dispatchKey(svg, "end");
+  assert.ok(latestTextIncludes("E: 9"));
+  dispatchKey(svg, "escape");
   reset();
   __mountComponent(() => UIArcSparkline({ values: [] }));
   __flushForTests();
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "—"));
+  const emptySvg = created("Svg", (o) => o.props.label === "Trend plot");
+  assert.ok(emptySvg, "empty sparkline still draws a labelled blank trend");
+  assert.equal(created("Text"), undefined);
 }
 
-// Gauge: arc paths, range labels, center value and reactive updates.
+// Gauge: progressbar role, threshold status, default percent unit and semicircle.
 {
   reset();
-  const value = signal(72);
+  const value = signal(64);
   __mountComponent(() =>
     UIArcGauge({
       value,
-      min: 0,
-      max: 100,
-      label: "CPU load",
-      format: (v) => Math.round(v) + "%",
+      label: "Cluster Load",
+      detail: "16 cores allocated",
+      thresholds: [
+        { from: 0, tone: "success", label: "Healthy" },
+        { from: 70, tone: "warning", label: "Elevated" },
+        { from: 88, tone: "danger", label: "Critical" },
+      ],
     })
   );
   __flushForTests();
-  assert.ok(created("Column", (o) => o.props.role === "meter" && resolved(o.props.label) === "CPU load"), "gauge root");
-  const svg = created("Svg");
+  assert.ok(created("Box", (o) => o.props.role === "progressbar" && resolved(o.props.label) === "Cluster Load"), "progressbar");
+  const svg = created("Svg", (o) => o.props.label === "gauge-plot");
   assert.ok(svg, "gauge svg");
   const markup = resolved(svg.props.svg);
-  assert.ok(markup.includes("<path"), "gauge path: " + markup);
-  assert.ok(markup.includes("100"), "gauge range: " + markup);
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "72%"), "gauge value");
-  value.set(84);
+  assert.ok(markup.includes("<path"), "gauge arcs: " + markup);
+  assert.ok(textNodesWith("64").length >= 1 && textNodesWith("%").length >= 1, "value 64 and unit %");
+  assert.ok(textNodesWith("Healthy").length >= 1, "healthy status");
+  value.set(94);
   __flushForTests();
-  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "84%"), "gauge update");
+  assert.ok(latestTextIncludes("94"), "updated value 94");
+  assert.ok(latestTextIncludes("Critical"), "critical status");
+  reset();
+  __mountComponent(() =>
+    UIArcGauge({
+      value: 84,
+      label: "Memory Quota",
+      detail: "Semicircle mode",
+      semicircle: true,
+    })
+  );
+  __flushForTests();
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "84"));
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Semicircle mode"));
 }
 
-// Activity heatmap: calendar grid cells, selection tooltip and legend.
+// Activity heatmap: 5-level calendar, summary, months, keyboard selection and legend.
 {
   reset();
+  const selected = signal("2026-01-05");
+  let picked = "";
   __mountComponent(() =>
     UIArcActivityHeatmap({
       label: "Activity",
+      title: "Workspace Activity",
+      period: "the last 2 weeks",
+      unit: "commit",
+      selected,
+      onSelect: (date) => {
+        picked = date;
+      },
       data: [
         { date: "2026-01-05", value: 2 },
         { date: "2026-01-06", value: 8 },
         { date: "2026-01-12", value: 4 },
       ],
-      formatValue: (v) => v + " sessions",
-      formatDay: (d) => d.date,
     })
   );
   __flushForTests();
   assert.ok(created("Column", (o) => o.props.role === "group" && resolved(o.props.label) === "Activity"));
-  const cell = created("Box", (o) => o.props.label === "heat-cell-2026-01-05");
-  assert.ok(cell, "heatmap cell should be labeled by date");
-  const ev = eventFor(cell, "click");
-  assert.ok(ev, "heatmap cell should accept clicks");
-  __dispatchEvent(ev.cbId, JSON.stringify({ type: "click", target: cell.id }));
-  __flushForTests();
-  assert.ok(latestTextIncludes("2026-01-05 · 2 sessions"), "selection tooltip should show date and value");
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "Less"));
-  assert.ok(created("Text", (o) => resolved(o.props.text) === "More"));
+  assert.ok(textNodesWith("14").length >= 1, "summary total");
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "commits in the last 2 weeks"));
+  assert.ok(textNodesWith("Jan").length >= 1);
+  assert.ok(textNodesWith("Less").length >= 1 && textNodesWith("More").length >= 1);
+  const grid = created("Svg", (o) => o.props.role === "grid");
+  assert.ok(grid, "heatmap grid role");
+  assert.equal(resolved(grid.props.label), "14 commits in the last 2 weeks");
+  dispatchKey(grid, "right");
+  assert.ok(latestTextIncludes("4 commits · Jan 12, 2026"), "keyboard right lands on last cell");
+  dispatchKey(grid, "enter");
+  assert.equal(picked, "2026-01-12");
+  assert.equal(selected.get(), "2026-01-12");
+  dispatchKey(grid, "left");
+  assert.ok(latestTextIncludes("2 commits · Jan 5, 2026"), "left moves by one week");
+  dispatchKey(grid, "escape");
+  const level4 = created("ButtonBase", (o) => o.props.label === "Activity level 4");
+  assert.ok(level4, "intensity legend swatch button");
+  dispatchClick(level4);
+  assert.ok(latestTextIncludes("day with 7+ commits"), "pinned legend range caption");
   reset();
   __mountComponent(() => UIArcActivityHeatmap({ data: [] }));
   __flushForTests();
