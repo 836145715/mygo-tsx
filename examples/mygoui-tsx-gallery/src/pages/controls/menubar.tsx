@@ -21,11 +21,11 @@ export default defineControlPage({
     { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Names the menubar group and row." },
   ],
   keyboard: [
-    { keys: "Left / Right", description: "Move focus between top-level menus." },
-    { keys: "Enter / Space", description: "Open or close the focused menu." },
-    { keys: "Tab", description: "Enter open menu items." },
+    { keys: "Left / Right", description: "Move focus between Ghost Small menubar triggers." },
+    { keys: "Enter / Space / ArrowDown", description: "Open or close the focused menu." },
+    { keys: "ArrowUp / ArrowDown / Escape", description: "Navigate the Overlay menu rows, then close back to the trigger." },
   ],
-  accessibility: "The row has role=menubar with menubutton triggers reporting aria-expanded; open panels have role=menu with focusable menu items.",
+  accessibility: "The row has role=menubar with menubutton triggers reporting aria-expanded; each open Overlay panel has role=menu with r18 p5 rows and focusable menu items.",
   related: ["Menu", "Context Menu", "Menubar (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

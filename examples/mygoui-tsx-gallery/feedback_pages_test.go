@@ -330,18 +330,35 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("notification-center", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "notification-center")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("unread: 2") && tt.HasExactText("Deploy finished")
+			return tt.HasExactText("unread: 2")
 		}, "notification-center mount")
+		if err := tt.Click("Notifications"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Deploy finished") && tt.HasExactText("2 unread")
+		}, "notification-center open")
 		if err := tt.Click("Mark all read"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("unread: 0") && tt.HasExactText("All read")
+			return tt.HasExactText("unread: 0") && tt.HasExactText("0 unread")
 		}, "notification-center mark all")
+		if err := tt.Click("Close notifications"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
+			return !ok
+		}, "notification-center close")
 		if err := tt.Click("Reset notifications"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("unread: 2") }, "notification-center reset")
+		if err := tt.Click("Notifications"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Deploy finished") }, "notification-center reopen")
 		if err := tt.Click("Dismiss Deploy finished"); err != nil {
 			t.Fatal(err)
 		}

@@ -27,7 +27,7 @@ export default defineControlPage({
     { keys: "Escape", description: "Dismiss the flyout through the native popover layer." },
     { keys: "Tab", description: "Reach the close button and flyout content." },
   ],
-  accessibility: "The trigger is a native popover anchor with aria-expanded; the panel uses role=dialog named by its title with Escape/outside dismissal, a named close button and UIArc surface tokens.",
+  accessibility: "The in-window flyout uses the Overlay host with role=dialog named by its title, r18 SurfaceRaised surface, p16 gap12 body, title 16/500, Escape/outside dismissal and a named close button. Native OS-level flyout windows remain a platform gap.",
   related: ["Popover", "Quick Preview", "Sheet"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

@@ -23,10 +23,11 @@ export default defineControlPage({
     { name: "onChange / onQueryChange", type: "(value) => void", defaultValue: "—", description: "Report committed and query changes." },
   ],
   keyboard: [
-    { keys: "Enter", description: "Accept the first filtered option." },
-    { keys: "Tab", description: "Move from the editor into visible options." },
+    { keys: "Enter", description: "Accept the highlighted/first filtered option." },
+    { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus through filtered options." },
+    { keys: "Escape", description: "Close the suggestion Overlay panel." },
   ],
-  accessibility: "The editor is a combobox; the filtered list is a named listbox with selectable options. Escape dismissal is not available yet (G25).",
+  accessibility: "The editor is a combobox inside a bordered shell with search icon, clear and chevron controls; the measured Overlay panel is a named listbox with option rows and check glyph.",
   related: ["Select", "Autocomplete", "Combobox (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

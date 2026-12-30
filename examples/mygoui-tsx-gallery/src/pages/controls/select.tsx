@@ -22,10 +22,11 @@ export default defineControlPage({
     { name: "onChange / onOpenChange", type: "(value) => void", defaultValue: "—", description: "Report selection and panel visibility." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Toggle the listbox on the trigger or choose an option." },
-    { keys: "Tab", description: "Move from the trigger into visible options." },
+    { keys: "Enter / Space / ArrowDown", description: "Open the listbox from the trigger." },
+    { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus between options; printable keys type-ahead." },
+    { keys: "Escape", description: "Close the listbox and restore focus to the trigger." },
   ],
-  accessibility: "The trigger is a combobox with aria-expanded; the panel is a named listbox and options report selected. Escape is not consumable from JS yet (G25).",
+  accessibility: "The trigger is a combobox with aria-expanded; the measured Overlay panel is a named listbox with option rows, check glyph and Escape/outside dismissal.",
   related: ["Listbox", "Combobox", "Select (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

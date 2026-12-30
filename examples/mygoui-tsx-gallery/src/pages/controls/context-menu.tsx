@@ -24,10 +24,11 @@ export default defineControlPage({
     { name: "onSelect", type: "(value, item) => void", defaultValue: "—", description: "Runs with the chosen command." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Open the action panel from the focusable target." },
-    { keys: "Tab", description: "Reach menu items (arrow menu keys inside panels need consumable keys, G25)." },
+    { keys: "Enter / Space", description: "Open the drawn menu from the focusable target." },
+    { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus between enabled menu items." },
+    { keys: "Escape", description: "Close the menu and restore focus to the target." },
   ],
-  accessibility: "The target is a button with aria-expanded; the panel has role=menu and items carry menuitem/menuitemcheckbox/separator roles. Escape dismissal is not available yet (G25).",
+  accessibility: "The target is a button with aria-expanded; the drawn Overlay panel has role=menu with r18 p5 rows, check glyphs, separator rows and Escape/outside dismissal.",
   related: ["Menu", "Menubar", "Context menu (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

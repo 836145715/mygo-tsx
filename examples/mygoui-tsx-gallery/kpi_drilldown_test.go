@@ -21,7 +21,7 @@ func clickKpiCell(t *testing.T, tt *ui.Tester, label string) {
 
 func closeKpiDrawer(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance) {
 	t.Helper()
-	if err := tt.Click("Close drawer"); err != nil {
+	if err := tt.Click("Close"); err != nil {
 		t.Fatalf("close KPI drawer: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {

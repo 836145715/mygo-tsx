@@ -31,7 +31,7 @@ export default defineControlPage({
     { keys: "Tab / Shift+Tab", description: "Cycle focus inside the dialog panel." },
     { keys: "Enter / Space", description: "Activate the focused action." },
   ],
-  accessibility: "MyGo's native modal layer exposes role=dialog named by the title, traps focus, hides background content from assistive technology and restores focus on close.",
+  accessibility: "The Overlay modal layer exposes role=dialog named by the title, traps focus and restores focus; the SurfaceRaised w440 r24 panel uses structured header/body/footer anatomy, scrim .42/.56 and a 32px X close button.",
   related: ["Alert Dialog", "Drawer", "Popover"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

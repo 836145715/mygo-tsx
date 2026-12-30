@@ -9,7 +9,7 @@ const INITIAL = [
 ];
 
 export default defineControlPage({
-  summary: "List in-layout toast cards with tone icons and dismiss controls.",
+  summary: "Stack reference toast cards with semantic icons, actions, swipe dismissal and close controls.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcToastStack } from "mygoui-tsx";',
@@ -19,12 +19,12 @@ export default defineControlPage({
     "<UIArcToastStack items={toasts} />",
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<ToastStackItem[]>", defaultValue: "[]", description: "Controlled toast queue; dismissal writes back into the Signal." },
+    { name: "items", type: "Reactive<UIArcToastItem[]>", defaultValue: "[]", description: "Controlled toast queue; items accept action/type/onAction and dismissal writes back into the Signal." },
     { name: "onDismiss", type: "(id: string) => void", defaultValue: "—", description: "Called after an item is removed." },
-    { name: "maxWidth", type: "number", defaultValue: "360", description: "Maximum stack width in DIP." },
+    { name: "maxWidth", type: "number", defaultValue: "380", description: "Maximum stack width in DIP." },
   ],
-  keyboard: [{ keys: "Tab, Enter, Space", description: "Dismiss buttons are keyboard reachable." }],
-  accessibility: "The stack exposes role=region and each card announces its title/description as a status.",
+  keyboard: [{ keys: "Tab, Enter, Space", description: "Action and Dismiss buttons are keyboard reachable." }],
+  accessibility: "The stack exposes role=region; each SurfaceRaised r18 card announces its title/description as a status with a semantic icon, 28px action/close pills and pointer swipe dismissal (both directions).",
   related: ["Toast", "Alert", "Notification center"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

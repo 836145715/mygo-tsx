@@ -24,7 +24,7 @@ export default defineControlPage({
     { keys: "Tab", description: "Focusing the trigger shows the hint; leaving hides it." },
     { keys: "Enter / Space", description: "Activate the trigger to show the hint." },
   ],
-  accessibility: "The hint panel has role=tooltip named by its text; the trigger keeps its own action label. Hover-only timing needs pointer-enter events not yet exposed, so focus and activation drive visibility.",
+  accessibility: "The hint panel has role=tooltip named by its text with inverse Foreground/Background colors, p6/12 r11 and 160ms Enter motion; focus, hover timing (hoverDelay/leaveDelay) and activation drive visibility.",
   related: ["Popover", "Preview Card", "Tooltip (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

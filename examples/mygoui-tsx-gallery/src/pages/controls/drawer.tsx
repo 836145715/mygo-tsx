@@ -26,7 +26,7 @@ export default defineControlPage({
     { keys: "Escape", description: "Dismiss the drawer." },
     { keys: "Tab / Shift+Tab", description: "Cycle focus inside the drawer." },
   ],
-  accessibility: "The drawer uses the native modal layer with role=dialog named by the title, focus containment and backdrop/Escape dismissal. Swipe gestures are not wired yet (G31).",
+  accessibility: "The drawer uses the Overlay modal layer with role=dialog named by the title, focus containment, scrim .42/.56, structured header/body/footer and a 32px X close button.",
   related: ["Dialog", "Alert Dialog", "Sheet (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

@@ -21,10 +21,11 @@ export default defineControlPage({
     { name: "onChange / onOpenChange", type: "(value) => void", defaultValue: "—", description: "Report text edits and panel visibility." },
   ],
   keyboard: [
-    { keys: "Enter", description: "Complete with the first matching suggestion." },
-    { keys: "Tab", description: "Move from the editor into visible suggestions." },
+    { keys: "Enter", description: "Complete with the highlighted/first matching suggestion." },
+    { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus through suggestions." },
+    { keys: "Escape", description: "Close the suggestion Overlay panel." },
   ],
-  accessibility: "The editor is a combobox whose value may remain arbitrary free text; suggestions are listbox options. Escape is not consumable yet (G25).",
+  accessibility: "The editor is a combobox whose value may remain arbitrary free text; suggestions open in a measured Overlay listbox with shell search icon, clear and chevron controls.",
   related: ["Combobox", "Select", "Autocomplete (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
