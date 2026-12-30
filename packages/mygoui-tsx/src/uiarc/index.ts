@@ -172,12 +172,12 @@ import { UIArcDialog } from "./dialog";
 import { UIArcAlertDialog } from "./alert-dialog";
 import { UIArcDrawer } from "./drawer";
 import { UIArcPopover } from "./popover";
-import { UIArcPreviewCard } from "./preview-card";
+import { UIArcPreviewCard, UIArcHoverCard } from "./preview-card";
 import { UIArcTooltip } from "./tooltip";
 import { UIArcToast } from "./toast";
 import { UIArcToastStack } from "./toast-stack";
 import { UIArcMenu } from "./menu";
-import { UIArcContextMenu } from "./context-menu";
+import { UIArcContextMenu, UIArcDrawnContextMenu } from "./context-menu";
 import { UIArcMenubar } from "./menubar";
 import { UIArcAvatar, UIArcAvatarGroup } from "./avatar";
 import { UIArcMeter } from "./meter";
@@ -307,11 +307,13 @@ export const UIArc = {
   Drawer: UIArcDrawer,
   Popover: UIArcPopover,
   PreviewCard: UIArcPreviewCard,
+  HoverCard: UIArcHoverCard,
   Tooltip: UIArcTooltip,
   Toast: UIArcToast,
   ToastStack: UIArcToastStack,
   Menu: UIArcMenu,
   ContextMenu: UIArcContextMenu,
+  DrawnContextMenu: UIArcDrawnContextMenu,
   Menubar: UIArcMenubar,
   Avatar: UIArcAvatar,
   AvatarGroup: UIArcAvatarGroup,

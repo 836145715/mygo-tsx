@@ -1,113 +1,276 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
-import type { StyleSpec } from "@mygo-tsx/core";
-import {
-  HeadlessToastStack,
-  type HeadlessToastStackProps,
-  type ToastStackItem,
-} from "../headless/overlays/index";
+import { ButtonBase, Column, For, Row, Text, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { useValueControl } from "../headless/hooks";
+import type { HeadlessToastStackProps, ToastStackItem } from "../headless/overlays/index";
+import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { toneColors, toneIconName, type FeedbackTone } from "./feedback-parts";
-import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { MotionTokens, TypeScale, type Tokens } from "../theme";
+import { toneColors, type FeedbackTone } from "./feedback-parts";
+import { UIArcIcon, type UIArcIconName } from "./icons";
+import { uiarcTheme } from "./styles";
 
-export interface UIArcToastStackProps extends HeadlessToastStackProps {
+export interface UIArcToastItem extends ToastStackItem {
+  action?: string;
+  type?: string;
+  onAction?: () => void;
+}
+
+export interface UIArcToastStackProps extends Omit<HeadlessToastStackProps, "items" | "renderItem"> {
+  items?: Reactive<UIArcToastItem[]>;
   maxWidth?: number;
+  actionLabel?: Reactive<string>;
+  closeLabel?: Reactive<string>;
 }
 
-function itemTone(item: ToastStackItem): FeedbackTone {
-  const tone = item.tone;
-  if (tone === "success" || tone === "warning" || tone === "danger" || tone === "info" || tone === "neutral") {
-    return tone;
+function asItems(raw: unknown): UIArcToastItem[] {
+  return Array.isArray(raw) ? (raw as UIArcToastItem[]) : [];
+}
+
+function semanticIcon(item: UIArcToastItem): UIArcIconName {
+  const type = item.type || item.tone || "";
+  if (type === "loading") return "LoaderCircle";
+  switch (type) {
+    case "success":
+      return "CircleCheck";
+    case "warning":
+      return "TriangleAlert";
+    case "error":
+    case "danger":
+      return "CircleAlert";
+    case "info":
+    case "accent":
+      return "Info";
+    case "neutral":
+      return "Bell";
+    default:
+      return item.type ? "Bell" : "Info";
   }
-  if (tone === "error") return "danger";
-  if (tone === "accent") return "accent";
-  return "info";
 }
 
-/** In-layout stack of themed toast cards with per-item dismiss buttons. */
+function semanticColor(item: UIArcToastItem, t: Tokens): string {
+  const type = item.type || item.tone || "";
+  if (type === "success") return t.success;
+  if (type === "warning") return t.warning;
+  if (type === "error" || type === "danger") return t.danger;
+  if (type === "info" || type === "accent") return t.info;
+  if (type === "neutral") return t.textMuted;
+  const tone: FeedbackTone =
+    item.tone === "success" || item.tone === "warning" || item.tone === "danger" || item.tone === "info" || item.tone === "neutral"
+      ? item.tone
+      : "info";
+  return toneColors(t, tone).mark;
+}
+
+function ToastCard(props: {
+  item: UIArcToastItem;
+  dismiss: () => void;
+  t: Tokens;
+  reduce: boolean;
+  actionLabel?: string;
+  closeLabel: () => string;
+}): unknown {
+  const { item, t, reduce } = props;
+  const dx = signal(0);
+  const pressing = signal(false);
+  const startX = signal(0);
+  const opacity = () => {
+    const dist = Math.abs(dx.get());
+    return 1 - Math.min(dist / 280, 1) * 0.75;
+  };
+  const onPointer = (event: EventPayload) => {
+    const kind = String(event.kind || "");
+    const wx = Number(event.windowX ?? event.x ?? 0);
+    if (kind === "press") {
+      pressing.set(true);
+      startX.set(wx);
+      dx.set(0);
+      return;
+    }
+    if (kind === "move" && pressing.get()) {
+      dx.set(wx - startX.get());
+      return;
+    }
+    if (kind === "release" || kind === "cancel") {
+      const wasPressing = pressing.get();
+      pressing.set(false);
+      if (!wasPressing) return;
+      const delta = dx.get();
+      if (kind === "release" && Math.abs(delta) >= 90) {
+        props.dismiss();
+      } else {
+        dx.set(0);
+      }
+    }
+  };
+  const action = item.action || props.actionLabel || "";
+  return (
+    <Row
+      role="status"
+      label={item.title || item.description || "Toast"}
+      onPointer={onPointer}
+      style={(): StyleSpec => ({
+        direction: "horizontal",
+        align: "start",
+        w: "fill",
+        minW: 0,
+        pt: 12,
+        pb: 12,
+        pl: 14,
+        pr: 12,
+        gap: 10,
+        radius: 18,
+        borderWidth: 1,
+        borderColor: t.border,
+        bg: t.surfaceRaised,
+        fg: t.foreground,
+        shadow: t.shadows.floating,
+        overflow: "clip",
+        x: dx.get(),
+        opacity: opacity(),
+        enter: { opacity: 0, y: 16 },
+        animate: reduce
+          ? { duration: -1, colors: true, pose: true, shadow: true, position: true }
+          : { spring: { ...MotionTokens.spring.smooth }, colors: true, pose: true, shadow: true, position: true },
+      })}
+    >
+      <Row style={{ w: 20, h: 20, minW: 20, minH: 20, align: "center", justify: "center", shrink: 0 }}>
+        <UIArcIcon
+          name={semanticIcon(item)}
+          size={17}
+          accessHidden
+          style={() => ({ fg: semanticColor(item, t), shrink: 0 })}
+        />
+      </Row>
+      <Column style={{ grow: 1, minW: 0, gap: 2 }}>
+        {item.title ? (
+          <Text style={() => ({ fg: t.foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: false })}>
+            {item.title}
+          </Text>
+        ) : null}
+        {item.description ? (
+          <Text style={() => ({ fg: t.textSecondary, fontSize: TypeScale.sm, fontWeight: TypeScale.bodyWeight, noWrap: false })}>
+            {item.description}
+          </Text>
+        ) : null}
+      </Column>
+      {action ? (
+        <ButtonBase
+          label={action}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            justify: "center",
+            w: "fit",
+            h: 28,
+            minH: 28,
+            px: 12,
+            py: 0,
+            my: -4,
+            radius: 9999,
+            borderWidth: 1,
+            borderColor: t.border,
+            bg: t.surface,
+            fg: t.foreground,
+            fontSize: TypeScale.xs,
+            fontWeight: TypeScale.labelWeight,
+            cursor: "pointer",
+            hover: { bg: t.surfaceMuted, borderColor: t.borderStrong },
+            pressed: { bg: t.surfaceMuted, borderColor: t.borderStrong, scale: reduce ? 1 : 0.97 },
+            animate: reduce
+              ? { duration: -1, colors: true, pose: true }
+              : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
+          })}
+          onClick={() => {
+            if (item.onAction) item.onAction();
+          }}
+        >
+          <Text style={{ noWrap: true }}>{action}</Text>
+        </ButtonBase>
+      ) : null}
+      <ButtonBase
+        label={props.closeLabel()}
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          align: "center",
+          justify: "center",
+          w: 28,
+          h: 28,
+          minW: 28,
+          minH: 28,
+          p: 0,
+          my: -4,
+          radius: 9999,
+          borderWidth: 1,
+          borderColor: "#00000000",
+          bg: "#00000000",
+          fg: t.textMuted,
+          cursor: "pointer",
+          hover: { bg: t.surfaceMuted, fg: t.foreground },
+          pressed: { bg: t.surfaceMuted, fg: t.foreground, scale: reduce ? 1 : 0.97 },
+          animate: reduce
+            ? { duration: -1, colors: true, pose: true }
+            : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
+        })}
+        onClick={props.dismiss}
+      >
+        <UIArcIcon name="X" size={14} tone="inherit" accessHidden />
+      </ButtonBase>
+    </Row>
+  );
+}
+
+/** UIArc toast stack: reference raised deck cards with semantic icons, actions and swipe dismiss. */
 export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const ctrl = useValueControl<UIArcToastItem[]>({
+    value: props.items,
+    defaultValue: (props.defaultItems || []) as UIArcToastItem[],
+    onChange: props.onChange as ((items: UIArcToastItem[]) => void) | undefined,
+    normalize: asItems,
+  });
+  const items = () => asItems(ctrl.read());
+  const dismiss = (id: string) => {
+    ctrl.sync(items().filter((item) => item.id !== id));
+    if (props.onDismiss) props.onDismiss(id);
+  };
+  const label = () => strOf(props.label);
+  const closeLabel = (item: UIArcToastItem) => {
+    if (props.closeLabel !== undefined) return strOf(props.closeLabel);
+    return "Dismiss " + (item.title || item.id);
+  };
   const style = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      maxW: props.maxWidth || 360,
-      gap: 8,
+      maxW: props.maxWidth || 380,
+      gap: 10,
     }),
     props.style
   );
-  const listStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 8 }),
-    props.listStyle
-  );
-  const renderItem = (item: ToastStackItem, dismiss: () => void) => {
-    const tone = itemTone(item);
-    const c = toneColors(t(), tone);
-    return (
-      <Row
-        key={item.id}
-        role="status"
-        label={item.title || item.description || "Toast"}
-        style={(): StyleSpec => ({
-          w: "fill",
-          minW: 0,
-          direction: "horizontal",
-          align: "start",
-          gap: 10,
-          p: 12,
-          radius: 12,
-          borderWidth: 1,
-          borderColor: c.border,
-          bg: c.bg,
-          fg: c.fg,
-          shadow: t().shadows.raised,
-          animate: uiarcMotion(reduce()),
-        })}
-      >
-        <UIArcIcon name={toneIconName(tone)} size={16} style={() => ({ fg: toneColors(t(), tone).mark })} />
-        <Column style={{ w: "fill", minW: 0, gap: 2 }}>
-          <Show when={() => Boolean(item.title)}>
-            <Text style={() => ({ fg: toneColors(t(), tone).fg, fontSize: TypeScale.sm, fontWeight: 600, noWrap: false })}>
-              {item.title || ""}
-            </Text>
-          </Show>
-          <Show when={() => Boolean(item.description)}>
-            <Text style={() => ({ fg: toneColors(t(), tone).fg, fontSize: 13, lineHeight: 1.4, noWrap: false })}>
-              {item.description || ""}
-            </Text>
-          </Show>
-        </Column>
-        <ButtonBase
-          label={"Dismiss " + (item.title || item.id)}
-          style={(): StyleSpec => ({
-            w: 24,
-            h: 24,
-            minW: 24,
-            minH: 24,
-            px: 0,
-            py: 0,
-            radius: 8,
-            borderWidth: 0,
-            bg: "#00000000",
-            fg: c.mark,
-            cursor: "pointer",
-            hover: { bg: t().surfaceHover },
-            animate: uiarcMotion(reduce()),
-          })}
-          onClick={dismiss}
-        >
-          <UIArcIcon name="X" size={12} tone="inherit" />
-        </ButtonBase>
-      </Row>
-    );
-  };
+  const listStyle = mergeStyle((): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }), props.listStyle);
   return (
-    <HeadlessToastStack
-      {...props}
+    <Column
+      role="region"
+      label={label}
       style={style}
-      listStyle={listStyle}
-      renderItem={renderItem}
-    />
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <Column style={listStyle}>
+        <For each={items} key={(item: UIArcToastItem) => item.id}>
+          {(item: UIArcToastItem) => (
+            <ToastCard
+              item={item}
+              dismiss={() => dismiss(item.id)}
+              t={t()}
+              reduce={reduce()}
+              actionLabel={props.actionLabel !== undefined ? strOf(props.actionLabel) : undefined}
+              closeLabel={() => closeLabel(item)}
+            />
+          )}
+        </For>
+      </Column>
+    </Column>
   );
 }

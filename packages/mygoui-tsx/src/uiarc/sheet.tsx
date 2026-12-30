@@ -1,124 +1,128 @@
-import { Column } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column, Overlay, createRef } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
-import {
-  HeadlessBottomSheet,
-  type BottomSheetSide,
-  type HeadlessBottomSheetProps,
-} from "../headless/panels/index";
+import type { BottomSheetSide, HeadlessBottomSheetProps } from "../headless/panels/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale, alpha } from "../theme";
 import { UIArcButton } from "./button";
-import { uiarcMotion, uiarcPanelFace, uiarcTheme, uiarcTriggerStyle } from "./styles";
+import { ArcModalContent } from "./modal-shell";
+import { arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSheetProps extends HeadlessBottomSheetProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
 }
 
-/** UIArc sheet: edge-anchored modal surface with dim backdrop and close action. */
+/** UIArc sheet: reference maxW576 top-rounded modal surface with grabber and structured anatomy. */
 export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const triggerRef = createRef<NodeHandle>();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
   const side: BottomSheetSide = props.side || "bottom";
+  const showClose = props.showClose === undefined ? true : props.showClose;
+  const closeLabel = () => {
+    const s = strOf(props.closeLabel || "");
+    return s === "" ? "Close" : s;
+  };
   const panelStyle = mergeStyle(
     (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 20,
-        gap: 12,
+      arcModalFace(t(), {
+        p: 0,
+        gap: 0,
         w: side === "bottom" ? "fill" : 360,
-        maxW: side === "bottom" ? 560 : "fill",
+        maxW: side === "bottom" ? 576 : "fill",
         h: side === "bottom" ? "fit" : "fill",
         minH: 0,
         maxH: "fill",
-        radius: side === "bottom" ? 20 : 0,
-        shadow: t().shadows.floating,
-        borderWidth: 1,
-        borderColor: t().border,
+        radius: side === "bottom" ? 24 : 22,
+        overflow: "clip",
       }),
     props.style
   );
   const backdropStyle = mergeStyle(
     (): StyleSpec => ({
-      align: side === "bottom" ? "stretch" : "center",
+      align: side === "bottom" ? "stretch" : side === "right" ? "end" : "start",
       justify: side === "bottom" ? "end" : "center",
       p: side === "bottom" ? 0 : 16,
-      bg: alpha("#000000", t().dark ? 0.5 : 0.32),
+      bg: arcScrimColor(t()),
     }),
     props.backdropStyle
   );
-  const titleStyle = mergeStyle(
-    () => ({
-      fg: t().foreground,
-      fontSize: 17,
-      fontWeight: 600,
-      grow: 1,
-      noWrap: false,
-    }),
-    props.titleStyle
+  const triggerStyle = mergeStyle(
+    (): StyleSpec => ({ minH: 36, px: 12, radius: 18 }),
+    props.triggerStyle
   );
-  const descriptionStyle = mergeStyle(
-    () => ({
-      fg: t().textSecondary,
-      fontSize: TypeScale.sm,
-      lineHeight: 1.5,
-      noWrap: false,
-    }),
-    props.descriptionStyle
-  );
-  const closeStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      justify: "center",
-      w: "fit",
-      h: 30,
-      minH: 30,
-      px: 10,
-      radius: 8,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().textSecondary,
-      fontSize: 12,
-      fontWeight: 500,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.closeStyle
-  );
-  const triggerStyle = mergeStyle(() => uiarcTriggerStyle(), props.triggerStyle);
-  const sheet = (
-    <HeadlessBottomSheet
-      {...props}
-      open={ctrl.read}
-      defaultOpen={undefined}
-      onOpenChange={(open: boolean) => ctrl.sync(open)}
-      side={side}
-      style={panelStyle}
-      backdropStyle={backdropStyle}
-      titleStyle={titleStyle}
-      descriptionStyle={descriptionStyle}
-      closeStyle={closeStyle}
-      showClose={props.showClose === undefined ? true : props.showClose}
-    />
-  );
-  if (props.triggerLabel === undefined) return sheet;
-  return (
-    <Column style={{ w: "fill", minW: 0, gap: 8, align: "start" }}>
+  const trigger =
+    props.triggerLabel !== undefined ? (
       <UIArcButton
         label={props.triggerLabel}
         text={() => strOf(props.triggerLabel)}
         variant="secondary"
+        size="small"
         style={triggerStyle}
         onClick={() => ctrl.sync(true)}
       />
-      {sheet}
+    ) : undefined;
+  const motion =
+    side === "bottom"
+      ? arcModalMotion(reduce(), { scale: 1, y: 32, exitScale: 1, exitY: 24 })
+      : arcModalMotion(reduce(), {
+          scale: 1,
+          y: 0,
+          x: side === "left" ? -40 : 40,
+          exitScale: 1,
+          exitY: 0,
+          exitX: side === "left" ? -40 : 40,
+        });
+  return (
+    <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
+      {trigger !== undefined ? (
+        <Box
+          ref={(handle: NodeHandle | null) => {
+            triggerRef.current = handle;
+          }}
+          style={{ w: "fit", h: "fit", shrink: 0 }}
+        >
+          {trigger}
+        </Box>
+      ) : null}
+      <Overlay
+        open={ctrl.read}
+        onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
+        triggerMode="manual"
+        anchor={trigger !== undefined ? triggerRef : undefined}
+        modal
+        role="dialog"
+        label={() => {
+          if (props.label !== undefined) return strOf(props.label);
+          if (props.title !== undefined) return strOf(props.title);
+          return "Sheet";
+        }}
+        disabled={props.disabled}
+        backdropStyle={backdropStyle}
+        motion={motion}
+        style={panelStyle}
+      >
+        <ArcModalContent
+          t={t()}
+          reduce={reduce()}
+          isSheet={side === "bottom"}
+          title={props.title}
+          description={props.description}
+          children={props.children}
+          showClose={showClose}
+          closeLabel={closeLabel}
+          onClose={() => ctrl.sync(false)}
+          titleStyle={props.titleStyle}
+          descriptionStyle={props.descriptionStyle}
+          closeStyle={props.closeStyle}
+        />
+      </Overlay>
     </Column>
   );
 }

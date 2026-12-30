@@ -1,14 +1,15 @@
 // UIArc filter toolbar: bordered card with search shell, active filter chips,
 // Add-filter field/value popover, result count, trailing slot and clear all.
 
-import { Box, ButtonBase, Column, For, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Input, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../headless/hooks";
-import { HeadlessPopover } from "../headless/overlays/index";
+import { consumeKey } from "../headless/commands/keyboard";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { MotionTokens, TypeScale } from "../theme";
 import { UIArcIcon, type UIArcIconName } from "./icons";
+import { arcOptionFace, arcPickerMotion, arcPickerPanelFace } from "./overlay-styles";
 import { uiarcInputFace, uiarcMotion, uiarcTheme } from "./styles";
 
 export interface FilterOption {
@@ -94,6 +95,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
   });
   const open = signal(false);
   const activeFieldId = signal("");
+  const addTriggerRef = createRef<NodeHandle>();
 
   const fields = (): FilterField[] => {
     const raw = readReactive<FilterField[]>(props.fields, []);
@@ -144,6 +146,20 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     }
     filtersCtrl.sync([]);
     if (hasQuerySearch() || props.query !== undefined) queryCtrl.sync("");
+  };
+  const closePopover = () => {
+    open.set(false);
+    activeFieldId.set("");
+    addTriggerRef.current?.focus({ preventScroll: true });
+  };
+  const onPopoverKeyDown = (event: EventPayload): boolean | void => {
+    const key = String(event.key || "").toLowerCase();
+    if (key === "escape") {
+      consumeKey(event);
+      closePopover();
+      return true;
+    }
+    return false;
   };
   const hasAnyActive = () => chips().length > 0 || queryCtrl.read() !== "";
   const emptyText = (): string => {
@@ -224,7 +240,8 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     minH: 36,
     px: 12,
     py: 0,
-    gap: 6,
+    gap: 8,
+    shrink: 0,
     radius: 18,
     borderWidth: 1,
     borderColor: open.get() ? t().borderStrong : t().border,
@@ -233,45 +250,20 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     fontSize: TypeScale.sm,
     fontWeight: TypeScale.labelWeight,
     cursor: "pointer",
-    hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
-    pressed: { bg: t().surfacePressed },
-    animate: uiarcMotion(reduce()),
+    hover: { bg: t().surfaceMuted, borderColor: t().borderStrong, shadow: t().shadows.resting },
+    pressed: { bg: t().surfaceMuted, borderColor: t().borderStrong },
+    disabled: { opacity: 1, bg: t().surfaceMuted, fg: t().textMuted, borderColor: t().border },
+    animate: reduce()
+      ? { duration: -1, colors: true, pose: true, shadow: true }
+      : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
   });
-  const panelStyle = (): StyleSpec => ({
-    p: 6,
-    gap: 2,
-    w: 248,
-    minW: 248,
-    maxH: 300,
-    radius: 20,
-    overflow: "scroll",
-    borderWidth: 1,
-    borderColor: t().border,
-    bg: t().surfaceRaised,
-    shadow: t().shadows.floating,
-    animate: uiarcMotion(reduce()),
-  });
-  const optionStyle = (): StyleSpec => ({
-    direction: "horizontal",
-    align: "center",
-    justify: "spaceBetween",
-    w: "fill",
-    minW: 0,
-    minH: 36,
-    p: 8,
-    px: 12,
-    gap: 12,
-    radius: 12,
-    borderWidth: 0,
-    bg: "#00000000",
-    fg: t().foreground,
-    fontSize: TypeScale.sm,
-    fontWeight: TypeScale.bodyWeight,
-    cursor: "pointer",
-    hover: { bg: t().surfaceMuted },
-    focused: { bg: t().surfaceMuted },
-    animate: { duration: reduce() ? 0 : 80, easing: "easeOut", colors: true },
-  });
+  const panelStyle = (): StyleSpec =>
+    arcPickerPanelFace(t(), {
+      w: 248,
+      minW: 248,
+      maxH: 300,
+    });
+  const optionStyle = (): StyleSpec => arcOptionFace(t());
   const iconButton = (): StyleSpec => ({
     direction: "horizontal",
     align: "center",
@@ -407,20 +399,53 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
 
       <Row style={actionsStyle}>
         <Show when={() => fields().length > 0}>
-          <HeadlessPopover
-            anchor={() => addLabel()}
-            label="Add filter"
-            open={open}
-            onOpenChange={(next: boolean) => {
-              open.set(next);
-              if (next) activeFieldId.set("");
-            }}
-            placement="bottom"
-            align="start"
-            offset={6}
-            anchorStyle={triggerStyle}
-            style={panelStyle}
-          >
+          <Column style={{ w: "fit", minW: 0, gap: 0 }}>
+            <ButtonBase
+              ref={(handle: NodeHandle | null) => {
+                addTriggerRef.current = handle;
+              }}
+              label={() => addLabel()}
+              role="button"
+              disabled={props.disabled}
+              style={triggerStyle}
+              onKeyDown={(event: EventPayload) => {
+                if (String(event.key || "").toLowerCase() === "escape" && open.get()) {
+                  consumeKey(event);
+                  closePopover();
+                  return true;
+                }
+                return false;
+              }}
+              onClick={() => {
+                if (!open.get()) activeFieldId.set("");
+                open.set(!open.get());
+              }}
+            >
+              <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
+                <UIArcIcon name="Plus" size={15} tone="inherit" accessHidden />
+                <Text style={{ noWrap: true }}>{() => addLabel()}</Text>
+              </Row>
+            </ButtonBase>
+            <Overlay
+              open={open}
+              onChange={(e: EventPayload) => {
+                const next = Boolean(e.value);
+                open.set(next);
+                if (next) activeFieldId.set("");
+                else {
+                  activeFieldId.set("");
+                  addTriggerRef.current?.focus({ preventScroll: true });
+                }
+              }}
+              triggerMode="manual"
+              anchor={addTriggerRef}
+              placement="bottom"
+              align="start"
+              offset={6}
+              label={() => addLabel()}
+              motion={arcPickerMotion(reduce())}
+              style={panelStyle}
+            >
             <Column style={{ gap: 2, w: "fill", minW: 0 }}>
               <Show
                 when={() => activeFieldId.get() === ""}
@@ -455,6 +480,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                           cursor: "pointer",
                           hover: { bg: t().surfaceMuted, fg: t().foreground },
                         })}
+                        onKeyDown={onPopoverKeyDown}
                         onClick={() => activeFieldId.set("")}
                       >
                         <UIArcIcon name="ChevronLeft" size={15} tone="muted" />
@@ -484,10 +510,10 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                                 role="button"
                                 label={text}
                                 style={optionStyle}
+                                onKeyDown={onPopoverKeyDown}
                                 onClick={() => {
                                   addChip({ id: field.id, label: field.label, value: text() });
-                                  open.set(false);
-                                  activeFieldId.set("");
+                                  closePopover();
                                 }}
                               >
                                 <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
@@ -543,6 +569,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                         role="button"
                         label={field.label}
                         style={optionStyle}
+                        onKeyDown={onPopoverKeyDown}
                         onClick={() => activeFieldId.set(field.id)}
                       >
                         <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
@@ -569,7 +596,8 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                 </Column>
               </Show>
             </Column>
-          </HeadlessPopover>
+            </Overlay>
+          </Column>
         </Show>
 
         {props.trailing !== undefined ? props.trailing : null}

@@ -3161,11 +3161,13 @@ export const UIArc: {
   Drawer: typeof UIArcDrawer;
   Popover: typeof UIArcPopover;
   PreviewCard: typeof UIArcPreviewCard;
+  HoverCard: typeof UIArcHoverCard;
   Tooltip: typeof UIArcTooltip;
   Toast: typeof UIArcToast;
   ToastStack: typeof UIArcToastStack;
   Menu: typeof UIArcMenu;
   ContextMenu: typeof UIArcContextMenu;
+  DrawnContextMenu: typeof UIArcDrawnContextMenu;
   Menubar: typeof UIArcMenubar;
   Avatar: typeof UIArcAvatar;
   AvatarGroup: typeof UIArcAvatarGroup;
@@ -4514,15 +4516,26 @@ export interface UIArcPopoverProps extends HeadlessPopoverProps {
   title?: Reactive<string>;
   bodyStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
+  trigger?: unknown;
 }
-export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {}
-export interface UIArcTooltipProps extends HeadlessTooltipProps {}
+export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {
+  delay?: number;
+  closeDelay?: number;
+  trigger?: unknown;
+}
+export type UIArcHoverCardProps = UIArcPreviewCardProps;
+export interface UIArcTooltipProps extends HeadlessTooltipProps {
+  trigger?: unknown;
+  hoverDelay?: number;
+  leaveDelay?: number;
+}
 export interface UIArcToastProps extends HeadlessToastProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
 }
 export interface UIArcMenuProps extends HeadlessMenuProps {}
 export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
+export type UIArcDrawnContextMenuProps = UIArcContextMenuProps;
 export interface UIArcMenubarProps extends HeadlessMenubarProps {}
 export type UIArcAvatarSize = "sm" | "md" | "lg" | "xl" | "small" | "medium" | "large";
 export interface UIArcAvatarProps extends HeadlessAvatarProps {
@@ -4664,10 +4677,12 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown;
 export function UIArcDrawer(props?: UIArcDrawerProps): unknown;
 export function UIArcPopover(props?: UIArcPopoverProps): unknown;
 export function UIArcPreviewCard(props: UIArcPreviewCardProps): unknown;
+export const UIArcHoverCard: typeof UIArcPreviewCard;
 export function UIArcTooltip(props: UIArcTooltipProps): unknown;
 export function UIArcToast(props?: UIArcToastProps): unknown;
 export function UIArcMenu(props: UIArcMenuProps): unknown;
 export function UIArcContextMenu(props: UIArcContextMenuProps): unknown;
+export const UIArcDrawnContextMenu: typeof UIArcContextMenu;
 export function UIArcMenubar(props: UIArcMenubarProps): unknown;
 export function UIArcAvatar(props: UIArcAvatarProps): unknown;
 export function UIArcAvatarGroup(props: UIArcAvatarGroupProps): unknown;
@@ -5447,8 +5462,16 @@ export interface UIArcBannerProps {
 }
 export function UIArcBanner(props?: UIArcBannerProps): unknown;
 
-export interface UIArcToastStackProps extends HeadlessToastStackProps {
+export interface UIArcToastItem extends ToastStackItem {
+  action?: string;
+  type?: string;
+  onAction?: () => void;
+}
+export interface UIArcToastStackProps extends Omit<HeadlessToastStackProps, "items" | "renderItem"> {
+  items?: Reactive<UIArcToastItem[]>;
   maxWidth?: number;
+  actionLabel?: Reactive<string>;
+  closeLabel?: Reactive<string>;
 }
 export function UIArcToastStack(props?: UIArcToastStackProps): unknown;
 
