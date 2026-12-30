@@ -1,10 +1,11 @@
-import { PopoverBase } from "@mygo-tsx/core";
+import { ButtonBase, Overlay, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useValueControl } from "../hooks";
 import { boolOf, strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
 import { normalizeColor, readableTextColor, withAlpha } from "../../shared/color-utils";
 import { HeadlessColorPicker, type HeadlessColorPickerProps } from "./color-picker";
+import { PICKER_POPUP_MOTION } from "./date-picker";
 
 export interface HeadlessColorWellProps
   extends Omit<
@@ -34,9 +35,9 @@ function resolveStyle(value?: StyleSpec | (() => StyleSpec)): StyleSpec {
 }
 
 /**
- * Color well: a PopoverBase swatch trigger showing the current color and
+ * Color well: an Overlay-hosted swatch trigger showing the current color and
  * opening a full color picker popup. Controlled/uncontrolled color and open
- * state; Escape/outside press dismiss through the native popover layer.
+ * state; Escape/outside press dismiss through the overlay layer.
  */
 export function HeadlessColorWell(props: HeadlessColorWellProps = {}): unknown {
   const showAlpha = (): boolean => (props.showAlpha === undefined ? true : boolOf(props.showAlpha));
@@ -73,38 +74,69 @@ export function HeadlessColorWell(props: HeadlessColorWellProps = {}): unknown {
     ...pickerRest
   } = props as HeadlessColorWellProps & Record<string, unknown>;
   const display = (): string => (showAlpha() ? colorCtrl.read() : withAlpha(colorCtrl.read(), 1));
-  const panelStyle = mergeStyle(() => ({ p: 10, gap: 8, minW: 280 }), style);
+  const labelText = (): string => (label !== undefined ? strOf(label) : "Color well");
+  const close = () => openCtrl.sync(false);
+  const panelStyle = mergeStyle(
+    () => ({ p: 10, gap: 8, minW: 280 }),
+    style
+  );
   const swatchAnchorStyle = (): StyleSpec => {
     const color = display();
     const custom = resolveStyle(anchorStyle);
     return { ...custom, bg: color, fg: readableTextColor(color) };
   };
+  const triggerKeyDown = (event: EventPayload): boolean => {
+    if (boolOf(disabled)) return false;
+    const key = String(event.key || "").toLowerCase();
+    if (key === "down" || key === "enter" || key === "space") {
+      openCtrl.sync(true);
+      return true;
+    }
+    return false;
+  };
+  const trigger = (
+    <ButtonBase
+      label={labelText}
+      valueText={display}
+      role="colorwell"
+      accessExpanded={openCtrl.read}
+      disabled={disabled}
+      style={swatchAnchorStyle}
+      onKeyDown={triggerKeyDown}
+    >
+      <Text style={{ noWrap: true }}>{() => display()}</Text>
+    </ButtonBase>
+  );
   return (
-    <PopoverBase
-      anchor={display}
-      label={label !== undefined ? label : "Color well"}
+    <Overlay
+      label={labelText()}
       open={openCtrl.read}
+      onChange={(event: EventPayload) => openCtrl.sync(Boolean(event.value))}
       placement="bottom"
       align="start"
+      offset={6}
+      triggerMode="click"
+      motion={PICKER_POPUP_MOTION}
       style={panelStyle}
-      anchorStyle={swatchAnchorStyle}
       disabled={disabled}
       hidden={hidden}
       key={key}
-      onChange={(event: EventPayload) => openCtrl.sync(Boolean(event.value))}
+      trigger={trigger}
     >
-      <HeadlessColorPicker
-        {...(pickerRest as any)}
-        label={label !== undefined ? label : strOf("Color picker")}
-        showAlpha={props.showAlpha}
-        style={pickerStyle}
-        value={colorCtrl.read}
-        onChange={(next: string) => colorCtrl.sync(next)}
-        onEscape={() => {
-          if (onEscape) onEscape();
-          openCtrl.sync(false);
-        }}
-      />
-    </PopoverBase>
+      <Show when={openCtrl.read}>
+        <HeadlessColorPicker
+          {...(pickerRest as any)}
+          label={label !== undefined ? strOf(label) : "Color picker"}
+          showAlpha={props.showAlpha}
+          style={pickerStyle}
+          value={colorCtrl.read}
+          onChange={(next: string) => colorCtrl.sync(next)}
+          onEscape={() => {
+            if (onEscape) onEscape();
+            close();
+          }}
+        />
+      </Show>
+    </Overlay>
   );
 }

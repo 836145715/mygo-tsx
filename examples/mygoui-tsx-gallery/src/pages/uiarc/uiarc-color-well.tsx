@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Token-bordered color swatch trigger that opens the full picker popup.",
+  summary: "44px pill color trigger with 30px circular checkerboard chip and HEX readout opening the picker popup.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcColorWell } from "mygoui-tsx";',
@@ -24,7 +24,7 @@ export default defineControlPage({
     { keys: "Arrow keys / Tab / Enter", description: "Edit sliders/inputs and choose swatches inside the popup." },
     { keys: "Escape", description: "Dismiss the popup." },
   ],
-  accessibility: "Trigger displays the hex value with contrast-aware ink; PopoverBase handles outside-press and Escape dismissal.",
+  accessibility: "Trigger exposes role=colorwell named by label with the hex readout as its value; Overlay handles focus, outside press and Escape dismissal.",
   related: ["Color picker", "Color well (Headless)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

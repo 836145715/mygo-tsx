@@ -9,6 +9,7 @@ import {
 
 export type {
   CalendarBaseProps,
+  CalendarDayInteraction,
   CalendarDayState,
   CalendarDayStyle,
   CalendarStyle,
@@ -38,11 +39,18 @@ export function HeadlessCalendar(props: HeadlessCalendarProps = {}): unknown {
     },
   });
   const model = useCalendarModel(props, valueCtrl.read() || undefined);
+  const hasDisabledRule =
+    props.disabledDate !== undefined ||
+    props.disabledDates !== undefined ||
+    props.min !== undefined ||
+    props.max !== undefined;
   const selection = {
     selected: (value: string) => valueCtrl.read() === value,
-    inRange: (value: string) => valueCtrl.read() === value,
+    inRange: () => false,
     rangeStart: (value: string) => valueCtrl.read() === value,
     rangeEnd: (value: string) => valueCtrl.read() === value,
+    atCursor: (value: string) =>
+      (props.browse === true || hasDisabledRule) && model.focused() === value,
   };
   return (
     <CalendarView

@@ -1,6 +1,7 @@
-import { Box, Column } from "@mygo-tsx/core";
+import { Box, Column, effect, onCleanup, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mixOklab } from "../theme";
 import { uiarcTheme } from "./styles";
 
@@ -16,21 +17,57 @@ export interface UIArcSkeletonProps {
   key?: string | number;
 }
 
-/** Breathing placeholder block: 14px r6 Surface/BorderStrong mix, hidden from a11y. */
+const BREATH_MS = 900;
+
+/** Breathing placeholder block: 14px r6 Surface/BorderStrong mix, 900ms easeInOut pulse, static under ReduceMotion. */
 export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
-  const { t } = uiarcTheme();
+  const { t, reduce } = uiarcTheme();
   const lines = props.lines === undefined ? 1 : Math.max(1, Math.round(Number(props.lines)));
   const height = props.height === undefined ? 14 : props.height;
   const radius = props.radius === undefined ? (props.circle ? 9999 : 6) : props.radius;
+  const low = signal(false);
+  let timer: TimerHandle = null;
+  const tick = () => {
+    if (reduce()) {
+      low.set(false);
+      timer = null;
+      return;
+    }
+    low.set(!low.get());
+    timer = scheduleTimer(tick, BREATH_MS);
+  };
+  effect(() => {
+    if (reduce()) {
+      if (timer !== null) {
+        cancelTimer(timer);
+        timer = null;
+      }
+      low.set(false);
+      return;
+    }
+    if (timer === null) {
+      timer = scheduleTimer(tick, BREATH_MS);
+    }
+  });
+  onCleanup(() => {
+    cancelTimer(timer);
+    timer = null;
+  });
+
   const blockStyle = (idx: number): StyleSpec => {
     const w = props.width !== undefined && idx === 0 ? props.width : "fill";
+    const tk = t();
     return {
       w,
       h: height,
       minH: height,
       radius,
-      bg: mixOklab(t().surface, t().borderStrong, 0.38),
+      bg: mixOklab(tk.surface, tk.borderStrong, 0.38),
+      opacity: reduce() ? 1 : low.get() ? 0.52 : 1,
       shrink: 0,
+      animate: reduce()
+        ? { duration: -1, opacity: true }
+        : { duration: BREATH_MS, easing: "easeInOut", opacity: true },
     };
   };
   if (lines === 1) {

@@ -291,8 +291,28 @@ func TestScreensReferenceParity(t *testing.T) {
 		t.Fatalf("calendar next week: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Oct 19–23") }, "calendar next week range")
-	if err := tt.Click("Today"); err != nil {
-		t.Fatalf("calendar today: %v", err)
+	{
+		// The mini month calendar also has a Today button; click the screen
+		// header's Today (topmost) rather than the sidebar calendar's.
+		var top ui.AccessInfo
+		found := false
+		for _, info := range tt.AccessAll() {
+			if info.Name != "Today" || info.Bounds.W == 0 || info.Bounds.H == 0 {
+				continue
+			}
+			if !found || info.Bounds.Y < top.Bounds.Y {
+				top = info
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("calendar today button missing; all=%v", tt.AccessAll())
+		}
+		tt.ClickAt(top.Bounds.Center())
+		tt.Frame()
+		if err := ins.Err(); err != nil {
+			t.Fatalf("calendar today: %v", err)
+		}
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Oct 12–16") }, "calendar today range")
 	if err := tt.Click("Architecture sync"); err != nil {

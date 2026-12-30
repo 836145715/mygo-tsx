@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { EventPayload, MenuItemDef, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -3526,6 +3526,15 @@ export interface CalendarDayState {
   today: () => boolean;
   disabled: () => boolean;
   focused: () => boolean;
+  rangeLeft?: () => boolean;
+  rangeRight?: () => boolean;
+  inMonth?: () => boolean;
+  hideOutside?: () => boolean;
+  atCursor?: () => boolean;
+}
+export interface CalendarDayInteraction {
+  hovered: () => boolean;
+  pressed: () => boolean;
 }
 export type CalendarDayStyle =
   | StyleSpec
@@ -3536,6 +3545,8 @@ export interface CalendarBaseProps {
   month?: Reactive<string>;
   defaultMonth?: string;
   onMonthChange?: (month: string) => void;
+  months?: Reactive<number>;
+  defaultMonths?: number;
   min?: Reactive<string>;
   max?: Reactive<string>;
   disabledDates?: Reactive<string[]>;
@@ -3551,12 +3562,22 @@ export interface CalendarBaseProps {
   titleStyle?: CalendarStyle;
   navStyle?: CalendarStyle;
   navButtonStyle?: CalendarStyle;
+  todayButtonStyle?: CalendarStyle;
   weekdayRowStyle?: CalendarStyle;
   weekdayStyle?: CalendarStyle;
   gridStyle?: CalendarStyle;
   weekRowStyle?: CalendarStyle;
   dayStyle?: CalendarDayStyle;
   dayTextStyle?: CalendarStyle;
+  browse?: boolean;
+  showToday?: boolean;
+  showHeader?: boolean;
+  role?: string;
+  framed?: boolean;
+  dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
+  dayMotion?: AnimationSpec;
+  footer?: unknown;
+  onToday?: () => void;
   onEscape?: () => void;
   renderDay?: (day: CalendarDate, state: CalendarDayState) => unknown;
 }
@@ -3573,6 +3594,28 @@ export interface HeadlessRangeCalendarProps extends CalendarBaseProps {
   onChange?: (value: DateRangeValue) => void;
 }
 
+export interface RangeCalendarController {
+  model: unknown;
+  selection: unknown;
+  onSelect: (value: string) => void;
+  onHover: (value: string) => void;
+  escape: () => boolean;
+  viewProps: CalendarBaseProps;
+}
+export function useRangeCalendar(props: HeadlessRangeCalendarProps, valueCtrl: unknown): RangeCalendarController;
+export function isCompleteRange(range: DateRangeValue): boolean;
+export function isRangeEndpoint(range: DateRangeValue, value: string): boolean;
+
+export interface PickerTriggerContext {
+  summary: () => string;
+  open: () => boolean;
+  empty: () => boolean;
+  label: () => string;
+  onKeyDown: (event: EventPayload) => boolean;
+  openPopup: () => void;
+}
+export const PICKER_POPUP_MOTION: OverlayMotionSpec;
+
 export interface HeadlessDatePickerProps {
   value?: Reactive<string>;
   defaultValue?: string;
@@ -3586,9 +3629,23 @@ export interface HeadlessDatePickerProps {
   placement?: "bottom" | "top" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
+  matchWidth?: Reactive<boolean>;
   style?: StyleSpec | (() => StyleSpec);
   anchorStyle?: StyleSpec | (() => StyleSpec);
   calendarStyle?: StyleSpec | (() => StyleSpec);
+  footerStyle?: StyleSpec | (() => StyleSpec);
+  footerButtonStyle?: StyleSpec | (() => StyleSpec);
+  showFooter?: boolean;
+  triggerRender?: (ctx: PickerTriggerContext) => unknown;
+  panelLabel?: string;
+  todayButtonStyle?: CalendarStyle;
+  dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
+  dayMotion?: AnimationSpec;
+  browse?: boolean;
+  showToday?: boolean;
+  role?: string;
+  framed?: boolean;
+  onToday?: () => void;
   defaultMonth?: string;
   min?: Reactive<string>;
   max?: Reactive<string>;
@@ -3626,9 +3683,29 @@ export interface HeadlessDateRangePickerProps {
   placement?: "bottom" | "top" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
+  matchWidth?: Reactive<boolean>;
   style?: StyleSpec | (() => StyleSpec);
   anchorStyle?: StyleSpec | (() => StyleSpec);
   calendarStyle?: StyleSpec | (() => StyleSpec);
+  footerStyle?: StyleSpec | (() => StyleSpec);
+  footerButtonStyle?: StyleSpec | (() => StyleSpec);
+  footerDaysStyle?: StyleSpec | (() => StyleSpec);
+  presetStyle?: StyleSpec | (() => StyleSpec);
+  presetRailStyle?: StyleSpec | (() => StyleSpec);
+  showFooter?: boolean;
+  showPresets?: boolean;
+  triggerRender?: (ctx: PickerTriggerContext) => unknown;
+  panelLabel?: string;
+  months?: Reactive<number>;
+  defaultMonths?: number;
+  todayButtonStyle?: CalendarStyle;
+  dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
+  dayMotion?: AnimationSpec;
+  browse?: boolean;
+  showToday?: boolean;
+  role?: string;
+  framed?: boolean;
+  onToday?: () => void;
   defaultMonth?: string;
   min?: Reactive<string>;
   max?: Reactive<string>;
@@ -3671,6 +3748,8 @@ export interface HeadlessTimePickerProps {
   periodStyle?: StyleSpec | (() => StyleSpec);
   buttonStyle?: StyleSpec | (() => StyleSpec);
   separatorStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: StyleSpec | (() => StyleSpec);
+  valueTextStyle?: StyleSpec | (() => StyleSpec);
   onEscape?: () => void;
 }
 

@@ -148,10 +148,10 @@ function clickButton(label) {
   reset();
   const value = signal(0.5);
   __mountComponent(() => UIArcProgressCircle({ value, label: "Upload", showValue: true }));
-  const root = created("Box", (o) => o.props.role === "progressbar");
+  const root = created("Draw", (o) => o.props.role === "progressbar");
   assert.ok(root);
   assert.equal(root.props.label, "Upload");
-  assert.ok(created("Svg"));
+  assert.ok(Array.isArray(root.props.layers) && root.props.layers.length === 3);
   ops.length = 0;
   value.set(1);
   __flushForTests();

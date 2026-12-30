@@ -18,6 +18,8 @@ export function UIArcTimePicker(props: UIArcTimePickerProps = {}): unknown {
       periodStyle={mergeStyle(skin.periodStyle, props.periodStyle)}
       buttonStyle={mergeStyle(skin.buttonStyle, props.buttonStyle)}
       separatorStyle={mergeStyle(skin.separatorStyle, props.separatorStyle)}
+      rowStyle={mergeStyle(skin.rowStyle, (props as any).rowStyle)}
+      valueTextStyle={mergeStyle(skin.valueTextStyle, (props as any).valueTextStyle)}
     />
   );
 }

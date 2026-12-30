@@ -8,7 +8,17 @@ export type TimerHandle = unknown;
 export function scheduleTimer(fn: () => void, ms: number): TimerHandle {
   if (typeof setTimeout !== "function") return null;
   const delay = Number.isFinite(ms) && ms > 0 ? ms : 0;
-  return setTimeout(fn, delay);
+  const handle: any = setTimeout(fn, delay);
+  // Node test runners expose unref(); never keep a headless test process alive
+  // because a component mounted an ambient animation timer.
+  if (handle && typeof handle.unref === "function") {
+    try {
+      handle.unref();
+    } catch (_) {
+      // ignore
+    }
+  }
+  return handle;
 }
 
 /** Cancel a handle previously returned by scheduleTimer. */

@@ -263,7 +263,7 @@ function clickNode(node) {
   assert.equal(styleOf(desc).fg, tk.textSecondary);
 }
 
-// Progress: 7px SurfaceMuted track + Border, Control.Fill, Success at 100%, indeterminate phase.
+// Progress: 7px track via Draw, Control.Fill, Success at 100%, indeterminate sweep layer.
 {
   reset();
   const value = signal(0.5);
@@ -273,28 +273,33 @@ function clickNode(node) {
   const bs = styleOf(bar);
   assert.equal(bs.h, 7);
   assert.equal(bs.radius, 9999);
-  assert.equal(bs.borderWidth, 1);
-  assert.equal(bs.borderColor, tk.border);
-  assert.equal(bs.bg, tk.surfaceMuted);
-  assert.equal(bs.label, undefined);
+  assert.equal(bs.minW, 40);
   assert.equal(bar.props.label, "Upload");
-  const fill = allCreated("Box").find((b) => styleOf(b).bg === tk.control.fill);
-  assert.ok(fill, "Control.Fill fill box");
+  const draw = created("Draw");
+  assert.ok(draw, "progress track painted via Draw");
+  const layers = draw.props.layers;
+  assert.equal(layers.length, 3);
+  assert.equal(layers[0].shape, "rect");
+  assert.equal(layers[0].fill, tk.surfaceMuted);
+  assert.equal(layers[1].fill, tk.control.fill);
+  assert.equal(layers[1].w, 0.5);
+  assert.equal(layers[2].stroke, tk.border);
+  assert.equal(layers[2].strokeWidth, 1);
+  ops.length = 0;
   value.set(1);
   __flushForTests();
-  const fillStyleId = ops
-    .filter((o) => o.op === "setProp" && o.id === fill.id && o.key === "style")
+  const layerUpdate = ops
+    .filter((o) => o.op === "setProp" && o.id === draw.id && o.key === "layers")
     .pop();
-  assert.ok(fillStyleId, "fill style updated");
-  assert.equal(styleMap().get(Number(fillStyleId.value)).bg, tk.success);
+  assert.ok(layerUpdate, "layers updated");
+  assert.equal(layerUpdate.value[1].fill, tk.success);
+  assert.equal(layerUpdate.value[1].w, 1);
+  ops.length = 0;
   value.set(-1);
   __flushForTests();
-  const grid = created("Grid");
-  const colsUpdate = ops
-    .filter((o) => o.op === "setProp" && o.id === grid.id && o.key === "columns")
-    .pop();
-  assert.ok(colsUpdate);
-  assert.equal(colsUpdate.value, "0.142fr 0.32fr 0.538fr");
+  const sweepDraw = created("Draw");
+  assert.ok(sweepDraw, "indeterminate redraws via Draw");
+  assert.ok(ops.some((o) => o.op === "createNode" && o.type === "Draw"), "cycle remounts Draw for sweep");
 }
 
 // ProgressWith: optional header label/value with tabular nums and Success at 100%.
@@ -323,22 +328,24 @@ function clickNode(node) {
   assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "…"));
 }
 
-// ProgressCircle: 44/4 defaults, Border ring stroke, tone/font formula, opt-in value.
+// ProgressCircle: 44/4 defaults, Draw rings, tone/font formula, opt-in value, spring motion.
 {
   reset();
   __mountComponent(() => UIArcProgressCircle({ value: signal(0.5), label: "Sync" }));
-  const root = created("Box", (o) => o.props.role === "progressbar");
+  const root = created("Draw", (o) => o.props.role === "progressbar");
   assert.ok(root);
   const s = styleOf(root);
   assert.equal(s.w, 44);
   assert.equal(s.h, 44);
   assert.equal(created("Text"), undefined, "showValue defaults to false");
-  const svg = created("Svg");
-  assert.ok(svg);
-  assert.ok(svg.props.svg.includes('stroke-width="4"'));
-  assert.ok(svg.props.svg.includes(tk.surfaceMuted));
-  assert.ok(svg.props.svg.includes(tk.border));
-  assert.ok(svg.props.svg.includes(tk.control.fill));
+  const layers = root.props.layers;
+  assert.equal(layers[0].shape, "ring");
+  assert.equal(layers[0].fill, tk.surfaceMuted);
+  assert.ok(Math.abs(layers[0].thickness - 4 / 44) < 1e-6);
+  assert.equal(layers[1].fill, tk.border);
+  assert.equal(layers[2].fill, tk.control.fill);
+  assert.ok(Math.abs(layers[2].endAngle - 180) < 1e-6);
+  assert.ok(root.props.motion && root.props.motion.spring, "smooth spring motion");
 
   reset();
   __mountComponent(() =>
@@ -356,9 +363,11 @@ function clickNode(node) {
   assert.equal(styleOf(pct).fontSize, 88 * 0.24);
   assert.equal(styleOf(pct).fontWeight, 500);
   assert.equal(styleOf(pct).fg, tk.foreground);
-  const svg2 = created("Svg");
-  assert.ok(svg2.props.svg.includes('stroke-width="6"'));
-  assert.ok(svg2.props.svg.includes(tk.tones.sky));
+  const root2 = created("Draw", (o) => o.props.role === "progressbar");
+  assert.ok(root2);
+  const l2 = root2.props.layers;
+  assert.ok(Math.abs(l2[0].thickness - 6 / 88) < 1e-6);
+  assert.equal(l2[2].fill, tk.tones.sky);
 }
 
 // Spinner: neutral uses TextMuted.
@@ -370,7 +379,7 @@ function clickNode(node) {
   assert.equal(styleOf(spinner).fg, tk.textMuted);
 }
 
-// Skeleton: 14px r6 Surface/BorderStrong mix, hidden from assistive technology.
+// Skeleton: 14px r6 Surface/BorderStrong mix, 900ms easeInOut breathing opacity, hidden from AT.
 {
   reset();
   __mountComponent(() => UIArcSkeleton({ width: 120 }));
@@ -380,6 +389,10 @@ function clickNode(node) {
   assert.equal(s.h, 14);
   assert.equal(s.radius, 6);
   assert.equal(s.bg, mixOklab(tk.surface, tk.borderStrong, 0.38));
+  assert.equal(s.opacity, 1);
+  assert.equal(s.animate.duration, 900);
+  assert.equal(s.animate.easing, "easeInOut");
+  assert.equal(s.animate.opacity, true);
   assert.equal(block.props.accessHidden, true);
 }
 
@@ -567,7 +580,7 @@ function clickNode(node) {
   assert.equal(created("Row"), undefined, "hideZero hides zero counts");
 }
 
-// StatusDot: row label + 8px dot, status role, tone ink.
+// StatusDot: row label + Draw dot (image role), tone ink, pulse/breathe layers.
 {
   reset();
   __mountComponent(() => UIArcStatusDot({ tone: "success", label: "Operational" }));
@@ -575,14 +588,16 @@ function clickNode(node) {
   assert.ok(row);
   assert.equal(styleOf(row).gap, 8);
   assert.equal(styleOf(row).align, "center");
-  const dot = created("Box", (o) => o.props.role === "status");
+  const dot = created("Draw", (o) => o.props.role === "image");
   assert.ok(dot);
   const ds = styleOf(dot);
   assert.equal(ds.w, 8);
   assert.equal(ds.h, 8);
-  assert.equal(ds.radius, 9999);
-  assert.equal(ds.bg, tk.tones.green);
   assert.equal(dot.props.accessHidden, true);
+  const dl = dot.props.layers;
+  assert.equal(dl.length, 1);
+  assert.equal(dl[0].shape, "circle");
+  assert.equal(dl[0].fill, tk.tones.green);
   const label = created("Text", (o) => o.props.text === "Operational");
   assert.ok(label);
   assert.equal(styleOf(label).fontSize, 14);
@@ -590,12 +605,27 @@ function clickNode(node) {
 
   reset();
   __mountComponent(() => UIArcStatusDot({ tone: "warning", size: 10 }));
-  const unlabeled = created("Box", (o) => o.props.role === "status");
+  const unlabeled = created("Draw", (o) => o.props.role === "image");
   assert.ok(unlabeled);
   assert.equal(unlabeled.props.label, "Status");
   assert.equal(styleOf(unlabeled).w, 10);
-  assert.equal(styleOf(unlabeled).bg, tk.tones.amber);
+  assert.equal(unlabeled.props.layers[0].fill, tk.tones.amber);
   assert.equal(created("Text"), undefined);
+
+  reset();
+  __mountComponent(() => UIArcStatusDot({ tone: "success", pulse: true, label: "Live" }));
+  const pulse = created("Draw", (o) => o.props.role === "image");
+  assert.ok(pulse);
+  assert.equal(pulse.props.layers.length, 2, "pulse ring + dot layers");
+  assert.ok(pulse.props.motion && pulse.props.motion.duration === 2000);
+  assert.equal(pulse.props.motion.easing, "easeOut");
+
+  reset();
+  __mountComponent(() => UIArcStatusDot({ tone: "warning", breathe: true, label: "Syncing" }));
+  const breathe = created("Draw", (o) => o.props.role === "image");
+  assert.ok(breathe);
+  assert.ok(breathe.props.motion && breathe.props.motion.duration === 800);
+  assert.equal(breathe.props.motion.easing, "easeInOut");
 }
 
 // Tag: 24px r6 neutral SurfaceMuted, pill opt-in, tone mixes, close 16 X11.

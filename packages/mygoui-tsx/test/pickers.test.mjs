@@ -270,10 +270,13 @@ function dispatchClick(node) {
     });
   }
   __mountComponent(App);
-  const pop = created("PopoverBase");
-  assert.ok(pop, "date picker uses PopoverBase");
-  assert.equal(pop.props.anchor, "Dec 15, 2026");
+  const pop = created("Overlay");
+  assert.ok(pop, "date picker uses Overlay host");
   assert.equal(pop.props.open, false);
+  assert.equal(pop.props.offset, 6);
+  const trigger = created("ButtonBase", (o) => o.props.label === "Date picker");
+  assert.ok(trigger, "trigger label");
+  assert.equal(trigger.props.valueText, "Dec 15, 2026", "trigger value summary");
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
@@ -298,9 +301,11 @@ function dispatchClick(node) {
     });
   }
   __mountComponent(App);
-  const pop = created("PopoverBase");
+  const pop = created("Overlay");
   assert.ok(pop);
-  assert.equal(pop.props.anchor, "Pick a range");
+  const rangeTrigger = created("ButtonBase", (o) => o.props.label === "Date range picker");
+  assert.ok(rangeTrigger);
+  assert.equal(rangeTrigger.props.valueText, "Pick a range");
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
@@ -409,13 +414,15 @@ function dispatchClick(node) {
     return HeadlessColorWell({ value, open });
   }
   __mountComponent(App);
-  const pop = created("PopoverBase");
+  const pop = created("Overlay");
   assert.ok(pop);
-  assert.equal(pop.props.anchor, "#ff0000");
-  assert.ok(created("Input", (o) => o.props.label === "Hex"), "color picker mounted in popup");
+  const wellTrigger = created("ButtonBase", (o) => o.props.label === "Color well");
+  assert.ok(wellTrigger);
+  assert.equal(wellTrigger.props.valueText, "#ff0000");
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
+  assert.ok(created("Input", (o) => o.props.label === "Hex"), "color picker mounted in popup");
   const swatch = created("ButtonBase", (o) => o.props.label === "Swatch #3b82f6");
   assert.ok(swatch);
   dispatchClick(swatch);
@@ -434,7 +441,12 @@ function dispatchClick(node) {
     })
   );
   assert.equal(errors.length, 0);
-  assert.ok(created("Box", (o) => o.props.label === formatDateLong("2026-12-15")));
+  const uiDay = created("Draw", (o) => o.props.label === formatDateLong("2026-12-15"));
+  assert.ok(uiDay, "UIArc day disc renders as Draw");
+  const layers = uiDay.props.layers;
+  assert.ok(Array.isArray(layers) && layers.length === 3, "band + disc + today dot layers");
+  assert.equal(layers[1].shape, "circle");
+  assert.equal(layers[1].r, 0.5, "36px circular disc");
 
   reset();
   __mountComponent(() => UIArcRangeCalendar({ defaultMonth: "2026-12" }));
@@ -443,7 +455,7 @@ function dispatchClick(node) {
   reset();
   __mountComponent(() => UIArcDatePicker({ defaultValue: "2026-12-15", defaultMonth: "2026-12" }));
   assert.equal(errors.length, 0);
-  assert.ok(created("PopoverBase"));
+  assert.ok(created("Overlay"));
 
   reset();
   __mountComponent(() => UIArcDateRangePicker({ defaultMonth: "2026-12" }));
@@ -456,9 +468,81 @@ function dispatchClick(node) {
   reset();
   __mountComponent(() => UIArcColorPicker({ defaultValue: "#22c55e" }));
   assert.equal(errors.length, 0);
+  const sat = created("Draw", (o) => o.props.label === "Saturation");
+  assert.ok(sat, "SV area is a Draw slider");
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Green"), "reference swatch names");
 
   reset();
   __mountComponent(() => UIArcColorWell({ defaultValue: "#22c55e" }));
   assert.equal(errors.length, 0);
-  assert.ok(created("PopoverBase"));
+  assert.ok(created("Overlay"));
+}
+
+// ---------------------------------------------------------------------------
+// Reference keyboard/overlay behavior: DatePicker browse + commit, range
+// hover preview + draft Escape, and color-well role/value semantics.
+{
+  reset();
+  const value = signal("2026-12-15");
+  const open = signal(false);
+  function App() {
+    return UIArcDatePicker({
+      value,
+      open,
+      label: "Due",
+      defaultMonth: "2026-12",
+    });
+  }
+  __mountComponent(App);
+  const trigger = created("ButtonBase", (o) => o.props.label === "Due");
+  assert.ok(trigger, "trigger named by label");
+  assert.equal(trigger.props.valueText, "Dec 15, 2026");
+  assert.equal(dispatchKey(trigger, "down"), true);
+  __flushForTests();
+  assert.equal(open.get(), true, "ArrowDown opens the overlay");
+  assert.equal(dispatchKey(trigger, "right"), true);
+  assert.equal(value.get(), "2026-12-15", "browse arrow does not commit");
+  assert.equal(dispatchKey(trigger, "enter"), true);
+  __flushForTests();
+  assert.equal(value.get(), "2026-12-16", "Enter commits focused day");
+  assert.equal(open.get(), false, "commit closes the overlay");
+}
+
+{
+  reset();
+  const range = signal({ start: "", end: "" });
+  let escaped = 0;
+  function App() {
+    return HeadlessRangeCalendar({
+      value: range,
+      defaultMonth: "2026-12",
+      onEscape: () => {
+        escaped++;
+      },
+    });
+  }
+  __mountComponent(App);
+  const day20 = created("Box", (o) => o.props.label === formatDateLong("2026-12-20"));
+  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
+  assert.ok(day20 && day10);
+  dispatchKey(day20, "enter");
+  __flushForTests();
+  assert.deepEqual(range.get(), { start: "2026-12-20", end: "" });
+  // Escape while a range draft is pending abandons the draft, not the host.
+  assert.equal(dispatchKey(day20, "escape"), true);
+  __flushForTests();
+  assert.equal(escaped, 0, "draft Escape does not call onEscape");
+  assert.deepEqual(range.get(), { start: "", end: "" }, "draft reverted");
+  assert.equal(dispatchKey(day20, "escape"), true);
+  assert.equal(escaped, 1, "second Escape reaches onEscape");
+}
+
+{
+  reset();
+  const color = signal("#22c55e");
+  __mountComponent(() => UIArcColorWell({ value: color, label: "Preview" }));
+  const trigger = created("Row", (o) => o.props.role === "colorwell");
+  assert.ok(trigger, "color well trigger");
+  assert.equal(trigger.props.label, "Preview");
+  assert.equal(trigger.props.valueText, "#22c55e");
 }

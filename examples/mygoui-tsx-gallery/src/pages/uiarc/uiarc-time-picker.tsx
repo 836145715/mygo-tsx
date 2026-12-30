@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Token-styled segmented time picker with 12h and seconds support.",
+  summary: "44px segmented time shell with inline focused segment and 12h/seconds support.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcTimePicker } from "mygoui-tsx";',

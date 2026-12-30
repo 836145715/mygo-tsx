@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Token-styled range calendar with endpoint and in-range day states.",
+  summary: "Multi-month circular range calendar with hover preview, pill AccentSubtle bands and Control.On/Glyph endpoints.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcRangeCalendar } from "mygoui-tsx";',

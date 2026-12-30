@@ -1,10 +1,11 @@
-import { Box, Column, Grid, Row, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column, Draw, For, Row, Show, Text, createRef, effect, onCleanup, signal } from "@mygo-tsx/core";
+import type { DrawLayer, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { TypeScale } from "../theme";
 import type { HeadlessProgressProps } from "../headless/display/index";
-import { uiarcTheme } from "./styles";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcProgressProps extends HeadlessProgressProps {
   /** Show the ProgressWith header row (label + value) above the 7px track. */
@@ -30,48 +31,142 @@ function progressState(value: number, min: number, max: number): ProgressState {
   return { indeterminate: false, nan: false, ratio, raw: value };
 }
 
+const TRACK_H = 7;
+const TRACK_RADIUS = 3.5;
+const SWEEP_PERIOD = 1400;
+const SWEEP_WIDTH = 0.32;
+
 function ProgressTrack(props: UIArcProgressProps, state: () => ProgressState): unknown {
-  const { t } = uiarcTheme();
+  const { t, reduce } = uiarcTheme();
   const label = () => strOf(props.label);
+  const width = signal(240);
+  const handleRef = createRef();
+  const cycle = signal(0);
+  let cycleId = 0;
+  const phase = signal(reduce() ? 0.35 : 0);
+  let loopTimer: TimerHandle = null;
+  let stepTimer: TimerHandle = null;
+  const stopTimers = () => {
+    if (loopTimer !== null) {
+      cancelTimer(loopTimer);
+      loopTimer = null;
+    }
+    if (stepTimer !== null) {
+      cancelTimer(stepTimer);
+      stepTimer = null;
+    }
+  };
+  const prime = () => {
+    try {
+      const b = handleRef.current?.bounds();
+      if (b && b.width > 0) width.set(b.width);
+    } catch (_) {
+      // bounds unavailable in headless tests
+    }
+  };
+  const ref = (node: any) => {
+    handleRef.current = node;
+    if (node) prime();
+  };
+  const runSweep = () => {
+    if (reduce() || !state().indeterminate) {
+      stopTimers();
+      return;
+    }
+    cycleId += 1;
+    cycle.set(cycleId);
+    phase.set(0);
+    stepTimer = scheduleTimer(() => {
+      stepTimer = null;
+      phase.set(1);
+    }, 16);
+    loopTimer = scheduleTimer(() => {
+      loopTimer = null;
+      runSweep();
+    }, SWEEP_PERIOD);
+  };
+  effect(() => {
+    const ind = state().indeterminate && !reduce();
+    if (ind) {
+      if (loopTimer === null) runSweep();
+    } else {
+      stopTimers();
+    }
+  });
+  onCleanup(() => stopTimers());
+
   const trackStyle = mergeStyle(
     (): StyleSpec => ({
-      position: "relative",
       w: "fill",
       minW: 40,
-      h: 7,
-      minH: 7,
+      h: TRACK_H,
+      minH: TRACK_H,
       radius: 9999,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surfaceMuted,
-      overflow: "clip",
       shrink: 0,
     }),
     props.trackStyle
   );
-  const fillStyle = mergeStyle(
-    (): StyleSpec => {
-      const s = state();
-      return {
-        w: "fill",
-        h: "fill",
-        radius: 9999,
-        bg: s.indeterminate ? t().control.fill : s.ratio >= 1 ? t().success : t().control.fill,
-        animate: { colors: true },
-      };
-    },
-    props.fillStyle
-  );
-  const columns = (): string => {
-    const s = state();
-    if (s.indeterminate) {
-      // Reduce-motion resting phase (.35): x=.142W, width=.32W.
-      return "0.142fr 0.32fr 0.538fr";
-    }
-    const a = Math.round(s.ratio * 1000) / 1000;
-    const b = Math.round((1 - s.ratio) * 1000) / 1000;
-    return a + "fr " + b + "fr";
+  const drawStyle: StyleSpec = {
+    w: "fill",
+    h: "fill",
+    minW: 0,
+    radius: 9999,
   };
+
+  const layers = (): DrawLayer[] => {
+    const tk = t();
+    const s = state();
+    const w = width.get();
+    const out: DrawLayer[] = [
+      {
+        shape: "rect",
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        radius: TRACK_RADIUS,
+        fill: tk.surfaceMuted,
+      },
+    ];
+    if (s.indeterminate) {
+      const p = reduce() ? 0.35 : phase.get();
+      const x = -SWEEP_WIDTH + (1 + SWEEP_WIDTH) * p;
+      out.push({
+        shape: "rect",
+        x,
+        y: 0,
+        w: SWEEP_WIDTH,
+        h: 1,
+        radius: TRACK_RADIUS,
+        fill: tk.control.fill,
+      });
+    } else if (s.ratio > 0) {
+      const minFrac = w > 0 ? TRACK_H / w : 0;
+      const frac = Math.min(1, Math.max(s.ratio, minFrac));
+      out.push({
+        shape: "rect",
+        x: 0,
+        y: 0,
+        w: frac,
+        h: 1,
+        radius: TRACK_RADIUS,
+        fill: s.ratio >= 1 ? tk.success : tk.control.fill,
+      });
+    }
+    out.push({
+      shape: "rect",
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+      radius: TRACK_RADIUS,
+      fill: null,
+      stroke: tk.border,
+      strokeWidth: 1,
+    });
+    return out;
+  };
+
   return (
     <Column
       role="progressbar"
@@ -80,15 +175,24 @@ function ProgressTrack(props: UIArcProgressProps, state: () => ProgressState): u
       style={trackStyle}
       disabled={props.disabled}
       hidden={props.hidden}
-      key={props.key}
     >
-      <Grid columns={columns} style={{ w: "fill", h: "fill" }}>
-        <Show when={() => state().indeterminate}>
-          <Box style={{ w: "fill", h: "fill" }} />
-        </Show>
-        <Box style={fillStyle} />
-        <Box style={{ w: "fill", h: "fill" }} />
-      </Grid>
+      <For each={() => [{ id: cycle.get() }]} key={(item: { id: number }) => item.id}>
+        {(item: { id: number }) => (
+          <Draw
+            key={item.id}
+            ref={ref}
+            style={drawStyle}
+            clip={{ radius: TRACK_RADIUS }}
+            layers={layers}
+            motion={(() =>
+              reduce()
+                ? undefined
+                : state().indeterminate
+                  ? { duration: SWEEP_PERIOD, easing: "linear", colors: true }
+                  : { spring: uiarcSpring("smooth"), colors: true }) as any}
+          />
+        )}
+      </For>
     </Column>
   );
 }
@@ -166,7 +270,7 @@ function formatPercent(state: ProgressState): string {
 /**
  * UIArc linear progress: 7px SurfaceMuted track with 1px Border and
  * Control.Fill (Success at 100%). Negative values render the indeterminate
- * segment resting at the reduced-motion phase.
+ * sweep via Draw + native motion (static .35 phase under ReduceMotion).
  */
 export function UIArcProgress(props: UIArcProgressProps): unknown {
   const state = stateGetter(props);

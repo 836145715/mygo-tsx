@@ -2,8 +2,16 @@
 // Keeps month grid, min/max and disabled-date filtering, keyboard navigation
 // (G25 consumable onKeyDown) and ref-based focus movement in one place.
 
-import { Box, ButtonBase, Column, For, Row, Text, createRef, signal } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Draw, For, Icon, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type {
+  AnimationSpec,
+  DrawLayer,
+  EventPayload,
+  NodeHandle,
+  Reactive,
+  RefObject,
+  StyleSpec,
+} from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { boolOf, readReactive, strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
@@ -13,7 +21,6 @@ import {
   currentMonthKey,
   dateParts,
   daysInMonth,
-  endOfWeek,
   formatDateLong,
   isDateDisabled,
   isValidDateValue,
@@ -23,7 +30,6 @@ import {
   monthTitle,
   normalizeMonthKey,
   parseMonthKey,
-  startOfWeek,
   todayDateValue,
   weekdayLabels,
   type CalendarDate,
@@ -40,6 +46,12 @@ export interface CalendarDayState {
   today: () => boolean;
   disabled: () => boolean;
   focused: () => boolean;
+  /** Range band rounding/edges (optional for custom consumers). */
+  rangeLeft?: () => boolean;
+  rangeRight?: () => boolean;
+  inMonth?: () => boolean;
+  hideOutside?: () => boolean;
+  atCursor?: () => boolean;
 }
 
 export type CalendarDayStyle =
@@ -47,11 +59,19 @@ export type CalendarDayStyle =
   | (() => StyleSpec)
   | ((day: CalendarDate, state: CalendarDayState) => StyleSpec | (() => StyleSpec));
 
+export interface CalendarDayInteraction {
+  hovered: () => boolean;
+  pressed: () => boolean;
+}
+
 export interface CalendarBaseProps {
   /** Controlled visible month as "YYYY-MM". */
   month?: Reactive<string>;
   defaultMonth?: string;
   onMonthChange?: (month: string) => void;
+  /** Months displayed side by side (1..3). */
+  months?: Reactive<number>;
+  defaultMonths?: number;
   min?: Reactive<string>;
   max?: Reactive<string>;
   disabledDates?: Reactive<string[]>;
@@ -67,12 +87,31 @@ export interface CalendarBaseProps {
   titleStyle?: CalendarStyle;
   navStyle?: CalendarStyle;
   navButtonStyle?: CalendarStyle;
+  todayButtonStyle?: CalendarStyle;
   weekdayRowStyle?: CalendarStyle;
   weekdayStyle?: CalendarStyle;
   gridStyle?: CalendarStyle;
   weekRowStyle?: CalendarStyle;
   dayStyle?: CalendarDayStyle;
   dayTextStyle?: CalendarStyle;
+  /** Defer selection until Enter/Space/click (date picker browse mode). */
+  browse?: boolean;
+  /** Show the header Today action (default true). */
+  showToday?: boolean;
+  /** Hide the header row entirely. */
+  showHeader?: boolean;
+  /** Root accessibility role (default "group"; UIArc calendar uses "table"). */
+  role?: string;
+  /** UIArc card framing hint: true adds card chrome, false renders bare width. */
+  framed?: boolean;
+  /** Native Draw layers for each day disc; when set day cells render as Draw. */
+  dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
+  /** Native motion for Draw day layers. */
+  dayMotion?: AnimationSpec;
+  /** Footer slot rendered below the grid. */
+  footer?: unknown;
+  /** Today action override; defaults to selecting/moving to today. */
+  onToday?: () => void;
   onEscape?: () => void;
   renderDay?: (day: CalendarDate, state: CalendarDayState) => unknown;
 }
@@ -82,17 +121,27 @@ export interface CalendarSelection {
   inRange: (value: string) => boolean;
   rangeStart: (value: string) => boolean;
   rangeEnd: (value: string) => boolean;
+  rangeLeft?: (value: string, col: number) => boolean;
+  rangeRight?: (value: string, col: number) => boolean;
+  hideOutside?: () => boolean;
+  atCursor?: (value: string) => boolean;
 }
 
 export interface CalendarModel {
   monthKey: () => string;
   monthParts: () => { year: number; month: number };
+  monthPartsAt: (index: number) => { year: number; month: number };
+  months: () => number;
   title: () => string;
+  titleAt: (index: number) => string;
   weekdays: () => string[];
   weeks: () => CalendarDate[][];
+  weeksAt: (index: number) => CalendarDate[][];
   focused: () => string;
+  today: () => string;
   isDayDisabled: (value: string) => boolean;
   focusDate: (value: string) => void;
+  setCursor: (value: string, adjustMonth?: boolean, moveFocus?: boolean) => void;
   goMonth: (delta: number) => void;
   refFor: (value: string) => (handle: NodeHandle | null) => void;
   handleDayKeyDown: (value: string, event: EventPayload) => boolean;
@@ -121,6 +170,17 @@ function dateFromParts(parts: DateParts): string {
   return makeDateValue(parts.year, parts.month, parts.day);
 }
 
+function clampMonths(raw: unknown, fallback: number): number {
+  const n = Math.trunc(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(3, n));
+}
+
+const CHEVRON_LEFT_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
+const CHEVRON_RIGHT_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
+
 export function useCalendarModel(
   props: CalendarBaseProps,
   initialDate?: string
@@ -138,6 +198,12 @@ export function useCalendarModel(
     defaultValue: initialVisible,
     onChange: props.onMonthChange,
     normalize: (raw) => normalizeMonthKey(raw === undefined || raw === null ? "" : String(raw), initialVisible),
+  });
+  const fallbackMonths = clampMonths(props.defaultMonths, 1);
+  const monthsCtrl = useValueControl<number>({
+    value: props.months,
+    defaultValue: fallbackMonths,
+    normalize: (raw) => clampMonths(raw, fallbackMonths),
   });
   const initialFocusedParts = parseMonthKey(initialVisible);
   const initialFocused =
@@ -172,6 +238,8 @@ export function useCalendarModel(
     return cb;
   };
 
+  const months = (): number => monthsCtrl.read();
+
   const monthParts = (): { year: number; month: number } => {
     const parsed = parseMonthKey(monthCtrl.read());
     if (parsed) return parsed;
@@ -179,24 +247,38 @@ export function useCalendarModel(
     return fallback || { year: initialParts.year, month: initialParts.month };
   };
 
+  const monthPartsAt = (index: number): { year: number; month: number } => {
+    const p = monthParts();
+    const next = addMonthsToParts({ year: p.year, month: p.month, day: 1 }, index);
+    return { year: next.year, month: next.month };
+  };
+
   const monthKeyText = (): string => {
     const p = monthParts();
     return monthKey(p.year, p.month);
   };
 
-  const title = (): string => {
-    const p = monthParts();
+  const titleAt = (index: number): string => {
+    const p = monthPartsAt(index);
     return monthTitle(p.year, p.month);
+  };
+
+  const title = (): string => {
+    const n = months();
+    if (n > 1) return titleAt(0) + " – " + titleAt(n - 1);
+    return titleAt(0);
   };
 
   const weekStartsOn = (): 0 | 1 => (props.weekStartsOn === 1 ? 1 : 0);
 
   const weekdays = (): string[] => weekdayLabels(weekStartsOn());
 
-  const weeks = (): CalendarDate[][] => {
-    const p = monthParts();
+  const weeksAt = (index: number): CalendarDate[][] => {
+    const p = monthPartsAt(index);
     return monthGrid(p.year, p.month, weekStartsOn(), props.fixedWeeks !== false);
   };
+
+  const weeks = (): CalendarDate[][] => weeksAt(0);
 
   const isDayDisabled = (value: string): boolean =>
     isDateDisabled(value, {
@@ -218,9 +300,12 @@ export function useCalendarModel(
   const focusedValue = (): string => {
     const current = focused.get();
     const p = monthParts();
+    const n = months();
     if (isValidDateValue(current)) {
       const cp = dateParts(current);
-      if (cp.year === p.year && cp.month === p.month) return current;
+      const curIndex = cp.year * 12 + cp.month;
+      const firstIndex = p.year * 12 + p.month;
+      if (curIndex >= firstIndex && curIndex < firstIndex + n) return current;
     }
     return firstEnabled(p.year, p.month);
   };
@@ -234,24 +319,42 @@ export function useCalendarModel(
     }
   };
 
-  const focusDate = (value: string): void => {
+  const setCursor = (value: string, adjustMonth = true, moveFocus = false): void => {
     if (!isValidDateValue(value)) return;
     focused.set(value);
-    const p = dateParts(value);
-    const nextMonth = monthKey(p.year, p.month);
-    if (nextMonth !== monthKeyText()) {
-      monthCtrl.sync(nextMonth);
+    if (adjustMonth) {
+      const p = dateParts(value);
+      const n = months();
+      const first = monthParts();
+      const valueIndex = p.year * 12 + p.month;
+      const firstIndex = first.year * 12 + first.month;
+      if (valueIndex < firstIndex) {
+        monthCtrl.sync(monthKey(p.year, p.month));
+      } else if (valueIndex >= firstIndex + n) {
+        const next = addMonthsToParts({ year: p.year, month: p.month, day: 1 }, -(n - 1));
+        monthCtrl.sync(monthKey(next.year, next.month));
+      }
     }
-    queueFocus(value);
+    if (moveFocus) queueFocus(value);
+  };
+
+  const focusDate = (value: string): void => {
+    if (!isValidDateValue(value)) return;
+    setCursor(value, true, true);
   };
 
   const goMonth = (delta: number): void => {
-    const p = monthParts();
-    const next = addMonthsToParts({ year: p.year, month: p.month, day: 1 }, delta);
-    const target = firstEnabled(next.year, next.month);
+    const n = months();
+    const cur = dateParts(focusedValue());
+    const next = addMonthsToParts(cur, delta * n);
     monthCtrl.sync(monthKey(next.year, next.month));
-    focused.set(target);
-    queueFocus(target);
+    const target = firstEnabled(next.year, next.month);
+    const targetParts = dateParts(target);
+    // Keep the cursor day when possible; fall back to the first enabled day.
+    const preferred = makeDateValue(next.year, next.month, Math.min(next.day, daysInMonth(next.year, next.month)));
+    const chosen = isDayDisabled(preferred) ? target : preferred;
+    focused.set(chosen);
+    if (targetParts) queueFocus(chosen);
   };
 
   const nearestEnabled = (value: string, stepDirection: number): string => {
@@ -287,9 +390,11 @@ export function useCalendarModel(
     } else if (key === "down") {
       next = nearestEnabled(addDays(value, 7), 7);
     } else if (key === "home") {
-      next = nearestEnabled(startOfWeek(value, weekStartsOn()), 1);
+      const p = dateParts(value);
+      next = nearestEnabled(makeDateValue(p.year, p.month, 1), 1);
     } else if (key === "end") {
-      next = nearestEnabled(endOfWeek(value, weekStartsOn()), -1);
+      const p = dateParts(value);
+      next = nearestEnabled(makeDateValue(p.year, p.month, daysInMonth(p.year, p.month)), -1);
     } else if (key === "pageup") {
       next = nearestEnabled(dateFromParts(addMonthsToParts(dateParts(value), shift ? -12 : -1)), -1);
     } else if (key === "pagedown") {
@@ -304,12 +409,18 @@ export function useCalendarModel(
   return {
     monthKey: monthKeyText,
     monthParts,
+    monthPartsAt,
+    months,
     title,
+    titleAt,
     weekdays,
     weeks,
+    weeksAt,
     focused: focusedValue,
+    today: () => today,
     isDayDisabled,
     focusDate,
+    setCursor,
     goMonth,
     refFor,
     handleDayKeyDown,
@@ -321,13 +432,37 @@ export interface CalendarViewProps {
   props: CalendarBaseProps;
   selection: CalendarSelection;
   onSelect: (value: string) => void;
+  onHover?: (value: string) => void;
 }
 
-/** Renders the shared calendar shell (header, weekdays, 6x7 day grid). */
+const CELL = 38;
+const DISC = 36;
+const DAY_DOT = 3.5;
+const GRID_W = 7 * CELL;
+const MONTH_GAP = 20;
+
+/** Renders the shared calendar shell (header, weekdays, month grids). */
 export function CalendarView(view: CalendarViewProps): unknown {
-  const { model, props, selection, onSelect } = view;
-  const label = () => (props.label !== undefined ? strOf(props.label) : "Calendar");
-  const rootStyle = mergeStyle(() => ({ w: "fit", gap: 6, align: "start" }), props.style);
+  const { model, props, selection, onSelect, onHover } = view;
+  const label = () => (props.label !== undefined ? strOf(props.label) : model.title());
+  const months = () => model.months();
+  const rootWidth = (): number | "fit" => {
+    if (props.framed === undefined) return "fit";
+    const n = months();
+    const grid = n * GRID_W + (n - 1) * MONTH_GAP;
+    return props.framed ? grid + 34 : grid;
+  };
+  const rootStyle = mergeStyle(
+    () => ({
+      w: rootWidth(),
+      maxW: "fill",
+      gap: 10,
+      align: "start",
+      shrink: 0,
+      alignSelf: "start",
+    }),
+    props.style
+  );
   const headerStyle = mergeStyle(
     () => ({
       direction: "horizontal",
@@ -336,16 +471,20 @@ export function CalendarView(view: CalendarViewProps): unknown {
       gap: 8,
       w: "fill",
       minW: 0,
+      minH: 34,
+      wrap: true,
     }),
     props.headerStyle
   );
   const titleStyle = mergeStyle(
     () => ({
-      fontSize: 13,
-      fontWeight: 600,
+      fg: props.titleStyle ? undefined : undefined,
+      fontSize: 16,
+      fontWeight: 500,
+      fontFeatures: "tnum",
       noWrap: true,
       grow: 1,
-      align: "center",
+      minW: 0,
     }),
     props.titleStyle
   );
@@ -355,32 +494,58 @@ export function CalendarView(view: CalendarViewProps): unknown {
   );
   const navButtonStyle = mergeStyle(
     () => ({
-      w: 26,
-      h: 26,
-      minW: 26,
-      minH: 26,
+      w: 30,
+      h: 30,
+      minW: 30,
+      minH: 30,
       px: 0,
       py: 0,
-      borderWidth: 0,
+      radius: 9999,
+      borderWidth: 1,
       direction: "horizontal",
       align: "center",
       justify: "center",
+      shrink: 0,
       cursor: "pointer",
-      fontSize: 14,
-      noWrap: true,
+      pressed: { scale: 0.97 },
+      animate: { spring: "snappy", colors: true, pose: true, shadow: true },
     }),
     props.navButtonStyle
   );
+  const todayButtonStyle = mergeStyle(
+    () => ({
+      h: 30,
+      minH: 30,
+      px: 10,
+      py: 0,
+      radius: 9999,
+      borderWidth: 1,
+      direction: "horizontal",
+      align: "center",
+      justify: "center",
+      shrink: 0,
+      fontSize: 12,
+      fontWeight: 500,
+      cursor: "pointer",
+      pressed: { scale: 0.97 },
+      animate: { spring: "snappy", colors: true, pose: true, shadow: true },
+    }),
+    props.todayButtonStyle
+  );
   const weekdayRowStyle = mergeStyle(
-    () => ({ direction: "horizontal", align: "center", gap: 0, w: "fill" }),
+    () => ({ direction: "horizontal", align: "center", gap: 0, w: "fill", minW: 0 }),
     props.weekdayRowStyle
   );
   const weekdayStyle = mergeStyle(
     () => ({
-      w: 34,
+      minW: 0,
+      maxW: CELL,
+      grow: 1,
+      basis: CELL,
+      shrink: 1,
       h: 24,
-      minW: 34,
       fontSize: 12,
+      fontWeight: 500,
       align: "center",
       justify: "center",
       noWrap: true,
@@ -388,40 +553,94 @@ export function CalendarView(view: CalendarViewProps): unknown {
     props.weekdayStyle
   );
   const gridStyle = mergeStyle(
-    () => ({ w: "fill", gap: 0, direction: "vertical", align: "start" }),
+    () => ({ w: "fill", gap: 4, direction: "vertical", align: "start", minW: 0 }),
     props.gridStyle
   );
   const weekRowStyle = mergeStyle(
-    () => ({ direction: "horizontal", align: "center", gap: 0, w: "fill" }),
+    () => ({ direction: "horizontal", align: "center", gap: 0, w: "fill", minW: 0 }),
     props.weekRowStyle
   );
   const dayTextStyle = mergeStyle(
-    () => ({ noWrap: true, fontSize: 13, align: "center", justify: "center" }),
+    () => ({
+      noWrap: true,
+      fontSize: 14,
+      fontFeatures: "tnum",
+      align: "center",
+      justify: "center",
+    }),
     props.dayTextStyle
   );
   const padCellStyle: StyleSpec = {
-    w: 34,
-    h: 34,
-    minW: 34,
-    minH: 34,
+    w: CELL,
+    h: CELL,
+    minW: CELL,
+    minH: CELL,
+    grow: 1,
+    basis: CELL,
+    shrink: 1,
+    maxW: CELL,
+  };
+  const monthColStyle = (): StyleSpec => ({
+    minW: 0,
+    gap: 4,
+    direction: "vertical",
+    align: "start",
+    ...(months() > 1
+      ? { grow: 1, basis: GRID_W, shrink: 1, maxW: GRID_W }
+      : { w: "fill", maxW: "fill" }),
+  });
+  const monthTitleStyle: StyleSpec = {
+    fontSize: 14,
+    fontWeight: 500,
+    pb: 2,
+    alignSelf: "center",
+    noWrap: true,
   };
 
-  const dayStyleFor = (day: CalendarDate, state: CalendarDayState) => (): StyleSpec => {
+  const dayStateFor = (day: CalendarDate, col: number): CalendarDayState => ({
+    selected: () => selection.selected(day.value),
+    inRange: () => selection.inRange(day.value),
+    rangeStart: () => selection.rangeStart(day.value),
+    rangeEnd: () => selection.rangeEnd(day.value),
+    today: () => day.value === model.today(),
+    disabled: () => model.isDayDisabled(day.value),
+    focused: () => model.focused() === day.value,
+    rangeLeft: () => (selection.rangeLeft ? selection.rangeLeft(day.value, col) : false),
+    rangeRight: () => (selection.rangeRight ? selection.rangeRight(day.value, col) : false),
+    inMonth: () => day.inMonth,
+    hideOutside: () => (selection.hideOutside ? selection.hideOutside() : false),
+    atCursor: () =>
+      selection.atCursor ? selection.atCursor(day.value) : model.focused() === day.value,
+  });
+
+  const baseDayStyle = (day: CalendarDate, state: CalendarDayState, disc = false): StyleSpec => {
+    const size = disc ? DISC : CELL;
     const base: StyleSpec = {
-      w: 34,
-      h: 34,
-      minW: 34,
-      minH: 34,
+      ...(disc
+        ? { w: "fill", h: "fill", minW: 0, maxW: size, aspectRatio: 1, shrink: 1 }
+        : { w: size, h: size, minW: size, minH: size, grow: 1, basis: CELL, shrink: 1, maxW: size }),
       px: 0,
       py: 0,
       borderWidth: 0,
       direction: "horizontal",
       align: "center",
       justify: "center",
-      cursor: "pointer",
+      cursor: state.disabled() ? "default" : "pointer",
+      disabled: { opacity: 0.45, cursor: "default" },
     };
     const custom = resolveDayStyle(props.dayStyle, day, state);
     return custom ? { ...base, ...custom } : base;
+  };
+  const slotStyle: StyleSpec = {
+    grow: 1,
+    basis: CELL,
+    shrink: 1,
+    minW: 0,
+    maxW: CELL,
+    aspectRatio: 1,
+    p: 1,
+    align: "center",
+    justify: "center",
   };
 
   const activate = (value: string): void => {
@@ -431,35 +650,91 @@ export function CalendarView(view: CalendarViewProps): unknown {
     onSelect(value);
   };
 
-  const dayCell = (day: CalendarDate) => {
-    const state: CalendarDayState = {
-      selected: () => selection.selected(day.value),
-      inRange: () => selection.inRange(day.value),
-      rangeStart: () => selection.rangeStart(day.value),
-      rangeEnd: () => selection.rangeEnd(day.value),
-      today: () => day.value === todayDateValue(),
-      disabled: () => model.isDayDisabled(day.value),
-      focused: () => model.focused() === day.value,
-    };
+  const handleCellKeyDown = (value: string, event: EventPayload): boolean => {
+    const key = String(event.key || "").toLowerCase();
+    if (key === "enter" || key === "space") {
+      activate(value);
+      return true;
+    }
+    const before = model.focused();
+    const handled = model.handleDayKeyDown(value, event);
+    if (handled && !props.browse && key !== "escape") {
+      const after = model.focused();
+      if (after !== before && after !== value) {
+        if (!model.isDayDisabled(after)) onSelect(after);
+      }
+    }
+    return handled;
+  };
+
+  const dayCell = (day: CalendarDate, col: number, monthIndex: number) => {
+    const state = dayStateFor(day, col);
+    if ((state.hideOutside ? state.hideOutside() : false) && !day.inMonth) {
+      return <Box key={day.value + "-hidden-" + monthIndex} role="cell" accessHidden style={padCellStyle} />;
+    }
+    const styleFor = () => baseDayStyle(day, state);
+    const key = monthIndex + ":" + day.value;
+    if (props.dayLayers) {
+      const hovered = signal(false);
+      const pressed = signal(false);
+      const layers = (): DrawLayer[] =>
+        props.dayLayers
+          ? props.dayLayers(day, state, {
+              hovered: () => hovered.get(),
+              pressed: () => pressed.get(),
+            })
+          : [];
+      const discStyle = () => baseDayStyle(day, state, true);
+      return (
+        <Box key={key} style={slotStyle}>
+          <Draw
+            ref={model.refFor(day.value)}
+            role="cell"
+            label={formatDateLong(day.value)}
+            focusable
+            disabled={state.disabled}
+            accessSelected={state.selected}
+            style={discStyle}
+            layers={layers}
+            motion={props.dayMotion}
+            onPointerEnter={() => {
+              hovered.set(true);
+              if (onHover) onHover(day.value);
+            }}
+            onPointerLeave={() => {
+              hovered.set(false);
+              pressed.set(false);
+            }}
+            onPointer={(event: EventPayload) => {
+              const kind = String((event as any).kind || "");
+              if (kind === "press") pressed.set(true);
+              else if (kind === "release" || kind === "cancel") pressed.set(false);
+            }}
+            onClick={() => activate(day.value)}
+            onKeyDown={(event: EventPayload) => handleCellKeyDown(day.value, event)}
+          >
+            {props.renderDay ? (
+              props.renderDay(day, state)
+            ) : (
+              <Text style={dayTextStyle}>{String(day.day)}</Text>
+            )}
+          </Draw>
+        </Box>
+      );
+    }
     return (
       <Box
-        key={day.value}
+        key={key}
         ref={model.refFor(day.value)}
         role="cell"
         label={formatDateLong(day.value)}
         focusable
         disabled={state.disabled}
         accessSelected={state.selected}
-        style={dayStyleFor(day, state)}
+        style={styleFor}
+        onPointerEnter={onHover ? () => onHover(day.value) : undefined}
         onClick={() => activate(day.value)}
-        onKeyDown={(event: EventPayload) => {
-          const key = String(event.key || "").toLowerCase();
-          if (key === "enter" || key === "space") {
-            activate(day.value);
-            return true;
-          }
-          return model.handleDayKeyDown(day.value, event);
-        }}
+        onKeyDown={(event: EventPayload) => handleCellKeyDown(day.value, event)}
       >
         {props.renderDay ? (
           props.renderDay(day, state)
@@ -470,61 +745,12 @@ export function CalendarView(view: CalendarViewProps): unknown {
     );
   };
 
-  return (
-    <Column
-      role="group"
-      label={label}
-      style={rootStyle}
-      disabled={props.disabled}
-      hidden={props.hidden}
-      key={props.key}
-    >
-      <Row style={headerStyle}>
-        <Row style={navStyle}>
-          <ButtonBase
-            label="Previous year"
-            style={navButtonStyle}
-            onClick={() => {
-              if (!boolOf(props.disabled)) model.goMonth(-12);
-            }}
-          >
-            <Text style={{ noWrap: true }}>«</Text>
-          </ButtonBase>
-          <ButtonBase
-            label="Previous month"
-            style={navButtonStyle}
-            onClick={() => {
-              if (!boolOf(props.disabled)) model.goMonth(-1);
-            }}
-          >
-            <Text style={{ noWrap: true }}>‹</Text>
-          </ButtonBase>
-        </Row>
-        <Text label={model.title} style={titleStyle}>
-          {model.title}
-        </Text>
-        <Row style={navStyle}>
-          <ButtonBase
-            label="Next month"
-            style={navButtonStyle}
-            onClick={() => {
-              if (!boolOf(props.disabled)) model.goMonth(1);
-            }}
-          >
-            <Text style={{ noWrap: true }}>›</Text>
-          </ButtonBase>
-          <ButtonBase
-            label="Next year"
-            style={navButtonStyle}
-            onClick={() => {
-              if (!boolOf(props.disabled)) model.goMonth(12);
-            }}
-          >
-            <Text style={{ noWrap: true }}>»</Text>
-          </ButtonBase>
-        </Row>
-      </Row>
-      <Row role="row" style={weekdayRowStyle}>
+  const monthBlock = (monthIndex: number) => (
+    <Column key={"month-" + monthIndex} style={monthColStyle}>
+      <Show when={() => months() > 1}>
+        <Text style={monthTitleStyle}>{() => model.titleAt(monthIndex)}</Text>
+      </Show>
+      <Row style={weekdayRowStyle}>
         <For each={model.weekdays} key={(name: string) => name}>
           {(name: string) => (
             <Text role="columnheader" label={name} style={weekdayStyle}>
@@ -535,24 +761,140 @@ export function CalendarView(view: CalendarViewProps): unknown {
       </Row>
       <Column role="grid" label={label} style={gridStyle}>
         <For
-          each={model.weeks}
+          each={() => model.weeksAt(monthIndex)}
           key={(week: CalendarDate[]) =>
             (week[0] ? week[0].value : "week") + ":" + (week[6] ? week[6].value : "")
           }
         >
           {(week: CalendarDate[]) => (
             <Row role="row" style={weekRowStyle}>
-              {week.map((day: CalendarDate) =>
-                day.inMonth ? (
-                  dayCell(day)
-                ) : (
-                  <Box key={day.value + "-pad"} role="cell" accessHidden style={padCellStyle} />
-                )
-              )}
+              {week.map((day: CalendarDate, col: number) => dayCell(day, col, monthIndex))}
             </Row>
           )}
         </For>
       </Column>
     </Column>
   );
+
+  const todayAction = () => {
+    if (props.onToday) {
+      props.onToday();
+      return;
+    }
+    const now = model.today();
+    if (!model.isDayDisabled(now)) {
+      if (props.browse) {
+        model.focusDate(now);
+      } else {
+        model.focusDate(now);
+        onSelect(now);
+      }
+    }
+  };
+
+  const rootKeyDown = (event: EventPayload): boolean => {
+    if (boolOf(props.disabled)) return false;
+    const key = String(event.key || "").toLowerCase();
+    const current = model.focused();
+    if (key === "enter" || key === "space") {
+      if (!model.isDayDisabled(current)) {
+        model.focusDate(current);
+        onSelect(current);
+      }
+      return true;
+    }
+    const before = model.focused();
+    const handled = model.handleDayKeyDown(current, event);
+    if (handled && !props.browse && key !== "escape") {
+      const after = model.focused();
+      if (after !== before && after !== current && !model.isDayDisabled(after)) {
+        onSelect(after);
+      }
+    }
+    return handled;
+  };
+
+  return (
+    <Column
+      role={props.role || "group"}
+      label={label}
+      focusable
+      style={rootStyle}
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+      onKeyDown={rootKeyDown}
+    >
+      <Show when={() => props.showHeader !== false}>
+        <Row style={headerStyle}>
+          <Text label={model.title} style={titleStyle}>
+            {model.title}
+          </Text>
+          <Row style={navStyle}>
+            <ButtonBase
+              label="Previous month"
+              style={navButtonStyle}
+              onClick={() => {
+                if (!boolOf(props.disabled)) model.goMonth(-1);
+              }}
+            >
+              <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+            </ButtonBase>
+            <Show when={() => props.showToday !== false}>
+              <ButtonBase
+                label="Today"
+                style={todayButtonStyle}
+                onClick={() => {
+                  if (!boolOf(props.disabled)) todayAction();
+                }}
+              >
+                <Text style={{ noWrap: true }}>Today</Text>
+              </ButtonBase>
+            </Show>
+            <ButtonBase
+              label="Next month"
+              style={navButtonStyle}
+              onClick={() => {
+                if (!boolOf(props.disabled)) model.goMonth(1);
+              }}
+            >
+              <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+            </ButtonBase>
+          </Row>
+        </Row>
+      </Show>
+      <Show
+        when={() => months() > 1}
+        fallback={monthBlock(0)}
+      >
+        <Row
+          style={{
+            direction: "horizontal",
+            w: "fill",
+            minW: 0,
+            wrap: true,
+            gap: MONTH_GAP,
+            align: "start",
+          }}
+        >
+          <For each={() => Array.from({ length: months() }, (_, i) => i)} key={(i: number) => i}>
+            {(i: number) => monthBlock(i)}
+          </For>
+        </Row>
+      </Show>
+      {props.footer}
+    </Column>
+  );
 }
+
+// Re-export geometry constants for UIArc skins/tests.
+export const CALENDAR_METRICS = {
+  cell: CELL,
+  disc: DISC,
+  todayDot: DAY_DOT,
+  gridWidth: GRID_W,
+  monthGap: MONTH_GAP,
+  cardPad: 16,
+  cardChrome: 34,
+  cardWidth: GRID_W + 34,
+} as const;

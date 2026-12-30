@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Input-like range trigger with a token-styled range calendar popup.",
+  summary: "Two-month range popup with quick presets rail, day-count footer and Clear action.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDateRangePicker } from "mygoui-tsx";',
