@@ -53,23 +53,12 @@ var screenPageChecks = []galleryPageCheck{
 	{"invoice-studio", "Invoice editor with client fields, editable line items, totals and status controls."},
 }
 
-func openFilteredPage(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, filterLabel, pageID, marker string) {
+func openPageDirect(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, pageID, marker string) {
 	t.Helper()
-	if err := tt.Focus(filterLabel); err != nil {
-		t.Fatalf("focus %s for %s: %v", filterLabel, pageID, err)
-	}
-	for i := 0; i < 32; i++ {
-		tt.Key(0, ui.KeyBackspace)
-	}
-	tt.Type(pageID)
-	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.Find("nav-" + pageID)
-		return ok && tt.HasExactText(pageID)
-	}, "filtered nav for "+pageID)
-	tt.Frame()
 	if err := tt.Click("nav-" + pageID); err != nil {
 		t.Fatalf("click nav-%s: %v", pageID, err)
 	}
+	tt.Frame()
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText(marker) && !tt.HasText("This page is a TODO placeholder")
 	}, "page "+pageID)
@@ -106,8 +95,21 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		"AI & Developer":     "6",
 		"Desktop Chrome":     "2",
 	})
+	for _, group := range []struct{ nav, probe string }{
+		{"nav-group-Workspace & Team", "nav-team-access"},
+		{"nav-group-AI & Developer", "nav-ai-copilot-panel"},
+		{"nav-group-Desktop Chrome", "nav-desktop-shell-inspector"},
+	} {
+		if err := tt.Click(group.nav); err != nil {
+			t.Fatalf("expand %s: %v", group.nav, err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.Find(group.probe)
+			return ok
+		}, "expanded "+group.nav)
+	}
 	for _, page := range blockPageChecks {
-		openFilteredPage(t, tt, ins, "Filter blocks", page.id, page.summary)
+		openPageDirect(t, tt, ins, page.id, page.summary)
 	}
 	if tt.HasExactText("Progress: 0/22 Blocks implemented; this section is a navigation placeholder for a later slice.") {
 		t.Fatalf("Blocks placeholder progress text should be gone")
@@ -115,7 +117,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 
 	// Key Block interactions.
 	// KPI drilldown: range and metric selection.
-	openFilteredPage(t, tt, ins, "Filter blocks", "kpi-drilldown", blockPageChecks[0].summary)
+	openPageDirect(t, tt, ins, "kpi-drilldown", blockPageChecks[0].summary)
 	if err := tt.Click("90d"); err != nil {
 		t.Fatalf("KPI range 90d: %v", err)
 	}
@@ -130,7 +132,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "KPI metric detail")
 
 	// Plan & billing dialog flow.
-	openFilteredPage(t, tt, ins, "Filter blocks", "plan-billing", blockPageChecks[6].summary)
+	openPageDirect(t, tt, ins, "plan-billing", blockPageChecks[6].summary)
 	if err := tt.Click("Change plan"); err != nil {
 		t.Fatalf("open plan dialog: %v", err)
 	}
@@ -149,7 +151,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "plan applied")
 
 	// Notification matrix checkbox updates count.
-	openFilteredPage(t, tt, ins, "Filter blocks", "notification-matrix", blockPageChecks[12].summary)
+	openPageDirect(t, tt, ins, "notification-matrix", blockPageChecks[12].summary)
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("9 channels on") }, "notification matrix initial count")
 	if err := tt.Click("Weekly digest via Push"); err != nil {
 		t.Fatalf("toggle notification cell: %v", err)
@@ -157,7 +159,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("10 channels on") }, "notification matrix count updated")
 
 	// Release readiness gating and publish.
-	openFilteredPage(t, tt, ins, "Filter blocks", "release-readiness", blockPageChecks[13].summary)
+	openPageDirect(t, tt, ins, "release-readiness", blockPageChecks[13].summary)
 	if err := tt.Click("Migration tested"); err != nil {
 		t.Fatalf("check migration: %v", err)
 	}
@@ -175,7 +177,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "release published")
 
 	// AI Copilot suggestion appends deterministic reply.
-	openFilteredPage(t, tt, ins, "Filter blocks", "ai-copilot-panel", blockPageChecks[14].summary)
+	openPageDirect(t, tt, ins, "ai-copilot-panel", blockPageChecks[14].summary)
 	if err := tt.Click("suggestion-Summarize this week's deploys"); err != nil {
 		t.Fatalf("copilot suggestion: %v", err)
 	}
@@ -184,7 +186,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "copilot reply appended")
 
 	// Deployments filter and log selection.
-	openFilteredPage(t, tt, ins, "Filter blocks", "deployments-logs", blockPageChecks[15].summary)
+	openPageDirect(t, tt, ins, "deployments-logs", blockPageChecks[15].summary)
 	if err := tt.Click("Failed"); err != nil {
 		t.Fatalf("failed deployments filter: %v", err)
 	}
@@ -201,7 +203,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "failed deployment logs")
 
 	// API keys reveal and create.
-	openFilteredPage(t, tt, ins, "Filter blocks", "api-keys-webhooks", blockPageChecks[16].summary)
+	openPageDirect(t, tt, ins, "api-keys-webhooks", blockPageChecks[16].summary)
 	if err := tt.Click("Reveal Production ingest"); err != nil {
 		t.Fatalf("reveal api key: %v", err)
 	}
@@ -216,14 +218,14 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "api key created")
 
 	// Code review decision.
-	openFilteredPage(t, tt, ins, "Filter blocks", "code-review-panel", blockPageChecks[19].summary)
+	openPageDirect(t, tt, ins, "code-review-panel", blockPageChecks[19].summary)
 	if err := tt.Click("Approve pull request"); err != nil {
 		t.Fatalf("approve pr: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Status: Approved") }, "pr approved")
 
 	// Command palette run command appends notification.
-	openFilteredPage(t, tt, ins, "Filter blocks", "command-notifications", blockPageChecks[21].summary)
+	openPageDirect(t, tt, ins, "command-notifications", blockPageChecks[21].summary)
 	if err := tt.Click("Run command"); err != nil {
 		t.Fatalf("run command: %v", err)
 	}
@@ -249,11 +251,11 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		"Commerce":            "1",
 	})
 	for _, page := range screenPageChecks {
-		openFilteredPage(t, tt, ins, "Filter screens", page.id, page.summary)
+		openPageDirect(t, tt, ins, page.id, page.summary)
 	}
 
 	// Metrics dashboard period switching.
-	openFilteredPage(t, tt, ins, "Filter screens", "metrics-dashboard", screenPageChecks[0].summary)
+	openPageDirect(t, tt, ins, "metrics-dashboard", screenPageChecks[0].summary)
 	if err := tt.Click("30d"); err != nil {
 		t.Fatalf("dashboard period 30d: %v", err)
 	}
@@ -262,7 +264,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "dashboard period updates")
 
 	// Market terminal symbol switch and simulated order.
-	openFilteredPage(t, tt, ins, "Filter screens", "market-terminal", screenPageChecks[1].summary)
+	openPageDirect(t, tt, ins, "market-terminal", screenPageChecks[1].summary)
 	if err := tt.Click("symbol-AAPL"); err != nil {
 		t.Fatalf("select AAPL: %v", err)
 	}
@@ -277,7 +279,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "simulated order confirmed")
 
 	// Kanban card move and add task.
-	openFilteredPage(t, tt, ins, "Filter screens", "kanban-board", screenPageChecks[2].summary)
+	openPageDirect(t, tt, ins, "kanban-board", screenPageChecks[2].summary)
 	if err := tt.Click("task-Draft launch checklist"); err != nil {
 		t.Fatalf("move kanban card: %v", err)
 	}
@@ -292,7 +294,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "kanban task added")
 
 	// Project overview tabs and checklist.
-	openFilteredPage(t, tt, ins, "Filter screens", "project-overview", screenPageChecks[3].summary)
+	openPageDirect(t, tt, ins, "project-overview", screenPageChecks[3].summary)
 	if err := tt.Click("Milestones"); err != nil {
 		t.Fatalf("open milestones tab: %v", err)
 	}
@@ -311,7 +313,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "project activity panel")
 
 	// Gantt selection and progress advancement.
-	openFilteredPage(t, tt, ins, "Filter screens", "gantt-timeline", screenPageChecks[4].summary)
+	openPageDirect(t, tt, ins, "gantt-timeline", screenPageChecks[4].summary)
 	if err := tt.Click("gantt-API groundwork"); err != nil {
 		t.Fatalf("select gantt task: %v", err)
 	}
@@ -323,7 +325,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "gantt progress advanced")
 
 	// Week calendar event selection and week navigation.
-	openFilteredPage(t, tt, ins, "Filter screens", "week-calendar", screenPageChecks[5].summary)
+	openPageDirect(t, tt, ins, "week-calendar", screenPageChecks[5].summary)
 	if err := tt.Click("calendar-Pairing session"); err != nil {
 		t.Fatalf("select calendar event: %v", err)
 	}
@@ -336,7 +338,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("+1 week") }, "calendar week advanced")
 
 	// Inbox triage unread clearing and reply.
-	openFilteredPage(t, tt, ins, "Filter screens", "inbox-triage", screenPageChecks[6].summary)
+	openPageDirect(t, tt, ins, "inbox-triage", screenPageChecks[6].summary)
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("2 unread") }, "inbox initial unread")
 	if err := tt.Click("thread-Jonas Weber"); err != nil {
 		t.Fatalf("open inbox thread: %v", err)
@@ -356,7 +358,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "inbox reply sent")
 
 	// Help center search, selection and feedback.
-	openFilteredPage(t, tt, ins, "Filter screens", "help-center", screenPageChecks[7].summary)
+	openPageDirect(t, tt, ins, "help-center", screenPageChecks[7].summary)
 	if err := tt.Focus("Search help articles"); err != nil {
 		t.Fatalf("focus help search: %v", err)
 	}
@@ -376,7 +378,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "help article feedback")
 
 	// Team directory search and message action.
-	openFilteredPage(t, tt, ins, "Filter screens", "team-directory", screenPageChecks[8].summary)
+	openPageDirect(t, tt, ins, "team-directory", screenPageChecks[8].summary)
 	if err := tt.Focus("Search team directory"); err != nil {
 		t.Fatalf("focus team search: %v", err)
 	}
@@ -396,7 +398,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "team message action")
 
 	// AI workbench send message.
-	openFilteredPage(t, tt, ins, "Filter screens", "ai-workbench", screenPageChecks[9].summary)
+	openPageDirect(t, tt, ins, "ai-workbench", screenPageChecks[9].summary)
 	if err := tt.Focus("Workbench message"); err != nil {
 		t.Fatalf("focus workbench message: %v", err)
 	}
@@ -409,7 +411,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "workbench response appended")
 
 	// Desktop settings section navigation.
-	openFilteredPage(t, tt, ins, "Filter screens", "desktop-settings", screenPageChecks[10].summary)
+	openPageDirect(t, tt, ins, "desktop-settings", screenPageChecks[10].summary)
 	if err := tt.Click("settings-Appearance"); err != nil {
 		t.Fatalf("settings appearance: %v", err)
 	}
@@ -424,7 +426,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}, "settings shortcuts panel")
 
 	// Invoice studio add line item and export.
-	openFilteredPage(t, tt, ins, "Filter screens", "invoice-studio", screenPageChecks[11].summary)
+	openPageDirect(t, tt, ins, "invoice-studio", screenPageChecks[11].summary)
 	if err := tt.Click("Add invoice line item"); err != nil {
 		t.Fatalf("add invoice item: %v", err)
 	}
@@ -444,7 +446,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		_, nav := tt.Find("gallery-nav")
 		return !nav
 	}, "phone width compact drawer")
-	openFilteredPageMobile(t, tt, ins, "Filter screens", "metrics-dashboard", screenPageChecks[0].summary)
+	openMobileScreenPage(t, tt, ins, "metrics-dashboard", screenPageChecks[0].summary)
 	assertHorizontallyInside(t, tt, "page-content", 360)
 	assertHorizontallyInside(t, tt, "preview-card", 360)
 	if err := ins.Err(); err != nil {
@@ -452,7 +454,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	}
 }
 
-func openFilteredPageMobile(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, filterLabel, pageID, marker string) {
+func openMobileScreenPage(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, pageID, marker string) {
 	t.Helper()
 	if err := tt.Click("Toggle sidebar"); err != nil {
 		t.Fatalf("open mobile drawer: %v", err)
@@ -461,18 +463,6 @@ func openFilteredPageMobile(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, 
 		_, drawer := tt.Find("sidebar-drawer")
 		return drawer
 	}, "mobile drawer open for page "+pageID)
-	if err := tt.Focus(filterLabel); err != nil {
-		t.Fatalf("focus mobile %s for %s: %v", filterLabel, pageID, err)
-	}
-	for i := 0; i < 32; i++ {
-		tt.Key(0, ui.KeyBackspace)
-	}
-	tt.Type(pageID)
-	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.Find("nav-" + pageID)
-		return ok && tt.HasExactText(pageID)
-	}, "mobile filtered nav for "+pageID)
-	tt.Frame()
 	if err := tt.Click("nav-" + pageID); err != nil {
 		t.Fatalf("click mobile nav-%s: %v", pageID, err)
 	}
