@@ -110,6 +110,18 @@ import textArea from "../uiarc/text-area";
 import treeView from "./tree-view";
 import virtualGrid from "./virtual-grid";
 import virtualList from "./virtual-list";
+import workspace from "./workspace";
+import splitPane from "./split-pane";
+import resizableGroup from "./resizable-group";
+import sidebar from "./sidebar";
+import inspector from "./inspector";
+import navigationSplitView from "./navigation-split-view";
+import titleBar from "./title-bar";
+import navigationStack from "./navigation-stack";
+import documentTabs from "./document-tabs";
+import breadcrumb from "./breadcrumb";
+import keyboardHint from "./keyboard-hint";
+import findBar from "./find-bar";
 
 export * from "./types";
 
@@ -225,4 +237,16 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "time-picker": timePicker,
   "color-picker": colorPicker,
   "color-well": colorWell,
+  workspace,
+  "split-pane": splitPane,
+  "resizable-group": resizableGroup,
+  sidebar,
+  inspector,
+  "navigation-split-view": navigationSplitView,
+  "title-bar": titleBar,
+  "navigation-stack": navigationStack,
+  "document-tabs": documentTabs,
+  breadcrumb,
+  "keyboard-hint": keyboardHint,
+  "find-bar": findBar,
 };
