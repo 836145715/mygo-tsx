@@ -4,7 +4,7 @@
 
 import { Icon } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { activeAppearance, themedTokens } from "../appearance";
+import { currentAppearance, themedTokens } from "../appearance";
 import { IconSizes, type IconSizeTokens, type Tokens } from "../theme";
 import type { ComponentBaseProps } from "../types";
 
@@ -132,7 +132,7 @@ function toneColor(t: Tokens, tone: UIArcIconTone): string | undefined {
 
 /** Inline SVG icon (no icon font / network). Decorative unless `label` is set. */
 export function UIArcIcon(props: UIArcIconProps = {}): unknown {
-  const app = activeAppearance;
+  const app = currentAppearance();
   const size = sizeOf(props.size);
   const baseStyle = (): StyleSpec => {
     const t = themedTokens(app);

@@ -1,5 +1,5 @@
 import { Box, Row, Text } from "@mygo-tsx/core";
-import { activeAppearance, tokenStyle, themedTokens } from "../appearance";
+import { currentAppearance, tokenStyle, themedTokens } from "../appearance";
 import { MotionTokens, Radii, TypeScale, mixOklab, type BadgeTone, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize, Size } from "../types";
 import { labelProp, propText, type TextSource } from "../shared/reactive";
@@ -104,7 +104,7 @@ function badgeMetrics(size: Size, pill: boolean): BadgeMetrics {
 
 /** Soft Oklab-tinted badge, matching mygoui BadgeWith. */
 export function Badge(props: BadgeProps = {}): unknown {
-  const app = activeAppearance;
+  const app = currentAppearance();
   const text = propText(props, "");
   const tone = props.tone || "neutral";
   const size = normalizeSize(props.size);

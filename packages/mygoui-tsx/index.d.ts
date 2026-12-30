@@ -76,13 +76,56 @@ export interface UIArcButtonProps extends ComponentBaseProps {
 
 export type ButtonProps = UIArcButtonProps;
 
-export interface ThemeProviderProps {
-  appearance?: Appearance;
+export interface ThemeScopeProps {
+  /** Light/dark override for this subtree ("inherit" follows the parent scope). */
+  theme?: Reactive<"light" | "dark" | "inherit">;
+  /** Boolean light/dark shorthand (used when `theme` is omitted). */
+  dark?: Reactive<boolean>;
+  accent?: Reactive<AccentName>;
+  spacing?: Reactive<number>;
+  reduceMotion?: Reactive<boolean>;
+  /** Partial built-in palette override (e.g. { surface, accent, danger }). */
+  palette?: Reactive<Record<string, unknown>>;
+  /** Custom semantic tokens merged over built-in Palette/Tokens. */
+  tokens?: Reactive<Record<string, unknown>>;
+  /** Alias/additional custom token map merged after `tokens`. */
+  extendPalette?: Reactive<Record<string, unknown>>;
   style?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   key?: string | number;
   children?: unknown;
 }
+
+export interface ThemeProviderProps extends ThemeScopeProps {
+  /** Window-level Appearance bound at the root (or base for nested scopes). */
+  appearance?: Appearance;
+}
+
+/**
+ * Nearest theme scope handle returned by useTheme(): appearance signals,
+ * reactive built-in/custom tokens and custom token lookup.
+ */
+export interface ThemeHandle {
+  appearance: Appearance;
+  tokens: Tokens;
+  dark: () => boolean;
+  accent: () => AccentName;
+  spacing: () => number;
+  reduceMotion: () => boolean;
+  token<T = unknown>(name: string, fallback?: T): T | undefined;
+  nativePalette: () => Record<string, string | number>;
+}
+
+/** Current scoped tokens (alias of useTokens for imperative/test use). */
+export function tokens(): Tokens;
+/** Nearest theme scope handle: appearance signals, tokens and custom lookup. */
+export function useTheme(): ThemeHandle;
+/** Nearest theme tokens including built-in Palette and custom tokens. */
+export function useTokens(): Tokens;
+/** Read one custom token from the nearest theme scope. */
+export function useToken<T = unknown>(name: string, fallback?: T): T | undefined;
+/** Whether reduced motion is requested in the nearest theme scope. */
+export function useReduceMotion(): boolean;
 
 export type AccentName = "Neutral" | "Violet" | "Blue" | "Green" | "Amber" | "Orange" | "Coral" | "Rose";
 export type BadgeTone =
@@ -175,6 +218,8 @@ export interface TypographyTokens {
 }
 
 export interface Tokens {
+  /** Custom semantic tokens registered via ThemeProvider/ThemeScope tokens or extendPalette. */
+  [token: string]: unknown;
   dark: boolean;
   background: string;
   surface: string;
@@ -268,6 +313,11 @@ export function mix(colorA: string, colorB: string, t: number): string;
 export function mixOklab(colorA: string, colorB: string, t: number): string;
 
 export function ThemeProvider(props?: ThemeProviderProps): unknown;
+/**
+ * Subtree-scoped theme/palette/accent/spacing/custom-token override. Does not
+ * affect the window Appearance or sibling subtrees; nested scopes inherit.
+ */
+export function ThemeScope(props?: ThemeScopeProps): unknown;
 export function Badge(props?: BadgeProps): unknown;
 export function Kbd(props?: KbdProps): unknown;
 export const KbdText: typeof Kbd;

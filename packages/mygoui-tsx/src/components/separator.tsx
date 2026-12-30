@@ -1,5 +1,5 @@
 import { Box } from "@mygo-tsx/core";
-import { activeAppearance, themedTokens } from "../appearance";
+import { currentAppearance, themedTokens } from "../appearance";
 
 import type { ComponentBaseProps } from "../types";
 import { mergeStyle } from "../shared/style";
@@ -15,7 +15,7 @@ export interface SeparatorProps extends ComponentBaseProps {
  * inferred-axis Separator.
  */
 export function Separator(props: SeparatorProps = {}): unknown {
-  const app = activeAppearance;
+  const app = currentAppearance();
   const orientation = props.orientation;
   const baseStyle = (): StyleSpec => {
     const t = themedTokens(app);

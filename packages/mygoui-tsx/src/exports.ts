@@ -1,6 +1,18 @@
 // mygoui-tsx unified public barrel.
 export * from "./theme/index";
-export { createAppearance, currentAppearance, themedTokens, type Appearance, type AppearanceInit } from "./appearance";
+export {
+  createAppearance,
+  currentAppearance,
+  themedTokens,
+  tokens,
+  useTheme,
+  useTokens,
+  useToken,
+  useReduceMotion,
+  type Appearance,
+  type AppearanceInit,
+  type ThemeHandle,
+} from "./appearance";
 export * from "./types";
 export * from "./components/index";
 export * from "./headless/index";

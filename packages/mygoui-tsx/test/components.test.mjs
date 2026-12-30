@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import {
   signal,
+  jsx,
+  Box,
+  Text,
+  Column,
   __mountComponent,
   __dispatchEvent,
   __flushForTests,
@@ -35,6 +39,15 @@ import {
   uiarcRowFace,
   uiarcOptionRow,
   uiarcTrayStyle,
+  ThemeProvider,
+  ThemeScope,
+  Spinner,
+  createAppearance,
+  currentAppearance,
+  useTheme,
+  useTokens,
+  useToken,
+  useReduceMotion,
 } from "../src/index.ts";
 
 function reset() {
@@ -826,6 +839,142 @@ function changeEvent(node) {
     })
   );
   assert.ok(created("Column", (o) => o.props.label === "Vertical"));
+}
+
+// Nested ThemeProvider/ThemeScope: nearest hooks, custom tokens, palette
+// overrides, dynamic switching and reduced-motion Spinner fallback.
+{
+  reset();
+  const app = createAppearance({ dark: false, accent: "Violet" });
+  const brand = signal("#123456");
+  const mode = signal("dark");
+  const seen = {};
+  function Probe(props) {
+    const theme = useTheme();
+    const tokens = useTokens();
+    const direct = useToken("brand");
+    const reduce = useReduceMotion();
+    seen[props.id] = {
+      dark: theme.dark(),
+      accent: theme.accent(),
+      spacing: theme.spacing(),
+      reduceMotion: theme.reduceMotion(),
+      reduce,
+      brand: tokens.brand,
+      direct,
+      onlyInner: theme.token("onlyInner"),
+      nested: tokens.nested,
+      themeMode: theme.appearance.dark.get(),
+    };
+    return jsx(Box, {
+      label: props.id,
+      style: () => ({
+        bg: tokens.brand,
+        fg: tokens.accent,
+        w: 24,
+        h: 16,
+        borderColor: tokens.surface,
+      }),
+    });
+  }
+  const root = ThemeProvider({
+    appearance: app,
+    tokens: { brand: "#aaaaaa", nested: "outer" },
+    children: [
+      jsx(Probe, { id: "outer-probe" }),
+      jsx(ThemeScope, {
+        theme: () => mode.get(),
+        accent: "Blue",
+        spacing: 6,
+        reduceMotion: true,
+        palette: { surface: "#010203" },
+        tokens: () => ({ brand: () => brand.get() }),
+        extendPalette: { onlyInner: 9 },
+        children: jsx(Probe, { id: "inner-probe" }),
+      }),
+    ],
+  });
+  __mountComponent(() => root);
+
+  assert.equal(seen["outer-probe"].dark, false);
+  assert.equal(seen["outer-probe"].accent, "Violet");
+  assert.equal(seen["outer-probe"].brand, "#aaaaaa");
+  assert.equal(seen["outer-probe"].onlyInner, undefined);
+  assert.equal(seen["outer-probe"].nested, "outer");
+  assert.equal(seen["outer-probe"].reduceMotion, false);
+
+  assert.equal(seen["inner-probe"].dark, true);
+  assert.equal(seen["inner-probe"].accent, "Blue");
+  assert.equal(seen["inner-probe"].spacing, 6);
+  assert.equal(seen["inner-probe"].reduceMotion, true);
+  assert.equal(seen["inner-probe"].reduce, true);
+  assert.equal(seen["inner-probe"].brand, "#123456");
+  assert.equal(seen["inner-probe"].direct, "#123456");
+  // Custom tokens inherit through parent scopes and extendPalette merges.
+  assert.equal(seen["inner-probe"].nested, "outer");
+  assert.equal(seen["inner-probe"].onlyInner, 9);
+  // Nested scope does not mutate window-level appearance.
+  assert.equal(currentAppearance(), app);
+  assert.equal(app.dark.get(), false);
+  assert.equal(app.accent.get(), "Violet");
+
+  const themeHosts = ops.filter((o) => o.op === "createNode" && o.type === "ThemeProvider");
+  assert.equal(themeHosts.length, 2);
+  assert.equal(themeHosts[0].props.theme, "light");
+  assert.equal(themeHosts[1].props.theme, "dark");
+  assert.equal(themeHosts[1].props.spacing, 6);
+  assert.equal(themeHosts[1].props.reduceMotion, true);
+  assert.equal(themeHosts[1].props.palette.surface, "#010203");
+  assert.equal(themeHosts[0].props.tokens.brand, "#aaaaaa");
+  const innerStyles = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(innerStyles.some((s) => s.bg === "#123456" && s.borderColor === "#010203"), "inner scoped tokens applied");
+  assert.ok(innerStyles.some((s) => s.bg === "#aaaaaa"), "outer scoped tokens applied");
+
+  const innerBox = ops.find((o) => o.op === "createNode" && o.props.label === "inner-probe");
+  const outerBox = ops.find((o) => o.op === "createNode" && o.props.label === "outer-probe");
+  assert.ok(innerBox && outerBox);
+  ops.length = 0;
+  brand.set("#abcdef");
+  __flushForTests();
+  const updated = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(updated.some((s) => s.bg === "#abcdef"), "dynamic custom token style update");
+  assert.ok(ops.some((o) => o.op === "setProp" && o.id === innerBox.id && o.key === "style"));
+  assert.ok(!ops.some((o) => o.op === "setProp" && o.id === outerBox.id && o.key === "style"));
+
+  // Reactive theme getter switches the nested scope's Palette without
+  // affecting the window or sibling/outer subtree.
+  ops.length = 0;
+  mode.set("light");
+  __flushForTests();
+  const lightStyles = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  assert.ok(
+    lightStyles.some((s) => s.bg === "#abcdef" && s.borderColor === "#010203"),
+    "nested theme switch updates scoped style"
+  );
+  assert.ok(ops.some((o) => o.op === "createNode" ? false : o.op === "setProp" && (o.id === innerBox.id || o.id === themeHosts[1].id)));
+
+  // Spinner swaps to a static glyph when reduced motion is on (no JS loop).
+  reset();
+  const motionApp = createAppearance({ reduceMotion: false });
+  __mountComponent(() =>
+    jsx(ThemeProvider, {
+      appearance: motionApp,
+      children: jsx(Spinner, { label: "busy-spinner", size: "small" }),
+    })
+  );
+  assert.ok(created("Spinner"), "native spinner when motion allowed");
+  ops.length = 0;
+  motionApp.reduceMotion.set(true);
+  __flushForTests();
+  const staticBox = created("Box", (o) => o.props.label === "busy-spinner");
+  assert.ok(staticBox, "static fallback box when reduced motion");
+  assert.equal(staticBox.props.role, "progressbar");
+  assert.ok(created("Icon"), "static loader glyph");
+  assert.ok(!created("Spinner"), "native spinner unmounted under reduced motion");
+  ops.length = 0;
+  motionApp.reduceMotion.set(false);
+  __flushForTests();
+  assert.ok(created("Spinner"), "native spinner restored when motion allowed");
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
