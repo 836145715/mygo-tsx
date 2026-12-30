@@ -1,0 +1,2013 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "uiarc",
+    "label": "UIArc",
+    "directoryLabel": "UIArc directory",
+    "filterPlaceholder": "Filter components",
+    "order": 2
+  },
+  "groups": [
+    {
+      "id": "controls",
+      "title": "Controls",
+      "open": true,
+      "pages": [
+        {
+          "id": "button",
+          "title": "Button",
+          "implemented": true,
+          "page": "controls/button"
+        },
+        {
+          "id": "copy-button",
+          "title": "Copy button",
+          "implemented": true,
+          "page": "uiarc/copy-button",
+          "registry": "controls"
+        },
+        {
+          "id": "checkbox",
+          "title": "Checkbox",
+          "implemented": true,
+          "page": "controls/checkbox"
+        },
+        {
+          "id": "checkbox-group",
+          "title": "Checkbox group",
+          "implemented": true,
+          "page": "controls/checkbox-group"
+        },
+        {
+          "id": "switch",
+          "title": "Switch",
+          "implemented": true,
+          "page": "controls/switch"
+        },
+        {
+          "id": "radio-group",
+          "title": "Radio group",
+          "implemented": true,
+          "page": "controls/radio-group"
+        },
+        {
+          "id": "radio-cards",
+          "title": "Radio cards",
+          "implemented": true,
+          "page": "uiarc/radio-cards",
+          "registry": "controls"
+        },
+        {
+          "id": "segmented-control",
+          "title": "Segmented control",
+          "implemented": true,
+          "page": "uiarc/segmented-control",
+          "registry": "controls"
+        },
+        {
+          "id": "toggle",
+          "title": "Toggle",
+          "implemented": true,
+          "page": "controls/toggle"
+        },
+        {
+          "id": "toggle-group",
+          "title": "Toggle group",
+          "implemented": true,
+          "page": "controls/toggle-group"
+        },
+        {
+          "id": "chip-group",
+          "title": "Chip group",
+          "implemented": true,
+          "page": "uiarc/chip-group",
+          "registry": "controls"
+        },
+        {
+          "id": "tabs",
+          "title": "Tabs",
+          "implemented": true,
+          "page": "controls/tabs"
+        },
+        {
+          "id": "link",
+          "title": "Link",
+          "implemented": true,
+          "page": "uiarc/link",
+          "registry": "controls"
+        },
+        {
+          "id": "button-group",
+          "title": "Button group",
+          "implemented": true,
+          "page": "uiarc/button-group",
+          "registry": "controls"
+        },
+        {
+          "id": "action-button",
+          "title": "Action button",
+          "implemented": true,
+          "page": "uiarc/action-button",
+          "registry": "controls"
+        },
+        {
+          "id": "confirm-morph",
+          "title": "Confirm morph",
+          "implemented": true,
+          "page": "uiarc/confirm-morph",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "inputs",
+      "title": "Inputs & Form",
+      "open": true,
+      "pages": [
+        {
+          "id": "text-input",
+          "title": "Text input",
+          "implemented": true,
+          "page": "controls/input"
+        },
+        {
+          "id": "search-input",
+          "title": "Search input",
+          "implemented": true,
+          "page": "uiarc/search-input",
+          "registry": "controls"
+        },
+        {
+          "id": "password-input",
+          "title": "Password input",
+          "implemented": true,
+          "page": "controls/password-field"
+        },
+        {
+          "id": "text-area",
+          "title": "Text area",
+          "implemented": true,
+          "page": "uiarc/text-area",
+          "registry": "controls"
+        },
+        {
+          "id": "number-input",
+          "title": "Number input",
+          "implemented": true,
+          "page": "controls/number-field"
+        },
+        {
+          "id": "decimal-input",
+          "title": "Decimal input",
+          "implemented": true,
+          "page": "uiarc/decimal-input",
+          "registry": "controls"
+        },
+        {
+          "id": "scrub-input",
+          "title": "Scrub input",
+          "implemented": true,
+          "page": "controls/scrub-input"
+        },
+        {
+          "id": "slider",
+          "title": "Slider & Range",
+          "implemented": true,
+          "page": "controls/slider"
+        },
+        {
+          "id": "rating",
+          "title": "Rating",
+          "implemented": true,
+          "page": "uiarc/rating",
+          "registry": "controls"
+        },
+        {
+          "id": "form-and-field",
+          "title": "Form & Field",
+          "implemented": true,
+          "page": "controls/field"
+        },
+        {
+          "id": "bound-form",
+          "title": "Bound form",
+          "implemented": true,
+          "page": "controls/form"
+        },
+        {
+          "id": "file-dropzone",
+          "title": "File dropzone",
+          "implemented": true,
+          "page": "uiarc/file-dropzone",
+          "registry": "controls"
+        },
+        {
+          "id": "inline-edit",
+          "title": "Inline edit",
+          "implemented": true,
+          "page": "controls/inline-edit"
+        },
+        {
+          "id": "otp-input",
+          "title": "OTP input",
+          "implemented": true,
+          "page": "controls/otp-field"
+        },
+        {
+          "id": "shortcut-recorder",
+          "title": "Shortcut recorder",
+          "implemented": true,
+          "page": "controls/shortcut-recorder"
+        },
+        {
+          "id": "file-upload",
+          "title": "File upload",
+          "implemented": true,
+          "page": "uiarc/file-upload",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "pickers",
+      "title": "Pickers",
+      "open": true,
+      "pages": [
+        {
+          "id": "select",
+          "title": "Select",
+          "implemented": true,
+          "page": "controls/select"
+        },
+        {
+          "id": "multi-select",
+          "title": "Multi-select",
+          "implemented": true,
+          "page": "uiarc/multi-select",
+          "registry": "controls"
+        },
+        {
+          "id": "listbox",
+          "title": "Listbox",
+          "implemented": true,
+          "page": "controls/listbox"
+        },
+        {
+          "id": "combobox",
+          "title": "Combobox",
+          "implemented": true,
+          "page": "controls/combobox"
+        },
+        {
+          "id": "autocomplete",
+          "title": "Autocomplete",
+          "implemented": true,
+          "page": "controls/autocomplete"
+        },
+        {
+          "id": "tag-input",
+          "title": "Tag input",
+          "implemented": true,
+          "page": "uiarc/tag-input",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "dates-color",
+      "title": "Dates & Color",
+      "open": false,
+      "pages": [
+        {
+          "id": "calendar",
+          "title": "Calendar",
+          "implemented": true,
+          "page": "uiarc/uiarc-calendar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "range-calendar",
+          "title": "Range calendar",
+          "implemented": true,
+          "page": "uiarc/uiarc-range-calendar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "date-picker",
+          "title": "Date picker",
+          "implemented": true,
+          "page": "uiarc/uiarc-date-picker",
+          "registry": "uiarc"
+        },
+        {
+          "id": "date-range-picker",
+          "title": "Date range picker",
+          "implemented": true,
+          "page": "uiarc/uiarc-date-range-picker",
+          "registry": "uiarc"
+        },
+        {
+          "id": "time-picker",
+          "title": "Time picker",
+          "implemented": true,
+          "page": "uiarc/uiarc-time-picker",
+          "registry": "uiarc"
+        },
+        {
+          "id": "color-picker",
+          "title": "Color picker",
+          "implemented": true,
+          "page": "uiarc/uiarc-color-picker",
+          "registry": "uiarc"
+        },
+        {
+          "id": "color-well",
+          "title": "Color well",
+          "implemented": true,
+          "page": "uiarc/uiarc-color-well",
+          "registry": "uiarc"
+        }
+      ]
+    },
+    {
+      "id": "tables-lists",
+      "title": "Tables & Lists",
+      "open": true,
+      "pages": [
+        {
+          "id": "tree-table",
+          "title": "Tree table",
+          "implemented": true,
+          "page": "uiarc/tree-table",
+          "registry": "uiarc"
+        },
+        {
+          "id": "data-table",
+          "title": "Data table",
+          "implemented": true,
+          "page": "uiarc/data-table",
+          "registry": "uiarc"
+        },
+        {
+          "id": "virtual-list",
+          "title": "Virtual list",
+          "implemented": true,
+          "page": "uiarc/virtual-list",
+          "registry": "uiarc"
+        },
+        {
+          "id": "tree-view",
+          "title": "Tree view",
+          "implemented": true,
+          "page": "uiarc/tree-view",
+          "registry": "uiarc"
+        },
+        {
+          "id": "reorderable-list",
+          "title": "Reorderable list",
+          "implemented": true,
+          "page": "uiarc/reorderable-list",
+          "registry": "uiarc"
+        },
+        {
+          "id": "filter-toolbar",
+          "title": "Filter toolbar",
+          "implemented": true,
+          "page": "uiarc/filter-toolbar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "filterable-collection",
+          "title": "Filterable collection",
+          "implemented": true,
+          "page": "uiarc/filterable-collection",
+          "registry": "uiarc"
+        }
+      ]
+    },
+    {
+      "id": "overlays-menus",
+      "title": "Overlays & Menus",
+      "open": false,
+      "pages": [
+        {
+          "id": "dialog",
+          "title": "Dialog",
+          "implemented": true,
+          "page": "controls/dialog"
+        },
+        {
+          "id": "alert-dialog",
+          "title": "Alert dialog",
+          "implemented": true,
+          "page": "controls/alert-dialog"
+        },
+        {
+          "id": "sheet",
+          "title": "Sheet",
+          "implemented": true,
+          "page": "uiarc/sheet",
+          "registry": "uiarc"
+        },
+        {
+          "id": "drawer",
+          "title": "Drawer",
+          "implemented": true,
+          "page": "controls/drawer"
+        },
+        {
+          "id": "popover",
+          "title": "Popover",
+          "implemented": true,
+          "page": "controls/popover"
+        },
+        {
+          "id": "popconfirm",
+          "title": "Popconfirm",
+          "implemented": true,
+          "page": "uiarc/popconfirm",
+          "registry": "uiarc"
+        },
+        {
+          "id": "hover-card",
+          "title": "Hover card",
+          "implemented": true,
+          "page": "controls/preview-card"
+        },
+        {
+          "id": "tooltip",
+          "title": "Tooltip",
+          "implemented": true,
+          "page": "controls/tooltip"
+        },
+        {
+          "id": "menu",
+          "title": "Menu",
+          "implemented": true,
+          "page": "controls/menu"
+        },
+        {
+          "id": "menubar",
+          "title": "Menubar",
+          "implemented": true,
+          "page": "controls/menubar"
+        },
+        {
+          "id": "dropdown-menu",
+          "title": "Dropdown menu",
+          "implemented": true,
+          "page": "uiarc/dropdown-menu",
+          "registry": "uiarc"
+        },
+        {
+          "id": "context-menu",
+          "title": "Context menu",
+          "implemented": true,
+          "page": "controls/context-menu"
+        },
+        {
+          "id": "split-button",
+          "title": "Split button",
+          "implemented": true,
+          "page": "uiarc/split-button",
+          "registry": "uiarc"
+        },
+        {
+          "id": "command-palette",
+          "title": "Command palette",
+          "implemented": true,
+          "page": "uiarc/command-palette",
+          "registry": "uiarc"
+        }
+      ]
+    },
+    {
+      "id": "display-feedback",
+      "title": "Display & Feedback",
+      "open": true,
+      "pages": [
+        {
+          "id": "card-and-surface",
+          "title": "Card & Surface",
+          "implemented": true,
+          "page": "uiarc/card-and-surface",
+          "registry": "controls"
+        },
+        {
+          "id": "badge",
+          "title": "Badge",
+          "implemented": true,
+          "page": "uiarc/badge",
+          "registry": "controls"
+        },
+        {
+          "id": "badge-anchor",
+          "title": "Badge anchor",
+          "implemented": true,
+          "page": "uiarc/badge-anchor",
+          "registry": "controls"
+        },
+        {
+          "id": "tag",
+          "title": "Tag",
+          "implemented": true,
+          "page": "uiarc/tag",
+          "registry": "controls"
+        },
+        {
+          "id": "avatar",
+          "title": "Avatar & Group",
+          "implemented": true,
+          "page": "uiarc/avatar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "kbd",
+          "title": "Kbd",
+          "implemented": true,
+          "page": "uiarc/kbd",
+          "registry": "controls"
+        },
+        {
+          "id": "status-dot",
+          "title": "Status dot",
+          "implemented": true,
+          "page": "uiarc/status-dot",
+          "registry": "controls"
+        },
+        {
+          "id": "alert",
+          "title": "Alert",
+          "implemented": true,
+          "page": "uiarc/alert",
+          "registry": "controls"
+        },
+        {
+          "id": "callout",
+          "title": "Callout",
+          "implemented": true,
+          "page": "uiarc/callout",
+          "registry": "controls"
+        },
+        {
+          "id": "banner",
+          "title": "Banner",
+          "implemented": true,
+          "page": "uiarc/banner",
+          "registry": "controls"
+        },
+        {
+          "id": "toast-stack",
+          "title": "Toast stack",
+          "implemented": true,
+          "page": "uiarc/toast-stack",
+          "registry": "controls"
+        },
+        {
+          "id": "separator",
+          "title": "Separator",
+          "implemented": true,
+          "page": "uiarc/separator",
+          "registry": "uiarc"
+        },
+        {
+          "id": "progress-and-meter",
+          "title": "Progress & Meter",
+          "implemented": true,
+          "page": "uiarc/meter",
+          "registry": "uiarc"
+        },
+        {
+          "id": "progress-circle-and-spinner",
+          "title": "Progress circle & Spinner",
+          "implemented": true,
+          "page": "uiarc/progress-circle-and-spinner",
+          "registry": "controls"
+        },
+        {
+          "id": "skeleton-and-loading",
+          "title": "Skeleton & LoadingOverlay",
+          "implemented": true,
+          "page": "uiarc/skeleton-and-loading",
+          "registry": "controls"
+        },
+        {
+          "id": "empty-state-and-result",
+          "title": "Empty state & Result",
+          "implemented": true,
+          "page": "uiarc/empty-state-and-result",
+          "registry": "controls"
+        },
+        {
+          "id": "code-block-and-snippet",
+          "title": "Code block & Snippet",
+          "implemented": true,
+          "page": "uiarc/code-block-and-snippet",
+          "registry": "controls"
+        },
+        {
+          "id": "timeline",
+          "title": "Timeline",
+          "implemented": true,
+          "page": "uiarc/timeline",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "navigation",
+      "title": "Navigation",
+      "open": false,
+      "pages": [
+        {
+          "id": "breadcrumb",
+          "title": "Breadcrumb",
+          "implemented": true,
+          "page": "uiarc/breadcrumb",
+          "registry": "uiarc"
+        },
+        {
+          "id": "pagination",
+          "title": "Pagination",
+          "implemented": true,
+          "page": "uiarc/pagination",
+          "registry": "uiarc"
+        },
+        {
+          "id": "navigation-menu",
+          "title": "Navigation menu",
+          "implemented": true,
+          "page": "controls/navigation-menu"
+        },
+        {
+          "id": "accordion",
+          "title": "Accordion",
+          "implemented": true,
+          "page": "controls/accordion"
+        },
+        {
+          "id": "collapsible",
+          "title": "Collapsible",
+          "implemented": true,
+          "page": "controls/collapsible"
+        },
+        {
+          "id": "steps",
+          "title": "Steps",
+          "implemented": true,
+          "page": "uiarc/steps",
+          "registry": "uiarc"
+        },
+        {
+          "id": "document-tabs",
+          "title": "Document tabs",
+          "implemented": true,
+          "page": "uiarc/document-tabs",
+          "registry": "uiarc"
+        }
+      ]
+    },
+    {
+      "id": "developer",
+      "title": "Developer",
+      "open": true,
+      "pages": [
+        {
+          "id": "json-viewer",
+          "title": "JSON viewer",
+          "implemented": true,
+          "page": "uiarc/json-viewer",
+          "registry": "controls"
+        },
+        {
+          "id": "markdown-view",
+          "title": "Markdown view",
+          "implemented": true,
+          "page": "uiarc/markdown-view",
+          "registry": "controls"
+        },
+        {
+          "id": "diff-viewer",
+          "title": "Diff viewer",
+          "implemented": true,
+          "page": "uiarc/diff-viewer",
+          "registry": "controls"
+        },
+        {
+          "id": "log-viewer",
+          "title": "Log viewer",
+          "implemented": true,
+          "page": "uiarc/log-viewer",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "social-media",
+      "title": "Motion & Media",
+      "open": true,
+      "pages": [
+        {
+          "id": "chat-thread",
+          "title": "Chat thread",
+          "implemented": true,
+          "page": "uiarc/chat-thread",
+          "registry": "controls"
+        },
+        {
+          "id": "comment-thread",
+          "title": "Comment thread",
+          "implemented": true,
+          "page": "uiarc/comment-thread",
+          "registry": "controls"
+        },
+        {
+          "id": "notification-center",
+          "title": "Notification center",
+          "implemented": true,
+          "page": "uiarc/notification-center",
+          "registry": "controls"
+        },
+        {
+          "id": "carousel",
+          "title": "Carousel",
+          "implemented": true,
+          "page": "uiarc/carousel",
+          "registry": "controls"
+        },
+        {
+          "id": "image-compare",
+          "title": "Image compare",
+          "implemented": true,
+          "page": "uiarc/image-compare",
+          "registry": "controls"
+        },
+        {
+          "id": "expandable-card",
+          "title": "Expandable card",
+          "implemented": true,
+          "page": "uiarc/expandable-card",
+          "registry": "controls"
+        },
+        {
+          "id": "animated-counter",
+          "title": "Animated counter",
+          "implemented": true,
+          "page": "uiarc/animated-counter",
+          "registry": "controls"
+        },
+        {
+          "id": "text-shimmer",
+          "title": "Text shimmer",
+          "implemented": true,
+          "page": "uiarc/text-shimmer",
+          "registry": "controls"
+        },
+        {
+          "id": "text-reveal",
+          "title": "Text reveal",
+          "implemented": true,
+          "page": "uiarc/text-reveal",
+          "registry": "controls"
+        },
+        {
+          "id": "text-morph",
+          "title": "Text morph",
+          "implemented": true,
+          "page": "uiarc/text-morph",
+          "registry": "uiarc"
+        },
+        {
+          "id": "slot-text",
+          "title": "Slot text",
+          "implemented": true,
+          "page": "uiarc/slot-text",
+          "registry": "controls"
+        }
+      ]
+    },
+    {
+      "id": "charts",
+      "title": "Charts",
+      "open": true,
+      "pages": [
+        {
+          "id": "line-chart",
+          "title": "Line chart",
+          "implemented": true,
+          "page": "uiarc/line-chart",
+          "registry": "uiarc"
+        },
+        {
+          "id": "bar-chart",
+          "title": "Bar chart",
+          "implemented": true,
+          "page": "uiarc/bar-chart",
+          "registry": "uiarc"
+        },
+        {
+          "id": "donut-chart",
+          "title": "Donut chart",
+          "implemented": true,
+          "page": "uiarc/donut-chart",
+          "registry": "uiarc"
+        },
+        {
+          "id": "sparkline",
+          "title": "Sparkline",
+          "implemented": true,
+          "page": "uiarc/sparkline",
+          "registry": "uiarc"
+        },
+        {
+          "id": "gauge",
+          "title": "Gauge",
+          "implemented": true,
+          "page": "uiarc/gauge",
+          "registry": "uiarc"
+        },
+        {
+          "id": "activity-heatmap",
+          "title": "Activity heatmap",
+          "implemented": true,
+          "page": "uiarc/activity-heatmap",
+          "registry": "uiarc"
+        }
+      ]
+    },
+    {
+      "id": "desktop-shell",
+      "title": "Desktop & Shell",
+      "open": false,
+      "pages": [
+        {
+          "id": "title-bar",
+          "title": "Title bar & Window",
+          "implemented": true,
+          "page": "uiarc/title-bar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "scaffold",
+          "title": "Scaffold",
+          "implemented": true,
+          "page": "uiarc/scaffold",
+          "registry": "uiarc"
+        },
+        {
+          "id": "sidebar",
+          "title": "Sidebar",
+          "implemented": true,
+          "page": "uiarc/sidebar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "split-pane",
+          "title": "Split pane",
+          "implemented": true,
+          "page": "uiarc/split-pane",
+          "registry": "uiarc"
+        },
+        {
+          "id": "scroll-area",
+          "title": "Scroll area",
+          "implemented": true,
+          "page": "uiarc/scroll-area",
+          "registry": "uiarc"
+        },
+        {
+          "id": "toolbar-and-status-bar",
+          "title": "Toolbar & Status bar",
+          "implemented": true,
+          "page": "uiarc/toolbar-and-status-bar",
+          "registry": "uiarc"
+        },
+        {
+          "id": "flyout",
+          "title": "Flyout",
+          "implemented": true,
+          "page": "uiarc/flyout",
+          "registry": "uiarc"
+        },
+        {
+          "id": "theme-and-utilities",
+          "title": "Theme & Utilities",
+          "implemented": true,
+          "page": "uiarc/theme-and-utilities",
+          "registry": "uiarc"
+        },
+        {
+          "id": "blocks-and-chrome",
+          "title": "Blocks & Chrome",
+          "implemented": true,
+          "page": "uiarc/blocks-and-chrome",
+          "registry": "uiarc"
+        }
+      ]
+    }
+  ],
+  "moduleMap": [
+    {
+      "page": "tabs",
+      "module": "tabs"
+    },
+    {
+      "page": "text-input",
+      "module": "input"
+    },
+    {
+      "page": "password-input",
+      "module": "password-field"
+    },
+    {
+      "page": "number-input",
+      "module": "number-field"
+    },
+    {
+      "page": "otp-input",
+      "module": "otp-field"
+    },
+    {
+      "page": "form-and-field",
+      "module": "field"
+    },
+    {
+      "page": "bound-form",
+      "module": "form"
+    },
+    {
+      "page": "select",
+      "module": "select"
+    },
+    {
+      "page": "listbox",
+      "module": "listbox"
+    },
+    {
+      "page": "combobox",
+      "module": "combobox"
+    },
+    {
+      "page": "autocomplete",
+      "module": "autocomplete"
+    },
+    {
+      "page": "calendar",
+      "module": "uiarc-calendar"
+    },
+    {
+      "page": "range-calendar",
+      "module": "uiarc-range-calendar"
+    },
+    {
+      "page": "date-picker",
+      "module": "uiarc-date-picker"
+    },
+    {
+      "page": "date-range-picker",
+      "module": "uiarc-date-range-picker"
+    },
+    {
+      "page": "time-picker",
+      "module": "uiarc-time-picker"
+    },
+    {
+      "page": "color-picker",
+      "module": "uiarc-color-picker"
+    },
+    {
+      "page": "color-well",
+      "module": "uiarc-color-well"
+    },
+    {
+      "page": "accordion",
+      "module": "accordion"
+    },
+    {
+      "page": "collapsible",
+      "module": "collapsible"
+    },
+    {
+      "page": "navigation-menu",
+      "module": "navigation-menu"
+    },
+    {
+      "page": "dialog",
+      "module": "dialog"
+    },
+    {
+      "page": "alert-dialog",
+      "module": "alert-dialog"
+    },
+    {
+      "page": "drawer",
+      "module": "drawer"
+    },
+    {
+      "page": "popover",
+      "module": "popover"
+    },
+    {
+      "page": "hover-card",
+      "module": "preview-card"
+    },
+    {
+      "page": "tooltip",
+      "module": "tooltip"
+    },
+    {
+      "page": "menu",
+      "module": "menu"
+    },
+    {
+      "page": "menubar",
+      "module": "menubar"
+    },
+    {
+      "page": "context-menu",
+      "module": "context-menu"
+    },
+    {
+      "page": "sheet",
+      "module": "sheet"
+    },
+    {
+      "page": "popconfirm",
+      "module": "popconfirm"
+    },
+    {
+      "page": "dropdown-menu",
+      "module": "dropdown-menu"
+    },
+    {
+      "page": "split-button",
+      "module": "split-button"
+    },
+    {
+      "page": "command-palette",
+      "module": "command-palette"
+    },
+    {
+      "page": "flyout",
+      "module": "flyout"
+    },
+    {
+      "page": "avatar",
+      "module": "avatar"
+    },
+    {
+      "page": "progress-and-meter",
+      "module": "meter"
+    },
+    {
+      "page": "separator",
+      "module": "separator"
+    },
+    {
+      "page": "scroll-area",
+      "module": "scroll-area"
+    },
+    {
+      "page": "tree-table",
+      "module": "tree-table"
+    },
+    {
+      "page": "data-table",
+      "module": "data-table"
+    },
+    {
+      "page": "virtual-list",
+      "module": "virtual-list"
+    },
+    {
+      "page": "tree-view",
+      "module": "tree-view"
+    },
+    {
+      "page": "reorderable-list",
+      "module": "reorderable-list"
+    },
+    {
+      "page": "filter-toolbar",
+      "module": "filter-toolbar"
+    },
+    {
+      "page": "filterable-collection",
+      "module": "filterable-collection"
+    },
+    {
+      "page": "breadcrumb",
+      "module": "breadcrumb"
+    },
+    {
+      "page": "pagination",
+      "module": "pagination"
+    },
+    {
+      "page": "steps",
+      "module": "steps"
+    },
+    {
+      "page": "document-tabs",
+      "module": "document-tabs"
+    },
+    {
+      "page": "title-bar",
+      "module": "title-bar"
+    },
+    {
+      "page": "scaffold",
+      "module": "scaffold"
+    },
+    {
+      "page": "sidebar",
+      "module": "sidebar"
+    },
+    {
+      "page": "split-pane",
+      "module": "split-pane"
+    },
+    {
+      "page": "toolbar-and-status-bar",
+      "module": "toolbar-and-status-bar"
+    },
+    {
+      "page": "theme-and-utilities",
+      "module": "theme-and-utilities"
+    },
+    {
+      "page": "blocks-and-chrome",
+      "module": "blocks-and-chrome"
+    },
+    {
+      "page": "line-chart",
+      "module": "line-chart"
+    },
+    {
+      "page": "bar-chart",
+      "module": "bar-chart"
+    },
+    {
+      "page": "donut-chart",
+      "module": "donut-chart"
+    },
+    {
+      "page": "sparkline",
+      "module": "sparkline"
+    },
+    {
+      "page": "gauge",
+      "module": "gauge"
+    },
+    {
+      "page": "activity-heatmap",
+      "module": "activity-heatmap"
+    }
+  ],
+  "package": {
+    "barrelModules": [
+      "icons",
+      "styles",
+      "field-state",
+      "button",
+      "checkbox",
+      "tri-state-checkbox",
+      "checkbox-group",
+      "switch",
+      "toggle",
+      "toggle-group",
+      "radio-group",
+      "slider",
+      "toolbar",
+      "input",
+      "field",
+      "fieldset",
+      "form",
+      "number-field",
+      "otp-field",
+      "password-field",
+      "select",
+      "listbox",
+      "combobox",
+      "autocomplete",
+      "calendar",
+      "range-calendar",
+      "date-picker",
+      "date-range-picker",
+      "time-picker",
+      "color-picker",
+      "color-well",
+      "accordion",
+      "collapsible",
+      "tabs",
+      "navigation-menu",
+      "dialog",
+      "alert-dialog",
+      "drawer",
+      "popover",
+      "preview-card",
+      "tooltip",
+      "toast",
+      "toast-stack",
+      "menu",
+      "context-menu",
+      "menubar",
+      "avatar",
+      "meter",
+      "progress",
+      "progress-circle",
+      "spinner",
+      "scroll-area",
+      "separator",
+      "search-input",
+      "text-area",
+      "decimal-input",
+      "scrub-input",
+      "rating",
+      "file-dropzone",
+      "file-upload",
+      "inline-edit",
+      "shortcut-recorder",
+      "multi-select",
+      "tag-input",
+      "copy-button",
+      "link",
+      "button-group",
+      "action-button",
+      "segmented-control",
+      "chip-group",
+      "radio-cards",
+      "confirm-morph",
+      "badge",
+      "badge-anchor",
+      "kbd",
+      "tag",
+      "status-dot",
+      "alert",
+      "callout",
+      "banner",
+      "skeleton",
+      "loading-overlay",
+      "empty-state",
+      "result",
+      "card",
+      "surface",
+      "expandable-card",
+      "code-block",
+      "snippet",
+      "timeline",
+      "animated-counter",
+      "text-shimmer",
+      "text-reveal",
+      "text-morph",
+      "slot-text",
+      "json-viewer",
+      "markdown-view",
+      "diff-viewer",
+      "log-viewer",
+      "chat-thread",
+      "comment-thread",
+      "notification-center",
+      "carousel",
+      "image-compare",
+      "sheet",
+      "popconfirm",
+      "dropdown-menu",
+      "split-button",
+      "command-palette",
+      "flyout",
+      "virtual-list",
+      "tree-view",
+      "data-table",
+      "reorderable-list",
+      "tree-table",
+      "filter-toolbar",
+      "filterable-collection",
+      "breadcrumb",
+      "pagination",
+      "steps",
+      "document-tabs",
+      "title-bar",
+      "scaffold",
+      "sidebar",
+      "split-pane",
+      "toolbar-status-bar",
+      "theme-utilities",
+      "blocks-chrome",
+      "line-chart",
+      "bar-chart",
+      "donut-chart",
+      "sparkline",
+      "gauge",
+      "activity-heatmap"
+    ],
+    "aggregate": "UIArc",
+    "components": [
+      {
+        "module": "button",
+        "name": "UIArcButton",
+        "aggregate": "Button"
+      },
+      {
+        "module": "checkbox",
+        "name": "UIArcCheckbox",
+        "aggregate": "Checkbox"
+      },
+      {
+        "module": "tri-state-checkbox",
+        "name": "UIArcTriStateCheckbox",
+        "aggregate": "TriStateCheckbox"
+      },
+      {
+        "module": "tri-state-checkbox",
+        "name": "UIArcCheckboxState",
+        "aggregate": "CheckboxState"
+      },
+      {
+        "module": "checkbox-group",
+        "name": "UIArcCheckboxGroup",
+        "aggregate": "CheckboxGroup"
+      },
+      {
+        "module": "switch",
+        "name": "UIArcSwitch",
+        "aggregate": "Switch"
+      },
+      {
+        "module": "toggle",
+        "name": "UIArcToggle",
+        "aggregate": "Toggle"
+      },
+      {
+        "module": "toggle-group",
+        "name": "UIArcToggleGroup",
+        "aggregate": "ToggleGroup"
+      },
+      {
+        "module": "radio-group",
+        "name": "UIArcRadioGroup",
+        "aggregate": "RadioGroup"
+      },
+      {
+        "module": "slider",
+        "name": "UIArcSlider",
+        "aggregate": "Slider"
+      },
+      {
+        "module": "toolbar",
+        "name": "UIArcToolbar",
+        "aggregate": "Toolbar"
+      },
+      {
+        "module": "icons",
+        "name": "UIArcIcon",
+        "aggregate": "Icon"
+      },
+      {
+        "module": "input",
+        "name": "UIArcInput",
+        "aggregate": "Input"
+      },
+      {
+        "module": "field",
+        "name": "UIArcField",
+        "aggregate": "Field"
+      },
+      {
+        "module": "fieldset",
+        "name": "UIArcFieldset",
+        "aggregate": "Fieldset"
+      },
+      {
+        "module": "form",
+        "name": "UIArcForm",
+        "aggregate": "Form"
+      },
+      {
+        "module": "number-field",
+        "name": "UIArcNumberField",
+        "aggregate": "NumberField"
+      },
+      {
+        "module": "number-field",
+        "name": "UIArcNumberInput",
+        "aggregate": "NumberInput"
+      },
+      {
+        "module": "otp-field",
+        "name": "UIArcOTPField",
+        "aggregate": "OTPField"
+      },
+      {
+        "module": "password-field",
+        "name": "UIArcPasswordField",
+        "aggregate": "PasswordField"
+      },
+      {
+        "module": "select",
+        "name": "UIArcSelect",
+        "aggregate": "Select"
+      },
+      {
+        "module": "listbox",
+        "name": "UIArcListbox",
+        "aggregate": "Listbox"
+      },
+      {
+        "module": "combobox",
+        "name": "UIArcCombobox",
+        "aggregate": "Combobox"
+      },
+      {
+        "module": "autocomplete",
+        "name": "UIArcAutocomplete",
+        "aggregate": "Autocomplete"
+      },
+      {
+        "module": "calendar",
+        "name": "UIArcCalendar",
+        "aggregate": "Calendar"
+      },
+      {
+        "module": "range-calendar",
+        "name": "UIArcRangeCalendar",
+        "aggregate": "RangeCalendar"
+      },
+      {
+        "module": "date-picker",
+        "name": "UIArcDatePicker",
+        "aggregate": "DatePicker"
+      },
+      {
+        "module": "date-range-picker",
+        "name": "UIArcDateRangePicker",
+        "aggregate": "DateRangePicker"
+      },
+      {
+        "module": "time-picker",
+        "name": "UIArcTimePicker",
+        "aggregate": "TimePicker"
+      },
+      {
+        "module": "color-picker",
+        "name": "UIArcColorPicker",
+        "aggregate": "ColorPicker"
+      },
+      {
+        "module": "color-well",
+        "name": "UIArcColorWell",
+        "aggregate": "ColorWell"
+      },
+      {
+        "module": "accordion",
+        "name": "UIArcAccordion",
+        "aggregate": "Accordion"
+      },
+      {
+        "module": "collapsible",
+        "name": "UIArcCollapsible",
+        "aggregate": "Collapsible"
+      },
+      {
+        "module": "tabs",
+        "name": "UIArcTabs",
+        "aggregate": "Tabs"
+      },
+      {
+        "module": "tabs",
+        "name": "UIArcTabsUnderline",
+        "aggregate": "TabsUnderline"
+      },
+      {
+        "module": "navigation-menu",
+        "name": "UIArcNavigationMenu",
+        "aggregate": "NavigationMenu"
+      },
+      {
+        "module": "dialog",
+        "name": "UIArcDialog",
+        "aggregate": "Dialog"
+      },
+      {
+        "module": "alert-dialog",
+        "name": "UIArcAlertDialog",
+        "aggregate": "AlertDialog"
+      },
+      {
+        "module": "drawer",
+        "name": "UIArcDrawer",
+        "aggregate": "Drawer"
+      },
+      {
+        "module": "popover",
+        "name": "UIArcPopover",
+        "aggregate": "Popover"
+      },
+      {
+        "module": "preview-card",
+        "name": "UIArcPreviewCard",
+        "aggregate": "PreviewCard"
+      },
+      {
+        "module": "preview-card",
+        "name": "UIArcHoverCard",
+        "aggregate": "HoverCard"
+      },
+      {
+        "module": "tooltip",
+        "name": "UIArcTooltip",
+        "aggregate": "Tooltip"
+      },
+      {
+        "module": "toast",
+        "name": "UIArcToast",
+        "aggregate": "Toast"
+      },
+      {
+        "module": "toast-stack",
+        "name": "UIArcToastStack",
+        "aggregate": "ToastStack"
+      },
+      {
+        "module": "menu",
+        "name": "UIArcMenu",
+        "aggregate": "Menu"
+      },
+      {
+        "module": "context-menu",
+        "name": "UIArcContextMenu",
+        "aggregate": "ContextMenu"
+      },
+      {
+        "module": "context-menu",
+        "name": "UIArcDrawnContextMenu",
+        "aggregate": "DrawnContextMenu"
+      },
+      {
+        "module": "menubar",
+        "name": "UIArcMenubar",
+        "aggregate": "Menubar"
+      },
+      {
+        "module": "avatar",
+        "name": "UIArcAvatar",
+        "aggregate": "Avatar"
+      },
+      {
+        "module": "avatar",
+        "name": "UIArcAvatarGroup",
+        "aggregate": "AvatarGroup"
+      },
+      {
+        "module": "meter",
+        "name": "UIArcMeter",
+        "aggregate": "Meter"
+      },
+      {
+        "module": "progress",
+        "name": "UIArcProgress",
+        "aggregate": "Progress"
+      },
+      {
+        "module": "progress",
+        "name": "UIArcProgressWith",
+        "aggregate": "ProgressWith"
+      },
+      {
+        "module": "progress-circle",
+        "name": "UIArcProgressCircle",
+        "aggregate": "ProgressCircle"
+      },
+      {
+        "module": "spinner",
+        "name": "UIArcSpinner",
+        "aggregate": "Spinner"
+      },
+      {
+        "module": "scroll-area",
+        "name": "UIArcScrollArea",
+        "aggregate": "ScrollArea"
+      },
+      {
+        "module": "separator",
+        "name": "UIArcSeparator",
+        "aggregate": "Separator"
+      },
+      {
+        "module": "search-input",
+        "name": "UIArcSearchInput",
+        "aggregate": "SearchInput"
+      },
+      {
+        "module": "text-area",
+        "name": "UIArcTextArea",
+        "aggregate": "TextArea"
+      },
+      {
+        "module": "decimal-input",
+        "name": "UIArcDecimalInput",
+        "aggregate": "DecimalInput"
+      },
+      {
+        "module": "scrub-input",
+        "name": "UIArcScrubInput",
+        "aggregate": "ScrubInput"
+      },
+      {
+        "module": "rating",
+        "name": "UIArcRating",
+        "aggregate": "Rating"
+      },
+      {
+        "module": "file-dropzone",
+        "name": "UIArcFileDropzone",
+        "aggregate": "FileDropzone"
+      },
+      {
+        "module": "file-upload",
+        "name": "UIArcFileUpload",
+        "aggregate": "FileUpload"
+      },
+      {
+        "module": "inline-edit",
+        "name": "UIArcInlineEdit",
+        "aggregate": "InlineEdit"
+      },
+      {
+        "module": "shortcut-recorder",
+        "name": "UIArcShortcutRecorder",
+        "aggregate": "ShortcutRecorder"
+      },
+      {
+        "module": "multi-select",
+        "name": "UIArcMultiSelect",
+        "aggregate": "MultiSelect"
+      },
+      {
+        "module": "tag-input",
+        "name": "UIArcTagInput",
+        "aggregate": "TagInput"
+      },
+      {
+        "module": "copy-button",
+        "name": "UIArcCopyButton",
+        "aggregate": "CopyButton"
+      },
+      {
+        "module": "link",
+        "name": "UIArcLink",
+        "aggregate": "Link"
+      },
+      {
+        "module": "button-group",
+        "name": "UIArcButtonGroup",
+        "aggregate": "ButtonGroup"
+      },
+      {
+        "module": "action-button",
+        "name": "UIArcActionButton",
+        "aggregate": "ActionButton"
+      },
+      {
+        "module": "segmented-control",
+        "name": "UIArcSegmentedControl",
+        "aggregate": "SegmentedControl"
+      },
+      {
+        "module": "chip-group",
+        "name": "UIArcChipGroup",
+        "aggregate": "ChipGroup"
+      },
+      {
+        "module": "radio-cards",
+        "name": "UIArcRadioCards",
+        "aggregate": "RadioCards"
+      },
+      {
+        "module": "confirm-morph",
+        "name": "UIArcConfirmMorph",
+        "aggregate": "ConfirmMorph"
+      },
+      {
+        "module": "badge",
+        "name": "UIArcBadge",
+        "aggregate": "Badge"
+      },
+      {
+        "module": "badge-anchor",
+        "name": "UIArcBadgeAnchor",
+        "aggregate": "BadgeAnchor"
+      },
+      {
+        "module": "kbd",
+        "name": "UIArcKbd",
+        "aggregate": "Kbd"
+      },
+      {
+        "module": "tag",
+        "name": "UIArcTag",
+        "aggregate": "Tag"
+      },
+      {
+        "module": "status-dot",
+        "name": "UIArcStatusDot",
+        "aggregate": "StatusDot"
+      },
+      {
+        "module": "alert",
+        "name": "UIArcAlert",
+        "aggregate": "Alert"
+      },
+      {
+        "module": "callout",
+        "name": "UIArcCallout",
+        "aggregate": "Callout"
+      },
+      {
+        "module": "banner",
+        "name": "UIArcBanner",
+        "aggregate": "Banner"
+      },
+      {
+        "module": "skeleton",
+        "name": "UIArcSkeleton",
+        "aggregate": "Skeleton"
+      },
+      {
+        "module": "loading-overlay",
+        "name": "UIArcLoadingOverlay",
+        "aggregate": "LoadingOverlay"
+      },
+      {
+        "module": "empty-state",
+        "name": "UIArcEmptyState",
+        "aggregate": "EmptyState"
+      },
+      {
+        "module": "result",
+        "name": "UIArcResult",
+        "aggregate": "Result"
+      },
+      {
+        "module": "card",
+        "name": "UIArcCard",
+        "aggregate": "Card"
+      },
+      {
+        "module": "surface",
+        "name": "UIArcSurface",
+        "aggregate": "Surface"
+      },
+      {
+        "module": "expandable-card",
+        "name": "UIArcExpandableCard",
+        "aggregate": "ExpandableCard"
+      },
+      {
+        "module": "code-block",
+        "name": "UIArcCodeBlock",
+        "aggregate": "CodeBlock"
+      },
+      {
+        "module": "snippet",
+        "name": "UIArcSnippet",
+        "aggregate": "Snippet"
+      },
+      {
+        "module": "timeline",
+        "name": "UIArcTimeline",
+        "aggregate": "Timeline"
+      },
+      {
+        "module": "animated-counter",
+        "name": "UIArcAnimatedCounter",
+        "aggregate": "AnimatedCounter"
+      },
+      {
+        "module": "text-shimmer",
+        "name": "UIArcTextShimmer",
+        "aggregate": "TextShimmer"
+      },
+      {
+        "module": "text-reveal",
+        "name": "UIArcTextReveal",
+        "aggregate": "TextReveal"
+      },
+      {
+        "module": "text-morph",
+        "name": "UIArcTextMorph",
+        "aggregate": "TextMorph"
+      },
+      {
+        "module": "slot-text",
+        "name": "UIArcSlotText",
+        "aggregate": "SlotText"
+      },
+      {
+        "module": "json-viewer",
+        "name": "UIArcJsonViewer",
+        "aggregate": "JsonViewer"
+      },
+      {
+        "module": "markdown-view",
+        "name": "UIArcMarkdownView",
+        "aggregate": "MarkdownView"
+      },
+      {
+        "module": "markdown-view",
+        "name": "UIArcMarkdownStream",
+        "aggregate": "MarkdownStream"
+      },
+      {
+        "module": "diff-viewer",
+        "name": "UIArcDiffViewer",
+        "aggregate": "DiffViewer"
+      },
+      {
+        "module": "log-viewer",
+        "name": "UIArcLogViewer",
+        "aggregate": "LogViewer"
+      },
+      {
+        "module": "chat-thread",
+        "name": "UIArcChatThread",
+        "aggregate": "ChatThread"
+      },
+      {
+        "module": "comment-thread",
+        "name": "UIArcCommentThread",
+        "aggregate": "CommentThread"
+      },
+      {
+        "module": "notification-center",
+        "name": "UIArcNotificationCenter",
+        "aggregate": "NotificationCenter"
+      },
+      {
+        "module": "carousel",
+        "name": "UIArcCarousel",
+        "aggregate": "Carousel"
+      },
+      {
+        "module": "image-compare",
+        "name": "UIArcImageCompare",
+        "aggregate": "ImageCompare"
+      },
+      {
+        "module": "sheet",
+        "name": "UIArcSheet",
+        "aggregate": "Sheet"
+      },
+      {
+        "module": "popconfirm",
+        "name": "UIArcPopconfirm",
+        "aggregate": "Popconfirm"
+      },
+      {
+        "module": "dropdown-menu",
+        "name": "UIArcDropdownMenu",
+        "aggregate": "DropdownMenu"
+      },
+      {
+        "module": "split-button",
+        "name": "UIArcSplitButton",
+        "aggregate": "SplitButton"
+      },
+      {
+        "module": "command-palette",
+        "name": "UIArcCommandPalette",
+        "aggregate": "CommandPalette"
+      },
+      {
+        "module": "flyout",
+        "name": "UIArcFlyout",
+        "aggregate": "Flyout"
+      },
+      {
+        "module": "virtual-list",
+        "name": "UIArcVirtualList",
+        "aggregate": "VirtualList"
+      },
+      {
+        "module": "tree-view",
+        "name": "UIArcTreeView",
+        "aggregate": "TreeView"
+      },
+      {
+        "module": "data-table",
+        "name": "UIArcDataTable",
+        "aggregate": "DataTable"
+      },
+      {
+        "module": "reorderable-list",
+        "name": "UIArcReorderableList",
+        "aggregate": "ReorderableList"
+      },
+      {
+        "module": "tree-table",
+        "name": "UIArcTreeTable",
+        "aggregate": "TreeTable"
+      },
+      {
+        "module": "filter-toolbar",
+        "name": "UIArcFilterToolbar",
+        "aggregate": "FilterToolbar"
+      },
+      {
+        "module": "filterable-collection",
+        "name": "UIArcFilterableCollection",
+        "aggregate": "FilterableCollection"
+      },
+      {
+        "module": "breadcrumb",
+        "name": "UIArcBreadcrumb",
+        "aggregate": "Breadcrumb"
+      },
+      {
+        "module": "pagination",
+        "name": "UIArcPagination",
+        "aggregate": "Pagination"
+      },
+      {
+        "module": "steps",
+        "name": "UIArcSteps",
+        "aggregate": "Steps"
+      },
+      {
+        "module": "document-tabs",
+        "name": "UIArcDocumentTabs",
+        "aggregate": "DocumentTabs"
+      },
+      {
+        "module": "title-bar",
+        "name": "UIArcTitleBar",
+        "aggregate": "TitleBar"
+      },
+      {
+        "module": "scaffold",
+        "name": "UIArcScaffold",
+        "aggregate": "Scaffold"
+      },
+      {
+        "module": "sidebar",
+        "name": "UIArcSidebar",
+        "aggregate": "Sidebar"
+      },
+      {
+        "module": "split-pane",
+        "name": "UIArcSplitPane",
+        "aggregate": "SplitPane"
+      },
+      {
+        "module": "toolbar-status-bar",
+        "name": "UIArcToolbarBar",
+        "aggregate": "ToolbarBar"
+      },
+      {
+        "module": "toolbar-status-bar",
+        "name": "UIArcStatusBar",
+        "aggregate": "StatusBar"
+      },
+      {
+        "module": "theme-utilities",
+        "name": "UIArcThemeUtilities",
+        "aggregate": "ThemeUtilities"
+      },
+      {
+        "module": "blocks-chrome",
+        "name": "UIArcBlocksChrome",
+        "aggregate": "BlocksChrome"
+      },
+      {
+        "module": "line-chart",
+        "name": "UIArcLineChart",
+        "aggregate": "LineChart"
+      },
+      {
+        "module": "bar-chart",
+        "name": "UIArcBarChart",
+        "aggregate": "BarChart"
+      },
+      {
+        "module": "donut-chart",
+        "name": "UIArcDonutChart",
+        "aggregate": "DonutChart"
+      },
+      {
+        "module": "sparkline",
+        "name": "UIArcSparkline",
+        "aggregate": "Sparkline"
+      },
+      {
+        "module": "gauge",
+        "name": "UIArcGauge",
+        "aggregate": "Gauge"
+      },
+      {
+        "module": "activity-heatmap",
+        "name": "UIArcActivityHeatmap",
+        "aggregate": "ActivityHeatmap"
+      }
+    ]
+  }
+}

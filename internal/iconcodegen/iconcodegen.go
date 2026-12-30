@@ -32,8 +32,8 @@ import (
 const (
 	// GeneratedRelPath is the generated icon data module, relative to the repo root.
 	GeneratedRelPath = "packages/mygoui-tsx/src/uiarc/icons.generated.ts"
-	// DeclarationRelPath is the public declaration file whose icon-name union is kept in sync.
-	DeclarationRelPath = "packages/mygoui-tsx/index.d.ts"
+	// DeclarationRelPath is the hand-written declaration supplement whose icon-name union is kept in sync.
+	DeclarationRelPath = "packages/mygoui-tsx/types.d.ts"
 	// SourceVersion documents the pinned upstream icon collection.
 	SourceVersion = "@iconify-json/lucide 1.2.156 via mygoicons v0.5.0 sources/lucide/icons.json"
 	// CustomBrandIcon is the one non-Lucide icon name supplied by icons.tsx.
@@ -298,7 +298,7 @@ func RenderIconNameUnion(names []string) string {
 	return strings.TrimSuffix(b.String(), "\n") + ";"
 }
 
-// UpdateDeclaration rewrites the UIArcIconName union inside index.d.ts,
+// UpdateDeclaration rewrites the UIArcIconName union inside types.d.ts,
 // preserving the rest of the hand-written declaration file verbatim.
 func UpdateDeclaration(decl []byte, names []string) ([]byte, error) {
 	start := bytes.Index(decl, []byte(unionStart))

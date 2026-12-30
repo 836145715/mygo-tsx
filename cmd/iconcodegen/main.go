@@ -4,7 +4,7 @@
 //
 // Usage:
 //
-//	go run ./cmd/iconcodegen            # write icons.generated.ts and index.d.ts union
+//	go run ./cmd/iconcodegen            # write icons.generated.ts and types.d.ts union
 //	go run ./cmd/iconcodegen -check     # fail if generated outputs are stale
 //	go run ./cmd/iconcodegen -root DIR  # operate on another repository checkout
 //

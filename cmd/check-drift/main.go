@@ -5,6 +5,7 @@
 //
 //	core-virtual    runtime/*_virtual.js match cmd/build-core -check
 //	typed-bindings  cmd/mygotsx-bindings --check for examples/typed-bindings
+//	componentgen    generated component barrels/declaration shell/Gallery catalog in sync
 //	versions        protocol/core meta/Go CLI version surfaces agree
 //	gallery-catalog gallery catalog counts vs page files and docs counts
 //	bridge          schema/bridge.json, generated bridge artifacts and runtime/Go method sets agree

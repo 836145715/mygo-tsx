@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "headless",
+    "label": "Headless",
+    "directoryLabel": "Headless directory",
+    "filterPlaceholder": "Filter Headless",
+    "order": 1
+  },
+  "groups": [
+    {
+      "id": "controls",
+      "title": "Controls",
+      "open": true,
+      "pages": [
+        {
+          "id": "button",
+          "title": "Button",
+          "implemented": true,
+          "page": "controls/button"
+        }
+      ]
+    }
+  ],
+  "package": {
+    "barrelModules": ["types", "controls/index"],
+    "aggregate": "Headless",
+    "components": [
+      {"module": "controls/index", "name": "HeadlessButton", "aggregate": "Button"}
+    ]
+  }
+}

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"mygotsx/internal/codegen/componentgen"
 )
 
 func mergeEnv(base []string, overrides map[string]string) []string {
@@ -101,4 +103,18 @@ func CheckTypedBindings(rootDir string) (issues []string, summary string) {
 		)}, ""
 	}
 	return nil, "host-bindings.d.ts up to date"
+}
+
+// CheckComponentgen delegates the generated component barrel/catalog check to
+// internal/codegen/componentgen (the same verification as cmd/componentgen
+// -check).
+func CheckComponentgen(rootDir string) (issues []string, summary string) {
+	issues, err := componentgen.Check(rootDir)
+	if err != nil {
+		return []string{fmt.Sprintf("componentgen check failed: %v", err)}, "failed"
+	}
+	if len(issues) == 0 {
+		return nil, "generated component files/docs in sync"
+	}
+	return issues, fmt.Sprintf("%d stale or invalid generated entries", len(issues))
 }

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "section": {
+    "id": "uiarc",
+    "label": "UIArc",
+    "directoryLabel": "UIArc directory",
+    "filterPlaceholder": "Filter components",
+    "order": 2
+  },
+  "groups": [
+    {
+      "id": "controls",
+      "title": "Controls",
+      "open": true,
+      "pages": [
+        {"id": "button", "title": "Button", "implemented": true, "page": "controls/button"},
+        {"id": "tabs", "title": "Tabs", "implemented": true, "page": "uiarc/uiarc-tabs", "registry": "uiarc"},
+        {"id": "copy", "title": "Copy button", "implemented": true, "page": "uiarc/copy-button", "registry": "controls"}
+      ]
+    }
+  ],
+  "moduleMap": [
+    {"page": "tabs", "module": "uiarc-tabs"}
+  ],
+  "package": {
+    "barrelModules": ["button"],
+    "aggregate": "UIArc",
+    "components": [
+      {"module": "button", "name": "UIArcButton", "aggregate": "Button"}
+    ]
+  }
+}

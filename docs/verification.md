@@ -72,12 +72,13 @@ go run ./cmd/verify fast --fail-fast --verbose
 
 ## 2. 契约 / 生成物漂移检查：`go run ./cmd/check-drift`
 
-`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 8 项子检查：
+`go run ./cmd/check-drift` **只读**，不写入 `runtime/*_virtual.js`、示例产物或任何仓库文件；失败时退出码 1 并输出明细，未知参数退出码 2（支持 `--help`/`-h`）。按以下顺序执行 9 项子检查：
 
 | 子检查 | 检查内容 | 失败处理 |
 | --- | --- | --- |
 | `core-virtual` | 委托 `CGO_ENABLED=0 go run ./cmd/build-core -check`，比较内存打包结果与 `runtime/core_virtual.js` / `runtime/jsx_runtime_virtual.js` | 运行 `go run ./cmd/build-core` 并提交同步结果 |
 | `typed-bindings` | 委托 `CGO_ENABLED=0 go run ./cmd/mygotsx-bindings --pkg ./examples/typed-bindings/bindings --out examples/typed-bindings/src/host-bindings.d.ts --check` | 去掉 `--check` 重新生成并提交 |
+| `componentgen` | 委托 `internal/codegen/componentgen`（等同 `go run ./cmd/componentgen -check`）：校验 `schema/components/*.json` 单一来源与生成的 `packages/mygoui-tsx` barrel、声明壳/类型拆分、Gallery catalog/页面注册表及文档计数 token 同步，并检查清单覆盖与模块导出 | 运行 `go run ./cmd/componentgen`（文档计数用 `-update-docs`）重新生成并提交 |
 | `versions` | 比较引擎/协议版本源：`protocol/protocol.go`（`EngineVersion`/`ProtocolVersion`）、`packages/core/src/meta.ts`（`minEngineVersion`/`protocolVersion`）、`cmd/mygotsx/workspace.go`（`minEngineVer`/`protocolVersion`）、`cmd/mygotsx/run.go`（`--version` 输出）、`cmd/mygotsx/args.go`（meta 注释）；引擎源彼此一致、协议源彼此一致 | 同步所有真实版本定义（不检查 docs/CHANGELOG 叙述） |
 | `gallery-catalog` | 解析 `examples/mygoui-tsx-gallery/src/catalog.ts` 的 `HEADLESS_GROUPS`/`UIARC_GROUPS`/`BLOCK_GROUPS`/`SCREEN_GROUPS`/`ICON_GROUPS` 与 `SECTIONS`；通过 esbuild Go transform + moejs 实际求值 `catalog.ts`，校验 `TOTAL_*` 由对应分组 `.reduce()` 派生结果、已实现页面与 `src/pages/controls/*.tsx` 及 `UIARC_MODULE_MAP`（含映射值回退）一致；核对 `docs/notes/CURRENT.md` 的 Headless/UIArc 已实现/总数，以及 `examples/mygoui-tsx-gallery/README.md`、`packages/mygoui-tsx/README.md` 的已实现/总数与各分区组数/总数 | 同步 catalog、页面文件与文档计数 |
 | `bridge` | 校验 `schema/bridge.json` 单一来源与生成物 `packages/core/src/bridge.d.ts`、`packages/core/test/bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go`、`reconciler/bridge_contract.generated_test.go` 同步，并比对 `runtime/bridge.js` 导出、生成声明/stub/Go contract 接口与 `reconciler/bridge.go` 的 `bridgeHost`/`bridgeAsyncHost` 方法集 | 运行 `go run ./cmd/bridgegen` 重新生成并提交，或同步桥接方法集 |
