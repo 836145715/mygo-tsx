@@ -1060,6 +1060,45 @@ function reset() {
   );
 }
 
+// Generic ThemeScope palette merge for third-party theme libraries built only
+// on @mygo-tsx/core.
+{
+  reset();
+  function PaletteReader(props) {
+    const theme = useTheme();
+    const palette = theme.palette || {};
+    return Text({
+      label: props.label,
+      text: `${props.label}|${theme.theme}|${String(palette.surface)}|${String(palette.accent)}`,
+    });
+  }
+  function App() {
+    return jsx(ThemeProvider, {
+      theme: "light",
+      palette: { surface: "#111111", accent: "#222222" },
+      children: [
+        jsx(PaletteReader, { label: "outer-palette" }),
+        jsx(ThemeScope, {
+          palette: { surface: "#333333" },
+          children: jsx(PaletteReader, { label: "inner-palette" }),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const paletteTexts = ops
+    .filter((o) => o.op === "createNode" && o.type === "Text")
+    .map((o) => String(o.props.text));
+  assert.ok(
+    paletteTexts.includes("outer-palette|light|#111111|#222222"),
+    "outer palette tokens: " + JSON.stringify(paletteTexts)
+  );
+  assert.ok(
+    paletteTexts.includes("inner-palette|light|#333333|#222222"),
+    "nested ThemeScope palette merges with parent: " + JSON.stringify(paletteTexts)
+  );
+}
+
 // ---------------------------------------------------------------------------
 // G25: consumable keydown, imperative refs/focus, pointer enter/leave/move
 {
