@@ -14,7 +14,7 @@ type galleryPageCheck struct {
 }
 
 var blockPageChecks = []galleryPageCheck{
-	{"kpi-drilldown", "Drill into workspace KPIs across time ranges with metric selection and breakdown bars."},
+	{"kpi-drilldown", "KPI cards that expand into a full detail chart with period comparison and a breakdown table, then fold back."},
 	{"uptime-status", "Service availability matrix with 30-day clickable status bars, day-level incident inspection, and expandable incident timeline."},
 	{"metric-explorer", "Interactive telemetry workspace switching between metrics, Line/Bar visualizations, time ranges, and sortable bucket rows."},
 	{"account-health", "Customer health distribution DonutChart, threshold UsageMeters, and FilterToolbar-driven DataTable with quick playbooks."},

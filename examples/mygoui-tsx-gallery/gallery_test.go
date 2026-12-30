@@ -1107,8 +1107,8 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click tab-Blocks: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Drill into workspace KPIs across time ranges with metric selection and breakdown bars.") &&
-			tt.HasExactText("KPI drilldown") && tt.HasExactText("Active workspaces")
+		return tt.HasExactText("KPI cards that expand into a full detail chart with period comparison and a breakdown table, then fold back.") &&
+			tt.HasExactText("Overview") && tt.HasExactText("Monthly recurring revenue")
 	}, "Blocks default page")
 	checkGroups(t, tt, map[string]string{
 		"Analytics":          "6",
