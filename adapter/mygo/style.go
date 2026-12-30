@@ -40,7 +40,8 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 	for _, key := range keys {
 		v := spec[key]
 		switch key {
-		case "hover", "pressed", "focused", "focusVisible", "checked", "disabled":
+		case "hover", "pressed", "focused", "focusVisible", "checked", "disabled",
+			"groupHover", "groupPressed", "groupFocusWithin", "focusWithin", "invalid":
 			if mode == styleModeState {
 				return nil, fmt.Errorf("state style %q cannot be nested", key)
 			}
@@ -66,6 +67,16 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 				states = append(states, s.Checked(bundle))
 			case "disabled":
 				states = append(states, s.Disabled(bundle))
+			case "groupHover":
+				states = append(states, s.GroupHover(bundle))
+			case "groupPressed":
+				states = append(states, s.GroupPressed(bundle))
+			case "groupFocusWithin":
+				states = append(states, s.GroupFocusWithin(bundle))
+			case "focusWithin":
+				states = append(states, s.FocusWithin(bundle))
+			case "invalid":
+				states = append(states, s.Invalid(bundle))
 			}
 			continue
 		case "enter", "exit":

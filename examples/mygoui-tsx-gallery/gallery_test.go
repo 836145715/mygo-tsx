@@ -795,7 +795,7 @@ func TestGalleryHeadless(t *testing.T) {
 			saveGalleryPng(t, tt, "gallery-toolbar-dark.png")
 		}
 	}
-	// Checkbox checked box follows the Blue dark accent (#6ba3ff).
+	// Checkbox checked box follows the dark Blue Control.On token (#3b82f6).
 	openPage(t, tt, ins, "nav-checkbox")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: on") }, "checkbox still on in dark")
 	tt.Advance(300 * time.Millisecond)
@@ -804,8 +804,8 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("checkbox-box missing in dark")
 	}
 	darkPx := galleryPixel(tt, int(boxDark.X+1), int(boxDark.Center().Y))
-	if darkPx[0] != 0x6b || darkPx[1] != 0xa3 || darkPx[2] != 0xff {
-		t.Fatalf("dark Blue checkbox pixel = %v, want #6ba3ff", darkPx)
+	if darkPx[0] != 0x3b || darkPx[1] != 0x82 || darkPx[2] != 0xf6 {
+		t.Fatalf("dark Blue checkbox pixel = %v, want Control.On #3b82f6", darkPx)
 	}
 	saveGalleryPng(t, tt, "gallery-controls-dark.png")
 

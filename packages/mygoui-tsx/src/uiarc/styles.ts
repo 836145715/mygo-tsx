@@ -1,8 +1,23 @@
 // Shared UIArc style helpers consumed by the styled controls layer.
 
-import type { AnimationSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 import { currentAppearance, themedTokens, type Appearance } from "../appearance";
 import { MotionTokens, Spacing, TypeScale, alpha, type Tokens } from "../theme";
+
+/** Exact UIArc spring token as a MyGo SpringOptionsSpec (not MyGo's presets). */
+export function uiarcSpring(
+  name: "responsive" | "gentle" | "snappy" | "smooth" | "morph"
+): SpringOptionsSpec {
+  return { ...(MotionTokens.spring[name] as SpringOptionsSpec) };
+}
+
+/** Duration/bounce spring with zero bounce, as used by control thumb motion. */
+export function uiarcSpringMs(ms: number): SpringOptionsSpec {
+  return { duration: ms, bounce: 0 };
+}
+
+/** Zero-duration curve marker: MyGo treats negative duration as immediate. */
+const INSTANT_DURATION = -1;
 
 export interface UIArcTheme {
   app: Appearance;
@@ -27,10 +42,17 @@ function withOverrides(base: StyleSpec, overrides?: StyleSpec): StyleSpec {
 /** Spring-based color/pose/shadow transition used by UIArc controls. */
 export function uiarcMotion(reduceMotion = false): AnimationSpec {
   if (reduceMotion) {
-    return { duration: 0, colors: true, opacity: true, pose: true, shadow: true };
+    return {
+      duration: INSTANT_DURATION,
+      colors: true,
+      opacity: true,
+      pose: true,
+      shadow: true,
+      radius: true,
+    };
   }
   return {
-    spring: "snappy",
+    spring: uiarcSpring("snappy"),
     colors: true,
     pose: true,
     opacity: true,
@@ -38,32 +60,35 @@ export function uiarcMotion(reduceMotion = false): AnimationSpec {
   };
 }
 
-/** Short eased transition for positional indicators (switch thumbs, radio dots). */
+/** Position/indicator transition (reference headless PositionMotion: 240ms spring, Oklab). */
 export function uiarcIndicatorMotion(reduceMotion = false): AnimationSpec {
+  if (reduceMotion) {
+    return { duration: INSTANT_DURATION, oklab: true, colors: true, pose: true, position: true };
+  }
   return {
-    duration: reduceMotion ? 0 : MotionTokens.duration.fast,
-    easing: "easeOut",
+    spring: uiarcSpringMs(240),
     oklab: true,
     colors: true,
+    opacity: true,
     pose: true,
+    shadow: true,
+    position: true,
   };
 }
 
-/** Shared UIArc row affordance for checkbox/switch/radio option rows. */
-export function uiarcOptionRow(t: Tokens, reduceMotion = false, overrides?: StyleSpec): StyleSpec {
+/** Shared UIArc row affordance for checkbox/switch/radio option rows (arc checkRow). */
+export function uiarcOptionRow(_t: Tokens, reduceMotion = false, overrides?: StyleSpec): StyleSpec {
   return withOverrides(
     {
       direction: "horizontal",
       align: "center",
       gap: 9,
-      p: 7,
-      px: 9,
-      radius: 8,
+      minH: 28,
+      radius: 6,
       w: "fit",
       alignSelf: "start",
       shrink: 0,
       cursor: "pointer",
-      hover: { bg: t.surfaceHover },
       animate: uiarcMotion(reduceMotion),
     },
     overrides

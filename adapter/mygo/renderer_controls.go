@@ -230,7 +230,7 @@ func (a *Adapter) buildToggleBaseNode(rec *NodeRecord, children func()) ui.Eleme
 		el = ui.ToggleBase(rec.checked())
 	}
 	a.watchBoolChange(rec)
-	el = a.common(rec, el)
+	el = a.common(rec, el.Group())
 	el.Children(children)
 	return el
 }
@@ -253,7 +253,7 @@ func (a *Adapter) buildRadioBaseNode(rec *NodeRecord, children func()) ui.Elemen
 	}
 	key := propStringAny(rec.props["value"])
 	el := ui.RadioBase(group.value(), key)
-	el = a.common(rec, el)
+	el = a.common(rec, el.Group())
 	el.Children(children)
 	return el
 }
@@ -273,6 +273,13 @@ func (a *Adapter) buildSliderNode(rec *NodeRecord) ui.Element {
 	vertical := opts.Orientation == ui.Vertical
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		th := p.Theme()
+		ctrl, hasCtrl := LookupThemeControl(th)
+		trackColor, fillColor, thumbColor := th.SurfacePressed, th.Accent, th.Accent
+		thumbSize := float32(18)
+		if hasCtrl {
+			trackColor, fillColor, thumbColor = ctrl.Track, ctrl.Fill, ctrl.Thumb
+			thumbSize = 22
+		}
 		lo, hi := loFn(), hiFn()
 		v := rec.num().Peek()
 		f := float32(0)
@@ -280,33 +287,43 @@ func (a *Adapter) buildSliderNode(rec *NodeRecord) ui.Element {
 			f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
 		}
 		const thTrack = float32(6)
-		const thThumb = float32(18)
+		thThumb := thumbSize
 		if vertical {
 			x := r.X + r.W/2
 			top := r.Y + thThumb/2
 			bottom := r.Y + r.H - thThumb/2
 			bh := max(bottom-top, 1)
-			p.Fill(ui.Rect{X: x - thTrack/2, Y: top, W: thTrack, H: bh}, th.SurfacePressed, thTrack/2)
+			p.Fill(ui.Rect{X: x - thTrack/2, Y: top, W: thTrack, H: bh}, trackColor, thTrack/2)
 			fillH := bh * f
 			if fillH > 0 {
-				p.Fill(ui.Rect{X: x - thTrack/2, Y: top + bh - fillH, W: thTrack, H: fillH}, th.Accent, thTrack/2)
+				p.Fill(ui.Rect{X: x - thTrack/2, Y: top + bh - fillH, W: thTrack, H: fillH}, fillColor, thTrack/2)
 			}
 			cy := top + (1-f)*bh
-			p.Fill(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
-			p.Border(ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
+			thumb := ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}
+			if hasCtrl {
+				p.Fill(thumb, thumbColor, thThumb/2)
+			} else {
+				p.Fill(thumb, thumbColor, thThumb/2)
+				p.Border(thumb, th.Background, 2, thThumb/2)
+			}
 		} else {
 			y := r.Y + r.H/2
 			left := r.X + thThumb/2
 			right := r.X + r.W - thThumb/2
 			bw := max(right-left, 1)
-			p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: bw, H: thTrack}, th.SurfacePressed, thTrack/2)
+			p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: bw, H: thTrack}, trackColor, thTrack/2)
 			fillW := bw * f
 			if fillW > 0 {
-				p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: fillW, H: thTrack}, th.Accent, thTrack/2)
+				p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: fillW, H: thTrack}, fillColor, thTrack/2)
 			}
 			cx := left + f*bw
-			p.Fill(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Accent, thThumb/2)
-			p.Border(ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}, th.Background, 2, thThumb/2)
+			thumb := ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}
+			if hasCtrl {
+				p.Fill(thumb, thumbColor, thThumb/2)
+			} else {
+				p.Fill(thumb, thumbColor, thThumb/2)
+				p.Border(thumb, th.Background, 2, thThumb/2)
+			}
 		}
 	})
 	ui.Watch(rec.num().Get, func(_, _ float64) { el.Repaint() })

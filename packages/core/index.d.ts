@@ -325,6 +325,14 @@ export interface StyleSpec {
   /** Style applied while checked/on (buttons, toggles, checkboxes, radios). */
   checked?: ConstantStyleSpec;
   disabled?: ConstantStyleSpec;
+  /** Style while an ancestor Group is hovered/pressed/focus-within. */
+  groupHover?: ConstantStyleSpec;
+  groupPressed?: ConstantStyleSpec;
+  groupFocusWithin?: ConstantStyleSpec;
+  /** Style while a descendant has focus. */
+  focusWithin?: ConstantStyleSpec;
+  /** Style while the element is marked invalid. */
+  invalid?: ConstantStyleSpec;
   /** Starting style when the element mounts (mapped to MyGo s.Enter). */
   enter?: ConstantStyleSpec;
   /** Target style when the element leaves (mapped to MyGo s.Exit). */

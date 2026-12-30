@@ -22,7 +22,7 @@ export function UIArcCheckboxGroup(
     props.parentStyle
   );
   const itemStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce(), { p: 7, px: 9, alignSelf: "start" }),
+    () => uiarcOptionRow(t(), reduce(), { alignSelf: "start" }),
     props.itemStyle
   );
   const renderParent =

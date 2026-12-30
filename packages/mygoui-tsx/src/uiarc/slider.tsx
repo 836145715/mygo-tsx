@@ -26,16 +26,19 @@ export function UIArcSlider(props: UIArcSliderProps = {}): unknown {
       const red = reduce();
       return {
         w: "fill",
-        h: orientation === "vertical" ? 180 : 36,
+        h: orientation === "vertical" ? 180 : 28,
+        minH: orientation === "vertical" ? 180 : 28,
         radius: 8,
         direction: "horizontal",
         align: "center",
         justify: "center",
         px: 0,
         py: 0,
+        cursor: "pointer",
         focused: { bg: tk.surfaceHover },
+        disabled: { opacity: 0.5, cursor: "default" },
         animate: red
-          ? { duration: 0, colors: true }
+          ? { duration: -1, colors: true }
           : {
             duration: MotionTokens.duration.fast,
             easing: MotionTokens.ease.standard,
@@ -51,6 +54,7 @@ export function UIArcSlider(props: UIArcSliderProps = {}): unknown {
       fontSize: TypeScale.base,
       fontWeight: 600,
       noWrap: true,
+      grow: 1,
     }),
     props.labelStyle
   );

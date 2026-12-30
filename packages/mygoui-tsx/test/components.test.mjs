@@ -385,7 +385,7 @@ function fireKey(node, key, mods = []) {
   assert.equal(panel.p, 20);
   assert.equal(panel.gap, 12);
   assert.equal(panel.radius, 16);
-  assert.equal(uiarcPanelFace(t(), true).animate.duration, 0);
+  assert.equal(uiarcPanelFace(t(), true).animate.duration, -1);
 
   const input = uiarcInputFace(t(), false, { h: "fit", minH: 84, py: 8 });
   assert.equal(input.h, "fit");
@@ -393,7 +393,7 @@ function fireKey(node, key, mods = []) {
   assert.equal(input.py, 8);
   assert.equal(input.borderWidth, 1);
 
-  assert.equal(uiarcMotion(true).duration, 0);
+  assert.equal(uiarcMotion(true).duration, -1);
   assert.equal(uiarcAnchorFace(t(), false).h, 36);
   const trigger = uiarcTriggerStyle();
   assert.equal(trigger.h, 38);

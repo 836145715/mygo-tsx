@@ -4,7 +4,7 @@ import { TypeScale } from "../theme";
 import { HeadlessSwitch, type HeadlessSwitchProps, type HeadlessControlState } from "../headless/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { uiarcIndicatorMotion, uiarcOptionRow, uiarcTheme } from "./styles";
+import { uiarcOptionRow, uiarcSpring, uiarcSpringMs, uiarcTheme } from "./styles";
 
 export interface UIArcSwitchProps extends HeadlessSwitchProps {
   description?: Reactive<string>;
@@ -12,11 +12,15 @@ export interface UIArcSwitchProps extends HeadlessSwitchProps {
   trackLabel?: string;
 }
 
-/** UIArc Switch built on HeadlessSwitch: 38x22 pill track with 16px thumb. */
+/**
+ * UIArc Switch built on HeadlessSwitch: 42x24 pill track with 18px thumb,
+ * Control tokens, spring thumb translation/width and colors, hover track and
+ * group-pressed thumb stretch.
+ */
 export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const rowStyle = mergeStyle(
-    () => uiarcOptionRow(t(), reduce()),
+    () => uiarcOptionRow(t(), reduce(), { gap: 12 }),
     props.style
   );
   const label = () => strOf(props.label);
@@ -24,6 +28,15 @@ export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
     props.description !== undefined
       ? () => strOf(props.description)
       : undefined;
+  const thumbMotion = (red: boolean) =>
+    red
+      ? { duration: -1, position: true, width: true, colors: true }
+      : {
+          spring: uiarcSpringMs(300),
+          position: true,
+          width: true,
+          colors: true,
+        };
   const children =
     props.children !== undefined
       ? props.children
@@ -31,28 +44,43 @@ export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
         <>
           <Row
             label={props.trackLabel || undefined}
-            style={() => ({
-              direction: "horizontal",
-              align: "center",
-              justify: state.checked() ? "end" : "start",
-              w: 38,
-              h: 22,
-              p: 3,
-              radius: 11,
-              shrink: 0,
-              bg: state.checked() ? t().accent : t().textMuted,
-              animate: uiarcIndicatorMotion(reduce()),
-            })}
+            style={() => {
+              const tk = t();
+              const on = state.checked();
+              const red = reduce();
+              return {
+                direction: "horizontal",
+                align: "center",
+                justify: on ? "end" : "start",
+                w: 42,
+                h: 24,
+                minH: 24,
+                p: 3,
+                radius: 999,
+                shrink: 0,
+                bg: on ? tk.control.on : tk.control.track,
+                groupHover: { bg: on ? tk.control.on : tk.control.trackHover },
+                animate: red
+                  ? { duration: -1, colors: true }
+                  : { spring: uiarcSpring("snappy"), colors: true },
+              };
+            }}
           >
             <Box
-              style={() => ({
-                w: 16,
-                h: 16,
-                radius: 8,
-                shrink: 0,
-                bg: state.checked() ? t().accentForeground : t().background,
-                animate: uiarcIndicatorMotion(reduce()),
-              })}
+              style={() => {
+                const tk = t();
+                const on = state.checked();
+                return {
+                  w: 18,
+                  h: 18,
+                  radius: 999,
+                  shrink: 0,
+                  bg: on ? tk.control.thumbOn : tk.control.thumb,
+                  shadow: tk.control.thumbShadow,
+                  groupPressed: { w: 23 },
+                  animate: thumbMotion(reduce()),
+                };
+              }}
             />
           </Row>
           {description ? (
@@ -79,4 +107,3 @@ export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
     />
   );
 }
-

@@ -212,6 +212,24 @@ func (a *Adapter) applyThemeMotion(rec *NodeRecord, fail func(string) error) err
 	return nil
 }
 
+// ControlThemeTokens carries UIArc selection-control tokens (Control.*) onto a
+// derived ui.Theme so native-painted controls (for example the adapter slider
+// track/thumb) can use the exact palette values.
+type ControlThemeTokens struct {
+	On, Glyph, Track, TrackHover, Thumb, ThumbOn, Fill s.Color
+}
+
+var controlThemeKey = ui.NewThemeKey[ControlThemeTokens]()
+
+// LookupThemeControl reads the optional Control.* token extension on a theme.
+func LookupThemeControl(t *ui.Theme) (ControlThemeTokens, bool) {
+	if t == nil {
+		return ControlThemeTokens{}, false
+	}
+	v, ok := controlThemeKey.Lookup(t)
+	return v, ok
+}
+
 // applyThemePalette overrides semantic ui.Theme fields from the ThemeProvider
 // palette prop. Color values accept hex or token names; focusRingWidth,
 // focusRingOffset, radius and fontSize accept numbers.
@@ -219,6 +237,21 @@ func applyThemePalette(t *ui.Theme, raw any, base *ui.Theme) error {
 	m, ok := raw.(map[string]any)
 	if !ok {
 		return fmt.Errorf("expected an object, got %T", raw)
+	}
+	ctrlColorFields := map[string]*s.Color{}
+	var ctrl ControlThemeTokens
+	hasCtrl := false
+	ctrlTargets := map[string]*s.Color{
+		"controlOn":         &ctrl.On,
+		"controlGlyph":      &ctrl.Glyph,
+		"controlTrack":      &ctrl.Track,
+		"controlTrackHover": &ctrl.TrackHover,
+		"controlThumb":      &ctrl.Thumb,
+		"controlThumbOn":    &ctrl.ThumbOn,
+		"controlFill":       &ctrl.Fill,
+	}
+	for k, target := range ctrlTargets {
+		ctrlColorFields[k] = target
 	}
 	colorFields := map[string]*s.Color{
 		"background":        &t.Background,
@@ -264,6 +297,19 @@ func applyThemePalette(t *ui.Theme, raw any, base *ui.Theme) error {
 			*target = c
 			continue
 		}
+		if target, ok := ctrlColorFields[key]; ok {
+			str, ok := value.(string)
+			if !ok {
+				return fmt.Errorf("%s expects a color string, got %T", key, value)
+			}
+			c, err := resolveThemeColor(str, base)
+			if err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+			*target = c
+			hasCtrl = true
+			continue
+		}
 		if target, ok := numberFields[key]; ok {
 			f, ok := propFloatAny(value)
 			if !ok {
@@ -273,6 +319,9 @@ func applyThemePalette(t *ui.Theme, raw any, base *ui.Theme) error {
 			continue
 		}
 		return fmt.Errorf("unknown palette key %q", key)
+	}
+	if hasCtrl {
+		*t = *controlThemeKey.With(t, ctrl)
 	}
 	return nil
 }

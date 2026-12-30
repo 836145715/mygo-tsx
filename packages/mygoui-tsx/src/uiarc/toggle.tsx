@@ -1,6 +1,6 @@
 import { Text } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
-import { alpha, TypeScale } from "../theme";
+import { Radii, TypeScale } from "../theme";
 import { HeadlessToggle, type HeadlessToggleProps } from "../headless/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
@@ -8,29 +8,41 @@ import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcToggleProps extends HeadlessToggleProps {}
 
-/** UIArc Toggle: pressed-looking toggle row with checked accent tint. */
+/** UIArc Toggle: pill chip with pressed accent tint and spring motion. */
 export function UIArcToggle(props: UIArcToggleProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const baseStyle = (): StyleSpec => {
     const tk = t();
     const red = reduce();
     return {
+      direction: "horizontal",
+      align: "center",
+      justify: "center",
       alignSelf: "start",
       w: "fit",
-      px: 12,
-      py: 7,
-      radius: 8,
-      borderWidth: 0,
+      h: "fit",
+      minH: 36,
+      px: 14,
+      py: 0,
+      gap: 6,
+      radius: Radii.pill,
+      borderWidth: 1,
+      borderColor: tk.border,
       shrink: 0,
       cursor: "pointer",
-      bg: tk.surfaceHover,
-      fg: tk.foreground,
+      bg: tk.surface,
+      fg: tk.textSecondary,
       fontSize: TypeScale.sm,
       fontWeight: TypeScale.labelWeight,
-      hover: { bg: tk.surfacePressed },
-      pressed: { scale: red ? 1 : 0.98 },
-      checked: { bg: alpha(tk.accent, 0.22) },
-      disabled: { opacity: 0.45, cursor: "default" },
+      hover: { bg: tk.surface, borderColor: tk.borderStrong, fg: tk.foreground },
+      pressed: { scale: red ? 1 : 0.97 },
+      checked: {
+        bg: tk.accentSubtle,
+        borderColor: tk.accentBorder,
+        fg: tk.accentStrong,
+        shadow: { inset: true, spread: 0.5, color: tk.accentBorder },
+      },
+      disabled: { opacity: 0.5, cursor: "default" },
       animate: uiarcMotion(red),
     };
   };
