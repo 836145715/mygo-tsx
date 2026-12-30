@@ -76,7 +76,9 @@ export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unkno
   );
   return (
     <Box label={props.label} style={style} hidden={props.hidden} key={props.key}>
-      <Column style={contentStyle}>{props.children}</Column>
+      <Column style={contentStyle} disabled={loading}>
+        {props.children}
+      </Column>
       <Show when={loading}>
         <Box
           role="status"

@@ -54,6 +54,7 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Live") && tt.HasExactText("Syncing") && tt.HasExactText("Offline")
 		}, "status-dot mount")
+		saveGalleryPng(t, tt, "status-dot-light.png")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -124,6 +125,7 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleProgress, "Memory"); !ok {
 			t.Fatalf("progress circle Memory role missing; access=%v", tt.AccessAll())
 		}
+		saveGalleryPng(t, tt, "progress-circle-and-spinner-light.png")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -135,6 +137,7 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleSwitch, "Toggle LoadingOverlay"); !ok {
 			t.Fatalf("loading switch missing; access=%v", tt.AccessAll())
 		}
+		saveGalleryPng(t, tt, "skeleton-and-loading-light.png")
 		closeLabPage(t, ins, tt)
 	})
 
