@@ -1,45 +1,29 @@
-import type { StyleSpec } from "@mygo-tsx/core";
-import {
-  HeadlessAutocomplete,
-  type HeadlessAutocompleteProps,
-} from "../headless/pickers/index";
-import { mergeStyle } from "../shared/style";
-import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
+import type { HeadlessAutocompleteProps } from "../headless/pickers/index";
+import { ArcCombo } from "./combo-shell";
 
 export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}
 
-/** UIArc autocomplete: free-text editor with filtered suggestion panel. */
+/** UIArc autocomplete: free-text combo shell over a measured suggestion Overlay. */
 export function UIArcAutocomplete(props: UIArcAutocompleteProps): unknown {
-  const { t, reduce } = uiarcTheme();
-  const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, maxW: 300, gap: 4 }),
-    props.style
-  );
-  const inputStyle = mergeStyle(
-    () => uiarcInputFace(t(), reduce()),
-    props.inputStyle
-  );
-  const listStyle = mergeStyle(
-    (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 4,
-        gap: 2,
-        radius: 12,
-        shadow: t().shadows.raised,
-      }),
-    props.listStyle
-  );
-  const optionStyle = mergeStyle(
-    () => uiarcRowFace(t(), reduce()),
-    props.optionStyle
-  );
   return (
-    <HeadlessAutocomplete
-      {...props}
-      style={style}
-      inputStyle={inputStyle}
-      listStyle={listStyle}
-      optionStyle={optionStyle}
+    <ArcCombo
+      freeText
+      items={props.suggestions}
+      value={props.value}
+      defaultValue={props.defaultValue}
+      open={props.open}
+      defaultOpen={props.defaultOpen}
+      label={props.label}
+      placeholder={props.placeholder}
+      style={props.style}
+      inputStyle={props.inputStyle}
+      listStyle={props.listStyle}
+      optionStyle={props.optionStyle}
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+      onChange={props.onChange}
+      onOpenChange={props.onOpenChange}
     />
   );
 }

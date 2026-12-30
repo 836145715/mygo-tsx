@@ -1,57 +1,33 @@
-import type { StyleSpec } from "@mygo-tsx/core";
-import {
-  HeadlessCombobox,
-  type HeadlessComboboxProps,
-} from "../headless/pickers/index";
-import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { uiarcInputFace, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
+import type { HeadlessComboboxProps } from "../headless/pickers/index";
+import { ArcCombo } from "./combo-shell";
 
 export interface UIArcComboboxProps extends HeadlessComboboxProps {}
 
-/** UIArc combobox: editable input over a filtered listbox panel. */
+/** UIArc combobox: reference combo shell over a measured suggestion Overlay. */
 export function UIArcCombobox(props: UIArcComboboxProps): unknown {
-  const { t, reduce } = uiarcTheme();
-  const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, maxW: 300, gap: 4 }),
-    props.style
-  );
-  const inputStyle = mergeStyle(
-    () => uiarcInputFace(t(), reduce()),
-    props.inputStyle
-  );
-  const listStyle = mergeStyle(
-    (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 4,
-        gap: 2,
-        radius: 12,
-        shadow: t().shadows.raised,
-      }),
-    props.listStyle
-  );
-  const optionStyle = mergeStyle(
-    () => uiarcRowFace(t(), reduce()),
-    props.optionStyle
-  );
-  const emptyStyle = mergeStyle(
-    () => ({
-      fg: t().textMuted,
-      fontSize: TypeScale.xs,
-      px: 10,
-      py: 8,
-      noWrap: true,
-    }),
-    props.emptyStyle
-  );
   return (
-    <HeadlessCombobox
-      {...props}
-      style={style}
-      inputStyle={inputStyle}
-      listStyle={listStyle}
-      optionStyle={optionStyle}
-      emptyStyle={emptyStyle}
+    <ArcCombo
+      freeText={false}
+      items={props.options}
+      value={props.value}
+      defaultValue={props.defaultValue}
+      query={props.query}
+      defaultQuery={props.defaultQuery}
+      open={props.open}
+      defaultOpen={props.defaultOpen}
+      label={props.label}
+      placeholder={props.placeholder}
+      style={props.style}
+      inputStyle={props.inputStyle}
+      listStyle={props.listStyle}
+      optionStyle={props.optionStyle}
+      emptyStyle={props.emptyStyle}
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+      onChange={props.onChange}
+      onQueryChange={props.onQueryChange}
+      onOpenChange={props.onOpenChange}
     />
   );
 }
