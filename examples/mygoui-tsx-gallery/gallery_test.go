@@ -1007,7 +1007,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-copy-button: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Progress: 35/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
+		return tt.HasExactText("Progress: 64/121 UIArc components have real previews wired; the remaining component pages are navigation placeholders.") &&
 			tt.HasText("Copy button is listed in the mirrored mygoui UIArc navigation.")
 	}, "UIArc Copy button placeholder")
 	if !tt.HasText("TODO") {
