@@ -334,7 +334,7 @@ func TestGalleryGesturePages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "gesture gallery mount")
 
 	// Headless Gestures & Drop page through the sidebar filter.

@@ -33,7 +33,7 @@ func requireGalleryMetrics(t *testing.T) {
 }
 
 const (
-	galleryThemeLight = "theme: light / accent: Violet / reduce-motion: off"
+	galleryThemeLight = "theme: light / accent: Neutral / reduce-motion: off"
 	galleryButtonSum  = "Style a single action and respond to activation with OnClick."
 	galleryInputSum   = "Edit a single line of text using a native editor."
 )
@@ -297,7 +297,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		} else {
 			want += "light"
 		}
-		want += " / accent: Violet / reduce-motion: off"
+		want += " / accent: Neutral / reduce-motion: off"
 		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "warmup theme")
 	}
 	// Ensure light theme at start.
@@ -313,9 +313,9 @@ func TestGalleryMetricsLatency(t *testing.T) {
 	dark := false
 	for i := 0; i < themeSamples; i++ {
 		dark = !dark
-		want := "theme: light / accent: Violet / reduce-motion: off"
+		want := "theme: light / accent: Neutral / reduce-motion: off"
 		if dark {
-			want = "theme: dark / accent: Violet / reduce-motion: off"
+			want = "theme: dark / accent: Neutral / reduce-motion: off"
 		}
 		start := time.Now()
 		if err := tt.Click("Toggle theme"); err != nil {
@@ -324,7 +324,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "theme toggle")
 		themeDurations = append(themeDurations, time.Since(start))
 	}
-	// Return to light/Violet before accent/page measurements.
+	// Return to light/Neutral before accent/page measurements.
 	if dark {
 		if err := tt.Click("Toggle theme"); err != nil {
 			t.Fatal(err)
@@ -334,12 +334,12 @@ func TestGalleryMetricsLatency(t *testing.T) {
 	reportGalleryLatency(t, "theme toggle", themeDurations)
 
 	accents := []string{"Neutral", "Violet", "Blue", "Green", "Amber", "Orange", "Coral", "Rose"}
-	// Current accent is Violet (index 1). Warm up two full accent cycles.
-	accentIdx := 1
+	// Current accent is Neutral (index 0). Warm up two full accent cycles.
+	accentIdx := 0
 	for i := 0; i < len(accents)*2; i++ {
 		accentIdx = (accentIdx + 1) % len(accents)
 		want := "theme: light / accent: " + accents[accentIdx] + " / reduce-motion: off"
-		if err := tt.Click("Next accent"); err != nil {
+		if err := tt.Click("Appearance"); err != nil {
 			t.Fatalf("warmup click accent: %v", err)
 		}
 		waitGalleryFrames(t, tt, ins, func() bool {
@@ -353,7 +353,7 @@ func TestGalleryMetricsLatency(t *testing.T) {
 		accentIdx = (accentIdx + 1) % len(accents)
 		want := "theme: light / accent: " + accents[accentIdx] + " / reduce-motion: off"
 		start := time.Now()
-		if err := tt.Click("Next accent"); err != nil {
+		if err := tt.Click("Appearance"); err != nil {
 			t.Fatalf("click Next accent: %v", err)
 		}
 		waitGalleryFrames(t, tt, ins, func() bool { return tt.HasExactText(want) }, "accent toggle")

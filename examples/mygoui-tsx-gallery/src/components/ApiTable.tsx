@@ -7,12 +7,7 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
   const { rows, t } = props;
   const vp = useViewport();
   const stacked = () => pageLayout(vp.width()).tableStacked;
-  const cols = () => {
-    const w = vp.width();
-    return w < 1000
-      ? { prop: 96, type: 112, def: 88 }
-      : { prop: 112, type: 136, def: 108 };
-  };
+  const cols = () => ({ prop: 148, type: 186, def: 112 });
   const rowAt = (i: number) => rows()[i];
   const rowCount = () => rows().length;
 
@@ -65,9 +60,9 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
             w: "fill",
             minW: 0,
             direction: "horizontal",
-            p: 11,
-            px: 14,
-            gap: 10,
+            py: 11,
+            px: 16,
+            gap: 12,
             align: "center",
             bg: t().surfaceMuted,
             shrink: 0,
@@ -92,7 +87,7 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
           <>
             <Box style={() => ({ w: "fill", h: 1, shrink: 0, bg: t().borderSubtle })} />
             <Show when={() => stacked()}>
-              <Column style={() => ({ w: "fill", minW: 0, p: 12, px: 14, gap: 8 })}>
+              <Column style={() => ({ w: "fill", minW: 0, p: 12, gap: 6 })}>
                 <Row style={() => ({ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 6, wrap: true })}>
                   <Text
                     style={() => ({
@@ -127,9 +122,9 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
                   w: "fill",
                   minW: 0,
                   direction: "horizontal",
-                  p: 12,
-                  px: 14,
-                  gap: 10,
+                  py: 14,
+                  px: 16,
+                  gap: 12,
                   align: "start",
                   bg: t().surface,
                 })}

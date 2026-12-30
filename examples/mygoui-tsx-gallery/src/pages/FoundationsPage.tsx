@@ -67,6 +67,7 @@ export function FoundationsPage(props: FoundationsProps) {
   const body = () => ({ fg: t().textSecondary, fontSize: 14, lineHeight: 1.5, noWrap: false });
   return (
     <Column
+      label="page-content"
       style={() => {
         const l = layout();
         return {
@@ -93,15 +94,15 @@ export function FoundationsPage(props: FoundationsProps) {
             wrap: true,
           })}
         >
-          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
+          <Text style={() => ({ fg: t().textSecondary, fontSize: 12, fontWeight: 500, noWrap: true })}>
             UIArc
           </Text>
-          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/</Text>
+          <Text style={() => ({ fg: t().textMuted, fontSize: 13, noWrap: true })}>›</Text>
           <Text
             style={() => ({
-              fg: t().textSecondary,
+              fg: t().foreground,
               fontSize: 12,
-              fontWeight: 500,
+              fontWeight: 600,
               noWrap: true,
             })}
           >
@@ -109,13 +110,14 @@ export function FoundationsPage(props: FoundationsProps) {
           </Text>
         </Row>
         <Text
+          label="page-title"
           style={() => {
             const l = layout();
             return {
               fg: t().foreground,
-              fontSize: l.titleSize - 4,
+              fontSize: l.titleSize,
               fontWeight: 500,
-              letterSpacing: l.titleTracking + 0.2,
+              letterSpacing: l.titleTracking,
               lineHeight: 1.15,
               noWrap: false,
             };
@@ -123,7 +125,15 @@ export function FoundationsPage(props: FoundationsProps) {
         >
           UIArc Foundations
         </Text>
-        <Text style={body}>
+        <Text
+          style={() => ({
+            fg: t().textSecondary,
+            fontSize: 15,
+            lineHeight: 1.5,
+            maxW: 680,
+            noWrap: false,
+          })}
+        >
           Existing theme foundation + 5 base components (Badge, Separator, Kbd, Spinner, Button)
           kept as regression coverage alongside the Headless gallery.
         </Text>

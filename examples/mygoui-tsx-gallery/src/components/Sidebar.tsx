@@ -22,6 +22,7 @@ export interface SidebarProps {
 export function Sidebar(props: SidebarProps) {
   const { app, section, activeGroup, activePage, onNavigate } = props;
   const t = () => themedTokens(app);
+  const reduceOrZero = () => (app.reduceMotion.get() ? -1 : 160);
   const vp = useViewport();
   const query = signal("");
   const openState: Record<string, Signal<boolean>> = {};
@@ -140,7 +141,8 @@ export function Sidebar(props: SidebarProps) {
       <Row
         style={() => ({
           w: "fill",
-          px: 12,
+          pl: 12,
+          pr: 12,
           pt: 12,
           pb: 8,
           gap: 8,
@@ -148,53 +150,79 @@ export function Sidebar(props: SidebarProps) {
           shrink: 0,
         })}
       >
-        <UIArcIcon name="Search" size={14} tone="muted" />
-        <Input
-          label={section.filterPlaceholder}
-          placeholder={section.filterPlaceholder}
-          value={() => query.get()}
-          onChange={(e: any) => query.set(String(e.value || ""))}
-          style={() => ({
-            w: "fill",
-            minW: 0,
-            grow: 1,
-            h: 34,
-            minH: 34,
-            radius: 10,
-            borderWidth: 1,
-            borderColor: t().border,
-            bg: t().dark ? t().surfaceMuted : t().surface,
-            placeholderColor: t().textMuted,
-            fontSize: 12,
-            cursor: "text",
-          })}
-        />
-        <Show when={() => query.get() !== ""}>
-          <ButtonBase
-            label="Clear filter"
-            onClick={() => query.set("")}
-            style={() => ({
+        <Row
+          style={() => {
+            const tk = t();
+            return {
               direction: "horizontal",
               align: "center",
-              justify: "center",
-              w: 22,
-              minW: 22,
-              h: 22,
-              minH: 22,
+              gap: 8,
+              grow: 1,
+              minW: 0,
+              h: 34,
+              minH: 34,
+              pl: 12,
+              pr: 6,
+              radius: 18,
+              borderWidth: 1,
+              borderColor: tk.borderStrong,
+              bg: tk.surface,
+              cursor: "text",
+              hover: { borderColor: tk.foreground },
+              focusWithin: { borderColor: tk.foreground },
+              animate: { duration: reduceOrZero(), colors: true },
+            };
+          }}
+        >
+          <UIArcIcon name="Search" size={14} tone="muted" />
+          <Input
+            label={section.filterPlaceholder}
+            placeholder={section.filterPlaceholder}
+            value={() => query.get()}
+            onChange={(e: any) => query.set(String(e.value || ""))}
+            style={() => ({
+              w: "fill",
+              minW: 0,
+              grow: 1,
+              h: 32,
+              minH: 32,
               px: 0,
               py: 0,
-              radius: 6,
+              radius: 0,
               borderWidth: 0,
-              shrink: 0,
               bg: "#00000000",
-              cursor: "pointer",
-              hover: { bg: t().surfaceHover },
-              animate: { colors: true },
+              placeholderColor: t().textMuted,
+              fontSize: 14,
+              cursor: "text",
             })}
-          >
-            <UIArcIcon name="X" size={12} tone="muted" />
-          </ButtonBase>
-        </Show>
+          />
+          <Show when={() => query.get() !== ""}>
+            <ButtonBase
+              label="Clear filter"
+              onClick={() => query.set("")}
+              style={() => ({
+                direction: "horizontal",
+                align: "center",
+                justify: "center",
+                w: 24,
+                minW: 24,
+                h: 24,
+                minH: 24,
+                px: 0,
+                py: 0,
+                radius: 999,
+                borderWidth: 0,
+                shrink: 0,
+                bg: "#00000000",
+                cursor: "pointer",
+                hover: { bg: t().surfaceMuted },
+                animate: { colors: true },
+              })}
+            >
+              <UIArcIcon name="X" size={14} tone="muted" />
+            </ButtonBase>
+          </Show>
+        </Row>
         <Text
           label="nav-filter-count"
           style={() => ({
@@ -212,7 +240,6 @@ export function Sidebar(props: SidebarProps) {
 
       <ScrollView
         label="gallery-nav-scroll"
-        keepScrollbars
         scrollbar={() => ({ thumbWidth: 6, trackWidth: 10, minLength: 28 })}
         style={() => ({
           w: "fill",
@@ -338,15 +365,25 @@ export function Sidebar(props: SidebarProps) {
         <Column
           style={() => ({
             w: "fill",
-            px: 14,
-            py: 10,
-            gap: 3,
+            px: 10,
+            py: 8,
+            gap: 2,
           })}
         >
           <Text
             style={() => ({
-              fg: t().textSecondary,
+              fg: t().textMuted,
               fontSize: 11,
+              fontWeight: 400,
+              noWrap: true,
+            })}
+          >
+            v0.6 dev · MyGo beta.17
+          </Text>
+          <Text
+            style={() => ({
+              fg: t().textSecondary,
+              fontSize: 10,
               fontWeight: 400,
               noWrap: true,
             })}
@@ -359,16 +396,6 @@ export function Sidebar(props: SidebarProps) {
               " / reduce-motion: " +
               (app.reduceMotion.get() ? "on" : "off")
             }
-          </Text>
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 11,
-              fontWeight: 400,
-              noWrap: true,
-            })}
-          >
-            v0.3.0 · MyGo beta.17 · UIArc layer
           </Text>
         </Column>
       </Column>

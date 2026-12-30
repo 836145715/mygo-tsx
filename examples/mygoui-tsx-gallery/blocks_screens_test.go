@@ -77,7 +77,7 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "blocks/screens gallery mount")
 
 	// Blocks: all 22 pages render real compositions without placeholder copy.

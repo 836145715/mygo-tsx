@@ -53,7 +53,7 @@ func TestGalleryChartPages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "chart pages gallery mount")
 
 	if err := tt.Click("tab-UIArc"); err != nil {

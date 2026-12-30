@@ -397,7 +397,7 @@ func TestGalleryWave1Pages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "wave1 gallery mount")
 
 	// Headless Input group page uses the real Headless preview.

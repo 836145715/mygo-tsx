@@ -1,6 +1,6 @@
-import { Column, For, Row, Text } from "@mygo-tsx/core";
+import { Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Signal } from "@mygo-tsx/core";
-import { Badge, themedTokens, type Appearance } from "mygoui-tsx";
+import { Badge, themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
 import type { GallerySignals } from "../signals";
 import { resolveGalleryPage } from "../pages/registry";
 import {
@@ -9,6 +9,7 @@ import {
   type SectionId,
 } from "../catalog";
 import { ApiTable } from "./ApiTable";
+import { CodeBlock } from "./CodeBlock";
 import { KeyboardTable } from "./KeyboardTable";
 import { PreviewTabs } from "./PreviewTabs";
 import { SectionTitle } from "./SectionTitle";
@@ -62,17 +63,20 @@ export function ControlsPage(props: ControlsPageProps) {
       {children}
     </Column>
   );
-  const crumb = (text: () => string, strong = false) => (
+  const crumb = (text: () => string) => (
     <Text
       style={() => ({
-        fg: strong ? t().textSecondary : t().textMuted,
+        fg: t().textSecondary,
         fontSize: 12,
-        fontWeight: strong ? 500 : 400,
+        fontWeight: 500,
         noWrap: true,
       })}
     >
       {text}
     </Text>
+  );
+  const crumbSep = () => (
+    <UIArcIcon name="ChevronRight" size={13} tone="muted" />
   );
 
   return (
@@ -100,15 +104,25 @@ export function ControlsPage(props: ControlsPageProps) {
             gap: 6,
             w: "fill",
             minW: 0,
+            py: 3,
             shrink: 0,
             wrap: true,
           })}
         >
           {crumb(sectionLabel)}
-          {crumb(() => "/")}
+          {crumbSep()}
           {crumb(groupTitle)}
-          {crumb(() => "/")}
-          {crumb(pageTitle, true)}
+          {crumbSep()}
+          <Text
+            style={() => ({
+              fg: t().foreground,
+              fontSize: 12,
+              fontWeight: 600,
+              noWrap: true,
+            })}
+          >
+            {() => pageTitle()}
+          </Text>
         </Row>
 
         <Text
@@ -150,7 +164,20 @@ export function ControlsPage(props: ControlsPageProps) {
         previewKey={moduleId}
         renderPreview={renderPreview}
         filename={filename}
+        section={() => activeSection.get()}
       />
+
+      <Show when={() => activeSection.get() !== "headless"}>
+        {metaSection(
+          "Usage",
+          <CodeBlock
+            app={app}
+            code={meta()?.code || ""}
+            filename={filename()}
+            language="tsx"
+          />
+        )}
+      </Show>
 
       {metaSection("API reference", <ApiTable rows={apiRows} t={t} />)}
 

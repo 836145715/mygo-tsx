@@ -124,7 +124,7 @@ func TestSwitchThumbAnimationAndReducedMotion(t *testing.T) {
 	if err := tt.Click("Toggle motion"); err != nil {
 		t.Fatalf("click Toggle motion: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: light / accent: Violet / reduce-motion: on") }, "reduce motion on")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: light / accent: Neutral / reduce-motion: on") }, "reduce motion on")
 	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
 	clickAccess(t, tt, ins, ui.RoleSwitch, "Auto-save drafts")
@@ -139,8 +139,8 @@ func TestSwitchThumbAnimationAndReducedMotion(t *testing.T) {
 		t.Fatalf("reduced motion thumb center = %.1f, want right side instantly", centerReduced)
 	}
 	reducedPx := galleryPixel(tt, int(track.X+4), int(track.Center().Y))
-	// On accent for Violet Control.On is #7747ff.
-	if reducedPx[0] != 0x77 || reducedPx[1] != 0x47 || reducedPx[2] != 0xff {
-		t.Fatalf("reduced motion track pixel = %v, want instant #7747ff", reducedPx)
+	// On accent for Neutral Control.On is #1d1d1d.
+	if reducedPx[0] != 0x1d || reducedPx[1] != 0x1d || reducedPx[2] != 0x1d {
+		t.Fatalf("reduced motion track pixel = %v, want instant #1d1d1d", reducedPx)
 	}
 }

@@ -14,6 +14,7 @@ import {
 } from "./catalog";
 import { TopBar } from "./components/TopBar";
 import { Sidebar } from "./components/Sidebar";
+import { Inspector } from "./components/Inspector";
 import { ControlsPage } from "./components/ControlsPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { FoundationsPage } from "./pages/FoundationsPage";
@@ -21,7 +22,7 @@ import { createGallerySignals } from "./signals";
 import { drawerWidthFor, useViewport } from "./responsive";
 
 export default function App() {
-  const app = createAppearance({ dark: false, accent: "Violet" });
+  const app = createAppearance({ dark: false, accent: "Neutral" });
   const vp = useViewport();
   const activeSection = signal<SectionId>("headless");
   const activeGroup = signal("controls");
@@ -155,7 +156,6 @@ export default function App() {
 
           <ScrollView
             label="gallery-main"
-            keepScrollbars
             scrollbar={() => ({ thumbWidth: 6, trackWidth: 10, minLength: 28 })}
             style={() => ({
               w: "fill",
@@ -191,6 +191,17 @@ export default function App() {
               </Show>
             </Column>
           </ScrollView>
+
+          <Show when={() => vp.showInspector() && (isImplementedCurrent() || isFoundations())}>
+            <Inspector
+              app={app}
+              entries={
+                isFoundations()
+                  ? ["Preview", "Token swatches", "Badges", "Inline", "Buttons"]
+                  : ["Preview", "API reference", "Keyboard interactions", "Accessibility", "Related"]
+              }
+            />
+          </Show>
 
           <Show when={() => vp.isCompact() && drawerOpen.get()}>
             <ButtonBase

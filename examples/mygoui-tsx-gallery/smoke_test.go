@@ -118,13 +118,13 @@ func TestRealWindowGallery(t *testing.T) {
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
-		if len(wins) != 1 || wins[0].Title != "mygoui-tsx Gallery" || wins[0].Kind != "content" || !wins[0].Visible {
+		if len(wins) != 1 || wins[0].Title != "MyGo UI · Gallery" || wins[0].Kind != "content" || !wins[0].Visible {
 			t.Fatalf("unexpected windows: %+v", wins)
 		}
 		galleryWin = wins[0].ID
 		client.waitTree(t, "initial gallery UI", func(tr *galleryTree) bool {
-			return tr.hasExact("mygoui-tsx Gallery") &&
-				tr.hasExact("theme: light / accent: Violet / reduce-motion: off") &&
+			return tr.hasExact("MyGo") &&
+				tr.hasExact("theme: light / accent: Neutral / reduce-motion: off") &&
 				tr.hasExact("saved: no") &&
 				tr.hasExact("nav-group-Controls") &&
 				tr.hasExact("nav-group-Motion") &&
@@ -170,11 +170,11 @@ func TestRealWindowGallery(t *testing.T) {
 		client.waitTree(t, "clicks 1", func(tr *galleryTree) bool { return tr.hasExact("clicks: 1") }, 5*time.Second)
 		client.click(t, "button", "Toggle theme")
 		client.waitTree(t, "dark theme", func(tr *galleryTree) bool {
-			return tr.hasExact("theme: dark / accent: Violet / reduce-motion: off")
+			return tr.hasExact("theme: dark / accent: Neutral / reduce-motion: off")
 		}, 5*time.Second)
-		client.click(t, "button", "Next accent")
-		client.waitTree(t, "blue accent", func(tr *galleryTree) bool {
-			return tr.hasExact("theme: dark / accent: Blue / reduce-motion: off")
+		client.click(t, "button", "Appearance")
+		client.waitTree(t, "violet accent", func(tr *galleryTree) bool {
+			return tr.hasExact("theme: dark / accent: Violet / reduce-motion: off")
 		}, 5*time.Second)
 		time.Sleep(450 * time.Millisecond)
 		png, _, _, err := client.capture(galleryWin)

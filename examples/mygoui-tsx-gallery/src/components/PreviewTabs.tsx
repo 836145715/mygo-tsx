@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
 import { UIArcIcon, mixOklab, themedTokens, type Appearance } from "mygoui-tsx";
 import { CodeBlock } from "./CodeBlock";
@@ -11,13 +11,15 @@ export interface PreviewTabsProps {
   previewKey: () => string;
   renderPreview: (moduleId: string) => unknown;
   filename?: () => string;
+  section?: () => string;
 }
 
 export function PreviewTabs(props: PreviewTabsProps) {
-  const { app, activeTab, previewKey, renderPreview, filename } = props;
+  const { app, activeTab, previewKey, renderPreview, filename, section } = props;
   const t = () => themedTokens(app);
   const vp = useViewport();
   const layout = () => pageLayout(vp.width());
+  const resetNonce = signal(0);
 
   const tabStyle = (active: () => boolean) => (): StyleSpec => {
     const tk = t();
@@ -49,7 +51,7 @@ export function PreviewTabs(props: PreviewTabsProps) {
     return (
       <>
         <Row style={() => ({ direction: "horizontal", align: "center", gap: 6 })}>
-          <UIArcIcon name={icon} size={14} style={() => ({ fg: fg() })} />
+          <UIArcIcon name={icon} size={15} style={() => ({ fg: fg() })} />
           <Text
             style={() => ({
               fg: fg(),
@@ -91,22 +93,162 @@ export function PreviewTabs(props: PreviewTabsProps) {
     );
   };
 
+  const liveLabel = () => {
+    const sec = section ? section() : "headless";
+    if (sec === "blocks") return "Live block · sample data";
+    if (sec === "screens") return "Live screen · desktop size";
+    if (sec === "headless") return "";
+    return "Live · keyboard ready";
+  };
+
+  const viewportIcon = (name: "Scan" | "Smartphone", active: boolean) => (
+    <Row
+      label={name === "Scan" ? "Desktop viewport" : "Phone viewport"}
+      style={() => ({
+        direction: "horizontal",
+        align: "center",
+        justify: "center",
+        w: 28,
+        h: 28,
+        minW: 28,
+        minH: 28,
+        shrink: 0,
+        radius: 8,
+        borderWidth: active ? 1 : 0,
+        borderColor: t().border,
+        bg: active ? t().surface : "#00000000",
+        shadow: active ? t().shadows.resting : undefined,
+      })}
+    >
+      <UIArcIcon name={name} size={14} tone={active ? "foreground" : "muted"} />
+    </Row>
+  );
+
+  const isCardStage = () => {
+    const sec = section ? section() : "headless";
+    return sec === "headless" || sec === "uiarc" || sec === "";
+  };
+
   return (
     <Column style={{ w: "fill", gap: 14 }}>
       <Row
-        role="tablist"
-        label="Preview tabs"
         style={() => ({
           w: "fill",
           minW: 0,
           direction: "horizontal",
           align: "center",
-          gap: vp.isPhone() ? 10 : 18,
+          gap: vp.isPhone() ? 2 : 12,
+          wrap: true,
           shrink: 0,
         })}
       >
-        {renderTab("preview", "Preview", "Eye")}
-        {renderTab("code", "Code", "Code")}
+        <Row
+          role="tablist"
+          label="Preview tabs"
+          style={() => ({
+            direction: "horizontal",
+            align: "center",
+            gap: vp.isPhone() ? 10 : 18,
+            shrink: 0,
+            borderWidth: 0,
+            borderColor: t().borderSubtle,
+          })}
+        >
+          {renderTab("preview", "Preview", "Eye")}
+          {renderTab("code", "Code", "Code")}
+        </Row>
+        <Row style={{ grow: 1, minW: 0 }} />
+        <Row
+          style={() => ({
+            direction: "horizontal",
+            align: "center",
+            gap: 8,
+            wrap: true,
+            pb: 4,
+            shrink: 0,
+          })}
+        >
+          <Show when={() => !vp.isPhone() && liveLabel() !== ""}>
+            <Text
+              style={() => ({
+                fg: t().textMuted,
+                fontSize: 12,
+                fontWeight: 400,
+                noWrap: true,
+              })}
+            >
+              {() => liveLabel()}
+            </Text>
+          </Show>
+          <Show when={() => !vp.isPhone() && activeTab.get() === "preview"}>
+            <Row
+              label="Preview viewport"
+              style={() => ({
+                direction: "horizontal",
+                align: "center",
+                gap: 2,
+                p: 2,
+                radius: 10,
+                borderWidth: 1,
+                borderColor: t().border,
+                bg: t().surfaceMuted,
+                shrink: 0,
+              })}
+            >
+              {viewportIcon("Scan", true)}
+              {viewportIcon("Smartphone", false)}
+            </Row>
+          </Show>
+          <Show when={() => !vp.isPhone() && activeTab.get() === "preview"}>
+            <ButtonBase
+              label="Fullscreen preview"
+              style={() => ({
+                direction: "horizontal",
+                align: "center",
+                justify: "center",
+                w: 30,
+                h: 30,
+                minW: 30,
+                minH: 30,
+                px: 0,
+                py: 0,
+                radius: 8,
+                borderWidth: 0,
+                shrink: 0,
+                bg: "#00000000",
+                cursor: "pointer",
+                hover: { bg: t().surfaceMuted },
+              })}
+            >
+              <UIArcIcon name="Maximize2" size={14} tone="secondary" />
+            </ButtonBase>
+          </Show>
+          <ButtonBase
+            label="Reset"
+            style={() => ({
+              direction: "horizontal",
+              align: "center",
+              justify: "center",
+              gap: 6,
+              h: 30,
+              minH: 30,
+              px: 10,
+              py: 0,
+              radius: 10,
+              borderWidth: 0,
+              shrink: 0,
+              bg: "#00000000",
+              cursor: "pointer",
+              fg: t().textSecondary,
+              hover: { bg: t().surfaceMuted, fg: t().foreground },
+              animate: { colors: true },
+            })}
+            onClick={() => resetNonce.set(resetNonce.get() + 1)}
+          >
+            <UIArcIcon name="RotateCcw" size={13} tone="secondary" />
+            <Text style={{ fontSize: 13, fontWeight: 500, noWrap: true }}>Reset</Text>
+          </ButtonBase>
+        </Row>
       </Row>
 
       <Show when={() => activeTab.get() === "preview"}>
@@ -115,6 +257,13 @@ export function PreviewTabs(props: PreviewTabsProps) {
           style={() => {
             const tk = t();
             const l = layout();
+            if (!isCardStage()) {
+              return {
+                w: "fill",
+                minW: 0,
+                gap: 14,
+              };
+            }
             return {
               w: "fill",
               minW: 0,
@@ -132,8 +281,11 @@ export function PreviewTabs(props: PreviewTabsProps) {
           }}
         >
           <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-            <For each={() => [previewKey()]} key={(id: string) => id}>
-              {(id: string) => renderPreview(id)}
+            <For
+              each={() => [previewKey() + "|" + resetNonce.get()]}
+              key={(raw: string) => raw}
+            >
+              {(raw: string) => renderPreview(raw.split("|")[0])}
             </For>
           </Column>
         </Column>

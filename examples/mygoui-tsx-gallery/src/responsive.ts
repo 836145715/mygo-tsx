@@ -14,6 +14,8 @@ export const BREAKPOINTS = {
   stackedTabs: 1000,
   /** Wide desktop: full 248px sidebar. */
   wide: 1100,
+  /** Right "On this page" inspector appears at this width. */
+  inspector: 1180,
 } as const;
 
 export interface Viewport {
@@ -24,6 +26,7 @@ export interface Viewport {
   isNarrowBar: () => boolean;
   isStackedTabs: () => boolean;
   isWide: () => boolean;
+  showInspector: () => boolean;
 }
 
 export function useViewport(): Viewport {
@@ -35,9 +38,10 @@ export function useViewport(): Viewport {
     height,
     isPhone: () => width() < BREAKPOINTS.phone,
     isCompact: () => width() < BREAKPOINTS.compact,
-    isNarrowBar: () => width() <= BREAKPOINTS.narrowBar,
+    isNarrowBar: () => width() < BREAKPOINTS.narrowBar,
     isStackedTabs: () => width() < BREAKPOINTS.stackedTabs,
     isWide: () => width() >= BREAKPOINTS.wide,
+    showInspector: () => width() >= BREAKPOINTS.inspector,
   };
 }
 
@@ -57,61 +61,35 @@ export interface PageLayout {
 }
 
 export function pageLayout(width: number): PageLayout {
-  if (width < 600) {
-    return {
-      pt: 14,
-      pb: 32,
-      px: 12,
-      gap: 20,
-      titleSize: 26,
-      titleTracking: -0.7,
-      sectionTitleSize: 18,
-      summarySize: 14,
-      cardPadding: 11,
-      cardMinHeight: 148,
-      cardRadius: 16,
-      tableStacked: true,
-    };
-  }
-  if (width < 1024) {
-    const medium = width < 900;
-    return {
-      pt: 22,
-      pb: 40,
-      px: 24,
-      gap: 24,
-      titleSize: medium ? 28 : 32,
-      titleTracking: medium ? -0.8 : -0.9,
-      sectionTitleSize: medium ? 20 : 22,
-      summarySize: 15,
-      cardPadding: medium ? 20 : 24,
-      cardMinHeight: medium ? 200 : 220,
-      cardRadius: medium ? 18 : 20,
-      tableStacked: width < 840,
-    };
-  }
+  const compact = width < 600;
+  const docked = width >= BREAKPOINTS.compact;
+  const inspector = width >= BREAKPOINTS.inspector;
+  const pt = compact ? 14 : width < 1024 ? 22 : 28;
+  const pb = compact ? 14 : width < 1024 ? 40 : 64;
+  const px = compact ? 12 : width < 1024 ? 24 : 36;
+  const gap = compact ? 20 : width < 1024 ? 24 : 32;
+  const contentWidth =
+    width - (docked ? 248 : 0) - (inspector ? 188 : 0) - px * 2;
   return {
-    pt: 28,
-    pb: 56,
-    px: 28,
-    gap: 28,
-    titleSize: 32,
+    pt,
+    pb,
+    px,
+    gap,
+    titleSize: compact ? 26 : 32,
     titleTracking: -0.9,
     sectionTitleSize: 22,
     summarySize: 15,
-    cardPadding: 28,
-    cardMinHeight: 240,
+    cardPadding: compact ? 11 : 28,
+    cardMinHeight: compact ? 148 : 240,
     cardRadius: 22,
-    tableStacked: false,
+    tableStacked: contentWidth < 640,
   };
 }
 
-export function sidebarWidthFor(width: number): number {
-  if (width >= BREAKPOINTS.wide) return 248;
-  if (width >= BREAKPOINTS.narrowBar) return 232;
-  return 216;
+export function sidebarWidthFor(_width: number): number {
+  return 248;
 }
 
 export function drawerWidthFor(width: number): number {
-  return Math.max(220, Math.min(296, Math.round(width - 32)));
+  return Math.min(280, Math.max(220, Math.round(width - 32)));
 }

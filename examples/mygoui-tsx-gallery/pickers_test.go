@@ -108,7 +108,7 @@ func TestGalleryPickerPages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "gallery picker mount")
 
 	if err := tt.Focus("Filter Headless"); err != nil {

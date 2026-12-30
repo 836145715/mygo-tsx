@@ -52,7 +52,7 @@ export function KeyboardTable(props: { rows: () => KeyRow[]; t: () => Tokens }) 
                 direction: vp.isPhone() ? "vertical" : "horizontal",
                 align: vp.isPhone() ? "start" : "center",
                 gap: vp.isPhone() ? 8 : 16,
-                px: vp.isPhone() ? 14 : 20,
+                px: vp.isPhone() ? 12 : 20,
                 py: vp.isPhone() ? 12 : 16,
                 wrap: true,
               })}
@@ -62,7 +62,7 @@ export function KeyboardTable(props: { rows: () => KeyRow[]; t: () => Tokens }) 
                   direction: "horizontal",
                   align: "center",
                   gap: 6,
-                  w: vp.isPhone() ? "fill" : 190,
+                  w: vp.isPhone() ? "fill" : 220,
                   shrink: vp.isPhone() ? 1 : 0,
                   minW: 0,
                   wrap: true,

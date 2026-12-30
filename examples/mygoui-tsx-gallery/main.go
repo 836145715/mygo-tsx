@@ -94,13 +94,16 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:          "mygoui-tsx Gallery",
-			Width:          920,
-			Height:         700,
-			MinWidth:       360,
-			MinHeight:      480,
-			UseContentSize: true,
-			Content:        inst.Content(),
+			Title:           "MyGo UI · Gallery",
+			Width:           1440,
+			Height:          900,
+			MinWidth:        720,
+			MinHeight:       560,
+			TitleBarStyle:   mygo.TitleBarHiddenInset,
+			TitleBarHeight:  52,
+			BackgroundColor: "light-dark(#ffffff, #141414)",
+			StateKey:        "mygoui-gallery",
+			Content:         inst.Content(),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

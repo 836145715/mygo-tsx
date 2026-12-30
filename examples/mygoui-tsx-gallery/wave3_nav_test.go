@@ -16,7 +16,7 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "wave3 gallery mount")
 
 	headlessPages := []struct{ id, title, summary string }{

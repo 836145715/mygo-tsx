@@ -424,7 +424,7 @@ func TestGalleryCollectionPagesRoute(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "gallery mount")
 
 	// Headless Collections group now renders real pages instead of placeholders.

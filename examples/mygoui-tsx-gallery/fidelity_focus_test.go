@@ -14,7 +14,7 @@ import (
 func TestGalleryFocusLossKeepsContentCrisp(t *testing.T) {
 	ins, tt := loadGallery(t, 1440, 900)
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("Save draft")
+		return tt.HasExactText("MyGo") && tt.HasExactText("Save draft")
 	}, "gallery mount")
 	tt.Advance(600 * time.Millisecond)
 	tt.Frame()

@@ -1,10 +1,9 @@
-import { ButtonBase, Column, Row, Show, Svg, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, Row, Show, Svg, Text, TitleBar } from "@mygo-tsx/core";
 import type { Signal, StyleSpec } from "@mygo-tsx/core";
 import {
   Accents,
-  Badge,
   Kbd,
-  themedTokens, UIArc,
+  themedTokens,
   UIArcButton,
   UIArcIcon,
   UIARC_ICONS,
@@ -36,16 +35,16 @@ export function TopBar(props: TopBarProps) {
       direction: "horizontal",
       align: "center",
       justify: "center",
-      h: stacked ? 30 : 34,
-      minH: stacked ? 30 : 34,
-      px: stacked ? (phone ? 5 : 6) : 10,
+      h: 34,
+      minH: 34,
+      px: stacked ? (phone ? 3 : 4) : 8,
       py: 0,
-      radius: stacked ? 8 : 9,
+      radius: 9,
       borderWidth: 0,
       w: "fit",
       shrink: 0,
       cursor: "pointer",
-      fontSize: stacked ? (phone ? 11 : 12) : 14,
+      fontSize: stacked ? 12 : 14,
       fontWeight: 500,
       bg: active() ? tk.surfaceMuted : "#00000000",
       fg: active() ? tk.foreground : tk.textSecondary,
@@ -54,7 +53,7 @@ export function TopBar(props: TopBarProps) {
     };
   };
 
-  const tabRow = (
+  const tabRow = (mobile = false) => (
     <Row
       label="Gallery sections"
       role="tablist"
@@ -63,6 +62,8 @@ export function TopBar(props: TopBarProps) {
         align: "center",
         gap: 4,
         shrink: 0,
+        justify: mobile ? "spaceBetween" : "start",
+        ...(mobile ? { w: "fill", minW: 0 } : {}),
       })}
     >
       {SECTIONS.map((section) => (
@@ -76,7 +77,7 @@ export function TopBar(props: TopBarProps) {
         >
           <Text
             style={() => ({
-              fontSize: vp.isStackedTabs() ? (vp.isPhone() ? 11 : 12) : 14,
+              fontSize: vp.isStackedTabs() ? 12 : 14,
               noWrap: true,
             })}
           >
@@ -87,22 +88,6 @@ export function TopBar(props: TopBarProps) {
     </Row>
   );
 
-  const compactButton = (): StyleSpec => {
-    const narrow = vp.isNarrowBar();
-    const phone = vp.isPhone();
-    return {
-      h: phone ? 30 : 34,
-      minH: phone ? 30 : 34,
-      w: narrow ? (phone ? 30 : 34) : "fit",
-      minW: narrow ? (phone ? 30 : 34) : undefined,
-      px: narrow ? 0 : 10,
-      gap: narrow ? 0 : 8,
-      radius: 10,
-      fontSize: 13,
-      fontWeight: 500,
-    };
-  };
-
   return (
     <Column
       label="gallery-topbar"
@@ -112,12 +97,11 @@ export function TopBar(props: TopBarProps) {
         bg: t().background,
       })}
     >
-      <Row
+      <TitleBar
         style={() => ({
           w: "fill",
           h: 52,
           minH: 52,
-          px: vp.isPhone() ? 8 : 12,
           gap: vp.isPhone() ? 4 : 8,
           align: "center",
           shrink: 0,
@@ -153,26 +137,30 @@ export function TopBar(props: TopBarProps) {
         </UIArcButton>
 
         <ButtonBase
-          label="mygoui-tsx Gallery"
+          label="MyGo UI Home"
           onClick={onHome}
-          style={() => ({
-            direction: "horizontal",
-            align: "center",
-            gap: 7,
-            h: 34,
-            minH: 34,
-            px: vp.isPhone() ? 4 : 6,
-            py: 0,
-            radius: 10,
-            borderWidth: 0,
-            w: "fit",
-            shrink: 0,
-            cursor: "pointer",
-            bg: "#00000000",
-            fg: t().foreground,
-            hover: { bg: t().surfaceMuted },
-            animate: { colors: true },
-          })}
+          style={() => {
+            const phone = vp.isPhone();
+            const tk = t();
+            return {
+              direction: "horizontal",
+              align: "center",
+              gap: phone ? 5 : 7,
+              minH: phone ? 30 : 34,
+              pl: phone ? 2 : 4,
+              pr: phone ? 4 : 8,
+              py: 0,
+              radius: 10,
+              borderWidth: 0,
+              w: "fit",
+              shrink: 0,
+              cursor: "pointer",
+              bg: "#00000000",
+              fg: tk.foreground,
+              hover: { bg: tk.surfaceMuted },
+              animate: { colors: true },
+            };
+          }}
         >
           <Svg
             svg={UIARC_ICONS.Brand}
@@ -189,18 +177,65 @@ export function TopBar(props: TopBarProps) {
                 noWrap: true,
               })}
             >
-              mygoui-tsx Gallery
+              MyGo
             </Text>
           </Show>
           <Show when={() => !vp.isPhone()}>
-            <Badge label="brand-badge" tone="violet" size="small">
-              UIArc
-            </Badge>
+            <Row
+              label="brand-badge"
+              style={() => {
+                const tk = t();
+                return {
+                  direction: "horizontal",
+                  align: "center",
+                  justify: "center",
+                  px: 5,
+                  py: 1,
+                  radius: 6,
+                  borderWidth: 1,
+                  shrink: 0,
+                  bg: tk.dark ? "#5FA8D333" : "#5FA8D324",
+                  borderColor: tk.dark ? "#8A86C08C" : "#8A86C073",
+                };
+              }}
+            >
+              <Text
+                style={() => ({
+                  fg: t().dark ? "#8FD0F4" : "#3B6E9C",
+                  fontSize: 10,
+                  fontWeight: 500,
+                  letterSpacing: 0.2,
+                  noWrap: true,
+                })}
+              >
+                UI
+              </Text>
+            </Row>
           </Show>
         </ButtonBase>
 
         <Show when={() => !vp.isStackedTabs()}>
-          <Row style={{ pl: 6 }}>{tabRow}</Row>
+          <Row label="Gallery sections" role="tablist" style={() => ({ gap: 4, align: "center", shrink: 0, pl: 6 })}>
+            {SECTIONS.map((section) => (
+              <ButtonBase
+                key={section.id}
+                label={"tab-" + section.label}
+                role="tab"
+                accessSelected={() => activeSection.get() === section.id}
+                onClick={() => onSelectSection(section.id)}
+                style={tabStyle(() => activeSection.get() === section.id)}
+              >
+                <Text
+                  style={() => ({
+                    fontSize: 14,
+                    noWrap: true,
+                  })}
+                >
+                  {section.label}
+                </Text>
+              </ButtonBase>
+            ))}
+          </Row>
         </Show>
 
         <Row style={() => ({ grow: 1, minW: 0 })} />
@@ -212,8 +247,9 @@ export function TopBar(props: TopBarProps) {
             const phone = vp.isPhone();
             const compact = vp.isCompact();
             const narrow = vp.isNarrowBar();
-            const width = phone ? 34 : compact ? 84 : narrow ? 148 : 150;
+            const width = phone ? 30 : compact ? 84 : narrow ? 148 : 200;
             const height = phone ? 30 : 34;
+            const tk = t();
             return {
               direction: "horizontal",
               align: "center",
@@ -222,15 +258,17 @@ export function TopBar(props: TopBarProps) {
               w: width,
               h: height,
               minH: height,
-              px: phone ? 0 : 8,
+              pl: phone ? 0 : 8,
+              pr: phone ? 0 : 10,
               py: 0,
               radius: 10,
               borderWidth: 1,
               shrink: 0,
-              bg: t().dark ? t().surfaceMuted : t().surface,
-              borderColor: t().border,
+              bg: tk.dark ? tk.surfaceMuted : tk.surface,
+              borderColor: tk.border,
+              fg: tk.textMuted,
               cursor: "pointer",
-              hover: { borderColor: t().borderStrong, bg: t().surfaceMuted },
+              hover: { borderColor: tk.borderStrong, fg: tk.textSecondary },
               animate: { colors: true },
             };
           }}
@@ -252,6 +290,39 @@ export function TopBar(props: TopBarProps) {
             <Kbd subtle>Ctrl K</Kbd>
           </Show>
         </Row>
+
+        <UIArcButton
+          label="Appearance"
+          text={() => (vp.isCompact() ? "" : "Appearance")}
+          variant="secondary"
+          size="small"
+          leading={<UIArcIcon name="SlidersHorizontal" size={14} tone="foreground" />}
+          style={() => {
+            const tk = t();
+            const compact = vp.isCompact();
+            const phone = vp.isPhone();
+            const height = phone ? 30 : 34;
+            return {
+              h: height,
+              minH: height,
+              w: compact ? height : "fit",
+              minW: compact ? height : undefined,
+              px: compact ? 0 : 11,
+              gap: compact ? 0 : 7,
+              radius: 10,
+              borderColor: tk.border,
+              fontSize: 13,
+              fontWeight: 500,
+              bg: tk.surface,
+              fg: tk.foreground,
+              hover: { bg: tk.surfaceMuted, borderColor: tk.borderStrong },
+            };
+          }}
+          onClick={() => {
+            const idx = Accents.indexOf(app.accent.get() as AccentName);
+            app.accent.set(Accents[(idx + 1) % Accents.length]);
+          }}
+        />
 
         <UIArcButton
           label="Toggle theme"
@@ -280,45 +351,37 @@ export function TopBar(props: TopBarProps) {
         >
           {null}
         </UIArcButton>
+
         <UIArcButton
-          label="Next accent"
-          text={() => (vp.isNarrowBar() ? "" : "Next accent")}
-          variant="secondary"
-          size="small"
-          leading={
-            <Show when={() => vp.isNarrowBar()}>
-              <UIArcIcon name="SlidersHorizontal" size={15} tone="foreground" />
-            </Show>
-          }
-          style={compactButton}
-          onClick={() => {
-            const idx = Accents.indexOf(app.accent.get() as AccentName);
-            app.accent.set(Accents[(idx + 1) % Accents.length]);
-          }}
-        />
-        <UIArc.Button
           label="Toggle motion"
-          text={() => (vp.isNarrowBar() ? "" : "Toggle motion")}
           variant="secondary"
           size="small"
-          leading={
-            <Show when={() => vp.isNarrowBar()}>
-              <UIArcIcon name="RotateCcw" size={15} tone="foreground" />
-            </Show>
-          }
-          style={compactButton}
+          leading={<UIArcIcon name="RotateCcw" size={14} tone="foreground" />}
+          style={() => {
+            const size = vp.isPhone() ? 30 : 34;
+            return {
+              h: size,
+              minH: size,
+              w: size,
+              minW: size,
+              px: 0,
+              gap: 0,
+              radius: 10,
+            };
+          }}
           onClick={() => app.reduceMotion.set(!app.reduceMotion.get())}
-        />
-      </Row>
+        >
+          {null}
+        </UIArcButton>
+      </TitleBar>
       <Show when={() => vp.isStackedTabs()}>
         <Row
           label="gallery-mobile-tabs"
           style={() => ({
             w: "fill",
-            h: 36,
             minH: 36,
             px: vp.isPhone() ? 8 : 12,
-            py: 0,
+            py: 1,
             justify: "start",
             align: "center",
             gap: 4,
@@ -326,7 +389,7 @@ export function TopBar(props: TopBarProps) {
             bg: t().background,
           })}
         >
-          {tabRow}
+          {tabRow(true)}
         </Row>
       </Show>
       <Show when={() => vp.isStackedTabs()}>

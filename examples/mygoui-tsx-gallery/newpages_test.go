@@ -16,7 +16,7 @@ func TestGalleryNewComponentPages(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "new pages gallery mount")
 
 	// Headless Inputs & Forms page replaced its placeholder with the real preview.

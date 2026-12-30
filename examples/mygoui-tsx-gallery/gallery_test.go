@@ -43,8 +43,8 @@ func TestGalleryHeadless(t *testing.T) {
 	// Initial mount: Headless gallery shell, mirrored category navigation,
 	// and Controls/Button as the default page.
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") &&
-			tt.HasExactText("theme: light / accent: Violet / reduce-motion: off") &&
+		return tt.HasExactText("MyGo") &&
+			tt.HasExactText("theme: light / accent: Neutral / reduce-motion: off") &&
 			tt.HasExactText("saved: no") &&
 			tt.HasExactText("Style a single action and respond to activation with OnClick.")
 	}, "gallery initial render")
@@ -248,8 +248,8 @@ func TestGalleryHeadless(t *testing.T) {
 		return galleryPixel(tt, int(boxRect.X+1), int(boxRect.Center().Y))
 	}
 	onPx := boxSample()
-	if onPx[0] != 0x77 || onPx[1] != 0x47 || onPx[2] != 0xff {
-		t.Fatalf("checked checkbox pixel = %v, want Violet accent #7747ff", onPx)
+	if onPx[0] != 0x1d || onPx[1] != 0x1d || onPx[2] != 0x1d {
+		t.Fatalf("checked checkbox pixel = %v, want Neutral Control.On #1d1d1d", onPx)
 	}
 	clickAccess(t, tt, ins, ui.RoleCheckBox, "Include attachments")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("checkbox: off") }, "checkbox click off")
@@ -554,7 +554,7 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 	waitGallery(t, tt, ins, func() bool {
 		_, foundations := tt.Find("nav-foundations")
-		return foundations && tt.HasExactText("mygoui-tsx Gallery")
+		return foundations && tt.HasExactText("MyGo")
 	}, "UIArc navigation dataset")
 	if err := tt.Click("nav-foundations"); err != nil {
 		t.Fatalf("Click nav-foundations: %v", err)
@@ -586,8 +586,8 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("swatch-accent not found")
 	}
 	lightAccent := galleryPixel(tt, int(accent.Center().X), int(accent.Center().Y))
-	if lightAccent[0] != 0x77 || lightAccent[1] != 0x47 || lightAccent[2] != 0xff {
-		t.Fatalf("Violet accent swatch pixel = %v, want #7747ff", lightAccent)
+	if lightAccent[0] != 0x35 || lightAccent[1] != 0x35 || lightAccent[2] != 0x35 {
+		t.Fatalf("Neutral accent swatch pixel = %v, want #353535", lightAccent)
 	}
 
 	badgeSuccess, ok := tt.Find("badge-success")
@@ -655,6 +655,10 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("spinner region/image did not change after advancing time")
 	}
 
+	if main, ok := tt.Find("gallery-main"); ok {
+		tt.Scroll(ui.Point{X: main.Center().X, Y: main.Center().Y}, 0, 420)
+		tt.Frame()
+	}
 	if err := tt.Click("btn-increment"); err != nil {
 		t.Fatalf("Click Increment: %v", err)
 	}
@@ -735,11 +739,15 @@ func TestGalleryHeadless(t *testing.T) {
 		t.Fatalf("loading button did not return to idle width: before=%v after=%v (%v)", loadingBtnBefore.W, idleBtn.W, ok)
 	}
 
+	if main, ok := tt.Find("gallery-main"); ok {
+		tt.Scroll(ui.Point{X: main.Center().X, Y: main.Center().Y}, 0, -620)
+		tt.Frame()
+	}
 	// Theme switch: dark + Blue accent + reduced motion.
 	if err := tt.Click("Toggle theme"); err != nil {
 		t.Fatalf("Click Toggle theme: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Violet / reduce-motion: off") }, "dark theme text")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Neutral / reduce-motion: off") }, "dark theme text")
 	tt.Advance(700 * time.Millisecond)
 	darkBg := galleryPixel(tt, 4, 4)
 	if darkBg == lightBg || luminanceOf(darkBg) > 350 {
@@ -751,8 +759,12 @@ func TestGalleryHeadless(t *testing.T) {
 	}
 	saveGalleryPng(t, tt, "gallery-foundations-dark.png")
 
-	if err := tt.Click("Next accent"); err != nil {
-		t.Fatalf("Click Next accent: %v", err)
+	if err := tt.Click("Appearance"); err != nil {
+		t.Fatalf("Click Appearance: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Violet / reduce-motion: off") }, "accent Violet text")
+	if err := tt.Click("Appearance"); err != nil {
+		t.Fatalf("Click Appearance again: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("theme: dark / accent: Blue / reduce-motion: off") }, "accent Blue text")
 	tt.Advance(300 * time.Millisecond)
@@ -916,7 +928,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 	}()
 
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		return tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "initial Headless gallery")
 
 	headlessCounts := map[string]string{
@@ -1151,7 +1163,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 	}
 
 	// Brand home returns to Headless Controls/Button.
-	if err := tt.Click("mygoui-tsx Gallery"); err != nil {
+	if err := tt.Click("MyGo UI Home"); err != nil {
 		t.Fatalf("Click brand home: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
@@ -1171,7 +1183,8 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	}()
 
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("saved: no")
+		_, stacked := tt.Find("gallery-mobile-tabs")
+		return !stacked && tt.HasExactText("MyGo") && tt.HasExactText("saved: no")
 	}, "responsive gallery initial")
 
 	// --------------------------------------------------------------
@@ -1197,14 +1210,17 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	if !ok {
 		t.Fatalf("wide layout: gallery-main missing")
 	}
-	if wideMain.W < 1000 || wideMain.X+wideMain.W > 1281 {
-		t.Fatalf("wide main rect = %+v, want content area filling remaining width", wideMain)
+	if wideMain.W < 840 || wideMain.X+wideMain.W > 1093 {
+		t.Fatalf("wide main rect = %+v, want content area filling remaining width beside sidebar and inspector", wideMain)
+	}
+	if _, ok := tt.Find("gallery-inspector"); !ok {
+		t.Fatalf("wide layout: page inspector missing")
 	}
 	wideTopbar, ok := tt.Find("gallery-topbar")
 	if !ok || math.Abs(float64(wideTopbar.H-52)) > 1 {
 		t.Fatalf("wide topbar rect = %+v ok=%v, want height 52", wideTopbar, ok)
 	}
-	nextAccent, ok := tt.Find("Next accent")
+	nextAccent, ok := tt.Find("Appearance")
 	if !ok || nextAccent.W < 70 {
 		t.Fatalf("wide Next accent button = %+v ok=%v, want text button", nextAccent, ok)
 	}
@@ -1216,16 +1232,16 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	}
 
 	// --------------------------------------------------------------
-	// Medium 900x700: narrow sidebar 232, stacked tab row, compact icon actions.
+	// Medium 900x700: docked 248 sidebar, stacked tab row, text actions.
 	tt.Resize(900, 700)
 	waitGallery(t, tt, ins, func() bool {
 		nav, ok := tt.Find("gallery-nav")
 		if !ok {
 			return false
 		}
-		accent, accentOk := tt.Find("Next accent")
+		accent, accentOk := tt.Find("Appearance")
 		_, tabs := tt.Find("gallery-mobile-tabs")
-		return accentOk && accent.W <= 38 && tabs && math.Abs(float64(nav.W-232)) <= 2
+		return accentOk && accent.W >= 70 && tabs && math.Abs(float64(nav.W-248)) <= 2
 	}, "medium 900x700 layout")
 	if _, ok := tt.Find("sidebar-divider"); !ok {
 		t.Fatalf("medium layout: docked sidebar missing")
@@ -1241,9 +1257,12 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	if mediumTabs.Y < 52 {
 		t.Fatalf("medium layout: tab row should sit below main bar, rect=%+v", mediumTabs)
 	}
-	mediumAccent, ok := tt.Find("Next accent")
-	if !ok || mediumAccent.W > 38 {
-		t.Fatalf("medium Next accent button = %+v ok=%v, want compact icon button", mediumAccent, ok)
+	mediumAccent, ok := tt.Find("Appearance")
+	if !ok || mediumAccent.W < 70 {
+		t.Fatalf("medium Appearance button = %+v ok=%v, want text button", mediumAccent, ok)
+	}
+	if _, ok := tt.Find("gallery-inspector"); ok {
+		t.Fatalf("medium layout: inspector should be hidden below 1180px")
 	}
 	mediumMain, ok := tt.Find("gallery-main")
 	if !ok || mediumMain.X+mediumMain.W > 901 {
@@ -1251,8 +1270,8 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	}
 	tt.Advance(300 * time.Millisecond)
 	assertHorizontallyInside(t, tt, "page-content", 900)
-	if _, ok := tt.Find("api-header"); !ok {
-		t.Fatalf("medium layout: horizontal API header missing at 900px")
+	if _, ok := tt.Find("api-header"); ok {
+		t.Fatalf("medium layout: API table should stack when its stage is under 640px")
 	}
 	assertHorizontallyInside(t, tt, "api-table", 900)
 	assertHorizontallyInside(t, tt, "keyboard-table", 900)
@@ -1279,7 +1298,7 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	tt.Resize(640, 480)
 	waitGallery(t, tt, ins, func() bool {
 		_, nav := tt.Find("gallery-nav")
-		accent, accentOk := tt.Find("Next accent")
+		accent, accentOk := tt.Find("Appearance")
 		_, tabs := tt.Find("gallery-mobile-tabs")
 		return !nav && accentOk && accent.W <= 38 && tabs
 	}, "narrow 640x480 layout")
@@ -1297,7 +1316,7 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	if narrowMain.Y+1 < narrowTopbar.Y+narrowTopbar.H {
 		t.Fatalf("narrow topbar overlaps content: topbar=%+v main=%+v", narrowTopbar, narrowMain)
 	}
-	narrowAccent, ok := tt.Find("Next accent")
+	narrowAccent, ok := tt.Find("Appearance")
 	if !ok || narrowAccent.W > 38 {
 		t.Fatalf("narrow Next accent button = %+v ok=%v, want compact icon button", narrowAccent, ok)
 	}
@@ -1321,12 +1340,8 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 		return !drawer
 	}, "narrow sidebar drawer closed")
 
-	narrowTitle, ok := tt.Find("page-title")
-	if !ok {
+	if _, ok := tt.Find("page-title"); !ok {
 		t.Fatalf("narrow page-title missing")
-	}
-	if narrowTitle.H >= wideTitle.H {
-		t.Fatalf("narrow title height = %v, want smaller than wide title height %v", narrowTitle.H, wideTitle.H)
 	}
 	if _, ok := tt.Find("api-header"); ok {
 		t.Fatalf("narrow layout: API table should stack and hide column header")
@@ -1402,10 +1417,14 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	tt.Resize(360, 640)
 	waitGallery(t, tt, ins, func() bool {
 		_, nav := tt.Find("gallery-nav")
-		accent, ok := tt.Find("Next accent")
+		accent, ok := tt.Find("Appearance")
 		_, tabs := tt.Find("gallery-mobile-tabs")
 		return !nav && ok && accent.W <= 32 && tabs
 	}, "phone 360x640 layout")
+	phoneTitle, ok := tt.Find("page-title")
+	if !ok || phoneTitle.H >= wideTitle.H {
+		t.Fatalf("phone title height = %v ok=%v, want smaller than wide title height %v", phoneTitle.H, ok, wideTitle.H)
+	}
 	phoneTopbar, _ := tt.Find("gallery-topbar")
 	if phoneTopbar.W > 360.5 || phoneTopbar.H < 80 {
 		t.Fatalf("phone topbar rect = %+v, want stacked bar within 360px", phoneTopbar)
@@ -1417,7 +1436,7 @@ func TestGalleryResponsiveLayout(t *testing.T) {
 	if !ok || searchTrigger.W > 36 {
 		t.Fatalf("phone Search trigger = %+v ok=%v, want icon-only 34", searchTrigger, ok)
 	}
-	brand, _ := tt.Find("mygoui-tsx Gallery")
+	brand, _ := tt.Find("MyGo UI Home")
 	if brand.W > 70 {
 		t.Fatalf("phone brand button width = %v, want icon-only mark", brand.W)
 	}

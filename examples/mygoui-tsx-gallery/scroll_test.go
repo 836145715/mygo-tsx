@@ -38,7 +38,7 @@ func TestGalleryScrollAreas(t *testing.T) {
 	}()
 
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
+		return tt.HasExactText("MyGo") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
 	}, "scroll test gallery mount")
 
 	mainRect, ok := tt.Find("gallery-main")
@@ -58,21 +58,25 @@ func TestGalleryScrollAreas(t *testing.T) {
 		t.Fatalf("nav-button missing")
 	}
 
-	// Both independent scroll regions keep native scrollbars visible at rest.
+	// Both independent scroll regions use overlay scrollbars (reference
+	// ScrollArea parity): hidden at rest, visible while scrolling.
 	tt.MoveTo(ui.Point{X: 10, Y: 10})
-	tt.Advance(250 * time.Millisecond)
+	tt.Advance(2500 * time.Millisecond)
 	tt.Frame()
-	if n := nonBackgroundPixelsInColumn(t, tt, mainRect, 8, 230); n < 8 {
-		t.Fatalf("main scrollbar not visible at rest: %d thumb pixels", n)
+	if n := nonBackgroundPixelsInColumn(t, tt, mainRect, 8, 230); n != 0 {
+		t.Fatalf("main overlay scrollbar visible at rest: %d thumb pixels", n)
 	}
-	if n := nonBackgroundPixelsInColumn(t, tt, navScroll, 8, 230); n < 8 {
-		t.Fatalf("sidebar scrollbar not visible at rest: %d thumb pixels", n)
+	if n := nonBackgroundPixelsInColumn(t, tt, navScroll, 8, 230); n != 0 {
+		t.Fatalf("sidebar overlay scrollbar visible at rest: %d thumb pixels", n)
 	}
 
 	// Wheel scrolling the main area moves page content while the sidebar stays put.
 	t.Logf("main=%+v page=%+v navScroll=%+v", mainRect, pageContent, navScroll)
 	tt.Scroll(ui.Point{X: mainRect.Center().X, Y: mainRect.Center().Y}, 0, 240)
 	tt.Frame()
+	if n := nonBackgroundPixelsInColumn(t, tt, mainRect, 8, 230); n < 8 {
+		t.Fatalf("main scrollbar not visible while scrolling: %d thumb pixels", n)
+	}
 	pageAfter, ok := tt.Find("page-content")
 	if !ok {
 		t.Fatalf("page-content missing after main scroll")
@@ -91,6 +95,9 @@ func TestGalleryScrollAreas(t *testing.T) {
 	// Sidebar wheel scrolls its own navigation list independently.
 	tt.Scroll(ui.Point{X: navScroll.Center().X, Y: navScroll.Center().Y}, 0, 200)
 	tt.Frame()
+	if n := nonBackgroundPixelsInColumn(t, tt, navScroll, 8, 230); n < 8 {
+		t.Fatalf("sidebar scrollbar not visible while scrolling: %d thumb pixels", n)
+	}
 	navScrolled, ok := tt.Find("nav-button")
 	if !ok || navScrolled.Y >= navButton.Y-20 {
 		t.Fatalf("sidebar wheel did not scroll navigation: %v -> %+v ok=%v", navButton, navScrolled, ok)
@@ -141,7 +148,7 @@ func TestGalleryCompactDrawerScroll(t *testing.T) {
 		waitGalleryClose(t, ins)
 	}()
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("mygoui-tsx Gallery") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
+		return tt.HasExactText("MyGo") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
 	}, "compact scroll gallery mount")
 	if err := tt.Click("Toggle sidebar"); err != nil {
 		t.Fatalf("Toggle sidebar: %v", err)
@@ -160,13 +167,11 @@ func TestGalleryCompactDrawerScroll(t *testing.T) {
 	if !ok {
 		t.Fatalf("drawer nav-button missing")
 	}
-	tt.MoveTo(ui.Point{X: 10, Y: 10})
-	tt.Frame()
-	if n := nonBackgroundPixelsInColumn(t, tt, navScroll, 8, 230); n < 8 {
-		t.Fatalf("drawer scrollbar not visible at rest: %d thumb pixels", n)
-	}
 	tt.Scroll(ui.Point{X: navScroll.Center().X, Y: navScroll.Center().Y}, 0, 180)
 	tt.Frame()
+	if n := nonBackgroundPixelsInColumn(t, tt, navScroll, 8, 230); n < 8 {
+		t.Fatalf("drawer scrollbar not visible while scrolling: %d thumb pixels", n)
+	}
 	navAfter, ok := tt.Find("nav-button")
 	if !ok || navAfter.Y >= navButton.Y-20 {
 		t.Fatalf("drawer wheel did not scroll navigation: %v -> %+v ok=%v", navButton, navAfter, ok)

@@ -54,7 +54,7 @@ func TestCLIBuildGalleryHMRBundlesWorkspacePackage(t *testing.T) {
 	}
 	ins, tt := loadArtifact(t, artifact, true, "gallery-hmr-pkg")
 	defer closeArtifact(t, ins, tt)
-	waitText(t, tt, ins, "mygoui-tsx Gallery", "gallery HMR artifact render")
+	waitText(t, tt, ins, "MyGo", "gallery HMR artifact render")
 }
 
 func TestCLIDevHMRBundlesWorkspacePackage(t *testing.T) {
