@@ -403,8 +403,41 @@ func (a *Adapter) buildShortcutNode(rec *NodeRecord) ui.Element {
 }
 
 func (a *Adapter) buildThemeProviderNode(rec *NodeRecord, children func()) ui.Element {
+	if propBoolAny(rec.props["windowTheme"]) {
+		return a.buildWindowThemeProviderNode(rec, children)
+	}
 	el := ui.Themed(func() *ui.Theme { return rec.theme().Get() })
 	el = a.common(rec, el)
+	el.Children(children)
+	return el
+}
+
+// buildWindowThemeProviderNode applies the provider theme to the window
+// itself (Context.SetTheme) rather than a scoped ui.Themed subtree. Window
+// activation, native widgets and MyGo's inactive accent fade then draw from
+// the same theme, so losing focus does not crossfade the content from the
+// default MyGo palette to the app palette.
+func (a *Adapter) buildWindowThemeProviderNode(rec *NodeRecord, children func()) ui.Element {
+	el := ui.Box()
+	el = a.common(rec, el)
+	ctx := ui.Current()
+	apply := func(t *ui.Theme) {
+		if t == nil || ctx == nil || rec.disposed || rec.Gen != a.gen.Load() {
+			return
+		}
+		ctx.SetTheme(t)
+		a.syncWindowChrome(t)
+	}
+	ui.Watch(rec.theme().Get, func(t, prev *ui.Theme) {
+		if t != prev {
+			apply(t)
+		}
+	})
+	ui.OnCleanup(func() {
+		if !rec.disposed && rec.Gen == a.gen.Load() && ctx != nil {
+			ctx.SetTheme(nil)
+		}
+	})
 	el.Children(children)
 	return el
 }

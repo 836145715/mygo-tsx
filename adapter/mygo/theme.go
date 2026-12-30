@@ -6,9 +6,30 @@ import (
 	"net/url"
 	"strings"
 
+	mygoapi "github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// syncWindowChrome keeps the OS app appearance, window control glyphs and
+// backing color in step with a window-level ThemeProvider theme.
+func (a *Adapter) syncWindowChrome(t *ui.Theme) {
+	if t == nil || !mygoapi.App.IsReady() {
+		return
+	}
+	source := mygoapi.ThemeLight
+	if t.Dark {
+		source = mygoapi.ThemeDark
+	}
+	mygoapi.Theme.SetSource(source)
+	w := mygoapi.CurrentWindow()
+	if w == nil || w.IsDestroyed() {
+		return
+	}
+	w.SetWindowButtonsTheme(source)
+	bg := t.Resolve(t.Background)
+	_ = w.SetBackgroundColor(fmt.Sprintf("#%02x%02x%02x", bg.R, bg.G, bg.B))
+}
 
 func (a *Adapter) applyAuxStyle(value any, sig *ui.Signal[uint32]) error {
 	if m, ok := value.(map[string]any); ok {

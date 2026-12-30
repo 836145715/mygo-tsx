@@ -72,6 +72,7 @@ function renderThemeScope(props: ThemeProviderProps, rootProvider: boolean): unk
         tokens={tokens}
         style={props.style}
         label={props.label}
+        windowTheme={isRoot}
         key={props.key}
       >
         {props.children}

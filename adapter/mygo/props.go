@@ -39,7 +39,7 @@ var allowedProps = map[string]map[string]bool{
 	"Row":           appendKeys(commonProps),
 	"ScrollView":    appendKeys(commonProps, "keepScrollbars", "scrollbar"),
 	"ButtonBase":    appendKeys(commonProps),
-	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion"),
+	"ThemeProvider": appendKeys(commonProps, "theme", "accent", "spacing", "palette", "tokens", "extendPalette", "motion", "reduceMotion", "windowTheme"),
 	"Text":          appendKeys(commonProps, "text"),
 	"Button":        appendKeys(commonProps, "text"),
 	"Badge":         appendKeys(commonProps, "text"),
@@ -273,6 +273,14 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 			return fail(key + " prop is only supported on ThemeProvider")
 		}
 		return a.recomputeTheme(rec, fail)
+	case "windowTheme":
+		if rec.Type != "ThemeProvider" {
+			return fail(key + " prop is only supported on ThemeProvider")
+		}
+		if _, ok := value.(bool); !ok {
+			return fail("windowTheme expects a boolean")
+		}
+		return nil
 	case "motion", "reduceMotion":
 		if rec.Type != "ThemeProvider" {
 			return fail(key + " prop is only supported on ThemeProvider")

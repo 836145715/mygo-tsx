@@ -921,6 +921,11 @@ export interface ThemeProviderProps extends CommonProps {
   motion?: Reactive<"system" | "reduced" | "full">;
   /** Convenience boolean mapping true -> reduced, false -> full motion. */
   reduceMotion?: Reactive<boolean>;
+  /**
+   * Apply this theme to the window itself (MyGo Context.SetTheme) instead of a
+   * scoped subtree. Used by root providers; nested scopes stay scoped.
+   */
+  windowTheme?: boolean;
 }
 
 // ---------------------------------------------------------------------------
