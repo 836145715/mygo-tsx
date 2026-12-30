@@ -316,6 +316,16 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			}
 		}
 	}
+	uiarcDir := filepath.Join(rootDir, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
+	uiarcPageSet := map[string]bool{}
+	if uiarcEntries, err := os.ReadDir(uiarcDir); err == nil {
+		for _, entry := range uiarcEntries {
+			name := entry.Name()
+			if !entry.IsDir() && strings.HasSuffix(name, ".tsx") {
+				uiarcPageSet[strings.TrimSuffix(name, ".tsx")] = true
+			}
+		}
+	}
 
 	headlessPages := arrays[sectionVars["headless"]]
 	var headlessImplemented []string
@@ -371,8 +381,18 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			if moduleID == "" {
 				moduleID = id
 			}
-			if !pageFileSet[moduleID] {
-				issues = append(issues, fmt.Sprintf("UIArc catalog marks %q implemented but mapped module %q has no pages/controls/%s.tsx", id, moduleID, moduleID))
+			if !pageFileSet[moduleID] && !uiarcPageSet[moduleID] {
+				issues = append(issues, fmt.Sprintf("UIArc catalog marks %q implemented but mapped module %q has no pages/controls/%s.tsx or pages/uiarc/%s.tsx", id, moduleID, moduleID, moduleID))
+			}
+		}
+		uiarcIDs := make([]string, 0, len(uiarcPageSet))
+		for id := range uiarcPageSet {
+			uiarcIDs = append(uiarcIDs, id)
+		}
+		sort.Strings(uiarcIDs)
+		for _, id := range uiarcIDs {
+			if !implSet[id] {
+				issues = append(issues, fmt.Sprintf("pages/uiarc/%s.tsx exists but UIArc catalog does not mark %q implemented", id, id))
 			}
 		}
 		mapKeys := make([]string, 0, len(moduleMap))
