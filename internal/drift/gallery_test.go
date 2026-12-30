@@ -132,57 +132,57 @@ func TestCheckGalleryCatalogReportsMalformedExpression(t *testing.T) {
 
 func TestCheckGalleryCatalogAcceptsUIArcPagesDirectory(t *testing.T) {
 	root := makeGalleryFixture(t)
-	catalogPath := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts")
-	src, err := os.ReadFile(catalogPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	updated := strings.Replace(string(src), `const UIARC_GROUPS = [
-  g("controls", "Controls", true, [
-    p("button", "Button", true),`, `const UIARC_GROUPS = [
+	oldUIArc := `const UIARC_GROUPS = [
   g("controls", "Controls", true, [
     p("button", "Button", true),
-    p("sheet", "Sheet", true),`, 1)
-	updated = strings.Replace(updated, `  "button": "button",`, `  "button": "button",
-  "sheet": "sheet",`, 1)
-	if err := os.WriteFile(catalogPath, []byte(updated), 0o644); err != nil {
+  ]),
+];`
+	newUIArc := `const UIARC_GROUPS = [
+  g("controls", "Controls", true, [
+    p("button", "Button", true),
+    p("extra", "Extra", true),
+  ]),
+];`
+	src := strings.Replace(galleryFixtureCatalog, oldUIArc, newUIArc, 1)
+	src = strings.Replace(src, `"button": "button",`, "\"button\": \"button\",\n  \"extra\": \"extra\",", 1)
+	if err := os.WriteFile(filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "catalog.ts"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	write := func(rel, text string) {
-		abs := filepath.Join(root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	uiarcDir := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
+	if err := os.MkdirAll(uiarcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	extraPath := filepath.Join(uiarcDir, "extra.tsx")
+	if err := os.WriteFile(extraPath, []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeDocs := func(count string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "docs", "notes", "CURRENT.md"), []byte("Headless 1/2 pages; UIArc "+count+" pages;\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(abs, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
+		for _, rel := range []string{"examples/mygoui-tsx-gallery/README.md", "packages/mygoui-tsx/README.md"} {
+			text := "Headless 1/2 (1 组 / 2), UIArc " + count + " (1 组 / " + strings.Split(count, "/")[1] + "), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n"
+			if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	write("examples/mygoui-tsx-gallery/src/pages/uiarc/sheet.tsx", "export const x = 1;\n")
-	write("docs/notes/CURRENT.md", "Headless 1/2 pages; UIArc 2/2 pages;\n")
-	write("examples/mygoui-tsx-gallery/README.md", "Headless 1/2 (1 组 / 2), UIArc 2/2 (1 组 / 2), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n")
-	write("packages/mygoui-tsx/README.md", "Headless 1/2 (1 组 / 2), UIArc 2/2 (1 组 / 2), Blocks 0/1 (1 组 / 1), Screens 0/1 (1 组 / 1)\n")
+	writeDocs("2/2")
 	issues, _, counts := CheckGalleryCatalog(root)
 	if len(issues) != 0 {
-		t.Fatalf("issues = %#v", issues)
+		t.Fatalf("issues with pages/uiarc page = %#v", issues)
 	}
 	if counts["uiarc"].Implemented != 2 || counts["uiarc"].Total != 2 {
 		t.Fatalf("uiarc counts = %+v", counts["uiarc"])
 	}
-}
-
-func TestCheckGalleryCatalogReportsOrphanUIArcPage(t *testing.T) {
-	root := makeGalleryFixture(t)
-	orphan := filepath.Join(root, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc", "orphan.tsx")
-	if err := os.MkdirAll(filepath.Dir(orphan), 0o755); err != nil {
+	if err := os.Remove(extraPath); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(orphan, []byte("export const x = 1;\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	issues, _, _ := CheckGalleryCatalog(root)
+	issues, _, _ = CheckGalleryCatalog(root)
 	joined := strings.Join(issues, "\n")
-	if !strings.Contains(joined, `pages/uiarc/orphan.tsx exists but UIArc catalog does not mark "orphan" implemented`) {
-		t.Fatalf("orphan uiarc page not reported:\n%s", joined)
+	if !strings.Contains(joined, `UIArc catalog marks "extra" implemented but mapped module "extra" has no pages/controls/extra.tsx or pages/uiarc/extra.tsx`) {
+		t.Fatalf("missing uiarc page not reported:\n%s", joined)
 	}
 }
 
@@ -256,7 +256,7 @@ func TestCheckGalleryCatalogReportsOrphanUIArcPage(t *testing.T) {
 	}
 	issues, _, _ := CheckGalleryCatalog(root)
 	joined := strings.Join(issues, "\n")
-	if !strings.Contains(joined, `pages/uiarc/orphan.tsx exists but UIArc catalog does not mark "orphan" implemented`) {
+	if !strings.Contains(joined, `pages/uiarc/orphan.tsx exists but no implemented UIArc catalog page maps to module "orphan"`) {
 		t.Fatalf("orphan UIArc page not reported:\n%s", joined)
 	}
 }

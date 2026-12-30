@@ -316,20 +316,21 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			}
 		}
 	}
+	// UIArc-only previews may live in pages/uiarc; shared previews keep using
+	// pages/controls. An entry ending with .tsx is a preview module for page id.
 	uiarcDir := filepath.Join(rootDir, "examples", "mygoui-tsx-gallery", "src", "pages", "uiarc")
 	uiarcPageFileSet := map[string]bool{}
-	if uiarcEntries, uiarcErr := os.ReadDir(uiarcDir); uiarcErr == nil {
+	if uiarcEntries, err := os.ReadDir(uiarcDir); err == nil {
 		for _, entry := range uiarcEntries {
 			name := entry.Name()
 			if !entry.IsDir() && strings.HasSuffix(name, ".tsx") {
 				uiarcPageFileSet[strings.TrimSuffix(name, ".tsx")] = true
 			}
 		}
-	} else if !os.IsNotExist(uiarcErr) {
-		issues = append(issues, fmt.Sprintf("cannot read gallery UIArc pages: %v", uiarcErr))
+	} else if !os.IsNotExist(err) {
+		issues = append(issues, fmt.Sprintf("cannot read gallery uiarc pages: %v", err))
 	}
 
-	uiarcPages := arrays[sectionVars["uiarc"]]
 	headlessPages := arrays[sectionVars["headless"]]
 	var headlessImplemented []string
 	for _, group := range headlessPages {
@@ -363,6 +364,7 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 		}
 	}
 
+	uiarcPages := arrays[sectionVars["uiarc"]]
 	var uiarcImplemented []string
 	for _, group := range uiarcPages {
 		for _, page := range group.Pages {
@@ -373,6 +375,7 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 	}
 	if len(uiarcImplemented) > 0 {
 		implSet := map[string]bool{}
+		usedModules := map[string]bool{}
 		for _, id := range uiarcImplemented {
 			implSet[id] = true
 		}
@@ -383,6 +386,7 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 			if moduleID == "" {
 				moduleID = id
 			}
+			usedModules[moduleID] = true
 			if !pageFileSet[moduleID] && !uiarcPageFileSet[moduleID] {
 				issues = append(issues, fmt.Sprintf("UIArc catalog marks %q implemented but mapped module %q has no pages/controls/%s.tsx or pages/uiarc/%s.tsx", id, moduleID, moduleID, moduleID))
 			}
@@ -397,14 +401,14 @@ func CheckGalleryCatalog(rootDir string) (issues []string, summary string, count
 				issues = append(issues, fmt.Sprintf("UIARC_MODULE_MAP maps %q but catalog does not mark that UIArc page implemented", key))
 			}
 		}
-		uiarcFiles := make([]string, 0, len(uiarcPageFileSet))
+		uiarcIDs := make([]string, 0, len(uiarcPageFileSet))
 		for id := range uiarcPageFileSet {
-			uiarcFiles = append(uiarcFiles, id)
+			uiarcIDs = append(uiarcIDs, id)
 		}
-		sort.Strings(uiarcFiles)
-		for _, id := range uiarcFiles {
-			if !implSet[id] {
-				issues = append(issues, fmt.Sprintf("pages/uiarc/%s.tsx exists but UIArc catalog does not mark %q implemented", id, id))
+		sort.Strings(uiarcIDs)
+		for _, id := range uiarcIDs {
+			if !usedModules[id] {
+				issues = append(issues, fmt.Sprintf("pages/uiarc/%s.tsx exists but no implemented UIArc catalog page maps to module %q", id, id))
 			}
 		}
 	}

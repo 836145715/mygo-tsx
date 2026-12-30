@@ -10,10 +10,16 @@ import { createGallerySignals } from "./signals";
 export default function Lab(props: any = {}) {
   const app = createAppearance({ dark: false, accent: "Violet" });
   const signals = createGallerySignals();
-  const pageId = String(props.page || "input");
-  const page = pageId.startsWith("uiarc/")
-    ? UIARC_PAGES[pageId.slice("uiarc/".length)]
-    : CONTROL_PAGES[pageId] || UIARC_PAGES[pageId];
+  const rawPage = String(props.page || "input");
+  const uiarcPage =
+    rawPage.startsWith("uiarc/") || rawPage.startsWith("uiarc:")
+      ? rawPage.slice(6)
+      : null;
+  const pageId = uiarcPage ?? rawPage;
+  const page =
+    uiarcPage !== null
+      ? UIARC_PAGES[uiarcPage]
+      : CONTROL_PAGES[pageId] || UIARC_PAGES[pageId];
   const t = () => themedTokens(app);
   return (
     <ThemeProvider appearance={app}>

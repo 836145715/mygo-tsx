@@ -102,6 +102,13 @@ export * from "./dropdown-menu";
 export * from "./split-button";
 export * from "./command-palette";
 export * from "./flyout";
+export * from "./virtual-list";
+export * from "./tree-view";
+export * from "./data-table";
+export * from "./reorderable-list";
+export * from "./tree-table";
+export * from "./filter-toolbar";
+export * from "./filterable-collection";
 
 import { UIArcIcon } from "./icons";
 import { UIArcButton } from "./button";
@@ -203,6 +210,13 @@ import { UIArcDropdownMenu } from "./dropdown-menu";
 import { UIArcSplitButton } from "./split-button";
 import { UIArcCommandPalette } from "./command-palette";
 import { UIArcFlyout } from "./flyout";
+import { UIArcVirtualList } from "./virtual-list";
+import { UIArcTreeView } from "./tree-view";
+import { UIArcDataTable } from "./data-table";
+import { UIArcReorderableList } from "./reorderable-list";
+import { UIArcTreeTable } from "./tree-table";
+import { UIArcFilterToolbar } from "./filter-toolbar";
+import { UIArcFilterableCollection } from "./filterable-collection";
 
 export const UIArc = {
   Button: UIArcButton,
@@ -305,4 +319,11 @@ export const UIArc = {
   SplitButton: UIArcSplitButton,
   CommandPalette: UIArcCommandPalette,
   Flyout: UIArcFlyout,
+  VirtualList: UIArcVirtualList,
+  TreeView: UIArcTreeView,
+  DataTable: UIArcDataTable,
+  ReorderableList: UIArcReorderableList,
+  TreeTable: UIArcTreeTable,
+  FilterToolbar: UIArcFilterToolbar,
+  FilterableCollection: UIArcFilterableCollection,
 };

@@ -1,0 +1,237 @@
+import { Box, Column, For, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, ScrollbarStyleSpec, StyleSpec } from "@mygo-tsx/core";
+import { useNumberControl } from "../hooks";
+import { readReactive, strOf } from "../../shared/reactive";
+import { asArray, clampNumber, itemText, keyText, resolveStyle } from "./utils";
+
+export interface VirtualListProps {
+  items: Reactive<any[]>;
+  /** Fixed row height or a per-item height resolver (DIPs). */
+  itemHeight?: number | ((item: any, index: number) => number);
+  /** Visible viewport height in DIPs (default 240). */
+  viewportHeight?: number;
+  /** Extra rows rendered above and below the viewport (default 2). */
+  overscan?: number;
+  scrollOffset?: Reactive<number>;
+  defaultScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
+  label?: Reactive<string>;
+  emptyLabel?: Reactive<string>;
+  getKey?: (item: any, index: number) => string | number;
+  renderItem?: (
+    item: any,
+    index: number,
+    state: { offset: () => number; totalHeight: () => number }
+  ) => unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
+  contentStyle?: StyleSpec | (() => StyleSpec);
+  rowStyle?: (item: any, index: number) => StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
+  keepScrollbars?: Reactive<boolean>;
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+interface VirtualRowEntry {
+  item: any;
+  index: number;
+  key: string;
+}
+
+interface VirtualLayout {
+  list: any[];
+  heights: number[];
+  offsets: number[];
+  total: number;
+}
+
+/**
+ * Windowed vertical list. Only the rows intersecting the viewport (plus
+ * overscan) are mounted; top/bottom spacers preserve the full scroll extent.
+ * Native ScrollView has no JS scroll-offset callback yet (G25 limitation), so
+ * the window follows the component's own offset state, driven by Arrow/Page/
+ * Home/End keys, the controlled `scrollOffset` prop or `onScrollOffsetChange`.
+ */
+export function HeadlessVirtualList(props: VirtualListProps): unknown {
+  const offsetCtrl = useNumberControl({
+    value: props.scrollOffset,
+    defaultValue: props.defaultScrollOffset ?? 0,
+    onChange: props.onScrollOffsetChange,
+  });
+  const items = () => asArray<any>(readReactive<any[]>(props.items, []));
+  const viewportHeight = () => Math.max(1, Number(props.viewportHeight ?? 240) || 240);
+  const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
+  const rowHeightOf = (item: any, index: number): number => {
+    const raw = typeof props.itemHeight === "function" ? props.itemHeight(item, index) : props.itemHeight;
+    return Math.max(1, Number(raw ?? 32) || 32);
+  };
+  const layout = (): VirtualLayout => {
+    const list = items();
+    const heights: number[] = new Array(list.length);
+    const offsets: number[] = new Array(list.length + 1);
+    offsets[0] = 0;
+    for (let i = 0; i < list.length; i++) {
+      const h = rowHeightOf(list[i], i);
+      heights[i] = h;
+      offsets[i + 1] = offsets[i] + h;
+    }
+    return { list, heights, offsets, total: offsets[list.length] };
+  };
+  const maxOffset = (lay: VirtualLayout = layout()): number =>
+    Math.max(0, lay.total - viewportHeight());
+  const effectiveOffset = (lay: VirtualLayout = layout()): number =>
+    clampNumber(offsetCtrl.read(), 0, maxOffset(lay));
+  const visibleRange = (): { lay: VirtualLayout; start: number; end: number } => {
+    const lay = layout();
+    if (lay.list.length === 0) return { lay, start: 0, end: 0 };
+    const offset = effectiveOffset(lay);
+    const vh = viewportHeight();
+    let start = 0;
+    while (start < lay.list.length && lay.offsets[start + 1] <= offset) start++;
+    let end = start;
+    while (end < lay.list.length && lay.offsets[end] < offset + vh) end++;
+    const os = overscan();
+    start = clampNumber(start - os, 0, lay.list.length);
+    end = clampNumber(end + os, start, lay.list.length);
+    return { lay, start, end };
+  };
+  const entryCache = new Map<string, VirtualRowEntry>();
+  const visibleEntries = (): VirtualRowEntry[] => {
+    const { lay, start, end } = visibleRange();
+    const out: VirtualRowEntry[] = [];
+    for (let i = start; i < end; i++) {
+      const item = lay.list[i];
+      const key = keyText(item, i, props.getKey);
+      const cacheKey = key + ":" + i;
+      const cached = entryCache.get(cacheKey);
+      if (cached && cached.item === item && cached.index === i && cached.key === key) {
+        out.push(cached);
+      } else {
+        const entry = { item, index: i, key };
+        entryCache.set(cacheKey, entry);
+        out.push(entry);
+      }
+    }
+    return out;
+  };
+  const topHeight = (): number => {
+    const { lay, start } = visibleRange();
+    return lay.list.length === 0 ? 0 : lay.offsets[start];
+  };
+  const bottomHeight = (): number => {
+    const { lay, end } = visibleRange();
+    if (lay.list.length === 0) return 0;
+    return Math.max(0, lay.total - lay.offsets[end]);
+  };
+  const scrollBy = (delta: number) => {
+    const lay = layout();
+    const cur = effectiveOffset(lay);
+    const next = clampNumber(cur + delta, 0, maxOffset(lay));
+    if (next !== cur) offsetCtrl.sync(next);
+  };
+  const scrollTo = (next: number) => {
+    const lay = layout();
+    const clamped = clampNumber(next, 0, maxOffset(lay));
+    if (clamped !== effectiveOffset(lay)) offsetCtrl.sync(clamped);
+  };
+  const onKeyDown = (e: EventPayload): boolean | void => {
+    const key = String(e.key || "");
+    if (!key) return false;
+    const lay = layout();
+    const vh = viewportHeight();
+    const cur = effectiveOffset(lay);
+    let first = 0;
+    while (first < lay.list.length && lay.offsets[first + 1] <= cur) first++;
+    const step = lay.heights[first] ?? 32;
+    switch (key) {
+      case "down":
+        scrollBy(step);
+        return true;
+      case "up":
+        scrollBy(-step);
+        return true;
+      case "pagedown":
+        scrollBy(vh);
+        return true;
+      case "pageup":
+        scrollBy(-vh);
+        return true;
+      case "home":
+        scrollTo(0);
+        return true;
+      case "end":
+        scrollTo(maxOffset(lay));
+        return true;
+      default:
+        return false;
+    }
+  };
+  const label = () => (props.label !== undefined ? strOf(props.label) : "Virtual list");
+  const emptyLabel = () => (props.emptyLabel !== undefined ? strOf(props.emptyLabel) : "No items");
+  const state = {
+    offset: () => effectiveOffset(),
+    totalHeight: () => layout().total,
+  };
+  return (
+    <Column
+      role="list"
+      label={props.label ?? "Virtual list"}
+      focusable
+      onKeyDown={onKeyDown}
+      style={props.style}
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <Show when={() => items().length === 0}>
+        <Box role="status" label={emptyLabel} style={props.itemStyle}>
+          <Text style={props.itemStyle}>{emptyLabel}</Text>
+        </Box>
+      </Show>
+      <Show when={() => items().length > 0}>
+        <ScrollView
+          label={label}
+          keepScrollbars={props.keepScrollbars === undefined ? true : props.keepScrollbars}
+          scrollbar={props.scrollbar}
+          style={() => ({
+            w: "fill",
+            minW: 0,
+            h: viewportHeight(),
+            minH: 0,
+            ...resolveStyle(props.viewportStyle),
+          })}
+        >
+          <Column style={props.contentStyle}>
+            <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
+            <For each={visibleEntries} key={(entry: VirtualRowEntry) => entry.key}>
+              {(entry: VirtualRowEntry) => (
+                <Row
+                  style={() => ({
+                    direction: "horizontal",
+                    align: "center",
+                    w: "fill",
+                    minW: 0,
+                    shrink: 0,
+                    h: rowHeightOf(entry.item, entry.index),
+                    minH: rowHeightOf(entry.item, entry.index),
+                    ...resolveStyle(props.rowStyle?.(entry.item, entry.index)),
+                  })}
+                >
+                  {props.renderItem ? (
+                    props.renderItem(entry.item, entry.index, state)
+                  ) : (
+                    <Text style={props.itemStyle}>{itemText(entry.item, entry.index)}</Text>
+                  )}
+                </Row>
+              )}
+            </For>
+            <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
+          </Column>
+        </ScrollView>
+      </Show>
+    </Column>
+  );
+}

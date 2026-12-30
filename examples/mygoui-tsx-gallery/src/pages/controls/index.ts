@@ -16,9 +16,11 @@ import cardAndSurface from "../uiarc/card-and-surface";
 import carousel from "../uiarc/carousel";
 import chatThread from "../uiarc/chat-thread";
 import checkbox from "./checkbox";
+import boxSelect from "./box-select";
 import checkboxGroup from "./checkbox-group";
 import codeBlockAndSnippet from "../uiarc/code-block-and-snippet";
 import collapsible from "./collapsible";
+import dataGrid from "./data-grid";
 import combobox from "./combobox";
 import commentThread from "../uiarc/comment-thread";
 import commandMenu from "./command-menu";
@@ -59,6 +61,7 @@ import progressCircleAndSpinner from "../uiarc/progress-circle-and-spinner";
 import quickPreview from "./quick-preview";
 import radioGroup from "./radio-group";
 import scrubInput from "./scrub-input";
+import reorderableList from "./reorderable-list";
 import scrollArea from "./scroll-area";
 import searchTokens from "./search-tokens";
 import select from "./select";
@@ -97,6 +100,9 @@ import searchInput from "../uiarc/search-input";
 import segmentedControl from "../uiarc/segmented-control";
 import tagInput from "../uiarc/tag-input";
 import textArea from "../uiarc/text-area";
+import treeView from "./tree-view";
+import virtualGrid from "./virtual-grid";
+import virtualList from "./virtual-list";
 
 export * from "./types";
 
@@ -112,6 +118,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "badge-anchor": badgeAnchor,
   banner,
   "bottom-sheet": bottomSheet,
+  "box-select": boxSelect,
   button,
   callout,
   "card-and-surface": cardAndSurface,
@@ -128,6 +135,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "command-scope": commandScope,
   "context-actions": contextActions,
   "context-menu": contextMenu,
+  "data-grid": dataGrid,
   dialog,
   "diff-viewer": diffViewer,
   drawer,
@@ -161,6 +169,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "quick-preview": quickPreview,
   "radio-group": radioGroup,
   "scrub-input": scrubInput,
+  "reorderable-list": reorderableList,
   "scroll-area": scrollArea,
   "search-tokens": searchTokens,
   select,
@@ -199,4 +208,7 @@ export const CONTROL_PAGES: Record<string, ControlPageModule> = {
   "segmented-control": segmentedControl,
   "tag-input": tagInput,
   "text-area": textArea,
+  "tree-view": treeView,
+  "virtual-grid": virtualGrid,
+  "virtual-list": virtualList,
 };

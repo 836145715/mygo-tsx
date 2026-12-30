@@ -77,6 +77,14 @@ import {
   HeadlessQuickPreview,
   HeadlessTaskCenter,
 } from "./panels/index";
+import {
+  HeadlessVirtualList,
+  HeadlessVirtualGrid,
+  HeadlessTreeView,
+  HeadlessBoxSelect,
+  HeadlessReorderableList,
+  HeadlessDataGrid,
+} from "./collections/index";
 
 export * from "./types";
 export * from "./controls/index";
@@ -87,6 +95,7 @@ export * from "./overlays/index";
 export * from "./display/index";
 export * from "./commands/index";
 export * from "./panels/index";
+export * from "./collections/index";
 
 export const Headless = {
   Button: HeadlessButton,
@@ -152,4 +161,10 @@ export const Headless = {
   FloatingPanel: HeadlessFloatingPanel,
   QuickPreview: HeadlessQuickPreview,
   TaskCenter: HeadlessTaskCenter,
+  VirtualList: HeadlessVirtualList,
+  VirtualGrid: HeadlessVirtualGrid,
+  TreeView: HeadlessTreeView,
+  BoxSelect: HeadlessBoxSelect,
+  ReorderableList: HeadlessReorderableList,
+  DataGrid: HeadlessDataGrid,
 };
