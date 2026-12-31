@@ -16,11 +16,10 @@ import (
 	"mygotsx/internal/visualaccept"
 )
 
-// Tier L3 (deep) acceptance: opt-in via MYGO_TSX_ACCEPT_DEEP=switch,slider
-// (or "all"). It captures only key states (default + hover/focus/active as
-// relevant) plus one mid motion frame and the final frame, composes them into
-// one contact sheet per component, compares against the external deep
-// reference baseline when MYGO_TSX_ACCEPT_BASELINE is set, and writes
+// Tier L3 (deep) acceptance: opt-in via MYGO_TSX_ACCEPT_DEEP=<component,...>
+// (or "all"). It captures light/dark key states plus motion frames, composes
+// them into one contact sheet per component, compares against the external
+// deep reference baseline when MYGO_TSX_ACCEPT_BASELINE is set, and writes
 // side-by-side images only for failures. Tier L1 (batch) is the default and
 // Tier L2 structural assertions run without screenshots.
 
@@ -67,9 +66,13 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 	if err != nil {
 		h.t.Fatalf("Load accept fixture: %v", err)
 	}
-	tt := ui.NewTester(func() { ins.Render() }, 420, 160)
-	h.t.Cleanup(func() { tt.Close() })
 	component := fmt.Sprint(props["component"])
+	height := float32(160)
+	if deepTallComponent(component) {
+		height = 200
+	}
+	tt := ui.NewTester(func() { ins.Render() }, 420, height)
+	h.t.Cleanup(func() { tt.Close() })
 	waitGallery(h.t, tt, ins, func() bool {
 		switch component {
 		case "switch":
@@ -87,6 +90,24 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 		case "radiogroup":
 			_, ok := tt.AccessByRole(ui.RoleRadioGroup, "Accept radio group")
 			return ok
+		case "text-input":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept text input")
+			return ok
+		case "search-input":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept search input")
+			return ok
+		case "password-input":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept password input")
+			return ok
+		case "text-area":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept text area")
+			return ok
+		case "number-input":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept number input")
+			return ok
+		case "decimal-input":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept decimal input")
+			return ok
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -95,6 +116,14 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 	tt.Frame()
 	tt.Frame()
 	return ins, tt
+}
+
+func deepTallComponent(component string) bool {
+	switch component {
+	case "text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input":
+		return true
+	}
+	return false
 }
 
 func settleAccept(tt *ui.Tester) {
@@ -955,7 +984,699 @@ func (h *acceptHarness) deepRadioGroup(theme string, dark bool) []deepCapture {
 	return out
 }
 
-var deepSupportedComponents = []string{"switch", "slider", "button", "checkbox", "radiogroup", "toggle"}
+func (h *acceptHarness) deepTextInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "text-input", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "text-input", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept text input")
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable || info.Value != "" {
+			t.Errorf("text-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("text-input Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("text-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("text-input invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "hello"))
+		waitAcceptText(t, tt, ins, "value: hello")
+		settleAccept(tt)
+		if info := field(tt); info.Value != "hello" {
+			t.Errorf("text-input filled ARIA = %+v", info)
+		}
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("text-input Tab focus failed before typing: %+v", info)
+		}
+		tt.Type("abc")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: abc")
+		if info := field(tt); info.Value != "abc" {
+			t.Errorf("text-input typed ARIA = %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "value: ")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("text-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSearchInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "search-input", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "search-input", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept search input")
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("search-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("search-input Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("search-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("search-input invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "tree"))
+		waitAcceptText(t, tt, ins, "search: tree")
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); !ok {
+			t.Errorf("search-input filled missing Clear button")
+		}
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "tree"))
+		waitAcceptText(t, tt, ins, "search: tree")
+		settleAccept(tt)
+		if err := tt.Click("Clear"); err != nil {
+			t.Fatalf("search-input Clear: %v", err)
+		}
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "search: ")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); ok {
+			t.Errorf("search-input Clear button still present after clear")
+		}
+		if info := field(tt); info.Value != "" {
+			t.Errorf("search-input cleared ARIA = %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("tree")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "search: tree")
+		if info := field(tt); info.Value != "tree" {
+			t.Errorf("search-input typed ARIA = %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "search: ")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("search-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepPasswordInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "password-input", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "password-input", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept password input")
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable || !info.Password {
+			t.Errorf("password-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("password-input Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("password-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("password-input invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "secret"))
+		waitAcceptText(t, tt, ins, "password: 6")
+		settleAccept(tt)
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("abc")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "password: 3")
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "password: 0")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("password-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "secret"))
+		waitAcceptText(t, tt, ins, "password: 6")
+		settleAccept(tt)
+		runAcceptMotion(tt, "reveal", func() {
+			if err := tt.Click("Show password"); err != nil {
+				t.Fatalf("password reveal click: %v", err)
+			}
+			tt.Frame()
+			waitGallery(t, tt, ins, func() bool {
+				info, ok := tt.AccessByRole(ui.RoleToggleButton, "Show password")
+				if !ok {
+					info, ok = tt.AccessByRole(ui.RoleButton, "Show password")
+				}
+				return ok && info.Checked
+			}, "password revealed")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("password-input reveal still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTextArea(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "text-area", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "text-area", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept text area")
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable || !info.Multiline {
+			t.Errorf("text-area default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("text-area Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("text-area disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("text-area invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "Draft notes"))
+		waitAcceptText(t, tt, ins, "text: Draft notes")
+		settleAccept(tt)
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("Draft")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Type("notes")
+		tt.Frame()
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleTextField, "Accept text area")
+			return ok && info.Value == "Draft\nnotes"
+		}, "text-area multiline value")
+		settleAccept(tt)
+		if info := field(tt); info.Value != "Draft\nnotes" {
+			t.Errorf("text-area multiline ARIA = %+v", info)
+		}
+		add(tt, "keyboard-multiline")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "text: ")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("text-area focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepNumberInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "number-input", "dark": dark, "value": 20}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "number-input", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept number input")
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable || info.Value != "20" {
+			t.Errorf("number-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		info := field(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("number-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("number-input invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		info := field(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type("42")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "number: 42")
+		if info := field(tt); info.Value != "42" {
+			t.Errorf("number-input typed ARIA = %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "number: 20")
+		settleAccept(tt)
+		info := field(tt)
+		runAcceptMotion(tt, "focus", func() { tt.ClickAt(info.Bounds.Center()) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("number-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDecimalInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "decimal-input", "dark": dark, "text": "49.50"}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "decimal-input", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Accept decimal input")
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable || info.Value != "49.50" {
+			t.Errorf("decimal-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("decimal-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("invalid", true))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		if info := field(tt); !info.Invalid {
+			t.Errorf("decimal-input invalid ARIA = %+v", info)
+		}
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", ""))
+		waitAcceptText(t, tt, ins, "amount: ")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type("75.50")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "amount: 75.50")
+		if info := field(tt); info.Value != "75.50" {
+			t.Errorf("decimal-input typed ARIA = %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		tt.Key(0, ui.KeyUp)
+		tt.Frame()
+		settleAccept(tt)
+		if info := field(tt); info.Value != "50.50" {
+			t.Errorf("decimal-input Up step did not reach 50.50: %+v", info)
+		}
+		add(tt, "keyboard-step")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("text", "49.50"))
+		waitAcceptText(t, tt, ins, "amount: 49.50")
+		settleAccept(tt)
+		info := field(tt)
+		runAcceptMotion(tt, "focus", func() { tt.ClickAt(info.Bounds.Center()) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("decimal-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+var deepSupportedComponents = []string{
+	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
+	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
+}
 
 func deepComponents(t *testing.T) []string {
 	t.Helper()
@@ -1009,6 +1730,18 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepToggle(theme, dark)
 			case "radiogroup":
 				themeCaptures = h.deepRadioGroup(theme, dark)
+			case "text-input":
+				themeCaptures = h.deepTextInput(theme, dark)
+			case "search-input":
+				themeCaptures = h.deepSearchInput(theme, dark)
+			case "password-input":
+				themeCaptures = h.deepPasswordInput(theme, dark)
+			case "text-area":
+				themeCaptures = h.deepTextArea(theme, dark)
+			case "number-input":
+				themeCaptures = h.deepNumberInput(theme, dark)
+			case "decimal-input":
+				themeCaptures = h.deepDecimalInput(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -1055,17 +1788,48 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
 				{"default", "disabled"}, {"default", "selected-beta"}, {"hover", "pressed"},
 			},
+			"text-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "filled"},
+			},
+			"search-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "filled"}, {"filled", "cleared"},
+			},
+			"password-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "filled"},
+			},
+			"text-area": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "filled"},
+			},
+			"number-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "keyboard-type"},
+			},
+			"decimal-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "invalid"}, {"default", "empty"}, {"default", "keyboard-type"},
+				{"default", "keyboard-step"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
 			animate bool
 		}{
-			"switch":     {{prefix: "toggle", animate: true}},
-			"slider":     {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
-			"button":     {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"checkbox":   {{prefix: "toggle", animate: true}},
-			"toggle":     {{prefix: "toggle", animate: true}},
-			"radiogroup": {{prefix: "select", animate: true}},
+			"switch":         {{prefix: "toggle", animate: true}},
+			"slider":         {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"button":         {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"checkbox":       {{prefix: "toggle", animate: true}},
+			"toggle":         {{prefix: "toggle", animate: true}},
+			"radiogroup":     {{prefix: "select", animate: true}},
+			"text-input":     {{prefix: "focus", animate: true}},
+			"search-input":   {{prefix: "focus", animate: true}},
+			"password-input": {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
+			"text-area":      {{prefix: "focus", animate: true}},
+			"number-input":   {{prefix: "focus", animate: true}},
+			"decimal-input":  {{prefix: "focus", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {

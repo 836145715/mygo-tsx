@@ -278,6 +278,26 @@ func BatchThresholds(section string) Thresholds {
 	}
 }
 
+// comparableTexts drops editor-value text entries that newer MyGo versions
+// include in Texts() while the beta.14 reference baseline only reports them
+// through AccessInfo.Value, so value text is compared via ARIA/fields instead.
+func comparableTexts(m Meta) []string {
+	values := map[string]bool{}
+	for _, a := range m.Access {
+		if v := NormalizeText(a.Value); v != "" {
+			values[v] = true
+		}
+	}
+	out := make([]string, 0, len(m.Texts))
+	for _, t := range m.Texts {
+		if values[NormalizeText(t)] {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // CompareVisual evaluates a full-gallery page pair on image metrics and text
 // overlap only (ARIA is intentionally left to structural assertions).
 func CompareVisual(ref, ours Snapshot, th Thresholds) Comparison {
@@ -290,7 +310,7 @@ func CompareVisual(ref, ours Snapshot, th Thresholds) Comparison {
 		Metrics:   ImageDiff(ref.Image, ours.Image),
 		ARIAEqual: true,
 	}
-	c.TextOverlap, c.RefOnlyTexts, c.OursOnlyText = TextOverlap(ref.Meta.Texts, ours.Meta.Texts)
+	c.TextOverlap, c.RefOnlyTexts, c.OursOnlyText = TextOverlap(comparableTexts(ref.Meta), comparableTexts(ours.Meta))
 	if len(c.RefOnlyTexts) > 20 {
 		c.RefOnlyTexts = c.RefOnlyTexts[:20]
 	}
@@ -314,7 +334,6 @@ func CompareVisual(ref, ours Snapshot, th Thresholds) Comparison {
 	}
 	c.Pass = len(c.Reasons) == 0
 	if c.Pass {
-		// Passing cases keep compact metrics only.
 		c.RefOnlyTexts = nil
 		c.OursOnlyText = nil
 	}
@@ -331,7 +350,7 @@ func Compare(ref, ours Snapshot, th Thresholds) Comparison {
 		OursFile:  ours.Meta.File,
 		Metrics:   ImageDiff(ref.Image, ours.Image),
 	}
-	c.TextOverlap, c.RefOnlyTexts, c.OursOnlyText = TextOverlap(ref.Meta.Texts, ours.Meta.Texts)
+	c.TextOverlap, c.RefOnlyTexts, c.OursOnlyText = TextOverlap(comparableTexts(ref.Meta), comparableTexts(ours.Meta))
 	c.ARIAEqual, c.ARIAProblems, c.BoundsDelta = ARIADiff(ref.Meta.Access, ours.Meta.Access)
 	if !c.Metrics.SizeMatch {
 		c.Reasons = append(c.Reasons, fmt.Sprintf("size mismatch ref=%dx%d ours=%dx%d", ref.Image.Bounds().Dx(), ref.Image.Bounds().Dy(), ours.Image.Bounds().Dx(), ours.Image.Bounds().Dy()))
