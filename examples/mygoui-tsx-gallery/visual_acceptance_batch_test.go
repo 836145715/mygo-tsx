@@ -144,6 +144,19 @@ func acceptExactTextCount(texts []string, want string) int {
 	return n
 }
 
+// acceptPageSummary returns the visible page summary text above the preview.
+// Waiting for it to change is a reliable page-switch signal: Related cards on
+// the previous page can repeat the next page's title, which makes a title-only
+// wait pass before the async navigation click has rendered the new page.
+func acceptPageSummary(tt *ui.Tester) string {
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleText && a.Bounds.W >= 400 && a.Bounds.Y >= 150 && a.Bounds.Y <= 260 && a.Name != "" && a.Name != "page-title" {
+			return a.Name
+		}
+	}
+	return ""
+}
+
 func TestVisualAcceptanceBatchL1(t *testing.T) {
 	baseline := os.Getenv("MYGO_TSX_ACCEPT_BASELINE")
 	if baseline == "" {
@@ -204,8 +217,10 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 			acceptWait(t, tt, ins, "section "+sec.id, func() bool { return tt.HasExactText(sec.filter) })
 			acceptWaitStable(t, tt, ins, "section "+sec.id)
 
+			pageIndex := 0
 			for _, grp := range sec.groups {
 				for _, page := range grp.pages {
+					pageIndex++
 					if _, ok := tt.Find("Clear filter"); ok {
 						if err := tt.Click("Clear filter"); err != nil {
 							t.Fatalf("clear filter: %v", err)
@@ -227,12 +242,19 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 						return navOK && clearOK
 					})
 					acceptWaitStable(t, tt, ins, "filter "+page.id)
+					prevSummary := acceptPageSummary(tt)
 					if err := tt.Click(navLabel); err != nil {
 						t.Fatalf("click %s (section %s): %v", navLabel, sec.id, err)
 					}
 					acceptWait(t, tt, ins, "page "+sec.id+"/"+page.id, func() bool {
 						_, titleOK := tt.Find("page-title")
-						return titleOK && acceptExactTextCount(tt.Texts(), page.title) >= 3
+						cur := acceptPageSummary(tt)
+						if !titleOK || cur == "" || acceptExactTextCount(tt.Texts(), page.title) < 3 {
+							return false
+						}
+						// The first page is already selected by the section tab;
+						// every later page must show a different summary.
+						return pageIndex == 1 || cur != prevSummary
 					})
 					acceptWaitStable(t, tt, ins, "page "+sec.id+"/"+page.id)
 					tt.Advance(220 * time.Millisecond)

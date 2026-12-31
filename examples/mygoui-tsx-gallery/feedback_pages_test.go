@@ -448,14 +448,36 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Daylight Surface") && tt.HasExactText("Midnight Surface") && tt.HasExactText("54%")
 		}, "image-compare mount")
-		if _, ok := tt.AccessByRole(ui.RoleSlider, "Compare position"); !ok {
+		handle, ok := tt.AccessByRole(ui.RoleSlider, "Before and after comparison")
+		if !ok {
 			t.Fatalf("image compare slider missing; access=%v", tt.AccessAll())
 		}
-		clickRole(t, tt, ins, ui.RoleSlider, "Compare position")
+		clickRole(t, tt, ins, ui.RoleSlider, "Before and after comparison")
 		tt.Key(0, ui.KeyHome)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0%") }, "image-compare home")
 		tt.Key(0, ui.KeyEnd)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("100%") }, "image-compare end")
+		tt.Key(ui.Shift, ui.KeyLeft)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("90%") }, "image-compare shift-left")
+		handle, ok = tt.AccessByRole(ui.RoleSlider, "Before and after comparison")
+		if !ok || handle.Now != 90 {
+			t.Fatalf("image compare handle after Shift+Left = %+v ok=%v", handle, ok)
+		}
+		tt.ClickCount(handle.Bounds.Center(), 2)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("50%") }, "image-compare double-click reset")
+		handle, ok = tt.AccessByRole(ui.RoleSlider, "Before and after comparison")
+		if !ok {
+			t.Fatalf("image compare handle missing after reset")
+		}
+		center := handle.Bounds.Center()
+		tt.Drag(center, ui.Point{X: center.X - 80, Y: center.Y})
+		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("50%") }, "image-compare drag handle")
+		handle, ok = tt.AccessByRole(ui.RoleSlider, "Before and after comparison")
+		if !ok || handle.Now >= 50 || handle.Now <= 0 {
+			t.Fatalf("image compare handle after drag = %+v ok=%v", handle, ok)
+		}
+		tt.ClickCount(handle.Bounds.Center(), 2)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("50%") }, "image-compare double-click after drag")
 		closeLabPage(t, ins, tt)
 	})
 }
