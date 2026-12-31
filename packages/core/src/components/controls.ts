@@ -99,7 +99,7 @@ export interface SliderAppearance {
   /** Tick colors. If specified, ticks appear at interior steps when there's room. */
   tickColor?: ColorToken;
   activeTickColor?: ColorToken;
-  /** Spring/curve for track value follow and native hover/press lift; omitted or undefined is immediate. */
+  /** Spring/curve for native hover/press lift; omitted or undefined is immediate. Value changes always snap to the new position like mygoui. */
   motion?: AnimationSpec;
   /** Additional radius on native hover/press; disabled under reduced motion. */
   hoverLift?: number;

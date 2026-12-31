@@ -205,6 +205,16 @@ func (h *acceptHarness) deepSwitch(theme string, dark bool) []deepCapture {
 		snap := h.capture(tt, "switch", theme, state)
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: snap})
 	}
+	motion := func(tt *ui.Tester, prefix string, trigger func()) {
+		trigger()
+		tt.Frame()
+		for i, tick := range visualaccept.MotionTicks {
+			if i > 0 {
+				visualaccept.Step(tt, tick.After-visualaccept.MotionTicks[i-1].After)
+			}
+			add(tt, visualaccept.MotionState(prefix, tick.Label))
+		}
+	}
 
 	// default (checked on)
 	{
@@ -257,25 +267,67 @@ func (h *acceptHarness) deepSwitch(theme string, dark bool) []deepCapture {
 		add(tt, "focus-visible")
 		h.close(ins, tt)
 	}
-	// one mid motion frame + final frame for the toggle spring.
+	// disabled
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "switch: on")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleSwitch, "Accept switch"); !info.Disabled {
+			t.Errorf("switch disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	// checked-off
+	{
+		ins, tt := h.mount(extra("initial", "off"))
+		waitAcceptText(t, tt, ins, "switch: off")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleSwitch, "Accept switch"); info.Checked {
+			t.Errorf("checked-off switch ARIA = %+v", info)
+		}
+		add(tt, "checked-off")
+		h.close(ins, tt)
+	}
+	// keyboard Enter/Space toggle
+	for _, k := range []struct {
+		state string
+		key   ui.Key
+	}{{"keyboard-space", ui.KeySpace}, {"keyboard-enter", ui.KeyEnter}} {
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "switch: on")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleSwitch, "Accept switch"); !info.Focused {
+			t.Errorf("switch Tab focus failed before %s: %+v", k.state, info)
+		}
+		tt.Key(0, k.key)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "switch: off")
+		if info := requireAccess(t, tt, ui.RoleSwitch, "Accept switch"); info.Checked {
+			t.Errorf("switch %s did not toggle off: %+v", k.state, info)
+		}
+		settleAccept(tt)
+		add(tt, k.state)
+		h.close(ins, tt)
+	}
+	// toggle spring: 0/50/100/200/300ms + settled end frame.
 	{
 		ins, tt := h.mount(base)
 		waitAcceptText(t, tt, ins, "switch: on")
 		settleAccept(tt)
 		info := requireAccess(t, tt, ui.RoleSwitch, "Accept switch")
 		center := info.Bounds.Center()
-		tt.ClickAt(center)
-		tt.Frame()
-		waitAcceptText(t, tt, ins, "switch: off")
-		tt.MoveTo(ui.Point{X: 4, Y: 4})
-		tt.Frame()
-		visualaccept.Step(tt, 100*time.Millisecond)
-		add(tt, "toggle-100ms")
-		visualaccept.Step(tt, 1100*time.Millisecond)
+		motion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "switch: off")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		})
 		if tt.Animating() {
 			t.Errorf("switch toggle still animating at 1200ms")
 		}
-		add(tt, "toggle-end")
 		h.close(ins, tt)
 	}
 	return out
@@ -284,10 +336,25 @@ func (h *acceptHarness) deepSwitch(theme string, dark bool) []deepCapture {
 func (h *acceptHarness) deepSlider(theme string, dark bool) []deepCapture {
 	t := h.t
 	base := map[string]any{"component": "slider", "dark": dark, "value": 50}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "slider", "dark": dark, "value": 50}
+		m[k] = v
+		return m
+	}
 	var out []deepCapture
 	add := func(tt *ui.Tester, state string) {
 		snap := h.capture(tt, "slider", theme, state)
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: snap})
+	}
+	motion := func(tt *ui.Tester, prefix string, trigger func()) {
+		trigger()
+		tt.Frame()
+		for i, tick := range visualaccept.MotionTicks {
+			if i > 0 {
+				visualaccept.Step(tt, tick.After-visualaccept.MotionTicks[i-1].After)
+			}
+			add(tt, visualaccept.MotionState(prefix, tick.Label))
+		}
 	}
 	{
 		ins, tt := h.mount(base)
@@ -339,21 +406,82 @@ func (h *acceptHarness) deepSlider(theme string, dark bool) []deepCapture {
 		add(tt, "focus-visible")
 		h.close(ins, tt)
 	}
-	// one mid motion frame + final frame for the hover lift spring.
+	// disabled
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "value: 50")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); !info.Disabled {
+			t.Errorf("slider disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	// keyboard path: Tab -> End -> Home -> Right -> End, then settle.
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 50")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); !info.Focused {
+			t.Errorf("slider Tab focus failed: %+v", info)
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: 100")
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); info.Now != 100 {
+			t.Errorf("slider End = %+v", info)
+		}
+		tt.Key(0, ui.KeyHome)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: 0")
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); info.Now != 0 {
+			t.Errorf("slider Home = %+v", info)
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: 1")
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); info.Now != 1 {
+			t.Errorf("slider Right = %+v", info)
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: 100")
+		settleAccept(tt)
+		add(tt, "keyboard-end")
+		h.close(ins, tt)
+	}
+	// hover lift spring: 0/50/100/200/300ms + settled end frame.
 	{
 		ins, tt := h.mount(base)
 		waitAcceptText(t, tt, ins, "value: 50")
 		settleAccept(tt)
 		info := requireAccess(t, tt, ui.RoleSlider, "Accept slider")
-		tt.MoveTo(info.Bounds.Center())
-		tt.Frame()
-		visualaccept.Step(tt, 100*time.Millisecond)
-		add(tt, "hover-lift-100ms")
-		visualaccept.Step(tt, 1100*time.Millisecond)
+		motion(tt, "hover-lift", func() {
+			tt.MoveTo(info.Bounds.Center())
+		})
 		if tt.Animating() {
 			t.Errorf("slider hover-lift still animating at 1200ms")
 		}
-		add(tt, "hover-lift-end")
+		h.close(ins, tt)
+	}
+	// value jump: reference snaps the thumb immediately (no position tween),
+	// while the fixed sample frames still record the settled state.
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 50")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		motion(tt, "value-jump", func() {
+			tt.Key(0, ui.KeyEnd)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "value: 100")
+		})
+		if info := requireAccess(t, tt, ui.RoleSlider, "Accept slider"); info.Now != 100 {
+			t.Errorf("slider End did not jump to 100: %+v", info)
+		}
 		h.close(ins, tt)
 	}
 	return out
@@ -417,32 +545,50 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 		}
 		t.Logf("contact sheet %s: %s", component, sheetPath)
 		h.compareDeep(component, captures)
-		// Cheap self gates: pressed/focus/hover states must differ from default.
+		// State-distinctness and motion gates across the full captured matrix.
 		byState := map[string]visualaccept.Snapshot{}
 		for _, c := range captures {
 			byState[c.Theme+"/"+c.State] = c.Snap
 		}
+		statePairs := map[string][][2]string{
+			"switch": {
+				{"checked-off", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "checked-off"}, {"hover", "pressed"},
+			},
+			"slider": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"hover", "pressed"},
+			},
+		}
+		motions := map[string][]struct {
+			prefix  string
+			animate bool
+		}{
+			"switch": {{prefix: "toggle", animate: true}},
+			"slider": {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+		}
 		for _, theme := range []string{"light", "dark"} {
-			base := byState[theme+"/default"]
-			for _, state := range []string{"hover", "pressed", "focus-visible"} {
+			for _, pair := range statePairs[component] {
 				g := visualaccept.StateDistinctGate(
-					fmt.Sprintf("deep:state:%s:%s:%s!=default", component, theme, state), base, byState[theme+"/"+state])
+					fmt.Sprintf("state:%s:%s:%s!=%s", component, theme, pair[1], pair[0]),
+					byState[theme+"/"+pair[0]], byState[theme+"/"+pair[1]])
 				h.report.Gates = append(h.report.Gates, g)
 				if !g.Pass {
 					t.Errorf("deep state gate failed: %s (%s)", g.Name, g.Detail)
 				}
 			}
-			midState := "toggle-100ms"
-			if component == "slider" {
-				midState = "hover-lift-100ms"
-			}
-			mid := byState[theme+"/"+midState]
-			end := byState[theme+"/"+midState[:len(midState)-len("100ms")]+"end"]
-			g := visualaccept.StateDistinctGate(
-				fmt.Sprintf("deep:motion:%s:%s:mid!=end", component, theme), mid, end)
-			h.report.Gates = append(h.report.Gates, g)
-			if !g.Pass {
-				t.Errorf("deep motion gate failed: %s", g.Detail)
+			for _, m := range motions[component] {
+				frames := map[string]visualaccept.Snapshot{}
+				for _, tick := range visualaccept.MotionTicks {
+					state := visualaccept.MotionState(m.prefix, tick.Label)
+					frames[state] = byState[theme+"/"+state]
+				}
+				g, res := visualaccept.MotionGate(component, theme, m.prefix, frames, m.animate)
+				h.report.Motions = append(h.report.Motions, res)
+				h.report.Gates = append(h.report.Gates, g)
+				if !g.Pass {
+					t.Errorf("deep motion gate failed: %s (%s)", g.Name, g.Detail)
+				}
 			}
 		}
 	}
