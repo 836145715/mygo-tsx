@@ -150,7 +150,13 @@ const t = Palette(false, "Violet");
 </HeadlessToggle>
 ```
 
-Headless 层保留 `checked`/`value`/`defaultChecked`/`onChange`、`disabled`、`style`、受控信号写回、`role`/`checked`/`mixed`/`orientation`/`focusGroup` 等行为语义；`HeadlessCheckboxGroup`/`HeadlessSlider` 默认不带固定外观（通过 `renderParent/renderItem` 与 `style/controlStyle/labelStyle/valueStyle` 定制）。
+Headless 层保留受控信号写回、键盘与无障碍语义。`HeadlessCheckboxGroup` 可用 `renderParent` / `renderItem` 自定义内容。单滑块 `HeadlessSlider` 和 `UIArcSlider` 共用原生交互；`UIArcRangeSlider` 复用核心 `RangeSlider` 的双手柄拖拽、独立按键焦点和区间写回。用 `sliderAppearance` 配置绘制，用 `style` / `controlStyle` / `labelStyle` / `valueStyle` 控制布局和文本。例如，同一套行为可用于紧凑横向控制条和竖向增益滑块：
+
+```tsx
+<HeadlessSlider label="Gain" orientation="vertical" defaultValue={50} step={10}
+  showLabel={false} showValue={false} style={{ w: 40, h: 160 }}
+  sliderAppearance={{ trackSize: 8, thumbSize: 16, thumbRadius: 3, thumbColor: "accent" }} />
+```
 
 ## Controls、30 个新组件与 Gallery（2026-12-28 扩充）
 

@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"fmt"
+	"math"
 )
 
 func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev uint64, fail func(string) error) (bool, error) {
@@ -93,6 +94,13 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 				return true, fail(fmt.Sprintf("expected string, got %T", value))
 			}
 			return true, nil
+		case "RangeSlider":
+			v, err := decodeSliderInterval(value)
+			if err != nil {
+				return true, fail(err.Error())
+			}
+			a.propSignal(rec, key).Set(v)
+			return true, nil
 		case "Slider":
 			f, ok := propFloatAny(value)
 			if !ok {
@@ -105,12 +113,12 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 			return true, fail("value prop is not supported on this component")
 		}
 	case "min", "max", "step":
-		if rec.Type != "Slider" {
-			return true, fail(key + " prop is only supported on Slider")
+		if rec.Type != "Slider" && rec.Type != "RangeSlider" {
+			return true, fail(key + " prop is only supported on sliders")
 		}
 		f, ok := propFloatAny(value)
-		if !ok {
-			return true, fail(fmt.Sprintf("expected number, got %T", value))
+		if !ok || math.IsNaN(f) || math.IsInf(f, 0) || (key == "step" && f < 0) {
+			return true, fail(key + " expects a finite number (step must be nonnegative)")
 		}
 		sig := a.propSignal(rec, key)
 		sig.Set(f)

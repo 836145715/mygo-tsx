@@ -59,8 +59,8 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 		}
 		return true, nil
 	case ariaKindPositiveNumber:
-		if rec.Type == "Slider" {
-			return false, nil // native Slider handles its own step prop
+		if rec.Type == "Slider" || rec.Type == "RangeSlider" {
+			return false, nil // sliders handle their own step prop
 		}
 		f, ok := propFloatAny(value)
 		if !ok || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
@@ -204,7 +204,7 @@ func (a *Adapter) applyAriaBindings(rec *NodeRecord, el ui.Element) ui.Element {
 		sig := a.propSignal(rec, "valueText")
 		el = el.Value(func() string { return propStringAny(sig.Get()) })
 	}
-	if _, ok := rec.props["step"]; ok && rec.Type != "Slider" {
+	if _, ok := rec.props["step"]; ok && rec.Type != "Slider" && rec.Type != "RangeSlider" {
 		if f, ok := propFloatAny(rec.props["step"]); ok {
 			el = el.Step(f)
 		}

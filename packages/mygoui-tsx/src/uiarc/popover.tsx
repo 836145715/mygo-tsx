@@ -36,7 +36,7 @@ export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
     return anchorLabel();
   };
   const panelStyle = mergeStyle(
-    (): StyleSpec => arcPopoverFace(t(), { minW: 180, maxW: 320 }),
+    (): StyleSpec => arcPopoverFace(t()),
     props.style
   );
   const triggerStyle = mergeStyle(

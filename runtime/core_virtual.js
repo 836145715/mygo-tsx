@@ -1324,6 +1324,9 @@ function RadioBase(props = {}) {
 function Slider(props = {}) {
   return host("Slider", { ...props });
 }
+function RangeSlider(props = {}) {
+  return host("RangeSlider", { ...props });
+}
 
 // packages/core/src/components/overlays.ts
 function PopoverBase(props = {}) {
@@ -2800,7 +2803,8 @@ function resyncControlledProps(node, controlledGetters, payload) {
       continue;
     }
     if (v === void 0) v = null;
-    if (hasValue && Object.is(v, eventValue)) {
+    const sameInterval = node.type === "RangeSlider" && key === "value" && Array.isArray(v) && Array.isArray(eventValue) && v.length === 2 && eventValue.length === 2 && v[0] === eventValue[0] && v[1] === eventValue[1];
+    if (hasValue && (Object.is(v, eventValue) || sameInterval)) {
       node.updateMirror(key, v);
       continue;
     }
@@ -4300,6 +4304,7 @@ function __mountComponent(app, props) {
   }
 }
 function __dispatchEvent(cbId, payloadJson) {
+  let result;
   try {
     const fn = getCallback(Number(cbId));
     if (!fn) return void 0;
@@ -4309,11 +4314,14 @@ function __dispatchEvent(cbId, payloadJson) {
     } catch (_) {
       payload = {};
     }
-    return fn(payload);
+    result = fn(payload);
   } catch (err) {
     reportError(err);
     return void 0;
+  } finally {
+    flushOps();
   }
+  return result;
 }
 function __flushForTests() {
   flushDirtyEffectsForTests();
@@ -5321,6 +5329,7 @@ export {
   Progress,
   RadioBase,
   RadioGroup,
+  RangeSlider,
   RichText,
   Row,
   ScrollView,

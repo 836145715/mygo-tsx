@@ -68,6 +68,8 @@ export default function App() {
 | `Select` | `options: string[]`、`value`、`onChange` | `ui.Select` 下拉选择 |
 | `ComboboxBase` | `options`、`value`、`onChange`、`placeholder` | `ui.ComboboxBase` 文本输入 + 选项弹层 |
 | `Toggle` `Checkbox` `Switch` | `checked`（别名 `value`）、`onChange`、`label` | 原生开关/复选框 |
+| `Slider` | `value`、`min`/`max`、`step`、`orientation`、`sliderAppearance`、`onChange` | 原生拖拽、键盘和无障碍；TSX 可自定义轨道、滑块和刻度 |
+| `RangeSlider` | `value: [low, high]`、`min`/`max`、`step`、`sliderAppearance`、`onChange` | 原生双手柄水平滑杆，两个焦点停靠点和区间值 |
 | `Icon` | `svg: string`（SVG 标记，`ui.ParseSVG`） | `ui.Icon` 继承文字颜色 |
 | `Image` | `src`（`data:` URL 或原始 SVG 标记；不读本地路径）、`fit` | `ui.Image` |
 | `Svg` | `svg`（别名 `content` / `src`）、`fit` | 原生 SVG 渲染（`ui.ParseSVG` + `ui.Image`），保留 SVG 自身颜色 |
@@ -77,6 +79,8 @@ export default function App() {
 | `Spinner` | `style` 尺寸（`w/h`）与颜色（`fg`）、`label` | 原生 `ui.Spinner()` 不确定进度指示，持续旋转在 Go 原生层完成（无 JS 帧循环）；无头可用 `tt.Advance` 验证 |
 | `Divider` | — | `ui.Divider()` |
 | `Progress` | `value: 0..1`（负数表示不确定进度） | `ui.ProgressBar` |
+
+`Slider.sliderAppearance` 和 `RangeSlider.sliderAppearance` 接受对象或响应式 getter，可配置 `trackSize`、`thumbSize`、`thumbRadius`、轨道/填充/滑块颜色、滑块边框及阴影、刻度颜色，以及 `motion`、`hoverLift`、`pressedLift`；`motion` 同时驱动滑块随数值变化和悬停/按压抬升，减弱动效时立即到位。使用此属性时，运行时为滑动方向保留半个滑块尺寸的内边距；需要外层边框时可用容器包裹滑杆。`onChange` 提供数值变化，原生侧直接处理拖拽绘制。双滑块键控顺序为 low → high，Tab 可在两个手柄间移动；任意 TSX 滑块插槽仍不属于此属性的范围。
 
 ### 叠加、菜单与快捷键
 

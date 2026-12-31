@@ -34,6 +34,7 @@ import {
   RadioGroup,
   RadioBase,
   Slider,
+  RangeSlider,
   Icon,
   Image,
   Svg,
@@ -536,6 +537,7 @@ function reset() {
           RadioBase({ value: "a", label: "A", children: Text({ children: "A" }) }),
         ] }),
         Slider({ label: "Level", value: count, min: 0, max: 10, step: 1, onChange: () => {} }),
+        RangeSlider({ label: "Span", value: [1, 5], min: 0, max: 10, step: 1, onChange: () => {} }),
         Icon({ svg: "<svg/>" }),
         Image({ src: "data:image/png;base64,AA==", fit: "cover" }),
         Badge({ children: () => "badge-" + count.get() }),
@@ -560,7 +562,7 @@ function reset() {
   const types = new Set(creates.map((o) => o.type));
   for (const name of [
     "Grid", "Split", "Tabs", "Sidebar", "List", "Table", "Tree", "Select",
-    "Toggle", "ToggleBase", "CheckboxBase", "SwitchBase", "RadioGroup", "RadioBase", "Slider",
+    "Toggle", "ToggleBase", "CheckboxBase", "SwitchBase", "RadioGroup", "RadioBase", "Slider", "RangeSlider",
     "Icon", "Image", "Badge", "Divider", "Progress", "ButtonBase",
     "TabsBase", "ComboboxBase", "Popover", "PopoverBase", "Dialog", "DialogBase",
     "Menu", "Toast", "Shortcut", "ThemeProvider",
@@ -575,6 +577,8 @@ function reset() {
   assert.equal(checkboxBase.props.checked, 2);
   const slider = creates.find((o) => o.type === "Slider");
   assert.equal(slider.props.value, 2);
+  const rangeSlider = creates.find((o) => o.type === "RangeSlider");
+  assert.deepEqual(rangeSlider.props.value, [1, 5]);
   const radioBase = creates.find((o) => o.type === "RadioBase");
   assert.equal(radioBase.props.value, "a");
   const popover = creates.find((o) => o.type === "Popover");
@@ -763,7 +767,6 @@ function reset() {
   // Changing the signal to the same old value schedules no effect; the core
   // must still resync the native control with an explicit writeback.
   __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "changed", nativeSeq: 1 }));
-  __flushForTests();
   assert.equal(value.get(), "keep");
   const back = ops.find((o) => o.op === "setProp" && o.key === "value");
   assert.ok(back, "rejected controlled change must write back");
@@ -774,7 +777,6 @@ function reset() {
   // writeback answers that revision.
   ops.length = 0;
   __dispatchEvent(changeEvent.cbId, JSON.stringify({ type: "change", target: changeEvent.id, value: "changed2", nativeSeq: 2 }));
-  __flushForTests();
   const back2 = ops.find((o) => o.op === "setProp" && o.key === "value");
   assert.ok(back2 && back2.value === "keep" && back2.rev === 2);
 
@@ -795,6 +797,28 @@ function reset() {
   assert.equal(raw.get(), "ABC");
   const transformed = ops.find((o) => o.op === "setProp" && o.key === "value");
   assert.ok(transformed && transformed.value === "ABC" && transformed.rev === 1);
+
+  // Range endpoints compare by value: unchanged [low, high] skips the native
+  // writeback, but a rejection of a proposed interval restores both endpoints.
+  reset();
+  const span = signal([20, 80]);
+  function Range() {
+    return RangeSlider({
+      label: "Price",
+      value: () => span.get(),
+      onChange: () => span.set([20, 80]),
+    });
+  }
+  __mountComponent(Range);
+  const rangeEvent = ops.find((o) => o.op === "addEvent" && o.event === "change");
+  assert.ok(rangeEvent);
+  ops.length = 0;
+  __dispatchEvent(rangeEvent.cbId, JSON.stringify({ type: "change", target: rangeEvent.id, value: [20, 80], nativeSeq: 1 }));
+  assert.equal(ops.filter((o) => o.op === "setProp" && o.key === "value").length, 0);
+  __dispatchEvent(rangeEvent.cbId, JSON.stringify({ type: "change", target: rangeEvent.id, value: [45, 90], nativeSeq: 2 }));
+  const restored = ops.find((o) => o.op === "setProp" && o.key === "value");
+  assert.deepEqual(restored.value, [20, 80]);
+  assert.equal(restored.rev, 2);
 }
 
 // ---------------------------------------------------------------------------

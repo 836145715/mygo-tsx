@@ -22,7 +22,7 @@ var pageSummaries = map[string]string{
 	"nav-toggle":         "Keep an action pressed until it is activated again.",
 	"nav-toggle-group":   "Flush multi-select toolbar group with joined rounded corners for adjacent active items.",
 	"nav-radio-group":    "Mutually exclusive choice list supporting compact inline rows or bordered option containers.",
-	"nav-slider":         "Custom-drawn 6px tracks, 22px circular thumbs with 3-layer ring shadows, RangeSlider, and Stepper.",
+	"nav-slider":         "A native single-thumb slider with a custom track, thumb, label, and live value.",
 	"nav-toolbar":        "Group actions and toggles into a keyboard-navigable row.",
 }
 
@@ -450,24 +450,27 @@ func TestGalleryHeadless(t *testing.T) {
 	// ------------------------------------------------------------------
 	// 8. Slider: keyboard steps, Home/End, pointer press and signal update.
 	openPage(t, tt, ins, "nav-slider")
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 65%") }, "slider initial")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("65%") }, "slider initial")
 	saveGalleryPng(t, tt, "gallery-slider-light.png")
 	slider, ok := tt.AccessByRole(ui.RoleSlider, "Volume")
 	if !ok {
 		t.Fatalf("slider role/name missing; access=%v", tt.AccessAll())
 	}
+	if b := slider.UnclippedBounds; b.H != 36 || b.W <= 0 || b.W > 340 {
+		t.Fatalf("headless slider geometry = %+v, want 36 high and at most 340 wide inside padding", b)
+	}
 	if err := tt.Focus("Volume"); err != nil {
 		t.Fatalf("Focus slider: %v", err)
 	}
 	tt.Key(0, ui.KeyRight)
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 66%") }, "slider Right")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("66%") }, "slider Right")
 	tt.Key(0, ui.KeyEnd)
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 100%") }, "slider End")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("100%") }, "slider End")
 	tt.Key(0, ui.KeyHome)
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 0%") }, "slider Home")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0%") }, "slider Home")
 	slider, _ = tt.AccessByRole(ui.RoleSlider, "Volume")
 	tt.ClickAt(ui.Point{X: slider.Bounds.X + slider.Bounds.W/2, Y: slider.Bounds.Center().Y})
-	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("volume: 50%") }, "slider pointer press")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("50%") }, "slider pointer press")
 	// step and format functions validated by direct key/pointer input.
 
 	// ------------------------------------------------------------------
@@ -796,7 +799,7 @@ func TestGalleryHeadless(t *testing.T) {
 		{"nav-toggle", "toggle: on"},
 		{"nav-toggle-group", "view: List"},
 		{"nav-radio-group", "digest: Daily digest"},
-		{"nav-slider", "volume: 50%"},
+		{"nav-slider", "50%"},
 		{"nav-toolbar", "format: bold, on / italic, off"},
 	}
 	for _, cp := range controlPages {
@@ -1085,6 +1088,37 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return hasAnyTextContaining(tt, "Volume: 64%") && tt.HasExactText("Slider & Range")
 	}, "UIArc mapped Slider preview")
+	master, ok := tt.AccessByRole(ui.RoleSlider, "Master volume")
+	if !ok || master.UnclippedBounds.H != 28 || master.Min != 0 || master.Max != 100 || master.Step != 1 || master.Now != 64 {
+		t.Fatalf("UIArc master slider = %+v (found=%t), want height 28 and native range 0..100, step 1, value 64", master, ok)
+	}
+	if err := tt.Focus("Master volume"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyRight)
+	waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Volume: 65%") }, "UIArc slider native keyboard step")
+	lowEnd, lowOK := tt.AccessByRole(ui.RoleSlider, "Price range minimum")
+	highEnd, highOK := tt.AccessByRole(ui.RoleSlider, "Price range maximum")
+	if !lowOK || !highOK || lowEnd.Now != 25 || highEnd.Now != 75 || lowEnd.Step != 1 || highEnd.UnclippedBounds.H != 28 {
+		t.Fatalf("UIArc range endpoints = (%+v, %+v), found = (%t, %t)", lowEnd, highEnd, lowOK, highOK)
+	}
+	if err := tt.Focus("Price range minimum"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyRight)
+	waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Volume: 65% · Range: $26–$75") }, "UIArc range keyboard step")
+	stepper, ok := tt.AccessByRole(ui.RoleStepper, "Volume stepper")
+	if !ok || !stepper.Focusable || stepper.Step != 5 || stepper.Min != 0 || stepper.Max != 100 || stepper.Now != 65 {
+		t.Fatalf("UIArc stepper = %+v, found=%t", stepper, ok)
+	}
+	if err := tt.Focus("Volume stepper"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyUp)
+	waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Volume: 70% · Range: $26–$75") }, "UIArc stepper keyboard step")
+	stepBounds := stepper.Bounds
+	tt.ClickAt(ui.Point{X: stepBounds.X + stepBounds.W - 10, Y: stepBounds.Center().Y})
+	waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Volume: 75% · Range: $26–$75") }, "UIArc stepper button step")
 
 	// Headless page selection survives section round-trips.
 	if err := tt.Click("tab-Headless"); err != nil {

@@ -680,7 +680,8 @@
       "valid": 1,
       "invalid": 0,
       "invalidByComponent": {
-        "Slider": "x"
+        "Slider": "x",
+        "RangeSlider": -1
       }
     }
   ]

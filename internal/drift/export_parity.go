@@ -787,6 +787,7 @@ var coreDeclarationOnlyTypes = []string{
 	"SidebarProps",
 	"SidebarSection",
 	"SliderProps",
+	"RangeSliderProps",
 	"SpinnerProps",
 	"SplitProps",
 	"SpringOptionsSpec",

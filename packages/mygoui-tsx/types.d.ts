@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -531,6 +531,8 @@ export interface HeadlessSliderProps {
   max?: number;
   step?: number;
   orientation?: "horizontal" | "vertical";
+  /** Native track/thumb appearance; pointer and keyboard behavior stay native. */
+  sliderAppearance?: Reactive<SliderAppearance | undefined>;
   format?: (value: number) => string;
   showValue?: boolean;
   showLabel?: boolean;
@@ -3144,6 +3146,7 @@ export interface UIArcRangeSliderProps {
   min?: number;
   max?: number;
   step?: number;
+  sliderAppearance?: Reactive<SliderAppearance | undefined>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;

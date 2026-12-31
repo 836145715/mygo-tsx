@@ -492,7 +492,7 @@
     },
     {
       "name": "value",
-      "ts": "Reactive<string> | Reactive<number> | Reactive<boolean>",
+      "ts": "Reactive<string> | Reactive<number> | Reactive<boolean> | Reactive<SliderInterval>",
       "kind": "dynamicSignal",
       "handler": "applyPrimitiveProp",
       "binding": "rec.value/rec.selected/rec.num/rec.checked by component",
@@ -513,6 +513,7 @@
         "RadioGroup": "a",
         "RadioBase": "a",
         "Slider": 0.5,
+        "RangeSlider": [25, 75],
         "Progress": 0.5
       },
       "invalidByComponent": {
@@ -528,6 +529,7 @@
         "RadioGroup": 1,
         "RadioBase": 1,
         "Slider": "x",
+        "RangeSlider": [75, 25],
         "Progress": "x"
       },
       "validRejectedByComponent": {
@@ -557,6 +559,17 @@
       "validation": "number",
       "valid": 100,
       "invalid": "x"
+    },
+    {
+      "name": "sliderAppearance",
+      "ts": "Reactive<SliderAppearance>",
+      "kind": "customHandler",
+      "handler": "applySliderAppearance",
+      "binding": "validated slider appearance signal -> native painter and track inset",
+      "mygoAPI": "ui.SliderBase / ui.Painter",
+      "validation": "sliderAppearance",
+      "valid": {"trackSize": 6, "thumbSize": 18},
+      "invalid": {"thumbSize": -1}
     },
     {
       "name": "size",
@@ -1383,8 +1396,13 @@
         "value",
         "min",
         "max",
-        "step"
+        "step",
+        "sliderAppearance"
       ]
+    },
+    {
+      "name": "RangeSlider",
+      "extra": ["value", "min", "max", "step", "sliderAppearance"]
     },
     {
       "name": "Icon",

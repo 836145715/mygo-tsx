@@ -1013,15 +1013,24 @@ function clickNode(node) {
   assert.equal(created("ButtonBase", (o) => resolved(o.props.label) === "Clear uploads"), undefined);
 }
 
-// Stepper: 36px shell, 34px cells, 1px divider, bounds.
+// Stepper: focusable native-style stepper with arrow/Home/End keys, 36px shell,
+// 34px cells and 1px divider.
 {
   reset();
   const value = signal(3);
   __mountComponent(() =>
     UIArcStepper({ label: "Stepper", value, min: 0, max: 5, step: 2 })
   );
-  const shell = created("Row", (o) => o.props.role === "group" && resolved(o.props.label) === "Stepper");
+  const shell = created("Row", (o) => o.props.role === "stepper" && resolved(o.props.label) === "Stepper");
   assert.ok(shell);
+  assert.equal(shell.props.focusable, true);
+  assert.equal(shell.props.step, 2);
+  assert.deepEqual(resolved(shell.props.range), { min: 0, max: 5, now: 3 });
+  const shellKey = eventFor(shell, "keydown");
+  assert.ok(shellKey);
+  __dispatchEvent(shellKey.cbId, JSON.stringify({ type: "keydown", target: shell.id, key: "right", mods: [] }));
+  __flushForTests();
+  assert.equal(value.get(), 5, "root arrow key steps within bounds");
   const ss = styleOf(shell);
   assert.equal(ss.h, 36);
   assert.equal(ss.radius, 12);
@@ -1041,7 +1050,7 @@ function clickNode(node) {
   assert.equal(value.get(), 3);
 }
 
-// RangeSlider: draw layers include track, interval fill and two 22px thumbs.
+// RangeSlider: the native node owns input and reports both endpoints together.
 {
   reset();
   const low = signal(20);
@@ -1049,24 +1058,22 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcRangeSlider({ label: "Range", low, high, min: 0, max: 100, step: 1 })
   );
-  const root = created("Draw", (o) => o.props.role === "slider");
+  const root = created("RangeSlider");
   assert.ok(root);
   const rs = styleOf(root);
   assert.equal(rs.h, 28);
-  const layers = typeof root.props.layers === "function" ? root.props.layers() : root.props.layers;
-  const fills = layers.filter((l) => l.shape === "rect");
-  assert.equal(fills.length, 2);
-  assert.equal(fills[0].fill, tk.control.track);
-  assert.equal(fills[1].fill, tk.control.fill);
-  assert.equal(Math.round(fills[1].x * 100), 20);
-  assert.equal(Math.round(fills[1].w * 100), 60);
-  const thumbs = layers.filter((l) => l.shape === "circle" && l.shadow);
-  assert.equal(thumbs.length, 2);
-  const keyEv = eventFor(root, "keydown");
-  assert.ok(keyEv);
-  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "right" }));
+  assert.deepEqual(root.props.value, [20, 80]);
+  assert.equal(root.props.sliderAppearance.trackColor, tk.control.track);
+  assert.equal(root.props.sliderAppearance.thumbSize, 22);
+  assert.equal(root.props.sliderAppearance.thumbShadow.length, 3);
+  assert.equal(eventFor(root, "keydown"), undefined);
+  assert.equal(eventFor(root, "pointermove"), undefined);
+  const change = eventFor(root, "change");
+  assert.ok(change);
+  __dispatchEvent(change.cbId, JSON.stringify({ type: "change", target: root.id, value: [21, 80], nativeSeq: 1 }));
   __flushForTests();
   assert.equal(low.get(), 21);
+  assert.equal(high.get(), 80);
 }
 
 // DecimalInput keeps exact BigInt values beyond float precision.

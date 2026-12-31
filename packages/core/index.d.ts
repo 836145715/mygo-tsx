@@ -850,13 +850,28 @@ export interface RadioBaseProps extends CommonProps {
   children?: unknown;
 }
 
+import type { SliderAppearance, SliderInterval } from "./src/components/controls";
+export type { SliderAppearance, SliderInterval };
+
 export interface SliderProps extends CommonProps {
   value?: Reactive<number>;
   min?: Reactive<number>;
   max?: Reactive<number>;
   step?: Reactive<number>;
   orientation?: "horizontal" | "vertical";
+  /** Customize the native track and thumb. The track axis is inset by half the thumb size. */
+  sliderAppearance?: Reactive<SliderAppearance | undefined>;
   onChange?: (event: EventPayload<number>) => void;
+}
+
+/** Horizontal interval slider with two separately focusable thumbs. */
+export interface RangeSliderProps extends CommonProps {
+  value?: Reactive<SliderInterval>;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  sliderAppearance?: Reactive<SliderAppearance | undefined>;
+  onChange?: (event: EventPayload<SliderInterval>) => void;
 }
 
 // CommonProps.role accepts any MyGo AccessRole name, including "image",
@@ -1453,6 +1468,7 @@ export function ToggleBase(props?: ToggleBaseProps): unknown;
 export function RadioGroup(props?: RadioGroupProps): unknown;
 export function RadioBase(props?: RadioBaseProps): unknown;
 export function Slider(props?: SliderProps): unknown;
+export function RangeSlider(props?: RangeSliderProps): unknown;
 export function Icon(props?: IconProps): unknown;
 export function Image(props?: ImageProps): unknown;
 export function Svg(props?: SvgProps): unknown;

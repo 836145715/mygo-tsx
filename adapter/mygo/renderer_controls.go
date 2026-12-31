@@ -270,69 +270,16 @@ func (a *Adapter) buildSliderNode(rec *NodeRecord) ui.Element {
 		opts.Step = step
 	}
 	el := ui.SliderBase(rec.num(), loFn, hiFn, opts)
-	vertical := opts.Orientation == ui.Vertical
-	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		th := p.Theme()
-		ctrl, hasCtrl := LookupThemeControl(th)
-		trackColor, fillColor, thumbColor := th.SurfacePressed, th.Accent, th.Accent
-		thumbSize := float32(18)
-		if hasCtrl {
-			trackColor, fillColor, thumbColor = ctrl.Track, ctrl.Fill, ctrl.Thumb
-			thumbSize = 22
-		}
-		lo, hi := loFn(), hiFn()
-		v := rec.num().Peek()
-		f := float32(0)
-		if hi > lo {
-			f = float32(max(lo, min(v, hi)-lo) / (hi - lo))
-		}
-		const thTrack = float32(6)
-		thThumb := thumbSize
-		if vertical {
-			x := r.X + r.W/2
-			top := r.Y + thThumb/2
-			bottom := r.Y + r.H - thThumb/2
-			bh := max(bottom-top, 1)
-			p.Fill(ui.Rect{X: x - thTrack/2, Y: top, W: thTrack, H: bh}, trackColor, thTrack/2)
-			fillH := bh * f
-			if fillH > 0 {
-				p.Fill(ui.Rect{X: x - thTrack/2, Y: top + bh - fillH, W: thTrack, H: fillH}, fillColor, thTrack/2)
-			}
-			cy := top + (1-f)*bh
-			thumb := ui.Rect{X: x - thThumb/2, Y: cy - thThumb/2, W: thThumb, H: thThumb}
-			if hasCtrl {
-				p.Fill(thumb, thumbColor, thThumb/2)
-			} else {
-				p.Fill(thumb, thumbColor, thThumb/2)
-				p.Border(thumb, th.Background, 2, thThumb/2)
-			}
-		} else {
-			y := r.Y + r.H/2
-			left := r.X + thThumb/2
-			right := r.X + r.W - thThumb/2
-			bw := max(right-left, 1)
-			p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: bw, H: thTrack}, trackColor, thTrack/2)
-			fillW := bw * f
-			if fillW > 0 {
-				p.Fill(ui.Rect{X: left, Y: y - thTrack/2, W: fillW, H: thTrack}, fillColor, thTrack/2)
-			}
-			cx := left + f*bw
-			thumb := ui.Rect{X: cx - thThumb/2, Y: y - thThumb/2, W: thThumb, H: thThumb}
-			if hasCtrl {
-				p.Fill(thumb, thumbColor, thThumb/2)
-			} else {
-				p.Fill(thumb, thumbColor, thThumb/2)
-				p.Border(thumb, th.Background, 2, thThumb/2)
-			}
-		}
-	})
-	ui.Watch(rec.num().Get, func(_, _ float64) { el.Repaint() })
+	custom := rec.dyn("sliderAppearance") || rec.props["sliderAppearance"] != nil
+	// MyGo's native pointer mapping uses the content box. Apply the custom
+	// axis padding after the caller's style so it agrees with the painted track.
+	el = a.common(rec, el)
+	a.bindSliderPaint(rec, el, loFn, hiFn, opts, custom)
 	watchNative(rec, a.gen.Load, rec.num(), &rec.lastNum, func(v float64, seq uint64) {
 		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": v, "nativeSeq": seq,
 		})
 	})
-	el = a.common(rec, el)
 	return el
 }
 

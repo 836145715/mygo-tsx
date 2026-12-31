@@ -428,6 +428,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildRadioBaseNode(rec, children)
 	case "Slider":
 		return a.buildSliderNode(rec)
+	case "RangeSlider":
+		return a.buildRangeSliderNode(rec)
 	case "Icon":
 		return a.buildIconNode(rec)
 	case "Image":

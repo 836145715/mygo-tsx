@@ -193,6 +193,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 	if handled, err := a.applyScrollProp(rec, key, value, fail); handled {
 		return err
 	}
+	if key == "sliderAppearance" {
+		return a.applySliderAppearance(rec, value, fail)
+	}
 	if handled, err := a.applyDrawProp(rec, key, value, fail); handled {
 		return err
 	}

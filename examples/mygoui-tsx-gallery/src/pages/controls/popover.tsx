@@ -39,6 +39,7 @@ export default defineControlPage({
         title="Quick tips"
         open={open}
         placement="bottom"
+        style={{ maxW: 320 }}
       >
         <Text style={{ noWrap: false }}>
           Popovers anchor to their trigger and dismiss on outside press.

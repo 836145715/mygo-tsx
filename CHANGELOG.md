@@ -6,6 +6,11 @@ semantic versioning; the bridge protocol remains v1 across this phase.
 
 ## [Unreleased]
 
+- `Slider.sliderAppearance` 支持从 TSX 定制单滑块的原生轨道、滑块、刻度和动效。`HeadlessSlider` 与 `UIArcSlider` 共用原生输入；新增原生 `RangeSlider`，`UIArcRangeSlider` 复用其双手柄拖拽、独立按键焦点和区间写回。Gallery 的 Headless 与 UIArc 滑块预览分别采用参考实现的布局和外观。
+- 滑块和区间滑块用 `motion` 弹簧同时驱动轨道/滑块跟随与悬停/按压抬升；Range 在整条轨道上取最近手柄做悬停反馈，降低动效偏好时立即到位。
+- `UIArcStepper` 对齐参考的 `stepper` 无障碍角色、范围/值文本与方向键/Home/End；`UIArcPopover` 不再给内容施加默认最小/最大宽度；`Spinner` 同时响应应用减弱动效和宿主系统偏好。
+- 受控事件拒绝写回不再依赖另一次 JS 信号更新：事件回调返回前会提交本轮排队的主机属性更新。
+
 ## [0.5.0] - 2026-12-30
 
 Go-only 工具链迁移、Phase 5 M1–M4 opt-in HMR、P1/审计加固与文档梳理（协议仍为 v1，`minEngineVersion` 默认 `0.5.0`；HMR 为开发期 opt-in 能力）。

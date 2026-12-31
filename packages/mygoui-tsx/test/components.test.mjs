@@ -17,6 +17,7 @@ import {
   UIArcCheckboxGroup,
   UIArcToggle,
   UIArcToggleGroup,
+  UIArcSlider,
   HeadlessCheckboxGroup,
   HeadlessRadioGroup,
   HeadlessSlider,
@@ -693,6 +694,33 @@ function fireKey(node, key, mods = []) {
   __dispatchEvent(slider3Event.cbId, JSON.stringify({ type: "change", target: slider3.id, value: 90 }));
   __flushForTests();
   assert.ok(ops.some((o) => o.op === "setProp" && o.id === valueText3.id && o.key === "text" && o.value === "90"));
+}
+
+{
+  // The UIArc skin configures the same native slider as Headless, without
+  // registering a JS input handler to implement dragging or key consumption.
+  reset();
+  const changes = [];
+  __mountComponent(() => UIArcSlider({
+    label: "Volume",
+    defaultValue: 20,
+    showValue: true,
+    onChange: (v) => changes.push(v),
+    sliderAppearance: { thumbRadius: 2 },
+  }));
+  const slider = created("Slider");
+  assert.ok(slider);
+  assert.equal(slider.props.sliderAppearance.thumbSize, 22);
+  assert.equal(slider.props.sliderAppearance.thumbRadius, 2);
+  const valueText = created("Text", (o) => o.props.text === "20");
+  assert.ok(valueText);
+  const event = changeEvent(slider);
+  assert.deepEqual(ops.filter((o) => o.op === "addEvent" && o.id === slider.id).map((o) => o.event), ["change"]);
+  ops.length = 0;
+  __dispatchEvent(event.cbId, JSON.stringify({ type: "change", target: slider.id, value: 30 }));
+  __flushForTests();
+  assert.deepEqual(changes, [30]);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.id === valueText.id && o.value === "30"));
 }
 
 {
@@ -1650,6 +1678,14 @@ function fireKey(node, key, mods = []) {
     UIArcPopover({ anchor: "Editor options", title: "Editor options", open, children: Text({ text: "Wrap lines" }) })
   );
   assert.equal(created("PopoverBase"), undefined, "popover uses Overlay not PopoverBase");
+  const overlay = created("Overlay");
+  const styleTables = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const face = styleTables.map((styles) => styles[overlay.props.style]).filter(Boolean).pop();
+  assert.equal(face.minW, undefined, "popover does not impose a minimum content width");
+  assert.equal(face.maxW, undefined, "popover does not impose a maximum content width");
+  assert.equal(face.radius, 18);
+  assert.equal(face.p, 16);
+  assert.equal(face.gap, 8);
   assert.ok(created("Overlay"), "popover Overlay host");
   const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Editor options");
   assert.ok(trigger);

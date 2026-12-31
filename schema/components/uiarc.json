@@ -173,7 +173,8 @@
           "id": "slider",
           "title": "Slider & Range",
           "implemented": true,
-          "page": "controls/slider"
+          "page": "uiarc/slider",
+          "registry": "uiarc"
         },
         {
           "id": "rating",

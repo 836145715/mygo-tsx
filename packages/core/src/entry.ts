@@ -40,6 +40,7 @@ export function __mountComponent(app: any, props?: any): number {
 }
 
 export function __dispatchEvent(cbId: any, payloadJson: any): any {
+  let result: any;
   try {
     const fn = getCallback(Number(cbId));
     if (!fn) return undefined;
@@ -51,11 +52,17 @@ export function __dispatchEvent(cbId: any, payloadJson: any): any {
     }
     // Keydown callbacks return whether they consumed the key; other callbacks
     // return undefined and the Go side ignores the result.
-    return fn(payload);
+    result = fn(payload);
   } catch (err) {
     reportError(err);
     return undefined;
+  } finally {
+    // Handlers can queue host ops after an event (for example a rejected
+    // controlled writeback) without changing a JS signal, so do not rely on
+    // the reactive microtask flush to deliver them.
+    flushOps();
   }
+  return result;
 }
 
 // Test helper: run pending reactive flush synchronously. Used only by core

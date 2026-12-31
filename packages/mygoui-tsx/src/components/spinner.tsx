@@ -1,4 +1,4 @@
-import { Spinner as CoreSpinner, Box, Show, Icon } from "@mygo-tsx/core";
+import { Spinner as CoreSpinner, Box, Show, Icon, host } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { currentAppearance, themedTokens } from "../appearance";
 
@@ -32,6 +32,14 @@ export function Spinner(props: SpinnerProps = {}): unknown {
     return { w: dim, h: dim, fg: t.textMuted, shrink: 0 };
   };
   const style = mergeStyle(baseStyle, props.style);
+  const reduce = (): boolean => {
+    if (app.reduceMotion.get()) return true;
+    try {
+      return Boolean(host.window.preferences().get().reduceMotion);
+    } catch (_) {
+      return false;
+    }
+  };
   const staticBoxStyle = (): StyleSpec => {
     const t = themedTokens(app);
     return { w: dim, h: dim, align: "center", justify: "center", shrink: 0, fg: t.textMuted };
@@ -42,7 +50,7 @@ export function Spinner(props: SpinnerProps = {}): unknown {
   };
   return (
     <Show
-      when={() => app.reduceMotion.get()}
+      when={reduce}
       fallback={
         <CoreSpinner
           label={label}

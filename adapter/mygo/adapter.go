@@ -539,7 +539,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 	case "Box", "Column", "Row", "TitleBar", "ScrollView", "Text", "RichText", "Button", "Input", "ErrorCard",
 		"Grid", "Split", "Tabs", "TabsBase", "Sidebar", "List", "Table", "Tree",
 		"Select", "ComboboxBase", "Toggle", "Checkbox", "Switch", "Icon", "Image",
-		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider",
+		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider", "RangeSlider",
 		"Svg", "Canvas", "ShaderBox", "Draw", "Spinner",
 		"Badge", "Divider", "Progress",
 		"Popover", "PopoverBase", "Overlay", "OverlayTrigger", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",

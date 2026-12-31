@@ -66,7 +66,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		}
 	case "step":
 		a.propSignal(rec, key).Set(nil)
-		if rec.built && rec.Type != "Slider" {
+		if rec.built && rec.Type != "Slider" && rec.Type != "RangeSlider" {
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 	case "password", "multiline", "search", "readOnly", "keepScrollbars", "followEnd":
@@ -75,8 +75,12 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.scrollFade().Set(scrollFadeConfig{})
 	case "maxLength", "min", "max":
 		a.propSignal(rec, key).Set(nil)
+	case "sliderAppearance":
+		a.propSignal(rec, key).Set(nil)
 	case "value":
 		switch rec.Type {
+		case "RangeSlider":
+			a.propSignal(rec, key).Set(nil)
 		case "Input", "ComboboxBase":
 			rec.lastSelected = ""
 			rec.value().Set("")

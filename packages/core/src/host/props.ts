@@ -267,7 +267,10 @@ function resyncControlledProps(
       continue;
     }
     if (v === undefined) v = null;
-    if (hasValue && Object.is(v, eventValue)) {
+    const sameInterval = node.type === "RangeSlider" && key === "value" &&
+      Array.isArray(v) && Array.isArray(eventValue) && v.length === 2 && eventValue.length === 2 &&
+      v[0] === eventValue[0] && v[1] === eventValue[1];
+    if (hasValue && (Object.is(v, eventValue) || sameInterval)) {
       node.updateMirror(key, v);
       continue;
     }

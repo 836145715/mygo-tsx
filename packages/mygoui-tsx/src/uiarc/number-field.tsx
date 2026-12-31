@@ -1,5 +1,5 @@
 import { Box, ButtonBase, Row } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessNumberField,
   type HeadlessNumberFieldProps,
@@ -137,6 +137,23 @@ export function UIArcStepper(props: UIArcStepperProps = {}): unknown {
     const hi = max();
     return Number.isFinite(hi) && ctrl.read() >= hi;
   };
+  const onKeyDown = (event: EventPayload): boolean => {
+    if (disabled() || ((event as any).mods?.length ?? 0) > 0) return false;
+    switch (String(event.key || "").toLowerCase()) {
+      case "right": case "up": bump(1); return true;
+      case "left": case "down": bump(-1); return true;
+      case "home":
+        if (!Number.isFinite(min())) return false;
+        ctrl.sync(clampStepper(min(), min(), max()));
+        return true;
+      case "end":
+        if (!Number.isFinite(max())) return false;
+        ctrl.sync(clampStepper(max(), min(), max()));
+        return true;
+      default:
+        return false;
+    }
+  };
   const shellStyle = mergeStyle(
     (): StyleSpec => {
       const tk = t();
@@ -177,8 +194,17 @@ export function UIArcStepper(props: UIArcStepperProps = {}): unknown {
   );
   return (
     <Row
-      role="group"
+      role="stepper"
       label={props.label}
+      focusable
+      range={(): { min: number; max: number; now: number } => ({
+        min: Number.isFinite(min()) ? min() : -Number.MAX_SAFE_INTEGER,
+        max: Number.isFinite(max()) ? max() : Number.MAX_SAFE_INTEGER,
+        now: ctrl.read(),
+      })}
+      step={step}
+      valueText={() => String(roundStepper(ctrl.read(), decimals()))}
+      onKeyDown={onKeyDown}
       style={shellStyle}
       hidden={props.hidden}
       key={props.key}
