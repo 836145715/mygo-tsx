@@ -371,8 +371,8 @@ function ListBlock(props: {
 function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; ctx: RenderContext }): unknown {
   const th = props.ctx.theme();
   const cols = props.block.header.length;
-  const py = Math.round(th.tableCellPadding[0] * th.fontSize);
-  const px = Math.round(th.tableCellPadding[1] * th.fontSize);
+  const px = Math.round(th.tableCellPadding[0] * th.fontSize);
+  const py = Math.round(th.tableCellPadding[1] * th.fontSize);
   const justifyFor = (align: MarkdownTableAlign) =>
     align === "center" ? "center" : align === "right" ? "end" : "start";
   const textAlignFor = (align: MarkdownTableAlign): "start" | "center" | "end" =>
@@ -427,7 +427,7 @@ function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; c
           borderWidth: 1,
           borderColor: props.ctx.theme().tableBorder,
           overflow: "clip",
-          radius: 6,
+          radius: Math.round(0.3 * props.ctx.theme().fontSize),
           bg: props.ctx.theme().tableStripe,
         })}
       >

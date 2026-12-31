@@ -130,7 +130,7 @@ func TestLabCodeBlockHighlightingPixels(t *testing.T) {
 
 func TestLabMarkdownRenderingAndCodeFencePixels(t *testing.T) {
 	uiPath := buildLabUI(t)
-	ins, tt := openLabPageSized(t, uiPath, "markdown-view", 640, 980)
+	ins, tt := openLabPageSized(t, uiPath, "markdown-view", 820, 1000)
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Architecture Overview") &&
 			tt.HasExactText("Modules at a glance") &&
@@ -148,8 +148,87 @@ func TestLabMarkdownRenderingAndCodeFencePixels(t *testing.T) {
 	if !ok {
 		t.Fatalf("markdown code fence group missing: %v", tt.AccessAll())
 	}
+	if _, ok := tt.Find("Copy code"); !ok {
+		t.Fatal("markdown code fence copy button missing")
+	}
+	if !tt.HasExactText("go") {
+		t.Fatalf("markdown code fence language label missing: %v", tt.Texts())
+	}
+	// The page now fills the reference preview width instead of a 560px cap,
+	// keeping table cells compact and the code fence un-clipped.
+	if info.Bounds.W < 600 {
+		t.Fatalf("markdown view too narrow: code fence width = %v, want full preview width", info.Bounds.W)
+	}
 	assertSyntaxPixelBuckets(t, "markdown code fence", tt.Image(), info.Bounds, 3, 100)
 	closeLabPage(t, ins, tt)
+}
+
+func TestGalleryUsageCodeUpdatesOnPageNavigation(t *testing.T) {
+	ins, tt := loadGallery(t, 920, 800)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("MyGo") && tt.HasExactText("Style a single action and respond to activation with OnClick.")
+	}, "usage navigation gallery mount")
+
+	if err := tt.Click("tab-UIArc"); err != nil {
+		t.Fatalf("Click tab-UIArc: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-foundations")
+		return ok
+	}, "UIArc dataset")
+
+	if err := tt.Focus("Filter components"); err != nil {
+		t.Fatalf("Focus UIArc filter: %v", err)
+	}
+	tt.Type("code block")
+	waitGallery(t, tt, ins, func() bool {
+		_, item := tt.Find("nav-code-block-and-snippet")
+		_, button := tt.Find("nav-button")
+		return item && !button
+	}, "filtered code block page")
+	if err := tt.Click("nav-code-block-and-snippet"); err != nil {
+		t.Fatalf("Click nav-code-block-and-snippet: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Code block & Snippet") &&
+			tt.HasExactText("code-block-and-snippet.tsx") &&
+			tt.HasText("UIArcSnippet") &&
+			!tt.HasExactText("button.tsx")
+	}, "code block Usage section")
+
+	if err := tt.Click("Clear filter"); err != nil {
+		t.Fatalf("Clear filter: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, clear := tt.Find("Clear filter")
+		return !clear
+	}, "UIArc filter cleared")
+	if err := tt.Focus("Filter components"); err != nil {
+		t.Fatalf("Focus UIArc filter for markdown: %v", err)
+	}
+	tt.Type("markdown view")
+	waitGallery(t, tt, ins, func() bool {
+		_, item := tt.Find("nav-markdown-view")
+		_, button := tt.Find("nav-button")
+		return item && !button
+	}, "filtered markdown page")
+	if err := tt.Click("nav-markdown-view"); err != nil {
+		t.Fatalf("Click nav-markdown-view: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Markdown view") &&
+			tt.HasExactText("markdown-view.tsx") &&
+			tt.HasText("UIArcMarkdownView") &&
+			!tt.HasExactText("code-block-and-snippet.tsx") &&
+			!tt.HasExactText("button.tsx")
+	}, "markdown Usage section updates")
 }
 
 func TestGalleryChromeCodeTabHighlightingPixels(t *testing.T) {

@@ -57,7 +57,7 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   void props;
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcSurface padding={20} radius={26} style={{ w: "fill" }}>
         <UIArcMarkdownView source={DOC} wrapCode label="Architecture overview" />
       </UIArcSurface>

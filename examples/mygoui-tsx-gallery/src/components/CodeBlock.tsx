@@ -2,12 +2,14 @@ import { Column } from "@mygo-tsx/core";
 import { UIArcCodeBlock, type Appearance } from "mygoui-tsx";
 import { useViewport } from "../responsive";
 
+type ReactiveText = string | (() => string);
+
 export interface CodeBlockProps {
   app: Appearance;
-  code: string;
-  filename?: string;
-  language?: string;
-  caption?: string;
+  code: ReactiveText;
+  filename?: ReactiveText;
+  language?: ReactiveText;
+  caption?: ReactiveText;
   lineNumbers?: boolean;
   wrap?: boolean;
 }
@@ -21,10 +23,10 @@ export function CodeBlock(props: CodeBlockProps) {
     <Column label="code-block" style={{ w: "fill", minW: 0, gap: 8 }}>
       <Column label="code-scroll" style={{ w: "fill", minW: 0 }}>
         <UIArcCodeBlock
-          code={code || ""}
-          filename={filename || "example.tsx"}
-          language={language || "tsx"}
-          caption={caption || ""}
+          code={code}
+          filename={filename === undefined ? "example.tsx" : filename}
+          language={language === undefined ? "tsx" : language}
+          caption={caption === undefined ? "" : caption}
           lineNumbers={lineNumbers !== false}
           wrap={Boolean(wrap)}
           maxHeight={phone() ? 220 : 320}
