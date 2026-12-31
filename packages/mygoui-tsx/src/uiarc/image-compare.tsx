@@ -8,8 +8,12 @@ import { TypeScale } from "../theme";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcImageCompareProps {
-  before: Reactive<string>;
-  after: Reactive<string>;
+  before?: Reactive<string>;
+  after?: Reactive<string>;
+  /** Custom light/before layer; rendered in place of the before image. */
+  beforeContent?: unknown;
+  /** Custom dark/after layer; rendered in place of the after image. */
+  afterContent?: unknown;
   beforeLabel?: Reactive<string>;
   afterLabel?: Reactive<string>;
   value?: Reactive<number>;
@@ -41,9 +45,9 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
   const position = () => clampPercent(ctrl.read());
   const before = () => strOf(props.before);
   const after = () => strOf(props.after);
-  const height = props.height === undefined ? 180 : props.height;
+  const height = props.height === undefined ? 210 : props.height;
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, maxW: 420, gap: 10 }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
     props.style
   );
   return (
@@ -80,7 +84,11 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
               position: "relative",
             })}
           >
-            <Image src={before} fit="cover" style={{ w: "fill", h: "fill" }} />
+            {props.beforeContent !== undefined ? (
+              props.beforeContent
+            ) : (
+              <Image src={before} fit="cover" style={{ w: "fill", h: "fill" }} />
+            )}
             <Row
               style={(): StyleSpec => ({
                 position: "absolute",
@@ -109,7 +117,11 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
               position: "relative",
             })}
           >
-            <Image src={after} fit="cover" style={{ w: "fill", h: "fill" }} />
+            {props.afterContent !== undefined ? (
+              props.afterContent
+            ) : (
+              <Image src={after} fit="cover" style={{ w: "fill", h: "fill" }} />
+            )}
             <Row
               style={(): StyleSpec => ({
                 position: "absolute",

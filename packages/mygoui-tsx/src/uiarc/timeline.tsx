@@ -9,11 +9,13 @@ import { uiarcTheme } from "./styles";
 
 interface TimelineEntry {
   id?: string;
+  actor?: string;
   title: string;
   description?: string;
   time?: string;
   tone?: FeedbackTone;
   icon?: UIArcIconName;
+  content?: unknown;
 }
 
 export interface UIArcTimelineProps {
@@ -63,44 +65,56 @@ export function UIArcTimeline(props: UIArcTimelineProps): unknown {
                 gap: 10,
               })}
             >
-              <Column style={{ w: 18, minW: 18, align: "center", gap: 0, alignSelf: "stretch" }}>
+              <Column style={{ w: 18, minW: 18, align: "center", gap: 4, alignSelf: "stretch" }}>
                 <Row
                   style={(): StyleSpec => ({
-                    w: 14,
-                    h: 14,
-                    minW: 14,
-                    minH: 14,
+                    w: 18,
+                    h: 18,
+                    minW: 18,
+                    minH: 18,
                     radius: 9999,
                     align: "center",
                     justify: "center",
                     bg: toneColors(t(), tone).bg,
-                    borderWidth: 2,
+                    borderWidth: 1,
                     borderColor: toneColors(t(), tone).mark,
                     shrink: 0,
                   })}
                 >
-                  {item.icon ? <UIArcIcon name={item.icon} size={8} style={() => ({ fg: toneColors(t(), tone).mark })} /> : null}
+                  {item.icon ? (
+                    <UIArcIcon name={item.icon} size={11} style={() => ({ fg: toneColors(t(), tone).mark })} />
+                  ) : (
+                    <Box style={(): StyleSpec => ({ w: 6, h: 6, radius: 9999, bg: toneColors(t(), tone).mark, shrink: 0 })} />
+                  )}
                 </Row>
                 <Show when={() => !last()}>
-                  <Box style={(): StyleSpec => ({ w: 1, h: 12, minH: 12, bg: t().border, shrink: 0, grow: 1 })} />
+                  <Box style={(): StyleSpec => ({ w: 1, minH: 12, bg: t().border, shrink: 0, grow: 1 })} />
                 </Show>
               </Column>
-              <Column style={{ w: "fill", minW: 0, gap: 2, pb: 14 }}>
-                <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween" }}>
-                  <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: 600, noWrap: false })}>
-                    {item.title}
-                  </Text>
+              <Column style={{ w: "fill", minW: 0, gap: 3, pb: 20 }}>
+                <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", justify: "spaceBetween", gap: 10 }}>
+                  <Row style={{ direction: "horizontal", align: "center", gap: 5, grow: 1, minW: 0, wrap: true }}>
+                    {item.actor ? (
+                      <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: 600, noWrap: false })}>
+                        {item.actor}
+                      </Text>
+                    ) : null}
+                    <Text style={(): StyleSpec => ({ fg: item.actor ? t().textSecondary : t().foreground, fontSize: TypeScale.sm, fontWeight: item.actor ? 400 : 600, noWrap: false })}>
+                      {item.title}
+                    </Text>
+                  </Row>
+                  <Show when={() => Boolean(item.time)}>
+                    <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11.5, noWrap: true, shrink: 0, fontFeatures: "tnum", fontFamily: "monospace" })}>
+                      {item.time || ""}
+                    </Text>
+                  </Show>
                 </Row>
-                <Show when={() => Boolean(item.time)}>
-                  <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11.5, noWrap: true })}>
-                    {item.time || ""}
-                  </Text>
-                </Show>
                 <Show when={() => Boolean(item.description)}>
                   <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: 13, lineHeight: 1.45, noWrap: false })}>
                     {item.description || ""}
                   </Text>
                 </Show>
+                {item.content !== undefined ? <Box style={{ w: "fill", minW: 0, pt: 2 }}>{item.content}</Box> : null}
               </Column>
             </Row>
           );

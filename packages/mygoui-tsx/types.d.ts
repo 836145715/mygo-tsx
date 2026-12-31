@@ -5916,11 +5916,13 @@ export function UIArcSnippet(props?: UIArcSnippetProps): unknown;
 export interface UIArcTimelineProps {
   items: Reactive<Array<{
     id?: string;
+    actor?: string;
     title: string;
     description?: string;
     time?: string;
     tone?: FeedbackTone;
     icon?: UIArcIconName;
+    content?: unknown;
   }>>;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -5961,11 +5963,14 @@ export function UIArcTextShimmer(props?: UIArcTextShimmerProps): unknown;
 export interface UIArcTextRevealProps {
   text?: string | number | (() => string | number);
   children?: unknown;
+  mode?: "word" | "line";
+  replay?: Reactive<number>;
   size?: number;
   weight?: number;
   stagger?: number;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
@@ -6129,30 +6134,54 @@ export interface UIArcChatThreadProps {
     time?: string;
     own?: boolean;
     avatarSrc?: string;
+    system?: boolean;
+    day?: string;
   }>>;
   label?: Reactive<string>;
+  height?: number;
+  typing?: Reactive<boolean>;
+  typingLabel?: Reactive<string>;
+  onSend?: (text: string) => void;
+  hideComposer?: Reactive<boolean>;
+  hideCopy?: Reactive<boolean>;
+  placeholder?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcChatThread(props: UIArcChatThreadProps): unknown;
 
+export interface CommentReaction {
+  emoji: string;
+  count: number;
+  mine?: boolean;
+}
+export interface CommentReply {
+  id?: string;
+  author: string;
+  text: string;
+  time?: string;
+  avatarSrc?: string;
+  role?: string;
+  reactions?: CommentReaction[];
+}
+export interface CommentItem {
+  id?: string;
+  author: string;
+  text: string;
+  time?: string;
+  avatarSrc?: string;
+  role?: string;
+  reactions?: CommentReaction[];
+  replies?: CommentReply[];
+}
 export interface UIArcCommentThreadProps {
-  comments: Reactive<Array<{
-    id?: string;
-    author: string;
-    text: string;
-    time?: string;
-    avatarSrc?: string;
-    replies?: Array<{
-      id?: string;
-      author: string;
-      text: string;
-      time?: string;
-      avatarSrc?: string;
-    }>;
-  }>>;
+  comments: Reactive<CommentItem[]>;
   label?: Reactive<string>;
+  title?: Reactive<string>;
+  onReply?: (parentID: string, text: string) => void;
+  onReact?: (commentID: string, emoji: string) => void;
+  hideComposer?: Reactive<boolean>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -6193,6 +6222,9 @@ export interface UIArcCarouselProps {
     id?: string;
     title?: string;
     description?: string;
+    tag?: string;
+    tone?: BadgeTone;
+    note?: string;
     content?: unknown;
   }>>;
   index?: Reactive<number>;
@@ -6201,6 +6233,8 @@ export interface UIArcCarouselProps {
   showDots?: boolean;
   label?: Reactive<string>;
   height?: number;
+  slideWidth?: number;
+  gap?: number;
   onIndexChange?: (index: number) => void;
   style?: StyleSpec | (() => StyleSpec);
   slideStyle?: StyleSpec | (() => StyleSpec);
@@ -6210,8 +6244,10 @@ export interface UIArcCarouselProps {
 export function UIArcCarousel(props: UIArcCarouselProps): unknown;
 
 export interface UIArcImageCompareProps {
-  before: Reactive<string>;
-  after: Reactive<string>;
+  before?: Reactive<string>;
+  after?: Reactive<string>;
+  beforeContent?: unknown;
+  afterContent?: unknown;
   beforeLabel?: Reactive<string>;
   afterLabel?: Reactive<string>;
   value?: Reactive<number>;
