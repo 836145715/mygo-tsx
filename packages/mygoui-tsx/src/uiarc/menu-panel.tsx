@@ -2,17 +2,22 @@
 // Menubar and SplitButton. Renders reference menu panel/row geometry, check
 // glyphs, descriptions/shortcuts and roving keyboard focus.
 
-import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, effect } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, effect, signal } from "@mygo-tsx/core";
 import type { EventPayload, MenuItemDef, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { consumeKey, isNavKey } from "../headless/commands/keyboard";
 import { resolveCommandItemStyle, type CommandItemStyle } from "../headless/commands/model";
 import { TypeScale, type Tokens } from "../theme";
+import { UIArcIcon } from "./icons";
 import { ArcCheckGlyph } from "./overlay-parts";
 import { arcButtonFace, arcMenuMotion, arcMenuPanelFace, arcMenuRowFace, arcMenuSeparatorStyle } from "./overlay-styles";
 
 export interface ArcMenuEntry extends MenuItemDef {
   description?: string;
   shortcut?: string;
+  /** Checked items report menuitemradio instead of menuitemcheckbox. */
+  radio?: boolean;
+  /** Nested submenu entries opened from this row. */
+  submenu?: ArcMenuEntry[];
 }
 
 export interface ArcMenuOverlayProps {
@@ -172,6 +177,29 @@ export function ArcMenuOverlay(props: ArcMenuOverlayProps): unknown {
           {(item: ArcMenuEntry, index: number) =>
             item.separator ? (
               <Box role="separator" orientation="horizontal" style={separatorStyle} />
+            ) : item.submenu && item.submenu.length > 0 ? (
+              <ArcSubmenuRow
+                t={t}
+                reduce={reduce}
+                item={item}
+                rowStyle={() => baseItem(item)}
+                submenuStyle={props.panelStyle}
+                itemStyle={props.itemStyle}
+                separatorStyle={props.separatorStyle}
+                shortcutStyle={props.shortcutStyle}
+                descriptionStyle={props.descriptionStyle}
+                registerRef={(handle: NodeHandle | null) => {
+                  if (handle) itemRefs.set(index, handle);
+                  else itemRefs.delete(index);
+                }}
+                onFocus={(focus) => {
+                  if (focus) activeIndex = index;
+                }}
+                onPick={(sub) => {
+                  if (sub.disabled) return;
+                  props.onPick(sub);
+                }}
+              />
             ) : (
               <ButtonBase
                 ref={(handle: NodeHandle | null) => {
@@ -179,7 +207,7 @@ export function ArcMenuOverlay(props: ArcMenuOverlayProps): unknown {
                   else itemRefs.delete(index);
                 }}
                 label={item.label}
-                role={item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
+                role={item.radio ? "menuitemradio" : item.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
                 checked={item.checked}
                 disabled={item.disabled}
                 style={() => baseItem(item)}
@@ -206,6 +234,97 @@ export function ArcMenuOverlay(props: ArcMenuOverlayProps): unknown {
         </For>
       </Column>
     </Overlay>
+  );
+}
+
+function ArcSubmenuRow(props: {
+  t: Tokens;
+  reduce: boolean;
+  item: ArcMenuEntry;
+  rowStyle: () => StyleSpec;
+  submenuStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: CommandItemStyle;
+  separatorStyle?: StyleSpec | (() => StyleSpec);
+  shortcutStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  registerRef: (handle: NodeHandle | null) => void;
+  onFocus: (focused: boolean) => void;
+  onPick: (item: ArcMenuEntry) => void;
+}): unknown {
+  const { t, reduce, item } = props;
+  const open = signal(false);
+  const rowRef = createRef<NodeHandle>();
+  const subItems = (): ArcMenuEntry[] => item.submenu || [];
+  return (
+    <Column style={{ w: "fill", minW: 0, gap: 0, position: "relative" }}>
+      <ButtonBase
+        ref={(handle: NodeHandle | null) => {
+          rowRef.current = handle;
+          props.registerRef(handle);
+        }}
+        label={item.label}
+        role="menuitem"
+        disabled={item.disabled}
+        accessExpanded={() => open.get()}
+        style={() => props.rowStyle()}
+        onFocusChange={(e: EventPayload) => {
+          if (e.value) props.onFocus(true);
+        }}
+        onKeyDown={(event: EventPayload) => {
+          const key = String(event.key || "").toLowerCase();
+          if (key === "right" || (key === "enter" && open.get())) {
+            consumeKey(event);
+            open.set(true);
+            return true;
+          }
+          if (key === "left" && open.get()) {
+            consumeKey(event);
+            open.set(false);
+            return true;
+          }
+          return false;
+        }}
+        onPointerEnter={() => {
+          if (!item.disabled) open.set(true);
+        }}
+        onClick={() => {
+          if (!item.disabled) open.set(!open.get());
+        }}
+      >
+        <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill", minW: 0 }}>
+          <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{item.label}</Text>
+          {item.shortcut ? (
+            <Text style={{ fg: t.textMuted, fontSize: TypeScale.xs, fontFamily: "monospace", noWrap: true, shrink: 0 }}>
+              {item.shortcut}
+            </Text>
+          ) : null}
+          <UIArcIcon name="ChevronRight" size={14} tone="muted" accessHidden />
+        </Row>
+      </ButtonBase>
+      <ArcMenuOverlay
+        t={t}
+        reduce={reduce}
+        open={open.get}
+        setOpen={(next) => open.set(next)}
+        anchor={rowRef}
+        label={() => item.label}
+        items={subItems}
+        onPick={(sub) => {
+          props.onPick(sub);
+          if (!sub.submenu) open.set(false);
+        }}
+        placement="right"
+        align="start"
+        offset={4}
+        panelStyle={props.submenuStyle}
+        itemStyle={props.itemStyle}
+        separatorStyle={props.separatorStyle}
+        shortcutStyle={props.shortcutStyle}
+        descriptionStyle={props.descriptionStyle}
+        disabled={item.disabled}
+        minWidth={160}
+      />
+    </Column>
   );
 }
 

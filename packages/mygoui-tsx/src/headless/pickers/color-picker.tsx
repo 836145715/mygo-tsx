@@ -49,6 +49,10 @@ export interface HeadlessColorPickerProps {
   inputStyle?: StyleSpec | (() => StyleSpec);
   swatchGridStyle?: StyleSpec | (() => StyleSpec);
   swatchStyle?: ColorSwatchStyle;
+  /** Show the Hue/Saturation/Brightness sliders (default true). */
+  showHsv?: boolean;
+  /** Show the RGB channel inputs (default true). */
+  showRgb?: boolean;
   onEscape?: () => void;
 }
 
@@ -266,20 +270,24 @@ export function HeadlessColorPicker(props: HeadlessColorPickerProps = {}): unkno
           }}
         />
       </Row>
-      {channelSlider("Hue", 360, () => color().h, (n) => updateHsv({ h: n }))}
-      {channelSlider("Saturation", 100, () => color().s * 100, (n) => updateHsv({ s: n / 100 }))}
-      {channelSlider("Brightness", 100, () => color().v * 100, (n) => updateHsv({ v: n / 100 }))}
+      <Show when={() => props.showHsv !== false}>
+        {channelSlider("Hue", 360, () => color().h, (n) => updateHsv({ h: n }))}
+        {channelSlider("Saturation", 100, () => color().s * 100, (n) => updateHsv({ s: n / 100 }))}
+        {channelSlider("Brightness", 100, () => color().v * 100, (n) => updateHsv({ v: n / 100 }))}
+      </Show>
       <Show when={() => showAlpha()}>
         {channelSlider("Alpha", 100, () => color().a * 100, (n) => {
           const c = color();
           setColor(withAlpha(c.hex, n / 100));
         })}
       </Show>
-      <Row style={rowStyle}>
-        {rgbField("Red", "r")}
-        {rgbField("Green", "g")}
-        {rgbField("Blue", "b")}
-      </Row>
+      <Show when={() => props.showRgb !== false}>
+        <Row style={rowStyle}>
+          {rgbField("Red", "r")}
+          {rgbField("Green", "g")}
+          {rgbField("Blue", "b")}
+        </Row>
+      </Show>
       <Row style={swatchGridStyle}>
         <For each={swatches} key={(swatch: string) => swatch}>
           {(swatch: string) => {

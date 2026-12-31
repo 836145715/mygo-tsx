@@ -3,7 +3,7 @@ import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
 import { strOf } from "../../shared/reactive";
 
-export type DrawerSide = "right" | "left" | "bottom";
+export type DrawerSide = "right" | "left" | "bottom" | "top";
 
 export interface HeadlessDrawerProps {
   open?: Reactive<boolean>;
@@ -13,6 +13,8 @@ export interface HeadlessDrawerProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  /** Action row rendered in the structured footer. */
+  actions?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   backdropStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -47,7 +49,7 @@ export function HeadlessDrawer(props: HeadlessDrawerProps = {}): unknown {
       align: side === "bottom" ? "stretch" : "start",
     };
     if (side === "right" || side === "left") {
-      base.w = 340;
+      base.w = 360;
       base.maxW = "fill";
       base.h = "fill";
       base.minH = 0;
@@ -55,7 +57,7 @@ export function HeadlessDrawer(props: HeadlessDrawerProps = {}): unknown {
     } else {
       base.w = "fill";
       base.h = "fit";
-      base.maxH = "fill";
+      base.maxH = 420;
       base.alignSelf = "stretch";
     }
     return { ...base, ...raw };
@@ -67,9 +69,9 @@ export function HeadlessDrawer(props: HeadlessDrawerProps = {}): unknown {
         : props.backdropStyle || {};
     return {
       position: "relative",
-      align: "stretch",
-      justify: side === "bottom" ? "end" : "center",
-      p: side === "bottom" ? 0 : 16,
+      align: side === "right" ? "end" : side === "left" ? "start" : "stretch",
+      justify: side === "bottom" ? "end" : side === "top" ? "start" : "center",
+      p: side === "bottom" || side === "top" ? 0 : 16,
       bg: "#00000040",
       ...(raw as any),
     };

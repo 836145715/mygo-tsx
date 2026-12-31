@@ -13,10 +13,12 @@ import { uiarcTheme } from "./styles";
 export interface UIArcTooltipProps extends HeadlessTooltipProps {
   /** Arbitrary anchor element; defaults to a secondary hint trigger. */
   trigger?: unknown;
-  /** Hover-open delay in ms (default 0). */
+  /** Hover-open delay in ms (default 600, matching reference Tooltip). */
   hoverDelay?: number;
-  /** Hover-close delay in ms (default 100). */
+  /** Hover-close delay in ms (default 0). */
   leaveDelay?: number;
+  /** Optional action invoked when the built-in trigger is clicked. */
+  onTriggerClick?: () => void;
 }
 
 /** UIArc tooltip: inverse p6/12 r11 hint with hover/focus timing over an Overlay. */
@@ -54,7 +56,7 @@ export function UIArcTooltip(props: UIArcTooltipProps): unknown {
     openTimer = scheduleTimer(() => {
       openTimer = null;
       ctrl.sync(true);
-    }, props.hoverDelay ?? 0);
+    }, props.hoverDelay ?? 600);
   };
   const scheduleHide = () => {
     cancelTimer(openTimer);
@@ -63,7 +65,7 @@ export function UIArcTooltip(props: UIArcTooltipProps): unknown {
     closeTimer = scheduleTimer(() => {
       closeTimer = null;
       ctrl.sync(false);
-    }, props.leaveDelay ?? 100);
+    }, props.leaveDelay ?? 0);
   };
 
   const panelStyle = mergeStyle((): StyleSpec => arcTooltipFace(t()), props.panelStyle);
@@ -115,7 +117,10 @@ export function UIArcTooltip(props: UIArcTooltipProps): unknown {
           if (e.value) show();
           else hide();
         }}
-        onClick={show}
+        onClick={() => {
+          if (props.onTriggerClick) props.onTriggerClick();
+          show();
+        }}
       >
         <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
           <UIArcIcon name="Info" size={14} tone="muted" accessHidden />

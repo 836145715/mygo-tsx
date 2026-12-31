@@ -26,10 +26,10 @@ export function UIArcToast(props: UIArcToastProps = {}): unknown {
   const triggerStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fit",
-      h: 38,
-      minH: 38,
-      px: 14,
-      radius: 10,
+      h: "fit",
+      minH: 36,
+      px: 12,
+      radius: 18,
       fontSize: TypeScale.sm,
     }),
     props.triggerStyle

@@ -4,19 +4,28 @@ import { useOpenControl, useValueControl } from "../headless/hooks";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale, alpha, mixOklab } from "../theme";
-import { toneColors, toneIconName, type FeedbackTone } from "./feedback-parts";
+import { noticeToneColor } from "./feedback-display";
+import { toneIconName, type FeedbackTone } from "./feedback-parts";
 import { UIArcIcon } from "./icons";
+import { UIArcAvatar } from "./avatar";
 import { UIArcBadgeAnchor } from "./badge-anchor";
 import { arcOverlaySurface, arcPopupMotion, arcShellIconFace } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
-interface NotificationItem {
+export interface NotificationActor {
+  name: string;
+  src?: string;
+  presence?: "online" | "offline" | "none";
+}
+
+export interface NotificationItem {
   id: string;
   title: string;
   description?: string;
   time?: string;
   tone?: FeedbackTone;
   read?: boolean;
+  actor?: NotificationActor;
 }
 
 export interface UIArcNotificationCenterProps {
@@ -326,7 +335,7 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
           </Show>
         </Row>
 
-        <ScrollView style={{ w: "fill", minW: 0, maxH: 310 }}>
+        <ScrollView fadeEdges style={{ w: "fill", minW: 0, maxH: 310 }}>
           <Column style={{ w: "fill", minW: 0, p: 8, gap: 4 }}>
             <Show when={() => visible().length === 0}>
               <Show
@@ -379,7 +388,7 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
               <For each={visible} key={(n: NotificationItem) => n.id}>
                 {(item: NotificationItem) => {
                   const tone: FeedbackTone = item.tone || "info";
-                  const c = () => toneColors(t(), tone);
+                  const c = () => noticeToneColor(t(), tone);
                   const isRead = () => Boolean(item.read);
                   return (
                     <Row
@@ -400,22 +409,32 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
                           : { duration: MotionTokens.duration.fast, easing: MotionTokens.ease.standard, colors: true },
                       })}
                     >
-                      <Row
-                        style={() => ({
-                          w: 28,
-                          h: 28,
-                          minW: 28,
-                          minH: 28,
-                          radius: 9999,
-                          align: "center",
-                          justify: "center",
-                          shrink: 0,
-                          bg: mixOklab(t().surface, c().mark, t().dark ? 0.2 : 0.12),
-                          fg: c().mark,
-                        })}
-                      >
-                        <UIArcIcon name={toneIconName(tone)} size={14} style={() => ({ fg: c().mark })} accessHidden />
-                      </Row>
+                      {item.actor ? (
+                        <UIArcAvatar
+                          name={item.actor.name}
+                          src={item.actor.src}
+                          presence={item.actor.presence}
+                          size="sm"
+                          style={{ shrink: 0 }}
+                        />
+                      ) : (
+                        <Row
+                          style={() => ({
+                            w: 28,
+                            h: 28,
+                            minW: 28,
+                            minH: 28,
+                            radius: 9999,
+                            align: "center",
+                            justify: "center",
+                            shrink: 0,
+                            bg: mixOklab(t().surface, c(), 0.12),
+                            fg: c(),
+                          })}
+                        >
+                          <UIArcIcon name={toneIconName(tone)} size={14} style={() => ({ fg: c() })} accessHidden />
+                        </Row>
+                      )}
                       <Column style={{ grow: 1, minW: 0, gap: 3 }}>
                         <Row style={{ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }}>
                           <Text

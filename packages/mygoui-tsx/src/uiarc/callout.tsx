@@ -77,30 +77,41 @@ export function UIArcCallout(props: UIArcCalloutProps = {}): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      {props.icon ? (
-        <UIArcIcon
-          name={props.icon}
-          size={18}
-          accessHidden
-          style={(): StyleSpec => ({ fg: noticeToneColor(t(), tone) })}
-        />
-      ) : (
-        <UIArcIcon
-          svg={() => noticeIconSvg(tone)}
-          size={18}
-          accessHidden
-          style={(): StyleSpec => ({ fg: noticeToneColor(t(), tone) })}
-        />
-      )}
-      <Column style={{ gap: 4, minW: 0, grow: 1 }}>
-        <Show when={() => title() !== ""}>
-          <Text style={titleStyle}>{() => title()}</Text>
-        </Show>
-        <Show when={() => description() !== ""}>
-          <Text style={descriptionStyle}>{() => description()}</Text>
-        </Show>
-        {props.children}
-      </Column>
+      <Row
+        style={{
+          direction: "horizontal",
+          align: "start",
+          gap: 12,
+          grow: 1,
+          basis: 280,
+          minW: 0,
+        }}
+      >
+        {props.icon ? (
+          <UIArcIcon
+            name={props.icon}
+            size={18}
+            accessHidden
+            style={(): StyleSpec => ({ mt: 1, fg: noticeToneColor(t(), tone) })}
+          />
+        ) : (
+          <UIArcIcon
+            svg={() => noticeIconSvg(tone)}
+            size={18}
+            accessHidden
+            style={(): StyleSpec => ({ mt: 1, fg: noticeToneColor(t(), tone) })}
+          />
+        )}
+        <Column style={{ gap: 4, minW: 0, grow: 1 }}>
+          <Show when={() => title() !== ""}>
+            <Text style={titleStyle}>{() => title()}</Text>
+          </Show>
+          <Show when={() => description() !== ""}>
+            <Text style={descriptionStyle}>{() => description()}</Text>
+          </Show>
+          {props.children}
+        </Column>
+      </Row>
       <Show when={showTrail}>
         <Row
           style={{

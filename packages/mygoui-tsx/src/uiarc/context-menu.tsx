@@ -1,5 +1,5 @@
 import { Box, Column, Row, Text, createRef } from "@mygo-tsx/core";
-import type { EventPayload, MenuItemDef, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import type { HeadlessContextMenuProps, MenuItemStyle } from "../headless/overlays/index";
 import { boolOf, readReactive, strOf } from "../shared/reactive";
@@ -9,13 +9,16 @@ import { ArcMenuOverlay, type ArcMenuEntry } from "./menu-panel";
 import { arcButtonFace } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
-export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
-
-function asItems(raw: unknown): MenuItemDef[] {
-  return Array.isArray(raw) ? (raw as MenuItemDef[]) : [];
+export interface UIArcContextMenuProps extends Omit<HeadlessContextMenuProps, "items" | "onSelect"> {
+  items: Reactive<ArcMenuEntry[]>;
+  onSelect?: (value: string, item: ArcMenuEntry) => void;
 }
 
-function resolveMenuItem(style: MenuItemStyle | undefined, item: MenuItemDef): StyleSpec | undefined {
+function asItems(raw: unknown): ArcMenuEntry[] {
+  return Array.isArray(raw) ? (raw as ArcMenuEntry[]) : [];
+}
+
+function resolveMenuItem(style: MenuItemStyle | undefined, item: ArcMenuEntry): StyleSpec | undefined {
   if (style === undefined) return undefined;
   if (typeof style === "function") {
     const out = (style as any).length >= 1 ? (style as any)(item) : (style as () => StyleSpec)();
@@ -34,7 +37,7 @@ export function UIArcContextMenu(props: UIArcContextMenuProps): unknown {
   });
   const targetRef = createRef<NodeHandle>();
   const isOpen = () => ctrl.read();
-  const items = (): ArcMenuEntry[] => asItems(readReactive<MenuItemDef[]>(props.items, []));
+  const items = (): ArcMenuEntry[] => asItems(readReactive<ArcMenuEntry[]>(props.items, []));
   const label = (): string => {
     if (props.label !== undefined) return strOf(props.label);
     return strOf(props.targetLabel);

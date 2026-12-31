@@ -29,26 +29,43 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
     const s = strOf(props.closeLabel || "");
     return s === "" ? "Close" : s;
   };
+  const horizontal = side === "left" || side === "right";
   const panelStyle = mergeStyle(
-    (): StyleSpec =>
-      arcModalFace(t(), {
+    (): StyleSpec => {
+      const tk = t();
+      // Schema supports per-side border widths but only a uniform radius; the
+      // reference's per-corner radius (22 on the inner edge only) is a noted
+      // style-schema limitation, so the panel keeps r22 on all corners.
+      const borders =
+        side === "right"
+          ? { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 1 }
+          : side === "left"
+            ? { borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 0 }
+            : side === "top"
+              ? { borderTopWidth: 0, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 0 }
+              : { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 0, borderLeftWidth: 0 };
+      return arcModalFace(tk, {
+        borderWidth: 0,
+        borderColor: tk.border,
+        ...borders,
         p: 0,
         gap: 0,
-        w: side === "bottom" ? "fill" : 360,
+        w: horizontal ? 360 : "fill",
         maxW: "fill",
-        h: side === "bottom" ? "fit" : "fill",
+        h: horizontal ? "fill" : "fit",
         minH: 0,
-        maxH: side === "bottom" ? 420 : "fill",
+        maxH: horizontal ? "fill" : 420,
         radius: 22,
         overflow: "clip",
-      }),
+      });
+    },
     props.style
   );
   const backdropStyle = mergeStyle(
     (): StyleSpec => ({
-      align: side === "bottom" ? "stretch" : side === "right" ? "end" : "start",
-      justify: side === "bottom" ? "end" : "center",
-      p: side === "bottom" ? 0 : 16,
+      align: horizontal ? (side === "right" ? "end" : "start") : "stretch",
+      justify: side === "bottom" ? "end" : side === "top" ? "start" : "center",
+      p: horizontal ? 16 : 0,
       bg: arcScrimColor(t()),
     }),
     props.backdropStyle
@@ -68,17 +85,21 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
         onClick={() => ctrl.sync(true)}
       />
     ) : undefined;
-  const motion =
-    side === "bottom"
-      ? arcModalMotion(reduce(), { scale: 1, y: 40, exitScale: 1, exitY: 40 })
-      : arcModalMotion(reduce(), {
-          scale: 1,
-          y: 0,
-          x: side === "left" ? -40 : 40,
-          exitScale: 1,
-          exitY: 0,
-          exitX: side === "left" ? -40 : 40,
-        });
+  const motion = horizontal
+    ? arcModalMotion(reduce(), {
+        scale: 1,
+        y: 0,
+        x: side === "left" ? -360 : 360,
+        exitScale: 1,
+        exitY: 0,
+        exitX: side === "left" ? -360 : 360,
+      })
+    : arcModalMotion(reduce(), {
+        scale: 1,
+        y: side === "top" ? -420 : 420,
+        exitScale: 1,
+        exitY: side === "top" ? -420 : 420,
+      });
   return (
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       {trigger !== undefined ? (
@@ -113,6 +134,7 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
           title={props.title}
           description={props.description}
           children={props.children}
+          actions={(props as any).actions}
           showClose={showClose}
           closeLabel={closeLabel}
           onClose={() => ctrl.sync(false)}

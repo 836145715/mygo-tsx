@@ -13,6 +13,8 @@ export interface HeadlessBottomSheetProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  /** Action row rendered in the structured footer. */
+  actions?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   backdropStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);

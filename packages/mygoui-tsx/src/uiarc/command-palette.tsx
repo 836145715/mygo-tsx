@@ -324,7 +324,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
         </ButtonBase>
       </Row>
       <Show when={() => list().length > 0}>
-        <Column role="listbox" label={props.label !== undefined ? props.label : "Commands"} style={{ w: "fill", minW: 0, p: 8, pt: 0, gap: 2 }}>
+        <Column role="listbox" label={props.label !== undefined ? props.label : "Commands"} style={{ w: "fill", minW: 0, pt: 0, pb: 6, pl: 8, pr: 8, gap: 2 }}>
           <For each={groups} key={(g) => (g.recent ? "recent:" : "group:") + g.title}>
             {(group) => (
               <Column style={{ w: "fill", minW: 0, gap: 2, shrink: 0 }}>

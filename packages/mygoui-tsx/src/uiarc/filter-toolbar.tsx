@@ -1,7 +1,7 @@
 // UIArc filter toolbar: bordered card with search shell, active filter chips,
 // Add-filter field/value popover, result count, trailing slot and clear all.
 
-import { Box, ButtonBase, Column, For, Input, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../headless/hooks";
 import { consumeKey } from "../headless/commands/keyboard";
@@ -10,6 +10,7 @@ import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale } from "../theme";
 import { UIArcIcon, type UIArcIconName } from "./icons";
 import { arcOptionFace, arcPickerMotion, arcPickerPanelFace } from "./overlay-styles";
+import { UIArcSearchInput } from "./search-input";
 import { uiarcInputFace, uiarcMotion, uiarcTheme } from "./styles";
 
 export interface FilterOption {
@@ -220,8 +221,6 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
         minW: 150,
         h: 36,
         minH: 36,
-        pl: 30,
-        pr: 10,
       }),
       ...(props.search?.style
         ? typeof props.search.style === "function"
@@ -294,38 +293,17 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     >
       <Row style={groupStyle}>
         <Show when={hasQuerySearch}>
-          <Box
-            style={(): StyleSpec => ({
-              position: "relative",
-              w: 200,
-              minW: 150,
-              h: 36,
-              minH: 36,
-              shrink: 0,
-            })}
-          >
-            <UIArcIcon
-              name="Search"
-              size={14}
-              tone="muted"
-              style={(): StyleSpec => ({
-                position: "absolute",
-                left: 10,
-                top: 11,
-                shrink: 0,
-              })}
-            />
-            <Input
-              label={searchLabel}
-              placeholder={placeholder}
-              value={queryCtrl.read}
-              disabled={props.disabled}
-              style={searchStyle}
-              onChange={(e: EventPayload) =>
-                queryCtrl.sync(e.value === undefined ? "" : String(e.value))
-              }
-            />
-          </Box>
+          <UIArcSearchInput
+            label={searchLabel}
+            placeholder={placeholder}
+            value={queryCtrl.read}
+            disabled={props.disabled}
+            clearLabel="Clear"
+            clearable
+            search
+            style={searchStyle}
+            onChange={(value: string) => queryCtrl.sync(value ?? "")}
+          />
         </Show>
 
         <For each={chips} key={(chip: FilterChip) => chip.id}>
@@ -345,7 +323,18 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                 borderColor: t().border,
                 bg: t().surfaceMuted,
                 shrink: 0,
-                animate: uiarcMotion(reduce()),
+                enter: { opacity: 0, scale: 0.9 },
+                exit: { opacity: 0, scale: 0.9 },
+                animate: reduce()
+                  ? { duration: -1, colors: true, pose: true, opacity: true }
+                  : {
+                      spring: { ...MotionTokens.spring.snappy },
+                      colors: true,
+                      pose: true,
+                      opacity: true,
+                      position: true,
+                      exitDuration: MotionTokens.duration.instant,
+                    },
               })}
             >
               <Text

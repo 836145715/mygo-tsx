@@ -1,5 +1,5 @@
 import { ButtonBase, Column, Row, Text, createRef } from "@mygo-tsx/core";
-import type { MenuItemDef, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import type { MenuItemDef, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../headless/hooks";
 import type { HeadlessMenubarProps, MenubarMenu, MenuItemStyle } from "../headless/overlays/index";
 import { readReactive } from "../shared/reactive";
@@ -8,10 +8,19 @@ import { TypeScale } from "../theme";
 import { ArcMenuOverlay, arcTriggerButtonStyle, type ArcMenuEntry } from "./menu-panel";
 import { uiarcTheme } from "./styles";
 
-export interface UIArcMenubarProps extends HeadlessMenubarProps {}
+export interface UIArcMenubarMenu {
+  id?: string;
+  label: string;
+  items: ArcMenuEntry[];
+}
 
-function asMenus(raw: unknown): MenubarMenu[] {
-  return Array.isArray(raw) ? (raw as MenubarMenu[]) : [];
+export interface UIArcMenubarProps extends Omit<HeadlessMenubarProps, "menus" | "onSelect"> {
+  menus: Reactive<UIArcMenubarMenu[]>;
+  onSelect?: (menu: UIArcMenubarMenu, value: string, item: ArcMenuEntry) => void;
+}
+
+function asMenus(raw: unknown): UIArcMenubarMenu[] {
+  return Array.isArray(raw) ? (raw as UIArcMenubarMenu[]) : [];
 }
 
 function menuId(menu: MenubarMenu): string {
@@ -35,7 +44,7 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     defaultValue: props.defaultOpenMenu ?? "",
     onChange: props.onOpenMenuChange,
   });
-  const menus = (): MenubarMenu[] => asMenus(readReactive<MenubarMenu[]>(props.menus, []));
+  const menus = (): UIArcMenubarMenu[] => asMenus(readReactive<UIArcMenubarMenu[]>(props.menus, []));
   const openId = () => openCtrl.read();
   const refs = new Map<string, { current: NodeHandle | null }>();
   const refFor = (id: string): { current: NodeHandle | null } => {
@@ -68,7 +77,7 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     }),
     props.labelStyle
   );
-  const pick = (menu: MenubarMenu, item: ArcMenuEntry) => {
+  const pick = (menu: UIArcMenubarMenu, item: ArcMenuEntry) => {
     if (item.disabled) return;
     const value = item.value === undefined ? item.label : item.value;
     if (props.onSelect) props.onSelect(menu, value, item);

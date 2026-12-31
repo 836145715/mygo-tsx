@@ -14,6 +14,8 @@ export interface UIArcSelectProps extends HeadlessSelectProps {
   placement?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
+  /** Optional display/type-ahead formatter for stored values (reference SelectOptions.Name). */
+  name?: (value: string) => string;
 }
 
 function asOptions(raw: unknown): string[] {
@@ -38,6 +40,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
   let activeIndex = -1;
 
   const options = (): string[] => asOptions(readReactive<string[]>(props.options, []));
+  const displayName = (value: string): string => (props.name ? props.name(value) : value);
   const current = () => valueCtrl.read();
   const placeholder = () => strOf(props.placeholder || "Select an option");
   const label = () => strOf(props.label);
@@ -65,6 +68,18 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     else if (key === "down") idx = activeIndex < 0 ? 0 : activeIndex + 1;
     else idx = activeIndex < 0 ? list.length - 1 : activeIndex - 1;
     focusOption(idx);
+  };
+  const typeahead = (key: string): boolean => {
+    const list = options();
+    const start = activeIndex >= 0 ? activeIndex + 1 : 0;
+    for (let i = 0; i < list.length; i++) {
+      const idx = (start + i) % list.length;
+      if (displayName(list[idx]).toLowerCase().startsWith(key) || list[idx].toLowerCase().startsWith(key)) {
+        focusOption(idx);
+        return true;
+      }
+    }
+    return false;
   };
 
   const onTriggerKeyDown = (event: EventPayload): boolean | void => {
@@ -96,15 +111,9 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
       return true;
     }
     if (isOpen() && key.length === 1 && key !== " ") {
-      const list = options();
-      const start = activeIndex >= 0 ? activeIndex + 1 : 0;
-      for (let i = 0; i < list.length; i++) {
-        const idx = (start + i) % list.length;
-        if (list[idx].toLowerCase().startsWith(key)) {
-          consumeKey(event);
-          focusOption(idx);
-          return true;
-        }
+      if (typeahead(key)) {
+        consumeKey(event);
+        return true;
       }
     }
     return false;
@@ -139,7 +148,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
       ref={(handle: NodeHandle | null) => {
         triggerRef.current = handle;
       }}
-      label={() => label() || current() || placeholder()}
+      label={() => label() || (current() ? displayName(current()) : "") || placeholder()}
       role="combobox"
       accessExpanded={isOpen}
       disabled={props.disabled}
@@ -164,7 +173,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
               minW: 0,
             })}
           >
-            {() => current() || placeholder()}
+            {() => (current() ? displayName(current()) : placeholder())}
           </Text>
           <ArcChevron open={isOpen} reduce={reduce()} />
         </Row>
@@ -196,7 +205,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
                 if (handle) optionRefs.set(index, handle);
                 else optionRefs.delete(index);
               }}
-              label={opt}
+              label={displayName(opt)}
               role="option"
               checked={() => current() === opt}
               accessSelected={() => current() === opt}
@@ -218,22 +227,16 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
                   return true;
                 }
                 if (key.length === 1 && key !== " ") {
-                  const list = options();
-                  const start = activeIndex >= 0 ? activeIndex + 1 : 0;
-                  for (let i = 0; i < list.length; i++) {
-                    const idx = (start + i) % list.length;
-                    if (list[idx].toLowerCase().startsWith(key)) {
-                      consumeKey(e);
-                      focusOption(idx);
-                      return true;
-                    }
+                  if (typeahead(key)) {
+                    consumeKey(e);
+                    return true;
                   }
                 }
                 return false;
               }}
               onClick={() => choose(opt)}
             >
-              <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{opt}</Text>
+              <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{displayName(opt)}</Text>
               <Show when={() => current() === opt}>
                 <ArcCheckGlyph reduce={reduce()} />
               </Show>
