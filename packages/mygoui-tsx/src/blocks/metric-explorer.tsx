@@ -189,6 +189,7 @@ export function MetricExplorerBlock(props: MetricExplorerBlockProps = {}) {
             series={() => [{ name: metric.get(), values: spec().vals[rangeIdx()] }]}
             height={210}
             width={chartWidth()}
+            showAverage={true}
             showLegend={false}
           />
         }
@@ -198,7 +199,7 @@ export function MetricExplorerBlock(props: MetricExplorerBlockProps = {}) {
           labels={pointLabels}
           series={() => [
             { name: metric.get(), values: spec().vals[rangeIdx()] },
-            { name: "Baseline", values: spec().base[rangeIdx()] },
+            { name: "Baseline", values: spec().base[rangeIdx()], dashed: true },
           ]}
           height={210}
           width={chartWidth()}

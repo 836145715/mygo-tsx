@@ -15,7 +15,6 @@ import {
   BlockSegmented,
   BlockSeparator,
   BlockToastOutlet,
-  blockUnifiedDiff,
   useBlockToasts,
 } from "./block-kit";
 import { type CompositionBaseProps, useCompositionView } from "./shared";
@@ -222,7 +221,10 @@ export function PromptStudioBlock(props: PromptStudioBlockProps = {}) {
             <UIArcDiffViewer
               label="System prompt diff v1 to v2"
               filename="system_prompt.txt"
-              diff={() => blockUnifiedDiff(V1_SYSTEM, v2System.get(), "system_prompt.txt")}
+              language="text"
+              oldText={V1_SYSTEM}
+              newText={() => v2System.get()}
+              layout="unified"
               maxHeight={150}
             />
           </Show>

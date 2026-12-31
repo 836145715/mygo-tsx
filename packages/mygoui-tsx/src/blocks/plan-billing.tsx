@@ -7,6 +7,7 @@ import { UIArcDialog } from "../uiarc/dialog";
 import { UIArcField } from "../uiarc/field";
 import { UIArcScrollArea } from "../uiarc/scroll-area";
 import {
+  BlockAnimatedCounter,
   BlockButton,
   BlockFrame,
   BlockHeaderBar,
@@ -139,18 +140,7 @@ export function PlanBillingBlock(props: PlanBillingBlockProps = {}) {
                 <Text style={() => ({ fg: t().textSecondary, fontSize: 12, noWrap: false })}>{plan.summary}</Text>
               </Column>
               <Row style={{ direction: "horizontal", align: "baseline", gap: 4 }}>
-                <Text
-                  style={() => ({
-                    fg: t().foreground,
-                    fontSize: 28,
-                    fontWeight: 500,
-                    fontFeatures: "tnum",
-                    letterSpacing: -0.5,
-                    noWrap: true,
-                  })}
-                >
-                  {() => `$${priceVal(plan)}`}
-                </Text>
+                <BlockAnimatedCounter value={() => priceVal(plan)} prefix="$" />
                 <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/ mo</Text>
               </Row>
               <Column style={{ gap: 6, grow: 1 }}>

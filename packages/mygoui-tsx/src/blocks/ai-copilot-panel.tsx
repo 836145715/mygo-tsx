@@ -15,7 +15,6 @@ import {
   BlockMuted,
   BlockSegmented,
   BlockToastOutlet,
-  blockUnifiedDiff,
   useBlockToasts,
 } from "./block-kit";
 import { type CompositionBaseProps, useCompositionView } from "./shared";
@@ -430,6 +429,7 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
                   filename="health.go"
                   language="go"
                   showLineNumbers={true}
+                  notifyToast={true}
                 />
               )}
             </For>
@@ -437,7 +437,9 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
         >
           <UIArcDiffViewer
             filename="health.go"
-            diff={() => blockUnifiedDiff(BASE_HEALTH_CODE, activeDiffSnippet(), "health.go")}
+            language="go"
+            oldText={BASE_HEALTH_CODE}
+            newText={() => activeDiffSnippet()}
             maxHeight={190}
           />
         </Show>

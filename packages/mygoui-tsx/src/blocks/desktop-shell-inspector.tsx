@@ -312,7 +312,7 @@ export function DesktopShellInspectorBlock(props: DesktopShellInspectorBlockProp
                   labels={["10m", "8m", "6m", "4m", "2m", "Now"]}
                   series={() => [
                     { name: "Cluster CPU (%)", values: [41, 44, 53, 49, 46, 48] },
-                    { name: "Memory (%)", values: [62, 63, 65, 64, 64, 65] },
+                    { name: "Memory (%)", values: [62, 63, 65, 64, 64, 65], dashed: true },
                   ]}
                   height={220}
                   width={chartWidth()}

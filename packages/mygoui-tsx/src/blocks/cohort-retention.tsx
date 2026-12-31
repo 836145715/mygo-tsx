@@ -209,7 +209,7 @@ export function CohortRetentionBlock(props: CohortRetentionBlockProps = {}) {
           labels={WEEKS}
           series={() => [
             { name: "Selected segment (%)", values: WEEKS.map((_w, i) => Number(avgWeekRate(activeRows(), i).toFixed(2))) },
-            { name: "SaaS median (%)", values: BENCH },
+            { name: "SaaS median (%)", values: BENCH, dashed: true },
           ]}
           height={220}
           width={chartWidth()}

@@ -2,7 +2,7 @@
 // Composes core layout primitives + UIArc controls with the reference
 // geometry, typography and tokens without changing shared UIArc sources.
 
-import { Box, ButtonBase, Column, For, Grid, Row, Show, Text, Toast, onCleanup, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Grid, Row, Show, Text, Toast, effect, onCleanup, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { Badge } from "../components/badge";
 import { mergeStyle } from "../shared/style";
@@ -510,6 +510,86 @@ export function BlockKpiCard(props: {
       </Row>
       {props.children}
     </ButtonBase>
+  );
+}
+
+/** Reference AnimatedCounter readout: smooth tabular-nums interpolation on change. */
+export function BlockAnimatedCounter(props: {
+  key?: string | number;
+  value: () => number;
+  prefix?: string;
+  decimals?: number;
+  style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
+}) {
+  const { t, reduce } = useCompositionView();
+  const decimals = Math.max(0, Math.floor(props.decimals || 0));
+  const format = (raw: number): string => {
+    const safe = Number.isFinite(raw) ? raw : 0;
+    let text: string;
+    if (decimals > 0) {
+      text = safe.toFixed(decimals);
+      const [whole, frac] = text.split(".");
+      const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      text = frac === undefined ? grouped : grouped + "." + frac;
+    } else {
+      const rounded = Math.round(safe);
+      text = String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+    return (props.prefix || "") + text;
+  };
+  const initial = Number(props.value()) || 0;
+  const shown = signal(initial);
+  let target = initial;
+  let from = initial;
+  let startedAt = 0;
+  let timer: TimerHandle = null;
+  onCleanup(() => cancelTimer(timer));
+  effect(() => {
+    const next = Number(props.value()) || 0;
+    if (next === target) return;
+    target = next;
+    from = shown.get();
+    cancelTimer(timer);
+    timer = null;
+    if (reduce() || typeof setTimeout !== "function") {
+      shown.set(next);
+      return;
+    }
+    startedAt = Date.now();
+    const tick = () => {
+      const ratio = Math.min(1, Math.max(0, (Date.now() - startedAt) / 360));
+      const eased = 1 - Math.pow(1 - ratio, 3);
+      if (ratio >= 1) {
+        shown.set(target);
+        timer = null;
+        return;
+      }
+      shown.set(from + (target - from) * eased);
+      timer = scheduleTimer(tick, 24);
+    };
+    timer = scheduleTimer(tick, 16);
+  });
+  return (
+    <Text
+      style={() => {
+        const overrides = {
+          ...(typeof props.style === "function" ? props.style() : props.style || {}),
+          ...(typeof props.textStyle === "function" ? props.textStyle() : props.textStyle || {}),
+        };
+        return {
+          fg: t().foreground,
+          fontSize: TypeScale.xl2,
+          fontWeight: TypeScale.headingWeight,
+          fontFeatures: "tnum",
+          letterSpacing: -0.5,
+          noWrap: true,
+          ...overrides,
+        };
+      }}
+    >
+      {() => format(shown.get())}
+    </Text>
   );
 }
 

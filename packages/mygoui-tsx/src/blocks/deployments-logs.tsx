@@ -9,7 +9,6 @@ import {
   BlockHeaderBar,
   BlockIcon,
   BlockToastOutlet,
-  blockUnifiedDiff,
   useBlockToasts,
 } from "./block-kit";
 import { type CompositionBaseProps, useCompositionView } from "./shared";
@@ -224,10 +223,9 @@ export function DeploymentsLogsBlock(props: DeploymentsLogsBlockProps = {}) {
         fallback={
           <UIArcDiffViewer
             filename={() => envForID(selectedDep.get()) + ".yaml"}
-            diff={() => {
-              const [oldCfg, newCfg] = configFor(selectedDep.get());
-              return blockUnifiedDiff(oldCfg, newCfg, envForID(selectedDep.get()) + ".yaml");
-            }}
+            language="yaml"
+            oldText={() => configFor(selectedDep.get())[0]}
+            newText={() => configFor(selectedDep.get())[1]}
             maxHeight={220}
           />
         }

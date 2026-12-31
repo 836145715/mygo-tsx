@@ -4,6 +4,7 @@ import { UIArcDialog } from "../uiarc/dialog";
 import { UIArcSlider } from "../uiarc/slider";
 import { UIArcSwitch } from "../uiarc/switch";
 import {
+  BlockAnimatedCounter,
   BlockButton,
   BlockCard,
   BlockFrame,
@@ -140,18 +141,17 @@ export function PricingCalculatorBlock(props: PricingCalculatorBlockProps = {}) 
               }
             >
               <Row style={{ direction: "horizontal", align: "baseline", gap: 4 }}>
-                <Text
-                  style={() => ({
-                    fg: t().foreground,
+                <BlockAnimatedCounter
+                  value={() => tierMonthly(tier)}
+                  prefix="$"
+                  decimals={0}
+                  textStyle={() => ({
                     fontSize: 26,
                     fontWeight: 500,
                     fontFeatures: "tnum",
                     letterSpacing: -0.6,
-                    noWrap: true,
                   })}
-                >
-                  {() => `$${Math.round(tierMonthly(tier))}`}
-                </Text>
+                />
                 <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>/mo</Text>
               </Row>
               <Text style={() => ({ fg: overCap() ? t().warning : t().textSecondary, fontSize: 12, noWrap: false })}>

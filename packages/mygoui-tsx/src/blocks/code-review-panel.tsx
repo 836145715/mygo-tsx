@@ -11,7 +11,6 @@ import {
   BlockSegmented,
   BlockToastOutlet,
   PillOption,
-  blockUnifiedDiff,
   useBlockToasts,
 } from "./block-kit";
 import { type CompositionBaseProps, useCompositionView } from "./shared";
@@ -219,7 +218,11 @@ export function CodeReviewPanelBlock(props: CodeReviewPanelBlockProps = {}) {
       <UIArcDiffViewer
         label={() => "Diff for " + activeFile().name}
         filename={() => activeFile().name}
-        diff={() => blockUnifiedDiff(activeFile().oldCode, activeFile().newCode, activeFile().name)}
+        language="go"
+        oldText={() => activeFile().oldCode}
+        newText={() => activeFile().newCode}
+        layoutSignal={() => (layout.get() === "Split" ? "split" : "unified")}
+        hideLayoutToggle={true}
         maxHeight={190}
       />
 
