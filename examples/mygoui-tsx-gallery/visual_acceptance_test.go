@@ -162,7 +162,7 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			_, ok := tt.AccessByRole(ui.RoleTextField, "Email")
 			return ok
 		case "file-dropzone":
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Browse files"); ok {
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Drop files or click to browse"); ok {
 				return true
 			}
 			return tt.HasExactText("No files selected yet")
@@ -3445,6 +3445,10 @@ func (h *acceptHarness) deepFormAndField(theme string, dark bool) []deepCapture 
 	return out
 }
 
+// deepBoundForm compares UIArcForm(label="Email check") against the reference
+// bound-form fixture, which uses the public labeled kit.BoundForm API (named
+// RoleForm "Email check"); the external ref-harness follows the same public
+// API rather than the unlabeled kit.Form helper used by form-and-field.
 func (h *acceptHarness) deepBoundForm(theme string, dark bool) []deepCapture {
 	t := h.t
 	base := map[string]any{"component": "bound-form", "dark": dark}
@@ -3552,8 +3556,11 @@ func (h *acceptHarness) deepFileDropzone(theme string, dark bool) []deepCapture 
 	add := func(tt *ui.Tester, state string) {
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "file-dropzone", theme, state)})
 	}
+	// Reference FileDropzone uses headless.Button(label) so the zone's
+	// accessible button name is the visible label "Drop files or click to
+	// browse"; match that reference baseline semantics in deep assertions.
 	zone := func(tt *ui.Tester) ui.AccessInfo {
-		return requireAccess(t, tt, ui.RoleButton, "Browse files")
+		return requireAccess(t, tt, ui.RoleButton, "Drop files or click to browse")
 	}
 	{
 		ins, tt := h.mount(base)
