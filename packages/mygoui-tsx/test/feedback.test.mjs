@@ -192,7 +192,8 @@ function clickButton(label) {
   assert.deepEqual(items.get().map((n) => n.read), [true, true]);
 }
 
-// Image compare drives a native slider and syncs its controlled signal.
+// Image compare exposes a clipInset before layer and a focusable slider handle
+// that writes arrow/Shift/Home/End changes into its controlled signal.
 {
   reset();
   const pos = signal(50);
@@ -200,15 +201,39 @@ function clickButton(label) {
     before: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     after: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
     value: pos,
-    label: "Compare position",
+    beforeContent: "light-layer",
+    afterContent: "dark-layer",
   }));
-  const slider = created("Slider");
-  assert.ok(slider);
-  const ev = ops.find((o) => o.op === "addEvent" && o.id === slider.id && o.event === "change");
-  assert.ok(ev);
-  __dispatchEvent(ev.cbId, JSON.stringify({ type: "change", target: slider.id, value: 30 }));
-  __flushForTests();
-  assert.equal(pos.get(), 30);
+  const resolve = (v) => (typeof v === "function" ? v() : v);
+  const handle = created("ButtonBase", (o) => o.props.role === "slider");
+  assert.ok(handle, "image compare slider handle missing");
+  assert.equal(resolve(handle.props.label), "Before and after comparison");
+  assert.deepEqual(resolve(handle.props.range), { min: 0, max: 100, now: 50 });
+  const styleTables = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const hasClipInset = styleTables.some((styles) =>
+    Object.values(styles || {}).some(
+      (st) => st && st.clipInset && st.clipInset.percent === true && st.clipInset.right === 50
+    )
+  );
+  assert.ok(hasClipInset, "before layer should use percent clipInset");
+  const keyEv = ops.find((o) => o.op === "addEvent" && o.id === handle.id && o.event === "keydown");
+  assert.ok(keyEv, "slider handle missing keydown listener");
+  const key = (k, mods = []) => {
+    __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: handle.id, key: k, mods }));
+    __flushForTests();
+  };
+  key("right");
+  assert.equal(pos.get(), 51);
+  key("left", ["shift"]);
+  assert.equal(pos.get(), 41);
+  key("home");
+  assert.equal(pos.get(), 0);
+  key("left");
+  assert.equal(pos.get(), 0, "left clamps at 0");
+  key("end");
+  assert.equal(pos.get(), 100);
+  key("right");
+  assert.equal(pos.get(), 100, "right clamps at 100");
 }
 
 // Viewer components render structured text without errors.

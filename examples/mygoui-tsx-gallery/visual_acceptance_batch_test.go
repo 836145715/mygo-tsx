@@ -223,8 +223,10 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 			acceptWait(t, tt, ins, "section "+sec.id, func() bool { return tt.HasExactText(sec.filter) })
 			acceptWaitStable(t, tt, ins, "section "+sec.id)
 
+			pageIndex := 0
 			for _, grp := range sec.groups {
 				for _, page := range grp.pages {
+					pageIndex++
 					if _, ok := tt.Find("Clear filter"); ok {
 						if err := tt.Click("Clear filter"); err != nil {
 							t.Fatalf("clear filter: %v", err)

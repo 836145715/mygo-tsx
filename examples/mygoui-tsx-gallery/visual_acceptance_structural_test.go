@@ -209,4 +209,49 @@ func TestVisualAcceptanceStructuralL2(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Volume: 70%") }, "uiarc stepper Up")
 		closeLabPage(t, ins, tt)
 	})
+
+	t.Run("uiarc/bar-chart", func(t *testing.T) {
+		ins, tt := openLabPage(t, uiPath, "uiarc:bar-chart")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Focus Minutes") && tt.HasExactText("Weekly distribution with mean reference line")
+		}, "uiarc bar chart mount")
+		group := acceptAccess(t, tt, ui.RoleGroup, "Focus Minutes")
+		acceptBounds(t, "bar chart group", group.Bounds, 200, 180)
+		plot, ok := tt.Find("bar-chart-plot")
+		if !ok || plot.W < 240 || plot.H < 140 {
+			t.Fatalf("bar chart plot missing/too small: %+v ok=%v", plot, ok)
+		}
+		if err := tt.Focus("bar-chart-plot"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyRight)
+		waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "42 min") }, "uiarc bar chart keyboard scrub")
+		tt.Key(0, ui.KeyEscape)
+		waitGallery(t, tt, ins, func() bool { return !hasAnyTextContaining(tt, "42 min") }, "uiarc bar chart Escape")
+		closeLabPage(t, ins, tt)
+	})
+
+	t.Run("uiarc/image-compare", func(t *testing.T) {
+		ins, tt := openLabPage(t, uiPath, "image-compare")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Daylight Surface") && tt.HasExactText("Midnight Surface") && tt.HasExactText("54%")
+		}, "uiarc image compare mount")
+		handle := acceptAccess(t, tt, ui.RoleSlider, "Before and after comparison")
+		if !handle.Focusable || handle.Min != 0 || handle.Max != 100 || handle.Step != 1 || handle.Now != 54 {
+			t.Fatalf("image compare handle = %+v", handle)
+		}
+		if handle.Bounds.W < 35 || handle.Bounds.W > 37 || handle.Bounds.H < 35 || handle.Bounds.H > 37 {
+			t.Fatalf("image compare handle geometry = %+v, want 36x36", handle.Bounds)
+		}
+		if err := tt.Focus("Before and after comparison"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Shift, ui.KeyRight)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("64%") }, "uiarc image compare Shift+Right")
+		tt.Key(0, ui.KeyHome)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0%") }, "uiarc image compare Home")
+		tt.Key(0, ui.KeyEnd)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("100%") }, "uiarc image compare End")
+		closeLabPage(t, ins, tt)
+	})
 }

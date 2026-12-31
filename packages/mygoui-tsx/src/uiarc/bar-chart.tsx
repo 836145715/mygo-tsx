@@ -1,10 +1,11 @@
 // UIArc bar chart: grouped or stacked bars with top-rounded ends, average
 // reference rule, interactive legend, floating tooltip and keyboard scrub.
 
-import { Box, For, Row, Show, Svg, Text, signal, windowSize } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, For, Row, Show, Svg, Text, createRef, measureText, onCleanup, signal, windowSize } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import {
   ChartEmptyFrame,
   ChartLegendPills,
@@ -182,7 +183,40 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
   const hovering = signal(false);
   const hiddenKeys = signal<string[]>([]);
 
-  const width = () => responsiveChartWidth(viewport, props.width, 520, 240, 560);
+  // The reference plot fills its card content width. Measure the wrapper box
+  // after layout (same two-pass pattern as other bounds-driven UIArc parts)
+  // and use the responsive estimate only until the first bounds frame.
+  const plotRef = createRef<NodeHandle>();
+  const measuredWidth = signal(0);
+  let measureTimer: TimerHandle = null;
+  const measurePlot = () => {
+    try {
+      const b = plotRef.current?.bounds();
+      if (b && b.width > 0) measuredWidth.set(Math.round(b.width));
+    } catch (_) {
+      // Bounds are unavailable in headless unit tests; keep the fallback width.
+    }
+  };
+  const scheduleMeasure = () => {
+    measurePlot();
+    if (measureTimer === null) {
+      measureTimer = scheduleTimer(() => {
+        measureTimer = null;
+        measurePlot();
+      }, 32);
+    }
+  };
+  onCleanup(() => {
+    cancelTimer(measureTimer);
+    measureTimer = null;
+  });
+
+  const responsiveWidth = () => responsiveChartWidth(viewport, props.width, 520, 240, 560);
+  const width = () => {
+    if (props.width !== undefined) return responsiveWidth();
+    const measured = measuredWidth.get();
+    return measured > 0 ? measured : responsiveWidth();
+  };
   const height = () => Math.max(140, Math.round(chartNumber(props.height, 200)));
   const unit = () => (props.unit === undefined ? "" : String(props.unit));
   const formatValue = (value: number) =>
@@ -228,11 +262,43 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     if (cur.length < series.length - 1) hiddenKeys.set([...cur, key]);
   };
 
+  // Match MyGo chart.Plot's axis gutters: widest left tick label + 8px gap,
+  // bottom label height + 8px gap, no outer top/right padding.
+  const tickFont = 11;
+  const labelWidthCache: Record<string, number> = {};
+  const tickTextWidth = (text: string): number => {
+    if (labelWidthCache[text] !== undefined) return labelWidthCache[text];
+    let result = 0;
+    try {
+      const m = measureText(text, { style: { fontSize: tickFont, fontFeatures: "tnum", noWrap: true } });
+      if (m && Number.isFinite(m.width) && m.width > 0) result = m.width;
+    } catch (_) {
+      result = 0;
+    }
+    if (result <= 0) result = text.length * tickFont * 0.55;
+    labelWidthCache[text] = result;
+    return result;
+  };
+  const tickTextHeight = (): number => {
+    try {
+      const m = measureText("0", { style: { fontSize: tickFont, fontFeatures: "tnum", noWrap: true } });
+      if (m && Number.isFinite(m.height) && m.height > 0) return m.height;
+    } catch (_) {
+      // fall back below
+    }
+    return tickFont * 1.33;
+  };
   const pad = () => {
-    const left = 46;
-    const right = 12;
-    const top = 10;
-    const bottom = 26;
+    const ticks = model().dom.ticks;
+    let labelW = 0;
+    for (const tick of ticks) {
+      const w = tickTextWidth(formatCompactNumber(tick));
+      if (w > labelW) labelW = w;
+    }
+    const left = Math.max(12, labelW) + 8;
+    const right = 0;
+    const top = 0;
+    const bottom = tickTextHeight() + 8;
     return {
       left,
       right,
@@ -240,6 +306,26 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
       bottom,
       plotW: Math.max(10, width() - left - right),
       plotH: Math.max(10, height() - top - bottom),
+    };
+  };
+
+  // Reference chart.NewBand(labels...).Padding(0.32, 0.1): inner gap .32 of a
+  // step, outer room .1 of a step on each side, centered in the plot.
+  const BAND_INNER = 0.32;
+  const BAND_OUTER = 0.1;
+  const bandMetrics = (n: number) => {
+    const count = Math.max(1, n);
+    const step = 1 / Math.max(1e-6, count - BAND_INNER + 2 * BAND_OUTER);
+    const start = (1 - step * (count - BAND_INNER)) * 0.5;
+    const widthFrac = step * (1 - BAND_INNER);
+    return { step, start, widthFrac };
+  };
+  const bandAt = (n: number, i: number, m: ReturnType<typeof pad>) => {
+    const b = bandMetrics(n);
+    return {
+      lo: m.left + (b.start + b.step * i) * m.plotW,
+      width: Math.max(2, b.widthFrac * m.plotW),
+      center: m.left + (b.start + b.step * i + b.widthFrac * 0.5) * m.plotW,
     };
   };
 
@@ -330,25 +416,29 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     return { vis, stacked: isStacked, data, dom, marks, average };
   };
 
+  // The top y-axis label is centered on the top grid line and spills above the
+  // plot box like the reference chart.Plot overflow; extend the SVG viewport
+  // upward so it is not clipped.
+  const TOP_OVERHANG = 8;
   const svg = (): string => {
     const tk = t();
     const w = width();
     const h = height();
     const m = model();
     if (m.data.length === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"></svg>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 ${-TOP_OVERHANG} ${w} ${h + TOP_OVERHANG}"></svg>`;
     }
     const padBox = pad();
     const n = m.data.length;
-    const slot = padBox.plotW / Math.max(1, n);
+    const tickH = tickTextHeight();
     const span = m.dom.max - m.dom.min;
     const yPos = (v: number) =>
       padBox.top + (1 - (span > 0 ? (v - m.dom.min) / span : 0)) * padBox.plotH;
     const showGrid = props.showGrid !== false;
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h + TOP_OVERHANG}" viewBox="0 ${-TOP_OVERHANG} ${w} ${h + TOP_OVERHANG}">`;
     if (showGrid) {
       for (const tick of m.dom.ticks) {
-        const y = yPos(tick);
+        const y = yPos(tick) + 0.5;
         const color = Math.abs(tick) < 1e-9 ? resolveChartColor(tk, tk.border) : resolveChartColor(tk, tk.borderSubtle);
         out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${color}" stroke-width="1"/>`;
       }
@@ -356,22 +446,23 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     const muted = resolveChartColor(tk, tk.textMuted);
     for (const tick of m.dom.ticks) {
       const y = yPos(tick);
-      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + 4)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
+      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + tickH * 0.3)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
     }
     const ticks: IndexedTick[] = m.data.map((d, i) => ({ index: i, label: d.label }));
     for (const tick of thinBottomTicks(ticks, 8)) {
-      const x = padBox.left + (tick.index + 0.5) * slot;
-      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - 6)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
+      const x = bandAt(n, tick.index, padBox).center;
+      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - tickH * 0.2)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
     }
-    const groupW = Math.max(2, slot * 0.68);
-    const k = m.vis.length;
+    const k = Math.max(1, m.vis.length);
     const gap = 3;
-    const barW = m.stacked ? groupW : Math.max(2, (groupW - gap * Math.max(0, k - 1)) / Math.max(1, k));
+    const sampleBand = bandAt(n, 0, padBox);
+    const groupW = sampleBand.width;
+    const barW = m.stacked ? groupW : Math.max(2, (groupW - gap * Math.max(0, k - 1)) / k);
     const hi = hoverIdx.get();
     for (const mark of m.marks) {
       const i = mark.category;
-      const bandLeft = padBox.left + i * slot + (slot - groupW) / 2;
-      const x = m.stacked ? bandLeft : bandLeft + mark.series * (barW + gap);
+      const band = bandAt(n, i, padBox);
+      const x = m.stacked ? band.lo : band.lo + mark.series * (barW + gap);
       const color = seriesColor(tk, m.vis[mark.series]);
       const y1 = yPos(mark.lo);
       const y2 = yPos(mark.hi);
@@ -383,7 +474,7 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
       out += `<path d="${path}" fill="${color}" fill-opacity="${opacity}"/>`;
     }
     if (m.average !== null) {
-      const y = yPos(m.average);
+      const y = yPos(m.average) + 0.5;
       out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${muted}" stroke-width="1.2" stroke-dasharray="4 4"/>`;
     }
     out += "</svg>";
@@ -407,8 +498,9 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     const n = dataCount();
     if (n <= 0) return;
     const padBox = pad();
-    const slot = padBox.plotW / n;
-    const idx = Math.max(0, Math.min(n - 1, Math.round((x - padBox.left) / slot - 0.5)));
+    const b = bandMetrics(n);
+    const frac = padBox.plotW > 0 ? (x - padBox.left) / padBox.plotW : 0;
+    const idx = Math.max(0, Math.min(n - 1, Math.round((frac - b.start - b.widthFrac * 0.5) / b.step)));
     setHover(idx);
   };
   const onPointerMove = (event: EventPayload) => {
@@ -519,14 +611,21 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
       </Show>
       <Show when={hasData} fallback={<ChartEmptyFrame message={emptyText} height={height} />}>
         <Box
-          style={(): StyleSpec => ({
-            position: "relative",
-            w: width(),
-            h: height(),
-            minW: width(),
-            minH: height(),
-            shrink: 0,
-          })}
+          ref={(node: NodeHandle | null) => {
+            plotRef.current = node;
+            if (node) scheduleMeasure();
+          }}
+          style={(): StyleSpec => {
+            const explicit = props.width !== undefined;
+            return {
+              position: "relative",
+              w: explicit ? width() : "fill",
+              h: height(),
+              minW: explicit ? width() : 0,
+              minH: height(),
+              shrink: 0,
+            };
+          }}
         >
           <Svg
             label="bar-chart-plot"
@@ -538,8 +637,11 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
             fit="fill"
             svg={svg}
             style={(): StyleSpec => ({
+              position: "absolute",
+              top: -TOP_OVERHANG,
+              left: 0,
               w: width(),
-              h: height(),
+              h: height() + TOP_OVERHANG,
             })}
           />
           <ChartTooltipBox visible={tooltipVisible} x={tooltipX} y={tooltipY}>
