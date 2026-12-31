@@ -81,6 +81,22 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 - **代码生成（#135 Phase 1/2/3a/3b）**：`schema/bridge.json` 单一来源经 `cmd/bridgegen` 生成 `packages/core/src/bridge.d.ts`、`bridge-stub.generated.mjs`、`reconciler/bridge_contract.generated.go` 及方法集测试（37 方法：31 同步/6 异步）；`schema/components/*.json` 经 `cmd/componentgen` 生成 `mygoui-tsx` barrels、`index.d.ts` 声明壳与 `types.d.ts` 拆分、Gallery catalog/页面注册表，并维护文档计数 token；`schema/native/styles.json` 经 `cmd/stylegen` 生成 `adapter/mygo/style_generated.go` 分发表/测试与 `packages/core/src/style.generated.d.ts` 声明；`schema/native/{props,events,aria}.json` 经 `cmd/nativegen` 生成 `adapter/mygo/{props,events,aria}_generated.go` 表/测试与 `packages/core/src/{props,events,aria}.generated.d.ts` 声明（`index.d.ts` 仅 re-export `CommonProps`/`EventPayload`）；`internal/iconcodegen/testdata/lucide-icons.json` 经 `cmd/iconcodegen` 生成 `packages/mygoui-tsx/src/uiarc/icons.generated.ts` 与 `types.d.ts` 的 `UIArcIconName` union（由 `iconcodegen -check` 与 `internal/iconcodegen` 测试校验）。生成域清单、硬规则与 recipes 见 [`docs/development.md` §4](../development.md)。`go run ./cmd/check-drift` 共 11 项（含 `componentgen`、`bridge`、`stylegen`、`nativegen` 四个生成器校验；`iconcodegen` 不在 11 项内，由 `verify fast` 的 `go-core-tests` 与 `full` 的 `go-test-all` 覆盖）。
 - **参考组件库**（独立演进）：`packages/mygoui-tsx`（Theme/Appearance + Headless + UIArc，86/86 Headless 页、121/121 UIArc 预览页；Blocks 22/22、Screens 12/12）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 65 组件）。性能基线见 [`docs/testing-and-performance.md`](../testing-and-performance.md)；缺口见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)。
 
+### 5.1 组件完成验收协议（强制）
+
+组件（Headless / UIArc / Blocks / Screens 的每一项）只有通过与 mygoui v0.6.0（tag `v0.6.0` / commit `6347157e61fe2103cf151b6b5c0e9bf6e54df377`）参考对比，才可标记“完成”；现有单测、Gallery 冒烟、自截图像素变化都不能替代本协议。
+
+1. **先核对参考源码与参考页面**：读对应 `uiarc/*.go`、`headless/*.go` 与 `internal/gallery` 参考页面，确认 API、默认 demo/多状态布局、文案、Token、交互与动效语义；差异要么修复，要么先按缺口登记并得到明确接受结论。
+2. **状态矩阵**：每个组件必须核对亮/暗默认态 + 所有适用状态：`hover` / `pressed` / `focus-visible` / `disabled` / `selected` / `error` / `open`（不适用项须逐项写明理由，不能跳过）。每态保存：PNG、`texts` + `AccessAll`（role/name/value/range/checked/disabled/focused 等）meta、与参考的并排对比图、图像/文本/ARIA 指标。
+3. **动效帧**：用确定性 `ui.NewTester` 时钟在同一触发点抓 `0 / 50 / 100 / 200 / 300ms / 结束帧`（结束帧取 1200ms 且 `Animating()==false`），保存并排对比与逐帧指标；除参考本身为即时跳变（如 Slider 值跳变）外，中间帧必须真实经过动画，且帧时序/曲线须与参考一致。参考即时跳变而我方有额外动画同样判不通过。
+4. **键盘路径**：至少验证 `Tab` 聚焦（focus-visible 视觉与 `Focused`）、`Enter` / `Space`、方向键 / `Home` / `End` 等组件适用路径，结果以可访问状态变化为准并留证据。
+5. **ARIA**：role、可访问 name、value/range（`min/max/now/step`）、`checked/mixed/expanded/selected/disabled/focused` 等必须与参考一致；文本/标签差异必须能解释。
+6. **工具与证据保存**：统一使用 `internal/visualaccept`（`examples/mygoui-tsx-gallery/src/accept.tsx` + `visual_acceptance_test.go` 为驱动示例），证据输出到仓库外临时目录（`MYGO_TSX_ACCEPT_OUT`），报告含 `metrics.json`、`report.md` 与 `compare/**` 并排图；参考基线放在仓库外 `.../state-accept/ref`（`MYGO_TSX_ACCEPT_BASELINE=.../state-accept`）。默认严格阈值见 `visualaccept.StrictThresholds()`，禁止为变绿擅自放宽或删除失败用例；任何已知差异须显式记录。
+   ```sh
+   MYGO_TSX_ACCEPT_BASELINE=<evidence-root> MYGO_TSX_ACCEPT_OUT=<evidence-root> \
+     go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceSwitchAndSlider$' -count=1 -v
+   ```
+7. **缺能力必须停工上报**：若验收所需的状态样式、原生控件、动效原语、ARIA/键盘能力等平台能力缺失，**立即停工**，不得用 hack、写死颜色/尺寸、JS 逐帧、降级外观或“近似实现”绕过；按最小复现（参考源码位置、期望行为、当前失败证据、所需平台能力）上报**能力补齐会话（item 155）**，待能力补齐并合并后再继续本组件验收。
+
 ## 6. 开发约定与红线
 
 - **Headless/UIArc 分层**：Headless 只做行为/状态/键盘/焦点/无障碍（保留 style/render 钩子）；UIArc 消费 Headless + Token/Appearance 提供默认视觉/变体/动效/图标；Headless 不硬编码颜色，UIArc 不重复键盘/a11y。
