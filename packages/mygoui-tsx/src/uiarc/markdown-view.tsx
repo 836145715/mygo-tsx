@@ -151,7 +151,7 @@ function inlineRuns(
     const seg = segments[i];
     let color = seg.link ? th.link : baseColor;
     if (seg.strike) color = th.muted;
-    if (seg.code) color = th.code;
+    if (seg.code && !seg.link) color = th.code;
     const run: RichTextRun = {
       key: "s" + String(i),
       text: seg.text,
@@ -162,6 +162,7 @@ function inlineRuns(
     };
     if (seg.italic) run.italic = true;
     if (seg.strike) run.strikethrough = true;
+    if (seg.underline) run.underline = true;
     if (seg.code) {
       run.code = true;
       run.fontFamily = th.codeFont;
@@ -187,6 +188,9 @@ function InlineLine(props: {
   fontSize: number;
   lineHeight: number;
   weight?: number;
+  letterSpacing?: number;
+  textAlign?: "start" | "center" | "end";
+  role?: string;
   key?: string | number;
 }): unknown {
   const weight = props.weight === undefined ? TypeScale.bodyWeight : props.weight;
@@ -198,6 +202,7 @@ function InlineLine(props: {
   return (
     <RichText
       key={props.key}
+      role={props.role}
       runs={runs}
       onLink={(ev) => {
         const url = ev.url || ev.link || "";
@@ -212,6 +217,8 @@ function InlineLine(props: {
           fontSize: props.fontSize,
           lineHeight: props.lineHeight,
           fontWeight: weight,
+          letterSpacing: props.letterSpacing,
+          textAlign: props.textAlign,
           noWrap: false,
           wrap: true,
         };
@@ -220,30 +227,27 @@ function InlineLine(props: {
   );
 }
 
+function paragraphText(text: string, preserveLineBreaks: boolean): string {
+  const lines = text.split("\n");
+  if (lines.length === 1) return text;
+  let out = "";
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    const hard = /(?: {2,}|\\)$/.test(line);
+    if (hard) line = line.replace(/\\$/, "").replace(/ {2,}$/, "");
+    out += line;
+    if (i < lines.length - 1) out += hard ? "\n" : preserveLineBreaks ? "\n" : " ";
+  }
+  return out;
+}
+
 function ParagraphBlock(props: {
   text: string;
   ctx: RenderContext;
   color: (th: MarkdownThemeTokens) => string;
 }): unknown {
   const th = props.ctx.theme();
-  if (props.ctx.preserveLineBreaks && props.text.includes("\n")) {
-    const lines = props.text.split("\n");
-    return (
-      <Column style={{ w: "fill", minW: 0, gap: 0 }}>
-        {lines.map((line, idx) => (
-          <InlineLine
-            key={idx}
-            text={line}
-            ctx={props.ctx}
-            color={props.color}
-            fontSize={th.fontSize}
-            lineHeight={th.lineHeight}
-          />
-        ))}
-      </Column>
-    );
-  }
-  const text = props.ctx.preserveLineBreaks ? props.text : props.text.replace(/\n/g, " ");
+  const text = paragraphText(props.text, props.ctx.preserveLineBreaks);
   return (
     <InlineLine
       text={text}
@@ -255,20 +259,27 @@ function ParagraphBlock(props: {
   );
 }
 
+const LIST_BULLETS = ["•", "◦", "▪"];
+
 function ListBlock(props: {
   block: Extract<MarkdownBlock, { kind: "list" }>;
   ctx: RenderContext;
   color: (th: MarkdownThemeTokens) => string;
 }): unknown {
   const th = props.ctx.theme();
-  const gap = Math.max(2, Math.round(th.itemSpacing * th.fontSize));
+  const gap = Math.max(
+    2,
+    Math.round((props.block.loose ? th.blockSpacing : th.itemSpacing) * th.fontSize)
+  );
   const markerWidth = Math.max(18, Math.round(th.listIndent * th.fontSize * 0.8));
+  const bullet = LIST_BULLETS[Math.max(0, Math.min(LIST_BULLETS.length - 1, props.block.depth))];
+  const markerIndent = Math.round(props.block.depth * 0.25 * th.fontSize);
   return (
-    <Column style={{ w: "fill", minW: 0, gap }}>
+    <Column style={{ w: "fill", minW: 0, gap, pl: markerIndent }}>
       {props.block.items.map((item: MarkdownListItem, idx: number) => {
         const marker = props.block.ordered
           ? String(props.block.start + idx) + "."
-          : "•";
+          : bullet;
         const taskChecked = (): boolean => {
           if (!item.task) return false;
           const overrides = props.ctx.taskOverrides();
@@ -311,6 +322,7 @@ function ListBlock(props: {
                     justify: "center",
                     shrink: 0,
                     alignSelf: "start",
+                    mt: 2,
                   };
                 }}
                 onClick={toggleTask}
@@ -339,7 +351,7 @@ function ListBlock(props: {
             )}
             <Column style={{ w: "fill", minW: 0, grow: 1, gap: 4 }}>
               <InlineLine
-                text={item.text}
+                text={paragraphText(item.text, props.ctx.preserveLineBreaks)}
                 ctx={props.ctx}
                 color={props.color}
                 fontSize={th.fontSize}
@@ -362,6 +374,8 @@ function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; c
   const py = Math.round(th.tableCellPadding[0] * th.fontSize);
   const px = Math.round(th.tableCellPadding[1] * th.fontSize);
   const justifyFor = (align: MarkdownTableAlign) =>
+    align === "center" ? "center" : align === "right" ? "end" : "start";
+  const textAlignFor = (align: MarkdownTableAlign): "start" | "center" | "end" =>
     align === "center" ? "center" : align === "right" ? "end" : "start";
   const cells: unknown[] = [];
   const addCell = (text: string, col: number, header: boolean, rowIdx: number) => {
@@ -393,6 +407,7 @@ function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; c
           fontSize={th.fontSize}
           lineHeight={th.codeLineHeight}
           weight={header ? th.strongWeight : TypeScale.bodyWeight}
+          textAlign={textAlignFor(align)}
         />
       </Row>
     );
@@ -422,6 +437,14 @@ function TableBlock(props: { block: Extract<MarkdownBlock, { kind: "table" }>; c
   );
 }
 
+const ALERT_ICONS = {
+  note: "Info",
+  tip: "Lightbulb",
+  important: "MessageSquareWarning",
+  warning: "TriangleAlert",
+  caution: "OctagonAlert",
+} as const;
+
 function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: MarkdownThemeTokens) => string): unknown {
   const th = ctx.theme();
   switch (block.kind) {
@@ -431,8 +454,10 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
       const fontSize = Math.round(hs.size * th.fontSize * 100) / 100;
       const top = Math.round(hs.top * th.fontSize);
       const bottom = Math.round(hs.bottom * th.fontSize);
+      const tracking = Math.round(-0.03 * fontSize * 100) / 100;
+      const ruleGap = Math.max(2, Math.round(0.3 * fontSize));
       return (
-        <Column style={{ w: "fill", minW: 0, gap: 6, pt: top, pb: bottom }}>
+        <Column style={{ w: "fill", minW: 0, gap: ruleGap, pt: top, pb: bottom }}>
           <InlineLine
             text={block.text}
             ctx={ctx}
@@ -440,6 +465,8 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
             fontSize={fontSize}
             lineHeight={1.3}
             weight={hs.weight}
+            letterSpacing={tracking}
+            role="heading"
           />
           {hs.rule ? (
             <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: ctx.theme().rule })} />
@@ -454,8 +481,6 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
         <UIArcCodeBlock
           code={block.text}
           language={block.lang}
-          hideHeader
-          noCopy
           wrap={ctx.wrapCode}
           style={(): StyleSpec => {
             const tk = ctx.theme();
@@ -488,6 +513,7 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
     case "alert": {
       const alertIndex = { note: 0, tip: 1, important: 2, warning: 3, caution: 4 }[block.alert];
       const alertColor = () => ctx.theme().alerts[alertIndex] || ctx.theme().text;
+      const iconName = ALERT_ICONS[block.alert];
       return (
         <Row style={{ direction: "horizontal", align: "stretch", gap: 10, w: "fill", minW: 0 }}>
           <Box
@@ -500,19 +526,24 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
               shrink: 0,
             })}
           />
-          <Column style={{ w: "fill", minW: 0, grow: 1, gap: Math.round(th.blockSpacing * th.fontSize * 0.75) }}>
-            <Text
-              style={(): StyleSpec => ({
-                fg: alertColor(),
-                fontSize: ctx.theme().fontSize,
-                fontWeight: ctx.theme().strongWeight,
-                lineHeight: ctx.theme().lineHeight,
-                noWrap: false,
-              })}
-            >
-              {block.title}
-            </Text>
-            {renderBlocks(block.blocks, ctx, color)}
+          <Column style={{ w: "fill", minW: 0, grow: 1, gap: Math.round(th.itemSpacing * th.fontSize) }}>
+            <Row style={{ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }}>
+              <UIArcIcon name={iconName} size={14} style={(): StyleSpec => ({ fg: alertColor(), shrink: 0 })} />
+              <Text
+                style={(): StyleSpec => ({
+                  fg: alertColor(),
+                  fontSize: ctx.theme().fontSize,
+                  fontWeight: ctx.theme().strongWeight,
+                  lineHeight: ctx.theme().lineHeight,
+                  noWrap: false,
+                  grow: 1,
+                  minW: 0,
+                })}
+              >
+                {block.title}
+              </Text>
+            </Row>
+            {renderBlocks(block.blocks, ctx, (tk) => tk.text)}
           </Column>
         </Row>
       );
@@ -522,7 +553,11 @@ function renderBlock(block: MarkdownBlock, ctx: RenderContext, color: (th: Markd
     case "list":
       return <ListBlock block={block} ctx={ctx} color={color} />;
     case "hr":
-      return <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: ctx.theme().rule })} />;
+      return (
+        <Column style={(): StyleSpec => ({ w: "fill", minW: 0, py: Math.round(ctx.theme().fontSize * 0.25) })}>
+          <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: ctx.theme().rule })} />
+        </Column>
+      );
     default:
       return null;
   }
@@ -577,6 +612,7 @@ export function UIArcMarkdownView(props: UIArcMarkdownViewProps = {}): unknown {
     (): StyleSpec => ({ w: "fill", minW: 0, direction: "vertical", gap: 0 }),
     props.style
   );
+  // Keep heading rendering reactive to theme changes through MarkdownContent.
   return (
     <Column
       role="group"
