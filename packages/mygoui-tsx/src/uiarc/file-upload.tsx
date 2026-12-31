@@ -1,5 +1,5 @@
-import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Draw, For, Row, Show, Text } from "@mygo-tsx/core";
+import type { DrawLayer, Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   type FileUploadActions,
   type FileUploadItem,
@@ -14,8 +14,71 @@ import { uiarcReduce } from "./controls-helpers";
 import { UIArcFileDropzone } from "./file-dropzone";
 import { UIArcIcon, type UIArcIconName } from "./icons";
 import { shellIconButtonFace } from "./inputs-helpers";
-import { UIArcProgress } from "./progress";
 import { uiarcTheme } from "./styles";
+
+/** 4px upload progress track matching the reference 0..1 progressbar semantics. */
+function UploadProgress(props: { value: () => number; label: string }): unknown {
+  const { t } = uiarcTheme();
+  const state = (): { ratio: number; raw: number } => {
+    const raw = Number(props.value());
+    if (!Number.isFinite(raw) || raw < 0) return { ratio: 0, raw: 0 };
+    return { ratio: Math.max(0, Math.min(1, raw)), raw };
+  };
+  const layers = (): DrawLayer[] => {
+    const tk = t();
+    const frac = state().ratio;
+    const out: DrawLayer[] = [
+      { shape: "rect", x: 0, y: 0, w: 1, h: 1, radius: 2, fill: tk.surfaceMuted },
+    ];
+    if (frac > 0) {
+      out.push({
+        shape: "rect",
+        x: 0,
+        y: 0,
+        w: Math.min(1, frac),
+        h: 1,
+        radius: 2,
+        fill: frac >= 1 ? tk.success : tk.control.fill,
+      });
+    }
+    out.push({
+      shape: "rect",
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+      radius: 2,
+      fill: null,
+      stroke: tk.border,
+      strokeWidth: 1,
+    });
+    return out;
+  };
+  const rootStyle: StyleSpec = {
+    w: "fill",
+    minW: 40,
+    h: 4,
+    minH: 4,
+    radius: 9999,
+    shrink: 0,
+    mt: 3,
+  };
+  return (
+    <Column
+      role="progressbar"
+      label={props.label}
+      orientation="horizontal"
+      range={() => ({ min: 0, max: 1, now: state().raw })}
+      style={rootStyle}
+    >
+      <Draw
+        style={{ w: "fill", h: "fill", minW: 0, radius: 9999 }}
+        clip={{ radius: 2 }}
+        layers={layers}
+      />
+    </Column>
+  );
+}
 
 export interface UIArcFileUploadProps extends HeadlessFileUploadProps {
   hint?: Reactive<string>;
@@ -148,7 +211,7 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
             borderWidth: 1,
             borderColor:
               status === "error"
-                ? mixOklab(t().borderSubtle, t().danger, 0.45)
+                ? mixOklab(t().border, t().danger, 0.45)
                 : t().borderSubtle,
             bg: t().surfaceMuted,
             fg: t().foreground,
@@ -206,10 +269,9 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
               </Text>
             </Row>
             {status === "uploading" ? (
-              <UIArcProgress
+              <UploadProgress
                 value={() => item.progress / 100}
                 label={item.name + " progress"}
-                style={() => ({ w: "fill", minW: 0, maxW: 10000, h: 4, minH: 4, mt: 3, gap: 0 })}
               />
             ) : null}
           </Column>
@@ -247,18 +309,11 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
   const dropLabel = (): string => strOf(props.label) || "Upload files";
   const dropHint = (): string => strOf(props.hint) || "Drag & drop files here, or click to browse";
   return (
-    <Column
-      role="group"
-      label={props.label}
-      style={style}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Column style={style} hidden={props.hidden} key={props.key}>
       <UIArcFileDropzone
         label={dropLabel}
         hint={dropHint}
         browseLabel={props.browseLabel || dropLabel}
-        files={() => items().map((item) => item.name)}
         showList={false}
         multiple
         disabled={props.disabled}

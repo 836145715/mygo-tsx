@@ -21,6 +21,8 @@ export interface HeadlessShortcutRecorderProps extends AriaProps {
   renderValue?: (read: () => string) => unknown;
   /** Optional clear/cancel button content. */
   clearContent?: unknown;
+  /** Lay the trigger over the visible field as an invisible keyboard/focus layer. */
+  overlayTrigger?: boolean;
   label?: Reactive<string>;
   value?: Reactive<string>;
   defaultValue?: string;
@@ -34,7 +36,7 @@ export interface HeadlessShortcutRecorderProps extends AriaProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   /** Optional validator returning an error message to refuse a shortcut. */
-  validate?: (shortcut: string) => string | void;
+  validate?: (shortcut: string) => void | string;
   onChange?: (shortcut: string) => void;
   onRecordingChange?: (recording: boolean) => void;
 }
@@ -112,16 +114,17 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
   const refused = signal("");
   const recording = () => Boolean(recCtrl.read());
   const disabled = () => Boolean(readReactive(props.disabled, false));
-  const toggle = () => {
-    if (disabled()) return;
+  const start = () => {
+    if (disabled() || recording()) return;
     refused.set("");
-    recCtrl.sync(!recording());
+    recCtrl.sync(true);
   };
   const onKeyDown = (e: EventPayload) => {
+    if (disabled()) return;
     if (!recording()) {
       const key = String(e.key || "").toLowerCase();
       if (key === "enter" || key === "space") {
-        toggle();
+        start();
         if (e.preventDefault) e.preventDefault();
         return;
       }
@@ -165,46 +168,166 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
     }
     valueCtrl.sync("");
   };
-  const recordLabel = () => strOf(props.recordLabel || "Record shortcut");
   const recordingLabel = () => strOf(props.recordingLabel || "Press shortcut...");
-  const placeholder = () => strOf(props.placeholder || "Record shortcut");
+  const placeholder = () => strOf(props.placeholder || props.recordLabel || "Record shortcut");
   const clearLabel = () => strOf(props.clearLabel || "Clear shortcut");
-  const showClear = () => Boolean(props.clearable) && !disabled() && (recording() || valueCtrl.read() !== "");
+  const showClear = () =>
+    Boolean(props.clearable) && !disabled() && (recording() || valueCtrl.read() !== "");
   const actionLabel = () => (recording() ? "Cancel recording" : clearLabel());
+  const triggerLabel = () => strOf(props.label || "Shortcut");
+
+  const dotStyle = () => {
+    const base = resolveStyleSpec(props.dotStyle);
+    if (refused.get() === "") return base;
+    return { ...base, ...resolveStyleSpec(props.dotRefusedStyle) };
+  };
+  const promptStyle = () => {
+    const base = resolveStyleSpec(props.promptStyle);
+    if (refused.get() === "") return base;
+    return { ...base, ...resolveStyleSpec(props.promptRefusedStyle) };
+  };
+  const visualContent = () => (
+    <>
+      <Show when={recording}>
+        <Box style={dotStyle} accessHidden />
+        <Text style={promptStyle}>{() => refused.get() || recordingLabel()}</Text>
+      </Show>
+      <Show when={() => !recording() && valueCtrl.read() !== ""}>
+        {props.renderValue ? (
+          props.renderValue(valueCtrl.read)
+        ) : (
+          <Text style={props.valueStyle}>{() => valueCtrl.read()}</Text>
+        )}
+      </Show>
+      <Show when={() => !recording() && valueCtrl.read() === ""}>
+        <Text style={props.placeholderStyle}>{() => placeholder()}</Text>
+      </Show>
+    </>
+  );
+
+  if (props.overlayTrigger) {
+    const fieldLayer: StyleSpec = {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      w: "fill",
+      h: "fill",
+      direction: "horizontal",
+      align: "center",
+      zIndex: 1,
+    };
+    const nativeClearWrap: StyleSpec = {
+      position: "absolute",
+      top: 0,
+      right: 6,
+      w: 16,
+      h: "fill",
+      align: "center",
+      justify: "center",
+      zIndex: 0,
+    };
+    const nativeClear: StyleSpec = {
+      w: 16,
+      h: 16,
+      minW: 16,
+      minH: 16,
+      radius: 8,
+      bg: "#00000000",
+    };
+    const visualRow: StyleSpec = {
+      direction: "horizontal",
+      align: "center",
+      grow: 1,
+      minW: 0,
+      gap: 6,
+    };
+    const clearWrap: StyleSpec = {
+      position: "absolute",
+      top: 0,
+      right: 6,
+      w: 24,
+      h: "fill",
+      align: "center",
+      justify: "center",
+      zIndex: 2,
+    };
+    return (
+      <Row
+        {...ariaProps(props as Record<string, unknown>)}
+        disabled={props.disabled}
+        style={props.style}
+        hidden={props.hidden}
+      >
+        <Box style={fieldLayer}>
+          <Box
+            role="button"
+            label={triggerLabel}
+            valueText={() => (recording() ? "Press Shortcut" : valueCtrl.read())}
+            focusable
+            style={props.triggerStyle}
+            onClick={start}
+            onKeyDown={onKeyDown}
+          >
+            <Text style={{ noWrap: true }}>
+              {() => (recording() ? "Press Shortcut" : valueCtrl.read() || "Record Shortcut")}
+            </Text>
+          </Box>
+        </Box>
+        <Box
+          hidden={() => !(recording() || valueCtrl.read() !== "")}
+          style={nativeClearWrap}
+        >
+          <Box
+            role="button"
+            label={() => (recording() ? "Cancel" : "Clear")}
+            style={nativeClear}
+          />
+        </Box>
+        <Row passThrough style={visualRow}>
+          {visualContent()}
+        </Row>
+        {props.clearable ? (
+          <Box hidden={() => !showClear()} style={clearWrap}>
+            <ButtonBase
+              label={actionLabel}
+              disabled={props.disabled}
+              style={props.actionStyle}
+              onClick={clear}
+            >
+              {props.clearContent !== undefined ? (
+                props.clearContent
+              ) : (
+                <Text style={{ noWrap: true }}>×</Text>
+              )}
+            </ButtonBase>
+          </Box>
+        ) : null}
+      </Row>
+    );
+  }
+
   return (
     <Row
       {...ariaProps(props as Record<string, unknown>)}
+      disabled={props.disabled}
       style={props.style}
       hidden={props.hidden}
     >
       <Box
         role="button"
-        label={() => (recording() ? recordingLabel() : recordLabel())}
+        label={triggerLabel}
         focusable
         accessExpanded={recording}
         disabled={props.disabled}
         style={props.triggerStyle}
-        onClick={toggle}
+        onClick={start}
         onKeyDown={onKeyDown}
       >
         <Show when={recording}>
-          <Box
-            style={() => {
-              const base = resolveStyleSpec(props.dotStyle);
-              if (refused.get() === "") return base;
-              return { ...base, ...resolveStyleSpec(props.dotRefusedStyle) };
-            }}
-            accessHidden
-          />
-          <Text
-            style={() => {
-              const base = resolveStyleSpec(props.promptStyle);
-              if (refused.get() === "") return base;
-              return { ...base, ...resolveStyleSpec(props.promptRefusedStyle) };
-            }}
-          >
-            {() => refused.get() || recordingLabel()}
-          </Text>
+          <Box style={dotStyle} accessHidden />
+          <Text style={promptStyle}>{() => refused.get() || recordingLabel()}</Text>
         </Show>
         <Show when={() => !recording() && valueCtrl.read() !== ""}>
           {props.renderValue ? (
