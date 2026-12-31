@@ -18,6 +18,7 @@ import {
   RichText,
   Button,
   Input,
+  OneTimeCodeInput,
   widget,
   Grid,
   Split,
@@ -516,6 +517,41 @@ function reset() {
   // updated without echoing a redundant setProp back to the native input.
   const echo = ops.find((o) => o.op === "setProp" && o.key === "value");
   assert.equal(echo, undefined);
+}
+
+// OneTimeCodeInput descriptor: native host node, signal value unwrapping and
+// complete/change events.
+{
+  reset();
+  const code = signal("482");
+  let completed = "";
+  function App() {
+    return OneTimeCodeInput({
+      label: "Verification code",
+      value: code,
+      length: 6,
+      groups: [3, 3],
+      validation: "alphanumeric",
+      masked: true,
+      onComplete: (e) => { completed = String(e.value || ""); },
+    });
+  }
+  __mountComponent(App);
+  const otp = ops.find((o) => o.op === "createNode" && o.type === "OneTimeCodeInput");
+  assert.ok(otp);
+  assert.equal(otp.props.label, "Verification code");
+  assert.equal(otp.props.value, "482");
+  assert.equal(otp.props.length, 6);
+  assert.deepEqual(otp.props.groups, [3, 3]);
+  assert.equal(otp.props.validation, "alphanumeric");
+  assert.equal(otp.props.masked, true);
+  const completeEvent = ops.find((o) => o.op === "addEvent" && o.event === "complete");
+  assert.ok(completeEvent);
+  __dispatchEvent(completeEvent.cbId, JSON.stringify({ type: "complete", target: completeEvent.id, value: "482910" }));
+  __flushForTests();
+  assert.equal(completed, "482910");
+  assert.equal(code.get(), "482");
+  assert.equal(errors.length, 0);
 }
 
 // ---------------------------------------------------------------------------

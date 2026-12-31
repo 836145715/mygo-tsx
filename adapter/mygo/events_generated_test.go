@@ -32,6 +32,7 @@ var nativeEventCases = []nativeEventCase{
 	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}", frameSync: true},
 	{name: "change", prop: "onChange", transport: "addEvent", payloadType: "ChangeEvent", consumption: "controlledResync", payloadJSON: "{\"nativeSeq\":1,\"target\":1,\"type\":\"change\",\"value\":42}"},
 	{name: "submit", prop: "onSubmit", transport: "addEvent", payloadType: "SubmitEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"submit\",\"value\":\"text\"}"},
+	{name: "complete", prop: "onComplete", transport: "addEvent", payloadType: "CompleteEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"complete\",\"value\":\"123456\"}", frameSync: true},
 	{name: "keydown", prop: "onKeyDown", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[\"shift\"],\"repeat\":false,\"target\":1,\"type\":\"keydown\"}", sync: true},
 	{name: "pointer", prop: "onPointer", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":1,\"kind\":\"press\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":10.5,\"windowY\":12.5,\"x\":10.5,\"y\":12.5}", frameSync: true},
 	{name: "pointermove", prop: "onPointerMove", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"move\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":11.5,\"windowY\":13.5,\"x\":11.5,\"y\":13.5}"},
@@ -157,6 +158,9 @@ func TestNativeEventsGeneratedMetadata(t *testing.T) {
 	}
 	if nativeEventSubmit != "submit" {
 		t.Fatalf("generated event constant nativeEventSubmit = %q", nativeEventSubmit)
+	}
+	if nativeEventComplete != "complete" {
+		t.Fatalf("generated event constant nativeEventComplete = %q", nativeEventComplete)
 	}
 	if nativeEventKeydown != "keydown" {
 		t.Fatalf("generated event constant nativeEventKeydown = %q", nativeEventKeydown)

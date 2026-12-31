@@ -70,7 +70,8 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.built && rec.Type != "Slider" && rec.Type != "RangeSlider" {
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
-	case "password", "multiline", "search", "readOnly", "keepScrollbars", "followEnd":
+	case "password", "multiline", "search", "readOnly", "keepScrollbars", "followEnd",
+		"length", "groups", "alphanumeric", "validation", "accept", "masked":
 		a.propSignal(rec, key).Set(nil)
 	case "scrollSnap":
 		if rec.built && rec.element.Valid() {
@@ -103,7 +104,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		switch rec.Type {
 		case "RangeSlider":
 			a.propSignal(rec, key).Set(nil)
-		case "Input", "ComboboxBase":
+		case "Input", "OneTimeCodeInput", "ComboboxBase":
 			rec.lastSelected = ""
 			rec.value().Set("")
 		case "Select":

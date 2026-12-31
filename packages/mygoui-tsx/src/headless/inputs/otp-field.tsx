@@ -1,4 +1,4 @@
-import { Column, Input, Row, Show, Text } from "@mygo-tsx/core";
+import { Column, OneTimeCodeInput, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl } from "../hooks";
@@ -6,11 +6,16 @@ import { readReactive, strOf } from "../../shared/reactive";
 
 export interface HeadlessOTPFieldProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
+  /** Style applied to the native OneTimeCodeInput box editor. */
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  /** Backwards-compatible alias for inputStyle. */
   slotStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
   errorStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   length?: Reactive<number>;
+  /** Box groups, e.g. [3, 3]; takes precedence over length. */
+  groups?: Reactive<number[]>;
   value?: Reactive<string>;
   defaultValue?: string;
   disabled?: Reactive<boolean>;
@@ -18,22 +23,47 @@ export interface HeadlessOTPFieldProps extends AriaProps {
   key?: string | number;
   /** Accept letters as well as digits (default numeric only). */
   alphanumeric?: boolean;
-  /** Restrict accepted characters; overrides alphanumeric. */
+  /** Native validation mode; overrides alphanumeric when set. */
+  validation?: "numeric" | "alpha" | "alphanumeric" | "none";
+  /** Mask entered characters (reactive boolean or getter). */
+  masked?: Reactive<boolean>;
+  /** Restrict accepted ASCII characters; compiled to a native accept set. */
   filter?: (char: string) => boolean;
   error?: Reactive<string>;
   invalid?: Reactive<boolean>;
   onChange?: (value: string) => void;
   onComplete?: (value: string) => void;
+  onSubmit?: () => void;
 }
 
-function defaultFilter(ch: string, alphanumeric: boolean): boolean {
-  return alphanumeric ? /^[0-9a-zA-Z]$/.test(ch) : /^[0-9]$/.test(ch);
+function normalizeGroups(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (const item of raw) {
+    const n = Math.floor(Number(item));
+    if (!Number.isFinite(n) || n < 1) return [];
+    out.push(n);
+  }
+  return out;
 }
 
-const SLOT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+function filterAcceptSet(filter: (char: string) => boolean): string {
+  let out = "";
+  for (let code = 0x20; code <= 0x7e; code++) {
+    const ch = String.fromCharCode(code);
+    try {
+      if (filter(ch)) out += ch;
+    } catch (_) {
+      // Ignore filter errors and treat the character as rejected.
+    }
+  }
+  return out;
+}
 
 /**
- * One-time-code editor made of linked single-character native inputs.
+ * One-time-code editor backed by the single native MyGo OneTimeCodeInput:
+ * boxes are drawn, focused, edited and reported as one RoleTextField editor
+ * with native keyboard/paste/IME distribution and autofill traits.
  */
 export function HeadlessOTPField(props: HeadlessOTPFieldProps = {}): unknown {
   const ctrl = useStringControl({
@@ -45,34 +75,9 @@ export function HeadlessOTPField(props: HeadlessOTPFieldProps = {}): unknown {
     const n = Math.floor(Number(readReactive(props.length, 6)));
     return n > 0 && n <= 12 ? n : 6;
   };
-  const filter = props.filter || ((ch: string) => defaultFilter(ch, Boolean(props.alphanumeric)));
-  const chars = (): string[] => {
-    const code = ctrl.read() || "";
-    const out: string[] = [];
-    const n = length();
-    for (let i = 0; i < n; i++) out.push(code[i] || "");
-    return out;
-  };
-  const updateAt = (index: number, raw: string) => {
-    const n = length();
-    const next: string[] = [];
-    const cur = chars();
-    for (let i = 0; i < n; i++) next.push(cur[i] || "");
-    const cleaned = Array.from(raw).filter((ch) => filter(ch));
-    if (cleaned.length === 0) {
-      next[index] = "";
-    } else if (cleaned.length === 1) {
-      next[index] = cleaned[0];
-    } else {
-      for (let k = 0; k < cleaned.length && index + k < n; k++) {
-        next[index + k] = cleaned[k];
-      }
-    }
-    let last = n - 1;
-    while (last >= 0 && next[last] === "") last--;
-    const code = next.slice(0, last + 1).join("");
-    ctrl.sync(code);
-    if (props.onComplete && code.length >= n) props.onComplete(code);
+  const groups = (): number[] => {
+    if (props.groups === undefined) return [];
+    return normalizeGroups(readReactive(props.groups, []));
   };
   const errorText = () => {
     if (props.error !== undefined) return strOf(props.error);
@@ -83,33 +88,40 @@ export function HeadlessOTPField(props: HeadlessOTPFieldProps = {}): unknown {
     return errorText() !== "";
   };
   const disabled = () => Boolean(readReactive(props.disabled, false));
+  const validationMode = (): "numeric" | "alpha" | "alphanumeric" | "none" => {
+    if (props.validation !== undefined) return props.validation;
+    if (props.alphanumeric) return "alphanumeric";
+    return "numeric";
+  };
   return (
-    <Column
-      {...ariaProps(props as Record<string, unknown>)}
-      role="group"
-      label={props.label}
-      style={props.style}
-      hidden={props.hidden}
-    >
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        {SLOT_INDICES.map((i) => (
-          <Show when={() => i < length()}>
-            <Input
-              label={"Digit " + (i + 1)}
-              maxLength={1}
-              value={() => (i < length() ? chars()[i] || "" : "")}
-              disabled={disabled}
-              invalid={invalid}
-              style={props.slotStyle}
-              onChange={(e: EventPayload) => updateAt(i, e.value === undefined ? "" : String(e.value))}
-            />
-          </Show>
-        ))}
-      </Row>
+    <Column style={props.style} hidden={props.hidden}>
+      <OneTimeCodeInput
+        {...ariaProps(props as Record<string, unknown>)}
+        label={props.label}
+        value={() => ctrl.read() || ""}
+        length={length}
+        groups={props.groups !== undefined ? groups : undefined}
+        validation={validationMode}
+        accept={props.filter ? filterAcceptSet(props.filter) : undefined}
+        masked={props.masked}
+        disabled={disabled}
+        invalid={invalid}
+        error={errorText()}
+        style={props.inputStyle ?? props.slotStyle}
+        onChange={(e: EventPayload) => {
+          const code = e.value === undefined || e.value === null ? "" : String(e.value);
+          ctrl.sync(code);
+        }}
+        onComplete={(e: EventPayload) => {
+          const code = e.value === undefined || e.value === null ? "" : String(e.value);
+          if (props.onComplete) props.onComplete(code);
+        }}
+        onSubmit={() => {
+          if (props.onSubmit) props.onSubmit();
+        }}
+      />
       <Show when={() => errorText() !== ""}>
-        <Text role="alert" style={props.errorStyle}>
-          {errorText}
-        </Text>
+        <Text style={props.errorStyle}>{errorText}</Text>
       </Show>
     </Column>
   );

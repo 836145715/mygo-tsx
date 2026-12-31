@@ -228,6 +228,12 @@ declare module "__mygo_bridge" {
     value: unknown;
   }
 
+  /** Payload for the OneTimeCodeInput complete event. */
+  interface CompleteEvent extends BaseEvent {
+    type: "complete";
+    value: string;
+  }
+
   interface KeydownEvent extends BaseEvent {
     type: "keydown";
     key: string;

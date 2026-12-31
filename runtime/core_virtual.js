@@ -1144,14 +1144,23 @@ function Button(props = {}) {
   delete p.children;
   return host("Button", p);
 }
-function Input(props = {}) {
-  const p = { ...props };
+function unwrapSignalValue(p) {
   if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
     const sig = p.value;
     p.value = () => sig.get();
   }
+}
+function Input(props = {}) {
+  const p = { ...props };
+  unwrapSignalValue(p);
   delete p.children;
   return host("Input", p);
+}
+function OneTimeCodeInput(props = {}) {
+  const p = { ...props };
+  unwrapSignalValue(p);
+  delete p.children;
+  return host("OneTimeCodeInput", p);
 }
 
 // packages/core/src/scroll.ts
@@ -5734,6 +5743,7 @@ export {
   Input,
   List,
   Menu,
+  OneTimeCodeInput,
   Overlay,
   Popover,
   PopoverBase,

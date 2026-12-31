@@ -157,6 +157,11 @@
       "ts": "interface SubmitEvent extends BaseEvent {\n    type: \"submit\";\n    value: unknown;\n  }"
     },
     {
+      "name": "CompleteEvent",
+      "ts": "interface CompleteEvent extends BaseEvent {\n    type: \"complete\";\n    value: string;\n  }",
+      "description": "Payload for the OneTimeCodeInput complete event."
+    },
+    {
       "name": "KeydownEvent",
       "ts": "interface KeydownEvent extends BaseEvent {\n    type: \"keydown\";\n    key: string;\n    mods: string[];\n    repeat: boolean;\n  }"
     },

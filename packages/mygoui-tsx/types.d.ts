@@ -3461,18 +3461,28 @@ export interface HeadlessNumberFieldProps {
 
 export interface HeadlessOTPFieldProps {
   style?: StyleSpec | (() => StyleSpec);
+  inputStyle?: StyleSpec | (() => StyleSpec);
+  /** Backwards-compatible alias for inputStyle. */
   slotStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
+  errorStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   length?: Reactive<number>;
+  groups?: Reactive<number[]>;
   value?: Reactive<string>;
   defaultValue?: string;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  alphanumeric?: boolean;
+  validation?: "numeric" | "alpha" | "alphanumeric" | "none";
+  masked?: Reactive<boolean>;
   filter?: (char: string) => boolean;
+  error?: Reactive<string>;
+  invalid?: Reactive<boolean>;
   onChange?: (value: string) => void;
   onComplete?: (value: string) => void;
+  onSubmit?: () => void;
 }
 
 export interface HeadlessPasswordFieldProps {

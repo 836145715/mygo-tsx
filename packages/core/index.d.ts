@@ -1183,6 +1183,35 @@ export interface InputProps extends CommonProps {
   onSubmit?: (event: EventPayload & { value?: string }) => void;
 }
 
+export interface OneTimeCodeInputProps extends CommonProps {
+  /** Controlled code value. */
+  value?: string | Signal<string> | (() => string);
+  /** Number of code boxes (default 6). Ignored when groups is set. */
+  length?: Reactive<number>;
+  /** Box group sizes, e.g. [3, 3] for "123-456"; takes precedence over length. */
+  groups?: Reactive<number[]>;
+  /** Accept ASCII letters as well as digits (native Alphanumeric). */
+  alphanumeric?: Reactive<boolean>;
+  /**
+   * Native character validation mode (default "numeric"). "alpha" accepts ASCII
+   * letters, "alphanumeric" accepts ASCII letters and digits, "none" accepts any
+   * non-space character; full-width ASCII is normalized by MyGo.
+   */
+  validation?: Reactive<"numeric" | "alpha" | "alphanumeric" | "none">;
+  /**
+   * Explicit accepted-character set (overrides validation/alphanumeric). The
+   * adapter maps it to ui.OneTimeCodeElement.Accept.
+   */
+  accept?: Reactive<string>;
+  /** Mask typed characters as password dots (native Masked). */
+  masked?: Reactive<boolean>;
+  onChange?: (event: EventPayload<string> & { nativeSeq?: number }) => void;
+  /** Runs when user typing or paste fills the code (native OnComplete). */
+  onComplete?: (event: EventPayload<string>) => void;
+  /** Runs when Enter is pressed in the field (native OnSubmit). */
+  onSubmit?: (event: EventPayload<string>) => void;
+}
+
 export interface SelectProps extends CommonProps {
   options: Reactive<string[]>;
   value?: Reactive<string>;
@@ -1857,6 +1886,8 @@ export function RichText(props?: RichTextProps): unknown;
 export function Button(props?: ButtonProps): unknown;
 export function ButtonBase(props?: ButtonBaseProps): unknown;
 export function Input(props?: InputProps): unknown;
+/** One-time-code input mapped to native MyGo ui.OneTimeCodeInput. */
+export function OneTimeCodeInput(props?: OneTimeCodeInputProps): unknown;
 export function Select(props?: SelectProps): unknown;
 export function ComboboxBase(props?: ComboboxBaseProps): unknown;
 export function Toggle(props?: ToggleProps): unknown;

@@ -415,6 +415,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildButtonNode(rec)
 	case "Input":
 		return a.buildInputNode(rec)
+	case "OneTimeCodeInput":
+		return a.buildOneTimeCodeInputNode(rec)
 	case "ErrorCard":
 		return a.buildErrorCardNode(rec)
 	case "Grid":
