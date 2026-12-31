@@ -6949,6 +6949,7 @@ export interface SidebarNavGroup {
   items: SidebarNavItem[];
   disabled?: boolean;
   open?: boolean;
+  count?: string;
 }
 
 export interface HeadlessSidebarProps {
@@ -6968,6 +6969,9 @@ export interface HeadlessSidebarProps {
   header?: unknown;
   footer?: unknown;
   renderIcon?: (item: SidebarNavItem) => unknown;
+  renderGroupChevron?: (open: boolean) => unknown;
+  renderCollapseIcon?: (collapsed: boolean) => unknown;
+  borderless?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -7006,6 +7010,8 @@ export interface HeadlessSplitPaneProps {
   firstStyle?: StyleSpec | (() => StyleSpec);
   secondStyle?: StyleSpec | (() => StyleSpec);
   handleStyle?: StyleSpec | (() => StyleSpec);
+  renderDivider?: (state: { hovered: () => boolean; dragging: () => boolean }) => unknown;
+  renderGrip?: (state: { hovered: () => boolean; dragging: () => boolean }) => unknown;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -7211,6 +7217,8 @@ export interface DocumentTab {
   title: string;
   dirty?: boolean;
   closable?: boolean;
+  icon?: string;
+  pinned?: boolean;
 }
 
 export interface HeadlessDocumentTabsProps {
@@ -7242,6 +7250,11 @@ export interface HeadlessDocumentTabsProps {
   menuStyle?: StyleSpec | (() => StyleSpec);
   menuItemStyle?: StyleSpec | (() => StyleSpec);
   emptyStyle?: StyleSpec | (() => StyleSpec);
+  renderIcon?: (tab: DocumentTab) => unknown;
+  renderCloseIcon?: () => unknown;
+  renderAddIcon?: () => unknown;
+  renderOverflowIcon?: () => unknown;
+  iconStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -7260,6 +7273,7 @@ export interface HeadlessBreadcrumbProps {
   onNavigate?: (item: BreadcrumbItem, index: number) => void;
   label?: Reactive<string>;
   separator?: Reactive<string>;
+  renderSeparator?: () => unknown;
   style?: StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   currentStyle?: StyleSpec | (() => StyleSpec);
@@ -7373,6 +7387,7 @@ export interface UIArcPaginationProps {
   defaultPage?: number;
   onPageChange?: (page: number) => void;
   siblingCount?: number;
+  compact?: boolean;
   showPrevNext?: boolean;
   previousLabel?: Reactive<string>;
   nextLabel?: Reactive<string>;
@@ -7389,8 +7404,11 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown;
 
 export interface StepItem {
   id?: string;
-  label: string;
+  label?: string;
+  title?: string;
   description?: string;
+  error?: string;
+  status?: "auto" | "completed" | "current" | "upcoming" | "error";
   disabled?: boolean;
 }
 
@@ -7399,7 +7417,9 @@ export interface UIArcStepsProps {
   current?: Reactive<number>;
   defaultCurrent?: number;
   onChange?: (index: number) => void;
+  onSelect?: (index: number) => void;
   clickable?: boolean;
+  allowUpcomingSelect?: boolean;
   orientation?: "horizontal" | "vertical";
   showNumbers?: boolean;
   label?: Reactive<string>;
@@ -7423,8 +7443,21 @@ export function UIArcSteps(props: UIArcStepsProps): unknown;
 export interface UIArcDocumentTabsProps extends HeadlessDocumentTabsProps {}
 export function UIArcDocumentTabs(props?: UIArcDocumentTabsProps): unknown;
 
-export interface UIArcTitleBarProps extends HeadlessTitleBarProps {}
+export interface UIArcTitleBarProps extends HeadlessTitleBarProps {
+  center?: unknown;
+  minHeight?: number;
+  borderless?: boolean;
+  embedded?: boolean;
+  leadingInset?: number | (() => number);
+}
 export function UIArcTitleBar(props?: UIArcTitleBarProps): unknown;
+
+export interface UIArcSidebarToggleProps {
+  collapsed: Reactive<boolean>;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+}
+export function UIArcSidebarToggle(props: UIArcSidebarToggleProps): unknown;
 
 export interface UIArcScaffoldProps {
   label?: Reactive<string>;
@@ -7433,6 +7466,8 @@ export interface UIArcScaffoldProps {
   sidebar?: unknown;
   inspector?: unknown;
   statusBar?: unknown;
+  fullWidthTitleBar?: boolean;
+  embedded?: boolean;
   sidebarWidth?: number;
   inspectorWidth?: number;
   sidebarOpen?: Reactive<boolean>;
@@ -7464,7 +7499,9 @@ export interface UIArcSidebarProps extends HeadlessSidebarProps {
 }
 export function UIArcSidebar(props?: UIArcSidebarProps): unknown;
 
-export interface UIArcSplitPaneProps extends HeadlessSplitPaneProps {}
+export interface UIArcSplitPaneProps extends HeadlessSplitPaneProps {
+  gripAlways?: boolean;
+}
 export function UIArcSplitPane(props?: UIArcSplitPaneProps): unknown;
 
 export interface UIArcToolbarBarProps {
@@ -7514,6 +7551,52 @@ export interface UIArcThemeUtilitiesProps {
   key?: string | number;
 }
 export function UIArcThemeUtilities(props?: UIArcThemeUtilitiesProps): unknown;
+
+export interface UIArcThemeSwitchProps {
+  appearance?: Appearance;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+export function UIArcThemeSwitch(props?: UIArcThemeSwitchProps): unknown;
+
+export interface UIArcAccentSwatchesProps {
+  appearance?: Appearance;
+  label?: Reactive<string>;
+  style?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+export function UIArcAccentSwatches(props?: UIArcAccentSwatchesProps): unknown;
+
+export interface UIArcStatCardProps {
+  title?: Reactive<string>;
+  value?: Reactive<string | number>;
+  delta?: string;
+  trend?: "neutral" | "success" | "danger";
+  caption?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcStatCard(props?: UIArcStatCardProps): unknown;
+
+export interface UIArcPropertyListProps {
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcPropertyList(props?: UIArcPropertyListProps): unknown;
+
+export interface UIArcKeyValueProps {
+  label: Reactive<string>;
+  value: Reactive<string | number>;
+  style?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+export function UIArcKeyValue(props: UIArcKeyValueProps): unknown;
 
 export interface UIArcBlocksChromeProps {
   label?: Reactive<string>;

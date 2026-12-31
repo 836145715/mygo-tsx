@@ -22,6 +22,8 @@ export interface SidebarNavGroup {
   disabled?: boolean;
   /** Initial expanded state for the group (defaults to true). */
   open?: boolean;
+  /** Optional right-aligned tabular-nums count label. */
+  count?: string;
 }
 
 export interface HeadlessSidebarProps {
@@ -41,6 +43,9 @@ export interface HeadlessSidebarProps {
   header?: unknown;
   footer?: unknown;
   renderIcon?: (item: SidebarNavItem) => unknown;
+  renderGroupChevron?: (open: boolean) => unknown;
+  renderCollapseIcon?: (collapsed: boolean) => unknown;
+  borderless?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -261,7 +266,13 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
           style={props.collapseButtonStyle}
           onClick={toggleCollapsed}
         >
-          <Text style={{ noWrap: true }}>{() => (collapsed() ? "»" : "«")}</Text>
+          {props.renderCollapseIcon ? (
+            <Show when={collapsed} fallback={props.renderCollapseIcon(false)}>
+              {props.renderCollapseIcon(true)}
+            </Show>
+          ) : (
+            <Text style={{ noWrap: true }}>{() => (collapsed() ? "»" : "«")}</Text>
+          )}
         </ButtonBase>
       ) : null}
     </Row>
@@ -301,8 +312,31 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
                   onClick={() => toggleGroup(group)}
                 >
                   <Row style={{ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }}>
+                    {props.renderGroupChevron ? (
+                      <Show when={isOpen} fallback={props.renderGroupChevron(false)}>
+                        {props.renderGroupChevron(true)}
+                      </Show>
+                    ) : (
+                      <Text style={props.groupLabelStyle}>{() => (isOpen() ? "▾" : "▸")}</Text>
+                    )}
                     <Text style={props.groupLabelStyle}>{group.label}</Text>
-                    <Text style={props.groupLabelStyle}>{() => (isOpen() ? "▾" : "▸")}</Text>
+                    <Show when={() => group.count !== undefined && group.count !== ""}>
+                      <Text
+                        style={mergeStyle(
+                          () => ({
+                            fg: undefined,
+                            fontSize: 12,
+                            fontWeight: 400,
+                            fontFeatures: "tnum",
+                            noWrap: true,
+                            shrink: 0,
+                          }),
+                          props.groupLabelStyle
+                        )}
+                      >
+                        {group.count || ""}
+                      </Text>
+                    </Show>
                   </Row>
                 </ButtonBase>
               </Show>

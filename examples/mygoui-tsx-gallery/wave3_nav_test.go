@@ -96,17 +96,17 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 		return ok
 	}, "UIArc dataset for wave3 routes")
 	uiarcPages := []struct{ id, title, summary string }{
-		{"breadcrumb", "Breadcrumb", "Navigate a token-styled breadcrumb trail with hover states and a current page."},
-		{"pagination", "Pagination", "Page through numbered results with ellipsis gaps and accessible current-page state."},
-		{"steps", "Steps", "Track multi-step progress with numbered markers, completion states and clickable steps."},
-		{"document-tabs", "Document tabs", "Manage open documents with a styled tab strip, dirty markers, close/add controls and overflow."},
-		{"title-bar", "Title bar & Window", "Frame a workspace with window-like title bar chrome and intent controls."},
-		{"scaffold", "Scaffold", "Compose title bar, toolbar, sidebar, main canvas, inspector and status bar into an application frame."},
-		{"sidebar", "Sidebar", "Navigate grouped sidebar sections with selection, badges and a collapsible rail."},
-		{"split-pane", "Split pane", "Resize two styled panes with a draggable divider or keyboard steps."},
-		{"toolbar-and-status-bar", "Toolbar & Status bar", "Frame commands in a desktop toolbar above a tonal status bar with live state segments."},
-		{"theme-and-utilities", "Theme & Utilities", "Switch light/dark appearance, cycle accent palettes and toggle reduced motion with token-driven utilities."},
-		{"blocks-and-chrome", "Blocks & Chrome", "Compose desktop blocks and chrome into a working editor shell with tabs, inspector and status feedback."},
+		{"breadcrumb", "Breadcrumb", "Reactive navigation trail with chevron separators and Medium active segment."},
+		{"pagination", "Pagination", "Ellipsis-folding page bar driven by PaginationState with keyboard navigation and compact variant."},
+		{"steps", "Steps", "Horizontal and vertical multi-step wizard indicator with completed checkmarks, current ring, and error states."},
+		{"document-tabs", "Document tabs", "IDE-style reorderable document tab strip built on beta.13 TabsBase with close buttons, dirty dots, pinned tabs, and + button."},
+		{"title-bar", "Title bar & Window", "Draggable native-integrated TitleBar clearing macOS traffic lights via Context.TitleBar plus WindowOptions & ApplyWindowTheme."},
+		{"scaffold", "Scaffold", "Full desktop shell uniting TitleBar, collapsible Sidebar, main Content, optional right Inspector, and StatusBar."},
+		{"sidebar", "Sidebar", "Neutral navigation sidebar with collapsible SidebarSectionWith counts, search header, and keyboard type-ahead."},
+		{"split-pane", "Split pane", "Resizable split container with centered 4×32px pill hover grip, Limits clamping, and Collapsed animation."},
+		{"toolbar-and-status-bar", "Toolbar & Status bar", "Keyboard FocusGroup Toolbar that preserves button borders, paired with bottom StatusBar, Separator, and ZStack."},
+		{"theme-and-utilities", "Theme & Utilities", "KitProvider, ThemeScope, ThemeSwitch, Oklab Tokens/Palette/NeutralScale, MotionTokens, Resource, Debounce, BindShortcut, and BackDrag."},
+		{"blocks-and-chrome", "Blocks & Chrome", "Ready-made composition blocks: StatCard, PropertyList, KeyValue, PageHeader, SettingsSection, SettingsShell, MasterDetail, and ConfirmFlow."},
 	}
 	for _, page := range uiarcPages {
 		if err := tt.Focus("Filter components"); err != nil {
@@ -345,216 +345,231 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 
 	t.Run("uiarc-breadcrumb", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:breadcrumb")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("breadcrumb: last none") }, "uiarc breadcrumb mount")
-		if err := tt.Click("Docs"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Navigation path") && tt.HasExactText("Components") && tt.HasExactText("Settings")
+		}, "uiarc breadcrumb mount")
+		if err := tt.Click("Tables & Lists"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("breadcrumb: last Docs") }, "uiarc breadcrumb click")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Tables & Lists") && !tt.HasExactText("Settings")
+		}, "uiarc breadcrumb truncate path")
+		if err := tt.Click("Restore full path"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Tree table") && tt.HasExactText("Settings")
+		}, "uiarc breadcrumb restore path")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-pagination", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:pagination")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 3 / 8") }, "uiarc pagination mount")
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "of 240 (page 1 of 12)") && tt.HasExactText("1 / 10")
+		}, "uiarc pagination mount")
 		if err := tt.Click("Next page"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 4 / 8") }, "uiarc pagination next")
-		if err := tt.Click("Previous page"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "of 240 (page 2 of 12)")
+		}, "uiarc pagination next")
+		if err := tt.Click("Page 12"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 3 / 8") }, "uiarc pagination previous")
-		if err := tt.Click("Page 8"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "of 240 (page 12 of 12)")
+		}, "uiarc pagination jump last")
+		if err := tt.Click("Previous compact page"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 8 / 8") }, "uiarc pagination jump")
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "of 240 (page 12 of 12)") && tt.HasExactText("1 / 10")
+		}, "uiarc pagination compact bounds")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-steps", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:steps")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 0 / Details") }, "uiarc steps mount")
-		if err := tt.Click("Payment"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 1 / Payment") }, "uiarc steps click")
-		if err := tt.Click("Review"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 2 / Review") }, "uiarc steps last")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("step: 1 / Access keys") && tt.HasExactText("Missing CGO toolchain")
+		}, "uiarc steps mount")
+		clickAccess(t, tt, ins, ui.RoleButton, "Back")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("step: 0 / Workspace")
+		}, "uiarc steps back")
+		clickAccess(t, tt, ins, ui.RoleButton, "Next step")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("step: 1 / Access keys")
+		}, "uiarc steps next")
+		clickAccess(t, tt, ins, ui.RoleButton, "Next step")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("step: 2 / Deploy")
+		}, "uiarc steps last")
+		clickAccess(t, tt, ins, ui.RoleButton, "Workspace")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("step: 0 / Workspace")
+		}, "uiarc steps completed step click")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-document-tabs", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:document-tabs")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: app / 4 open")
+			return tt.HasExactText("Active document: actions.go") && tt.HasExactText("README.md")
 		}, "uiarc document tabs mount")
-		if err := tt.Click("Theme.ts"); err != nil {
+		if err := tt.Click("tokens.go"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: theme / 4 open")
+			return tt.HasExactText("Active document: tokens.go")
 		}, "uiarc document tabs select")
-		if err := tt.Click("Close Theme.ts"); err != nil {
+		if err := tt.Click("Close tokens.go"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: notes / 3 open")
+			return !tt.HasExactText("tokens.go") && tt.HasExactText("Active document: gallery.go")
 		}, "uiarc document tabs close")
 		if err := tt.Click("New tab"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: untitled-5 / 4 open")
+			return tt.HasExactText("Active document: untitled-4.go")
 		}, "uiarc document tabs add")
+		if err := tt.Click("New tab"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Active document: untitled-5.go")
+		}, "uiarc document tabs second add")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "More tabs (1)"); !ok {
+			t.Fatalf("expected overflow button for fifth tab; access=%v", tt.AccessAll())
+		}
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-title-bar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:title-bar")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: ready") }, "uiarc title bar mount")
-		if err := tt.Click("Close window"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: close") }, "uiarc title bar close")
-		if err := tt.Click("Minimize window"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: minimize") }, "uiarc title bar minimize")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Workspace · Preview") &&
+				tt.HasExactText("Share") &&
+				tt.HasExactText("Look at the top of this very Gallery window—powered by TitleBar + WindowOptions!")
+		}, "uiarc title bar mount")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-scaffold", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:scaffold")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("scaffold: canvas / sidebar open / inspector open")
+			return tt.HasExactText("Active pane: Overview") && tt.HasExactText("Metrics")
 		}, "uiarc scaffold mount")
-		if err := tt.Click("Layers"); err != nil {
+		if err := tt.Click("Metrics"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("scaffold: layers / sidebar open / inspector open")
+			return tt.HasExactText("Active pane: Metrics")
 		}, "uiarc scaffold select")
-		if err := tt.Click("Toggle scaffold sidebar"); err != nil {
+		if err := tt.Click("Toggle embedded sidebar"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("scaffold: layers / sidebar closed / inspector open")
-		}, "uiarc scaffold sidebar")
-		if err := tt.Click("Toggle scaffold inspector"); err != nil {
+			return tt.HasExactText("Active pane: Metrics") && !tt.HasExactText("Settings")
+		}, "uiarc scaffold collapse sidebar")
+		if err := tt.Click("Toggle embedded sidebar"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("scaffold: layers / sidebar closed / inspector closed")
-		}, "uiarc scaffold inspector")
+			return tt.HasExactText("Settings")
+		}, "uiarc scaffold expand sidebar")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-sidebar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:sidebar")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-sidebar: inbox / collapsed no")
+			return tt.HasExactText("Selected folder: inbox") && tt.HasExactText("Inbox") && tt.HasExactText("Drafts")
 		}, "uiarc sidebar mount")
 		if err := tt.Click("Drafts"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-sidebar: drafts / collapsed no")
+			return tt.HasExactText("Selected folder: drafts")
 		}, "uiarc sidebar select")
-		if err := tt.Click("Collapse sidebar"); err != nil {
+		if err := tt.Click("Inbox"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("uiarc-sidebar: drafts / collapsed yes")
-		}, "uiarc sidebar collapse")
+			return tt.HasExactText("Selected folder: inbox")
+		}, "uiarc sidebar reselect")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-split-pane", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:split-pane")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("uiarc-split: 190px") }, "uiarc split mount")
-		if err := tt.Click("Grow styled pane"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Leading pane: 220px") && tt.HasExactText("Drag the centered divider grip")
+		}, "uiarc split mount")
+		if _, ok := tt.AccessByRole(ui.RoleSeparator, "Resize panes"); !ok {
+			t.Fatalf("split separator role missing; access=%v", tt.AccessAll())
+		}
+		if err := tt.Focus("Resize panes"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("uiarc-split: 210px") }, "uiarc split grow")
-		if err := tt.Click("Shrink styled pane"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("uiarc-split: 190px") }, "uiarc split shrink")
+		tt.Key(0, ui.KeyRight)
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Leading pane: 234px")
+		}, "uiarc split keyboard resize")
+		tt.Key(0, ui.KeyHome)
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Leading pane: 120px")
+		}, "uiarc split keyboard home")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-toolbar-and-status-bar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:toolbar-and-status-bar")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toolbar: Ready / 0 saves")
+			return tt.HasExactText("toolbar: Ready / 0 saves") && tt.HasExactText("ZStack base layer") &&
+				tt.HasExactText("main*") && tt.HasExactText("UTF-8") && tt.HasExactText("Ln 42, Col 8")
 		}, "uiarc toolbar mount")
-		if err := tt.Click("Save workspace"); err != nil {
+		if err := tt.Click("New file"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toolbar: Saved / 1 saves")
-		}, "uiarc toolbar save")
-		if err := tt.Click("Refresh preview"); err != nil {
+			return tt.HasExactText("toolbar: Created / 1 saves")
+		}, "uiarc toolbar new file")
+		if err := tt.Click("Format"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toolbar: Refreshed / 1 saves")
-		}, "uiarc toolbar refresh")
+			return tt.HasExactText("toolbar: Formatted / 1 saves")
+		}, "uiarc toolbar format")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-theme-and-utilities", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:theme-and-utilities")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("theme-and-utilities: token-driven appearance controls") &&
-				tt.HasExactText("light / Violet / motion on")
+			return tt.HasExactText("Scoped dark ThemeScope") &&
+				tt.HasExactText("Resolved: mygoui") &&
+				tt.HasExactText("Neutral") && tt.HasExactText("Rose")
 		}, "uiarc theme utilities mount")
-		if err := tt.Click("Toggle theme"); err != nil {
-			t.Fatal(err)
-		}
+		clickAccess(t, tt, ins, ui.RoleButton, "Accent Blue")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Violet / motion on")
-		}, "uiarc theme utilities dark")
-		if err := tt.Click("Next accent"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Blue / motion on")
-		}, "uiarc theme utilities accent")
-		if err := tt.Click("Toggle motion"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Blue / motion off")
-		}, "uiarc theme utilities motion")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Accent Blue")
+			return ok && info.Checked
+		}, "uiarc theme utilities accent pick")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-blocks-and-chrome", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:blocks-and-chrome")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("chrome: ready") && tt.HasExactText("Acme Studio")
+			return tt.HasExactText("Weekly deploys") && tt.HasExactText("1,284") && tt.HasExactText("+8.4%") &&
+				tt.HasExactText("P99 latency") && tt.HasExactText("18 ms") && tt.HasExactText("-3.1%") &&
+				tt.HasExactText("Default accent") && tt.HasExactText("Neutral") &&
+				tt.HasExactText("ConfirmFlow guard") && tt.HasExactText("Built-in AlertDialog")
 		}, "uiarc blocks chrome mount")
-		if err := tt.Click("Save file"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Saved app")
-		}, "uiarc blocks chrome save")
-		if err := tt.Click("New file"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Created new file")
-		}, "uiarc blocks chrome new file")
-		if err := tt.Click("Close window"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("chrome: close")
-		}, "uiarc blocks chrome close")
 		closeLabPage(t, ins, tt)
 	})
 }

@@ -1,4 +1,4 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessInspector,
@@ -15,6 +15,239 @@ import { UIArcSidebar } from "./sidebar";
 import { UIArcStatusBar, UIArcToolbarBar, type StatusBarItem } from "./toolbar-status-bar";
 import { UIArcTitleBar } from "./title-bar";
 import { uiarcMotion, uiarcTheme } from "./styles";
+import { alpha, TypeScale as Scale } from "../theme";
+import { readReactive, strOf } from "../shared/reactive";
+
+export interface UIArcStatCardProps {
+  title?: Reactive<string>;
+  value?: Reactive<string | number>;
+  delta?: string;
+  trend?: "neutral" | "success" | "danger";
+  caption?: string;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+/** Reference StatCard: Card surface with 14px secondary title, trend pill, 22/500 tabular value and caption. */
+export function UIArcStatCard(props: UIArcStatCardProps = {}): unknown {
+  const { t, reduce } = uiarcTheme();
+  const delta = () => (props.delta === undefined ? "" : String(props.delta));
+  const toneOf = (): "success" | "danger" | "neutral" => {
+    if (props.trend === "success" || props.trend === "danger") return props.trend;
+    const trimmed = delta().trim();
+    if (trimmed.startsWith("+")) return "success";
+    if (trimmed.startsWith("-")) return "danger";
+    return "neutral";
+  };
+  const toneColor = () => {
+    const tk = t();
+    switch (toneOf()) {
+      case "success":
+        return tk.success;
+      case "danger":
+        return tk.danger;
+      default:
+        return tk.textSecondary;
+    }
+  };
+  return (
+    <Column
+      style={mergeStyle(
+        (): StyleSpec => {
+          const tk = t();
+          return {
+            p: 20,
+            gap: 16,
+            radius: 26,
+            borderWidth: 1,
+            borderColor: tk.border,
+            bg: tk.surface,
+            fg: tk.foreground,
+            shadow: tk.shadows.resting,
+            shrink: 0,
+            animate: uiarcMotion(reduce()),
+          };
+        },
+        props.style
+      )}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <Column style={{ gap: 4, minW: 0 }}>
+        <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween", gap: 10, minW: 0 }}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().textSecondary,
+              fontSize: Scale.sm,
+              fontWeight: Scale.bodyWeight,
+              noWrap: true,
+              singleLine: true,
+              minW: 0,
+              grow: 1,
+            })}
+          >
+            {() => strOf(props.title)}
+          </Text>
+          <Show when={() => delta() !== ""}>
+            <Row
+              style={(): StyleSpec => ({
+                direction: "horizontal",
+                align: "center",
+                px: 8,
+                py: 2,
+                radius: 9999,
+                bg: alpha(toneColor(), 0.16),
+                shrink: 0,
+              })}
+            >
+              <Text
+                style={(): StyleSpec => ({
+                  fg: toneColor(),
+                  fontSize: Scale.xs,
+                  fontWeight: Scale.labelWeight,
+                  noWrap: true,
+                  fontFeatures: "tnum",
+                })}
+              >
+                {delta}
+              </Text>
+            </Row>
+          </Show>
+        </Row>
+      </Column>
+      <Column style={{ gap: 6, minW: 0 }}>
+        <Row style={{ direction: "horizontal", align: "baseline", gap: 8, wrap: true }}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().foreground,
+              fontSize: Scale.xl,
+              fontWeight: Scale.headingWeight,
+              fontFeatures: "tnum",
+              letterSpacing: -0.5,
+              noWrap: true,
+            })}
+          >
+            {() => String(readReactive(props.value, ""))}
+          </Text>
+        </Row>
+        <Show when={() => props.caption !== undefined && props.caption !== ""}>
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().textMuted,
+              fontSize: Scale.xs,
+              noWrap: false,
+            })}
+          >
+            {props.caption || ""}
+          </Text>
+        </Show>
+      </Column>
+    </Column>
+  );
+}
+
+export interface UIArcPropertyListProps {
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+
+/** Reference PropertyList: padded Surface group container for KeyValue rows. */
+export function UIArcPropertyList(props: UIArcPropertyListProps = {}): unknown {
+  const { t, reduce } = uiarcTheme();
+  return (
+    <Column
+      role="group"
+      label="Properties"
+      style={mergeStyle(
+        (): StyleSpec => {
+          const tk = t();
+          return {
+            w: "fill",
+            minW: 0,
+            p: 16,
+            gap: 12,
+            radius: 16,
+            borderWidth: 1,
+            borderColor: tk.border,
+            bg: tk.surface,
+            fg: tk.foreground,
+            animate: uiarcMotion(reduce()),
+          };
+        },
+        props.style
+      )}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      {props.children}
+    </Column>
+  );
+}
+
+export interface UIArcKeyValueProps {
+  label: Reactive<string>;
+  value: Reactive<string | number>;
+  style?: StyleSpec | (() => StyleSpec);
+  labelStyle?: StyleSpec | (() => StyleSpec);
+  valueStyle?: StyleSpec | (() => StyleSpec);
+  key?: string | number;
+}
+
+/** Reference KeyValue: muted 14px label with Medium tabular-nums right value. */
+export function UIArcKeyValue(props: UIArcKeyValueProps): unknown {
+  const { t } = uiarcTheme();
+  return (
+    <Row
+      style={mergeStyle(
+        (): StyleSpec => ({
+          direction: "horizontal",
+          align: "center",
+          gap: 12,
+          justify: "spaceBetween",
+          w: "fill",
+          minW: 0,
+        }),
+        props.style
+      )}
+      key={props.key}
+    >
+      <Text
+        style={mergeStyle(
+          (): StyleSpec => ({
+            fg: t().textMuted,
+            fontSize: Scale.sm,
+            noWrap: true,
+            singleLine: true,
+            minW: 0,
+          }),
+          props.labelStyle
+        )}
+      >
+        {() => strOf(props.label)}
+      </Text>
+      <Text
+        style={mergeStyle(
+          (): StyleSpec => ({
+            fg: t().foreground,
+            fontSize: Scale.sm,
+            fontWeight: Scale.labelWeight,
+            fontFeatures: "tnum",
+            noWrap: true,
+            singleLine: true,
+            maxLines: 1,
+            shrink: 0,
+          }),
+          props.valueStyle
+        )}
+      >
+        {() => String(readReactive(props.value, ""))}
+      </Text>
+    </Row>
+  );
+}
 
 export interface UIArcBlocksChromeProps {
   label?: Reactive<string>;

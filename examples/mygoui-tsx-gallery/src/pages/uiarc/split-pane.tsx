@@ -1,81 +1,80 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcSplitPane } from "mygoui-tsx";
+import { Box, Column, Text, signal } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
+import { UIArcSplitPane } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Resize two styled panes with a draggable divider or keyboard steps.",
+  summary: "Resizable split container with centered 4×32px pill hover grip, Limits clamping, and Collapsed animation.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcSplitPane } from "mygoui-tsx";',
     "",
-    "const size = signal(190);",
+    "const size = signal(220);",
     "",
-    '<UIArcSplitPane size={size} minSize={100} maxSize={300}',
-    '  first={<Text>Files</Text>} second={<Text>Canvas</Text>} />',
+    "<UIArcSplitPane size={size} minSize={120} maxSize={420} gripAlways",
+    '  first={<Text>Leading pane</Text>} second={<Text>Drag the centered divider grip</Text>} />',
   ].join("\n"),
   api: [
-    { name: "size / defaultSize", type: "Reactive<number> / number", defaultValue: "240", description: "First pane size in DIPs." },
+    { name: "size / defaultSize", type: "Reactive<number> / number", defaultValue: "240", description: "First pane width or height in DIPs." },
     { name: "minSize / maxSize / step", type: "number", defaultValue: "120 / 640 / 16", description: "Resize bounds and keyboard step." },
-    { name: "orientation", type: '"horizontal" | "vertical"', defaultValue: "horizontal", description: "Split axis." },
-    { name: "onSizeChange", type: "(size: number) => void", defaultValue: "—", description: "Reports resize changes." },
+    { name: "gripAlways", type: "boolean", defaultValue: "false", description: "Keeps the centered 4×32 pill handle visible at rest." },
+    { name: "orientation / onSizeChange", type: '"horizontal" | "vertical" / callback', defaultValue: "horizontal / —", description: "Split axis and resize callback." },
   ],
   keyboard: [
     { keys: "Left / Right", description: "Resize horizontally when the divider is focused (consumed via G25)." },
+    { keys: "Up / Down", description: "Resize vertically for vertical split panes." },
     { keys: "Home / End", description: "Jump to minSize or maxSize." },
   ],
-  accessibility: "The divider is a focusable role=separator with token hover/focused feedback; both panes are bordered surface tokens and keyboard resizing is consumed.",
-  related: ["Split Pane", "Resizable Group", "Scaffold"],
+  accessibility: "The divider is a focusable role=separator with a 12px hit area, hairline border, 4×32 centered pill grip and keyboard resizing consumed so the page never scrolls.",
+  related: ["Resizable Group", "Scaffold", "Workspace"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
-  const size = signal(190);
+  const { t } = previewContext(app);
+  const size = signal(220);
   return (
-    <Column style={{ w: "fill", maxW: 540, gap: 10, align: "start" }}>
-      <UIArcSplitPane
-        label="Styled split preview"
-        size={size}
-        minSize={100}
-        maxSize={300}
-        step={14}
-        style={() => ({ w: "fill", h: 190, minH: 190, gap: 0 })}
-        first={
-          <Column style={{ w: "fill", minW: 0, gap: 4 }}>
-            <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 600, noWrap: true })}>
-              Files
-            </Text>
-            <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>tokens.ts</Text>
-            <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>theme.ts</Text>
-          </Column>
-        }
-        second={
-          <Column style={{ w: "fill", minW: 0, gap: 4 }}>
-            <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 600, noWrap: true })}>
-              Canvas
-            </Text>
-            <Text style={() => ({ fg: t().textMuted, fontSize: 12, lineHeight: 1.4, noWrap: false })}>
-              Drag the divider or focus it and press Left/Right.
-            </Text>
-          </Column>
-        }
-      />
-      <Row style={{ direction: "horizontal", gap: 6, align: "center", wrap: true }}>
-        <UIArcButton
-          label="Shrink styled pane"
-          text="Shrink"
-          variant="ghost"
-          size="small"
-          onClick={() => size.set(Math.max(100, size.get() - 20))}
+    <Column style={{ w: "fill", maxW: 640, gap: 10, align: "start" }}>
+      <Box
+        style={(): StyleSpec => ({
+          w: "fill",
+          minW: 0,
+          h: 180,
+          minH: 180,
+          radius: 16,
+          borderWidth: 1,
+          borderColor: t().border,
+          bg: t().surface,
+          overflow: "clip",
+          shrink: 0,
+        })}
+      >
+        <UIArcSplitPane
+          label="Split preview"
+          size={size}
+          minSize={120}
+          maxSize={420}
+          step={14}
+          gripAlways
+          style={(): StyleSpec => ({ w: "fill", h: "fill", gap: 0 })}
+          first={
+            <Box style={{ p: 16 }}>
+              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, noWrap: true })}>
+                Leading pane
+              </Text>
+            </Box>
+          }
+          second={
+            <Box style={{ p: 16 }}>
+              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 14, noWrap: true })}>
+                Drag the centered divider grip
+              </Text>
+            </Box>
+          }
         />
-        <UIArcButton
-          label="Grow styled pane"
-          text="Grow"
-          variant="ghost"
-          size="small"
-          onClick={() => size.set(Math.min(300, size.get() + 20))}
-        />
-        <Text style={stateStyle}>{() => "uiarc-split: " + Math.round(size.get()) + "px"}</Text>
-      </Row>
+      </Box>
+      <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
+        {() => "Leading pane: " + Math.round(size.get()) + "px"}
+      </Text>
     </Column>
   );
 });

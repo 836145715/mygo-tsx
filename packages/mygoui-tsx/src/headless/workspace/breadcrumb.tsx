@@ -16,6 +16,8 @@ export interface HeadlessBreadcrumbProps {
   onNavigate?: (item: BreadcrumbItem, index: number) => void;
   label?: Reactive<string>;
   separator?: Reactive<string>;
+  /** Optional custom separator element (for example an SVG chevron icon). */
+  renderSeparator?: () => unknown;
   style?: StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   currentStyle?: StyleSpec | (() => StyleSpec);
@@ -89,7 +91,11 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
         {(item: BreadcrumbItem, index: number) => (
           <Row style={{ direction: "horizontal", align: "center", gap: 4 }}>
             <Show when={() => index > 0}>
-              <Text style={separatorStyle} accessHidden>{separator()}</Text>
+              {props.renderSeparator ? (
+                props.renderSeparator()
+              ) : (
+                <Text style={separatorStyle} accessHidden>{separator()}</Text>
+              )}
             </Show>
             <Show when={() => isCurrent(item, index)}>
               <Text
