@@ -898,10 +898,19 @@ function clickNode(node) {
   assert.ok(label);
   assert.equal(styleOf(label).fontSize, 14);
   assert.equal(styleOf(label).fontWeight, 500);
+  assert.equal(field.props.description, undefined, "field group does not own description ARIA");
+  assert.equal(field.props.error, undefined, "field group does not own error ARIA");
+  const content = allCreated("Column", (o) => styleOf(o).gap === 6)[0];
+  assert.ok(content, "field control column uses reference gap 6");
+  assert.equal(styleOf(content).minW, 0);
+  const input = created("Input");
+  assert.ok(input);
   const desc = created("Text", (o) => o.props.text === "Helper");
   assert.ok(desc);
   assert.equal(styleOf(desc).fontSize, 12);
   assert.equal(styleOf(desc).fg, tk.textMuted);
+  const opIndex = (node) => ops.findIndex((o) => o.op === "createNode" && o.id === node.id);
+  assert.ok(opIndex(input) < opIndex(desc), "description renders below the control");
 
   reset();
   __mountComponent(() => UIArcFieldset({ legend: "Billing", children: [] }));
@@ -926,6 +935,23 @@ function clickNode(node) {
   assert.equal(created("ButtonBase"), undefined, "plain form has no invented submit");
   assert.equal(errors.length, 0);
 
+  // Disabled form disables its submit control and blocks submission.
+  reset();
+  let submitted = 0;
+  __mountComponent(() =>
+    UIArcForm({
+      label: "Email check",
+      submitLabel: "Check email",
+      disabled: true,
+      onSubmit: () => submitted++,
+    })
+  );
+  const disabledSubmit = created("ButtonBase", (o) => resolved(o.props.label) === "Check email");
+  assert.ok(disabledSubmit);
+  assert.equal(resolved(disabledSubmit.props.disabled), true);
+  clickNode(disabledSubmit);
+  assert.equal(submitted, 0, "disabled form submit does not fire");
+
   // FieldState gates errors on touch and resets value/touched.
   reset();
   const name = signal("ab");
@@ -937,7 +963,9 @@ function clickNode(node) {
   fieldState.touch();
   __flushForTests();
   assert.equal(fieldState.touched(), true);
-  assert.ok(created("Text", (o) => o.props.text === "Too short"));
+  const fieldError = created("Text", (o) => o.props.text === "Too short");
+  assert.ok(fieldError);
+  assert.equal(fieldError.props.role, undefined, "field error is plain reference text, not role=alert");
   fieldState.reset();
   __flushForTests();
   assert.equal(name.get(), "ab");

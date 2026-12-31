@@ -90,25 +90,19 @@ export function HeadlessField(props: HeadlessFieldProps = {}): unknown {
   };
   return (
     <FieldContext.Provider value={ctx}>
-      <Column
-        {...ariaProps(props as Record<string, unknown>)}
-        label={props.label}
-        role="group"
-        style={props.style}
-        hidden={props.hidden}
-      >
+      <Column label={props.label} role="group" style={props.style} hidden={props.hidden}>
         {props.label !== undefined ? (
           <Text style={props.labelStyle}>{() => strOf(props.label)}</Text>
         ) : null}
-        {props.description !== undefined ? (
-          <Text style={props.descriptionStyle}>{() => strOf(props.description)}</Text>
-        ) : null}
-        {control()}
-        <Show when={invalid}>
-          <Text role="alert" style={props.errorStyle}>
-            {() => errorText()}
-          </Text>
-        </Show>
+        <Column style={{ direction: "vertical", gap: 6, minW: 0 }}>
+          {control()}
+          {props.description !== undefined ? (
+            <Text style={props.descriptionStyle}>{() => strOf(props.description)}</Text>
+          ) : null}
+          <Show when={invalid}>
+            <Text style={props.errorStyle}>{() => errorText()}</Text>
+          </Show>
+        </Column>
       </Column>
     </FieldContext.Provider>
   );

@@ -187,7 +187,6 @@ export function fieldHelperStyle(t: Tokens): StyleSpec {
   return {
     fg: t.textMuted,
     fontSize: TypeScale.xs,
-    lineHeight: TypeScale.leadingBody,
     noWrap: false,
   };
 }
@@ -196,7 +195,6 @@ export function fieldErrorStyle(t: Tokens, overrides?: StyleSpec): StyleSpec {
   const base: StyleSpec = {
     fg: t.danger,
     fontSize: TypeScale.xs,
-    lineHeight: 1.4,
     noWrap: false,
   };
   return overrides ? { ...base, ...overrides } : base;

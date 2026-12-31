@@ -36,6 +36,7 @@ export function UIArcForm(props: UIArcFormProps): unknown {
       variant="primary"
       size="small"
       style={submitStyle}
+      disabled={props.disabled}
       onClick={fire}
     />
   );
