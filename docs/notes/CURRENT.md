@@ -82,21 +82,25 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
 - **参考组件库**（独立演进）：`packages/mygoui-tsx`（Theme/Appearance + Headless + UIArc，86/86 Headless 页、121/121 UIArc 预览页；Blocks 22/22、Screens 12/12）与 `examples/mygoui-tsx-gallery`（5 分区导航、`windowSize()` 响应式、滚动条、lab 65 组件）。性能基线见 [`docs/testing-and-performance.md`](../testing-and-performance.md)；缺口见 [`mygoui-tsx-gaps.md`](./mygoui-tsx-gaps.md)。
 - **能力补齐第一批（分支 `836145715/feat-capability-completion`）**：通用层新增声明式 `keyframes` 原生循环（`opacity/rotate/scale/x/y`、shorthand、减弱动效 `nonMotion`、Tester 确定性测帧与卸载清理）、`radius` 逐角圆角（数组/对象，圆角裁剪已验证）、`bgGradient`/`borderGradient` 渐变（linear/radial/conic、stop、Token/hex、oklab）与 `focusRing` 逐元素焦点环控制（隐藏/颜色/偏移）；能力缺口矩阵、API 用法与其余待补清单见 [`platform-capability-gaps.md`](./platform-capability-gaps.md)。
 
-### 5.1 组件完成验收协议（强制）
+### 5.1 组件完成验收协议（强制，分层）
 
-组件（Headless / UIArc / Blocks / Screens 的每一项）只有通过与 mygoui v0.6.0（tag `v0.6.0` / commit `6347157e61fe2103cf151b6b5c0e9bf6e54df377`）参考对比，才可标记“完成”；现有单测、Gallery 冒烟、自截图像素变化都不能替代本协议。
+组件（Headless / UIArc / Blocks / Screens）只有通过与 mygoui v0.6.0（tag `v0.6.0` / commit `6347157e61fe2103cf151b6b5c0e9bf6e54df377`）参考对比，才可标记“完成”；先核对对应 `uiarc/*.go`、`headless/*.go` 与 `internal/gallery` 参考页面的 API、默认 demo/状态、文案、Token、交互与动效语义。默认只跑 L1+L2；L3 仅对 L1 标记页、高风险或动效密集组件按需触发（不设 `MYGO_TSX_ACCEPT_DEEP` 时跳过），禁止对每个组件默认跑全套 28–36 态截图。
 
-1. **先核对参考源码与参考页面**：读对应 `uiarc/*.go`、`headless/*.go` 与 `internal/gallery` 参考页面，确认 API、默认 demo/多状态布局、文案、Token、交互与动效语义；差异要么修复，要么先按缺口登记并得到明确接受结论。
-2. **状态矩阵**：每个组件必须核对亮/暗默认态 + 所有适用状态：`hover` / `pressed` / `focus-visible` / `disabled` / `selected` / `error` / `open`（不适用项须逐项写明理由，不能跳过）。每态保存：PNG、`texts` + `AccessAll`（role/name/value/range/checked/disabled/focused 等）meta、与参考的并排对比图、图像/文本/ARIA 指标。
-3. **动效帧**：用确定性 `ui.NewTester` 时钟在同一触发点抓 `0 / 50 / 100 / 200 / 300ms / 结束帧`（结束帧取 1200ms 且 `Animating()==false`），保存并排对比与逐帧指标；除参考本身为即时跳变（如 Slider 值跳变）外，中间帧必须真实经过动画，且帧时序/曲线须与参考一致。参考即时跳变而我方有额外动画同样判不通过。
-4. **键盘路径**：至少验证 `Tab` 聚焦（focus-visible 视觉与 `Focused`）、`Enter` / `Space`、方向键 / `Home` / `End` 等组件适用路径，结果以可访问状态变化为准并留证据。
-5. **ARIA**：role、可访问 name、value/range（`min/max/now/step`）、`checked/mixed/expanded/selected/disabled/focused` 等必须与参考一致；文本/标签差异必须能解释。
-6. **工具与证据保存**：统一使用 `internal/visualaccept`（`examples/mygoui-tsx-gallery/src/accept.tsx` + `visual_acceptance_test.go` 为驱动示例），证据输出到仓库外临时目录（`MYGO_TSX_ACCEPT_OUT`），报告含 `metrics.json`、`report.md` 与 `compare/**` 并排图；参考基线放在仓库外 `.../state-accept/ref`（`MYGO_TSX_ACCEPT_BASELINE=.../state-accept`）。默认严格阈值见 `visualaccept.StrictThresholds()`，禁止为变绿擅自放宽或删除失败用例；任何已知差异须显式记录。
-   ```sh
-   MYGO_TSX_ACCEPT_BASELINE=<evidence-root> MYGO_TSX_ACCEPT_OUT=<evidence-root> \
-     go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceSwitchAndSlider$' -count=1 -v
-   ```
-7. **缺能力必须停工上报**：若验收所需的状态样式、原生控件、动效原语、ARIA/键盘能力等平台能力缺失，**立即停工**，不得用 hack、写死颜色/尺寸、JS 逐帧、降级外观或“近似实现”绕过；按最小复现（参考源码位置、期望行为、当前失败证据、所需平台能力）上报**能力补齐会话（item 155）**，待能力补齐并合并后再继续本组件验收。
+- **L1 全页批量（默认）**：一次全 Gallery 亮/暗页面对比，复用仓库外缓存参考基线（`ref/<theme>` PNG + `ref/meta`，不重拍参考），只重拍我方并输出 `metrics.json` + 精简 `report.md`；通过页只保留 metrics JSON（不写逐页 PNG/meta，不写并排图），仅失败页写 `failures/<theme>/*-compare.png`。阈值按家族校准见 `visualaccept.BatchThresholds()`，禁止为变绿放宽或删除失败页。
+  ```sh
+  MYGO_TSX_ACCEPT_BASELINE=<visual-audit-root> MYGO_TSX_ACCEPT_OUT=<out> \
+    go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceBatchL1$' -count=1 -v
+  ```
+  可用 `MYGO_TSX_ACCEPT_THEMES=light|dark`、`MYGO_TSX_ACCEPT_SECTION=headless|uiarc|blocks|screens` 缩小范围。
+- **L2 结构断言（默认、无截图）**：按家族运行 role/geometry/ARIA/键盘路径断言（`TestVisualAcceptanceStructuralL2`，`examples/mygoui-tsx-gallery/visual_acceptance_structural_test.go`，覆盖 Controls/Inputs/Overlays/Disclosure/UIArc Slider 等代表页），不产图、不依赖参考图片基线；失败直接阻断。
+- **L3 深度/动效（opt-in）**：每个被选组件抓亮/暗关键态（默认 + 适用 `hover`/`pressed`/`focus-visible`，状态/不适用项逐项说明）+ 一个中间动效帧（100ms）+ 结束帧（1200ms 且 `Animating()==false`），合成单张联系表 `sheets/<component>-contact.png` + 同序 JSON；与深度参考基线对比，仅失败帧写并排图 `failures/deep/`，通过帧只留 metrics。fixture 为 `examples/mygoui-tsx-gallery/src/accept.tsx`。
+  ```sh
+  MYGO_TSX_ACCEPT_DEEP=switch,slider MYGO_TSX_ACCEPT_BASELINE=<state-accept-root> MYGO_TSX_ACCEPT_OUT=<out> \
+    go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceDeep$' -count=1 -v
+  ```
+  `MYGO_TSX_ACCEPT_DEEP=all` 展开为已支持组件列表（当前 `switch,slider`）。需要全状态/逐帧取证时用 `internal/visualaccept` 的 `Capture/Compare/StateDistinctGate/MotionGate`，固定采样 `0/50/100/200/300ms/结束帧`，不得以 JS 帧循环替代。
+- **ARIA/键盘与状态规则（L2/L3 覆盖）**：role、可访问 name、value/range（`min/max/now/step`）、`checked/mixed/expanded/selected/disabled/focused` 与参考一致；键盘路径至少 `Tab` 聚焦、`Enter`/`Space`、方向键/`Home`/`End`（按组件适用），以可访问状态变化为准。动效帧须真实经过动画并与参考时序/曲线一致；参考即时跳变而我方有额外动画同样判不通过。
+- **证据与缺能力红线**：证据统一写仓库外目录（`MYGO_TSX_ACCEPT_OUT`），不提交大体积图片。任何所需平台能力（状态样式/原生控件/动效原语/ARIA/键盘）缺失时**立即停工**，不得用 hack、写死颜色/尺寸、JS 逐帧、降级外观或“近似实现”绕过；按最小复现（参考源码位置、期望行为、当前失败证据、所需平台能力）上报**能力补齐会话（item 155）**，补齐合并后再继续验收。
 
 ## 6. 开发约定与红线
 

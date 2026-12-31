@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,6 +14,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+func decodePNG(r io.Reader) (*image.RGBA, error) {
+	img, err := png.Decode(r)
+	if err != nil {
+		return nil, err
+	}
+	return toRGBA(img), nil
+}
 
 func roleString(r ui.AccessRole) string {
 	return fmt.Sprintf("%v", r)
