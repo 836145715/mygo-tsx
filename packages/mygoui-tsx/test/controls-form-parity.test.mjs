@@ -375,7 +375,7 @@ function clickNode(node) {
   assert.equal(ms.borderColor, tk.borderStrong);
   assert.equal(ms.bg, tk.surface);
   assert.equal(ms.checked.bg, tk.control.on);
-  assert.equal(ms.checked.borderColor, tk.control.on);
+  assert.equal(ms.checked.borderColor, undefined, "active border follows the base colour so hover wins");
   assert.equal(ms.groupHover.borderColor, tk.textMuted);
   assert.equal(ms.groupPressed.scale, 0.95);
   const glyph = created("Draw");
@@ -401,8 +401,33 @@ function clickNode(node) {
   const group = created("Column", (o) => o.props.role === "group");
   assert.ok(group);
   assert.equal(styleOf(group).gap, 4);
-  const indent = allCreated("Column").find((c) => styleOf(c).pl === 27);
-  assert.ok(indent, "checkbox group indent 27");
+  assert.equal(styleOf(group).align, undefined, "group stretches rows to its width");
+  assert.equal(allCreated("Column").some((c) => styleOf(c).pl === 27), false, "no nested indent column");
+  const rows = allCreated("CheckboxBase");
+  assert.equal(rows.length, 3);
+  assert.equal(styleOf(rows[0]).marginStart, undefined, "parent row is not indented");
+  for (const row of rows.slice(1)) {
+    const rs = styleOf(row);
+    assert.equal(rs.marginStart, 27, "item rows use margin-start 27 like the reference");
+    assert.equal(rs.w, undefined, "item rows stretch instead of shrinking to content");
+    assert.equal(rs.alignSelf, undefined);
+    assert.equal(rs.minH, 28);
+    assert.equal(rs.radius, 6);
+  }
+  // Parent mixed state counts all visible keys, including disabled ones.
+  reset();
+  __mountComponent(() =>
+    UIArcCheckboxGroup({
+      items: [
+        { value: "a", label: "A", disabled: true },
+        { value: "b", label: "B", disabled: true },
+      ],
+      value: signal(["a"]),
+    })
+  );
+  const disabledParent = created("CheckboxBase");
+  assert.ok(disabledParent);
+  assert.equal(resolved(disabledParent.props.mixed), true, "disabled partial selection stays mixed");
 }
 
 // RadioGroup bordered / RadioCards geometry.
@@ -475,19 +500,37 @@ function clickNode(node) {
       ],
     })
   );
-  const pcard = allCreated("Row").find((r) => styleOf(r).radius === 20);
-  assert.ok(pcard);
+  const cardsGroup = created("RadioGroup", (o) => resolved(o.props.label) === "Plan");
+  assert.ok(cardsGroup);
+  assert.equal(styleOf(cardsGroup).w, undefined, "radio card stack sizes to its widest card");
+  const pcard = allCreated("RadioBase").find((r) => styleOf(r).radius === 20);
+  assert.ok(pcard, "card face is the RadioBase row itself");
+  assert.equal(allCreated("Row").some((r) => styleOf(r).radius === 20), false, "no nested card row");
   const ps = styleOf(pcard);
   assert.equal(ps.px, 16);
   assert.equal(ps.py, 14);
-  assert.equal(ps.borderColor, tk.control.on);
-  assert.deepEqual(ps.shadow, { inset: true, spread: 1, color: tk.control.on });
+  assert.equal(ps.gap, 12);
+  assert.equal(ps.borderColor, tk.border);
+  assert.equal(ps.bg, tk.surface);
+  assert.equal(ps.checked.borderColor, tk.control.on);
+  assert.equal(ps.checked.bg, mix(tk.surface, tk.control.on, 0.04));
+  assert.deepEqual(ps.checked.shadow, { inset: true, spread: 1, color: tk.control.on });
+  assert.equal(ps.hover.borderColor, tk.borderStrong);
+  assert.equal(ps.disabled.bg, tk.surfaceMuted);
   const pring = allCreated("Box").find((b) => styleOf(b).w === 18 && styleOf(b).radius === 9);
   assert.ok(pring);
-  assert.equal(styleOf(pring).borderWidth, 1.5);
+  const pringS = styleOf(pring);
+  assert.equal(pringS.borderWidth, 1.5);
+  assert.equal(pringS.borderColor, tk.borderStrong);
+  assert.equal(pringS.checked.bg, tk.control.on);
+  assert.equal(pringS.checked.borderColor, tk.control.on);
+  assert.equal(pringS.groupPressed.scale, 0.9);
   const pdot = allCreated("Box").find((b) => styleOf(b).w === 6);
   assert.ok(pdot);
-  assert.equal(styleOf(pdot).radius, 3);
+  const pds = styleOf(pdot);
+  assert.equal(pds.radius, 3);
+  assert.equal(pds.scale, 0);
+  assert.equal(pds.checked.scale, 1);
 }
 
 // Toggle / ToggleGroup / ChipGroup.
@@ -530,13 +573,11 @@ function clickNode(node) {
   assert.ok(itemA);
   const is = styleOf(itemA);
   assert.equal(is.radius, 15);
+  assert.equal(is.fg, tk.foreground);
   assert.equal(is.checked.fg, tk.foreground);
-  const tgDraw = created("Draw");
-  assert.ok(tgDraw, "active toggle fill is painted via Draw");
-  const tgLayers = typeof tgDraw.props.layers === "function" ? tgDraw.props.layers() : tgDraw.props.layers;
-  assert.equal(tgLayers.length, 1);
-  assert.equal(tgLayers[0].fill, mixOklab(tk.surface, tk.control.on, 0.11));
-  assert.deepEqual(tgLayers[0].radii, [15, 15, 15, 15]);
+  assert.equal(is.checked.bg, mixOklab(tk.surface, tk.control.on, 0.11));
+  assert.deepEqual(is.checked.radius, [15, 15, 15, 15]);
+  assert.equal(created("Draw"), undefined, "active toggle fill uses the checked face style");
 
   // Adjacent active items square their shared inner corners.
   reset();
@@ -551,12 +592,11 @@ function clickNode(node) {
       ],
     })
   );
-  const joinedDraws = allCreated("Draw");
-  assert.equal(joinedDraws.length, 2);
-  const jl0 = (typeof joinedDraws[0].props.layers === "function" ? joinedDraws[0].props.layers() : joinedDraws[0].props.layers)[0];
-  const jl1 = (typeof joinedDraws[1].props.layers === "function" ? joinedDraws[1].props.layers() : joinedDraws[1].props.layers)[0];
-  assert.deepEqual(jl0.radii, [15, 0, 0, 15]);
-  assert.deepEqual(jl1.radii, [0, 15, 15, 0]);
+  const joinedA = styleOf(created("ToggleBase", (o) => resolved(o.props.label) === "A"));
+  const joinedB = styleOf(created("ToggleBase", (o) => resolved(o.props.label) === "B"));
+  assert.deepEqual(joinedA.checked.radius, [15, 0, 0, 15]);
+  assert.deepEqual(joinedB.checked.radius, [0, 15, 15, 0]);
+  assert.equal(created("Draw"), undefined);
 
   reset();
   __mountComponent(() =>

@@ -1,5 +1,5 @@
-import { Draw, Text } from "@mygo-tsx/core";
-import type { DrawLayer, StyleSpec } from "@mygo-tsx/core";
+import { Text } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessToggleGroup,
   type HeadlessToggleGroupProps,
@@ -10,8 +10,8 @@ import {
 import { mergeStyle } from "../shared/style";
 import { mixOklab, Radii } from "../theme";
 import { trayStyle, toggleFaceStyle } from "./choices-helpers";
-import { uiarcControlMotion, uiarcReduce } from "./controls-helpers";
-import { uiarcTheme } from "./styles";
+import { uiarcReduce } from "./controls-helpers";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcToggleGroupProps extends HeadlessToggleGroupProps {}
 
@@ -33,22 +33,40 @@ export function UIArcToggleGroup(
   const itemFn = (
     state: HeadlessToggleRenderState,
     _item: HeadlessToggleOption,
-    _index: number
+    index: number
   ): (() => StyleSpec) => {
     return () => {
       const tk = t();
       const red = uiarcReduce(reduce);
+      const on = state.checked();
+      const isOn = state.isChecked || (() => false);
+      const prevOn = on && index > 0 && isOn(String(list[index - 1]?.value ?? ""));
+      const nextOn =
+        on &&
+        index >= 0 &&
+        index + 1 < list.length &&
+        isOn(String(list[index + 1]?.value ?? ""));
+      const tl = prevOn ? 0 : OUTER_RADIUS;
+      const tr = nextOn ? 0 : OUTER_RADIUS;
+      const br = nextOn ? 0 : OUTER_RADIUS;
+      const bl = prevOn ? 0 : OUTER_RADIUS;
+      const fill = mixOklab(tk.surface, tk.control.on, tk.dark ? 0.14 : 0.11);
       return {
         ...toggleFaceStyle(tk, red),
-        position: "relative",
         radius: OUTER_RADIUS,
         bg: "#00000000",
-        fg: state.checked() ? tk.foreground : tk.textSecondary,
+        fg: on ? tk.foreground : tk.textSecondary,
         hover: { bg: tk.surfaceMuted, fg: tk.foreground },
         pressed: { fg: tk.foreground },
-        checked: { fg: tk.foreground },
+        checked: {
+          radius: [tl, tr, br, bl],
+          bg: fill,
+          fg: tk.foreground,
+        },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcControlMotion(red),
+        animate: red
+          ? { duration: -1, colors: true, shadow: true }
+          : { spring: uiarcSpring("snappy"), colors: true, shadow: true },
       };
     };
   };
@@ -56,70 +74,8 @@ export function UIArcToggleGroup(
     props.itemStyle !== undefined ? props.itemStyle : itemFn;
   const renderItem =
     props.renderItem ||
-    ((item: HeadlessToggleOption, state: HeadlessToggleRenderState, index?: number) => {
-      const idx = typeof index === "number" ? index : list.findIndex((it) => it.value === item.value);
-      const drawBg =
-        props.itemStyle === undefined ? (
-          <Draw
-            style={() => ({
-              position: "absolute",
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: 0,
-              zIndex: 0,
-            })}
-            motion={uiarcControlMotion(uiarcReduce(reduce))}
-            layers={(): DrawLayer[] => {
-              if (!state.checked()) return [];
-              const tk = t();
-              const isOn = state.isChecked || (() => false);
-              const prevOn = idx > 0 && isOn(String(list[idx - 1]?.value ?? ""));
-              const nextOn =
-                idx >= 0 && idx + 1 < list.length && isOn(String(list[idx + 1]?.value ?? ""));
-              let tl = OUTER_RADIUS;
-              let tr = OUTER_RADIUS;
-              let br = OUTER_RADIUS;
-              let bl = OUTER_RADIUS;
-              if (prevOn) {
-                tl = 0;
-                bl = 0;
-              }
-              if (nextOn) {
-                tr = 0;
-                br = 0;
-              }
-              const fill = mixOklab(tk.surface, tk.control.on, tk.dark ? 0.14 : 0.11);
-              return [
-                {
-                  shape: "rect",
-                  x: 0,
-                  y: 0,
-                  w: 1,
-                  h: 1,
-                  radii: [tl, tr, br, bl],
-                  fill,
-                },
-              ];
-            }}
-          />
-        ) : null;
-      const itemRenderer: any = props.renderItem;
-      const label =
-        itemRenderer &&
-        typeof itemRenderer.length === "number" &&
-        itemRenderer.length >= 3
-          ? itemRenderer(item, state, idx)
-          : itemRenderer
-          ? itemRenderer(item, state)
-          : <Text style={{ noWrap: true, shrink: 0, zIndex: 1 }}>{item.label}</Text>;
-      return (
-        <>
-          {drawBg}
-          {label}
-        </>
-      );
-    });
+    ((item: HeadlessToggleOption) =>
+      <Text style={{ noWrap: true, shrink: 0 }}>{item.label}</Text>);
   return (
     <HeadlessToggleGroup
       {...props}
