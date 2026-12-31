@@ -341,13 +341,13 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
             ]}
             rows={filteredRows}
             rowKey={(row: MemberRow) => row.id}
-            selectionMode="multi"
+            selectionMode="single"
             selected={selected}
             onSelectionChange={(keys: string[]) => selected.set(keys)}
             style={{ w: "fill", maxW: "fill" }}
             headerStyle={() => ({ h: 36, minH: 36, bg: t().surfaceMuted })}
             headerCellStyle={() => ({ px: 10, h: 36, minH: 36, fg: t().textSecondary, fontSize: 12, fontWeight: 500 })}
-            rowStyle={() => ({ h: 54, minH: 54, bg: "#00000000", hover: { bg: t().surfaceHover } })}
+            rowStyle={() => ({ h: 54, minH: 54 })}
             cellStyle={() => ({ px: 10, h: 54, minH: 54, fontSize: 14 })}
           />
         </UIArcScrollArea>

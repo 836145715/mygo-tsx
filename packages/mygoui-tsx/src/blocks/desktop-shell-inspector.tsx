@@ -58,7 +58,10 @@ export function DesktopShellInspectorBlock(props: DesktopShellInspectorBlockProp
   const toasts = useBlockToasts();
   const sidebarOpen = signal(true);
   const nav = signal("Nodes");
-  const splitWidth = signal(200);
+  // Reference SplitOptions{Second: true} with size 200 pins the inspector to
+  // ~200px and lets the table fill the remaining ~420px. HeadlessSplitPane
+  // sizes its first pane, so seed the first pane with the remaining width.
+  const splitWidth = signal(412);
   const selectedID = signal("n-1");
   const mtlsEnforced = signal(true);
   const rbacAudit = signal(true);
@@ -97,8 +100,8 @@ export function DesktopShellInspectorBlock(props: DesktopShellInspectorBlockProp
       label="Cluster node split"
       orientation="horizontal"
       size={splitWidth}
-      minSize={140}
-      maxSize={320}
+      minSize={240}
+      maxSize={460}
       style={{ w: "fill", minW: 0, minH: 0, grow: 1, h: "fill" }}
       firstStyle={() => ({ p: 0, gap: 0, radius: 0, borderWidth: 0, bg: t().surface, overflow: "clip" })}
       secondStyle={() => ({ p: 0, gap: 0, radius: 0, borderWidth: 0, bg: t().background, overflow: "clip" })}
@@ -147,7 +150,7 @@ export function DesktopShellInspectorBlock(props: DesktopShellInspectorBlockProp
           style={() => ({ w: "fill", maxW: "fill", radius: 0, borderWidth: 0, bg: t().surface, h: "fill" })}
           headerStyle={() => ({ h: 36, minH: 36, bg: t().surfaceMuted })}
           headerCellStyle={() => ({ px: 10, h: 36, minH: 36, fg: t().textSecondary, fontSize: 12, fontWeight: 500 })}
-          rowStyle={() => ({ h: 42, minH: 42, bg: "#00000000", hover: { bg: t().surfaceHover } })}
+          rowStyle={() => ({ h: 42, minH: 42 })}
           cellStyle={() => ({ px: 10, h: 42, minH: 42, fontSize: 14 })}
         />
       }

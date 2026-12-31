@@ -1051,3 +1051,115 @@ func TestBlocksPolishResiduals(t *testing.T) {
 }
 
 func d2Gap(a, b ui.Rect) float32 { return b.X - (a.X + a.W) }
+
+// TestBlocksVisualAuditP1Parity guards the P1 visual-audit fixes: the
+// DesktopShell split gives the table enough width for Status, TeamAccess drops
+// the extra checkbox column while keeping row selection, AccountHealth weights
+// the donut row like the reference, and AICopilot matches the reference
+// two-lane chat thread (copy actions, reasoning disclosure, icon composer).
+func TestBlocksVisualAuditP1Parity(t *testing.T) {
+	ins, tt := loadGallery(t, 1440, 2600)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("MyGo") && tt.HasExactText("saved: no") }, "gallery mount")
+	if err := tt.Click("tab-Blocks"); err != nil {
+		t.Fatalf("tab Blocks: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-account-health")
+		return ok
+	}, "Blocks nav ready")
+	for _, group := range []string{"nav-group-Workspace & Team", "nav-group-AI & Developer", "nav-group-Desktop Chrome"} {
+		if err := tt.Click(group); err != nil {
+			t.Fatalf("expand %s: %v", group, err)
+		}
+	}
+
+	// Account health: donut grows wider than the thresholds card.
+	openBlockParity(t, tt, ins, "account-health", "Account health")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") && tt.HasText("Northstar Labs") }, "account health initial")
+	var donut ui.AccessInfo
+	donutFound := false
+	for _, info := range tt.AccessAll() {
+		if info.Name == "Account health" && info.Bounds.H > 200 && info.Bounds.W > 300 {
+			donut = info
+			donutFound = true
+		}
+	}
+	share, shareOK := tt.AccessByRole(ui.RoleMeter, "Healthy share")
+	if !donutFound || !shareOK {
+		t.Fatalf("account health layout probes missing: donut=%v(%v) share=%v(%v)", donut, donutFound, share, shareOK)
+	}
+	if donut.Bounds.W < share.Bounds.W+60 {
+		t.Fatalf("account health donut should be wider than thresholds card: donut=%v meter=%v", donut.Bounds, share.Bounds)
+	}
+
+	// Team access: no checkbox/select column, row click still selects.
+	openBlockParity(t, tt, ins, "team-access", "Workspace members")
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Elena Rostova") && tt.HasExactText("4 members") }, "team access initial")
+	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, "Select"); ok {
+		t.Fatalf("team access must not render a Select checkbox column")
+	}
+	for _, info := range tt.AccessAll() {
+		if strings.HasPrefix(info.Name, "Select row ") || info.Name == "Select all rows" {
+			t.Fatalf("team access must not render row checkboxes: %+v", info)
+		}
+	}
+	if err := tt.Click("Member: Sora Takahashi"); err != nil {
+		t.Fatalf("select member row: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("1 selected") && tt.HasText("Bulk role") }, "team row click selection")
+
+	// AI Copilot: two-lane bubbles, copy actions, collapsed reasoning and icon send.
+	openBlockParity(t, tt, ins, "ai-copilot-panel", "AI Copilot")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("P95 climbed from 38 ms to 94 ms") && tt.HasExactText("32 tok") && tt.HasExactText("Reasoning")
+	}, "copilot thread initial")
+	if tt.HasText("Copilot · Hydrogen 4") {
+		t.Fatalf("copilot author should use plain model name, got texts=%v", tt.Texts())
+	}
+	if tt.HasText("1. Inspected edge-router cache-control rules.") {
+		t.Fatalf("reasoning should be collapsed by default")
+	}
+	copyButtons := 0
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "Copy message" && info.Bounds.W > 0 {
+			copyButtons++
+		}
+	}
+	if copyButtons < 2 {
+		t.Fatalf("expected copy message buttons for both lanes, got %d", copyButtons)
+	}
+	if err := tt.Click("Toggle reasoning"); err != nil {
+		t.Fatalf("toggle reasoning: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("1. Inspected edge-router cache-control rules.") }, "reasoning expanded")
+	send, sendOK := tt.AccessByRole(ui.RoleButton, "Send message")
+	if !sendOK || send.Bounds.W < 35 || send.Bounds.W > 37 || send.Bounds.H < 35 || send.Bounds.H > 37 {
+		t.Fatalf("send button should be 36x36 icon control, got ok=%v bounds=%v", sendOK, send.Bounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Chat message"); !ok {
+		t.Fatalf("composer input should be labelled Chat message")
+	}
+
+	// Desktop shell: table pane fills the split, Status column and selected wash visible.
+	openBlockParity(t, tt, ins, "desktop-shell-inspector", "Cluster Studio")
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("api-prod-01") && tt.HasText("Inspector") }, "desktop shell initial")
+	grid, gridOK := tt.AccessByRole(ui.RoleGrid, "Cluster nodes")
+	if !gridOK || grid.Bounds.W < 350 {
+		t.Fatalf("cluster table pane should fill the split (~420), got ok=%v bounds=%v", gridOK, grid.Bounds)
+	}
+	status, statusOK := tt.AccessByRole(ui.RoleColumnHeader, "Status")
+	if !statusOK || status.Bounds.W < 40 {
+		t.Fatalf("Status column should be visible, got ok=%v bounds=%v", statusOK, status.Bounds)
+	}
+	selectedCell, selectedOK := tt.AccessByRole(ui.RoleCell, "Node: api-prod-01")
+	if !selectedOK || !selectedCell.Selected {
+		t.Fatalf("selected cluster row should expose selected state, got ok=%v info=%+v", selectedOK, selectedCell)
+	}
+}

@@ -378,7 +378,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
 
   return (
     <BlockFrame label={props.label} style={props.style}>
-      <Grid columns={() => "repeat(auto-fit, minmax(260px, 1fr))"} style={{ gap: 14, w: "fill", minW: 0 }}>
+      <Row style={{ direction: "horizontal", wrap: true, align: "stretch", gap: 14, w: "fill", minW: 0 }}>
         <UIArcDonutChart
           title="Account health"
           subtitle={() => `${healthCounts().healthy + healthCounts().risk + healthCounts().critical} monitored customer workspaces`}
@@ -390,14 +390,18 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
             { id: "risk", label: "At risk", value: healthCounts().risk },
             { id: "critical", label: "Critical", value: healthCounts().critical },
           ]}
-          style={{ w: "fill", minW: 0 }}
+          style={{ grow: 1, basis: 320, minW: 260, w: "auto" }}
         />
-        <BlockCard title="Portfolio thresholds" description="Adoption and retention targets across cohorts" style={{ minW: 240 }}>
+        <BlockCard
+          title="Portfolio thresholds"
+          description="Adoption and retention targets across cohorts"
+          style={{ grow: 1, basis: 280, minW: 240, w: "auto" }}
+        >
           <BlockUsageMeter label="Healthy share" value={() => healthyPct()} max={100} warnAt={0.9} dangerAt={0.98} />
           <BlockUsageMeter label="Seat utilization" value={() => seatPct()} max={100} warnAt={0.85} dangerAt={0.96} />
           <BlockUsageMeter label="Onboarding completion" value={92} max={100} warnAt={1.01} dangerAt={1.01} />
         </BlockCard>
-      </Grid>
+      </Row>
 
       <UIArcFilterToolbar
         label="Account filters"
@@ -523,7 +527,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
             style={{ w: "fill", maxW: "fill" }}
             headerStyle={() => ({ h: 36, minH: 36, bg: t().surfaceMuted })}
             headerCellStyle={() => ({ px: 10, h: 36, minH: 36, fg: t().textSecondary, fontSize: 12, fontWeight: 500 })}
-            rowStyle={() => ({ h: 44, minH: 44, bg: "#00000000", hover: { bg: t().surfaceHover } })}
+            rowStyle={() => ({ h: 44, minH: 44 })}
             cellStyle={() => ({ px: 10, h: 44, minH: 44, fontSize: 14 })}
           />
         </UIArcScrollArea>
