@@ -164,6 +164,18 @@ func TestScreensReferenceParity(t *testing.T) {
 			tt.HasText("CHK-221") && tt.HasExactText("Checkout v3")
 	}, "kanban board content")
 	saveGalleryPng(t, tt, "screen-kanban-board.png")
+	{
+		cardRect, okCard := tt.Find("CHK-221 Save cards for later with network tokens")
+		laneRect, okLane := tt.Find("Kanban column Todo")
+		if !okCard || !okLane {
+			t.Fatalf("kanban drag targets missing card=%v lane=%v", okCard, okLane)
+		}
+		tt.Drag(cardRect.Center(), laneRect.Center())
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasText("Moved CHK-221 to Todo") && tt.HasText("CHK-221 Save cards for later with network tokens")
+		}, "kanban drag moved card")
+		saveGalleryPng(t, tt, "screen-kanban-board-dragged.png")
+	}
 	if err := tt.Click("CHK-221 Save cards for later with network tokens"); err != nil {
 		t.Fatalf("kanban card open: %v", err)
 	}
@@ -217,9 +229,8 @@ func TestScreensReferenceParity(t *testing.T) {
 			tt.HasExactText("Jasmine Brooks")
 	}, "project overview content")
 	saveGalleryPng(t, tt, "screen-project-overview.png")
-	if err := tt.Click("Add Shop Pay & Link saved wallet autofill"); err != nil {
-		t.Fatalf("project toggle task: %v", err)
-	}
+	// Larger reference StatCards push the checklist lower in the 680px app frame; scroll the workspace body.
+	clickBlockControl(t, tt, "Add Shop Pay & Link saved wallet autofill")
 	waitGallery(t, tt, ins, func() bool { return tt.HasText("3 / 5 completed") }, "project task toggle")
 	if err := tt.Click("Activity"); err != nil {
 		t.Fatalf("project activity tab: %v", err)

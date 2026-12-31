@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Native desktop preferences app with searchable categories, ShortcutRecorder bindings, TagInput, and Save bar.",
+    keywords: "desktop settings preferences scaffold shortcutrecorder switch select taginput save reset",
+    whenToUse: [
+      "Organize rich desktop application preferences across categories with live shortcut capture and explicit dirty-state persistence.",
+    ],
     code: `kit.Scaffold(kit.ScaffoldOptions{
 \tEmbedded:          true,
 \tFullWidthTitleBar: true,

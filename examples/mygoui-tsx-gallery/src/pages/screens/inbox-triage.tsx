@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Three-pane customer triage workspace with unread/starred/archived queues, channel filters, ChatThread reply/note modes, and Undo archive.",
+    keywords: "inbox triage support customer chatthread unread starred archive",
+    whenToUse: [
+      "Triage high-volume customer conversations with queue routing, quick replies, internal notes, and reversible archiving.",
+    ],
     code: `kit.ChatThread(messages, kit.ChatThreadOptions{Height: 240, OnSend: sendFn})
 galleryIDList(threadIDs, renderRowFn)`,
     api: [],

@@ -776,7 +776,7 @@ function LineChartBlock(props: {
       labels={labels}
       series={() => {
         const k = props.activeKpi();
-        const list: Array<{ id: string; name: string; values: number[]; area?: boolean; color?: string }> = [
+        const list: Array<{ id: string; name: string; values: number[]; area?: boolean; color?: string; dashed?: boolean }> = [
           {
             id: "current",
             name: `${k.label} (${PERIOD_NAMES[props.periodIdx()]})`,
@@ -789,6 +789,7 @@ function LineChartBlock(props: {
             id: "prior",
             name: "Prior period",
             values: prior(),
+            dashed: true,
             color: t().textMuted,
             area: false,
           });
@@ -825,6 +826,7 @@ function DimensionView(props: {
         labels={() => rows().map((r) => r.name)}
         series={() => [{ id: "kpi", name: props.activeKpiLabel(), values: rows().map((r) => r.num) }]}
         height={210}
+        showAverage={true}
         style={() => ({ radius: 26, p: 18, px: 20, gap: 14, borderWidth: 1, borderColor: t().border, bg: t().surface })}
       />
       <UIArcDataTable

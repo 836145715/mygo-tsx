@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Product analytics app with site sidebar, clickable KPI cards, baseline comparison chart, and breakdown tabs.",
+    keywords: "metrics dashboard analytics halden visitors pageviews linechart kpi",
+    whenToUse: [
+      "Compose multi-metric product analytics workspaces where KPI cards drive the primary time-series chart and tabular breakdowns.",
+    ],
     code: `kit.Scaffold(kit.ScaffoldOptions{
 \tEmbedded:     true,
 \tSidebarWidth: ui.NewSignal[float32](188),

@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Project roadmap application with horizontal GPU FadeEdges timeline, zoom scale switcher, Timeline/List toggle, and task schedule Drawer.",
+    keywords: "gantt timeline roadmap schedule dependencies milestones drawer",
+    whenToUse: [
+      "Coordinate multi-week engineering milestones, task dependencies, and schedule adjustments across projects.",
+    ],
     code: `galleryHorizontalScroll("Gantt timeline grid", s.Palette.Background, barsFn)
 kit.Drawer(drawerOpen, kit.ModalOptions{Title: "Task schedule"}, editorFn)`,
     api: [],

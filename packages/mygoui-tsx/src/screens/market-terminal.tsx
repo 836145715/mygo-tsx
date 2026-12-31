@@ -628,7 +628,7 @@ function PriceChart(props: { activeSymbol: () => string; timeframe: () => number
         });
         return [
           { id: "price", name: quote().symbol + " Price", values: raw, area: false },
-          { id: "ma20", name: "MA 20", values: ma, color: t().textMuted, area: false },
+          { id: "ma20", name: "MA 20", values: ma, dashed: true, color: t().textMuted, area: false },
         ];
       }}
       height={235}

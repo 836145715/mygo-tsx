@@ -1,6 +1,8 @@
-import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, createRef, effect, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle } from "@mygo-tsx/core";
 import { UIArcButton } from "../uiarc/button";
 import { Badge } from "../components/badge";
+import { mixOklab } from "../theme";
 import { ScreenIcon } from "./icons";
 import {
   DialogButton,
@@ -91,6 +93,102 @@ export function KanbanBoardScreen(props: KanbanBoardScreenProps = {}) {
   const draftErr = signal("");
   const issues = signal<KanbanIssue[]>(sampleIssues());
   let issueSeq = 224;
+  const laneRefs = COL_NAMES.map(() => createRef<NodeHandle>());
+  const dragCard = signal("");
+  const dragFromLane = signal(-1);
+  const dropLane = signal(-1);
+  const dragging = signal(false);
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let suppressClick = false;
+  effect(() => {
+    for (const ref of laneRefs) {
+      if (ref.current) ref.current.bounds();
+    }
+  });
+  const pointerPoint = (ev: EventPayload): [number, number] => {
+    const wx = Number(ev.windowX);
+    const wy = Number(ev.windowY);
+    if (Number.isFinite(wx) && Number.isFinite(wy)) return [wx, wy];
+    return [Number(ev.x) || 0, Number(ev.y) || 0];
+  };
+  const laneAtPoint = (x: number, y: number): number => {
+    let best = -1;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < laneRefs.length; i++) {
+      const ref = laneRefs[i];
+      const b = ref.current ? ref.current.bounds() : null;
+      if (!b) continue;
+      const inside = x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+      const cx = b.x + b.width / 2;
+      const cy = b.y + b.height / 2;
+      const dist = inside ? 0 : Math.hypot(x - cx, y - cy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
+  };
+  const resetDrag = () => {
+    dragCard.set("");
+    dragFromLane.set(-1);
+    dropLane.set(-1);
+    dragging.set(false);
+  };
+  const cardPointer = (card: KanbanIssue, ci: number) => (ev: EventPayload) => {
+    const kind = String(ev.kind || "");
+    if (kind === "press") {
+      if (ev.button !== undefined && Number(ev.button) !== 0) return;
+      for (const ref of laneRefs) {
+        if (ref.current) ref.current.bounds();
+      }
+      suppressClick = false;
+      const [px, py] = pointerPoint(ev);
+      dragStartX = px;
+      dragStartY = py;
+      dragCard.set(card.id);
+      dragFromLane.set(ci);
+      dropLane.set(ci);
+      dragging.set(false);
+      return;
+    }
+    if (dragCard.get() !== card.id) return;
+    if (kind === "move") {
+      const [px, py] = pointerPoint(ev);
+      if (!dragging.get()) {
+        if (Math.hypot(px - dragStartX, py - dragStartY) < 4) return;
+        dragging.set(true);
+      }
+      const target = laneAtPoint(px, py);
+      if (target >= 0) {
+        dropLane.set(target);
+      } else {
+        const from = dragFromLane.get();
+        const laneStep = 284 + 12;
+        const fallback = Math.max(0, Math.min(COL_NAMES.length - 1, from + Math.round((px - dragStartX) / laneStep)));
+        dropLane.set(fallback);
+      }
+      return;
+    }
+    if (kind === "release") {
+      if (dragging.get()) {
+        const target = dropLane.get();
+        const id = dragCard.get();
+        const from = dragFromLane.get();
+        resetDrag();
+        suppressClick = true;
+        if (target >= 0 && id !== "" && target !== from) {
+          moveIssueToColumn(id, target);
+          toasts.push({ title: `Moved ${id} to ${COL_NAMES[target]}`, tone: "success" });
+        }
+        return;
+      }
+      resetDrag();
+      return;
+    }
+    if (kind === "cancel") resetDrag();
+  };
 
   const matchesView = (it: KanbanIssue, activeNav: string): boolean => {
     if (activeNav === "My issues") return it.assignee === "Maya Lin";
@@ -261,19 +359,24 @@ export function KanbanBoardScreen(props: KanbanBoardScreenProps = {}) {
                 <For each={() => COL_NAMES} key={(title: string) => title}>
                   {(title: string, ci: number) => (
                     <Column
-                      style={() => ({
-                        w: 284,
-                        minW: 284,
-                        shrink: 0,
-                        h: "fill",
-                        minH: 0,
-                        p: 10,
-                        radius: 12,
-                        borderWidth: 1.5,
-                        gap: 8,
-                        bg: t().surfaceMuted,
-                        borderColor: t().borderSubtle,
-                      })}
+                      ref={laneRefs[ci]}
+                      label={"Kanban column " + title}
+                      style={() => {
+                        const isDrop = () => dragging.get() && dropLane.get() === ci;
+                        return {
+                          w: 284,
+                          minW: 284,
+                          shrink: 0,
+                          h: "fill",
+                          minH: 0,
+                          p: 10,
+                          radius: 12,
+                          borderWidth: 1.5,
+                          gap: 8,
+                          bg: isDrop() ? mixOklab(t().surfaceMuted, t().foreground, 0.06) : t().surfaceMuted,
+                          borderColor: isDrop() ? t().foreground : t().borderSubtle,
+                        };
+                      }}
                     >
                       <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween", px: 2, shrink: 0 }}>
                         <Row style={{ direction: "horizontal", align: "center", gap: 6 }}>
@@ -326,7 +429,12 @@ export function KanbanBoardScreen(props: KanbanBoardScreenProps = {}) {
                                 <ButtonBase
                                   role="button"
                                   label={`${initial.id} ${initial.title}`}
+                                  onPointer={cardPointer(initial, ci)}
                                   onClick={() => {
+                                    if (suppressClick) {
+                                      suppressClick = false;
+                                      return;
+                                    }
                                     selectedCardID.set(initial.id);
                                     detailOpen.set(true);
                                   }}
@@ -341,9 +449,12 @@ export function KanbanBoardScreen(props: KanbanBoardScreenProps = {}) {
                                     gap: 8,
                                     cursor: "pointer",
                                     bg: t().surface,
+                                    opacity: dragging.get() && dragCard.get() === initial.id ? 0.35 : 1,
                                     borderColor:
                                       selectedCardID.get() === initial.id && detailOpen.get()
                                         ? t().foreground
+                                        : dragging.get() && dropLane.get() === ci && dragCard.get() === initial.id
+                                        ? t().borderStrong
                                         : t().border,
                                     hover: { borderColor: t().borderStrong },
                                   })}
