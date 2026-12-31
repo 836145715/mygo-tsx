@@ -338,6 +338,28 @@ func TestSchemaValidationRejectsInvalidContracts(t *testing.T) {
 			want: "missing payloadSample",
 		},
 		{
+			name: "frameSync host event",
+			mutate: func(b *Bundle) {
+				for i := range b.Events.Events {
+					if b.Events.Events[i].Transport != "addEvent" {
+						b.Events.Events[i].FrameSync = true
+					}
+				}
+			},
+			want: "frameSync requires transport addEvent",
+		},
+		{
+			name: "frameSync conflicts with syncResult",
+			mutate: func(b *Bundle) {
+				for i := range b.Events.Events {
+					if b.Events.Events[i].Consumption == "syncResult" {
+						b.Events.Events[i].FrameSync = true
+					}
+				}
+			},
+			want: "frameSync conflicts with syncResult",
+		},
+		{
 			name: "common event missing ts signature",
 			mutate: func(b *Bundle) {
 				for i := range b.Events.Events {

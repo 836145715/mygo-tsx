@@ -68,13 +68,14 @@ func RenderEventsGo(b *Bundle) ([]byte, error) {
 	out.WriteString("\tConsumption string\n")
 	out.WriteString("\tBinding     string\n")
 	out.WriteString("\tSync        bool // synchronous result consumption (dispatchEventResult)\n")
+	out.WriteString("\tFrameSync   bool // delivered synchronously so pointer/click state ops commit before the frame renders\n")
 	out.WriteString("}\n\n")
 	out.WriteString("var nativeEventTable = []nativeEventSpec{\n")
 	for _, e := range b.Events.Events {
-		fmt.Fprintf(&out, "\t{Name: %s, Prop: %s, Transport: %s, PayloadType: %s, Consumption: %s, Binding: %s, Sync: %v},\n",
+		fmt.Fprintf(&out, "\t{Name: %s, Prop: %s, Transport: %s, PayloadType: %s, Consumption: %s, Binding: %s, Sync: %v, FrameSync: %v},\n",
 			strconv.Quote(e.Name), strconv.Quote(e.Prop), strconv.Quote(e.Transport),
 			strconv.Quote(e.PayloadType), strconv.Quote(e.Consumption), strconv.Quote(e.Binding),
-			e.Consumption == "syncResult")
+			e.Consumption == "syncResult", e.FrameSync)
 	}
 	out.WriteString("}\n\n")
 	out.WriteString("// Node event key constants used by the hand-written adapter bindings.\n")

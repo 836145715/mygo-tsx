@@ -233,6 +233,7 @@ func RenderEventsTest(b *Bundle) ([]byte, error) {
 	out.WriteString("\tconsumption  string\n")
 	out.WriteString("\tpayloadJSON  string\n")
 	out.WriteString("\tsync         bool\n")
+	out.WriteString("\tframeSync    bool\n")
 	out.WriteString("}\n\n")
 	out.WriteString("var nativeEventCases = []nativeEventCase{\n")
 	for _, e := range b.Events.Events {
@@ -242,6 +243,9 @@ func RenderEventsTest(b *Bundle) ([]byte, error) {
 			strconv.Quote(CompactJSON(e.PayloadSample)))
 		if e.Consumption == "syncResult" {
 			out.WriteString(", sync: true")
+		}
+		if e.FrameSync {
+			out.WriteString(", frameSync: true")
 		}
 		out.WriteString("},\n")
 	}
@@ -255,7 +259,7 @@ func RenderEventsTest(b *Bundle) ([]byte, error) {
 			a := NewAdapter(Options{DevMode: true})
 			rec := newRecord(1, "Box", a.gen.Load())
 			rec.events = map[string]uint32{tc.name: 7}
-			var asyncCount, resultCount int
+			var asyncCount, resultCount, frameSyncCount int
 			var gotID uint32
 			var gotEvent string
 			var gotPayload map[string]any
@@ -268,18 +272,27 @@ func RenderEventsTest(b *Bundle) ([]byte, error) {
 				gotID, gotEvent, gotPayload = id, event, payload
 				return true
 			}
+			a.onEventFrameSync = func(id uint32, event string, payload map[string]any) {
+				frameSyncCount++
+				gotID, gotEvent, gotPayload = id, event, payload
+			}
 			payload := nativeEventDecodePayload(t, tc.payloadJSON)
 			if tc.sync {
 				if res := a.dispatchEventResult(rec, tc.name, payload); res != true {
 					t.Fatalf("dispatchEventResult(%s) = %#v, want true", tc.name, res)
 				}
-				if resultCount != 1 || asyncCount != 0 {
-					t.Fatalf("sync dispatch counts result=%d async=%d, want 1/0", resultCount, asyncCount)
+				if resultCount != 1 || asyncCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("sync dispatch counts result=%d async=%d frameSync=%d, want 1/0/0", resultCount, asyncCount, frameSyncCount)
+				}
+			} else if tc.frameSync {
+				a.dispatchEvent(rec, tc.name, payload)
+				if frameSyncCount != 1 || asyncCount != 0 || resultCount != 0 {
+					t.Fatalf("frameSync dispatch counts frameSync=%d async=%d result=%d, want 1/0/0", frameSyncCount, asyncCount, resultCount)
 				}
 			} else {
 				a.dispatchEvent(rec, tc.name, payload)
-				if asyncCount != 1 || resultCount != 0 {
-					t.Fatalf("async dispatch counts async=%d result=%d, want 1/0", asyncCount, resultCount)
+				if asyncCount != 1 || resultCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("async dispatch counts async=%d result=%d frameSync=%d, want 1/0/0", asyncCount, resultCount, frameSyncCount)
 				}
 			}
 			if gotID != 1 || gotEvent != tc.name || !reflect.DeepEqual(gotPayload, payload) {
@@ -317,6 +330,9 @@ func TestNativeEventsUnregisteredNotDispatched(t *testing.T) {
 	out.WriteString("\t\t}\n")
 	out.WriteString("\t\tif got.Sync != tc.sync || got.Sync != (tc.consumption == \"syncResult\") {\n")
 	out.WriteString("\t\t\tt.Fatalf(\"nativeEventTable[%d] sync=%v, want %v\", i, got.Sync, tc.sync)\n")
+	out.WriteString("\t\t}\n")
+	out.WriteString("\t\tif got.FrameSync != tc.frameSync {\n")
+	out.WriteString("\t\t\tt.Fatalf(\"nativeEventTable[%d] frameSync=%v, want %v\", i, got.FrameSync, tc.frameSync)\n")
 	out.WriteString("\t\t}\n")
 	out.WriteString("\t}\n")
 	for _, e := range b.Events.Events {

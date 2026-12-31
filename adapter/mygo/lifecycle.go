@@ -259,6 +259,10 @@ func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[strin
 	if _, ok := rec.events[event]; !ok {
 		return
 	}
+	if a.onEventFrameSync != nil && eventFrameSyncEligible(event, payload) {
+		a.onEventFrameSync(rec.ID, event, payload)
+		return
+	}
 	if a.onEvent != nil {
 		a.onEvent(rec.ID, event, payload)
 	}

@@ -112,9 +112,10 @@ type Adapter struct {
 
 	onWindowSize func(w, h float32)
 
-	onEvent       func(nodeID uint32, event string, payload map[string]any)
-	onEventResult func(nodeID uint32, event string, payload map[string]any) any
-	onReload      func()
+	onEvent          func(nodeID uint32, event string, payload map[string]any)
+	onEventFrameSync func(nodeID uint32, event string, payload map[string]any)
+	onEventResult    func(nodeID uint32, event string, payload map[string]any) any
+	onReload         func()
 
 	cleanupCount atomic.Uint64
 	buildCount   atomic.Uint64
@@ -212,6 +213,15 @@ func (a *Adapter) BeginSession(token any) uint64 {
 // SetOnEvent wires native UI events to Session.DispatchEvent.
 func (a *Adapter) SetOnEvent(fn func(nodeID uint32, event string, payload map[string]any)) {
 	a.onEvent = fn
+}
+
+// SetOnEventFrameSync wires frame-synchronous dispatch for events marked
+// frameSync in schema/native/events.json (discrete pointer/click activation).
+// The callback runs on the UI thread and must return after the JS handler's
+// microtasks have flushed; UI ops still arrive through Dispatcher.Post. When
+// nil, frameSync events fall back to SetOnEvent (backward compatible async).
+func (a *Adapter) SetOnEventFrameSync(fn func(nodeID uint32, event string, payload map[string]any)) {
+	a.onEventFrameSync = fn
 }
 
 // SetOnEventResult wires synchronous event dispatch used by handlers that

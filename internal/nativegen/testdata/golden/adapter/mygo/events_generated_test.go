@@ -25,10 +25,11 @@ type nativeEventCase struct {
 	consumption string
 	payloadJSON string
 	sync        bool
+	frameSync   bool
 }
 
 var nativeEventCases = []nativeEventCase{
-	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}"},
+	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}", frameSync: true},
 	{name: "keydown", prop: "onKeyDown", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[\"shift\"],\"repeat\":false,\"target\":1,\"type\":\"keydown\"}", sync: true},
 	{name: "windowSize", prop: "windowSize()", transport: "subscribeWindowSize", payloadType: "WindowSizeEvent", consumption: "callback", payloadJSON: "{\"height\":600,\"width\":800}"},
 }
@@ -42,7 +43,7 @@ func TestNativeEventsSchemaDispatch(t *testing.T) {
 			a := NewAdapter(Options{DevMode: true})
 			rec := newRecord(1, "Box", a.gen.Load())
 			rec.events = map[string]uint32{tc.name: 7}
-			var asyncCount, resultCount int
+			var asyncCount, resultCount, frameSyncCount int
 			var gotID uint32
 			var gotEvent string
 			var gotPayload map[string]any
@@ -55,18 +56,27 @@ func TestNativeEventsSchemaDispatch(t *testing.T) {
 				gotID, gotEvent, gotPayload = id, event, payload
 				return true
 			}
+			a.onEventFrameSync = func(id uint32, event string, payload map[string]any) {
+				frameSyncCount++
+				gotID, gotEvent, gotPayload = id, event, payload
+			}
 			payload := nativeEventDecodePayload(t, tc.payloadJSON)
 			if tc.sync {
 				if res := a.dispatchEventResult(rec, tc.name, payload); res != true {
 					t.Fatalf("dispatchEventResult(%s) = %#v, want true", tc.name, res)
 				}
-				if resultCount != 1 || asyncCount != 0 {
-					t.Fatalf("sync dispatch counts result=%d async=%d, want 1/0", resultCount, asyncCount)
+				if resultCount != 1 || asyncCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("sync dispatch counts result=%d async=%d frameSync=%d, want 1/0/0", resultCount, asyncCount, frameSyncCount)
+				}
+			} else if tc.frameSync {
+				a.dispatchEvent(rec, tc.name, payload)
+				if frameSyncCount != 1 || asyncCount != 0 || resultCount != 0 {
+					t.Fatalf("frameSync dispatch counts frameSync=%d async=%d result=%d, want 1/0/0", frameSyncCount, asyncCount, resultCount)
 				}
 			} else {
 				a.dispatchEvent(rec, tc.name, payload)
-				if asyncCount != 1 || resultCount != 0 {
-					t.Fatalf("async dispatch counts async=%d result=%d, want 1/0", asyncCount, resultCount)
+				if asyncCount != 1 || resultCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("async dispatch counts async=%d result=%d frameSync=%d, want 1/0/0", asyncCount, resultCount, frameSyncCount)
 				}
 			}
 			if gotID != 1 || gotEvent != tc.name || !reflect.DeepEqual(gotPayload, payload) {
@@ -103,6 +113,9 @@ func TestNativeEventsGeneratedMetadata(t *testing.T) {
 		}
 		if got.Sync != tc.sync || got.Sync != (tc.consumption == "syncResult") {
 			t.Fatalf("nativeEventTable[%d] sync=%v, want %v", i, got.Sync, tc.sync)
+		}
+		if got.FrameSync != tc.frameSync {
+			t.Fatalf("nativeEventTable[%d] frameSync=%v, want %v", i, got.FrameSync, tc.frameSync)
 		}
 	}
 	if nativeEventClick != "click" {

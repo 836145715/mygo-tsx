@@ -18,6 +18,7 @@
 | 数值 keyframe 循环 | ✅ 第一批 | `keyframes` style + shorthand；`opacity/rotate/scale/x/y`；`repeat`/`alternate`/`delay`/`repeatDelay`/逐帧 `easing`/`nonMotion`；`ui.Keyframes` + `LiveOpacity`/`LivePose`；`TestKeyframeLoopsDeterministicAndReduceMotion` | — |
 | 颜色 keyframe 循环 | ✅ 第二批 | `keyframes.bg`/`fg`/`borderColor`：颜色数组或 `{at,color,easing}`；`oklab`；原生 `ui.Keyframes` 进度 + `s.Background/TextColor/BorderColor` 颜色绑定逐帧混合；`TestKeyframeColorAndGradientLoops` | 主题 token 按活动窗口 theme 解析（嵌套 ThemeScope 建议传 hex，同 MyGo AnimatedColor 限制） |
 | 渐变 keyframe 循环 | ✅ 第二批 | `keyframes.bgGradient`/`borderGradient`：渐变数组或 `{at,gradient,easing}`；要求各帧同 `kind` 且同 stop 数量；线性/径向/锥形参数与 stop 颜色插值；`s.Dynamic` 原生绑定逐帧重建 `ui.GradientFill/BorderGradient`；`TestKeyframeColorAndGradientLoops` | 渐变状态切换（非 keyframes）仍为瞬时（MyGo Transition 不插值 Gradient） |
+| 帧同步事件派发（click/pointer 时序） | ✅ item 175 | `schema/native/events.json` 的 `frameSync: true`（`click`/`pointer` 非 move/`pointerenter`/`pointerleave`/`press`/`pressoutside`/`pressinside`/`longpress`）→ adapter `SetOnEventFrameSync` → `Session.DispatchEventSync`（同步调用 JS 循环，受 `ExecTimeout` 约束，等回调与 microtask/job drain 完成；UI 仍走 `Dispatcher.Post`）；状态更新与动画首帧 t=0 同帧对齐参考 Go 同步处理；`pointer` 的 move 与 `pointermove`/scroll/drag 保持异步 | 测试：`TestFrameSyncClickAndPointerStateUpdateCommitsInSameFrame`、`TestConfirmMorphArmMotionTiming`、`TestSessionDispatchEventSyncFlushesMicrotasksAndOps`、`TestEventFrameSyncDeliveryRouting`；高负载 handler 可能占用 UI 至 ExecTimeout，仅用于离散 pointer/click 事件 |
 | `reduce-motion` | ✅ | `ThemeProvider motion/reduceMotion` + `host.window.preferences().reduceMotion`；数值循环默认静止，`nonMotion:true` 保持透明度/颜色类循环；`Tester.SetReduceMotion` | 具体组件静态回退由组件层消费 |
 | 确定性测试时钟 | ✅ | `Tester.Advance/Now/Animating/SetReduceMotion`；`advanceToElapsed` 精确对齐；`TestKeyframe*` / `TestPortal*` | `Tester.Frame` 末尾推进 16ms refresh（测试 helper 已处理） |
 | 循环生命周期清理 | ✅ | `ui.Keyframes` 随视图 owner 清理；卸载 `Show` 后 `Tester.Animating()` 归零；`keyframes` 指纹变化触发重建 | — |
@@ -245,6 +246,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 - 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（125 props / 52 components / 32 events）、`bridgegen`（43 methods: 37 sync + 6 async）、`build-core`；`check-drift` 11/11。
 - 新增/扩展测试：
   - `platform_capabilities_test.go`：`TestStyleCornersGradientsAndFocusRing`、`TestKeyframeLoopsDeterministicAndReduceMotion`、`TestKeyframeCleanupAndValidation`、`TestStateTransitionsInterpolateAndRetarget`、`TestAdditionalStyleCapabilities`、`TestCapabilityEventsAndContentTransition`、`TestDraggableLongPressAndScrollSnap`、`TestKeyframeColorAndGradientLoops`、`TestMeasureTextAPI`、`TestInputSelectionAndEditingAPI`、`TestHighlightTextProp`、`TestPortalFocusScopeAndDismiss`。
+  - `event_frame_sync_test.go`（item 175）：`TestFrameSyncClickAndPointerStateUpdateCommitsInSameFrame`（click→state→motion 首帧 t=0 与 pointer press/release 同帧状态更新）、`TestConfirmMorphArmMotionTiming`（ConfirmMorph arm-0/50/100ms 归一化进度对齐 mygoui v0.6.0 参考时序）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncFlushesMicrotasksAndOps`、`TestSessionDispatchEventSyncReportsCallbackErrors`；`adapter/mygo/event_delivery_test.go`：`TestEventFrameSyncDeliveryRouting`、`TestEventFrameSyncFallsBackToAsyncHook`。
   - `adapter/mygo/style_effects_test.go`、`adapter/mygo/style_gradients.go`/`style_keyframes.go`/`style_specs.go`/`capabilities.go`/`measure.go`/`input_selection.go`/`portal.go`；生成表驱动样式/props 用例。
   - `packages/core/test/core.test.mjs`：keyframes shorthand、measureText（缓存/副本/参数）、input selection/editing stub 调用、虚拟化辅助、手势数学、Portal descriptor。
 - 最终门禁：`go run ./cmd/check-drift` 11/11、`go run ./cmd/verify fast` 12/12（含类型检查、drift 自测、core/mygoui tests、vet/gofmt、示例构建、Go 核心包）；未触发 CI。
@@ -277,5 +279,5 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 ## 6. 维护约定
 
 - 本文件为能力补齐会话活文档：新缺口登记到 §5，解决后移回 §1–§3 并附测试证据。
-- 样式/字段/bridge 变更一律 schema-first：`schema/native/{styles,props,events}.json` + `schema/bridge.json` → 运行 `stylegen/nativegen/bridgegen`；core 改动同步 `build-core`；`runtime/bridge.js` 手写桥接函数保持与 bridge.json 同步；生成物禁止手改。
+- 样式/字段/bridge 变更一律 schema-first：`schema/native/{styles,props,events}.json` + `schema/bridge.json` → 运行 `stylegen/nativegen/bridgegen`；events 的 `frameSync` 由 nativegen 生成 `nativeEventSpec.FrameSync`；core 改动同步 `build-core`；`runtime/bridge.js` 手写桥接函数保持与 bridge.json 同步；生成物禁止手改。
 - 动效保持“JS 只声明目标/时长/曲线/关键帧，原生帧时钟执行”：不新增 JS `requestAnimationFrame` 或逐帧桥接。
