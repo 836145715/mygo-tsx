@@ -315,6 +315,7 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
         hint={dropHint}
         browseLabel={props.browseLabel || dropLabel}
         showList={false}
+        zoneStyle={{ w: "fill" }}
         multiple
         disabled={props.disabled}
         onAdd={receive}
