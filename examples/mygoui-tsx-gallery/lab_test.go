@@ -210,10 +210,10 @@ func TestComponentLabPages(t *testing.T) {
 	t.Run("otp-field", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "otp-field")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("code: (empty)") }, "otp mount")
-		focusRole(t, tt, ins, ui.RoleTextField, "Digit 1")
+		focusRole(t, tt, ins, ui.RoleTextField, "Verification code")
 		tt.Type("4")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("code: 4") }, "otp digit 1")
-		focusRole(t, tt, ins, ui.RoleTextField, "Digit 2")
+		focusRole(t, tt, ins, ui.RoleTextField, "Verification code")
 		tt.Type("2")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("code: 42") }, "otp digit 2")
 		if err := tt.Click("Clear code"); err != nil {

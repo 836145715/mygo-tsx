@@ -205,6 +205,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.shaderCompiled = nil
 	rec.dragSignal = nil
+	rec.oneTimeCode = nil
 	rec.inputSel = nil
 	rec.inputSetSel = nil
 	rec.inputReplace = nil

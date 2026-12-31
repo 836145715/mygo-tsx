@@ -43,6 +43,20 @@
       "payloadSample": { "type": "submit", "target": 1, "value": "text" }
     },
     {
+      "name": "complete",
+      "prop": "onComplete",
+      "transport": "addEvent",
+      "payloadType": "CompleteEvent",
+      "consumption": "async",
+      "frameSync": true,
+      "binding": "OneTimeCodeInput OnComplete(code) -> dispatch complete {value}",
+      "handwritten": "adapter/mygo/onetimecode.go buildOneTimeCodeInputNode",
+      "inCommonProps": false,
+      "ts": "(event: EventPayload<string>) => void",
+      "description": "One-time code field filled by user input (typed or pasted); payload carries the completed code.",
+      "payloadSample": { "type": "complete", "target": 1, "value": "123456" }
+    },
+    {
       "name": "keydown",
       "prop": "onKeyDown",
       "transport": "addEvent",

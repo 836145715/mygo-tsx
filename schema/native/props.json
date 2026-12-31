@@ -541,6 +541,7 @@
       "invalid": true,
       "validByComponent": {
         "Input": "Alpha",
+        "OneTimeCodeInput": "Alpha",
         "ComboboxBase": "Alpha",
         "Select": "Alpha",
         "Toggle": true,
@@ -557,6 +558,7 @@
       },
       "invalidByComponent": {
         "Input": 1,
+        "OneTimeCodeInput": 1,
         "ComboboxBase": 1,
         "Select": 1,
         "Toggle": "yes",
@@ -1217,6 +1219,72 @@
       "invalid": "yes"
     },
     {
+      "name": "length",
+      "ts": "Reactive<number>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal length -> OneTimeCodeInput.Length (default 6; groups takes precedence)",
+      "mygoAPI": "OneTimeCodeElement.Length(n)",
+      "validation": "positiveInteger",
+      "valid": 6,
+      "invalid": 0
+    },
+    {
+      "name": "groups",
+      "ts": "Reactive<number[]>",
+      "kind": "customHandler",
+      "handler": "applyPrimitiveProp / parseOneTimeCodeGroups",
+      "binding": "rec.propSignal groups -> OneTimeCodeInput.Groups(sizes...) (takes precedence over length)",
+      "mygoAPI": "OneTimeCodeElement.Groups(sizes ...int)",
+      "validation": "positiveIntegerArray",
+      "valid": [3, 3],
+      "invalid": [0]
+    },
+    {
+      "name": "alphanumeric",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal alphanumeric -> OneTimeCodeInput.Alphanumeric",
+      "mygoAPI": "OneTimeCodeElement.Alphanumeric()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "validation",
+      "ts": "Reactive<\"numeric\" | \"alpha\" | \"alphanumeric\" | \"none\">",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal validation -> OneTimeCodeInput.Accept filter",
+      "mygoAPI": "OneTimeCodeElement.Accept(func(r rune) (rune, bool))",
+      "validation": "oneTimeCodeValidation",
+      "valid": "alphanumeric",
+      "invalid": "bogus"
+    },
+    {
+      "name": "accept",
+      "ts": "Reactive<string>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal accept -> OneTimeCodeInput.Accept accepted-character set (overrides validation/alphanumeric)",
+      "mygoAPI": "OneTimeCodeElement.Accept(func(r rune) (rune, bool))",
+      "validation": "string",
+      "valid": "ABC123",
+      "invalid": 123
+    },
+    {
+      "name": "masked",
+      "ts": "Reactive<boolean>",
+      "kind": "dynamicSignal",
+      "handler": "applyPrimitiveProp",
+      "binding": "rec.propSignal masked -> OneTimeCodeInput.Masked(bool getter)",
+      "mygoAPI": "OneTimeCodeElement.Masked(func() bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
       "name": "contentTransition",
       "ts": "boolean | ContentTransitionSpec",
       "kind": "customHandler",
@@ -1775,6 +1843,18 @@
         "readOnly",
         "rows",
         "maxRows"
+      ]
+    },
+    {
+      "name": "OneTimeCodeInput",
+      "extra": [
+        "value",
+        "length",
+        "groups",
+        "alphanumeric",
+        "validation",
+        "accept",
+        "masked"
       ]
     }
   ],

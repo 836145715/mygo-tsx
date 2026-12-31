@@ -49,7 +49,7 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 		return true, nil
 	case "value":
 		switch rec.Type {
-		case "Input", "ComboboxBase":
+		case "Input", "OneTimeCodeInput", "ComboboxBase":
 			str, ok := value.(string)
 			if !ok {
 				return true, fail(fmt.Sprintf("expected string, got %T", value))
@@ -141,6 +141,53 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 			return true, fail(fmt.Sprintf("expected non-negative integer, got %v", value))
 		}
 		a.propSignal(rec, key).Set(value)
+		return true, nil
+	case "length":
+		if rec.Type != "OneTimeCodeInput" {
+			return true, fail(key + " prop is only supported on OneTimeCodeInput")
+		}
+		if _, ok := parseOneTimeCodeLength(value); !ok {
+			return true, fail(fmt.Sprintf("length expects a positive integer, got %v", value))
+		}
+		a.propSignal(rec, key).Set(value)
+		return true, nil
+	case "groups":
+		if rec.Type != "OneTimeCodeInput" {
+			return true, fail(key + " prop is only supported on OneTimeCodeInput")
+		}
+		if _, ok := parseOneTimeCodeGroups(value); !ok {
+			return true, fail("groups expects an array of positive integers")
+		}
+		a.propSignal(rec, key).Set(value)
+		return true, nil
+	case "alphanumeric", "masked":
+		if rec.Type != "OneTimeCodeInput" {
+			return true, fail(key + " prop is only supported on OneTimeCodeInput")
+		}
+		if _, ok := value.(bool); !ok {
+			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
+		}
+		a.propSignal(rec, key).Set(value)
+		return true, nil
+	case "validation":
+		if rec.Type != "OneTimeCodeInput" {
+			return true, fail(key + " prop is only supported on OneTimeCodeInput")
+		}
+		str, ok := value.(string)
+		if !ok || (str != "numeric" && str != "alpha" && str != "alphanumeric" && str != "none") {
+			return true, fail(fmt.Sprintf("validation expects numeric, alpha, alphanumeric or none, got %v", value))
+		}
+		a.propSignal(rec, key).Set(str)
+		return true, nil
+	case "accept":
+		if rec.Type != "OneTimeCodeInput" {
+			return true, fail(key + " prop is only supported on OneTimeCodeInput")
+		}
+		str, ok := value.(string)
+		if !ok {
+			return true, fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		a.propSignal(rec, key).Set(str)
 		return true, nil
 	case "checked":
 		b, ok := value.(bool)

@@ -67,6 +67,10 @@ type NodeRecord struct {
 	canvasHVal       int
 	canvasDrawnVer   uint64
 
+	// oneTimeCode is the native ui.OneTimeCodeInput retained for dynamic
+	// length/groups/validation updates (UI thread only).
+	oneTimeCode *ui.OneTimeCodeElement
+
 	drawState *drawState
 
 	shaderPreset   string

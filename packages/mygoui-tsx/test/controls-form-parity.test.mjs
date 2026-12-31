@@ -1091,14 +1091,22 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcOTPField({ label: "Code", length: 4, error: "Wrong code" })
   );
-  const slot = created("Input", (o) => resolved(o.props.label) === "Digit 1");
-  assert.ok(slot);
-  const ss = styleOf(slot);
+  const field = created("OneTimeCodeInput");
+  assert.ok(field, "OTP field uses native OneTimeCodeInput");
+  assert.equal(resolved(field.props.label), "Code");
+  assert.equal(propOf(field, "length"), 4);
+  assert.equal(propOf(field, "invalid"), true);
+  assert.equal(propOf(field, "error"), "Wrong code");
+  assert.equal(allCreated("Input").length, 0, "no digit-slot Input hacks");
+  const ss = styleOf(field);
+  assert.equal(ss.gap, 8);
   assert.equal(ss.radius, 12);
   assert.equal(ss.borderColor, tk.danger);
   assert.equal(ss.fontSize, 18);
   assert.equal(ss.fontWeight, 500);
   assert.equal(ss.fontFeatures, "tnum");
+  assert.equal(ss.hover.borderColor, tk.danger);
+  assert.equal(ss.invalid.borderColor, tk.danger);
   assert.ok(created("Text", (o) => o.props.text === "Wrong code"));
 
   reset();

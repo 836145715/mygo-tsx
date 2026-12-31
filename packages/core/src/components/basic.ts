@@ -81,13 +81,28 @@ export function Button(props: any = {}): any {
   return host("Button", p);
 }
 
-export function Input(props: any = {}): any {
-  const p = { ...props };
-  // Support `<Input value={sig} />` where sig is a signal-like object.
+// Signals passed as `value` are unwrapped to getters so the native controlled
+// value binding sees a reactive getter instead of a plain object.
+function unwrapSignalValue(p: any): void {
   if (p.value && typeof p.value === "object" && typeof p.value.get === "function") {
     const sig = p.value;
     p.value = () => sig.get();
   }
+}
+
+export function Input(props: any = {}): any {
+  const p = { ...props };
+  unwrapSignalValue(p);
   delete p.children;
   return host("Input", p);
+}
+
+// One-time-code field backed by MyGo's native ui.OneTimeCodeInput: one text
+// editor drawn as boxes, with native focus, keyboard, paste, IME/autofill and
+// a single RoleTextField accessibility node.
+export function OneTimeCodeInput(props: any = {}): any {
+  const p = { ...props };
+  unwrapSignalValue(p);
+  delete p.children;
+  return host("OneTimeCodeInput", p);
 }

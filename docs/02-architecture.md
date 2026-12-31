@@ -262,7 +262,7 @@ Created ──Load OK──▶ Active ──Reload──▶ Loading ──▶ Ac
 
 ## 13. 组件体系与 MyGo 映射
 
-核心组件覆盖布局/表单/原语/数据（`List`/`Table`/`Tree`）/视觉反馈/叠加菜单/图形（`Svg`/`Canvas`/`ShaderBox`）/主题（`ThemeProvider`），映射到 MyGo 原生控件/builder（`ui.TextInput`/`ui.TextArea`、`ui.Select`、`ui.List`/`Table`/`Tree`、`ui.ParseSVG`+`ui.Image`、`ui/shader`）；`Show`/`For`/`Dynamic` 经子节点列表 Signal + keyed `ui.For` 渲染；自定义控件统一为创建 `ui.Element` 的 builder。完整清单与契约见 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
+核心组件覆盖布局/表单/原语/数据（`List`/`Table`/`Tree`）/视觉反馈/叠加菜单/图形（`Svg`/`Canvas`/`ShaderBox`）/主题（`ThemeProvider`），映射到 MyGo 原生控件/builder（`ui.TextInput`/`ui.TextArea`、`ui.Select`、`ui.List`/`Table`/`Tree`、`ui.ParseSVG`+`ui.Image`、`ui/shader`）；`Show`/`For`/`Dynamic` 经子节点列表 Signal + keyed `ui.For` 渲染；自定义控件统一为创建 `ui.Element` 的 builder。`OneTimeCodeInput` host 直接映射 `ui.OneTimeCodeInput`（单 `RoleTextField`、原生 boxes/焦点/键盘/粘贴/IME/autofill；props `value/length/groups/alphanumeric/validation/accept/masked` 与 `change/complete/submit` 事件），`HeadlessOTPField`/`UIArcOTPField` 消费该原生节点。完整清单与契约见 [AI_COMPONENT_SPEC.md](./AI_COMPONENT_SPEC.md)。
 
 ## 14. 公开 API 摘要
 
