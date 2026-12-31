@@ -8,6 +8,7 @@
       "transport": "addEvent",
       "payloadType": "BaseEvent",
       "consumption": "async",
+      "frameSync": true,
       "binding": "applyCommon -> click(): Element.OnClick only when rec.events[\"click\"] is registered (or overlay trigger)",
       "handwritten": "applyCommonEventBindings / click / overlay_build",
       "inCommonProps": true,

@@ -10,12 +10,13 @@ type nativeEventSpec struct {
 	Consumption string
 	Binding     string
 	Sync        bool // synchronous result consumption (dispatchEventResult)
+	FrameSync   bool // delivered synchronously so pointer/click state ops commit before the frame renders
 }
 
 var nativeEventTable = []nativeEventSpec{
-	{Name: "click", Prop: "onClick", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> click(): Element.OnClick only when rec.events[\"click\"] is registered (or overlay trigger)", Sync: false},
-	{Name: "keydown", Prop: "onKeyDown", Transport: "addEvent", PayloadType: "KeydownEvent", Consumption: "syncResult", Binding: "applyCommon -> Element.OnKey -> dispatchEventResult; JS return true or preventDefault()/consume() consumes the native key", Sync: true},
-	{Name: "windowSize", Prop: "windowSize()", Transport: "subscribeWindowSize", PayloadType: "WindowSizeEvent", Consumption: "callback", Binding: "bridge subscribeWindowSize callback id; pushes {width,height}", Sync: false},
+	{Name: "click", Prop: "onClick", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> click(): Element.OnClick only when rec.events[\"click\"] is registered (or overlay trigger)", Sync: false, FrameSync: true},
+	{Name: "keydown", Prop: "onKeyDown", Transport: "addEvent", PayloadType: "KeydownEvent", Consumption: "syncResult", Binding: "applyCommon -> Element.OnKey -> dispatchEventResult; JS return true or preventDefault()/consume() consumes the native key", Sync: true, FrameSync: false},
+	{Name: "windowSize", Prop: "windowSize()", Transport: "subscribeWindowSize", PayloadType: "WindowSizeEvent", Consumption: "callback", Binding: "bridge subscribeWindowSize callback id; pushes {width,height}", Sync: false, FrameSync: false},
 }
 
 // Node event key constants used by the hand-written adapter bindings.

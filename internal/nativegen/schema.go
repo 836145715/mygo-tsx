@@ -125,6 +125,7 @@ type EventDef struct {
 	Transport     string `json:"transport"`
 	PayloadType   string `json:"payloadType"`
 	Consumption   string `json:"consumption"`
+	FrameSync     bool   `json:"frameSync"`
 	Binding       string `json:"binding"`
 	Handwritten   string `json:"handwritten"`
 	InCommonProps bool   `json:"inCommonProps"`
@@ -519,6 +520,14 @@ func validateEvents(s *EventsSchema) error {
 		}
 		if !validConsumption[e.Consumption] {
 			return fmt.Errorf("nativegen: %s: event %q: unknown consumption %q", EventsSchemaRel, e.Name, e.Consumption)
+		}
+		if e.FrameSync {
+			if e.Transport != "addEvent" {
+				return fmt.Errorf("nativegen: %s: event %q: frameSync requires transport addEvent", EventsSchemaRel, e.Name)
+			}
+			if e.Consumption == "syncResult" {
+				return fmt.Errorf("nativegen: %s: event %q: frameSync conflicts with syncResult consumption", EventsSchemaRel, e.Name)
+			}
 		}
 		for label, value := range map[string]string{
 			"prop":        e.Prop,

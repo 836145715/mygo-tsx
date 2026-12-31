@@ -25,22 +25,23 @@ type nativeEventCase struct {
 	consumption string
 	payloadJSON string
 	sync        bool
+	frameSync   bool
 }
 
 var nativeEventCases = []nativeEventCase{
-	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}"},
+	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}", frameSync: true},
 	{name: "change", prop: "onChange", transport: "addEvent", payloadType: "ChangeEvent", consumption: "controlledResync", payloadJSON: "{\"nativeSeq\":1,\"target\":1,\"type\":\"change\",\"value\":42}"},
 	{name: "submit", prop: "onSubmit", transport: "addEvent", payloadType: "SubmitEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"submit\",\"value\":\"text\"}"},
 	{name: "keydown", prop: "onKeyDown", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[\"shift\"],\"repeat\":false,\"target\":1,\"type\":\"keydown\"}", sync: true},
-	{name: "pointer", prop: "onPointer", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":1,\"kind\":\"press\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":10.5,\"windowY\":12.5,\"x\":10.5,\"y\":12.5}"},
+	{name: "pointer", prop: "onPointer", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":1,\"kind\":\"press\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":10.5,\"windowY\":12.5,\"x\":10.5,\"y\":12.5}", frameSync: true},
 	{name: "pointermove", prop: "onPointerMove", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"move\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":11.5,\"windowY\":13.5,\"x\":11.5,\"y\":13.5}"},
-	{name: "pointerenter", prop: "onPointerEnter", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"enter\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}"},
-	{name: "pointerleave", prop: "onPointerLeave", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"leave\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}"},
+	{name: "pointerenter", prop: "onPointerEnter", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"enter\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}", frameSync: true},
+	{name: "pointerleave", prop: "onPointerLeave", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"leave\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}", frameSync: true},
 	{name: "keyup", prop: "onKeyUp", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[],\"repeat\":false,\"target\":1,\"type\":\"keyup\"}", sync: true},
-	{name: "press", prop: "onPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"press\",\"value\":true}"},
-	{name: "pressoutside", prop: "onPressOutside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressoutside\"}"},
-	{name: "pressinside", prop: "onPressInside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressinside\"}"},
-	{name: "longpress", prop: "onLongPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"longpress\"}"},
+	{name: "press", prop: "onPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"press\",\"value\":true}", frameSync: true},
+	{name: "pressoutside", prop: "onPressOutside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressoutside\"}", frameSync: true},
+	{name: "pressinside", prop: "onPressInside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressinside\"}", frameSync: true},
+	{name: "longpress", prop: "onLongPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"longpress\"}", frameSync: true},
 	{name: "pinch", prop: "onPinch", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"rotation\":0,\"scale\":1.1,\"target\":1,\"type\":\"pinch\",\"x\":10,\"y\":10}"},
 	{name: "wheel", prop: "onWheel", transport: "addEvent", payloadType: "BaseEvent", consumption: "syncResult", payloadJSON: "{\"dx\":0,\"dy\":-20,\"mods\":[],\"momentum\":false,\"phase\":\"\",\"precise\":false,\"target\":1,\"type\":\"wheel\"}", sync: true},
 	{name: "dragging", prop: "onDragging", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"dragging\",\"value\":true}"},
@@ -71,7 +72,7 @@ func TestNativeEventsSchemaDispatch(t *testing.T) {
 			a := NewAdapter(Options{DevMode: true})
 			rec := newRecord(1, "Box", a.gen.Load())
 			rec.events = map[string]uint32{tc.name: 7}
-			var asyncCount, resultCount int
+			var asyncCount, resultCount, frameSyncCount int
 			var gotID uint32
 			var gotEvent string
 			var gotPayload map[string]any
@@ -84,18 +85,27 @@ func TestNativeEventsSchemaDispatch(t *testing.T) {
 				gotID, gotEvent, gotPayload = id, event, payload
 				return true
 			}
+			a.onEventFrameSync = func(id uint32, event string, payload map[string]any) {
+				frameSyncCount++
+				gotID, gotEvent, gotPayload = id, event, payload
+			}
 			payload := nativeEventDecodePayload(t, tc.payloadJSON)
 			if tc.sync {
 				if res := a.dispatchEventResult(rec, tc.name, payload); res != true {
 					t.Fatalf("dispatchEventResult(%s) = %#v, want true", tc.name, res)
 				}
-				if resultCount != 1 || asyncCount != 0 {
-					t.Fatalf("sync dispatch counts result=%d async=%d, want 1/0", resultCount, asyncCount)
+				if resultCount != 1 || asyncCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("sync dispatch counts result=%d async=%d frameSync=%d, want 1/0/0", resultCount, asyncCount, frameSyncCount)
+				}
+			} else if tc.frameSync {
+				a.dispatchEvent(rec, tc.name, payload)
+				if frameSyncCount != 1 || asyncCount != 0 || resultCount != 0 {
+					t.Fatalf("frameSync dispatch counts frameSync=%d async=%d result=%d, want 1/0/0", frameSyncCount, asyncCount, resultCount)
 				}
 			} else {
 				a.dispatchEvent(rec, tc.name, payload)
-				if asyncCount != 1 || resultCount != 0 {
-					t.Fatalf("async dispatch counts async=%d result=%d, want 1/0", asyncCount, resultCount)
+				if asyncCount != 1 || resultCount != 0 || frameSyncCount != 0 {
+					t.Fatalf("async dispatch counts async=%d result=%d frameSync=%d, want 1/0/0", asyncCount, resultCount, frameSyncCount)
 				}
 			}
 			if gotID != 1 || gotEvent != tc.name || !reflect.DeepEqual(gotPayload, payload) {
@@ -132,6 +142,9 @@ func TestNativeEventsGeneratedMetadata(t *testing.T) {
 		}
 		if got.Sync != tc.sync || got.Sync != (tc.consumption == "syncResult") {
 			t.Fatalf("nativeEventTable[%d] sync=%v, want %v", i, got.Sync, tc.sync)
+		}
+		if got.FrameSync != tc.frameSync {
+			t.Fatalf("nativeEventTable[%d] frameSync=%v, want %v", i, got.FrameSync, tc.frameSync)
 		}
 	}
 	if nativeEventClick != "click" {

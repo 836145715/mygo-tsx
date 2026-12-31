@@ -3,6 +3,7 @@ package reconciler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"mygotsx/protocol"
 )
@@ -92,6 +93,53 @@ func (s *Session) DispatchEvent(nodeID uint32, event string, payload any) bool {
 	if !ok {
 		s.dropped.Add(1)
 		return false
+	}
+	return true
+}
+
+// DispatchEventSync delivers an event synchronously on the JS event loop and
+// waits for the callback and its promise/microtask jobs to finish before
+// returning. JS signal effects and their batchCommit ops are therefore flushed
+// into the UI Dispatcher queue before the native event callback returns, so
+// discrete pointer/click state changes commit before the next frame lays out
+// and their motion starts at t=0. UI application stays asynchronous through
+// Dispatcher.Post (the sandbox op/reconciler path is unchanged). The call is
+// bounded by the Session ExecTimeout, like DispatchEventResult. It returns
+// true when a registered handler was invoked (callback exceptions are reported
+// via reportError); false when the session is closed, no handler is
+// registered, the payload cannot be marshalled, or the script/loop is closed.
+func (s *Session) DispatchEventSync(nodeID uint32, event string, payload any) bool {
+	if s.closed.Load() {
+		s.dropped.Add(1)
+		return false
+	}
+	s.uiMu.Lock()
+	var cbID uint32
+	if m := s.uiEvents[nodeID]; m != nil {
+		cbID = m[event]
+	}
+	s.uiMu.Unlock()
+	if cbID == 0 {
+		return false
+	}
+	if payload == nil {
+		payload = map[string]any{"type": event, "target": nodeID}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.reportError(&protocol.BridgeError{Op: "dispatchEvent", Handle: nodeID, Reason: "cannot marshal payload", Err: err})
+		return false
+	}
+	script := s.script
+	if script == nil {
+		return false
+	}
+	if _, err := script.Call(context.Background(), "__mygo_dispatch", int64(cbID), string(data)); err != nil {
+		s.reportError(err)
+		if errors.Is(err, protocol.ErrClosed) || s.closed.Load() {
+			s.dropped.Add(1)
+			return false
+		}
 	}
 	return true
 }
