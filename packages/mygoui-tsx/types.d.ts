@@ -4966,6 +4966,7 @@ export interface HeadlessScrubInputProps {
   inputStyle?: StyleSpec | (() => StyleSpec);
   gripStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
+  unitStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   gripLabel?: Reactive<string>;
   value?: Reactive<number>;
@@ -5003,6 +5004,7 @@ export interface HeadlessInlineEditProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  blurAction?: "commit" | "cancel";
   onChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
   onEditingChange?: (editing: boolean) => void;

@@ -141,8 +141,8 @@ export function scrubHandleStyle(
     fontWeight: TypeScale.labelWeight,
     noWrap: true,
     fg: scrubbing ? t.foreground : t.textMuted,
-    hover: { fg: t.foreground },
-    cursor: "grab",
+    cursor: "ew-resize",
+    ...(scrubbing ? {} : { hover: { fg: t.foreground } }),
     animate: uiarcInputMotion(red),
   };
   return overrides ? { ...base, ...overrides } : base;

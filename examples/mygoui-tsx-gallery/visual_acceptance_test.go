@@ -147,7 +147,9 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			_, ok := tt.AccessByRole(ui.RoleGroup, "Delete workspace")
 			return ok
 		case "scrub-input":
-			_, ok := tt.AccessByRole(ui.RoleSlider, "Adjust Opacity")
+			// Reference uiarc.ScrubInput exposes the editor as the named
+			// textfield control and the grip as an unnamed-role group.
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Opacity")
 			return ok
 		case "rating":
 			if _, ok := tt.AccessByRole(ui.RoleSlider, "Product rating"); ok {
@@ -3139,14 +3141,20 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 	add := func(tt *ui.Tester, state string) {
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "scrub-input", theme, state)})
 	}
+	// Reference scrub-input (uiarc/numeric.go + headless/input_number.go)
+	// labels the non-focusable grip group "Adjust Opacity" and the focusable
+	// role=textfield editor "Opacity"; the editor owns keyboard stepping.
 	grip := func(tt *ui.Tester) ui.AccessInfo {
-		return requireAccess(t, tt, ui.RoleSlider, "Adjust Opacity")
+		return requireAccess(t, tt, ui.RoleGroup, "Adjust Opacity")
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Opacity")
 	}
 	{
 		ins, tt := h.mount(base)
 		waitAcceptText(t, tt, ins, "value: 75")
 		settleAccept(tt)
-		info := grip(tt)
+		info := field(tt)
 		if info.Disabled || !info.Focusable {
 			t.Errorf("scrub-input default ARIA = %+v", info)
 		}
@@ -3157,7 +3165,7 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		waitAcceptText(t, tt, ins, "value: 75")
 		settleAccept(tt)
-		root := requireAccess(t, tt, ui.RoleGroup, "Opacity")
+		root := field(tt)
 		tt.MoveTo(root.Bounds.Center())
 		settleAccept(tt)
 		add(tt, "hover")
@@ -3182,7 +3190,7 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 		settleAccept(tt)
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if info := grip(tt); !info.Focused {
+		if info := field(tt); !info.Focused {
 			t.Errorf("scrub-input Tab focus failed: %+v", info)
 		}
 		settleAccept(tt)
@@ -3202,10 +3210,10 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 		settleAccept(tt)
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if info := grip(tt); !info.Focused {
+		if info := field(tt); !info.Focused {
 			t.Errorf("scrub-input Tab focus failed before step: %+v", info)
 		}
-		tt.Key(0, ui.KeyRight)
+		tt.Key(0, ui.KeyUp)
 		tt.Frame()
 		waitAcceptText(t, tt, ins, "value: 76")
 		settleAccept(tt)
@@ -3224,6 +3232,9 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 			tt.Frame()
 			tt.MoveTo(ui.Point{X: center.X + 30, Y: center.Y})
 			tt.Frame()
+			// Pointer moves reach JS asynchronously; wait for the 30 DIP drag
+			// (15 steps at native 2 DIPs/step) before sampling motion frames.
+			waitAcceptText(t, tt, ins, "value: 90")
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("scrub-input drag still animating at 1200ms")
@@ -3237,7 +3248,7 @@ func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		runAcceptMotion(tt, "step", func() {
-			tt.Key(0, ui.KeyRight)
+			tt.Key(0, ui.KeyUp)
 			tt.Frame()
 			waitAcceptText(t, tt, ins, "value: 76")
 		}, func(state string) { add(tt, state) })
@@ -3756,8 +3767,10 @@ func (h *acceptHarness) deepInlineEdit(theme string, dark bool) []deepCapture {
 	add := func(tt *ui.Tester, state string) {
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "inline-edit", theme, state)})
 	}
+	// Reference inline-edit labels its trigger button with the field label
+	// ("Service title" in the stage fixture), not a generic Edit label.
 	trigger := func(tt *ui.Tester) ui.AccessInfo {
-		return requireAccess(t, tt, ui.RoleButton, "Edit")
+		return requireAccess(t, tt, ui.RoleButton, "Service title")
 	}
 	{
 		ins, tt := h.mount(base)

@@ -31,7 +31,7 @@ export default defineControlPage({
     { keys: "Enter", description: "Commit draft and exit edit mode." },
     { keys: "Escape", description: "Discard draft and restore previous value." },
   ],
-  accessibility: "The display button is labelled by editLabel; the active editor uses label and exposes Save/Cancel buttons.",
+  accessibility: "The display button is labelled by the field label (or editLabel override) and exposes the committed value; the active editor reuses the label and exposes keep-focus Save/Cancel buttons.",
   related: ["Input", "Field", "Text input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

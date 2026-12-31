@@ -7,7 +7,7 @@ import {
 import { useFieldContext } from "../shared/field-context";
 import { boolOf, isSignalLike, readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { alpha } from "../theme";
+import { alpha, TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
 import {
   scrubEditorStyle,
@@ -66,6 +66,15 @@ export function UIArcScrubInput(props: UIArcScrubInputProps = {}): unknown {
       scrubHandleStyle(t(), reduce(), scrubbing.get()),
     props.gripStyle
   );
+  const unitStyle = mergeStyle(
+    (): StyleSpec => ({
+      fontSize: TypeScale.xs,
+      fg: t().textMuted,
+      shrink: 0,
+      noWrap: true,
+    }),
+    undefined
+  );
   const overlay = (
     <Draw
       style={{ position: "absolute", top: 1, right: 1, bottom: 1, left: 1 }}
@@ -94,6 +103,7 @@ export function UIArcScrubInput(props: UIArcScrubInputProps = {}): unknown {
       style={style}
       inputStyle={inputStyle}
       gripStyle={gripStyle}
+      unitStyle={unitStyle}
       handle={<UIArcIcon name="MoveHorizontal" size={14} accessHidden />}
       unit={props.unit}
       overlay={overlay}

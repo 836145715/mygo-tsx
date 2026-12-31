@@ -19,14 +19,13 @@ export default defineControlPage({
     { name: "value / defaultValue", type: "Reactive<number> / number", defaultValue: "0", description: "Current numeric value." },
     { name: "min / max / step", type: "Reactive<number>", defaultValue: "unbounded / 1", description: "Range bounds and increment." },
     { name: "unit", type: "string", defaultValue: "—", description: "Trailing unit text inside the pill." },
-    { name: "gripLabel", type: "Reactive<string>", defaultValue: '"Scrub value"', description: "Accessible name for the scrub grip." },
+    { name: "gripLabel", type: "Reactive<string>", defaultValue: '"Adjust <label>"', description: "Accessible name for the non-focusable scrub grip group." },
   ],
   keyboard: [
-    { keys: "Arrow Left / Right", description: "Nudge value by Step." },
-    { keys: "Home / End", description: "Jump to the minimum or maximum on the grip." },
-    { keys: "Enter", description: "Submit direct text entry in the editor." },
+    { keys: "Arrow Up / Down", description: "Nudge value by Step in the editor." },
+    { keys: "Enter", description: "Commit direct text entry in the editor." },
   ],
-  accessibility: "The field is a textbox with a named scrub grip (role=slider); both expose the same numeric value.",
+  accessibility: "The editor is the focusable labelled textbox carrying range, value and step; the drag grip is a labelled group (\"Adjust <label>\").",
   related: ["Decimal input", "Number input", "Slider"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

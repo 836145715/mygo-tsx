@@ -1,5 +1,5 @@
-import { ButtonBase, Row, Text, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Row, Text, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
@@ -39,8 +39,9 @@ function clampRating(n: number, max: number): number {
 }
 
 /**
- * Star rating group: 1..max focusable star buttons with a controlled or
- * uncontrolled numeric value and reactive hover preview state.
+ * Slider-semantics star rating: the whole row is one focusable role=slider
+ * with a range, and the star cells are plain interactive boxes (matching
+ * mygoui v0.6.0 uiarc.Rating, whose stars have no button/checkbox roles).
  */
 export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
   const hover = signal(-1);
@@ -55,9 +56,10 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
     normalize: (raw) => clampRating(Number(raw), max()),
   });
   const current = () => ctrl.read();
+  const isDisabled = () => Boolean(readReactive(props.disabled, false));
+  const blocked = () => isDisabled() || Boolean(props.readOnly);
   const choose = (index: number) => {
-    if (Boolean(readReactive(props.disabled, false))) return;
-    if (props.readOnly) return;
+    if (blocked()) return;
     const next = props.allowClear && current() === index ? 0 : index;
     ctrl.sync(next);
   };
@@ -65,17 +67,19 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
   for (let i = 1; i <= max(); i++) stars.push(i);
   const labelText = () => strOf(props.label || "Rating");
   const setValue = (v: number) => {
-    if (Boolean(readReactive(props.disabled, false)) || props.readOnly) return;
+    if (blocked()) return;
     ctrl.sync(clampRating(v, max()));
   };
-  const onKeyDown = (e: any): boolean | void => {
-    if (Boolean(readReactive(props.disabled, false)) || props.readOnly) return false;
-    const key = String(e.key || "").toLowerCase();
-    if (key === "arrowright" || key === "arrowup") {
+  const onKeyDown = (e: EventPayload): boolean | void => {
+    const mods = (e as any).mods;
+    if (Array.isArray(mods) && mods.length > 0) return false;
+    if (blocked()) return false;
+    const key = String((e as any).key || "").toLowerCase();
+    if (key === "arrowright" || key === "right" || key === "arrowup" || key === "up") {
       setValue(current() + 1);
       return true;
     }
-    if (key === "arrowleft" || key === "arrowdown") {
+    if (key === "arrowleft" || key === "left" || key === "arrowdown" || key === "down") {
       setValue(current() - 1);
       return true;
     }
@@ -92,12 +96,11 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
   return (
     <Row
       {...ariaProps(props as Record<string, unknown>)}
-      role="group"
+      role="slider"
       focusable
       orientation="horizontal"
       range={() => ({ min: 0, max: max(), now: current() })}
       step={1}
-      valueText={() => current() + " / " + max()}
       onKeyDown={onKeyDown}
       label={labelText}
       style={props.style}
@@ -108,14 +111,11 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
         const active = () => current() >= index;
         const info = () => ({ value: current(), hover: hover.get() });
         return (
-          <ButtonBase
+          <Box
             key={index}
-            label={index === 1 ? "1 star" : index + " stars"}
-            checked={active}
-            disabled={props.disabled || props.readOnly || undefined}
             style={props.starStyle}
             onPointerEnter={() => {
-              if (!Boolean(readReactive(props.disabled, false))) hover.set(index);
+              if (!isDisabled()) hover.set(index);
             }}
             onPointerLeave={() => {
               if (hover.peek() === index) hover.set(-1);
@@ -127,7 +127,7 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
             ) : (
               <Text style={props.valueStyle}>{() => (active() ? "★" : "☆")}</Text>
             )}
-          </ButtonBase>
+          </Box>
         );
       })}
     </Row>
