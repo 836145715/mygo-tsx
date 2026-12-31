@@ -10,9 +10,9 @@ export default defineControlPage({
     'import { signal } from "@mygo-tsx/core";',
     'import { HeadlessColorWell } from "mygoui-tsx";',
     "",
-    'const color = signal("#22c55e");',
+    'const tint = signal("#19a686");',
     "",
-    '<HeadlessColorWell value={color} label="Accent color" />',
+    '<HeadlessColorWell value={tint} label="Badge tint" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"#7747ff"', description: "Current color; selecting in the popup updates it live." },
@@ -30,7 +30,7 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { t, stateStyle } = previewContext(app);
-  const color = signal("#22c55e");
+  const color = signal("#19a686");
   const open = signal(false);
   const picker = colorPreviewStyles(t);
   const well = colorWellStyles(t);
@@ -39,7 +39,7 @@ export default defineControlPage({
       <HeadlessColorWell
         value={color}
         open={open}
-        label="Accent color"
+        label="Badge tint"
         style={well.style}
         anchorStyle={well.anchorStyle}
         pickerStyle={well.pickerStyle}

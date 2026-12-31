@@ -1,5 +1,5 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { UIArcDialog, UIArcField } from "mygoui-tsx";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
+import { UIArcButton, UIArcDialog, UIArcInput } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
@@ -7,16 +7,13 @@ export default defineControlPage({
   summary: "Open a modal surface with a backdrop and focus management.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcDialog, UIArcField } from "mygoui-tsx";',
+    'import { UIArcButton, UIArcDialog, UIArcInput } from "mygoui-tsx";',
     "",
     "const open = signal(false);",
-    'const workspace = signal("Studio");',
+    'const project = signal("Northwind");',
     "",
-    '<UIArcDialog',
-    '  triggerLabel="Open dialog" title="Rename workspace" open={open}',
-    '  description="Choose a short name for this workspace."',
-    ">",
-    '  <UIArcField label="Workspace name" value={workspace} />',
+    '<UIArcDialog triggerLabel="Rename project" title="Rename project" open={open}>',
+    '  <UIArcInput label="Project name" value={project} />',
     "</UIArcDialog>",
   ].join("\n"),
   api: [
@@ -37,20 +34,55 @@ export default defineControlPage({
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const open = signal(false);
-  const workspace = signal("Studio");
+  const project = signal("Northwind");
+  const draft = signal("Northwind");
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+      <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+        <Text style={{ noWrap: true, singleLine: true, maxW: 228, fontWeight: 500 }}>{project}</Text>
+        <UIArcButton
+          label="Rename project"
+          text="Rename project"
+          variant="secondary"
+          size="small"
+          onClick={() => {
+            draft.set(project.get());
+            open.set(true);
+          }}
+        />
+      </Row>
       <UIArcDialog
-        triggerLabel="Open dialog"
-        title="Rename workspace"
-        description="Choose a short name for this workspace."
+        title="Rename project"
         open={open}
-        style={{ gap: 12 }}
+        onOpenChange={(next: boolean) => open.set(next)}
+        actions={
+          <>
+            <UIArcButton
+              label="Cancel"
+              text="Cancel"
+              variant="secondary"
+              size="small"
+              onClick={() => open.set(false)}
+            />
+            <UIArcButton
+              label="Save"
+              text="Save"
+              variant="primary"
+              size="small"
+              disabled={() => draft.get().trim() === ""}
+              onClick={() => {
+                project.set(draft.get().trim());
+                open.set(false);
+              }}
+            />
+          </>
+        }
       >
-        <UIArcField label="Workspace name" value={workspace} placeholder="Workspace" />
-        <Text style={stateStyle}>{() => "draft: " + workspace.get()}</Text>
+        <UIArcInput label="Project name" value={draft} />
       </UIArcDialog>
-      <Text style={stateStyle}>{() => "dialog: " + (open.get() ? "open" : "closed")}</Text>
+      <Text style={stateStyle}>
+        {() => "dialog: " + (open.get() ? "open" : "closed") + " / project: " + project.get()}
+      </Text>
     </Column>
   );
 });

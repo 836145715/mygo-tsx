@@ -1,7 +1,6 @@
-import { Column, Row, Text } from "@mygo-tsx/core";
+import { Column } from "@mygo-tsx/core";
 import { UIArcStatusDot } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
   summary: "Semantic indicator dot with optional Pulse ripple (live) and Breathe opacity animation (syncing).",
@@ -17,23 +16,12 @@ export default defineControlPage({
   keyboard: [{ keys: "Tab", description: "Status dots are not focusable." }],
   accessibility: "Unlabelled dots expose role=status named Status; visible labels name the status inline.",
   related: ["Badge", "Alert", "Avatar"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { bodyStyle } = previewContext(app);
+}, (_props: ControlPreviewProps): unknown => {
   return (
     <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
-        <UIArcStatusDot tone="success" pulse label="Live" />
-        <Text style={bodyStyle}>Live</Text>
-      </Row>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
-        <UIArcStatusDot tone="warning" breathe label="Syncing" />
-        <Text style={bodyStyle}>Syncing</Text>
-      </Row>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
-        <UIArcStatusDot tone="danger" label="Offline" />
-        <Text style={bodyStyle}>Offline</Text>
-      </Row>
+      <UIArcStatusDot tone="success" pulse label="Live" />
+      <UIArcStatusDot tone="warning" breathe label="Syncing" />
+      <UIArcStatusDot tone="danger" label="Offline" />
     </Column>
   );
 });

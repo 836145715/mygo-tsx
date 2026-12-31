@@ -12,7 +12,7 @@ export default defineControlPage({
     "",
     'const range = signal({ start: "2026-12-10", end: "2026-12-14" });',
     "",
-    '<HeadlessRangeCalendar value={range} defaultMonth="2026-12" label="Trip dates" />',
+    '<HeadlessRangeCalendar value={range} defaultMonth="2026-12" label="Team availability" />',
   ].join("\n"),
   api: [
     { name: "value", type: "Reactive<DateRangeValue>", defaultValue: "uncontrolled", description: 'Range endpoints { start, end } as "YYYY-MM-DD"; empty string is pending/unset.' },
@@ -37,7 +37,9 @@ export default defineControlPage({
       <HeadlessRangeCalendar
         value={range}
         defaultMonth="2026-12"
-        label="Trip dates"
+        label="Team availability"
+        headerLayout="centered"
+        showToday={false}
         style={styles.style}
         titleStyle={styles.titleStyle}
         navButtonStyle={styles.navButtonStyle}

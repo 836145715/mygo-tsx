@@ -97,19 +97,26 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("toast-stack", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "toast-stack")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 2") && tt.HasExactText("Build finished")
+			return tt.HasExactText("toasts: 3") && tt.HasExactText("Changes saved")
 		}, "toast stack mount")
-		if err := tt.Click("Dismiss Build finished"); err != nil {
+		if err := tt.Hover("Link copied"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 1") && !tt.HasExactText("Build finished")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Dismiss Changes saved")
+			return ok && info.Bounds.H >= 20
+		}, "toast deck expands on hover")
+		if err := tt.Click("Dismiss Changes saved"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("toasts: 2") && !tt.HasExactText("Changes saved")
 		}, "toast dismissed")
 		if err := tt.Click("Push toast"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 2") && tt.HasExactText("Deploy queued")
+			return tt.HasExactText("toasts: 3") && tt.HasExactText("Deploy queued")
 		}, "toast pushed")
 		closeLabPage(t, ins, tt)
 	})

@@ -255,40 +255,40 @@ func TestComponentLabPages(t *testing.T) {
 
 	t.Run("select", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "select")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Violet") }, "select mount")
-		if _, ok := tt.AccessByRole(ui.RoleComboBox, "Accent"); !ok {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Weekly") }, "select mount")
+		if _, ok := tt.AccessByRole(ui.RoleComboBox, "Email digest"); !ok {
 			t.Fatalf("select combobox missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Accent"); err != nil {
+		if err := tt.Click("Email digest"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Accent")
+			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
 			return ok
 		}, "select opened")
-		if err := tt.Click("Blue"); err != nil {
+		if err := tt.Click("Daily"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Blue") }, "select chosen")
-		if _, ok := tt.AccessByRole(ui.RoleList, "Accent"); ok {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Daily") }, "select chosen")
+		if _, ok := tt.AccessByRole(ui.RoleList, "Email digest"); ok {
 			t.Fatalf("select listbox should close after choice")
 		}
-		if err := tt.Click("Reset select"); err != nil {
+		if err := tt.Click("Reset digest"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Violet") }, "select reset")
-		if err := tt.Focus("Accent"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Weekly") }, "select reset")
+		if err := tt.Focus("Email digest"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyEnter)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Accent")
+			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
 			return ok
 		}, "select keyboard opened")
-		if err := tt.Click("Green"); err != nil {
+		if err := tt.Click("Never"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Green") }, "select keyboard chosen")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Never") }, "select keyboard chosen")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -351,7 +351,7 @@ func TestComponentLabPages(t *testing.T) {
 		}
 		tt.Type("zz")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("combobox: (none) / query: zz") && tt.HasExactText("No options")
+			return tt.HasExactText("combobox: (none) / query: zz") && tt.HasExactText("No matches")
 		}, "combobox empty")
 		closeLabPage(t, ins, tt)
 	})
@@ -500,35 +500,35 @@ func TestComponentLabPages(t *testing.T) {
 
 	t.Run("dialog", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "dialog")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed") }, "dialog mount")
-		if err := tt.Click("Open dialog"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed / project: Northwind") }, "dialog mount")
+		if err := tt.Click("Rename project"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
-			return ok && tt.HasExactText("Choose a short name for this workspace.")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
+			return ok && tt.HasExactText("Project name")
 		}, "dialog open")
-		if _, ok := tt.AccessByRole(ui.RoleTextField, "Workspace name"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Project name"); !ok {
 			t.Fatalf("dialog field missing; access=%v", tt.AccessAll())
 		}
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
-			return !ok && tt.HasExactText("dialog: closed")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
+			return !ok && tt.HasExactText("dialog: closed / project: Northwind")
 		}, "dialog Escape")
-		if err := tt.Click("Open dialog"); err != nil {
+		if err := tt.Click("Rename project"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
 			return ok
 		}, "dialog reopen")
 		if err := tt.Click("Close"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
-			return !ok && tt.HasExactText("dialog: closed")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
+			return !ok && tt.HasExactText("dialog: closed / project: Northwind")
 		}, "dialog close button")
 		closeLabPage(t, ins, tt)
 	})
@@ -577,6 +577,10 @@ func TestComponentLabPages(t *testing.T) {
 			_, ok := tt.AccessByRole(ui.RoleDialog, "Filters")
 			return ok && tt.HasExactText("Status: All")
 		}, "drawer open")
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleButton, "Close")
+			return ok && info.Bounds.W >= 20 && info.Bounds.X+info.Bounds.W <= 600
+		}, "drawer settled")
 		info, _ := tt.AccessByRole(ui.RoleDialog, "Filters")
 		if info.Bounds.X < 150 {
 			t.Fatalf("right drawer should sit on the right edge, bounds=%+v", info.Bounds)
@@ -661,44 +665,48 @@ func TestComponentLabPages(t *testing.T) {
 
 	t.Run("tooltip", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tooltip")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tooltip: closed") }, "tooltip mount")
-		if _, ok := tt.AccessByRole(ui.RoleTooltip, "A short hint attached to the trigger."); ok {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "tooltip mount")
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Add to reading list"); ok {
 			t.Fatalf("tooltip should start hidden")
 		}
-		if err := tt.Focus("What is this?"); err != nil {
+		if err := tt.Focus("Save"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tooltip: open") &&
-				tt.HasExactText("A short hint attached to the trigger.")
+			return tt.HasExactText("Add to reading list")
 		}, "tooltip focus open")
-		if _, ok := tt.AccessByRole(ui.RoleTooltip, "A short hint attached to the trigger."); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Add to reading list"); !ok {
 			t.Fatalf("tooltip role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Focus("Dismiss hint"); err != nil {
+		if err := tt.Click("Save"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tooltip: closed") &&
-				!tt.HasExactText("A short hint attached to the trigger.")
-		}, "tooltip focus close")
+			return tt.HasExactText("saved: yes") && tt.HasExactText("Saved") && tt.HasExactText("Remove from reading list")
+		}, "tooltip saved state updates hint")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("toast", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "toast")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("toast: closed") }, "toast mount")
-		if err := tt.Click("Show toast"); err != nil {
+		if err := tt.Click("Show stack"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toast: open") && tt.HasText("Deployment started")
-		}, "toast shown")
+			return tt.HasExactText("toast: open") &&
+				tt.HasExactText("Draft saved") &&
+				tt.HasExactText("Sync paused") &&
+				tt.HasExactText("Link copied")
+		}, "toast stack shown")
 		if err := tt.Click("Dismiss toast"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toast: closed") && !tt.HasText("Deployment started")
+			return tt.HasExactText("toast: closed") &&
+				!tt.HasExactText("Draft saved") &&
+				!tt.HasExactText("Sync paused") &&
+				!tt.HasExactText("Link copied")
 		}, "toast dismissed")
 		closeLabPage(t, ins, tt)
 	})
@@ -861,23 +869,23 @@ func TestComponentLabPages(t *testing.T) {
 	t.Run("progress", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "progress")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("progress: 35%") && tt.HasExactText("35%")
+			return tt.HasExactText("progress: 33%") && tt.HasExactText("33%")
 		}, "progress mount")
-		if _, ok := tt.AccessByRole(ui.RoleProgress, "Uploading build"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "Newsletter"); !ok {
 			t.Fatalf("progress role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Advance progress"); err != nil {
+		if err := tt.Click("Add photos"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("progress: 60%") && tt.HasExactText("60%")
+			return tt.HasExactText("progress: 67%") && tt.HasExactText("67%")
 		}, "progress advance")
-		if err := tt.Click("Reset progress"); err != nil {
+		if err := tt.Click("Review copy"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("progress: 0%") && tt.HasExactText("0%")
-		}, "progress reset")
+			return tt.HasExactText("progress: 100%") && tt.HasExactText("100%")
+		}, "progress complete")
 		closeLabPage(t, ins, tt)
 	})
 

@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Multi-month circular range calendar with hover preview, pill AccentSubtle bands and Control.On/Glyph endpoints.",
+  summary: "Two-month calendar grid with circular endpoints and subtle range pill bridging intermediate days.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcRangeCalendar } from "mygoui-tsx";',
@@ -32,7 +32,7 @@ export default defineControlPage({
   const range = signal({ start: "2026-12-10", end: "2026-12-14" });
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcRangeCalendar value={range} defaultMonth="2026-12" label="Trip dates" />
+      <UIArcRangeCalendar value={range} defaultMonth="2026-12" label="Sprint window" />
       <Text style={stateStyle}>
         {() => {
           const r = range.get();

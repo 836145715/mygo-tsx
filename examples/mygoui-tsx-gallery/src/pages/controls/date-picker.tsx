@@ -36,11 +36,15 @@ export default defineControlPage({
   const styles = calendarPreviewStyles(t);
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <Text style={{ fontSize: 13, fontWeight: 500, noWrap: true }}>Scheduled publication</Text>
       <HeadlessDatePicker
         value={date}
         open={open}
         defaultMonth="2026-12"
+        label="Publish date"
         placeholder="Pick a date"
+        headerLayout="centered"
+        showToday={false}
         style={popupPreviewStyle(t)}
         anchorStyle={triggerPreviewStyle(t)}
         titleStyle={styles.titleStyle}

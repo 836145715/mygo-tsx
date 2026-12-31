@@ -4,14 +4,14 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "44px segmented time shell with inline focused segment and 12h/seconds support.",
+  summary: "Segmented hour/minute time editor with BorderStrong rest border and crisp Foreground focus.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcTimePicker } from "mygoui-tsx";',
     "",
     'const time = signal("09:30");',
     "",
-    '<UIArcTimePicker value={time} showSeconds format="12h" label="Meeting time" />',
+    '<UIArcTimePicker value={time} showSeconds format="12h" label="Publish time" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"09:00"', description: 'Time stored as "HH:MM" or "HH:MM:SS".' },
@@ -38,7 +38,7 @@ export default defineControlPage({
         value={time}
         showSeconds={showSeconds}
         format="12h"
-        label="Meeting time"
+        label="Publish time"
       />
       <Text style={stateStyle}>{() => "time-picker: " + time.get() + " (12h, seconds)"}</Text>
     </Column>

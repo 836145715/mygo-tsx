@@ -4,7 +4,7 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "44px trigger with calendar icon and rotating chevron opening a 20px-radius popup with bare calendar and Clear/Today footer.",
+  summary: "Compact date trigger opening a SurfaceRaised calendar popover with Clear and Today footer actions.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDatePicker } from "mygoui-tsx";',
@@ -12,7 +12,7 @@ export default defineControlPage({
     'const date = signal("2026-12-15");',
     'const open = signal(false);',
     "",
-    '<UIArcDatePicker value={date} open={open} defaultMonth="2026-12" label="Due date" />',
+    '<UIArcDatePicker value={date} open={open} defaultMonth="2026-12" label="Target date" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: "Selected date; commits and closes on selection." },
@@ -38,7 +38,7 @@ export default defineControlPage({
         value={date}
         open={open}
         defaultMonth="2026-12"
-        label="Due date"
+        label="Target date"
         placeholder="Pick a date"
       />
       <Text style={stateStyle}>

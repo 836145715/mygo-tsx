@@ -4,14 +4,14 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "300px token calendar card with circular 36px day discs in 38px cells, today dot, range bands and [< Today >] header.",
+  summary: "Circular 6×7 day grid with today dot marker, keyboard month stepping, and neutral or accent selection.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcCalendar } from "mygoui-tsx";',
     "",
     'const date = signal("2026-12-15");',
     "",
-    '<UIArcCalendar value={date} defaultMonth="2026-12" label="Release date" />',
+    '<UIArcCalendar value={date} defaultMonth="2026-12" label="Release calendar" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: 'Selected date "YYYY-MM-DD".' },
@@ -33,7 +33,7 @@ export default defineControlPage({
   const date = signal("2026-12-15");
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcCalendar value={date} defaultMonth="2026-12" label="Release date" />
+      <UIArcCalendar value={date} defaultMonth="2026-12" label="Release calendar" />
       <Text style={stateStyle}>{() => "calendar: " + (date.get() || "(none)")}</Text>
     </Column>
   );

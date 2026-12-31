@@ -4,14 +4,14 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "SV gradient area, circular-thumb Hue/Opacity sliders, neutral HEX field, and 2×6 circular swatches.",
+  summary: "2D saturation/brightness canvas, circular hue/alpha thumbs, hex editor, and curated swatch presets.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcColorPicker } from "mygoui-tsx";',
     "",
-    'const color = signal("#7747ff");',
+    'const color = signal("#3b82f6");',
     "",
-    '<UIArcColorPicker value={color} label="Accent color" />',
+    '<UIArcColorPicker value={color} label="Brand accent" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"#7747ff"', description: 'Hex color "#rrggbb" / "#rrggbbaa".' },
@@ -29,10 +29,10 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const { app } = _props;
   const { stateStyle } = previewContext(app);
-  const color = signal("#7747ff");
+  const color = signal("#3b82f6");
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcColorPicker value={color} label="Accent color" />
+      <UIArcColorPicker value={color} label="Brand accent" />
       <Text style={stateStyle}>{() => "color-picker: " + color.get()}</Text>
     </Column>
   );

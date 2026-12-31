@@ -21,6 +21,10 @@ func clickKpiCell(t *testing.T, tt *ui.Tester, label string) {
 
 func closeKpiDrawer(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance) {
 	t.Helper()
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleButton, "Close")
+		return ok && info.Bounds.W >= 20 && info.Bounds.H >= 20 && info.Bounds.X+info.Bounds.W <= 1430
+	}, "KPI drawer settled")
 	if err := tt.Click("Close"); err != nil {
 		t.Fatalf("close KPI drawer: %v", err)
 	}

@@ -1,17 +1,17 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcColorWell } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "44px pill color trigger with 30px circular checkerboard chip and HEX readout opening the picker popup.",
+  summary: "Compact pill trigger showing a circular checkerboard-backed swatch and monospace hex readout.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcColorWell } from "mygoui-tsx";',
     "",
-    'const color = signal("#22c55e");',
+    'const tint = signal("#10b981");',
     "",
-    '<UIArcColorWell value={color} label="Accent color" />',
+    '<UIArcColorWell value={tint} label="Status tint" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"#7747ff"', description: "Current color; updates live while editing in the popup." },
@@ -29,13 +29,16 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const color = signal("#22c55e");
-  const open = signal(false);
+  const status = signal("#10b981");
+  const highlight = signal("#7747ff");
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcColorWell value={color} open={open} label="Accent color" />
+      <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
+        <UIArcColorWell value={status} label="Status tint" />
+        <UIArcColorWell value={highlight} label="Highlight" />
+      </Row>
       <Text style={stateStyle}>
-        {() => "color-well: " + color.get() + " / " + (open.get() ? "open" : "closed")}
+        {() => "color-well: " + status.get() + " / " + highlight.get()}
       </Text>
     </Column>
   );

@@ -10,14 +10,15 @@ export default defineControlPage({
     'import { signal } from "@mygo-tsx/core";',
     'import { HeadlessColorPicker } from "mygoui-tsx";',
     "",
-    'const color = signal("#7747ff");',
+    'const fill = signal("#4976df");',
     "",
-    '<HeadlessColorPicker value={color} showAlpha label="Accent color" />',
+    '<HeadlessColorPicker value={fill} showAlpha label="Layer fill" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"#7747ff"', description: 'Canonical hex "#rrggbb" or "#rrggbbaa".' },
     { name: "showAlpha", type: "Reactive<boolean>", defaultValue: "true", description: "Show the alpha slider and preserve alpha in values." },
     { name: "swatches", type: "Reactive<string[]>", defaultValue: "18 built-in swatches", description: "Swatch grid colors; invalid entries are ignored." },
+    { name: "showHsv / showRgb", type: "boolean", defaultValue: "true", description: "Show or hide the HSV sliders and RGB channel inputs." },
     { name: "onChange", type: "(hex) => void", defaultValue: "—", description: "Fires for slider, hex, RGB input and swatch changes." },
     { name: "previewStyle / sliderStyle / inputStyle / swatchStyle", type: "StyleSpec", defaultValue: "—", description: "Headless style hooks for custom chrome." },
   ],
@@ -31,13 +32,16 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { t, stateStyle } = previewContext(app);
-  const color = signal("#7747ff");
+  const color = signal("#4976df");
   const styles = colorPreviewStyles(t);
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessColorPicker
         value={color}
-        label="Accent color"
+        label="Layer fill"
+        swatches={["#4976df", "#19a686", "#c96745", "#8b66d1"]}
+        showHsv={false}
+        showRgb={false}
         style={styles.style}
         previewStyle={styles.previewStyle}
         sliderStyle={styles.sliderStyle}

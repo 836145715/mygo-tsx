@@ -4,14 +4,14 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Two-month range popup with quick presets rail, day-count footer and Clear action.",
+  summary: "Date-range trigger opening a dual-month RangeCalendar popover with quick presets (7d, 30d, this month).",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDateRangePicker } from "mygoui-tsx";',
     "",
     'const range = signal({ start: "2026-12-10", end: "2026-12-14" });',
     "",
-    '<UIArcDateRangePicker value={range} defaultMonth="2026-12" label="Trip dates" />',
+    '<UIArcDateRangePicker value={range} defaultMonth="2026-12" label="Reporting window" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<DateRangeValue>", defaultValue: "uncontrolled", description: "Range endpoints; closes when both ends are chosen." },
@@ -37,7 +37,7 @@ export default defineControlPage({
         value={range}
         open={open}
         defaultMonth="2026-12"
-        label="Trip dates"
+        label="Reporting window"
         placeholder="Pick a range"
       />
       <Text style={stateStyle}>

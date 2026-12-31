@@ -12,7 +12,7 @@ export default defineControlPage({
     "",
     'const date = signal("2026-12-15");',
     "",
-    '<HeadlessCalendar value={date} defaultMonth="2026-12" label="Release date" />',
+    '<HeadlessCalendar value={date} defaultMonth="2026-12" label="Publish date" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: 'Selected date "YYYY-MM-DD"; empty string means none.' },
@@ -40,7 +40,9 @@ export default defineControlPage({
       <HeadlessCalendar
         value={date}
         defaultMonth="2026-12"
-        label="Release date"
+        label="Publish date"
+        headerLayout="centered"
+        showToday={false}
         style={styles.style}
         titleStyle={styles.titleStyle}
         navButtonStyle={styles.navButtonStyle}

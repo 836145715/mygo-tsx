@@ -47,16 +47,16 @@ func TestGalleryNewComponentPages(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Open a modal surface with a backdrop and focus management.")
 	}, "gallery Dialog page")
-	if err := tt.Click("Open dialog"); err != nil {
+	if err := tt.Click("Rename project"); err != nil {
 		t.Fatalf("Open dialog from gallery: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
 		return ok
 	}, "gallery Dialog modal open")
 	tt.Key(0, ui.KeyEscape)
 	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
 		return !ok
 	}, "gallery Dialog Escape close")
 	if err := tt.Click("Clear filter"); err != nil {

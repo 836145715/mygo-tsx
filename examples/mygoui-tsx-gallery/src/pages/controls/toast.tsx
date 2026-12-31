@@ -11,8 +11,9 @@ export default defineControlPage({
     "",
     "const open = signal(false);",
     "",
-    '<UIArcToast triggerLabel="Show toast" open={open}',
-    '  title="Deployment started" description="Build 482 is rolling out now." timeout={-1} />',
+    '<UIArcToast triggerLabel="Show stack" open={open} title="Draft saved" type="success" />',
+    '<UIArcToast triggerLabel="" open={open} title="Sync paused" description="Waiting for a connection." type="warning" />',
+    '<UIArcToast triggerLabel="" open={open} title="Link copied" type="info" />',
   ].join("\n"),
   api: [
     { name: "title / description", type: "Reactive<string>", defaultValue: "—", description: "Toast headline and supporting text." },
@@ -33,14 +34,15 @@ export default defineControlPage({
   return (
     <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcToast
-          triggerLabel="Show toast"
-          open={open}
-          title="Deployment started"
-          description="Build 482 is rolling out now."
-          type="info"
-          timeout={-1}
-          id="gallery-preview-toast"
+        <UIArcButton
+          label="Show stack"
+          text="Show stack"
+          variant="primary"
+          size="small"
+          onClick={() => {
+            open.set(false);
+            open.set(true);
+          }}
         />
         <UIArcButton
           label="Dismiss toast"
@@ -51,6 +53,28 @@ export default defineControlPage({
         />
       </Row>
       <Text style={stateStyle}>{() => "toast: " + (open.get() ? "open" : "closed")}</Text>
+      <UIArcToast
+        open={open}
+        title="Draft saved"
+        type="success"
+        timeout={-1}
+        id="draft-saved"
+      />
+      <UIArcToast
+        open={open}
+        title="Sync paused"
+        description="Waiting for a connection."
+        type="warning"
+        timeout={-1}
+        id="sync-paused"
+      />
+      <UIArcToast
+        open={open}
+        title="Link copied"
+        type="info"
+        timeout={-1}
+        id="link-copied"
+      />
     </Column>
   );
 });

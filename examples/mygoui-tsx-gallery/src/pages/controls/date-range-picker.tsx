@@ -35,11 +35,15 @@ export default defineControlPage({
   const styles = calendarPreviewStyles(t);
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <Text style={{ fontSize: 13, fontWeight: 500, noWrap: true }}>Reporting period</Text>
       <HeadlessDateRangePicker
         value={range}
         open={open}
         defaultMonth="2026-12"
+        label="Report dates"
         placeholder="Pick a range"
+        headerLayout="centered"
+        showToday={false}
         style={popupPreviewStyle(t)}
         anchorStyle={triggerPreviewStyle(t)}
         titleStyle={styles.titleStyle}
