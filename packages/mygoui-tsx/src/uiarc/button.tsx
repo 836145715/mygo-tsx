@@ -30,6 +30,8 @@ export interface UIArcButtonProps extends ComponentBaseProps {
   variant?: ButtonVariant;
   size?: LooseSize;
   loading?: Reactive<boolean>;
+  /** Busy state (e.g. async action in flight): keeps the button enabled/focusable while announcing busy. */
+  busy?: Reactive<boolean>;
   onClick?: (event: EventPayload) => void;
   // Wave 1 generic ARIA props forwarded to the native button base.
   role?: any;
@@ -73,7 +75,8 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
     !isTextLikeChild(props.children);
   const text = hasExplicitText || !richChildren ? propText(props, "") : () => "";
   const loading = (): boolean => boolOf(props.loading);
-  const isDisabled = (): boolean => loading() || boolOf(props.disabled);
+  const busy = (): boolean => boolOf(props.busy);
+  const isDisabled = (): boolean => (loading() && !busy()) || boolOf(props.disabled);
   const iconOnly = (): boolean => {
     if (richChildren) return true;
     if (hasExplicitText) return isStaticEmpty(props.text);
@@ -137,6 +140,7 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
       {...ariaProps(props as Record<string, unknown>)}
       style={style}
       label={label}
+      busy={busy}
       disabled={() => isDisabled()}
       hidden={props.hidden}
       onClick={props.onClick}

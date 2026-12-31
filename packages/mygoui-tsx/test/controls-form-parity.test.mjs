@@ -86,6 +86,13 @@ function allCreated(type, pred = () => true) {
 function resolved(v) {
   return typeof v === "function" ? v() : v;
 }
+function propOf(node, key) {
+  let value = resolved(node.props ? node.props[key] : undefined);
+  for (const o of ops) {
+    if (o.op === "setProp" && o.id === node.id && o.key === key) value = o.value;
+  }
+  return value;
+}
 function styleMap() {
   const map = new Map(registeredStyles);
   for (const o of ops) {
@@ -194,7 +201,7 @@ function clickNode(node) {
   assert.deepEqual(clicks, [2]);
 }
 
-// ActionButton async state machine.
+// ActionButton async state machine: stable accessible label, busy loading and phase copy.
 {
   reset();
   __mountComponent(() =>
@@ -209,12 +216,66 @@ function clickNode(node) {
   const btn = created("ButtonBase");
   assert.ok(btn);
   assert.equal(styleOf(btn).minW, 140);
+  assert.equal(propOf(btn, "label"), "Save");
+  assert.equal(propOf(btn, "disabled"), false);
+  assert.equal(propOf(btn, "busy"), false);
   clickNode(btn);
+  assert.equal(propOf(btn, "label"), "Save", "accessible name keeps the base label");
   assert.ok(
-    ops.some((o) => o.op === "setProp" && o.id === btn.id && o.key === "label" && o.value === "Saved")
+    !ops.some((o) => o.op === "setProp" && o.key === "label" && o.value === "Saved"),
+    "phase copy never rewrites the accessible label"
   );
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Saved"));
   assert.ok(created("Icon"));
   assert.equal(errors.length, 0);
+}
+{
+  reset();
+  const phase = signal("loading");
+  __mountComponent(() =>
+    UIArcActionButton({
+      label: "Publish release",
+      text: "Publish release",
+      variant: "primary",
+      phase,
+      loadingLabel: "Publishing...",
+      successLabel: "Published",
+      errorLabel: "Retry failed",
+    })
+  );
+  const btn = created("ButtonBase");
+  assert.ok(btn);
+  assert.equal(propOf(btn, "label"), "Publish release");
+  assert.equal(propOf(btn, "busy"), true, "loading uses native busy");
+  assert.equal(propOf(btn, "disabled"), false, "busy loading stays enabled and focusable");
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Publishing..."));
+  phase.set("success");
+  __flushForTests();
+  assert.equal(propOf(btn, "label"), "Publish release");
+  assert.equal(propOf(btn, "busy"), false);
+  assert.equal(propOf(btn, "disabled"), false);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Published"));
+  phase.set("error");
+  __flushForTests();
+  assert.equal(propOf(btn, "label"), "Publish release");
+  assert.equal(propOf(btn, "busy"), false);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Retry failed"));
+  assert.equal(errors.length, 0);
+}
+{
+  reset();
+  __mountComponent(() => UIArcButton({ label: "Loading", text: "Loading", loading: true }));
+  const legacy = created("ButtonBase");
+  assert.ok(legacy);
+  assert.equal(propOf(legacy, "disabled"), true, "loading without busy keeps disabling");
+}
+{
+  reset();
+  __mountComponent(() => UIArcButton({ label: "Busy", text: "Busy", loading: true, busy: true }));
+  const busy = created("ButtonBase");
+  assert.ok(busy);
+  assert.equal(propOf(busy, "busy"), true);
+  assert.equal(propOf(busy, "disabled"), false);
 }
 
 // Link uses host.openURL and keeps hover underline/arrow.

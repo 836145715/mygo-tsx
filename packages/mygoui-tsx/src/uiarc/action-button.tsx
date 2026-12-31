@@ -220,9 +220,10 @@ export function UIArcActionButton(props: UIArcActionButtonProps = {}): unknown {
   return (
     <UIArcButton
       {...rest}
-      label={displayText}
+      label={() => baseLabel()}
       text={displayText}
-      disabled={() => disabled() || loading()}
+      busy={loading}
+      disabled={() => disabled()}
       loading={loading}
       leading={leading}
       style={style}
