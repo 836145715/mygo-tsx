@@ -186,11 +186,9 @@ func TestComponentLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("quantity: 3") }, "number increase")
-		if err := tt.Focus("Increase"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(0, ui.KeyEnter)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("quantity: 4") }, "number Enter")
+		focusRole(t, tt, ins, ui.RoleTextField, "Quantity")
+		tt.Key(0, ui.KeyUp)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("quantity: 4") }, "number Up step")
 		for i := 0; i < 3; i++ {
 			if err := tt.Click("Increase"); err != nil {
 				t.Fatal(err)
