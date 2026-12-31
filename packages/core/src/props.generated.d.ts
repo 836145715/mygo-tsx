@@ -2,7 +2,7 @@
 // Base CommonProps fields; event/ARIA members come from NativeEventProps and
 // AriaProps. Component-specific prop interfaces stay hand-written in
 // packages/core/index.d.ts.
-import type { AnimationSpec, ConstantStyleSpec, Reactive, Ref, StyleSpec } from "../index";
+import type { AnimationSpec, ConstantStyleSpec, KeyframeSpec, Reactive, Ref, StyleSpec } from "../index";
 import type { AriaProps } from "./aria.generated";
 import type { NativeEventProps } from "./events.generated";
 
@@ -27,6 +27,8 @@ export interface CommonProps extends NativeEventProps, AriaProps {
   animate?: AnimationSpec;
   /** Shorthand for style.matchId. */
   matchId?: string | number;
+  /** Shorthand for style.keyframes (native keyframe loop; merged into the style bundle). */
+  keyframes?: KeyframeSpec;
   key?: string | number;
   children?: unknown;
 }

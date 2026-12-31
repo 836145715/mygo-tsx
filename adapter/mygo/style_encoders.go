@@ -2,9 +2,77 @@ package mygo
 
 import (
 	"fmt"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 )
+
+// encodeStyleRadius parses a uniform number, a 4-number CSS-order array
+// [topLeft, topRight, bottomRight, bottomLeft], or a corners object into
+// MyGo's s.Radius / s.Radius(tl, tr, br, bl).
+func encodeStyleRadius(key string, v any) (s.Attr, error) {
+	var vals [4]float32
+	switch x := v.(type) {
+	case map[string]any:
+		for name, raw := range x {
+			var idx int
+			switch name {
+			case "topLeft":
+				idx = 0
+			case "topRight":
+				idx = 1
+			case "bottomRight":
+				idx = 2
+			case "bottomLeft":
+				idx = 3
+			default:
+				return s.Attr{}, fmt.Errorf("%s: unknown corners property %q", key, name)
+			}
+			f, err := radiusValue(raw, key)
+			if err != nil {
+				return s.Attr{}, err
+			}
+			vals[idx] = f
+		}
+		return radiusAttr(vals), nil
+	case []any:
+		if len(x) != 4 {
+			return s.Attr{}, fmt.Errorf("%s expects 4 numbers [topLeft, topRight, bottomRight, bottomLeft], got %d", key, len(x))
+		}
+		for i, raw := range x {
+			f, err := radiusValue(raw, key)
+			if err != nil {
+				return s.Attr{}, err
+			}
+			vals[i] = f
+		}
+		return radiusAttr(vals), nil
+	default:
+		f, err := radiusValue(v, key)
+		if err != nil {
+			return s.Attr{}, err
+		}
+		return s.Radius(f), nil
+	}
+}
+
+func radiusValue(raw any, key string) (float32, error) {
+	f, ok := propFloatAny(raw)
+	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, fmt.Errorf("%s expects a number, a 4-number array or a corners object, got %T", key, raw)
+	}
+	if f < 0 {
+		return 0, fmt.Errorf("%s must be non-negative, got %v", key, raw)
+	}
+	return float32(f), nil
+}
+
+func radiusAttr(v [4]float32) s.Attr {
+	if v[0] == v[1] && v[1] == v[2] && v[2] == v[3] {
+		return s.Radius(v[0])
+	}
+	return s.Radius(v[0], v[1], v[2], v[3])
+}
 
 // Uniform key-aware encoders for schema keys whose conversion needs parser
 // helpers from style_values.go (enums, track lists, shadows). Generated code in

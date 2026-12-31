@@ -24,11 +24,26 @@ const (
 )
 
 // styleFlags are element-level style intents that MyGo exposes as Element
-// methods (Selectable/Unselectable) rather than style.Attr attributes. They
-// are collected from the top-level spec by compileStyleSpecMeta.
+// methods (Selectable/Unselectable/FocusRing*) rather than style.Attr
+// attributes, plus a fingerprint of the native keyframe loop spec (which is
+// materialized per element at build time because ui.Animated is owned by a
+// window context and cannot be shared through the style cache). They are
+// collected from the top-level spec by compileStyleSpecMeta.
 type styleFlags struct {
-	selectable   bool
-	unselectable bool
+	selectable         bool
+	unselectable       bool
+	focusRingSet       bool
+	focusRingShow      bool
+	focusRingOffsetSet bool
+	focusRingOffset    float32
+	focusRingColor     string
+	keyframesKey       string
+}
+
+// compiledStyleInfo carries the non-attribute metadata of a compiled style.
+type compiledStyleInfo struct {
+	flags     styleFlags
+	keyframes *keyframeSpec
 }
 
 func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
@@ -37,7 +52,13 @@ func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
 }
 
 func compileStyleAttrsWithFlags(spec map[string]any, mode styleMode) ([]s.Attr, styleFlags, error) {
-	var flags styleFlags
+	attrs, info, err := compileStyleAttrsInfo(spec, mode)
+	return attrs, info.flags, err
+}
+
+func compileStyleAttrsInfo(spec map[string]any, mode styleMode) ([]s.Attr, compiledStyleInfo, error) {
+	var info compiledStyleInfo
+	flags := &info.flags
 	keys := make([]string, 0, len(spec))
 	for k := range spec {
 		keys = append(keys, k)
@@ -49,7 +70,7 @@ func compileStyleAttrsWithFlags(spec map[string]any, mode styleMode) ([]s.Attr, 
 	// loop. Other properties keep their sorted-key emission order.
 	borderAttr, err := compileBorderWidthAttr(spec)
 	if err != nil {
-		return nil, flags, err
+		return nil, info, err
 	}
 	if borderAttr != nil {
 		attrs = append(attrs, *borderAttr)
@@ -68,15 +89,15 @@ func compileStyleAttrsWithFlags(spec map[string]any, mode styleMode) ([]s.Attr, 
 		// style_values.go and style_encoders.go.
 		if styleStateKeys[key] {
 			if mode == styleModeState {
-				return nil, flags, fmt.Errorf("state style %q cannot be nested", key)
+				return nil, info, fmt.Errorf("state style %q cannot be nested", key)
 			}
 			stateSpec, ok := v.(map[string]any)
 			if !ok {
-				return nil, flags, fmt.Errorf("state style %q expects an object", key)
+				return nil, info, fmt.Errorf("state style %q expects an object", key)
 			}
 			inner, err := compileStyleAttrs(stateSpec, styleModeState)
 			if err != nil {
-				return nil, flags, fmt.Errorf("%s: %w", key, err)
+				return nil, info, fmt.Errorf("%s: %w", key, err)
 			}
 			if attr, ok := encodeStyleState(key, inner); ok {
 				states = append(states, attr)
@@ -85,15 +106,15 @@ func compileStyleAttrsWithFlags(spec map[string]any, mode styleMode) ([]s.Attr, 
 		}
 		if styleEnterExitKeys[key] {
 			if mode == styleModeState {
-				return nil, flags, fmt.Errorf("%s cannot be nested", key)
+				return nil, info, fmt.Errorf("%s cannot be nested", key)
 			}
 			stateSpec, ok := v.(map[string]any)
 			if !ok {
-				return nil, flags, fmt.Errorf("%s expects an object", key)
+				return nil, info, fmt.Errorf("%s expects an object", key)
 			}
 			inner, err := compileStyleAttrs(stateSpec, styleModeState)
 			if err != nil {
-				return nil, flags, fmt.Errorf("%s: %w", key, err)
+				return nil, info, fmt.Errorf("%s: %w", key, err)
 			}
 			if attr, ok := encodeStyleEnterExit(key, inner); ok {
 				attrs = append(attrs, attr)
@@ -106,55 +127,66 @@ func compileStyleAttrsWithFlags(spec map[string]any, mode styleMode) ([]s.Attr, 
 		}
 		if styleMetaKeys[key] {
 			if mode == styleModeState {
-				return nil, flags, fmt.Errorf("%s cannot be used inside a state, enter, exit or animate style", key)
+				return nil, info, fmt.Errorf("%s cannot be used inside a state, enter, exit or animate style", key)
 			}
-			if err := encodeStyleMetaKey(key, v, &flags); err != nil {
-				return nil, flags, err
+			if err := encodeStyleMetaKey(key, v, flags); err != nil {
+				return nil, info, err
 			}
 			continue
 		}
 		if styleMotionKeys[key] {
 			if mode == styleModeState {
-				return nil, flags, fmt.Errorf("%s cannot be nested", key)
+				return nil, info, fmt.Errorf("%s cannot be nested", key)
 			}
 			switch styleMotionKind(key) {
 			case "animationSpec":
 				m, ok := v.(map[string]any)
 				if !ok {
-					return nil, flags, fmt.Errorf("animate expects an object")
+					return nil, info, fmt.Errorf("animate expects an object")
 				}
 				animateSpec = m
 			case "matchId":
 				matchVal = v
 				hasMatch = true
+			case "keyframeSpec":
+				kf, err := parseKeyframeSpec(v)
+				if err != nil {
+					return nil, info, fmt.Errorf("%s: %w", key, err)
+				}
+				info.keyframes = kf
+				info.flags.keyframesKey = kf.fingerprint
 			}
 			continue
 		}
 		attr, handled, err := encodeStyleProperty(key, v)
 		if err != nil {
-			return nil, flags, err
+			return nil, info, err
 		}
 		if !handled {
-			return nil, flags, fmt.Errorf("unknown style property %q", key)
+			return nil, info, fmt.Errorf("unknown style property %q", key)
 		}
 		attrs = append(attrs, attr)
 	}
-	if flags.selectable && flags.unselectable {
-		return nil, flags, fmt.Errorf("selectable and unselectable cannot both be true")
+	if info.flags.selectable && info.flags.unselectable {
+		return nil, info, fmt.Errorf("selectable and unselectable cannot both be true")
 	}
 	attrs = append(attrs, states...)
 	if animateSpec != nil || hasMatch {
 		tr, err := compileTransition(animateSpec, hasMatch, matchVal)
 		if err != nil {
-			return nil, flags, fmt.Errorf("animate: %w", err)
+			return nil, info, fmt.Errorf("animate: %w", err)
 		}
 		attrs = append(attrs, ui.Animate(tr))
 	}
-	return attrs, flags, nil
+	return attrs, info, nil
 }
 
 // encodeStyleMetaKey applies a top-level element-level flag key.
 func encodeStyleMetaKey(key string, v any, flags *styleFlags) error {
+	switch key {
+	case "focusRing":
+		return parseFocusRingMeta(v, flags)
+	}
 	b, err := asBool(v)
 	if err != nil {
 		return fmt.Errorf("%s: %w", key, err)
@@ -166,6 +198,52 @@ func encodeStyleMetaKey(key string, v any, flags *styleFlags) error {
 		flags.unselectable = b
 	default:
 		return fmt.Errorf("unknown style meta property %q", key)
+	}
+	return nil
+}
+
+// parseFocusRingMeta parses the top-level focusRing style spec into element
+// ring flags: false hides the native ring, true keeps it, an object customizes
+// the native ring color/offset (Element.FocusRing/FocusRingColor/FocusRingOffset).
+func parseFocusRingMeta(v any, flags *styleFlags) error {
+	if b, ok := v.(bool); ok {
+		flags.focusRingSet = true
+		flags.focusRingShow = b
+		flags.focusRingOffsetSet = false
+		flags.focusRingOffset = 0
+		flags.focusRingColor = ""
+		return nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return fmt.Errorf("focusRing expects a boolean or object, got %T", v)
+	}
+	flags.focusRingSet = true
+	flags.focusRingShow = true
+	for k, raw := range m {
+		switch k {
+		case "color":
+			str, err := asString(raw)
+			if err != nil {
+				return fmt.Errorf("focusRing.color: %w", err)
+			}
+			if _, err := resolveColor(str); err != nil {
+				return fmt.Errorf("focusRing.color: %w", err)
+			}
+			flags.focusRingColor = str
+		case "offset":
+			f, err := asFloat(raw)
+			if err != nil {
+				return fmt.Errorf("focusRing.offset expects a number: %w", err)
+			}
+			if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
+				return fmt.Errorf("focusRing.offset must be finite")
+			}
+			flags.focusRingOffsetSet = true
+			flags.focusRingOffset = f
+		default:
+			return fmt.Errorf("unknown focusRing property %q", k)
+		}
 	}
 	return nil
 }
@@ -235,11 +313,19 @@ func compileStyleSpec(spec map[string]any) (s.Attr, error) {
 }
 
 func compileStyleSpecMeta(spec map[string]any) (s.Attr, styleFlags, error) {
-	attrs, flags, err := compileStyleAttrsWithFlags(spec, styleModeFull)
+	attr, info, err := compileStyleSpecInfo(spec)
+	return attr, info.flags, err
+}
+
+// compileStyleSpecInfo compiles a full style spec and keeps the per-element
+// loop metadata that the style cache cannot share (ui.Animated lives in a
+// MyGo window context). compileStyleSpecMeta keeps the older flag-only shape.
+func compileStyleSpecInfo(spec map[string]any) (s.Attr, compiledStyleInfo, error) {
+	attrs, info, err := compileStyleAttrsInfo(spec, styleModeFull)
 	if err != nil {
-		return s.Attr{}, styleFlags{}, &protocol.RenderError{Prop: "style", Message: err.Error()}
+		return s.Attr{}, compiledStyleInfo{}, &protocol.RenderError{Prop: "style", Message: err.Error()}
 	}
-	return s.Of(attrs...), flags, nil
+	return s.Of(attrs...), info, nil
 }
 
 func styleCacheKey(spec map[string]any) string {

@@ -113,13 +113,29 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		return el
 	}
 	el = el.Style(a.styleAttr(rec))
-	if flags := a.styleFlagsForID(rec.styleID().Peek()); flags.selectable || flags.unselectable {
+	styleID := rec.styleID().Peek()
+	flags := a.styleFlagsForID(styleID)
+	if flags.selectable || flags.unselectable {
 		if flags.selectable {
 			el = el.Selectable()
 		}
 		if flags.unselectable {
 			el = el.Unselectable()
 		}
+	}
+	if flags.focusRingSet {
+		el = el.FocusRing(flags.focusRingShow)
+		if flags.focusRingOffsetSet {
+			el = el.FocusRingOffset(flags.focusRingOffset)
+		}
+		if flags.focusRingColor != "" {
+			if c, err := resolveColor(flags.focusRingColor); err == nil {
+				el = el.FocusRingColor(c)
+			}
+		}
+	}
+	if loop := a.styleLoops[styleID]; loop != nil {
+		el = applyKeyframes(el, loop)
 	}
 	if rec.dyn("disabled") {
 		rec.hasDisabledBinding = true
