@@ -61,4 +61,17 @@ export interface NativeEventProps {
   onSettle?: (event: EventPayload) => void;
   /** Observe focus true/false transitions. */
   onFocusChange?: (event: EventPayload) => void;
+  /**
+   * Observe files dragged from another app entering or leaving this element or a descendant
+   * (payload value: true while over, false on leave/drop/covered/disabled). Shows a drag-over
+   * state without accepting the files; keep host.onFileDrop for the drop payload.
+   */
+  onFileDragOver?: (event: EventPayload<boolean>) => void;
+  /**
+   * Observe another app's data drag entering or leaving this element (payload value: true while over,
+   * false on leave/drop; offer: { formats, operations, suggested, files }). MyGo only reports data
+   * hover for drop targets, so the element takes the built-in transfer formats while this handler is
+   * registered; offer.files is empty unless host actions are enabled.
+   */
+  onDataDragOver?: (event: EventPayload<boolean> & { offer?: { formats: string[]; operations: string[]; suggested: string; files: string[] } }) => void;
 }

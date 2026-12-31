@@ -1888,6 +1888,45 @@ function reset() {
   assert.ok(body);
 }
 
+// Node-level file/data drag events use the generic on* -> addEvent path and
+// dispatch payload objects unchanged to the registered handler.
+{
+  reset();
+  const log = signal("");
+  let lastOffer = null;
+  function App() {
+    return Box({
+      label: "drop-zone",
+      onFileDragOver: (e) => log.set("file:" + e.value),
+      onDataDragOver: (e) => {
+        lastOffer = e.offer;
+        log.set("data:" + e.value + ":" + (e.offer ? e.offer.formats.join(",") : ""));
+      },
+    });
+  }
+  __mountComponent(App);
+  const fileEv = ops.find((o) => o.op === "addEvent" && o.event === "filedragover");
+  const dataEv = ops.find((o) => o.op === "addEvent" && o.event === "datadragover");
+  assert.ok(fileEv, "onFileDragOver registers filedragover via addEvent");
+  assert.ok(dataEv, "onDataDragOver registers datadragover via addEvent");
+  assert.equal(ops.some((o) => o.op === "createNode" && o.props && o.props.onFileDragOver !== undefined), false);
+  __dispatchEvent(fileEv.cbId, JSON.stringify({ type: "filedragover", target: fileEv.id, value: true }));
+  __flushForTests();
+  assert.equal(log.get(), "file:true");
+  __dispatchEvent(fileEv.cbId, JSON.stringify({ type: "filedragover", target: fileEv.id, value: false }));
+  __flushForTests();
+  assert.equal(log.get(), "file:false");
+  __dispatchEvent(dataEv.cbId, JSON.stringify({
+    type: "datadragover",
+    target: dataEv.id,
+    value: true,
+    offer: { formats: ["text/plain"], operations: ["copy"], suggested: "copy", files: [] },
+  }));
+  __flushForTests();
+  assert.equal(log.get(), "data:true:text/plain");
+  assert.deepEqual(lastOffer, { formats: ["text/plain"], operations: ["copy"], suggested: "copy", files: [] });
+}
+
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so
 // their mounted tree cannot observe/interfere with base reactive assertions.
 runHmrTests();

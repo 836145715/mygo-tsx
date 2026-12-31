@@ -273,6 +273,27 @@ declare module "__mygo_bridge" {
     link?: string;
   }
 
+  /** Payload for the passive node-level file drag enter/leave event (onFileDragOver). */
+  interface FileDragOverEvent extends BaseEvent {
+    type: "filedragover";
+    value: boolean;
+  }
+
+  /** Formats, operations, suggested effect and file paths offered during a native data drag. */
+  interface DataDragOverOffer {
+    formats: string[];
+    operations: string[];
+    suggested: string;
+    files: string[];
+  }
+
+  /** Payload for the node-level data drag enter/leave event (onDataDragOver). */
+  interface DataDragOverEvent extends BaseEvent {
+    type: "datadragover";
+    value: boolean;
+    offer?: DataDragOverOffer;
+  }
+
   /** Registers static style tables keyed by style ID (JSON-encoded by runtime/bridge.js). */
   export function registerStyles(styles: StyleTable): void;
 

@@ -286,6 +286,7 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			})
 		})
 	}
+	el = a.bindFileDragEvents(rec, el)
 	el = a.bindCapabilityEvents(rec, el)
 	el = a.applyCommonCapabilities(rec, el)
 	return el

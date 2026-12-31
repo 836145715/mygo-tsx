@@ -274,6 +274,36 @@
       "payloadSample": { "type": "focuschange", "target": 1, "value": true }
     },
     {
+      "name": "filedragover",
+      "prop": "onFileDragOver",
+      "transport": "addEvent",
+      "payloadType": "FileDragOverEvent",
+      "consumption": "async",
+      "frameSync": true,
+      "binding": "applyCommon -> bindFileDragEvents: Element.OnFileDragHover(func(over bool)) -> dispatch {type,target,value:over}",
+      "handwritten": "adapter/mygo/file_drag.go (bind/dispose cleanup)",
+      "inCommonProps": true,
+      "ts": "(event: EventPayload<boolean>) => void",
+      "doc": "Observe files dragged from another app entering or leaving this element or a descendant\n(payload value: true while over, false on leave/drop/covered/disabled). Shows a drag-over\nstate without accepting the files; keep host.onFileDrop for the drop payload.",
+      "description": "Passive node-level OS file drag enter/leave hover (MyGo Element.OnFileDragHover; does not take files).",
+      "payloadSample": { "type": "filedragover", "target": 1, "value": true }
+    },
+    {
+      "name": "datadragover",
+      "prop": "onDataDragOver",
+      "transport": "addEvent",
+      "payloadType": "DataDragOverEvent",
+      "consumption": "async",
+      "frameSync": true,
+      "binding": "applyCommon -> bindFileDragEvents: Element.OnDataDrop(default formats) + Element.OnDataDragOver(offer, over) -> dispatch {type,target,value:over,offer:{formats,operations,suggested,files}}",
+      "handwritten": "adapter/mygo/file_drag.go (bind/dispose cleanup)",
+      "inCommonProps": true,
+      "ts": "(event: EventPayload<boolean> & { offer?: { formats: string[]; operations: string[]; suggested: string; files: string[] } }) => void",
+      "doc": "Observe another app's data drag entering or leaving this element (payload value: true while over,\nfalse on leave/drop; offer: { formats, operations, suggested, files }). MyGo only reports data\nhover for drop targets, so the element takes the built-in transfer formats while this handler is\nregistered; offer.files is empty unless host actions are enabled.",
+      "description": "Node-level data drag offer/leave observer (MyGo Element.OnDataDragOver; requires the element to be a drop target for the built-in formats).",
+      "payloadSample": { "type": "datadragover", "target": 1, "value": true, "offer": { "formats": ["text/plain"], "operations": ["copy"], "suggested": "copy", "files": [] } }
+    },
+    {
       "name": "activate",
       "prop": "onActivate",
       "transport": "addEvent",

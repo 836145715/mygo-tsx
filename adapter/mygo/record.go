@@ -80,7 +80,11 @@ type NodeRecord struct {
 
 	childrenSig *ui.Signal[[]uint32]
 	events      map[string]uint32
-	props       map[string]any
+	// eventCleanups holds per-event native cleanup callbacks for events whose
+	// native binding owns engine state (OS file/data drag hover and drop
+	// targets); nil for events with no extra native registration.
+	eventCleanups map[string]func()
+	props         map[string]any
 	// element is the built MyGo element for imperative bridge actions
 	// (focusNode / setChangedNode / scrollTo / scrollBy). Cleared when the
 	// node is disposed.

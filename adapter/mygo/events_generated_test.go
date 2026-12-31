@@ -48,6 +48,8 @@ var nativeEventCases = []nativeEventCase{
 	{name: "dragend", prop: "onDragEnd", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"dragend\",\"velocity\":{\"x\":0,\"y\":0}}"},
 	{name: "settle", prop: "onSettle", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"offset\":{\"x\":0,\"y\":0},\"target\":1,\"type\":\"settle\"}"},
 	{name: "focuschange", prop: "onFocusChange", transport: "addEvent", payloadType: "FocusChangeEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"focuschange\",\"value\":true}"},
+	{name: "filedragover", prop: "onFileDragOver", transport: "addEvent", payloadType: "FileDragOverEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"filedragover\",\"value\":true}", frameSync: true},
+	{name: "datadragover", prop: "onDataDragOver", transport: "addEvent", payloadType: "DataDragOverEvent", consumption: "async", payloadJSON: "{\"offer\":{\"files\":[],\"formats\":[\"text/plain\"],\"operations\":[\"copy\"],\"suggested\":\"copy\"},\"target\":1,\"type\":\"datadragover\",\"value\":true}", frameSync: true},
 	{name: "activate", prop: "onActivate", transport: "addEvent", payloadType: "ActivateEvent", consumption: "async", payloadJSON: "{\"target\":1,\"text\":\"Row 1\",\"type\":\"activate\",\"value\":\"row-1\"}"},
 	{name: "select", prop: "onSelect", transport: "addEvent", payloadType: "SelectEvent", consumption: "async", payloadJSON: "{\"label\":\"Open\",\"target\":1,\"type\":\"select\",\"value\":\"open\"}"},
 	{name: "runclick", prop: "onRunClick", transport: "addEvent", payloadType: "RunClickEvent", consumption: "async", payloadJSON: "{\"index\":0,\"key\":\"link\",\"link\":\"https://example.com\",\"target\":1,\"text\":\"docs\",\"type\":\"runclick\",\"url\":\"https://example.com\"}"},
@@ -203,6 +205,12 @@ func TestNativeEventsGeneratedMetadata(t *testing.T) {
 	}
 	if nativeEventFocuschange != "focuschange" {
 		t.Fatalf("generated event constant nativeEventFocuschange = %q", nativeEventFocuschange)
+	}
+	if nativeEventFiledragover != "filedragover" {
+		t.Fatalf("generated event constant nativeEventFiledragover = %q", nativeEventFiledragover)
+	}
+	if nativeEventDatadragover != "datadragover" {
+		t.Fatalf("generated event constant nativeEventDatadragover = %q", nativeEventDatadragover)
 	}
 	if nativeEventActivate != "activate" {
 		t.Fatalf("generated event constant nativeEventActivate = %q", nativeEventActivate)

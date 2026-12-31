@@ -214,6 +214,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.disposers = nil
 	rec.events = nil
+	rec.eventCleanups = nil
 	rec.propWatchers = nil
 	rec.propSignals = nil
 }

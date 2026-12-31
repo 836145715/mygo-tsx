@@ -508,6 +508,11 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 			rec.events = make(map[string]uint32)
 		}
 		rec.events[op.Event] = op.CbID
+		if rec.built && nativeEventNeedsRebind(op.Event) {
+			if rec.eventCleanups == nil || rec.eventCleanups[op.Event] == nil {
+				a.epoch.Set(a.epoch.Peek() + 1)
+			}
+		}
 		return nil
 	case protocol.OpRemoveEvent:
 		rec := a.nodes[op.ID]
@@ -516,6 +521,12 @@ func (a *Adapter) ApplyOp(op protocol.Op) error {
 		}
 		if cur, ok := rec.events[op.Event]; ok && cur == op.CbID {
 			delete(rec.events, op.Event)
+			if rec.eventCleanups != nil {
+				if fn := rec.eventCleanups[op.Event]; fn != nil {
+					delete(rec.eventCleanups, op.Event)
+					fn()
+				}
+			}
 		}
 		return nil
 	default:
