@@ -295,6 +295,139 @@ export type NodeReference =
   | undefined
   | Array<number | NodeHandle | RefObject<NodeHandle> | null | undefined>;
 
+/** Rune selection of an Input/TextArea; start === end is the caret. */
+export interface InputSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface TextMeasureLine {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  baseline: number;
+  ascent: number;
+  descent: number;
+  /** First rune index of the line. */
+  start: number;
+  /** End rune index (exclusive). */
+  end: number;
+}
+
+export interface TextMetrics {
+  /** Width of the longest line in DIPs. */
+  width: number;
+  /** Total height of all lines in DIPs. */
+  height: number;
+  lineCount: number;
+  /** True when maxLines/singleLine cut the text. */
+  truncated: boolean;
+  lines: TextMeasureLine[];
+}
+
+export interface TextMeasureOptions {
+  /** StyleSpec (or getter / Signal) providing typography and wrapping fields. */
+  style?: StyleSpec | (() => StyleSpec) | Signal<StyleSpec> | ConstantStyleSpec;
+  /** Wrap width in DIPs; 0 or omitted measures without wrapping. */
+  maxWidth?: number;
+}
+
+/** Shape and measure text with the native text system (synchronous, cached). */
+export function measureText(text: string, options?: TextMeasureOptions): TextMetrics;
+
+// ---------------------------------------------------------------------------
+// Virtualization layout helpers (pure; feed with ScrollView metrics)
+
+export interface VirtualOffsets {
+  count: number;
+  /** Prefix offsets: offsets[i] is item i's start, offsets[count] == total. */
+  offsets: number[];
+  total: number;
+}
+
+export type VirtualSizeAt = number | ((index: number) => number);
+
+/** Build prefix offsets for count items of fixed or per-index size (DIPs). */
+export function buildVirtualOffsets(count: number, size?: VirtualSizeAt): VirtualOffsets;
+
+export interface VirtualRangeOptions {
+  offset: number;
+  viewport: number;
+  count: number;
+  itemSize?: VirtualSizeAt;
+  /** Prefix offsets from buildVirtualOffsets (overrides itemSize). */
+  offsets?: ArrayLike<number>;
+  overscan?: number;
+}
+
+export interface VirtualRange {
+  start: number;
+  end: number;
+  visibleStart: number;
+  visibleEnd: number;
+  top: number;
+  bottom: number;
+  total: number;
+  offset: number;
+  maxOffset: number;
+}
+
+/** Mounted/visible row window and spacer heights for a vertical list. */
+export function virtualRange(options: VirtualRangeOptions): VirtualRange;
+
+export interface VirtualGridRangeOptions {
+  offset: number;
+  viewport: number;
+  itemCount: number;
+  columns: number;
+  rowHeight: number;
+  overscan?: number;
+}
+
+export interface VirtualGridRange {
+  startRow: number;
+  endRow: number;
+  startIndex: number;
+  endIndex: number;
+  top: number;
+  bottom: number;
+  totalRows: number;
+  totalHeight: number;
+  rowHeight: number;
+  columns: number;
+  offset: number;
+  maxOffset: number;
+}
+
+/** Mounted row/cell window for a fixed-geometry grid. */
+export function virtualGridRange(options: VirtualGridRangeOptions): VirtualGridRange;
+
+export interface VirtualScrollToIndexOptions {
+  count: number;
+  viewport: number;
+  currentOffset?: number;
+  itemSize?: VirtualSizeAt;
+  offsets?: ArrayLike<number>;
+  align?: "start" | "center" | "end" | "nearest";
+}
+
+/** Clamped scroll offset that reveals an item with the requested alignment. */
+export function virtualScrollToIndex(index: number, options: VirtualScrollToIndexOptions): number;
+
+// ---------------------------------------------------------------------------
+// Gesture/drag math helpers matching native MyGo
+
+/** Where a value moving at velocity (units/s) comes to rest (rate 0.998/ms). */
+export function projectVelocity(value: number, velocity: number): number;
+/** Rubber-band a value within [lo, hi] matching MyGo ui.Rubberband. */
+export function rubberBand(value: number, lo: number, hi: number, dimension: number): number;
+/** Nearest of x/y points to target (for snap lists). */
+export function nearestPoint<T extends { x: number; y: number }>(
+  target: { x: number; y: number },
+  points: readonly T[]
+): T | null;
+
 export interface NodeHandle {
   /** Session-scoped node handle of the host element. */
   readonly id: number;
@@ -323,6 +456,22 @@ export interface NodeHandle {
    * the first layout frame. Cached on the UI thread; no frame loop.
    */
   getScrollMetrics(): ScrollMetrics | null;
+  /**
+   * Last-frame selection of an Input/TextArea in runes (start === end is the
+   * caret), or null before the first measured frame. The first call marks the
+   * input for measurement on the next frame.
+   */
+  getSelection(): InputSelection | null;
+  /** Select runes [start, end) (omitted end = caret at start); clamped natively. */
+  setSelection(start: number, end?: number): void;
+  /** Put the caret at rune index (collapsed selection). */
+  setCaret(index: number): void;
+  /** Select the entire input text with the caret at its end. */
+  selectAll(): void;
+  /** Replace runes [start, end) with text as one native undoable edit. */
+  replaceText(start: number, end: number, text: string): void;
+  /** Replace the current selection (or insert at the caret) with text. */
+  insertText(text: string): void;
 }
 
 export interface RefObject<T = NodeHandle> {
@@ -468,7 +617,68 @@ export type AlignValue =
   | "spaceEvenly"
   | "baseline";
 
-export type LengthValue = number | "fill" | "fit" | "auto" | "minContent" | "maxContent";
+export type LengthValue =
+  | number
+  | { percent: number }
+  | "fill"
+  | "fit"
+  | "auto"
+  | "minContent"
+  | "maxContent";
+
+/** Width and height shorthand: one length for a square or [width, height] / {w?, h?}. */
+export type SizeSpec = LengthValue | [LengthValue, LengthValue] | { w?: LengthValue; h?: LengthValue };
+
+/** Clip-path inset: number, [top, right, bottom, left] or an inset object. */
+export type InsetSpec =
+  | number
+  | [number, number, number, number]
+  | { top?: number; right?: number; bottom?: number; left?: number; percent?: boolean; radius?: number };
+
+/** Hit slop edges in DIPs (number, CSS edge order, or named edges). */
+export type EdgesSpec =
+  | number
+  | [number, number, number, number]
+  | {
+      all?: number;
+      x?: number;
+      y?: number;
+      top?: number;
+      right?: number;
+      bottom?: number;
+      left?: number;
+      start?: number;
+      end?: number;
+    };
+
+/** 2D point as [x, y] or {x, y}. */
+export type PointSpec = [number, number] | { x: number; y: number };
+
+export type AnchorName =
+  | "topLeft"
+  | "top"
+  | "topCenter"
+  | "topRight"
+  | "center"
+  | "middle"
+  | "bottomLeft"
+  | "bottom"
+  | "bottomCenter"
+  | "bottomRight"
+  | "topStart"
+  | "start"
+  | "left"
+  | "bottomStart"
+  | "topEnd"
+  | "end"
+  | "right"
+  | "bottomEnd";
+
+/** Anchor an element to its parent's padding box (MyGo s.Attach). */
+export interface AttachSpec {
+  at: AnchorName;
+  self?: AnchorName;
+}
 
 export type FontWeightValue = number | "thin" | "light" | "regular" | "normal" | "medium" | "semibold" | "semi-bold" | "bold" | "black";
 
@@ -560,6 +770,42 @@ export type EasingSpec =
   | "bounce"
   | [number, number, number, number];
 
+/** Native search-match highlighting for an element's texts. */
+export interface HighlightTextSpec {
+  /** Case-insensitive terms to mark; empty terms match nothing. */
+  terms: string[];
+  /** Index of the current match (-1/omitted = none). */
+  current?: number;
+  /** Match highlight color token/hex (default light yellow). */
+  color?: ColorToken;
+  /** Current match color token/hex (default orange). */
+  currentColor?: ColorToken;
+}
+
+/** Native content transition for Text/RichText/Icon/Image (morph/numeric/fade). */
+export interface ContentTransitionSpec {
+  /** Roll changed digits/characters up or down (MyGo ContentTransition.Numeric). */
+  numeric?: boolean;
+  /** Move shared characters from old to new positions (MyGo ContentTransition.Morph). */
+  morph?: boolean;
+  /** Transition animation; zero uses MyGo's Smooth spring. */
+  animation?: AnimationSpec;
+}
+
+/** Native draggable element configuration (MyGo Element.Draggable). */
+export interface DraggableSpec {
+  /** Drag axis: "both" (default), "horizontal"/"x" or "vertical"/"y". */
+  axis?: "both" | "x" | "y" | "horizontal" | "vertical";
+  /** Rest bounds for the offset, in DIPs from the element's layout place. */
+  bounds?: { x?: number; y?: number; width?: number; height?: number } | [number, number, number, number];
+  /** Stop at bounds instead of rubber-banding past them. */
+  rigid?: boolean;
+  /** Rest points (elements snap to the nearest after a fling). */
+  snap?: Array<{ x: number; y: number } | [number, number]>;
+  /** Settle/return animation; zero uses the native smooth spring. */
+  animation?: AnimationSpec;
+}
+
 /** Declarative animation intent; durations/delays are milliseconds. */
 /** One explicit keyframe stop; at is normalized 0..1 of the duration. */
 export interface KeyframeStopSpec {
@@ -570,6 +816,26 @@ export interface KeyframeStopSpec {
 
 /** Track values: evenly spaced numbers or explicit stops with easing. */
 export type KeyframeTrackSpec = number[] | KeyframeStopSpec[];
+
+/** One color keyframe stop; at is normalized 0..1 of the duration. */
+export interface ColorKeyframeStopSpec {
+  at: number;
+  color: ColorToken;
+  easing?: EasingSpec;
+}
+
+/** Color keyframe track: evenly spaced colors or explicit stops with easing. */
+export type ColorKeyframeTrackSpec = ColorToken[] | ColorKeyframeStopSpec[];
+
+/** One gradient keyframe stop; all frames must share kind and stop count. */
+export interface GradientKeyframeStopSpec {
+  at: number;
+  gradient: GradientSpec;
+  easing?: EasingSpec;
+}
+
+/** Gradient keyframe track: evenly spaced gradient specs or explicit stops. */
+export type GradientKeyframeTrackSpec = GradientSpec[] | GradientKeyframeStopSpec[];
 
 /**
  * Declarative keyframe loop animated natively (ui.Keyframes + LiveOpacity/LivePose).
@@ -590,11 +856,18 @@ export interface KeyframeSpec {
   repeatDelay?: number;
   /** Keep animating under reduced motion (for opacity-only pulses); motion channels rest by default. */
   nonMotion?: boolean;
+  /** Mix color keyframes in Oklab instead of sRGB. */
+  oklab?: boolean;
   opacity?: KeyframeTrackSpec;
   rotate?: KeyframeTrackSpec;
   scale?: KeyframeTrackSpec;
   x?: KeyframeTrackSpec;
   y?: KeyframeTrackSpec;
+  bg?: ColorKeyframeTrackSpec;
+  fg?: ColorKeyframeTrackSpec;
+  borderColor?: ColorKeyframeTrackSpec;
+  bgGradient?: GradientKeyframeTrackSpec;
+  borderGradient?: GradientKeyframeTrackSpec;
 }
 
 export interface AnimationSpec {
@@ -658,6 +931,8 @@ export interface ScrollbarStyleSpec {
 export interface ScrollViewProps extends CommonProps {
   /** Keep scroll bars visible at rest while content overflows (native KeepScrollbars). */
   keepScrollbars?: Reactive<boolean>;
+  /** Native scroll snapping ("mandatory"/"proximity"/"paged"); children mark points with snapAlign. */
+  scrollSnap?: Reactive<"none" | "mandatory" | "proximity" | "paged">;
   /** Optional per-container scroll bar style override. */
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
   /**
@@ -1394,6 +1669,33 @@ export interface OverlayBehaviorProps extends OverlayOpenProps {
   /** Enter/exit transitions for the panel. */
   motion?: OverlayMotionSpec;
 }
+
+/** Window-level portal layer with optional modal focus scope. */
+export interface PortalProps extends Omit<CommonProps, "ref"> {
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onChange?: (event: EventPayload<boolean>) => void;
+  onOpenChange?: (open: boolean) => void;
+  /** Modal layer: focus trap, focus restore, inert background/AT. */
+  modal?: Reactive<boolean>;
+  /** Alias of modal focus trapping. */
+  focusTrap?: Reactive<boolean>;
+  /** Focus the panel on open (default false; modal layers focus automatically). */
+  autoFocus?: Reactive<boolean>;
+  /** Scrim behind the portal content; true uses a generic dim color. */
+  backdrop?: boolean | ColorToken;
+  /** Style spec for the scrim (implies a scrim when present). */
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  /** Dismiss on Escape (default true). */
+  dismissOnEscape?: Reactive<boolean>;
+  /** Dismiss on outside press (default true for modal, false otherwise). */
+  dismissOnOutside?: Reactive<boolean>;
+  /** Imperative handle: NodeHandle plus open/close/toggle/isOpen. */
+  ref?: Ref<OverlayHandle> | Ref;
+  children?: unknown;
+}
+
+export function Portal(props?: PortalProps): unknown;
 
 export interface PopoverProps extends OverlayBehaviorProps {
   /** Anchor button text (alias: label) or a node reference to anchor on. */

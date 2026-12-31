@@ -1442,6 +1442,75 @@ function Popup(props = {}) {
   return Overlay(props);
 }
 
+// packages/core/src/components/portal.ts
+function readBool2(v) {
+  if (typeof v === "function") return Boolean(v());
+  if (v && typeof v === "object" && typeof v.get === "function") return Boolean(v.get());
+  return Boolean(v);
+}
+function setUserRef2(ref2, value) {
+  if (!ref2) return;
+  try {
+    if (typeof ref2 === "function") ref2(value);
+    else if (typeof ref2 === "object") ref2.current = value;
+  } catch (_) {
+  }
+}
+function makePortalHandle(node, methods) {
+  if (!node) return null;
+  return {
+    id: node.id,
+    focus: (opts) => node.focus(opts),
+    setChanged: () => node.setChanged(),
+    bounds: () => node.bounds(),
+    scrollIntoView: (opts) => node.scrollIntoView(opts),
+    scrollTo: (opts) => node.scrollTo(opts),
+    scrollBy: (opts) => node.scrollBy(opts),
+    getScrollMetrics: () => node.getScrollMetrics(),
+    open: methods.open,
+    close: methods.close,
+    toggle: methods.toggle,
+    isOpen: methods.isOpen
+  };
+}
+function Portal(props = {}) {
+  const p = props || {};
+  const controlled = p.open !== void 0;
+  const state = signal(p.defaultOpen === void 0 ? true : Boolean(p.defaultOpen));
+  const current = () => controlled ? readBool2(p.open) : state.get();
+  const notify2 = (next, source) => {
+    if (!controlled) state.set(next);
+    const ev = source && typeof source === "object" ? { ...source, type: "change", value: next } : { type: "change", target: 0, value: next };
+    if (typeof p.onChange === "function") p.onChange(ev);
+    if (typeof p.onOpenChange === "function") p.onOpenChange(next);
+  };
+  const methods = {
+    open: () => notify2(true),
+    close: () => notify2(false),
+    toggle: () => notify2(!current()),
+    isOpen: () => current()
+  };
+  const rest = { ...p };
+  delete rest.defaultOpen;
+  delete rest.onOpenChange;
+  delete rest.ref;
+  rest.open = current;
+  rest.onChange = (e) => notify2(Boolean(e && e.value), e);
+  if (p.ref !== void 0) {
+    let last = null;
+    rest.ref = (node) => {
+      if (node) {
+        last = makePortalHandle(node, methods);
+        setUserRef2(p.ref, last);
+      } else {
+        if (last) setUserRef2(p.ref, null);
+        last = null;
+      }
+    };
+  }
+  return host("Portal", rest);
+}
+
 // packages/core/src/theme-context.ts
 var ThemeContext = createContext(null);
 var scopeParents = /* @__PURE__ */ new WeakMap();
@@ -2000,8 +2069,31 @@ import {
   scrollIntoView as bridgeScrollIntoView,
   scrollTo as bridgeScrollTo,
   scrollBy as bridgeScrollBy,
-  scrollMetrics as bridgeScrollMetrics
+  scrollMetrics as bridgeScrollMetrics,
+  inputSelection as bridgeInputSelection,
+  inputSetSelection as bridgeInputSetSelection,
+  inputSelectAll as bridgeInputSelectAll,
+  inputReplaceText as bridgeInputReplaceText,
+  inputInsertText as bridgeInputInsertText
 } from "__mygo_bridge";
+function parseBridgeSelection(raw) {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || v.valid !== true) return null;
+    const start = Number(v.start);
+    const end = Number(v.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    return { start, end };
+  } catch (_) {
+    return null;
+  }
+}
+function selectionOffset(v, fallback = 0) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.floor(n);
+}
 function parseBridgeBounds(raw) {
   if (typeof raw !== "string" || raw === "") return null;
   try {
@@ -2079,9 +2171,394 @@ var NodeHandleImpl = class {
       return null;
     }
   }
+  /**
+   * Last-frame rune selection of an Input/TextArea (start === end is the
+   * caret), or null before the first measured frame. The first call marks the
+   * input for measurement on the next frame.
+   */
+  getSelection() {
+    try {
+      return parseBridgeSelection(bridgeInputSelection(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
+    }
+  }
+  /** Select runes [start, end) (omitted end = caret at start); clamped natively. */
+  setSelection(start, end) {
+    try {
+      const s = selectionOffset(start, 0);
+      const e = end === void 0 ? s : selectionOffset(end, s);
+      bridgeInputSetSelection(this.id, s, e);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  /** Put the caret at rune index (collapsed selection). */
+  setCaret(index) {
+    this.setSelection(index, index);
+  }
+  /** Select the entire input text with the caret at its end. */
+  selectAll() {
+    try {
+      bridgeInputSelectAll(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  /** Replace runes [start, end) with text as one native undoable edit. */
+  replaceText(start, end, text) {
+    try {
+      const s = selectionOffset(start, 0);
+      const e = selectionOffset(end, s);
+      bridgeInputReplaceText(this.id, s, e, String(text ?? ""));
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  /** Replace the current selection (or insert at the caret) with text. */
+  insertText(text) {
+    try {
+      bridgeInputInsertText(this.id, String(text ?? ""));
+    } catch (err) {
+      reportError(err);
+    }
+  }
 };
 function __mygo_node_handle(id) {
   return new NodeHandleImpl(id);
+}
+
+// packages/core/src/measure.ts
+import { measureText as bridgeMeasureText } from "__mygo_bridge";
+
+// packages/core/src/style.ts
+var styleCache = /* @__PURE__ */ new Map();
+var nextStyleId = 1;
+function stableStringify(v) {
+  if (v === null || typeof v !== "object") {
+    if (typeof v === "number" && !isFinite(v)) return "null";
+    return JSON.stringify(v);
+  }
+  if (Array.isArray(v)) {
+    return "[" + v.map((x) => stableStringify(x)).join(",") + "]";
+  }
+  const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
+}
+function hasStyleFieldGetters(spec) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
+  for (const k of Object.keys(spec)) {
+    if (typeof spec[k] === "function") return true;
+  }
+  return false;
+}
+function resolveStyleSpec(spec) {
+  if (!hasStyleFieldGetters(spec)) return spec;
+  const out = {};
+  for (const k of Object.keys(spec)) {
+    const raw = spec[k];
+    if (typeof raw === "function") {
+      let v;
+      try {
+        v = raw();
+      } catch (err) {
+        reportError(err);
+        continue;
+      }
+      if (v !== void 0) out[k] = v;
+    } else if (raw !== void 0) {
+      out[k] = raw;
+    }
+  }
+  return out;
+}
+function internStyle(spec) {
+  if (!spec || typeof spec !== "object") return 0;
+  const key = stableStringify(spec);
+  const existing = styleCache.get(key);
+  if (existing !== void 0) return existing;
+  const id = nextStyleId++;
+  styleCache.set(key, id);
+  queueOp({ op: "registerStyles", styles: { [String(id)]: spec } });
+  return id;
+}
+function mergeAnimStyle(sp, animSpec) {
+  if (animSpec === null) return sp;
+  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+    return { ...sp, ...animSpec };
+  }
+  return { ...animSpec };
+}
+function resolveStyleGetter(getter, animSpec) {
+  return mergeAnimStyle(resolveStyleSpec(getter()), animSpec);
+}
+function captureStyle(getter, animSpec) {
+  return withCapture(() => resolveStyleGetter(getter, animSpec));
+}
+
+// packages/core/src/measure.ts
+function emptyMetrics() {
+  return { width: 0, height: 0, lineCount: 0, truncated: false, lines: [] };
+}
+function normalizeMetrics(raw) {
+  if (!raw || typeof raw !== "object") return emptyMetrics();
+  const num = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const lines = Array.isArray(raw.lines) ? raw.lines.map((line) => ({
+    x: num(line?.x),
+    y: num(line?.y),
+    width: num(line?.width),
+    height: num(line?.height),
+    baseline: num(line?.baseline),
+    ascent: num(line?.ascent),
+    descent: num(line?.descent),
+    start: num(line?.start),
+    end: num(line?.end)
+  })) : [];
+  return {
+    width: num(raw.width),
+    height: num(raw.height),
+    lineCount: Math.max(0, Math.floor(num(raw.lineCount))),
+    truncated: raw.truncated === true,
+    lines
+  };
+}
+function cloneMetrics(m) {
+  return { ...m, lines: m.lines.map((l) => ({ ...l })) };
+}
+var cache = /* @__PURE__ */ new Map();
+var CACHE_LIMIT = 256;
+function resolveMeasureStyle(style) {
+  if (style === void 0 || style === null) return {};
+  let s = style;
+  if (isSignalLike(s)) s = s.get();
+  else if (typeof s === "function") s = s();
+  if (s && typeof s === "object" && !Array.isArray(s)) s = resolveStyleSpec(s);
+  return s ?? {};
+}
+function measureText(text, options = {}) {
+  const str = text === void 0 || text === null ? "" : String(text);
+  let maxWidth = Number(options?.maxWidth);
+  if (!Number.isFinite(maxWidth) || maxWidth < 0) maxWidth = 0;
+  const spec = resolveMeasureStyle(options?.style);
+  let styleJSON = "{}";
+  try {
+    styleJSON = JSON.stringify(spec) || "{}";
+  } catch (_) {
+    styleJSON = "{}";
+  }
+  const key = maxWidth + "|" + styleJSON + "|" + str;
+  const cached = cache.get(key);
+  if (cached) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cloneMetrics(cached);
+  }
+  let metrics = emptyMetrics();
+  try {
+    const raw = bridgeMeasureText(str, styleJSON, maxWidth);
+    if (typeof raw === "string" && raw !== "") {
+      metrics = normalizeMetrics(JSON.parse(raw));
+    }
+  } catch (err) {
+    reportError(err);
+    return emptyMetrics();
+  }
+  cache.set(key, metrics);
+  if (cache.size > CACHE_LIMIT) {
+    const first = cache.keys().next();
+    if (!first.done) cache.delete(first.value);
+  }
+  return cloneMetrics(metrics);
+}
+
+// packages/core/src/virtual.ts
+function finiteNonNegative(v, fallback = 0) {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+function clampNumber(v, lo, hi) {
+  if (!Number.isFinite(v)) return lo;
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
+}
+function buildVirtualOffsets(count, size = 32) {
+  const n = Math.max(0, Math.floor(finiteNonNegative(count)));
+  const fn = typeof size === "function" ? size : () => size;
+  const offsets = new Array(n + 1);
+  offsets[0] = 0;
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const h = finiteNonNegative(fn(i), 1) || 1;
+    total += h;
+    offsets[i + 1] = total;
+  }
+  return { count: n, offsets, total };
+}
+function resolveOffsets(options) {
+  if (options.offsets && options.offsets.length >= 1) {
+    const n = Math.max(0, Math.min(Math.floor(finiteNonNegative(options.count, options.offsets.length - 1)), options.offsets.length - 1));
+    const offsets = new Array(n + 1);
+    offsets[0] = 0;
+    for (let i = 1; i <= n; i++) {
+      offsets[i] = Math.max(offsets[i - 1], finiteNonNegative(options.offsets[i]));
+    }
+    return { count: n, offsets, total: offsets[n] };
+  }
+  return buildVirtualOffsets(options.count, options.itemSize === void 0 ? 32 : options.itemSize);
+}
+function virtualRange(options) {
+  const lay = resolveOffsets(options);
+  const viewport = Math.max(0, finiteNonNegative(options.viewport));
+  const maxOffset = Math.max(0, lay.total - viewport);
+  const offset = clampNumber(Number(options.offset) || 0, 0, maxOffset);
+  const overscan = Math.max(0, Math.floor(finiteNonNegative(options.overscan)));
+  if (lay.count === 0 || viewport <= 0) {
+    return {
+      start: 0,
+      end: 0,
+      visibleStart: 0,
+      visibleEnd: 0,
+      top: 0,
+      bottom: lay.total,
+      total: lay.total,
+      offset,
+      maxOffset
+    };
+  }
+  let visibleStart = 0;
+  while (visibleStart < lay.count && lay.offsets[visibleStart + 1] <= offset) visibleStart++;
+  let visibleEnd = visibleStart;
+  const bottomEdge = offset + viewport;
+  while (visibleEnd < lay.count && lay.offsets[visibleEnd] < bottomEdge) visibleEnd++;
+  const start = clampNumber(visibleStart - overscan, 0, lay.count);
+  const end = clampNumber(visibleEnd + overscan, start, lay.count);
+  return {
+    start,
+    end,
+    visibleStart,
+    visibleEnd,
+    top: lay.offsets[start],
+    bottom: Math.max(0, lay.total - lay.offsets[end]),
+    total: lay.total,
+    offset,
+    maxOffset
+  };
+}
+function virtualGridRange(options) {
+  const columns = Math.max(1, Math.floor(finiteNonNegative(options.columns, 1)) || 1);
+  const rowHeight = Math.max(1, finiteNonNegative(options.rowHeight, 1) || 1);
+  const count = Math.max(0, Math.floor(finiteNonNegative(options.itemCount)));
+  const totalRows = Math.ceil(count / columns);
+  const totalHeight = totalRows * rowHeight;
+  const viewport = Math.max(0, finiteNonNegative(options.viewport));
+  const maxOffset = Math.max(0, totalHeight - viewport);
+  const offset = clampNumber(Number(options.offset) || 0, 0, maxOffset);
+  const overscan = Math.max(0, Math.floor(finiteNonNegative(options.overscan)));
+  if (totalRows === 0 || viewport <= 0) {
+    return {
+      startRow: 0,
+      endRow: 0,
+      startIndex: 0,
+      endIndex: 0,
+      top: 0,
+      bottom: totalHeight,
+      totalRows,
+      totalHeight,
+      rowHeight,
+      columns,
+      offset,
+      maxOffset
+    };
+  }
+  let startRow = Math.floor(offset / rowHeight);
+  const endRowVisible = Math.min(totalRows, Math.floor((offset + viewport - 1) / rowHeight) + 1);
+  startRow = clampNumber(startRow - overscan, 0, totalRows);
+  const endRow = clampNumber(endRowVisible + overscan, startRow, totalRows);
+  return {
+    startRow,
+    endRow,
+    startIndex: Math.min(count, startRow * columns),
+    endIndex: Math.min(count, endRow * columns),
+    top: startRow * rowHeight,
+    bottom: Math.max(0, (totalRows - endRow) * rowHeight),
+    totalRows,
+    totalHeight,
+    rowHeight,
+    columns,
+    offset,
+    maxOffset
+  };
+}
+function virtualScrollToIndex(index, options) {
+  const lay = resolveOffsets(options);
+  if (lay.count === 0) return 0;
+  const i = clampNumber(Math.floor(finiteNonNegative(index)), 0, lay.count - 1);
+  const start = lay.offsets[i];
+  const end = lay.offsets[i + 1];
+  const viewport = Math.max(0, finiteNonNegative(options.viewport));
+  const maxOffset = Math.max(0, lay.total - viewport);
+  const current = clampNumber(Number(options.currentOffset) || 0, 0, maxOffset);
+  const align = options.align || "start";
+  let target;
+  switch (align) {
+    case "center":
+      target = start - (viewport - (end - start)) / 2;
+      break;
+    case "end":
+      target = end - viewport;
+      break;
+    case "nearest":
+      if (start < current) target = start;
+      else if (end > current + viewport) target = end - viewport;
+      else target = current;
+      break;
+    default:
+      target = start;
+      break;
+  }
+  return clampNumber(target, 0, maxOffset);
+}
+
+// packages/core/src/gesture.ts
+function projectVelocity(value, velocity) {
+  const v = Number.isFinite(value) ? value : 0;
+  const vel = Number.isFinite(velocity) ? velocity : 0;
+  const rate = 0.998;
+  return v + vel / 1e3 * rate / (1 - rate);
+}
+function rubberBand(value, lo, hi, dimension) {
+  const v = Number.isFinite(value) ? value : lo;
+  const a = Number.isFinite(lo) ? lo : 0;
+  const b = Number.isFinite(hi) ? Math.max(a, hi) : a;
+  const dim = Number.isFinite(dimension) ? dimension : 0;
+  const band = (over) => {
+    if (dim <= 0) return 0;
+    const c = 0.55;
+    return (1 - 1 / (over * c / dim + 1)) * dim;
+  };
+  if (v < a) return a - band(a - v);
+  if (v > b) return b + band(v - b);
+  return v;
+}
+function nearestPoint(target, points) {
+  if (!points || points.length === 0) return null;
+  let best = null;
+  let far = Infinity;
+  for (const p of points) {
+    const dx = p.x - target.x;
+    const dy = p.y - target.y;
+    const d = dx * dx + dy * dy;
+    if (d < far) {
+      far = d;
+      best = p;
+    }
+  }
+  return best;
 }
 
 // packages/core/src/devstate.ts
@@ -2552,71 +3029,6 @@ var ContextEntry = class extends CompositeEntry {
     this.entryKind = "context";
   }
 };
-
-// packages/core/src/style.ts
-var styleCache = /* @__PURE__ */ new Map();
-var nextStyleId = 1;
-function stableStringify(v) {
-  if (v === null || typeof v !== "object") {
-    if (typeof v === "number" && !isFinite(v)) return "null";
-    return JSON.stringify(v);
-  }
-  if (Array.isArray(v)) {
-    return "[" + v.map((x) => stableStringify(x)).join(",") + "]";
-  }
-  const keys = Object.keys(v).filter((k) => v[k] !== void 0).sort();
-  return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(v[k])).join(",") + "}";
-}
-function hasStyleFieldGetters(spec) {
-  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return false;
-  for (const k of Object.keys(spec)) {
-    if (typeof spec[k] === "function") return true;
-  }
-  return false;
-}
-function resolveStyleSpec(spec) {
-  if (!hasStyleFieldGetters(spec)) return spec;
-  const out = {};
-  for (const k of Object.keys(spec)) {
-    const raw = spec[k];
-    if (typeof raw === "function") {
-      let v;
-      try {
-        v = raw();
-      } catch (err) {
-        reportError(err);
-        continue;
-      }
-      if (v !== void 0) out[k] = v;
-    } else if (raw !== void 0) {
-      out[k] = raw;
-    }
-  }
-  return out;
-}
-function internStyle(spec) {
-  if (!spec || typeof spec !== "object") return 0;
-  const key = stableStringify(spec);
-  const existing = styleCache.get(key);
-  if (existing !== void 0) return existing;
-  const id = nextStyleId++;
-  styleCache.set(key, id);
-  queueOp({ op: "registerStyles", styles: { [String(id)]: spec } });
-  return id;
-}
-function mergeAnimStyle(sp, animSpec) {
-  if (animSpec === null) return sp;
-  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
-    return { ...sp, ...animSpec };
-  }
-  return { ...animSpec };
-}
-function resolveStyleGetter(getter, animSpec) {
-  return mergeAnimStyle(resolveStyleSpec(getter()), animSpec);
-}
-function captureStyle(getter, animSpec) {
-  return withCapture(() => resolveStyleGetter(getter, animSpec));
-}
 
 // packages/core/src/host/props.ts
 var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId", "keyframes"];
@@ -5326,6 +5738,7 @@ export {
   Popover,
   PopoverBase,
   Popup,
+  Portal,
   Progress,
   RadioBase,
   RadioGroup,
@@ -5370,6 +5783,7 @@ export {
   __mygo_store_reset,
   __mygo_tsx_meta__,
   batch,
+  buildVirtualOffsets,
   createContext,
   createRef,
   createStore,
@@ -5380,17 +5794,24 @@ export {
   jsxDEV,
   jsxs,
   listStores,
+  measureText,
   memo,
+  nearestPoint,
   onCleanup,
+  projectVelocity,
   ref,
   resetAllStores,
   resetStore,
+  rubberBand,
   signal,
   useContext,
   useStore,
   useTheme,
   useThemeToken,
   useTokens,
+  virtualGridRange,
+  virtualRange,
+  virtualScrollToIndex,
   widget,
   windowSize
 };

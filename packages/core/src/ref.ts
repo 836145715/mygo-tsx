@@ -12,6 +12,11 @@ import {
   scrollTo as bridgeScrollTo,
   scrollBy as bridgeScrollBy,
   scrollMetrics as bridgeScrollMetrics,
+  inputSelection as bridgeInputSelection,
+  inputSetSelection as bridgeInputSetSelection,
+  inputSelectAll as bridgeInputSelectAll,
+  inputReplaceText as bridgeInputReplaceText,
+  inputInsertText as bridgeInputInsertText,
 } from "__mygo_bridge";
 import { reportError } from "./errors";
 import {
@@ -45,6 +50,32 @@ export interface ScrollIntoViewOptions {
   nearestContainer?: boolean;
   /** Declarative scroll animation (native MyGo ScrollIntoView Animation). */
   animation?: unknown;
+}
+
+/** Rune selection of an Input/TextArea; start === end is the caret. */
+export interface InputSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+function parseBridgeSelection(raw: unknown): InputSelection | null {
+  if (typeof raw !== "string" || raw === "") return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== "object" || v.valid !== true) return null;
+    const start = Number(v.start);
+    const end = Number(v.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+    return { start, end };
+  } catch (_) {
+    return null;
+  }
+}
+
+function selectionOffset(v: unknown, fallback = 0): number {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.floor(n);
 }
 
 function parseBridgeBounds(raw: unknown): NodeBounds | null {
@@ -173,6 +204,65 @@ class NodeHandleImpl implements NodeHandle {
     } catch (err) {
       reportError(err);
       return null;
+    }
+  }
+
+  /**
+   * Last-frame rune selection of an Input/TextArea (start === end is the
+   * caret), or null before the first measured frame. The first call marks the
+   * input for measurement on the next frame.
+   */
+  getSelection(): InputSelection | null {
+    try {
+      return parseBridgeSelection(bridgeInputSelection(this.id));
+    } catch (err) {
+      reportError(err);
+      return null;
+    }
+  }
+
+  /** Select runes [start, end) (omitted end = caret at start); clamped natively. */
+  setSelection(start: number, end?: number): void {
+    try {
+      const s = selectionOffset(start, 0);
+      const e = end === undefined ? s : selectionOffset(end, s);
+      bridgeInputSetSelection(this.id, s, e);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  /** Put the caret at rune index (collapsed selection). */
+  setCaret(index: number): void {
+    this.setSelection(index, index);
+  }
+
+  /** Select the entire input text with the caret at its end. */
+  selectAll(): void {
+    try {
+      bridgeInputSelectAll(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  /** Replace runes [start, end) with text as one native undoable edit. */
+  replaceText(start: number, end: number, text: string): void {
+    try {
+      const s = selectionOffset(start, 0);
+      const e = selectionOffset(end, s);
+      bridgeInputReplaceText(this.id, s, e, String(text ?? ""));
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  /** Replace the current selection (or insert at the caret) with text. */
+  insertText(text: string): void {
+    try {
+      bridgeInputInsertText(this.id, String(text ?? ""));
+    } catch (err) {
+      reportError(err);
     }
   }
 }

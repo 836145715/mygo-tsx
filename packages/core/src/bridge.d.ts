@@ -95,6 +95,34 @@ declare module "__mygo_bridge" {
     animation?: unknown;
   }
 
+  interface TextMeasureLine {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    baseline: number;
+    ascent: number;
+    descent: number;
+    start: number;
+    end: number;
+  }
+
+  /** JSON result of measureText: shaped text dimensions and line boxes in DIPs. */
+  interface TextMetrics {
+    width: number;
+    height: number;
+    lineCount: number;
+    truncated: boolean;
+    lines: TextMeasureLine[];
+  }
+
+  /** JSON result of inputSelection: rune offsets of the cached input selection (start==end is the caret). */
+  interface InputSelection {
+    valid: boolean;
+    start: number;
+    end: number;
+  }
+
   /** JSON returned by windowSize. */
   interface WindowSizeState {
     width: number;
@@ -327,6 +355,24 @@ declare module "__mygo_bridge" {
 
   /** Returns JSON ScrollMetrics `{offset, maxOffset, viewport, content, edges, scrolling, valid}`. */
   export function scrollMetrics(id: number): string;
+
+  /** Shapes text with the compiled StyleSpec JSON (optional) and wrap width, returning TextMetrics JSON. */
+  export function measureText(text: string, style?: string, maxWidth?: number): string;
+
+  /** Returns JSON InputSelection `{valid, start, end}` cached from the last frame (runes; start==end is the caret). */
+  export function inputSelection(id: number): string;
+
+  /** Selects runes [start, end) of an Input/TextArea (equal start/end sets the caret); clamps to the text length. */
+  export function inputSetSelection(id: number, start: number, end: number): void;
+
+  /** Selects the entire text of an Input/TextArea with the caret at its end. */
+  export function inputSelectAll(id: number): void;
+
+  /** Replaces runes [start, end) of an Input/TextArea with text as one undoable edit; caret moves after the inserted text. */
+  export function inputReplaceText(id: number, start: number, end: number, text: string): void;
+
+  /** Inserts text at the current selection/caret of an Input/TextArea, replacing the selection. */
+  export function inputInsertText(id: number, text: string): void;
 
   /** Returns HostCapabilities JSON as a string. */
   export function hostCapabilities(): string;

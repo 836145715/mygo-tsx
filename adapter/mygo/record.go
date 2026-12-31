@@ -95,6 +95,20 @@ type NodeRecord struct {
 	scrollEmitScheduled bool
 	scrollEmitted       adapterScrollMetrics
 	scrollEmittedValid  bool
+	// dragSignal is the native offset signal of a draggable node; JS
+	// dragOffset updates forward to it and native drags move the element.
+	dragSignal *ui.Signal[ui.Point]
+
+	// Input selection closures for an Input/TextArea editor (UI thread only).
+	inputSel     func() (int, int)
+	inputSetSel  func(int, int)
+	inputReplace func(int, int, string)
+
+	// HighlightText reactive terms/current and resolved colors.
+	highlightTerms        *ui.Signal[string]
+	highlightCurrent      *ui.Signal[int]
+	highlightColor        s.Color
+	highlightCurrentColor s.Color
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals        map[string]*ui.Signal[any]
 	propWatchers       map[string][]func(any)

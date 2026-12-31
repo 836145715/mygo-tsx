@@ -442,6 +442,36 @@ var stubMethodTemplates = map[string]string{
   scrollMetricsCalls.push(id);
   return JSON.stringify(nextScrollMetrics);
 }`,
+	"measureText": `export let measureTextCalls = [];
+export let measureTextResult = { width: 0, height: 0, lineCount: 0, truncated: false, lines: [] };
+export function __setNextMeasureText(m) {
+  measureTextResult = m;
+}
+export function measureText(text, style, maxWidth) {
+  measureTextCalls.push({ text, style, maxWidth });
+  return JSON.stringify(measureTextResult);
+}`,
+	"inputSelection": `export let inputSelectionCalls = [];
+export let nextInputSelection = { valid: false, start: 0, end: 0 };
+export function __setNextInputSelection(s) {
+  nextInputSelection = s;
+}
+export function inputSelection(id) {
+  inputSelectionCalls.push({ kind: "get", id });
+  return JSON.stringify(nextInputSelection);
+}`,
+	"inputSetSelection": `export function inputSetSelection(id, start, end) {
+  inputSelectionCalls.push({ kind: "set", id, start, end });
+}`,
+	"inputSelectAll": `export function inputSelectAll(id) {
+  inputSelectionCalls.push({ kind: "all", id });
+}`,
+	"inputReplaceText": `export function inputReplaceText(id, start, end, text) {
+  inputSelectionCalls.push({ kind: "replace", id, start, end, text });
+}`,
+	"inputInsertText": `export function inputInsertText(id, text) {
+  inputSelectionCalls.push({ kind: "insert", id, text });
+}`,
 	"hostCapabilities": `export function hostCapabilities() {
   return JSON.stringify(hostCapabilitiesValue);
 }`,

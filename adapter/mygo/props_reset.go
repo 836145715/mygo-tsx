@@ -2,6 +2,7 @@ package mygo
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // resetProp restores one prop to its component default (dynamic getter
@@ -33,7 +34,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	case "placement", "align", "offset", "edgeMargin", "matchWidth", "swallowOutside",
 		"arrow", "triggerMode", "hoverDelay", "leaveDelay", "safeHoverArea",
 		"closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus",
-		"backdrop":
+		"dismissOnEscape", "dismissOnOutside", "backdrop":
 		if rec.propSignals[key] != nil {
 			rec.propSignals[key].Set(nil)
 		}
@@ -71,6 +72,27 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		}
 	case "password", "multiline", "search", "readOnly", "keepScrollbars", "followEnd":
 		a.propSignal(rec, key).Set(nil)
+	case "scrollSnap":
+		if rec.built && rec.element.Valid() {
+			rec.element = rec.element.ScrollSnap(0)
+		}
+	case "contentTransition", "keepFocus", "tabStop", "busy", "passThrough", "highlightText":
+		if rec.highlightTerms != nil {
+			rec.highlightTerms.Set("")
+			rec.highlightCurrent.Set(-1)
+		}
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "draggable":
+		rec.dragSignal = nil
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "dragOffset":
+		if rec.dragSignal != nil {
+			rec.dragSignal.Set(ui.Point{})
+		}
 	case "fadeEdges":
 		rec.scrollFade().Set(scrollFadeConfig{})
 	case "maxLength", "min", "max":

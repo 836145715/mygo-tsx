@@ -12,7 +12,7 @@ func isOverlayHostType(typ string) bool {
 }
 
 func isOverlayOrDialogType(typ string) bool {
-	return isOverlayHostType(typ) || typ == "DialogBase"
+	return isOverlayHostType(typ) || typ == "DialogBase" || typ == "Portal"
 }
 
 // storeOverlayProp keeps a build-time overlay option in the node's prop signal
@@ -145,9 +145,9 @@ func (a *Adapter) applyOverlayProp(rec *NodeRecord, key string, value any, fail 
 		}
 		a.storeOverlayProp(rec, key, value)
 		return true, nil
-	case "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus":
+	case "closeOnScroll", "closeOnResize", "modal", "focusTrap", "autoFocus", "dismissOnEscape", "dismissOnOutside":
 		if !isOverlayOrDialogType(rec.Type) {
-			return true, fail(key + " is only supported on Overlay/Popover/DialogBase")
+			return true, fail(key + " is only supported on Overlay/Popover/DialogBase/Portal")
 		}
 		if _, ok := value.(bool); !ok {
 			return true, fail(fmt.Sprintf("%s expects a boolean, got %T", key, value))
@@ -156,7 +156,7 @@ func (a *Adapter) applyOverlayProp(rec *NodeRecord, key string, value any, fail 
 		return true, nil
 	case "backdrop":
 		if !isOverlayOrDialogType(rec.Type) {
-			return true, fail("backdrop is only supported on Overlay/Popover/DialogBase")
+			return true, fail("backdrop is only supported on Overlay/Popover/DialogBase/Portal")
 		}
 		switch x := value.(type) {
 		case bool:

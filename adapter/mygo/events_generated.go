@@ -21,6 +21,16 @@ var nativeEventTable = []nativeEventSpec{
 	{Name: "pointermove", Prop: "onPointerMove", Transport: "addEvent", PayloadType: "PointerEventPayload", Consumption: "async", Binding: "applyCommon -> Element.OnPointer (move filter) and Element.OnPointerMove", Sync: false},
 	{Name: "pointerenter", Prop: "onPointerEnter", Transport: "addEvent", PayloadType: "PointerEventPayload", Consumption: "async", Binding: "applyCommon -> Element.OnHover(true)", Sync: false},
 	{Name: "pointerleave", Prop: "onPointerLeave", Transport: "addEvent", PayloadType: "PointerEventPayload", Consumption: "async", Binding: "applyCommon -> Element.OnHover(false)", Sync: false},
+	{Name: "keyup", Prop: "onKeyUp", Transport: "addEvent", PayloadType: "KeydownEvent", Consumption: "syncResult", Binding: "applyCommon -> Element.OnKeyUp -> dispatchEventResult; JS return true or preventDefault() consumes the key-up", Sync: true},
+	{Name: "press", Prop: "onPress", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> Element.OnPress(down) -> dispatch press {value:down}", Sync: false},
+	{Name: "pressoutside", Prop: "onPressOutside", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> Element.OnPressOutside", Sync: false},
+	{Name: "pressinside", Prop: "onPressInside", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> Element.OnPressInside", Sync: false},
+	{Name: "longpress", Prop: "onLongPress", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> Element.OnLongPress", Sync: false},
+	{Name: "pinch", Prop: "onPinch", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> Element.OnPinch -> dispatch {x,y,scale,rotation}", Sync: false},
+	{Name: "wheel", Prop: "onWheel", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "syncResult", Binding: "applyCommon -> Element.OnScroll -> dispatchEventResult; JS return true consumes the scroll", Sync: true},
+	{Name: "dragging", Prop: "onDragging", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon draggable Dragging signal watch -> dispatch {value:bool}", Sync: false},
+	{Name: "dragend", Prop: "onDragEnd", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon draggable OnDragEnd(velocity) -> dispatch {velocity:{x,y}}", Sync: false},
+	{Name: "settle", Prop: "onSettle", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon draggable OnSettle(at) -> dispatch {offset:{x,y}}", Sync: false},
 	{Name: "focuschange", Prop: "onFocusChange", Transport: "addEvent", PayloadType: "FocusChangeEvent", Consumption: "async", Binding: "applyCommon -> Element.OnFocus", Sync: false},
 	{Name: "activate", Prop: "onActivate", Transport: "addEvent", PayloadType: "ActivateEvent", Consumption: "async", Binding: "List/Table/Tree -> ui.List/Table/Tree RowLabel OnActivate", Sync: false},
 	{Name: "select", Prop: "onSelect", Transport: "addEvent", PayloadType: "SelectEvent", Consumption: "async", Binding: "Menu item OnClick dispatches select", Sync: false},
@@ -47,6 +57,16 @@ const (
 	nativeEventPointermove    = "pointermove"
 	nativeEventPointerenter   = "pointerenter"
 	nativeEventPointerleave   = "pointerleave"
+	nativeEventKeyup          = "keyup"
+	nativeEventPress          = "press"
+	nativeEventPressoutside   = "pressoutside"
+	nativeEventPressinside    = "pressinside"
+	nativeEventLongpress      = "longpress"
+	nativeEventPinch          = "pinch"
+	nativeEventWheel          = "wheel"
+	nativeEventDragging       = "dragging"
+	nativeEventDragend        = "dragend"
+	nativeEventSettle         = "settle"
 	nativeEventFocuschange    = "focuschange"
 	nativeEventActivate       = "activate"
 	nativeEventSelect         = "select"

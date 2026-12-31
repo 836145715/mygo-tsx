@@ -141,6 +141,7 @@ var (
 		"overflow": true, "position": true, "direction": true, "flag": true,
 		"animationSpec": true, "matchId": true, "rejected": true,
 		"corners": true, "gradientSpec": true, "focusRing": true, "keyframeSpec": true,
+		"sizeSpec": true, "insetSpec": true, "edgesSpec": true, "pointSpec": true, "attachSpec": true,
 	}
 	allowedScopes = map[string]bool{"style": true, "constant": true}
 )

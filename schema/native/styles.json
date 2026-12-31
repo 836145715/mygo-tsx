@@ -176,6 +176,110 @@
       "tests": {"valid": [{"value": 12}, {"value": [12, 12, 0, 0]}, {"value": {"topLeft": 12, "topRight": 12, "bottomRight": 0, "bottomLeft": 0}}], "invalid": [{"value": "wide", "errorContains": "radius expects"}, {"value": [1, 2, 3], "errorContains": "4 numbers"}, {"value": {"bogus": 1}, "errorContains": "unknown corners property"}, {"value": -1, "errorContains": "non-negative"}]}
     },
     {
+      "key": "size", "category": "sizing", "scopes": ["style", "constant"],
+      "valueKind": "sizeSpec", "tsType": "SizeSpec | (() => SizeSpec)", "constantTsType": "SizeSpec",
+      "validation": "length or [width, height]", "mode": "custom", "adapterEncoder": "encodeStyleSize",
+      "description": "Width and height together: one length for a square or [width, height].",
+      "tests": {"valid": [{"value": 24}, {"value": ["fill", 20]}, {"value": [40, 24]}], "invalid": [{"value": ["fill"], "errorContains": "2 lengths"}, {"value": "wat", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "clipInset", "category": "visual", "scopes": ["style", "constant"],
+      "valueKind": "insetSpec", "tsType": "InsetSpec", "constantTsType": "InsetSpec",
+      "validation": "number, [top, right, bottom, left] or {top?, right?, bottom?, left?, percent?, radius?}", "mode": "custom", "adapterEncoder": "encodeStyleClipInset",
+      "description": "Clip-path inset: clips the element and its shadow/children to the box shrunk by the inset (MyGo s.ClipInset); percent scales with the box, radius rounds the clip corners.",
+      "tests": {
+        "valid": [{"value": 4}, {"value": [0, 8, 0, 8]}, {"value": {"top": 0, "right": 50, "percent": true}}, {"value": {"left": 4, "radius": 6}}],
+        "invalid": [{"value": "clip", "errorContains": "clipInset expects"}, {"value": [1, 2], "errorContains": "4 numbers"}, {"value": {"bogus": 1}, "errorContains": "unknown inset property"}, {"value": {"radius": -1}, "errorContains": "non-negative"}]
+      }
+    },
+    {
+      "key": "fixedLineHeight", "category": "typography", "scopes": ["style", "constant"],
+      "valueKind": "nonNegativeNumber", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "non-negative number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "FixedLineHeight",
+      "description": "Exact line height in DIPs regardless of font size (MyGo s.FixedLineHeight; 0 resets).",
+      "tests": {"valid": [{"value": 18}], "invalid": [{"value": -1, "errorContains": "must not be negative"}]}
+    },
+    {
+      "key": "hitSlop", "category": "interaction", "scopes": ["style", "constant"],
+      "valueKind": "edgesSpec", "tsType": "EdgesSpec", "constantTsType": "EdgesSpec",
+      "validation": "number, [top, right, bottom, left] or {all?, x?, y?, top?, right?, bottom?, left?, start?, end?}", "mode": "custom", "adapterEncoder": "encodeStyleHitSlop",
+      "description": "Pointer hit slop outside the box in DIPs (MyGo s.HitSlop*); enlarges hover/click target without changing layout.",
+      "tests": {
+        "valid": [{"value": 4}, {"value": [0, 6, 0, 6]}, {"value": {"x": 8, "y": 4}}, {"value": {"start": 4, "end": 2}}],
+        "invalid": [{"value": "big", "errorContains": "hitSlop expects"}, {"value": [1, 2, 3], "errorContains": "4 numbers"}, {"value": {"bogus": 1}, "errorContains": "unknown hitSlop property"}]
+      }
+    },
+    {
+      "key": "insetStart", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "InsetStart",
+      "description": "Logical start inset (left in LTR, right in RTL; MyGo s.InsetStart).",
+      "tests": {"valid": [{"value": 8}, {"value": {"percent": 25}}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "insetEnd", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "InsetEnd",
+      "description": "Logical end inset (right in LTR, left in RTL; MyGo s.InsetEnd).",
+      "tests": {"valid": [{"value": 8}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
+      "key": "marginStart", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginStart",
+      "description": "Logical start margin (MyGo s.MarginStart).",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+    },
+    {
+      "key": "marginEnd", "category": "spacing", "scopes": ["style", "constant"],
+      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
+      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "MarginEnd",
+      "description": "Logical end margin (MyGo s.MarginEnd).",
+      "tests": {"valid": [{"value": 4}], "invalid": [{"value": "wide", "errorContains": "expected number"}]} 
+    },
+    {
+      "key": "snapAlign", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end", "mode": "generated", "adapterEncoder": "parseAlignment", "goTarget": "SnapAlign",
+      "description": "Marks a scroll snap point on both axes (MyGo s.SnapAlign).",
+      "tests": {"valid": [{"value": "start"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "snapAlignX", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end", "mode": "generated", "adapterEncoder": "parseAlignment", "goTarget": "SnapAlignX",
+      "description": "Marks a horizontal scroll snap point (MyGo s.SnapAlignX).",
+      "tests": {"valid": [{"value": "center"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "snapAlignY", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "alignment", "tsType": "AlignValue", "constantTsType": "AlignValue",
+      "validation": "start|center|end", "mode": "generated", "adapterEncoder": "parseAlignment", "goTarget": "SnapAlignY",
+      "description": "Marks a vertical scroll snap point (MyGo s.SnapAlignY).",
+      "tests": {"valid": [{"value": "end"}], "invalid": [{"value": "sideways", "errorContains": "unknown alignment"}]}
+    },
+    {
+      "key": "origin", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "pointSpec", "tsType": "PointSpec", "constantTsType": "PointSpec",
+      "validation": "[x, y] or {x, y} fractions 0..1", "mode": "custom", "adapterEncoder": "encodeStyleOrigin",
+      "description": "Transform origin as fractions of the element box (MyGo s.Origin; default center 0.5,0.5).",
+      "tests": {"valid": [{"value": [0.5, 1]}, {"value": {"x": 1, "y": 0.5}}], "invalid": [{"value": [0.5], "errorContains": "2 numbers"}, {"value": {"x": 2, "y": 0}, "errorContains": "within 0 and 1"}]}
+    },
+    {
+      "key": "translatePercent", "category": "transform", "scopes": ["style", "constant"],
+      "valueKind": "pointSpec", "tsType": "PointSpec", "constantTsType": "PointSpec",
+      "validation": "[x, y] or {x?, y?} percent of own width/height", "mode": "custom", "adapterEncoder": "encodeStyleTranslatePercent",
+      "description": "Pose translation in percent of the element's own width/height (MyGo s.TranslatePercent).",
+      "tests": {"valid": [{"value": [-100, 0]}, {"value": {"x": 0, "y": 100}}], "invalid": [{"value": "left", "errorContains": "translatePercent expects"}]}
+    },
+    {
+      "key": "attach", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "attachSpec", "tsType": "AttachSpec", "constantTsType": "AttachSpec",
+      "validation": "{at, self?} with anchor names", "mode": "custom", "adapterEncoder": "encodeStyleAttach",
+      "description": "Anchor this element outside the flow to a point of its parent's padding box (MyGo s.Attach).",
+      "tests": {"valid": [{"value": {"at": "bottomStart", "self": "start"}}, {"value": {"at": "topRight"}}], "invalid": [{"value": {"at": "nowhere"}, "errorContains": "unknown anchor"}, {"value": "top", "errorContains": "attach expects"}]}
+    },
+    {
       "key": "opacity", "category": "visual", "scopes": ["style", "constant"],
       "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
       "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Opacity",
@@ -487,7 +591,10 @@
         "valid": [
           {"value": {"duration": 1000, "repeat": "forever", "rotate": [0, 360]}},
           {"value": {"duration": 800, "repeat": "forever", "alternate": true, "opacity": [1, 0.5], "nonMotion": true}},
-          {"value": {"duration": 600, "repeat": "forever", "scale": [{"at": 0, "value": 1}, {"at": 0.5, "value": 1.04, "easing": "easeOut"}, {"at": 1, "value": 1}]}}
+          {"value": {"duration": 600, "repeat": "forever", "scale": [{"at": 0, "value": 1}, {"at": 0.5, "value": 1.04, "easing": "easeOut"}, {"at": 1, "value": 1}]}},
+          {"value": {"duration": 600, "repeat": "forever", "bg": ["#ff0000", "#0000ff"], "fg": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#000000"}], "oklab": true}},
+          {"value": {"duration": 600, "repeat": "forever", "bgGradient": [{"kind": "linear", "from": "#ff0000", "to": "#0000ff"}, {"kind": "linear", "from": "#0000ff", "to": "#00ff00"}]}},
+          {"value": {"duration": 600, "repeat": "forever", "borderGradient": [{"kind": "conic", "stops": [{"at": 0, "color": "#ff0000"}, {"at": 1, "color": "#0000ff"}]}, {"kind": "conic", "stops": [{"at": 0, "color": "#00ff00"}, {"at": 1, "color": "#ffffff"}]}]}}
         ],
         "invalid": [
           {"value": {"duration": 0, "rotate": [0, 360]}, "errorContains": "duration must be a positive"},
@@ -495,7 +602,8 @@
           {"value": {"duration": 1000, "rotate": [0]}, "errorContains": "at least two"},
           {"value": {"duration": 1000, "rotate": [{"at": 0, "value": 0}, {"at": 0.5, "value": 90}]}, "errorContains": "last frame"},
           {"value": {"duration": 1000, "rotate": [0, 10], "spin": true}, "errorContains": "unknown keyframes option"},
-          {"value": {"duration": 1000, "repeat": "always", "rotate": [0, 10]}, "errorContains": "repeat"}
+          {"value": {"duration": 1000, "repeat": "always", "rotate": [0, 10]}, "errorContains": "repeat"},
+          {"value": {"duration": 600, "bgGradient": [{"kind": "linear", "from": "#ff0000", "to": "#0000ff"}, {"kind": "radial", "stops": [{"at": 0, "color": "#ff0000"}, {"at": 1, "color": "#0000ff"}]}]}, "errorContains": "share kind and stop count"}
         ]
       }
     },

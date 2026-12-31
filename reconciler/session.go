@@ -90,6 +90,20 @@ type NodeActionHost interface {
 	// in JS JSON shape (offset/maxOffset/viewport/content/edges/scrolling).
 	// Safe to call from the JS goroutine.
 	ScrollMetricsNode(nodeID uint32) (metrics map[string]any, ok bool)
+	// MeasureText shapes text with a compiled style spec and wrap width
+	// (0 = no wrap), returning width/height/lineCount/truncated/lines.
+	MeasureText(text string, style map[string]any, maxWidth float32) (metrics map[string]any, err error)
+	// InputSelectionNode returns the cached rune selection of an Input /
+	// TextArea from the last frame. The first query marks it for measurement.
+	InputSelectionNode(nodeID uint32) (start, end int, ok bool)
+	// SetInputSelectionNode selects runes [start, end) (caret when equal).
+	SetInputSelectionNode(nodeID uint32, start, end int)
+	// SelectAllInputNode selects the whole input text with caret at the end.
+	SelectAllInputNode(nodeID uint32)
+	// ReplaceInputTextNode replaces runes [start, end) as one undoable edit.
+	ReplaceInputTextNode(nodeID uint32, start, end int, text string)
+	// InsertInputTextNode replaces the current selection with text.
+	InsertInputTextNode(nodeID uint32, text string)
 }
 
 type callbackRef struct {

@@ -135,7 +135,7 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		}
 	}
 	if loop := a.styleLoops[styleID]; loop != nil {
-		el = applyKeyframes(el, loop)
+		el = a.applyKeyframes(el, loop)
 	}
 	if rec.dyn("disabled") {
 		rec.hasDisabledBinding = true
@@ -286,6 +286,8 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			})
 		})
 	}
+	el = a.bindCapabilityEvents(rec, el)
+	el = a.applyCommonCapabilities(rec, el)
 	return el
 }
 
@@ -472,6 +474,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildOverlayNode(rec)
 	case "OverlayTrigger":
 		return a.buildOverlayTriggerNode(rec, children)
+	case "Portal":
+		return a.buildPortalNode(rec, children)
 	case "Dialog":
 		return a.buildDialogNode(rec)
 	case "DialogBase":

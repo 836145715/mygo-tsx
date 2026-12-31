@@ -271,6 +271,42 @@ export function scrollMetrics(id) {
   return JSON.stringify(nextScrollMetrics);
 }
 
+export let measureTextCalls = [];
+export let measureTextResult = { width: 0, height: 0, lineCount: 0, truncated: false, lines: [] };
+export function __setNextMeasureText(m) {
+  measureTextResult = m;
+}
+export function measureText(text, style, maxWidth) {
+  measureTextCalls.push({ text, style, maxWidth });
+  return JSON.stringify(measureTextResult);
+}
+
+export let inputSelectionCalls = [];
+export let nextInputSelection = { valid: false, start: 0, end: 0 };
+export function __setNextInputSelection(s) {
+  nextInputSelection = s;
+}
+export function inputSelection(id) {
+  inputSelectionCalls.push({ kind: "get", id });
+  return JSON.stringify(nextInputSelection);
+}
+
+export function inputSetSelection(id, start, end) {
+  inputSelectionCalls.push({ kind: "set", id, start, end });
+}
+
+export function inputSelectAll(id) {
+  inputSelectionCalls.push({ kind: "all", id });
+}
+
+export function inputReplaceText(id, start, end, text) {
+  inputSelectionCalls.push({ kind: "replace", id, start, end, text });
+}
+
+export function inputInsertText(id, text) {
+  inputSelectionCalls.push({ kind: "insert", id, text });
+}
+
 export function hostCapabilities() {
   return JSON.stringify(hostCapabilitiesValue);
 }

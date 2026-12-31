@@ -23,6 +23,7 @@ export { ScrollView } from "./components/scroll";
 export * from "./components/controls";
 export * from "./components/overlays";
 export * from "./components/overlay";
+export { Portal } from "./components/portal";
 export * from "./components/theme";
 export * from "./components/graphics";
 export * from "./components/draw";
@@ -62,6 +63,7 @@ export type {
 export { createRef, ref } from "./ref";
 export type {
   FocusOptions,
+  InputSelection,
   NodeBounds,
   NodeHandle,
   Ref,
@@ -69,6 +71,27 @@ export type {
   RefObject,
   ScrollIntoViewOptions,
 } from "./ref";
+
+export { measureText } from "./measure";
+export type { TextMeasureLine, TextMeasureOptions, TextMetrics } from "./measure";
+
+export {
+  buildVirtualOffsets,
+  virtualRange,
+  virtualGridRange,
+  virtualScrollToIndex,
+} from "./virtual";
+export type {
+  VirtualGridRange,
+  VirtualGridRangeOptions,
+  VirtualOffsets,
+  VirtualRange,
+  VirtualRangeOptions,
+  VirtualScrollToIndexOptions,
+  VirtualSizeAt,
+} from "./virtual";
+
+export { projectVelocity, rubberBand, nearestPoint } from "./gesture";
 
 export { defineDevState, __mygo_export_dev_state, __mygo_restore_dev_state } from "./devstate";
 export type { DevStateProvider } from "./devstate";

@@ -154,6 +154,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s must be a positive finite number, got %v", key, v)
 		}
 		return s.AspectRatio(n), true, nil
+	case "attach":
+		attr, err := encodeStyleAttach(key, v)
+		return attr, true, err
 	case "balance":
 		b, err := asBool(v)
 		if err != nil {
@@ -222,6 +225,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.BreakAll(b), true, nil
+	case "clipInset":
+		attr, err := encodeStyleClipInset(key, v)
+		return attr, true, err
 	case "collapse":
 		b, err := asBool(v)
 		if err != nil {
@@ -255,6 +261,15 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.TextColor(c), true, nil
+	case "fixedLineHeight":
+		n, err := asFloat(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		if n < 0 {
+			return s.Attr{}, true, fmt.Errorf("%s must not be negative", key)
+		}
+		return s.FixedLineHeight(n), true, nil
 	case "fontFamily":
 		str, err := asString(v)
 		if err != nil {
@@ -309,6 +324,21 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.Height(ln), true, nil
+	case "hitSlop":
+		attr, err := encodeStyleHitSlop(key, v)
+		return attr, true, err
+	case "insetEnd":
+		ln, err := asLength(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.InsetEnd(ln), true, nil
+	case "insetStart":
+		ln, err := asLength(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.InsetStart(ln), true, nil
 	case "italic":
 		b, err := asBool(v)
 		if err != nil {
@@ -352,6 +382,18 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.Margin(n), true, nil
+	case "marginEnd":
+		n, err := asFloat(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.MarginEnd(n), true, nil
+	case "marginStart":
+		n, err := asFloat(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.MarginStart(n), true, nil
 	case "maxH":
 		ln, err := asLength(v)
 		if err != nil {
@@ -439,6 +481,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.Opacity(n), true, nil
+	case "origin":
+		attr, err := encodeStyleOrigin(key, v)
+		return attr, true, err
 	case "overflow":
 		attr, err := encodeStyleOverflow(key, v)
 		return attr, true, err
@@ -559,6 +604,39 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.SingleLine(b), true, nil
+	case "size":
+		attr, err := encodeStyleSize(key, v)
+		return attr, true, err
+	case "snapAlign":
+		str, err := asString(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		a, err := parseAlignment(str)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.SnapAlign(a), true, nil
+	case "snapAlignX":
+		str, err := asString(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		a, err := parseAlignment(str)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.SnapAlignX(a), true, nil
+	case "snapAlignY":
+		str, err := asString(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		a, err := parseAlignment(str)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.SnapAlignY(a), true, nil
 	case "strikethrough":
 		b, err := asBool(v)
 		if err != nil {
@@ -589,6 +667,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.Top(ln), true, nil
+	case "translatePercent":
+		attr, err := encodeStyleTranslatePercent(key, v)
+		return attr, true, err
 	case "underline":
 		b, err := asBool(v)
 		if err != nil {
