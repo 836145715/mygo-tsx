@@ -1,14 +1,15 @@
-import { Box, ButtonBase, Input, Row, Show, Text, effect, signal } from "@mygo-tsx/core";
+import { effect, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useFieldContext } from "../shared/field-context";
-import { readReactive, strOf } from "../shared/reactive";
+import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { useValueControl } from "../headless/hooks";
-import { boolOf } from "../shared/reactive";
+import { NumberShellView } from "../headless/inputs/numeric-shell";
 import { mergeStyle } from "../shared/style";
 import { UIArcIcon } from "./icons";
 import {
   numberAffixStyle,
   numberEditorStyle,
+  numberExplicitInvalidHint,
   numberShellStyle,
   numberStepButtonStyle,
 } from "./numeric-helpers";
@@ -154,6 +155,8 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
   const maxBound = maxRaw === undefined || maxRaw === "" ? null : parseDecimal(String(maxRaw), scale);
   const minVal = minBound && minBound.fault === "fine" ? minBound.value : null;
   const maxVal = maxBound && maxBound.fault === "fine" ? maxBound.value : null;
+  const minF = minVal === null ? null : Number(formatDecimal(minVal, scale));
+  const maxF = maxVal === null ? null : Number(formatDecimal(maxVal, scale));
 
   const normalize = (raw: any): any => {
     if (raw === undefined || raw === null) {
@@ -181,10 +184,9 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     if (props.format) return props.format(num);
     return formatDecimal(bigFromNumber(num, scale), scale);
   };
-  const initialRaw = ctrl.read();
-  const draft = signal(displayValue(initialRaw));
+  const draft = signal(displayValue(ctrl.read()));
   const fault = signal<Fault>("fine");
-  let shown = normalize(initialRaw);
+  let shown = normalize(ctrl.read());
 
   const message = (f: Fault): string => {
     if (f === "tooExact") {
@@ -234,12 +236,11 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
   });
   const disabled = (): boolean => boolOf(props.disabled);
   const localFault = (): boolean => fault.get() !== "fine";
-  const invalid = (): boolean => {
-    if (props.invalid !== undefined) return boolOf(props.invalid);
-    if (localFault()) return true;
-    if (props.error !== undefined && strOf(props.error) !== "") return true;
-    return field.invalid();
-  };
+  const errorGiven = (): boolean => props.error !== undefined && strOf(props.error) !== "";
+  // Reference DecimalInput reddens the shell from its own fault or an enclosing
+  // Field; an explicit Invalid on the shell redirects to the editor only.
+  const shellInvalid = (): boolean => localFault() || field.invalid() || errorGiven();
+  const inputInvalid = (): boolean => boolOf(props.invalid) || shellInvalid();
   const onInputChange = (raw: string) => {
     draft.set(raw);
     if (raw.trim() === "") {
@@ -259,20 +260,48 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     }
     fault.set(f);
   };
-  const onKey = (e: EventPayload) => {
-    const mods = e.mods;
-    if (Array.isArray(mods) && mods.length > 0) return;
-    const key = String(e.key || "").toLowerCase();
-    if (key === "arrowup") {
+  const onKey = (e: EventPayload): boolean => {
+    const mods = (e as any).mods;
+    if (Array.isArray(mods) && mods.length > 0) return false;
+    if (disabled()) return false;
+    const key = String((e as any).key || "").toLowerCase();
+    if (key === "up" || key === "arrowup") {
       stepBy(1);
-      if (e.preventDefault) e.preventDefault();
-    } else if (key === "arrowdown") {
-      stepBy(-1);
-      if (e.preventDefault) e.preventDefault();
+      return true;
     }
+    if (key === "down" || key === "arrowdown") {
+      stepBy(-1);
+      return true;
+    }
+    return false;
   };
+  const errorText = (): string => {
+    if (fault.get() !== "fine") return message(fault.get() as Fault);
+    if (props.error !== undefined) return strOf(props.error);
+    return "";
+  };
+  const currentNow = (): number => {
+    const cur = parseDecimal(String(ctrl.read()), scale);
+    if (cur.fault !== "fine") return 0;
+    const v = Number(formatDecimal(cur.value, scale));
+    return Number.isFinite(v) ? v : 0;
+  };
+  const rangeGetter =
+    minF !== null && maxF !== null
+      ? (): { min: number; max: number; now: number } => ({
+          min: minF,
+          max: maxF,
+          now: currentNow(),
+        })
+      : undefined;
   const style = mergeStyle(
-    (): StyleSpec => numberShellStyle(t(), reduce(), invalid()),
+    (): StyleSpec => {
+      const base = numberShellStyle(t(), reduce(), shellInvalid());
+      if (props.invalid !== undefined && boolOf(props.invalid) && !shellInvalid()) {
+        return { ...base, ...numberExplicitInvalidHint(t()) };
+      }
+      return base;
+    },
     props.style
   );
   const buttonStyle = mergeStyle(
@@ -291,97 +320,52 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     (): StyleSpec => numberAffixStyle(t()),
     props.suffixStyle
   );
-  const prefixText = (): string => strOf(props.prefix as any);
-  const suffixText = (): string => strOf(props.suffix as any);
-  const errorText = (): string => {
-    if (fault.get() !== "fine") return message(fault.get());
-    if (props.error !== undefined) return strOf(props.error);
-    return "";
+  const inputProps: Record<string, unknown> = {
+    label: props.label,
+    value: () => draft.get(),
+    invalid: () => inputInvalid(),
+    error: () => errorText(),
+    step: Number(formatDecimal(unit, scale)),
+    range: rangeGetter,
+    onChange: (e: EventPayload) =>
+      onInputChange(e.value === undefined ? "" : String(e.value)),
+    onFocusChange: (e: EventPayload) => {
+      if (e.value === false) {
+        if (fault.peek() === "fine") draft.set(displayValue(ctrl.read()));
+        field.touch();
+      }
+    },
   };
   return (
-    <Box style={{ direction: "vertical", gap: 4, minW: 0 }}>
-      <Row
-        role="group"
-        label={props.label}
-        invalid={invalid}
-        style={style}
-        onKeyDown={onKey}
-        hidden={props.hidden}
-        key={props.key}
-      >
-        <ButtonBase
-          label="Decrease"
-          disabled={() => disabled() || atBound(-1)}
-          style={buttonStyle}
-          onClick={() => {
-            if (!disabled()) stepBy(-1);
-          }}
-        >
-          <UIArcIcon name="Minus" size={14} accessHidden />
-        </ButtonBase>
-        <Box
-          style={{
-            direction: "horizontal",
-            align: "center",
-            justify: "center",
-            grow: 1,
-            minW: 0,
-            h: "fill",
-            gap: 2,
-            overflow: "clip",
-          }}
-        >
-          {prefixText() !== "" ? (
-            <Text style={prefixStyle}>{prefixText}</Text>
-          ) : null}
-          <Input
-            label={props.label}
-            value={() => draft.get()}
-            disabled={props.disabled}
-            invalid={invalid}
-            error={errorText}
-            step={Number(formatDecimal(unit, scale))}
-            style={inputStyle}
-            onKeyDown={onKey}
-            onChange={(e: EventPayload) =>
-              onInputChange(e.value === undefined ? "" : String(e.value))
-            }
-            onFocusChange={(e: EventPayload) => {
-              if (e.value === false) {
-                if (fault.peek() === "fine") draft.set(displayValue(ctrl.read()));
-                field.touch();
-              }
-            }}
-          />
-          {suffixText() !== "" ? (
-            <Text style={suffixStyle}>{suffixText()}</Text>
-          ) : null}
-        </Box>
-        <ButtonBase
-          label="Increase"
-          disabled={() => disabled() || atBound(1)}
-          style={buttonStyle}
-          onClick={() => {
-            if (!disabled()) stepBy(1);
-          }}
-        >
-          <UIArcIcon name="Plus" size={14} accessHidden />
-        </ButtonBase>
-      </Row>
-      <Show when={() => errorText() !== ""}>
-        <Text
-          role="alert"
-          style={() => ({
-            fg: t().danger,
-            fontSize: 12,
-            lineHeight: 1.4,
-            noWrap: false,
-            px: 12,
-          })}
-        >
-          {errorText}
-        </Text>
-      </Show>
-    </Box>
+    <NumberShellView
+      style={style}
+      prefix={props.prefix}
+      suffix={props.suffix}
+      prefixStyle={prefixStyle}
+      suffixStyle={suffixStyle}
+      inputProps={inputProps}
+      inputStyle={inputStyle}
+      draft={() => draft.get()}
+      onKeyDown={onKey}
+      disabled={props.disabled}
+      hidden={props.hidden}
+      key={props.key}
+      decrement={{
+        disabled: () => atBound(-1),
+        onClick: () => {
+          if (!disabled()) stepBy(-1);
+        },
+        style: buttonStyle,
+        content: <UIArcIcon name="Minus" size={14} accessHidden />,
+      }}
+      increment={{
+        disabled: () => atBound(1),
+        onClick: () => {
+          if (!disabled()) stepBy(1);
+        },
+        style: buttonStyle,
+        content: <UIArcIcon name="Plus" size={14} accessHidden />,
+      }}
+    />
   );
 }

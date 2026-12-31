@@ -1,6 +1,6 @@
 // Local UIArc Numeric helpers matching v0.6.0 numeric.go constants.
 import type { StyleSpec } from "@mygo-tsx/core";
-import { Radii, TypeScale, type Tokens } from "../theme";
+import { Radii, TypeScale, mix, type Tokens } from "../theme";
 import { uiarcInputMotion, uiarcPoseMotion, uiarcReduce } from "./controls-helpers";
 import { inputBorderedStyle } from "./inputs-helpers";
 
@@ -58,23 +58,10 @@ export function numberStepButtonStyle(
 }
 
 export function numberEditorStyle(t: Tokens, overrides?: StyleSpec): StyleSpec {
+  // Reference buildNumberShell's second BaseStyle drops numberEditorFace, so
+  // the editor only gets the dynamic foreground color over its mount attrs.
   const base: StyleSpec = {
-    w: "fill",
-    minW: 16,
-    grow: 1,
-    h: "fill",
-    minH: 28,
-    px: 2,
-    py: 0,
-    borderWidth: 0,
-    bg: "#00000000",
     fg: t.foreground,
-    textAlign: "center",
-    fontSize: TypeScale.sm,
-    fontWeight: TypeScale.labelWeight,
-    fontFeatures: "tnum",
-    overflow: "clip",
-    cursor: "text",
   };
   return overrides ? { ...base, ...overrides } : base;
 }
@@ -180,3 +167,13 @@ export function scrubEditorStyle(t: Tokens, overrides?: StyleSpec): StyleSpec {
   };
   return overrides ? { ...base, ...overrides } : base;
 }
+
+/**
+ * Subtle invalid affordance for composite number shells when an explicit
+ * `invalid` prop is set: MyGo redirects Element.Invalid on a group to its
+ * first control, so the shell's own dynamic danger border is not applied.
+ */
+export function numberExplicitInvalidHint(t: Tokens): StyleSpec {
+  return { borderColor: mix(t.borderStrong, t.danger, 0.09) };
+}
+
