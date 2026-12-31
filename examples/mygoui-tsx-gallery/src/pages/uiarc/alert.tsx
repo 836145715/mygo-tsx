@@ -20,7 +20,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const open = signal(true);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcAlert
         tone="success"
         title="Deployment completed"

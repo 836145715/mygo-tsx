@@ -3,15 +3,28 @@ import { UIArcRangeCalendar } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDay(value: string): string {
+  const date = new Date(value + "T00:00:00Z");
+  return MONTHS[date.getUTCMonth()] + " " + date.getUTCDate();
+}
+
+function formatRange(start: string, end: string): string {
+  if (!start) return "Range: none";
+  const endDate = end ? new Date(end + "T00:00:00Z") : null;
+  return "Range: " + formatDay(start) + " → " + (end && endDate ? formatDay(end) + ", " + endDate.getUTCFullYear() : "…");
+}
+
 export default defineControlPage({
   summary: "Two-month calendar grid with circular endpoints and subtle range pill bridging intermediate days.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcRangeCalendar } from "mygoui-tsx";',
     "",
-    'const range = signal({ start: "2026-12-10", end: "2026-12-14" });',
+    'const period = signal({ start: "2026-12-14", end: "2026-12-20" });',
     "",
-    '<UIArcRangeCalendar value={range} defaultMonth="2026-12" />',
+    '<UIArcRangeCalendar value={period} defaultMonth="2026-12" label="Sprint window" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<DateRangeValue>", defaultValue: "uncontrolled", description: "Start/end endpoints; third activation starts a new range." },
@@ -29,14 +42,14 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const range = signal({ start: "2026-12-10", end: "2026-12-14" });
+  const range = signal({ start: "2026-12-14", end: "2026-12-20" });
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcRangeCalendar value={range} defaultMonth="2026-12" label="Sprint window" />
       <Text style={stateStyle}>
         {() => {
           const r = range.get();
-          return "range: " + (r.start || "…") + " → " + (r.end || "…");
+          return formatRange(r.start, r.end);
         }}
       </Text>
     </Column>

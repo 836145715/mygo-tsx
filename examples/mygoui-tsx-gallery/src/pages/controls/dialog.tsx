@@ -43,7 +43,7 @@ export default defineControlPage({
         <UIArcButton
           label="Rename project"
           text="Rename project"
-          variant="secondary"
+          variant="primary"
           size="small"
           onClick={() => {
             draft.set(project.get());

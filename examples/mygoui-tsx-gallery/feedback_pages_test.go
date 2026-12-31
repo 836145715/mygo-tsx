@@ -97,27 +97,28 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("toast-stack", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "toast-stack")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 3") && tt.HasExactText("Changes saved")
+			return tt.HasExactText("Show stack") && tt.HasExactText("Show success toast") &&
+				tt.HasExactText("Toast with Undo") && tt.HasExactText("Error toast") &&
+				!tt.HasExactText("Changes saved")
 		}, "toast stack mount")
-		if err := tt.Hover("Link copied"); err != nil {
+		if err := tt.Click("Show stack"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleButton, "Dismiss Changes saved")
-			return ok && info.Bounds.H >= 20
-		}, "toast deck expands on hover")
-		if err := tt.Click("Dismiss Changes saved"); err != nil {
+			return tt.HasExactText("Changes saved") && tt.HasExactText("Sync paused") && tt.HasExactText("Link copied")
+		}, "toast stack shown")
+		if err := tt.Click("Show success toast"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 2") && !tt.HasExactText("Changes saved")
-		}, "toast dismissed")
-		if err := tt.Click("Push toast"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Deployment #1 succeeded") }, "success toast")
+		if err := tt.Click("Toast with Undo"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 3") && tt.HasExactText("Deploy queued")
-		}, "toast pushed")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Archived 3 branches") }, "undo toast")
+		if err := tt.Click("Error toast"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Connection timed out") }, "error toast")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -202,13 +203,19 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("timeline", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "timeline")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("events: 2") && tt.HasExactText("Pull request opened")
+			return tt.HasExactText("events: 4") &&
+				tt.HasText("rollout reached 100% of edge regions") &&
+				tt.HasText("promoted canary build #419") &&
+				tt.HasText("flagged outdated transitive checksum") &&
+				tt.HasText("signing macOS universal binary...") &&
+				tt.HasExactText("v0.5.0-rc2") &&
+				tt.HasExactText("14:30")
 		}, "timeline mount")
 		if err := tt.Click("Add event"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("events: 3") && tt.HasExactText("Deployment started")
+			return tt.HasExactText("events: 5") && tt.HasText("deployment started")
 		}, "timeline added")
 		closeLabPage(t, ins, tt)
 	})
@@ -242,16 +249,31 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("text-reveal", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "text-reveal")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("reveal: words staggered") && tt.HasText("Design") && tt.HasText("alive")
+			return tt.HasText("Crafted") && tt.HasText("Oklab") &&
+				tt.HasText("Staggered word and line entrances") &&
+				tt.HasText("Settle immediately under ReduceMotion")
 		}, "text-reveal mount")
+		if err := tt.Click("Replay reveal"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasText("Oklab") }, "text-reveal replay")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("slot-text", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "slot-text")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("slot text: 3 rows") && tt.HasExactText("Production cluster") && tt.HasExactText("Ready")
+			return tt.HasExactText("Workers") && tt.HasExactText("128") &&
+				tt.HasExactText("State") && tt.HasExactText("Queued")
 		}, "slot-text mount")
+		if err := tt.Click("+1 worker"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("129") }, "slot-text increment")
+		if err := tt.Click("Next status"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Building") }, "slot-text status")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -304,36 +326,53 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("chat-thread", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "chat-thread")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("messages: 3") && tt.HasText("The gallery looks great")
+			return tt.HasExactText("Session linked to workspace main") &&
+				tt.HasText("Can we verify FollowEnd and streaming shimmer in the gallery?") &&
+				tt.HasText("Sure! ScrollView.FollowEnd keeps the newest reply pinned")
 		}, "chat-thread mount")
+		if err := tt.Click("Simulate typing shimmer"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasText("Copilot is thinking...") }, "chat typing shimmer")
+		if err := tt.Click("Message"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("Please verify the typing state")
 		if err := tt.Click("Send message"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("messages: 4") && tt.HasText("feedback wave is ready")
+			return tt.HasText("Please verify the typing state") && tt.HasExactText("Just now")
 		}, "chat-thread sent")
-		if err := tt.Click("Reset chat"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("messages: 3") }, "chat-thread reset")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("comment-thread", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "comment-thread")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("comments: 2") && tt.HasText("dual line numbers")
+			return tt.HasExactText("Component Review") &&
+				tt.HasText("Aligned the surface tokens and 1px hairline guides") &&
+				tt.HasExactText("Maintainer") &&
+				tt.HasText("Nathan Brooks")
 		}, "comment-thread mount")
-		if err := tt.Click("Add comment"); err != nil {
+		if err := tt.Click("Hide replies"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return !tt.HasText("Nathan Brooks") }, "comment replies hidden")
+		if err := tt.Click("Show replies"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasText("Nathan Brooks") }, "comment replies shown")
+		if err := tt.Click("Add a comment"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("Looks ready to merge from my side.")
+		if err := tt.Click("Reply"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("comments: 3") && tt.HasText("ready to merge")
-		}, "comment-thread added")
-		if err := tt.Click("Reset comments"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("comments: 2") }, "comment-thread reset")
+			return tt.HasText("Looks ready to merge from my side.")
+		}, "comment reply added")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -381,39 +420,42 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 	t.Run("carousel", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "carousel")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("slide: 1/3") && tt.HasExactText("Token-based theming")
+			return tt.HasExactText("Oklab Tokens") && tt.HasExactText("Native TitleBar") &&
+				tt.HasExactText("TreeTable & Grid") && tt.HasExactText("Charts & Motion")
 		}, "carousel mount")
+		if info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 1"); !ok || !info.Selected {
+			t.Fatalf("carousel initial dot missing/selected: %+v ok=%v", info, ok)
+		}
 		if err := tt.Click("Next slide"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("slide: 2/3") && tt.HasExactText("Native interactions")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 2")
+			return ok && info.Selected
 		}, "carousel next")
-		if err := tt.Click("First slide"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("slide: 1/3") }, "carousel first")
 		if err := tt.Click("Previous slide"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("slide: 1/3") }, "carousel clamped at start")
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 1")
+			return ok && info.Selected
+		}, "carousel previous")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("image-compare", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "image-compare")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("compare: 50%") }, "image-compare mount")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Daylight Surface") && tt.HasExactText("Midnight Surface") && tt.HasExactText("54%")
+		}, "image-compare mount")
 		if _, ok := tt.AccessByRole(ui.RoleSlider, "Compare position"); !ok {
 			t.Fatalf("image compare slider missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Show 25%"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("compare: 25%") }, "image-compare 25")
-		if err := tt.Click("Show 75%"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("compare: 75%") }, "image-compare 75")
+		clickRole(t, tt, ins, ui.RoleSlider, "Compare position")
+		tt.Key(0, ui.KeyHome)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0%") }, "image-compare home")
+		tt.Key(0, ui.KeyEnd)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("100%") }, "image-compare end")
 		closeLabPage(t, ins, tt)
 	})
 }

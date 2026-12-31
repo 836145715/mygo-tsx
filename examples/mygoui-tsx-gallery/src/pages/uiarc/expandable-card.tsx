@@ -25,7 +25,7 @@ export default defineControlPage({
   const { stateStyle, bodyStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 440, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcExpandableCard
         title="Advanced settings"
         description="Runtime flags applied to this workspace."

@@ -1,5 +1,5 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { UIArcCommandPalette } from "mygoui-tsx";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
+import { UIArcButton, UIArcCommandPalette, UIArcIcon } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
@@ -7,16 +7,16 @@ export default defineControlPage({
   summary: "Search grouped commands in a styled modal palette.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcCommandPalette } from "mygoui-tsx";',
+    'import { UIArcButton, UIArcCommandPalette } from "mygoui-tsx";',
     "",
-    'const last = signal("none");',
+    'const open = signal(false);',
     "const commands = [",
     '  { id: "new", label: "New project", group: "Projects", shortcut: "Ctrl N" },',
     '  { id: "invite", label: "Invite teammate", group: "Team", shortcut: "Ctrl I" },',
     "];",
     "",
-    '<UIArcCommandPalette triggerLabel="Open command palette" title="Command palette"',
-    '  commands={commands} onSelect={(value) => last.set(value)} />',
+    '<UIArcButton label="Open local CommandPalette" variant="primary" leading={<UIArcIcon name="Terminal" size={15} />} onClick={() => open.set(true)} />',
+    "<UIArcCommandPalette open={open} title=\"Command palette\" commands={commands} />",
   ].join("\n"),
   api: [
     { name: "commands / scope", type: "Reactive<CommandItem[]> / CommandScope", defaultValue: "[] / —", description: "Grouped commands or nested scope registry." },
@@ -28,7 +28,7 @@ export default defineControlPage({
   ],
   keyboard: [
     { keys: "Down / Up", description: "Move the active command (consumed via G25)." },
-    { keys: "Home / End", description: "Jump to first or last enabled command." },
+    { keys: "Home / End", description: "Jump to the first or last enabled command." },
     { keys: "Enter", description: "Run the active command." },
     { keys: "Escape", description: "Dismiss the palette." },
   ],
@@ -36,9 +36,8 @@ export default defineControlPage({
   related: ["Command Palette", "Command Menu", "Command Scope"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle } = previewContext(app);
+  const { bodyStyle } = previewContext(app);
   const open = signal(false);
-  const last = signal("none");
   const commands = [
     { id: "new-project", label: "New project", group: "Projects", description: "Start a blank workspace", shortcut: "Ctrl N", keywords: ["create"] },
     { id: "open-recent", label: "Open recent", group: "Projects", shortcut: "Ctrl O" },
@@ -47,17 +46,25 @@ export default defineControlPage({
     { id: "delete", label: "Delete project", group: "Danger", shortcut: "Del", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+        <UIArcButton
+          label="Open local CommandPalette"
+          text="Open local CommandPalette"
+          variant="primary"
+          leading={<UIArcIcon name="Terminal" size={15} />}
+          onClick={() => open.set(true)}
+        />
+        <Text style={bodyStyle}>Or press Cmd+K anywhere for Gallery's global palette.</Text>
+      </Row>
       <UIArcCommandPalette
-        triggerLabel="Open command palette"
         title="Command palette"
         description="Search commands and press Enter to run one."
         label="Command palette"
         open={open}
+        onOpenChange={(next: boolean) => open.set(next)}
         commands={commands}
-        onSelect={(value: string) => last.set(value)}
       />
-      <Text style={stateStyle}>{() => "palette: " + (open.get() ? "open" : "closed") + " / last: " + last.get()}</Text>
     </Column>
   );
 });

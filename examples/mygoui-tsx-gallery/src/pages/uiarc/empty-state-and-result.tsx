@@ -19,7 +19,7 @@ export default defineControlPage({
   related: ["Skeleton & Loading", "Alert", "Card & Surface"],
 }, (_props: ControlPreviewProps): unknown => {
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 16, align: "start" }}>
+    <Column style={{ w: "fill", gap: 16, align: "start" }}>
       <UIArcEmptyState
         title="No matching services"
         description="Clear active filters or create a new deployment target."

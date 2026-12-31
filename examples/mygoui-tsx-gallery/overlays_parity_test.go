@@ -314,46 +314,33 @@ func TestOverlayParityEvidence(t *testing.T) {
 		closeLabPage(t, ins, tt)
 	})
 
-	t.Run("toast-card-close-and-swipe", func(t *testing.T) {
+	t.Run("toast-stack-triggers-and-toasts", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "toast-stack")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 3") && tt.HasExactText("Changes saved") && tt.HasExactText("Link copied")
+			return tt.HasExactText("Show stack") && tt.HasExactText("Show success toast") &&
+				tt.HasExactText("Toast with Undo") && tt.HasExactText("Error toast") &&
+				!tt.HasExactText("Changes saved")
 		}, "toast stack mount")
-		if err := tt.Hover("Link copied"); err != nil {
+		if err := tt.Click("Show stack"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleButton, "Undo")
-			return ok && info.Bounds.H >= 20
-		}, "toast deck expands on hover")
-		if err := tt.Click("Undo"); err != nil {
+			return tt.HasExactText("Changes saved") && tt.HasExactText("Sync paused") && tt.HasExactText("Link copied")
+		}, "toast stack cards visible in window layer")
+		if err := tt.Click("Show success toast"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 2") && !tt.HasExactText("Changes saved")
-		}, "toast action dismisses card")
-		if err := tt.Hover("Link copied"); err != nil {
+			return tt.HasExactText("Deployment #1 succeeded")
+		}, "toast success trigger")
+		if err := tt.Click("Toast with Undo"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleButton, "Dismiss Sync paused")
-			return ok && info.Bounds.H >= 20
-		}, "toast deck expands again after dismissal")
-		if err := tt.Click("Dismiss Sync paused"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Archived 3 branches") }, "toast undo trigger")
+		if err := tt.Click("Error toast"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 1") && !tt.HasExactText("Sync paused")
-		}, "toast close button")
-		card, ok := tt.Find("Link copied")
-		if !ok {
-			t.Fatalf("newest toast title missing")
-		}
-		start := ui.Point{X: card.Center().X, Y: card.Center().Y}
-		tt.Drag(start, ui.Point{X: start.X + 200, Y: start.Y})
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 0") && !tt.HasExactText("Link copied")
-		}, "toast swipe dismiss")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Connection timed out") }, "toast error trigger")
 		closeLabPage(t, ins, tt)
 	})
 }

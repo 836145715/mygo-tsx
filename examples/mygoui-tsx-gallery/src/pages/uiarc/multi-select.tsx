@@ -35,7 +35,7 @@ export default defineControlPage({
   const selected = signal<string[]>(["Photos"]);
   const options = ["Photos", "Videos", "Documents"];
   return (
-    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcMultiSelect
         label="Media"
         options={options}

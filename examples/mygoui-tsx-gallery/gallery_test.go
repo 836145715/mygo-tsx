@@ -1052,14 +1052,14 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click nav-pagination: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Page through numbered results with ellipsis gaps and accessible current-page state.") &&
-			tt.HasExactText("page: 3 / 8")
+		return tt.HasExactText("Ellipsis-folding page bar driven by PaginationState with keyboard navigation and compact variant.") &&
+			tt.HasExactText("Showing items 1–20 of 240 (page 1 of 12)")
 	}, "UIArc Pagination page")
 	if err := tt.Click("Next page"); err != nil {
 		t.Fatalf("Click Next page: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("page: 4 / 8")
+		return tt.HasExactText("Showing items 21–40 of 240 (page 2 of 12)")
 	}, "UIArc Pagination next")
 	if err := tt.Click("Clear filter"); err != nil {
 		t.Fatalf("Clear UIArc filter after pagination: %v", err)

@@ -18,7 +18,7 @@ export default defineControlPage({
   related: ["Badge", "Alert", "Avatar"],
 }, (_props: ControlPreviewProps): unknown => {
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcStatusDot tone="success" pulse label="Live" />
       <UIArcStatusDot tone="warning" breathe label="Syncing" />
       <UIArcStatusDot tone="danger" label="Offline" />

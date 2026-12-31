@@ -36,7 +36,7 @@ export default defineControlPage({
     </Row>
   );
   return (
-    <Column style={{ w: "fill", maxW: 300, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       {row("Subtotal", "$24.00")}
       {row("Delivery", "$4.00")}
       <UIArcSeparator />

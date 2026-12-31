@@ -25,7 +25,7 @@ export default defineControlPage({
   const p = signal(0.65);
   const meter = signal(82);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcProgressWith value={p} label="Asset upload" showValue />
       <UIArcSlider
         label="Adjust progress"

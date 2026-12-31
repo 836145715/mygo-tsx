@@ -19,7 +19,7 @@ export default defineControlPage({
   related: ["Alert", "Banner", "Card & Surface"],
 }, (_props: ControlPreviewProps): unknown => {
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcCallout
         tone="info"
         title="Neutral by default"

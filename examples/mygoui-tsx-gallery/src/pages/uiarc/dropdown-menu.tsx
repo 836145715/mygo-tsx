@@ -45,7 +45,7 @@ export default defineControlPage({
     { label: "Delete", value: "delete", shortcut: "Del", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcDropdownMenu
         label="Actions"
         open={open}

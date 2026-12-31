@@ -48,7 +48,7 @@ export default defineControlPage({
     { label: "Delete", value: "delete", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcSplitButton
         primaryLabel="Save"
         menuLabel="More save options"

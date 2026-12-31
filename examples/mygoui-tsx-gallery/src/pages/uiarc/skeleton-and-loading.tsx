@@ -24,7 +24,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const busy = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcSwitch
         label="Toggle LoadingOverlay"
         checked={busy}

@@ -1,50 +1,65 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { UIArcSteps } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcButton, UIArcSteps } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 const STEPS = [
-  { id: "details", label: "Details", description: "Name and owner" },
-  { id: "payment", label: "Payment", description: "Billing method" },
-  { id: "review", label: "Review", description: "Confirm and publish" },
+  { id: "plan", label: "Workspace", description: "Name and region" },
+  { id: "auth", label: "Access keys", description: "Token scopes" },
+  { id: "ship", label: "Deploy", description: "Verify rollout" },
 ];
 
 export default defineControlPage({
-  summary: "Track multi-step progress with numbered markers, completion states and clickable steps.",
+  summary: "Horizontal and vertical multi-step wizard indicator with completed checkmarks, current ring, and error states.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcSteps } from "mygoui-tsx";',
+    'import { UIArcButton, UIArcSteps } from "mygoui-tsx";',
     "",
-    "const step = signal(0);",
+    "const step = signal(1);",
     "",
-    '<UIArcSteps steps={steps} current={step} onChange={step.set} />',
+    '<UIArcSteps label="Setup progress" steps={steps} current={step} onChange={step.set} />',
+    '<UIArcButton label="Back" text="Back" variant="secondary" size="small" disabled={() => step.get() <= 0} onClick={() => step.set(Math.max(0, step.get() - 1))} />',
+    '<UIArcButton label="Next step" text="Next step" variant="primary" size="small" disabled={() => step.get() >= 3} onClick={() => step.set(Math.min(3, step.get() + 1))} />',
   ].join("\n"),
   api: [
     { name: "steps", type: "Reactive<StepItem[]>", defaultValue: "—", description: "Steps with label, optional description and disabled flag." },
-    { name: "current / defaultCurrent", type: "Reactive<number> / number", defaultValue: "0", description: "Zero-based current step index." },
+    { name: "current / defaultCurrent", type: "Reactive<number> / number", defaultValue: "0", description: "Zero-based current step index; len completes all." },
     { name: "onChange", type: "(index: number) => void", defaultValue: "—", description: "Reports clicked step changes." },
     { name: "clickable / orientation", type: "boolean / horizontal|vertical", defaultValue: "true / horizontal", description: "Enable step activation and choose layout." },
   ],
   keyboard: [
-    { keys: "Tab", description: "Move focus across clickable step buttons." },
-    { keys: "Enter / Space", description: "Select the focused step." },
+    { keys: "Arrows / Home / End", description: "Move focus between step triggers." },
+    { keys: "Enter / Space", description: "Return to a completed step." },
   ],
   accessibility: "The step list is a named list of list items; clickable steps are buttons exposing selected state, completed steps use a check mark and disabled steps cannot activate.",
   related: ["Pagination", "Breadcrumb", "Tabs"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const current = signal(0);
-  const name = () => STEPS[current.get()]?.label || "";
+}, (_props: ControlPreviewProps): unknown => {
+  const current = signal(1);
   return (
-    <Column style={{ w: "fill", maxW: 600, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcSteps
-        label="Checkout steps"
+        label="Setup progress"
         steps={STEPS}
         current={current}
-        onChange={(next) => current.set(next)}
+        onChange={(next: number) => current.set(next)}
       />
-      <Text style={stateStyle}>{() => "step: " + current.get() + " / " + name()}</Text>
+      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
+        <UIArcButton
+          label="Back"
+          text="Back"
+          variant="secondary"
+          size="small"
+          disabled={() => current.get() <= 0}
+          onClick={() => current.set(Math.max(0, current.get() - 1))}
+        />
+        <UIArcButton
+          label="Next step"
+          text="Next step"
+          variant="primary"
+          size="small"
+          disabled={() => current.get() >= STEPS.length}
+          onClick={() => current.set(Math.min(STEPS.length, current.get() + 1))}
+        />
+      </Row>
     </Column>
   );
 });

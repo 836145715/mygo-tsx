@@ -4,15 +4,15 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Manage open documents with a styled tab strip, dirty markers, close/add controls and overflow.",
+  summary: "IDE-style reorderable document tab strip with close buttons, dirty dots, pinned tabs, and + button.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDocumentTabs } from "mygoui-tsx";',
     "",
-    'const tabs = signal([{ id: "app", title: "App.tsx" }]);',
-    'const active = signal("app");',
+    'const tabs = signal([{ id: "readme", title: "README.md" }, { id: "actions.go", title: "actions.go", dirty: true }]);',
+    'const active = signal("actions.go");',
     "",
-    '<UIArcDocumentTabs tabs={tabs} value={active} maxVisible={3} addable',
+    '<UIArcDocumentTabs label="Editor tabs" tabs={tabs} value={active} maxVisible={3} addable',
     '  onClose={closeTab} onAdd={addTab} />',
   ].join("\n"),
   api: [
@@ -23,7 +23,7 @@ export default defineControlPage({
   ],
   keyboard: [
     { keys: "Left / Right", description: "Move focus across visible tabs." },
-    { keys: "Enter / Space", description: "Select a tab or activate close/add/overflow." },
+    { keys: "Delete / Backspace", description: "Close the focused unpinned tab." },
   ],
   accessibility: "The strip uses role=tablist with selected tabs, named close buttons, an add button and an overflow button with expanded state; the active tab uses a raised token surface.",
   related: ["Document Tabs", "Tabs (UIArc)", "Blocks & Chrome"],
@@ -31,13 +31,13 @@ export default defineControlPage({
   const { app } = props;
   const { stateStyle } = previewContext(app);
   const tabs = signal([
-    { id: "app", title: "App.tsx" },
-    { id: "theme", title: "Theme.ts", dirty: true },
-    { id: "notes", title: "Notes.md" },
     { id: "readme", title: "README.md" },
+    { id: "actions.go", title: "actions.go", dirty: true },
+    { id: "tokens.go", title: "tokens.go" },
+    { id: "gallery.go", title: "gallery.go" },
   ]);
-  const value = signal("app");
-  const next = signal(5);
+  const value = signal("actions.go");
+  const next = signal(4);
   const closeTab = (id: string) => {
     const list = tabs.get();
     const index = list.findIndex((tab) => tab.id === id);
@@ -50,13 +50,18 @@ export default defineControlPage({
     const n = next.get();
     next.set(n + 1);
     const id = "untitled-" + n;
-    tabs.set([...tabs.get(), { id, title: "Untitled-" + n + ".tsx", dirty: true }]);
+    tabs.set([...tabs.get(), { id, title: "untitled-" + n + ".go", dirty: true }]);
     value.set(id);
   };
+  const activeTitle = () => {
+    const list = tabs.get();
+    const found = list.find((tab) => tab.id === value.get());
+    return found ? found.title : "";
+  };
   return (
-    <Column style={{ w: "fill", maxW: 540, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcDocumentTabs
-        label="Open files"
+        label="Editor tabs"
         tabs={tabs}
         value={value}
         maxVisible={3}
@@ -65,7 +70,7 @@ export default defineControlPage({
         onAdd={addTab}
       />
       <Text style={stateStyle}>
-        {() => "doc-tabs: " + value.get() + " / " + tabs.get().length + " open"}
+        {() => (activeTitle() ? "Active document: " + activeTitle() : "No active document")}
       </Text>
     </Column>
   );

@@ -36,7 +36,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const tags = signal(["Design", "Platform"]);
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcTagInput
         label="Labels"
         value={tags}

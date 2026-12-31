@@ -21,7 +21,7 @@ export default defineControlPage({
   const { app } = props;
   const { stateStyle, bodyStyle } = previewContext(app);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcTextShimmer size={22} label="Generating release notes">Generating release notes…</UIArcTextShimmer>
       <Text style={bodyStyle}>{() => "The sweep runs in the native painter with no JS frame loop."}</Text>
       <Text style={stateStyle}>{() => "shimmer: active"}</Text>

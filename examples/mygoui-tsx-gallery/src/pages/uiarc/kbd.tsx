@@ -20,7 +20,7 @@ export default defineControlPage({
   related: ["Badge", "Slot text", "Foundations"],
 }, (_props: ControlPreviewProps): unknown => {
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 6, align: "center", wrap: true }}>
         <UIArcKbd>Ctrl K</UIArcKbd>
         <UIArcKbd>Ctrl Shift P</UIArcKbd>

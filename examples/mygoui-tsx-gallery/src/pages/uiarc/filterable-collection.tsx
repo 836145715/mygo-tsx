@@ -43,7 +43,7 @@ export default defineControlPage({
   const selected = signal("TreeTable");
   const query = signal("");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <UIArcFilterableCollection
         items={ITEMS}
         selected={selected}

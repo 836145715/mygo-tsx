@@ -3,15 +3,19 @@ import { UIArcPagination } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
+const TOTAL_ITEMS = 240;
+const PAGE_SIZE = 20;
+const TOTAL_PAGES = 12;
+
 export default defineControlPage({
-  summary: "Page through numbered results with ellipsis gaps and accessible current-page state.",
+  summary: "Ellipsis-folding page bar driven by PaginationState with keyboard navigation and compact variant.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcPagination } from "mygoui-tsx";',
     "",
-    "const page = signal(3);",
+    "const page = signal(1);",
     "",
-    '<UIArcPagination totalPages={8} page={page} />',
+    '<UIArcPagination label="Pagination" totalPages={12} page={page} siblingCount={2} />',
   ].join("\n"),
   api: [
     { name: "totalPages", type: "Reactive<number>", defaultValue: "—", description: "Total number of pages (1-based)." },
@@ -28,11 +32,18 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const page = signal(3);
+  const page = signal(1);
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
-      <UIArcPagination label="Results pages" totalPages={8} page={page} siblingCount={1} />
-      <Text style={stateStyle}>{() => "page: " + page.get() + " / 8"}</Text>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <UIArcPagination label="Pagination" totalPages={TOTAL_PAGES} page={page} siblingCount={2} />
+      <Text style={stateStyle}>
+        {() => {
+          const p = page.get();
+          const start = (p - 1) * PAGE_SIZE + 1;
+          const end = Math.min(p * PAGE_SIZE, TOTAL_ITEMS);
+          return "Showing items " + start + "–" + end + " of " + TOTAL_ITEMS + " (page " + p + " of " + TOTAL_PAGES + ")";
+        }}
+      </Text>
     </Column>
   );
 });

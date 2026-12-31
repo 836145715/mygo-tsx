@@ -1,49 +1,84 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcImageCompare } from "mygoui-tsx";
+import { Palette, UIArcImageCompare } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
-
-const BEFORE =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#e5e7eb"/><circle cx="110" cy="95" r="42" fill="#9ca3af"/><rect x="180" y="120" width="160" height="16" rx="8" fill="#cbd5e1"/></svg>';
-const AFTER =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#7747ff"/><circle cx="110" cy="95" r="42" fill="#ffffff"/><rect x="180" y="120" width="160" height="16" rx="8" fill="#c7b7ff"/></svg>';
 
 export default defineControlPage({
-  summary: "Compare two images with a native slider that splits the view.",
+  summary: "Interactive before/after split comparison with pointer drag, keyboard control, and double-click reset.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcImageCompare } from "mygoui-tsx";',
+    'import { Palette, UIArcImageCompare } from "mygoui-tsx";',
     "",
-    "const split = signal(50);",
+    "const split = signal(54);",
+    "const day = Palette(false, \"Neutral\");",
+    "const night = Palette(true, \"Neutral\");",
     "",
-    '<UIArcImageCompare before={beforeSvg} after={afterSvg} value={split} label="Theme compare" />',
+    '<UIArcImageCompare value={split} height={210} beforeLabel="Light" afterLabel="Dark"',
+    '  beforeContent={<Column style={{ w: "fill", h: "fill", p: 24, justify: "center", gap: 8, bg: day.background }}>...</Column>}',
+    '  afterContent={<Column style={{ w: "fill", h: "fill", p: 24, justify: "center", gap: 8, bg: night.background }}>...</Column>}',
+    "/>",
   ].join("\n"),
   api: [
     { name: "before / after", type: "Reactive<string>", defaultValue: "—", description: "SVG markup or data URLs for each side." },
+    { name: "beforeContent / afterContent", type: "unknown", defaultValue: "—", description: "Custom layer content rendered in place of the image sides." },
     { name: "value / defaultValue", type: "Reactive<number> / number", defaultValue: "50", description: "Split percentage 0..100." },
-    { name: "beforeLabel / afterLabel", type: "Reactive<string>", defaultValue: "Before / After", description: "Corner badges for each image." },
+    { name: "beforeLabel / afterLabel", type: "Reactive<string>", defaultValue: "Before / After", description: "Corner badges for each side." },
   ],
-  keyboard: [{ keys: "Tab, ArrowLeft, ArrowRight, Home, End", description: "The native slider moves the split position." }],
+  keyboard: [
+    { keys: "Arrow keys", description: "Move the split divider by 1% (hold Shift for 10%)." },
+    { keys: "Home / End", description: "Reveal the full after or before layer." },
+  ],
   accessibility: "The underlying slider exposes role=slider named Compare position with a percentage value.",
   related: ["Carousel", "Image", "Card & Surface"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const split = signal(50);
+}, (_props: ControlPreviewProps): unknown => {
+  const split = signal(54);
+  const dayTokens = Palette(false, "Neutral");
+  const nightTokens = Palette(true, "Neutral");
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcImageCompare
-        before={BEFORE}
-        after={AFTER}
-        beforeLabel="Before"
-        afterLabel="After"
+        before=""
+        after=""
+        height={210}
+        beforeLabel="Light"
+        afterLabel="Dark"
         value={split}
         label="Compare position"
+        beforeContent={
+          <Column
+            style={{
+              w: "fill",
+              h: "fill",
+              p: 24,
+              justify: "center",
+              gap: 8,
+              bg: dayTokens.background,
+            }}
+          >
+            <Text style={{ fg: dayTokens.foreground, fontSize: 20, fontWeight: 600, noWrap: true }}>Daylight Surface</Text>
+            <Text style={{ fg: dayTokens.textSecondary, fontSize: 13, noWrap: false }}>High-clarity neutrals with resting 1px shadows.</Text>
+          </Column>
+        }
+        afterContent={
+          <Column
+            style={{
+              w: "fill",
+              h: "fill",
+              p: 24,
+              justify: "center",
+              gap: 8,
+              bg: nightTokens.background,
+            }}
+          >
+            <Text style={{ fg: nightTokens.foreground, fontSize: 20, fontWeight: 600, noWrap: true }}>Midnight Surface</Text>
+            <Text style={{ fg: nightTokens.textSecondary, fontSize: 13, noWrap: false }}>Calibrated Oklab contrast with crisp 1px borders.</Text>
+          </Column>
+        }
       />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton label="Show 25%" text="Show 25%" variant="secondary" size="small" onClick={() => split.set(25)} />
-        <UIArcButton label="Show 75%" text="Show 75%" variant="ghost" size="small" onClick={() => split.set(75)} />
-        <Text style={stateStyle}>{() => "compare: " + Math.round(split.get()) + "%"}</Text>
+      <Row style={{ direction: "horizontal", gap: 6, align: "center" }}>
+        <Text style={{ fg: dayTokens.textMuted, fontSize: 12, noWrap: true }}>Split:</Text>
+        <Text style={{ fg: dayTokens.foreground, fontSize: 12, fontWeight: 600, fontFeatures: "tnum", noWrap: true }}>
+          {() => Math.round(split.get()) + "%"}
+        </Text>
       </Row>
     </Column>
   );

@@ -1,65 +1,114 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcCommentThread } from "mygoui-tsx";
+import { Column, signal } from "@mygo-tsx/core";
+import { UIArcCommentThread } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
-const INITIAL = [
+type CommentReaction = { emoji: string; count: number; mine?: boolean };
+type CommentReply = {
+  id: string;
+  author: string;
+  role?: string;
+  text: string;
+  time?: string;
+  reactions?: CommentReaction[];
+};
+type CommentItem = {
+  id: string;
+  author: string;
+  role?: string;
+  text: string;
+  time?: string;
+  reactions?: CommentReaction[];
+  replies?: CommentReply[];
+};
+
+const INITIAL: CommentItem[] = [
   {
     id: "c1",
-    author: "Grace Hopper",
+    author: "Olivia Chen",
+    role: "Maintainer",
     time: "2h ago",
-    text: "Should the diff viewer keep dual line numbers?",
-    replies: [
-      { id: "r1", author: "Linus Torvalds", time: "1h ago", text: "Yes — it matches our review tooling." },
+    text: "Aligned the surface tokens and 1px hairline guides with TreeTable so nested threads feel native.",
+    reactions: [
+      { emoji: "👍", count: 4, mine: true },
+      { emoji: "🎉", count: 2 },
     ],
-  },
-  {
-    id: "c2",
-    author: "Ada Lovelace",
-    time: "45m ago",
-    text: "I will check the contrast ratios in dark mode.",
+    replies: [
+      {
+        id: "c1-1",
+        author: "Nathan Brooks",
+        time: "1h ago",
+        text: "Checked both light and dark Neutral palettes—contrast on muted timestamps looks sharp.",
+        reactions: [{ emoji: "👍", count: 1 }],
+      },
+    ],
   },
 ];
 
 export default defineControlPage({
-  summary: "Thread comments with nested replies and author avatars.",
+  summary: "Nested discussion thread with 1px vertical guide lines, role badges, toggleable reactions, collapsible replies, and inline reply composers.",
   code: [
+    'import { signal } from "@mygo-tsx/core";',
     'import { UIArcCommentThread } from "mygoui-tsx";',
     "",
-    'const comments = [{ author: "Grace", text: "Looks good", replies: [{ author: "Ada", text: "Agreed" }] }];',
+    "const comments = signal([",
+    '  { id: "c1", author: "Olivia Chen", role: "Maintainer", text: "Aligned the surface tokens..." },',
+    "]);",
     "",
-    "<UIArcCommentThread comments={comments} />",
+    '<UIArcCommentThread comments={comments} title="Component Review" onReply={(parentID, text) => comments.set(comments.get().concat({ id: "c2", author: "You", text }))} />',
   ].join("\n"),
   api: [
-    { name: "comments", type: "Reactive<CommentItem[]>", defaultValue: "[]", description: "Top-level comments with optional nested replies." },
-    { name: "label", type: "Reactive<string>", defaultValue: "Comments", description: "Accessible list name." },
+    { name: "comments", type: "Reactive<CommentItem[]>", defaultValue: "[]", description: "Root comments with author, role, reactions and nested replies." },
+    { name: "title", type: "Reactive<string>", defaultValue: "—", description: "Optional card heading with comment count pill." },
+    { name: "onReply / onReact", type: "callbacks", defaultValue: "—", description: "Hooks when the user submits a reply or toggles a reaction." },
+    { name: "hideComposer", type: "Reactive<boolean>", defaultValue: "false", description: "Hide the root comment composer at the bottom." },
   ],
-  keyboard: [{ keys: "Tab", description: "Comments are read-only content." }],
-  accessibility: "Top-level comments form a list; replies are nested inside each comment card with author names.",
+  keyboard: [
+    { keys: "Tab, Enter, Space", description: "Reaction pills, reply toggles and the composer Reply button are native controls." },
+  ],
+  accessibility: "Top-level comments form a list; replies are nested with a 1px guide rail, roles and reactions are labelled buttons, and the composer input is labelled Add a comment.",
   related: ["Chat thread", "Avatar", "Card & Surface"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const comments = signal([...INITIAL]);
+}, (_props: ControlPreviewProps): unknown => {
+  const comments = signal<CommentItem[]>([...INITIAL]);
+  const toggleReaction = (commentID: string, emoji: string) => {
+    const toggle = (list?: CommentReaction[]): CommentReaction[] | undefined => {
+      if (!list) return list;
+      return list.map((reaction) => {
+        if (reaction.emoji !== emoji) return reaction;
+        const mine = !reaction.mine;
+        return { ...reaction, mine, count: Math.max(0, reaction.count + (mine ? 1 : -1)) };
+      });
+    };
+    comments.set(
+      comments.get().map((comment) => {
+        if (comment.id === commentID) return { ...comment, reactions: toggle(comment.reactions) };
+        if ((comment.replies || []).some((reply) => reply.id === commentID)) {
+          return {
+            ...comment,
+            replies: (comment.replies || []).map((reply) =>
+              reply.id === commentID ? { ...reply, reactions: toggle(reply.reactions) } : reply
+            ),
+          };
+        }
+        return comment;
+      })
+    );
+  };
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
-      <UIArcCommentThread comments={comments} />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton
-          label="Add comment"
-          text="Add comment"
-          variant="secondary"
-          size="small"
-          onClick={() => {
-            const n = comments.get().length + 1;
-            comments.set(
-              comments.get().concat([{ id: "c" + n, author: "You", time: "now", text: "Looks ready to merge from my side." }])
-            );
-          }}
-        />
-        <UIArcButton label="Reset comments" text="Reset comments" variant="ghost" size="small" onClick={() => comments.set([...INITIAL])} />
-        <Text style={stateStyle}>{() => "comments: " + comments.get().length}</Text>
-      </Row>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <UIArcCommentThread
+        comments={comments}
+        title="Component Review"
+        label="Component Review comments"
+        onReply={(_parentID: string, text: string) => {
+          const n = comments.get().length + 1;
+          comments.set(
+            comments.get().concat([
+              { id: "c" + n, author: "You", time: "now", text },
+            ])
+          );
+        }}
+        onReact={toggleReaction}
+      />
     </Column>
   );
 });

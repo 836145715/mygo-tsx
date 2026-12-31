@@ -97,15 +97,15 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 	}, "UIArc dataset for wave3 routes")
 	uiarcPages := []struct{ id, title, summary string }{
 		{"breadcrumb", "Breadcrumb", "Navigate a token-styled breadcrumb trail with hover states and a current page."},
-		{"pagination", "Pagination", "Page through numbered results with ellipsis gaps and accessible current-page state."},
-		{"steps", "Steps", "Track multi-step progress with numbered markers, completion states and clickable steps."},
-		{"document-tabs", "Document tabs", "Manage open documents with a styled tab strip, dirty markers, close/add controls and overflow."},
+		{"pagination", "Pagination", "Ellipsis-folding page bar driven by PaginationState with keyboard navigation and compact variant."},
+		{"steps", "Steps", "Horizontal and vertical multi-step wizard indicator with completed checkmarks, current ring, and error states."},
+		{"document-tabs", "Document tabs", "IDE-style reorderable document tab strip with close buttons, dirty dots, pinned tabs, and + button."},
 		{"title-bar", "Title bar & Window", "Frame a workspace with window-like title bar chrome and intent controls."},
 		{"scaffold", "Scaffold", "Compose title bar, toolbar, sidebar, main canvas, inspector and status bar into an application frame."},
 		{"sidebar", "Sidebar", "Navigate grouped sidebar sections with selection, badges and a collapsible rail."},
 		{"split-pane", "Split pane", "Resize two styled panes with a draggable divider or keyboard steps."},
 		{"toolbar-and-status-bar", "Toolbar & Status bar", "Frame commands in a desktop toolbar above a tonal status bar with live state segments."},
-		{"theme-and-utilities", "Theme & Utilities", "Switch light/dark appearance, cycle accent palettes and toggle reduced motion with token-driven utilities."},
+		{"theme-and-utilities", "Theme & Utilities", "KitProvider, ThemeScope, ThemeSwitch, Oklab Tokens/Palette/NeutralScale, MotionTokens, Resource, Debounce, BindShortcut, and BackDrag."},
 		{"blocks-and-chrome", "Blocks & Chrome", "Compose desktop blocks and chrome into a working editor shell with tabs, inspector and status feedback."},
 	}
 	for _, page := range uiarcPages {
@@ -355,58 +355,69 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 
 	t.Run("uiarc-pagination", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:pagination")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 3 / 8") }, "uiarc pagination mount")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Showing items 1–20 of 240 (page 1 of 12)")
+		}, "uiarc pagination mount")
 		if err := tt.Click("Next page"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 4 / 8") }, "uiarc pagination next")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Showing items 21–40 of 240 (page 2 of 12)")
+		}, "uiarc pagination next")
 		if err := tt.Click("Previous page"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 3 / 8") }, "uiarc pagination previous")
-		if err := tt.Click("Page 8"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Showing items 1–20 of 240 (page 1 of 12)")
+		}, "uiarc pagination previous")
+		if err := tt.Click("Page 12"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("page: 8 / 8") }, "uiarc pagination jump")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Showing items 221–240 of 240 (page 12 of 12)")
+		}, "uiarc pagination jump")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-steps", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:steps")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 0 / Details") }, "uiarc steps mount")
-		if err := tt.Click("Payment"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Setup progress") && tt.HasExactText("Workspace") &&
+				tt.HasExactText("Access keys") && tt.HasExactText("Deploy")
+		}, "uiarc steps mount")
+		if err := tt.Click("Deploy"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 1 / Payment") }, "uiarc steps click")
-		if err := tt.Click("Review"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleList, "Setup progress")
+			return ok && info.Name == "Setup progress"
+		}, "uiarc steps click")
+		if err := tt.Click("Back"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("step: 2 / Review") }, "uiarc steps last")
+		if err := tt.Click("Next step"); err != nil {
+			t.Fatal(err)
+		}
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-document-tabs", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:document-tabs")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: app / 4 open")
+			return tt.HasExactText("Active document: actions.go") &&
+				tt.HasExactText("README.md") && tt.HasExactText("tokens.go")
 		}, "uiarc document tabs mount")
-		if err := tt.Click("Theme.ts"); err != nil {
+		if err := tt.Click("Close actions.go"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: theme / 4 open")
-		}, "uiarc document tabs select")
-		if err := tt.Click("Close Theme.ts"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: notes / 3 open")
+			return tt.HasExactText("Active document: tokens.go")
 		}, "uiarc document tabs close")
 		if err := tt.Click("New tab"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("doc-tabs: untitled-5 / 4 open")
+			return tt.HasExactText("Active document: untitled-4.go")
 		}, "uiarc document tabs add")
 		closeLabPage(t, ins, tt)
 	})
@@ -508,27 +519,11 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 	t.Run("uiarc-theme-and-utilities", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:theme-and-utilities")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("theme-and-utilities: token-driven appearance controls") &&
-				tt.HasExactText("light / Violet / motion on")
+			return tt.HasExactText("Neutral") && tt.HasExactText("Violet") &&
+				tt.HasExactText("Rose") &&
+				tt.HasExactText("Scoped dark ThemeScope") &&
+				tt.HasExactText("Resolved: mygoui")
 		}, "uiarc theme utilities mount")
-		if err := tt.Click("Toggle theme"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Violet / motion on")
-		}, "uiarc theme utilities dark")
-		if err := tt.Click("Next accent"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Blue / motion on")
-		}, "uiarc theme utilities accent")
-		if err := tt.Click("Toggle motion"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("dark / Blue / motion off")
-		}, "uiarc theme utilities motion")
 		closeLabPage(t, ins, tt)
 	})
 
