@@ -3862,14 +3862,31 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 	add := func(tt *ui.Tester, state string) {
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "otp-input", theme, state)})
 	}
-	firstField := func(tt *ui.Tester) ui.AccessInfo {
-		return requireAccess(t, tt, ui.RoleTextField, "Digit 1")
+	// Reference OTPInput uses MyGo's native OneTimeCodeInput: one
+	// RoleTextField named "Two-factor code" whose Value is the whole code
+	// (bounds 24,24,268,42), with no per-digit accessible nodes. Keep the
+	// deep fixture assertions on that reference semantics; the native
+	// OneTimeCodeInput capability is tracked separately (item 181), so ours
+	// is expected to fail this deep comparison until it lands.
+	otpField := func(tt *ui.Tester) ui.AccessInfo {
+		info := requireAccess(t, tt, ui.RoleTextField, "Two-factor code")
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Digit 1"); ok {
+			t.Errorf("otp-input unexpectedly exposes per-digit slot node: %+v", tt.AccessAll())
+		}
+		return info
+	}
+	expectValue := func(tt *ui.Tester, what, want string) ui.AccessInfo {
+		info := otpField(tt)
+		if info.Value != want {
+			t.Errorf("otp-input %s ARIA = %+v, want value %q", what, info, want)
+		}
+		return info
 	}
 	{
 		ins, tt := h.mount(base)
 		waitAcceptText(t, tt, ins, "code: 482")
 		settleAccept(tt)
-		if info := firstField(tt); info.Disabled || !info.Focusable {
+		if info := expectValue(tt, "default", "482"); info.Disabled || !info.Focusable {
 			t.Errorf("otp-input default ARIA = %+v", info)
 		}
 		add(tt, "default")
@@ -3879,6 +3896,9 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(extra("selected", "empty"))
 		waitAcceptText(t, tt, ins, "code: (empty)")
 		settleAccept(tt)
+		if info := expectValue(tt, "empty", ""); info.Disabled || !info.Focusable {
+			t.Errorf("otp-input empty ARIA = %+v", info)
+		}
 		add(tt, "empty")
 		h.close(ins, tt)
 	}
@@ -3886,6 +3906,9 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(extra("selected", "filled"))
 		waitAcceptText(t, tt, ins, "code: 482910")
 		settleAccept(tt)
+		if info := expectValue(tt, "filled", "482910"); info.Disabled || !info.Focusable {
+			t.Errorf("otp-input filled ARIA = %+v", info)
+		}
 		add(tt, "filled")
 		h.close(ins, tt)
 	}
@@ -3894,6 +3917,9 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		waitAcceptText(t, tt, ins, "code: 12")
 		waitAcceptText(t, tt, ins, "Verification code expired.")
 		settleAccept(tt)
+		if info := expectValue(tt, "invalid", "12"); !info.Invalid || info.Disabled || !info.Focusable {
+			t.Errorf("otp-input invalid ARIA = %+v", info)
+		}
 		add(tt, "invalid")
 		h.close(ins, tt)
 	}
@@ -3901,7 +3927,7 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(map[string]any{"component": "otp-input", "dark": dark, "selected": "disabled", "disabled": true})
 		waitAcceptText(t, tt, ins, "code: 482910")
 		settleAccept(tt)
-		if info := firstField(tt); !info.Disabled {
+		if info := expectValue(tt, "disabled", "482910"); !info.Disabled || info.Focusable {
 			t.Errorf("otp-input disabled ARIA = %+v", info)
 		}
 		add(tt, "disabled")
@@ -3913,8 +3939,8 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		settleAccept(tt)
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if !deepHasFocus(tt) {
-			t.Errorf("otp-input Tab focus failed: %+v", tt.AccessAll())
+		if info := expectValue(tt, "focus-visible", "482"); !info.Focused {
+			t.Errorf("otp-input Tab focus failed: %+v", info)
 		}
 		settleAccept(tt)
 		add(tt, "focus-visible")
@@ -3930,6 +3956,9 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		tt.Frame()
 		waitAcceptText(t, tt, ins, "code: 4")
 		settleAccept(tt)
+		if info := expectValue(tt, "keyboard-type", "4"); !info.Focused {
+			t.Errorf("otp-input keyboard-type focus ARIA = %+v", info)
+		}
 		add(tt, "keyboard-type")
 		h.close(ins, tt)
 	}
@@ -3940,6 +3969,9 @@ func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
 		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("otp-input focus still animating at 1200ms")
+		}
+		if info := expectValue(tt, "focus-motion", "482"); !info.Focused {
+			t.Errorf("otp-input focus-motion ARIA = %+v", info)
 		}
 		h.close(ins, tt)
 	}
