@@ -76,8 +76,16 @@ export function UIArcSegmentedControl(
   const resolvedItem = (): StyleSpec => {
     const base = itemBase();
     if (!itemOverride) return base;
-    const over = resolveStyleSpec(itemOverride);
-    return { ...base, ...over };
+    let raw: unknown = itemOverride;
+    if (typeof itemOverride === "function" && (itemOverride as any).length >= 2) {
+      const item = (props.items || [])[activeIndex()];
+      raw = (itemOverride as any)(
+        { selected: () => true, value: valueNow, select: () => {} },
+        item
+      );
+    }
+    const over = resolveStyleSpec(raw as StyleSpec | (() => StyleSpec) | undefined);
+    return over ? { ...base, ...over } : base;
   };
   const measureIndicator = () => {
     const list = props.items || [];
