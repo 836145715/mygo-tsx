@@ -1089,6 +1089,7 @@ function clickNode(node) {
   __mountComponent(() => UIArcScrubInput({ label: "Opacity", defaultValue: 40, min: 0, max: 100, unit: "%" }));
   const scrubRow = created("Row", (o) => o.props.role === "group");
   assert.ok(scrubRow);
+  assert.equal(scrubRow.props.label, undefined, "root group is unnamed; the editor carries the label");
   const scs = styleOf(scrubRow);
   assert.equal(scs.w, 200);
   assert.equal(scs.minW, 120);
@@ -1100,17 +1101,31 @@ function clickNode(node) {
   assert.equal(scs.hover.borderColor, tk.border);
   assert.equal(scs.focusWithin.borderColor, tk.borderStrong);
   assert.equal(scs.focusWithin.bg, tk.surface);
-  const grip = created("Box", (o) => o.props.role === "slider");
-  assert.ok(grip);
+  const grip = created("Box", (o) => o.props.role === "group" && resolved(o.props.label) === "Adjust Opacity");
+  assert.ok(grip, "grip is a non-focusable labelled group");
+  assert.equal(grip.props.focusable, undefined);
   const gs = styleOf(grip);
   assert.equal(gs.minW, 30);
   assert.equal(gs.pl, 10);
   assert.equal(gs.pr, 6);
   assert.equal(gs.fg, tk.textMuted);
+  assert.equal(gs.hover.fg, tk.foreground);
+  assert.equal(gs.cursor, "ew-resize");
+  const scrubEditor = created("Input", (o) => resolved(o.props.label) === "Opacity");
+  assert.ok(scrubEditor);
+  assert.equal(scrubEditor.props.disabled, undefined, "disabled cascades from the root group");
+  const scrubRange = resolved(scrubEditor.props.range);
+  assert.equal(scrubRange.min, 0);
+  assert.equal(scrubRange.max, 100);
+  assert.equal(scrubRange.now, 40);
+  const unitText = created("Text", (o) => o.props.text === "%");
+  assert.ok(unitText);
+  const unitStyle = styleOf(unitText);
+  assert.equal(unitStyle.fontSize, 12);
+  assert.equal(unitStyle.fg, tk.textMuted);
   const overd = created("Draw");
   assert.ok(overd, "scrub progress fill Draw overlay");
   assert.equal(styleOf(overd).position, "absolute");
-  assert.ok(created("Text", (o) => o.props.text === "%"));
 }
 
 // OTP / InlineEdit / ShortcutRecorder.
@@ -1169,13 +1184,19 @@ function clickNode(node) {
   assert.equal(styleOf(save).bg, tk.foreground);
   assert.equal(styleOf(cancel).w, 26);
   assert.equal(styleOf(cancel).radius, 9999);
-  const panel = created("Row", (o) => styleOf(o).position === "absolute");
+  const panel = created("Row", (o) => styleOf(o).attach !== undefined);
   assert.ok(panel, "actions/error panel is attached as a bottom overlay");
   const panelStyle = styleOf(panel);
-  assert.equal(panelStyle.left, 0);
-  assert.equal(panelStyle.top, 40);
+  assert.deepEqual(panelStyle.attach, { at: "bottomStart", self: "topStart" });
+  assert.equal(panelStyle.top, 4);
+  assert.equal(panelStyle.w, "maxContent");
   assert.equal(panelStyle.bg, tk.surfaceRaised);
   assert.equal(panelStyle.zIndex, 20);
+  assert.equal(propOf(trigger, "valueText") !== undefined, true, "trigger exposes committed value");
+  assert.equal(propOf(save, "keepFocus"), true);
+  assert.equal(propOf(cancel, "keepFocus"), true);
+  assert.equal(propOf(save, "disabled"), undefined, "disabled cascades from the root");
+  assert.equal(propOf(trigger, "disabled"), undefined, "disabled cascades from the root");
 
   // Without showActions no Save/Cancel panel is rendered while editing.
   reset();
@@ -1185,6 +1206,19 @@ function clickNode(node) {
   const bodyTrigger = created("ButtonBase", (o) => resolved(o.props.label) === "Edit body");
   clickNode(bodyTrigger);
   assert.equal(created("ButtonBase", (o) => resolved(o.props.label) === "Save"), undefined);
+
+  // Regression: without editLabel the trigger uses the field label and a
+  // disabled root cascades without per-child disabled props.
+  reset();
+  __mountComponent(() =>
+    UIArcInlineEdit({ label: "Service title", defaultValue: "Edge Gateway v2", disabled: true })
+  );
+  const serviceTrigger = created("ButtonBase", (o) => resolved(o.props.label) === "Service title");
+  assert.ok(serviceTrigger);
+  assert.equal(propOf(serviceTrigger, "disabled"), undefined);
+  const rootColumn = created("Column", (o) => styleOf(o).minW === 0);
+  assert.ok(rootColumn);
+  assert.equal(propOf(rootColumn, "disabled"), true);
 
   reset();
   __mountComponent(() => UIArcShortcutRecorder({ label: "Shortcut", clearable: true }));
@@ -1329,8 +1363,18 @@ function clickNode(node) {
   reset();
   const stars = signal(2);
   __mountComponent(() => UIArcRating({ label: "Rating", value: stars }));
-  const star = created("ButtonBase", (o) => resolved(o.props.label) === "2 stars");
-  assert.ok(star);
+  const root = created("Row", (o) => o.props.role === "slider" && resolved(o.props.label) === "Rating");
+  assert.ok(root, "root is a focusable slider");
+  assert.equal(root.props.focusable, true);
+  const ratingRange = resolved(root.props.range);
+  assert.equal(ratingRange.min, 0);
+  assert.equal(ratingRange.max, 5);
+  assert.equal(ratingRange.now, 2);
+  assert.equal(root.props.step, 1);
+  const starBoxes = allCreated("Box").filter((o) => styleOf(o).w === 32);
+  assert.equal(starBoxes.length, 5, "plain star cells, no button roles");
+  assert.equal(created("ButtonBase"), undefined);
+  const star = starBoxes[1];
   const ss = styleOf(star);
   assert.equal(ss.w, 32);
   assert.equal(ss.h, 32);
@@ -1340,6 +1384,14 @@ function clickNode(node) {
   const starIcon = created("Icon");
   assert.ok(starIcon);
   assert.equal(styleOf(starIcon).w, 24);
+  assert.equal(typeof styleOf(starIcon).fg, "string");
+  const hoverEv = eventFor(star, "pointerenter");
+  const leaveEv = eventFor(star, "pointerleave");
+  assert.ok(hoverEv && leaveEv);
+  __dispatchEvent(hoverEv.cbId, JSON.stringify({ type: "pointer", target: star.id, kind: "enter" }));
+  __flushForTests();
+  __dispatchEvent(leaveEv.cbId, JSON.stringify({ type: "pointer", target: star.id, kind: "leave" }));
+  __flushForTests();
   clickNode(star);
   assert.equal(stars.get(), 0, "clicking current rating resets to 0");
 }
@@ -1620,6 +1672,7 @@ function clickNode(node) {
   __mountComponent(() => UIArcRating({ label: "Rating", value: stars }));
   const root = created("Row", (o) => resolved(o.props.label) === "Rating");
   assert.ok(root);
+  assert.equal(root.props.role, "slider");
   assert.equal(root.props.focusable, true);
   const keyEv = eventFor(root, "keydown");
   assert.ok(keyEv);

@@ -1077,41 +1077,72 @@ function latestProp(node, key) {
 }
 
 {
-  // ScrubInput: text entry, grip keyboard steps and pointer drag deltas.
+  // ScrubInput: text entry, editor Up/Down steps, grip drag pairs (2 DIPs/step)
+  // and cancel rollback; the grip is a non-focusable labelled group.
   reset();
   const value = signal(10);
+  let scrubbing = 0;
   __mountComponent(() =>
     HeadlessScrubInput({
       label: "Opacity",
+      gripLabel: "Adjust Opacity",
       value,
       min: 0,
       max: 100,
       step: 2,
       format: (v) => v + "%",
+      onScrubbingChange: () => scrubbing++,
     })
   );
   const input = created("Input", (o) => resolved(o.props.label) === "Opacity");
   assert.ok(input);
+  assert.equal(resolved(input.props.role), undefined);
   const inputChange = changeEvent(input);
   __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "30" }));
   __flushForTests();
   assert.equal(value.get(), 30);
-  const grip = created("Box", (o) => o.props.role === "slider");
-  assert.ok(grip);
-  const keyEv = eventFor(grip, "keydown");
-  const pointerEv = eventFor(grip, "pointer");
-  assert.ok(keyEv && pointerEv);
-  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: grip.id, key: "right", mods: [] }));
+  const keyEv = eventFor(input, "keydown");
+  assert.ok(keyEv, "editor owns keyboard stepping");
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: input.id, key: "up", mods: [] }));
   __flushForTests();
   assert.equal(value.get(), 32);
-  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "press", windowX: 100 }));
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: input.id, key: "right", mods: [] }));
   __flushForTests();
+  assert.equal(value.get(), 32, "Right stays in the editor as caret navigation");
+  const grip = created("Box", (o) => resolved(o.props.label) === "Adjust Opacity");
+  assert.ok(grip);
+  assert.equal(grip.props.role, "group");
+  assert.equal(grip.props.focusable, undefined);
+  const pointerEv = eventFor(grip, "pointer");
+  assert.ok(pointerEv);
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "press", windowX: 100, button: 0 }));
+  __flushForTests();
+  assert.equal(scrubbing, 1);
   __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "move", windowX: 112 }));
   __flushForTests();
-  assert.equal(value.get(), 36);
-  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "release", windowX: 112 }));
+  assert.equal(value.get(), 44, "12 DIPs at 2 DIPs per 2-step unit adds 12");
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "cancel", windowX: 112 }));
   __flushForTests();
-  assert.equal(value.get(), 36);
+  assert.equal(value.get(), 32, "cancel rolls back to the press value");
+  assert.equal(scrubbing, 2);
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "press", windowX: 100, button: 0 }));
+  __flushForTests();
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "move", windowX: 108 }));
+  __flushForTests();
+  assert.equal(value.get(), 40);
+  __dispatchEvent(pointerEv.cbId, JSON.stringify({ type: "pointer", target: grip.id, kind: "release", windowX: 108 }));
+  __flushForTests();
+  assert.equal(value.get(), 40);
+  assert.equal(scrubbing, 4);
+  // An out-of-range draft is rejected and restored on blur.
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "999" }));
+  __flushForTests();
+  assert.equal(value.get(), 40);
+  const blurEv = eventFor(input, "focuschange");
+  assert.ok(blurEv);
+  __dispatchEvent(blurEv.cbId, JSON.stringify({ type: "focuschange", target: input.id, value: false }));
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.id === input.id && o.key === "value" && resolved(o.value) === "40%"));
 }
 
 {
@@ -1151,6 +1182,55 @@ function latestProp(node, key) {
   assert.ok(cancel);
   clickNode(cancel);
   assert.equal(value.get(), "Q3 plan");
+}
+
+{
+  // InlineEdit regression: default trigger label follows the field label,
+  // Escape cancels, blur commits by default and can cancel on demand; the
+  // committed value rides on valueText and buttons keep focus.
+  reset();
+  const value = signal("Service one");
+  __mountComponent(() =>
+    HeadlessInlineEdit({ label: "Service title", value })
+  );
+  let trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Service title");
+  assert.ok(trigger, "default edit trigger uses the field label");
+  assert.equal(resolved(trigger.props.valueText), "Service one");
+  assert.equal(resolved(trigger.props.disabled), undefined);
+  clickNode(trigger);
+  let input = created("Input", (o) => resolved(o.props.label) === "Service title");
+  assert.ok(input);
+  const inputChange = eventFor(input, "change");
+  __dispatchEvent(inputChange.cbId, JSON.stringify({ type: "change", target: input.id, value: "Draft" }));
+  __flushForTests();
+  const inputKey = eventFor(input, "keydown");
+  assert.ok(inputKey);
+  __dispatchEvent(inputKey.cbId, JSON.stringify({ type: "keydown", target: input.id, key: "Escape", mods: [] }));
+  __flushForTests();
+  assert.equal(value.get(), "Service one", "Escape restores the committed value");
+  trigger = latest("ButtonBase", (o) => resolved(o.props.label) === "Service title");
+  clickNode(trigger);
+  input = latest("Input", (o) => resolved(o.props.label) === "Service title");
+  __dispatchEvent(changeEvent(input).cbId, JSON.stringify({ type: "change", target: input.id, value: "Blur commit" }));
+  __flushForTests();
+  __dispatchEvent(eventFor(input, "focuschange").cbId, JSON.stringify({ type: "focuschange", target: input.id, value: false }));
+  __flushForTests();
+  assert.equal(value.get(), "Blur commit", "blur commits by default");
+  const save = latest("ButtonBase", (o) => resolved(o.props.label) === "Save");
+  assert.ok(save);
+  assert.equal(save.props.keepFocus, true);
+  assert.equal(save.props.disabled, undefined, "disabled cascades from the root");
+  reset();
+  const keep = signal("Keep me");
+  __mountComponent(() =>
+    HeadlessInlineEdit({ label: "Title", value: keep, blurAction: "cancel", defaultEditing: true })
+  );
+  const cancelInput = created("Input", (o) => resolved(o.props.label) === "Title");
+  __dispatchEvent(changeEvent(cancelInput).cbId, JSON.stringify({ type: "change", target: cancelInput.id, value: "Temp" }));
+  __flushForTests();
+  __dispatchEvent(eventFor(cancelInput, "focuschange").cbId, JSON.stringify({ type: "focuschange", target: cancelInput.id, value: false }));
+  __flushForTests();
+  assert.equal(keep.get(), "Keep me", "blurAction cancel discards the draft");
 }
 
 {
@@ -1262,17 +1342,39 @@ function latestProp(node, key) {
 }
 
 {
-  // Rating: select star value, allowClear resets active value to 0.
+  // Rating: one focusable slider root, plain star cells (no button/checkbox
+  // roles), keyboard stepping, and allowClear resetting the active value to 0.
   reset();
   const value = signal(2);
   __mountComponent(() => HeadlessRating({ label: "Rating", value, allowClear: true }));
-  const four = created("ButtonBase", (o) => resolved(o.props.label) === "4 stars");
-  assert.ok(four);
-  clickNode(four);
+  const root = created("Row", (o) => o.props.role === "slider");
+  assert.ok(root, "root is a role=slider with range");
+  assert.equal(resolved(root.props.label), "Rating");
+  assert.equal(root.props.focusable, true);
+  assert.equal(created("ButtonBase"), undefined, "stars do not expose button roles");
+  const stars = ops.filter(
+    (o) => o.op === "createNode" && o.type === "Box" && eventFor(o, "click")
+  );
+  assert.equal(stars.length, 5);
+  const onStarClick = eventFor(stars[3], "click");
+  assert.ok(onStarClick);
+  __dispatchEvent(onStarClick.cbId, JSON.stringify({ type: "click", target: stars[3].id }));
+  __flushForTests();
   assert.equal(value.get(), 4);
-  const fourAgain = created("ButtonBase", (o) => resolved(o.props.label) === "4 stars");
-  clickNode(fourAgain);
-  assert.equal(value.get(), 0);
+  __dispatchEvent(onStarClick.cbId, JSON.stringify({ type: "click", target: stars[3].id }));
+  __flushForTests();
+  assert.equal(value.get(), 0, "clicking the selected star clears it");
+  const keyEv = eventFor(root, "keydown");
+  assert.ok(keyEv);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "End", mods: [] }));
+  __flushForTests();
+  assert.equal(value.get(), 5);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "ArrowLeft", mods: [] }));
+  __flushForTests();
+  assert.equal(value.get(), 4);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "ArrowRight", mods: ["shift"] }));
+  __flushForTests();
+  assert.equal(value.get(), 4, "modified arrows are ignored like the reference");
 }
 
 {
@@ -1455,9 +1557,10 @@ function latestProp(node, key) {
   __mountComponent(() => UIArcDecimalInput({ label: "Price", precision: 2, step: 0.25 }));
   assert.ok(created("Input", (o) => resolved(o.props.label) === "Price"));
   __mountComponent(() => UIArcRating({ label: "Stars", defaultValue: 2 }));
-  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "2 stars"));
+  assert.ok(created("Row", (o) => o.props.role === "slider" && resolved(o.props.label) === "Stars"));
+  assert.equal(created("ButtonBase", (o) => /stars?$/.test(String(resolved(o.props.label) || ""))), undefined);
   __mountComponent(() => UIArcScrubInput({ label: "Opacity", defaultValue: 5 }));
-  assert.ok(created("Box", (o) => o.props.role === "slider"));
+  assert.ok(created("Box", (o) => o.props.role === "group" && resolved(o.props.label) === "Adjust Opacity"));
   __mountComponent(() => UIArcInlineEdit({ label: "Title", defaultValue: "Draft", editLabel: "Edit title" }));
   assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Edit title"));
   __mountComponent(() => UIArcShortcutRecorder({ label: "Shortcut" }));

@@ -1,6 +1,6 @@
-import { Box, Input, Row, Text } from "@mygo-tsx/core";
+import { Box, Input, Row, Text, effect, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { ariaProps, type AriaProps } from "../../shared/aria";
+import type { AriaProps } from "../../shared/aria";
 import { useNumberControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 
@@ -9,6 +9,7 @@ export interface HeadlessScrubInputProps extends AriaProps {
   inputStyle?: StyleSpec | (() => StyleSpec);
   gripStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
+  unitStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   gripLabel?: Reactive<string>;
   value?: Reactive<number>;
@@ -41,94 +42,194 @@ function roundTo(n: number, digits: number): number {
   return Math.round(n * p) / p;
 }
 
+function stepDecimals(step: number): number {
+  const s = String(step);
+  const i = s.indexOf(".");
+  return i >= 0 ? s.slice(i + 1).length : 0;
+}
+
 /**
- * Numeric editor with both direct text entry and a focusable scrub grip.
+ * Numeric scrub field matching mygoui v0.6.0 headless.ScrubInput:
+ * the root is a plain unnamed group, the drag grip is a non-focusable
+ * labelled group (native Scrub semantics, 2 DIPs per step, no focus ring),
+ * and the text editor is the focusable role=textfield control carrying the
+ * label, range and step; the editor's plain Up/Down keys step the value.
  */
 export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown {
-  const ctrl = useNumberControl({
-    value: props.value,
-    defaultValue: props.defaultValue ?? 0,
-    onChange: props.onChange,
-  });
-  const min = () => readReactive(props.min, -Infinity as number) as number;
-  const max = () => readReactive(props.max, Infinity as number) as number;
+  const minRaw = () => readReactive(props.min, -Infinity as number) as number;
+  const maxRaw = () => readReactive(props.max, Infinity as number) as number;
   const step = () => {
     const s = readReactive(props.step, 1) as number;
     return Number.isFinite(s) && s > 0 ? s : 1;
   };
   const decimals = () => {
     if (props.precision !== undefined) return Math.max(0, Math.min(8, props.precision));
-    const m = String(step()).match(/\.(\d+)/);
-    return m ? m[1].length : 0;
+    return Math.min(8, stepDecimals(step()));
+  };
+  const lo = () => {
+    const v = minRaw();
+    if (!Number.isFinite(v)) return v;
+    const p = Math.pow(10, decimals());
+    const r = Math.round(v * p) / p;
+    return r < v ? Math.ceil(v * p) / p : r;
+  };
+  const hi = () => {
+    const v = maxRaw();
+    if (!Number.isFinite(v)) return v;
+    const p = Math.pow(10, decimals());
+    const r = Math.round(v * p) / p;
+    return r > v ? Math.floor(v * p) / p : r;
   };
   const format = (v: number): string => {
     if (props.format) return props.format(v);
-    return String(roundTo(v, decimals()));
+    const d = decimals();
+    if (d >= 0) return (Number.isFinite(v) ? v : 0).toFixed(d);
+    return String(v);
   };
-  const setValue = (next: number) => {
-    const bounded = clampTo(roundTo(next, decimals()), min(), max());
-    if (bounded !== ctrl.read()) ctrl.sync(bounded);
+  const ctrl = useNumberControl({
+    value: props.value,
+    defaultValue: props.defaultValue ?? 0,
+    onChange: props.onChange,
+  });
+  const initial = roundTo(clampTo(ctrl.read(), lo(), hi()), decimals());
+  let shown = initial;
+  const draft = signal(format(initial));
+  let dirty = false;
+  const display = (v: number) => {
+    shown = v;
+    dirty = false;
+    draft.set(format(v));
   };
-  const bump = (steps: number) => setValue(ctrl.read() + steps * step());
-  let dragStartX: number | null = null;
-  let dragStartValue = 0;
-  let scrubbing = false;
-  const setScrubbing = (next: boolean) => {
-    if (scrubbing === next) return;
-    scrubbing = next;
-    if (props.onScrubbingChange) props.onScrubbingChange(next);
-  };
-  const onPointer = (e: EventPayload) => {
-    const kind = String(e.kind || "");
-    if (kind === "press") {
-      dragStartX = Number(e.windowX);
-      dragStartValue = ctrl.read();
-      setScrubbing(true);
-    } else if (kind === "move" && dragStartX !== null) {
-      const delta = Number(e.windowX) - dragStartX;
-      const steps = Math.round(delta / 6);
-      setValue(dragStartValue + steps * step());
-    } else if (kind === "release" || kind === "cancel") {
-      dragStartX = null;
-      setScrubbing(false);
-    }
-  };
-  const onKeyDown = (e: EventPayload) => {
-    const mods = e.mods;
-    if (Array.isArray(mods) && mods.length > 0) return;
-    const key = String(e.key || "").toLowerCase();
-    if (key === "right" || key === "up") bump(1);
-    else if (key === "left" || key === "down") bump(-1);
-    else if (key === "home") setValue(min());
-    else if (key === "end") setValue(max());
+  const fit = (v: number): number => roundTo(clampTo(v, lo(), hi()), decimals());
+  const parseText = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    const v = Number(trimmed);
+    if (!Number.isFinite(v)) return null;
+    if (v !== clampTo(v, lo(), hi())) return null;
+    return fit(v);
   };
   const onText = (raw: string) => {
-    const trimmed = raw.trim();
-    if (trimmed === "" || trimmed === "-" || trimmed === ".") return;
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return;
-    setValue(parsed);
+    draft.set(raw);
+    dirty = true;
+    const v = parseText(raw);
+    if (v !== null) {
+      shown = v;
+      if (v !== ctrl.read()) ctrl.sync(v);
+    }
+  };
+  const settle = () => {
+    if (!dirty) return;
+    if (shown !== ctrl.read()) {
+      display(ctrl.read());
+      return;
+    }
+    const current = ctrl.read();
+    const parsed = parseText(draft.peek());
+    const next = parsed === null ? current : parsed;
+    if (next !== current) ctrl.sync(next);
+    display(next);
+  };
+  effect(() => {
+    const v = ctrl.read();
+    if (v !== shown) display(v);
+  });
+  const isDisabled = (): boolean =>
+    props.disabled === undefined ? false : Boolean(readReactive(props.disabled));
+  const bump = (dir: 1 | -1) => {
+    if (isDisabled()) return;
+    const next = fit(ctrl.read() + dir * step());
+    if (next !== ctrl.read()) ctrl.sync(next);
+    display(next);
+  };
+  const onKeyDown = (e: EventPayload): boolean | void => {
+    const mods = (e as any).mods;
+    if (Array.isArray(mods) && mods.length > 0) return false;
+    const key = String((e as any).key || "").toLowerCase();
+    if (key === "up" || key === "arrowup") {
+      bump(1);
+      return true;
+    }
+    if (key === "down" || key === "arrowdown") {
+      bump(-1);
+      return true;
+    }
+    if (key === "enter") {
+      settle();
+      return false;
+    }
+    return false;
+  };
+
+  // Native Element.Scrub semantics: 2 DIPs per step (Alt x10 finer,
+  // Shift x10 steps), press/release track scrubbing, cancel rolls back.
+  let pressed = false;
+  let lastX = 0;
+  let from = 0;
+  let steps = 0;
+  const onScrubPointer = (e: EventPayload) => {
+    if (isDisabled()) return;
+    const kind = String((e as any).kind || "");
+    if (kind === "press") {
+      const button = (e as any).button;
+      if (button !== undefined && Number(button) !== 0) return;
+      pressed = true;
+      steps = 0;
+      lastX = Number((e as any).windowX) || 0;
+      from = ctrl.read();
+      if (props.onScrubbingChange) props.onScrubbingChange(true);
+      return;
+    }
+    if (kind === "move") {
+      if (!pressed) return;
+      const x = Number((e as any).windowX) || 0;
+      let d = x - lastX;
+      lastX = x;
+      const mods: string[] = Array.isArray((e as any).mods) ? (e as any).mods : [];
+      if (mods.includes("alt")) d = d / 10;
+      let by = step();
+      if (mods.includes("shift")) by *= 10;
+      steps += d / 2;
+      const n = Math.trunc(steps);
+      if (n === 0) return;
+      steps -= n;
+      const next = fit(ctrl.read() + n * by);
+      if (next !== ctrl.read()) ctrl.sync(next);
+      display(next);
+      return;
+    }
+    if (kind === "release") {
+      if (!pressed) return;
+      pressed = false;
+      if (props.onScrubbingChange) props.onScrubbingChange(false);
+      return;
+    }
+    if (kind === "cancel") {
+      if (!pressed) return;
+      pressed = false;
+      const next = fit(from);
+      if (next !== ctrl.read()) ctrl.sync(next);
+      display(next);
+      if (props.onScrubbingChange) props.onScrubbingChange(false);
+    }
   };
   const label = () => strOf(props.label);
-  const gripLabel = () => strOf(props.gripLabel || "Scrub value");
+  const gripLabel = () => strOf(props.gripLabel || (label() ? "Adjust " + label() : "Scrub value"));
+  const hasRange = () =>
+    Number.isFinite(minRaw()) && Number.isFinite(maxRaw()) && lo() <= hi();
   return (
     <Row
-      {...ariaProps(props as Record<string, unknown>)}
       role="group"
-      label={props.label}
       style={props.style}
+      disabled={props.disabled}
       hidden={props.hidden}
     >
       {props.overlay}
       <Box
-        role="slider"
+        role="group"
         label={gripLabel}
-        orientation="horizontal"
-        focusable
-        disabled={props.disabled}
         style={props.gripStyle}
-        onKeyDown={onKeyDown}
-        onPointer={onPointer}
+        onPointer={onScrubPointer}
       >
         {props.handle !== undefined ? (
           props.handle
@@ -137,15 +238,27 @@ export function HeadlessScrubInput(props: HeadlessScrubInputProps = {}): unknown
         )}
       </Box>
       <Input
-        {...ariaProps(props as Record<string, unknown>)}
-        label={label() || "Value"}
-        value={() => format(ctrl.read())}
-        disabled={props.disabled}
+        label={label()}
+        value={() => draft.get()}
+        step={step()}
+        range={
+          hasRange()
+            ? (): { min: number; max: number; now: number } => ({
+                min: lo(),
+                max: hi(),
+                now: ctrl.read(),
+              })
+            : undefined
+        }
         style={props.inputStyle}
         onChange={(e: EventPayload) => onText(e.value === undefined ? "" : String(e.value))}
+        onKeyDown={onKeyDown}
+        onFocusChange={(e: EventPayload) => {
+          if (e.value === false) settle();
+        }}
       />
       {props.unit ? (
-        <Text style={{ noWrap: true, shrink: 0 }}>{props.unit}</Text>
+        <Text style={props.unitStyle || { noWrap: true, shrink: 0 }}>{props.unit}</Text>
       ) : null}
     </Row>
   );

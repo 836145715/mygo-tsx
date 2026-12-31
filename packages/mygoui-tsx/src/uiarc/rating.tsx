@@ -16,7 +16,7 @@ const STAR_PATH = "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1
 const STAR_OUTLINE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${STAR_PATH}"/></svg>`;
 const STAR_SOLID = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${STAR_PATH}"/></svg>`;
 
-/** UIArc rating: 32px r12 stars, 24px icons, hover preview and amber partials. */
+/** UIArc rating: 32px r12 star cells, 24px icons, hover preview and amber partials. */
 export function UIArcRating(props: UIArcRatingProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
@@ -24,8 +24,6 @@ export function UIArcRating(props: UIArcRatingProps = {}): unknown {
       direction: "horizontal",
       align: "center",
       gap: 2,
-      w: "fit",
-      alignSelf: "start",
       shrink: 0,
       disabled: { opacity: 0.5 },
     }),
@@ -40,18 +38,12 @@ export function UIArcRating(props: UIArcRatingProps = {}): unknown {
         justify: "center",
         w: 32,
         h: 32,
-        minW: 32,
-        minH: 32,
-        px: 0,
-        py: 0,
         radius: 12,
         shrink: 0,
-        borderWidth: 0,
-        bg: "#00000000",
         cursor: "pointer",
         hover: { scale: red ? 1 : 1.12 },
         pressed: { scale: red ? 1 : 0.88 },
-        animate: uiarcPoseMotion(red, false),
+        animate: uiarcPoseMotion(red, true),
       };
     },
     props.starStyle
@@ -84,7 +76,8 @@ export function UIArcRating(props: UIArcRatingProps = {}): unknown {
         accessHidden
         style={() => {
           const state = info ? info() : { value: active() ? index : 0, hover: -1 };
-          return { fg: colorFor(index, state) };
+          const red = uiarcReduce(reduce);
+          return { fg: colorFor(index, state), animate: uiarcPoseMotion(red, true) };
         }}
       />
     ));

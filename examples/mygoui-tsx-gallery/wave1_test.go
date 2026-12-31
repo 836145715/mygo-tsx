@@ -30,13 +30,17 @@ func TestComponentLabWave1(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Corner radius") && tt.HasExactText("12") && tt.HasExactText("px")
 		}, "scrub mount")
-		if _, ok := tt.AccessByRole(ui.RoleSlider, "Adjust Corner radius"); !ok {
-			t.Fatalf("scrub grip role missing; access=%v", tt.AccessAll())
+		if info, ok := tt.AccessByRole(ui.RoleGroup, "Adjust Corner radius"); !ok || info.Focusable {
+			t.Fatalf("scrub grip group = %+v ok=%v; access=%v", info, ok, tt.AccessAll())
 		}
-		if err := tt.Focus("Adjust Corner radius"); err != nil {
+		editor, ok := tt.AccessByRole(ui.RoleTextField, "Corner radius")
+		if !ok || !editor.Focusable || editor.Max != 40 || editor.Now != 12 {
+			t.Fatalf("scrub editor = %+v ok=%v; access=%v", editor, ok, tt.AccessAll())
+		}
+		if err := tt.Focus("Corner radius"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyRight)
+		tt.Key(0, ui.KeyUp)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("13") }, "scrub key step")
 		closeLabPage(t, ins, tt)
 	})
@@ -51,7 +55,10 @@ func TestComponentLabWave1(t *testing.T) {
 			_, ok := tt.AccessByRole(ui.RoleTextField, "Inline title")
 			return ok
 		}, "inline edit opened")
-		focusRole(t, tt, ins, ui.RoleTextField, "Inline title")
+		if err := tt.Focus("Inline title"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnd)
 		tt.Type(" v2")
 		if err := tt.Click("Save"); err != nil {
 			t.Fatal(err)
@@ -64,7 +71,10 @@ func TestComponentLabWave1(t *testing.T) {
 			_, ok := tt.AccessByRole(ui.RoleTextField, "Inline title")
 			return ok
 		}, "inline edit reopened")
-		focusRole(t, tt, ins, ui.RoleTextField, "Inline title")
+		if err := tt.Focus("Inline title"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnd)
 		tt.Type("!")
 		if err := tt.Click("Cancel"); err != nil {
 			t.Fatal(err)
@@ -297,10 +307,22 @@ func TestComponentLabWave1(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Product rating") && tt.HasExactText("4 / 5")
 		}, "rating mount")
-		clickAccess(t, tt, ins, ui.RoleButton, "5 stars")
+		root, ok := tt.AccessByRole(ui.RoleSlider, "Product rating")
+		if !ok || !root.Focusable || root.Min != 0 || root.Max != 5 || root.Now != 4 {
+			t.Fatalf("rating slider = %+v ok=%v; access=%v", root, ok, tt.AccessAll())
+		}
+		starPoint := func(index int) ui.Point {
+			return ui.Point{X: root.Bounds.X + float32(index-1)*34 + 16, Y: root.Bounds.Y + root.Bounds.H/2}
+		}
+		tt.ClickAt(starPoint(5))
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("5 / 5") }, "rating select 5")
-		clickAccess(t, tt, ins, ui.RoleButton, "2 stars")
+		tt.ClickAt(starPoint(2))
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("2 / 5") }, "rating select 2")
+		if err := tt.Focus("Product rating"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnd)
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("5 / 5") }, "rating key end")
 		closeLabPage(t, ins, tt)
 	})
 

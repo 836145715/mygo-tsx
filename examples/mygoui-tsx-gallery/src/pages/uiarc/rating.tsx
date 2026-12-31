@@ -20,8 +20,9 @@ export default defineControlPage({
   ],
   keyboard: [
     { keys: "Arrow keys", description: "Decrease or increase star rating." },
+    { keys: "Home / End", description: "Clear the rating or set it to maximum." },
   ],
-  accessibility: "Stars are labelled \"N stars\" inside a named group; selection is expressed through checked state.",
+  accessibility: "One focusable role=slider row carries the label, range, value and step; star cells are pointer-hit visuals only.",
   related: ["Slider", "Radio cards", "Meter"],
 }, (_props: ControlPreviewProps): unknown => {
   const rating = signal(4);
