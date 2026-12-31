@@ -1352,8 +1352,8 @@ function clickNode(node) {
   __flushForTests();
   assert.deepEqual(files.get(), ["/init.txt", "/dropped/b.pdf"]);
   assert.ok(added.includes("/dropped/b.pdf"));
-  const browse = created("ButtonBase", (o) => resolved(o.props.label) === "Browse files");
-  assert.ok(browse);
+  const browse = created("ButtonBase", (o) => resolved(o.props.label) === "Files");
+  assert.ok(browse, "dropzone button uses the visible label as its accessible name");
   clickNode(browse);
   assert.ok(hostCalls.some((c) => c.name === "pickFiles"));
   assert.deepEqual(files.get(), ["/init.txt", "/dropped/b.pdf", "/picked/a.png"]);
@@ -1363,6 +1363,33 @@ function clickNode(node) {
   assert.equal(zone.minH, 96);
   assert.equal(zone.py, 24);
   assert.equal(zone.px, 20);
+
+  // Reference button name is the visible label; hidden-list dropped state
+  // does not keep preview chips for attached paths.
+  reset();
+  __setHostCapabilities({ available: true, fileDrop: true });
+  const dropped = signal([]);
+  __mountComponent(() =>
+    UIArcFileDropzone({
+      label: "Drop files or click to browse",
+      files: dropped,
+      showList: false,
+    })
+  );
+  const namedZone = created(
+    "ButtonBase",
+    (o) => resolved(o.props.label) === "Drop files or click to browse"
+  );
+  assert.ok(namedZone, "dropzone button uses label as accessible name");
+  const dropHandler = hostFileDropSubscriptions[0];
+  __dispatchEvent(dropHandler, JSON.stringify({ paths: ["/tmp/a", "/tmp/b"] }));
+  __flushForTests();
+  assert.deepEqual(dropped.get(), ["/tmp/a", "/tmp/b"]);
+  assert.equal(
+    created("Text", (o) => o.props.text === "a" || o.props.text === "b"),
+    undefined,
+    "attached files are not rendered as drag-preview chips"
+  );
 }
 
 // FileUpload composes FileDropzone + queue rows, not a separate browse button.

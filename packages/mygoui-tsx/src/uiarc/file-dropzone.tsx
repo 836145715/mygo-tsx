@@ -121,7 +121,7 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
     if (custom) return custom;
     return strOf(props.hint) || "Drag & drop files here, or click to browse";
   };
-  const browseLabel = (): string => strOf(props.browseLabel || "Browse files");
+  const browseLabel = (): string => strOf(props.browseLabel || props.label || "Files");
   const emptyLabel = (): string => strOf(props.emptyLabel || "No files attached");
   const clearLabel = (): string => strOf(props.clearLabel || "Clear files");
   const showList = props.showList !== false;
@@ -181,7 +181,6 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
         position: "relative",
         overflow: "clip",
         shrink: 0,
-        w: "fill",
         minH: 96,
         py: 24,
         px: 20,
@@ -296,7 +295,7 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
             <Text style={hintStyle}>{hint}</Text>
           </Column>
         </Column>
-        <Show when={() => files().length > 0}>
+        <Show when={() => showList && files().length > 0}>
           <Row style={previewRowStyle}>
             <For each={() => files().slice(0, 3)} key={(file, index) => file + ":" + index}>
               {(file: string) => (
