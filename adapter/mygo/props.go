@@ -181,6 +181,9 @@ func (a *Adapter) applyPropRev(rec *NodeRecord, key string, value any, rev uint6
 	if handled, err := a.applyPrimitiveProp(rec, key, value, rev, fail); handled {
 		return err
 	}
+	if handled, err := a.applyCommonCapabilityProp(rec, key, value, fail); handled {
+		return err
+	}
 	if handled, err := a.applyCollectionProp(rec, key, value, fail); handled {
 		return err
 	}

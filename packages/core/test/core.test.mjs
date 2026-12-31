@@ -52,6 +52,7 @@ import {
   PopoverBase,
   Overlay,
   Popup,
+  Portal,
   Dialog,
   DialogBase,
   Menu,
@@ -67,6 +68,14 @@ import {
   defineDevState,
   createRef,
   ref,
+  measureText,
+  buildVirtualOffsets,
+  virtualRange,
+  virtualGridRange,
+  virtualScrollToIndex,
+  projectVelocity,
+  rubberBand,
+  nearestPoint,
   __mountComponent,
   __dispatchEvent,
   __mygo_export_dev_state,
@@ -87,6 +96,10 @@ import {
   scrollMetricsCalls,
   __setNextBounds,
   __setNextScrollMetrics,
+  measureTextCalls,
+  __setNextMeasureText,
+  inputSelectionCalls,
+  __setNextInputSelection,
   __resetBridge,
 } from "./bridge-stub.mjs";
 import { runHmrTests } from "./hmr.test.mjs";
@@ -1754,6 +1767,125 @@ function reset() {
   __flushForTests();
   assert.equal(overlayRef.current.isOpen(), false);
   assert.deepEqual(changes, [true, false]);
+}
+
+// Text measurement, input selection/editing, virtual layout helpers, gesture
+// math and the Portal host descriptor.
+{
+  reset();
+  __setNextMeasureText({ width: 42, height: 18, lineCount: 2, truncated: false, lines: [
+    { x: 0, y: 0, width: 42, height: 9, baseline: 7, ascent: 7, descent: 2, start: 0, end: 3 },
+    { x: 0, y: 9, width: 20, height: 9, baseline: 16, ascent: 7, descent: 2, start: 3, end: 6 },
+  ] });
+  const m = measureText("abc def", { style: { fontSize: 14 }, maxWidth: 50 });
+  assert.equal(m.width, 42);
+  assert.equal(m.lineCount, 2);
+  assert.equal(m.lines.length, 2);
+  assert.equal(measureTextCalls.length, 1);
+  assert.equal(measureTextCalls[0].text, "abc def");
+  assert.equal(measureTextCalls[0].maxWidth, 50);
+  assert.ok(measureTextCalls[0].style.includes("\"fontSize\":14"));
+  // Cached identical query does not call the bridge again.
+  const m2 = measureText("abc def", { style: { fontSize: 14 }, maxWidth: 50 });
+  assert.equal(m2.width, 42);
+  assert.equal(measureTextCalls.length, 1);
+  // Mutating returned lines must not corrupt the cache.
+  m2.lines[0].width = 999;
+  assert.equal(measureText("abc def", { style: { fontSize: 14 }, maxWidth: 50 }).lines[0].width, 42);
+}
+
+{
+  reset();
+  __setNextInputSelection({ valid: true, start: 2, end: 4 });
+  const inputRef = createRef();
+  function App() {
+    return Input({ ref: inputRef, label: "name" });
+  }
+  __mountComponent(App);
+  const input = ops.find((o) => o.op === "createNode" && o.type === "Input");
+  assert.ok(input);
+  assert.deepEqual(inputRef.current.getSelection(), { start: 2, end: 4 });
+  inputRef.current.setSelection(1, 3);
+  inputRef.current.setCaret(5);
+  inputRef.current.selectAll();
+  inputRef.current.replaceText(0, 2, "Hi");
+  inputRef.current.insertText("!");
+  assert.deepEqual(inputSelectionCalls, [
+    { kind: "get", id: input.id },
+    { kind: "set", id: input.id, start: 1, end: 3 },
+    { kind: "set", id: input.id, start: 5, end: 5 },
+    { kind: "all", id: input.id },
+    { kind: "replace", id: input.id, start: 0, end: 2, text: "Hi" },
+    { kind: "insert", id: input.id, text: "!" },
+  ]);
+  __setNextInputSelection({ valid: false, start: 0, end: 0 });
+  assert.equal(inputRef.current.getSelection(), null);
+}
+
+{
+  // Virtual layout helpers.
+  const fixed = buildVirtualOffsets(5, 20);
+  assert.equal(fixed.total, 100);
+  assert.deepEqual(fixed.offsets, [0, 20, 40, 60, 80, 100]);
+  const r = virtualRange({ offset: 50, viewport: 40, count: 5, itemSize: 20, overscan: 1 });
+  assert.equal(r.visibleStart, 2);
+  assert.equal(r.visibleEnd, 5);
+  assert.equal(r.start, 1);
+  assert.equal(r.end, 5);
+  assert.equal(r.top, 20);
+  assert.equal(r.bottom, 0);
+  assert.equal(r.maxOffset, 60);
+  const varOffsets = buildVirtualOffsets(4, (i) => 10 + i * 10);
+  assert.deepEqual(varOffsets.offsets, [0, 10, 30, 60, 100]);
+  const rv = virtualRange({ offset: 35, viewport: 30, count: 4, offsets: varOffsets.offsets, overscan: 0 });
+  assert.equal(rv.visibleStart, 2);
+  assert.equal(rv.visibleEnd, 4);
+  const grid = virtualGridRange({ offset: 50, viewport: 100, itemCount: 23, columns: 3, rowHeight: 50, overscan: 1 });
+  assert.equal(grid.totalRows, 8);
+  assert.equal(grid.startRow, 0);
+  assert.equal(grid.endRow, 4);
+  assert.equal(grid.startIndex, 0);
+  assert.equal(grid.endIndex, 12);
+  assert.equal(grid.top, 0);
+  assert.equal(grid.bottom, 200);
+  assert.equal(virtualScrollToIndex(3, { count: 10, viewport: 100, itemSize: 50, align: "center" }), 125);
+  assert.equal(virtualScrollToIndex(3, { count: 10, viewport: 100, itemSize: 50, align: "start" }), 150);
+  assert.equal(virtualScrollToIndex(3, { count: 10, viewport: 100, itemSize: 50, align: "end" }), 100);
+  assert.equal(virtualScrollToIndex(1, { count: 10, viewport: 100, itemSize: 50, align: "nearest", currentOffset: 80 }), 50);
+  assert.equal(virtualScrollToIndex(1, { count: 10, viewport: 100, itemSize: 50, align: "nearest", currentOffset: 200 }), 50);
+}
+
+{
+  // Gesture math helpers.
+  assert.ok(Math.abs(projectVelocity(100, 1000) - (100 + (1 * 0.998) / 0.002)) < 1e-6);
+  assert.equal(projectVelocity(5, 0), 5);
+  const lo = rubberBand(0, 0, 100, 100);
+  const over = rubberBand(-50, 0, 100, 100);
+  assert.equal(lo, 0);
+  assert.ok(over > -50 && over < 0);
+  assert.equal(rubberBand(40, 0, 100, 100), 40);
+  const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }];
+  assert.deepEqual(nearestPoint({ x: 8, y: 1 }, pts), { x: 10, y: 0 });
+  assert.equal(nearestPoint({ x: 8, y: 1 }, []), null);
+}
+
+{
+  reset();
+  function App() {
+    return Portal({ defaultOpen: true, modal: true, label: "portal-panel", children: Text({ text: "portal-body" }) });
+  }
+  __mountComponent(App);
+  const node = ops.find((o) => o.op === "createNode" && o.type === "Portal");
+  assert.ok(node, "Portal host node created");
+  assert.equal(node.props.defaultOpen, undefined);
+  assert.equal(node.props.open, true);
+  assert.equal(node.props.modal, true);
+  assert.ok(node.dynamic.includes("open"));
+  assert.equal(typeof node.props.onChange, "undefined");
+  // No onChange host prop is serialized; it is consumed into a callback id.
+  assert.ok(ops.some((o) => o.op === "addEvent" && o.event === "change" && o.id === node.id));
+  const body = ops.find((o) => o.op === "createNode" && o.type === "Text" && o.props.text === "portal-body");
+  assert.ok(body);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

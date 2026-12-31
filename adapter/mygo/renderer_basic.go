@@ -58,6 +58,11 @@ func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Eleme
 			el = el.ScrollbarStyle(style)
 		}
 	}
+	if raw, ok := rec.props["scrollSnap"]; ok {
+		if mode, err := parseScrollSnap(raw); err == nil && mode != 0 {
+			el = el.ScrollSnap(mode)
+		}
+	}
 	st := ui.NewScrollState()
 	el = el.TrackScroll(st)
 	a.attachScrollView(rec, el, st)
@@ -136,6 +141,9 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 		}
 		ta.OnChange(dispatch)
 		ta.OnSubmit(submit)
+		rec.inputSel = func() (int, int) { return ta.TextSelection() }
+		rec.inputSetSel = func(start, end int) { ta.SetTextSelection(start, end) }
+		rec.inputReplace = func(start, end int, s string) { ta.ReplaceText(start, end, s) }
 		el := a.common(rec, ta.Element)
 		return el
 	}
@@ -159,6 +167,9 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 	}
 	ti.OnChange(dispatch)
 	ti.OnSubmit(submit)
+	rec.inputSel = func() (int, int) { return ti.TextSelection() }
+	rec.inputSetSel = func(start, end int) { ti.SetTextSelection(start, end) }
+	rec.inputReplace = func(start, end int, s string) { ti.ReplaceText(start, end, s) }
 	el := a.common(rec, ti.Element)
 	return el
 }

@@ -32,6 +32,33 @@ export interface NativeEventProps {
   onPointerEnter?: (event: EventPayload) => void;
   /** Pointer left the element (payload kind "leave"). */
   onPointerLeave?: (event: EventPayload) => void;
+  /**
+   * Observe key releases while focused (payload: { key, mods, repeat }).
+   * Return true or call event.preventDefault()/event.consume() to consume
+   * the key-up so ancestor handlers do not process it.
+   */
+  onKeyUp?: (event: EventPayload) => boolean | void;
+  /** Observe pointer/finger press state changes (payload value: true on press down, false on release). */
+  onPress?: (event: EventPayload<boolean>) => void;
+  /** Observe a press outside this element (dismiss custom overlays/menus). */
+  onPressOutside?: (event: EventPayload) => void;
+  /** Observe a press inside this element (dismiss custom overlays/menus on inside press). */
+  onPressInside?: (event: EventPayload) => void;
+  /** Fired when the pointer/finger holds the element still for the native long-press delay. */
+  onLongPress?: (event: EventPayload) => void;
+  /** Two-finger/touchpad pinch or rotate gesture (payload: {x, y, scale, rotation}); scale is relative to the previous step. */
+  onPinch?: (event: EventPayload) => void;
+  /**
+   * Observe wheel/touchpad scrolling over the node (payload: {dx, dy, precise, momentum, phase, mods}).
+   * Return true or call preventDefault()/consume() to take the scroll so native scroll containers skip it.
+   */
+  onWheel?: (event: EventPayload) => boolean | void;
+  /** Observe draggable drag state (payload value: true while dragging). */
+  onDragging?: (event: EventPayload<boolean>) => void;
+  /** Draggable released (payload velocity: {x, y} DIPs/s, usable with projectVelocity()). */
+  onDragEnd?: (event: EventPayload) => void;
+  /** Draggable came to rest (payload offset: {x, y} DIPs). */
+  onSettle?: (event: EventPayload) => void;
   /** Observe focus true/false transitions. */
   onFocusChange?: (event: EventPayload) => void;
 }

@@ -33,6 +33,12 @@ type bridgeSyncContract interface {
 	hostScrollTo(args []any) (any, error)
 	hostScrollBy(args []any) (any, error)
 	hostScrollMetrics(args []any) (any, error)
+	hostMeasureText(args []any) (any, error)
+	hostInputSelection(args []any) (any, error)
+	hostInputSetSelection(args []any) (any, error)
+	hostInputSelectAll(args []any) (any, error)
+	hostInputReplaceText(args []any) (any, error)
+	hostInputInsertText(args []any) (any, error)
 	hostCapabilities(args []any) (any, error)
 	hostWindowState(args []any) (any, error)
 	hostSubscribeWindowState(args []any) (any, error)
@@ -85,6 +91,12 @@ var bridgeContractSyncMethods = []string{
 	"scrollTo",
 	"scrollBy",
 	"scrollMetrics",
+	"measureText",
+	"inputSelection",
+	"inputSetSelection",
+	"inputSelectAll",
+	"inputReplaceText",
+	"inputInsertText",
 	"hostCapabilities",
 	"hostWindowState",
 	"hostSubscribeWindowState",

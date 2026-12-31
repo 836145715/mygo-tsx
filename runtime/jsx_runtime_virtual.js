@@ -399,8 +399,16 @@ import {
   scrollIntoView as bridgeScrollIntoView,
   scrollTo as bridgeScrollTo,
   scrollBy as bridgeScrollBy,
-  scrollMetrics as bridgeScrollMetrics
+  scrollMetrics as bridgeScrollMetrics,
+  inputSelection as bridgeInputSelection,
+  inputSetSelection as bridgeInputSetSelection,
+  inputSelectAll as bridgeInputSelectAll,
+  inputReplaceText as bridgeInputReplaceText,
+  inputInsertText as bridgeInputInsertText
 } from "__mygo_bridge";
+
+// packages/core/src/measure.ts
+import { measureText as bridgeMeasureText } from "__mygo_bridge";
 
 // packages/core/src/style-sites.ts
 import { hmrValidateStyle } from "__mygo_bridge";

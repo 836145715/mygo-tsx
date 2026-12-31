@@ -137,6 +137,12 @@ type Adapter struct {
 	scrollMu      sync.Mutex
 	scrollMetrics map[uint32]adapterScrollMetrics
 
+	// Input selection cache for NodeHandle.getSelection(): snapshotted on
+	// the UI thread in AfterFrame for watched input nodes only.
+	inputMu       sync.Mutex
+	inputSel      map[uint32]adapterInputSelection
+	inputSelWatch map[uint32]bool
+
 	// Generic host action state (see host_actions.go).
 	hostBound      bool // UI thread only
 	hostMu         sync.Mutex
@@ -176,6 +182,8 @@ func NewAdapter(opts Options) *Adapter {
 		bounds:           make(map[uint32]adapterBounds),
 		boundsWatch:      make(map[uint32]bool),
 		scrollMetrics:    make(map[uint32]adapterScrollMetrics),
+		inputSel:         make(map[uint32]adapterInputSelection),
+		inputSelWatch:    make(map[uint32]bool),
 		auxStyleSeq:      1 << 24,
 		rootReady:        ui.NewSignal(false),
 		errorText:        ui.NewSignal(""),
@@ -549,7 +557,7 @@ func (a *Adapter) isBuiltin(typ string) bool {
 		"CheckboxBase", "SwitchBase", "ToggleBase", "RadioGroup", "RadioBase", "Slider", "RangeSlider",
 		"Svg", "Canvas", "ShaderBox", "Draw", "Spinner",
 		"Badge", "Divider", "Progress",
-		"Popover", "PopoverBase", "Overlay", "OverlayTrigger", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
+		"Popover", "PopoverBase", "Overlay", "OverlayTrigger", "Portal", "Dialog", "DialogBase", "Menu", "Toast", "Shortcut",
 		"ButtonBase", "ThemeProvider":
 		return true
 	}

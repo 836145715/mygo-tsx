@@ -14,6 +14,7 @@ func (a *Adapter) installBoundsHook() {
 	a.boundsHook = true
 	ui.AfterFrame(func() {
 		a.snapshotBounds()
+		a.snapshotInputSelection()
 	})
 }
 

@@ -205,12 +205,31 @@ func asLength(v any) (s.Length, error) {
 		case "maxContent":
 			return s.MaxContent, nil
 		default:
-			return 0, fmt.Errorf("unknown length %q (want a number or fill, fit, auto, minContent, maxContent)", str)
+			return 0, fmt.Errorf("unknown length %q (want a number, { percent }, or fill, fit, auto, minContent, maxContent)", str)
 		}
+	}
+	if m, ok := v.(map[string]any); ok {
+		for k := range m {
+			if k != "percent" {
+				return 0, fmt.Errorf("unknown length property %q (want { percent: number })", k)
+			}
+		}
+		raw, ok := m["percent"]
+		if !ok {
+			return 0, fmt.Errorf("length object expects percent")
+		}
+		f, ok := propFloatAny(raw)
+		if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, fmt.Errorf("percent expects a finite number, got %v", raw)
+		}
+		return s.Percent(float32(f)), nil
 	}
 	f, err := asFloat(v)
 	if err != nil {
 		return 0, err
+	}
+	if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
+		return 0, fmt.Errorf("length must be finite, got %v", v)
 	}
 	return s.Length(f), nil
 }

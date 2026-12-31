@@ -204,6 +204,10 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 		a.shaderLive.Add(-1)
 	}
 	rec.shaderCompiled = nil
+	rec.dragSignal = nil
+	rec.inputSel = nil
+	rec.inputSetSel = nil
+	rec.inputReplace = nil
 	for i := len(rec.disposers) - 1; i >= 0; i-- {
 		safeCall(rec.disposers[i])
 	}
@@ -244,6 +248,7 @@ func (a *Adapter) Cleanup() {
 	a.pendingRelations = make(map[uint32][]pendingRelation)
 	a.resetBounds()
 	a.resetScrollMetrics()
+	a.resetInputSelection()
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {

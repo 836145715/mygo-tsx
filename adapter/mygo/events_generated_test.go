@@ -36,6 +36,16 @@ var nativeEventCases = []nativeEventCase{
 	{name: "pointermove", prop: "onPointerMove", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"move\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":11.5,\"windowY\":13.5,\"x\":11.5,\"y\":13.5}"},
 	{name: "pointerenter", prop: "onPointerEnter", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"enter\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}"},
 	{name: "pointerleave", prop: "onPointerLeave", transport: "addEvent", payloadType: "PointerEventPayload", consumption: "async", payloadJSON: "{\"button\":0,\"clicks\":0,\"kind\":\"leave\",\"mods\":[],\"target\":1,\"type\":\"pointer\",\"windowX\":0,\"windowY\":0,\"x\":0,\"y\":0}"},
+	{name: "keyup", prop: "onKeyUp", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[],\"repeat\":false,\"target\":1,\"type\":\"keyup\"}", sync: true},
+	{name: "press", prop: "onPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"press\",\"value\":true}"},
+	{name: "pressoutside", prop: "onPressOutside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressoutside\"}"},
+	{name: "pressinside", prop: "onPressInside", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"pressinside\"}"},
+	{name: "longpress", prop: "onLongPress", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"longpress\"}"},
+	{name: "pinch", prop: "onPinch", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"rotation\":0,\"scale\":1.1,\"target\":1,\"type\":\"pinch\",\"x\":10,\"y\":10}"},
+	{name: "wheel", prop: "onWheel", transport: "addEvent", payloadType: "BaseEvent", consumption: "syncResult", payloadJSON: "{\"dx\":0,\"dy\":-20,\"mods\":[],\"momentum\":false,\"phase\":\"\",\"precise\":false,\"target\":1,\"type\":\"wheel\"}", sync: true},
+	{name: "dragging", prop: "onDragging", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"dragging\",\"value\":true}"},
+	{name: "dragend", prop: "onDragEnd", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"dragend\",\"velocity\":{\"x\":0,\"y\":0}}"},
+	{name: "settle", prop: "onSettle", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"offset\":{\"x\":0,\"y\":0},\"target\":1,\"type\":\"settle\"}"},
 	{name: "focuschange", prop: "onFocusChange", transport: "addEvent", payloadType: "FocusChangeEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"focuschange\",\"value\":true}"},
 	{name: "activate", prop: "onActivate", transport: "addEvent", payloadType: "ActivateEvent", consumption: "async", payloadJSON: "{\"target\":1,\"text\":\"Row 1\",\"type\":\"activate\",\"value\":\"row-1\"}"},
 	{name: "select", prop: "onSelect", transport: "addEvent", payloadType: "SelectEvent", consumption: "async", payloadJSON: "{\"label\":\"Open\",\"target\":1,\"type\":\"select\",\"value\":\"open\"}"},
@@ -147,6 +157,36 @@ func TestNativeEventsGeneratedMetadata(t *testing.T) {
 	}
 	if nativeEventPointerleave != "pointerleave" {
 		t.Fatalf("generated event constant nativeEventPointerleave = %q", nativeEventPointerleave)
+	}
+	if nativeEventKeyup != "keyup" {
+		t.Fatalf("generated event constant nativeEventKeyup = %q", nativeEventKeyup)
+	}
+	if nativeEventPress != "press" {
+		t.Fatalf("generated event constant nativeEventPress = %q", nativeEventPress)
+	}
+	if nativeEventPressoutside != "pressoutside" {
+		t.Fatalf("generated event constant nativeEventPressoutside = %q", nativeEventPressoutside)
+	}
+	if nativeEventPressinside != "pressinside" {
+		t.Fatalf("generated event constant nativeEventPressinside = %q", nativeEventPressinside)
+	}
+	if nativeEventLongpress != "longpress" {
+		t.Fatalf("generated event constant nativeEventLongpress = %q", nativeEventLongpress)
+	}
+	if nativeEventPinch != "pinch" {
+		t.Fatalf("generated event constant nativeEventPinch = %q", nativeEventPinch)
+	}
+	if nativeEventWheel != "wheel" {
+		t.Fatalf("generated event constant nativeEventWheel = %q", nativeEventWheel)
+	}
+	if nativeEventDragging != "dragging" {
+		t.Fatalf("generated event constant nativeEventDragging = %q", nativeEventDragging)
+	}
+	if nativeEventDragend != "dragend" {
+		t.Fatalf("generated event constant nativeEventDragend = %q", nativeEventDragend)
+	}
+	if nativeEventSettle != "settle" {
+		t.Fatalf("generated event constant nativeEventSettle = %q", nativeEventSettle)
 	}
 	if nativeEventFocuschange != "focuschange" {
 		t.Fatalf("generated event constant nativeEventFocuschange = %q", nativeEventFocuschange)

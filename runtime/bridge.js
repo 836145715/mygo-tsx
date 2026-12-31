@@ -129,6 +129,34 @@ export function scrollMetrics(id) {
   return host.scrollMetrics(Number(id));
 }
 
+export function measureText(text, style, maxWidth) {
+  return host.measureText(
+    String(text),
+    style === undefined || style === null ? "" : String(style),
+    maxWidth === undefined || maxWidth === null ? 0 : Number(maxWidth)
+  );
+}
+
+export function inputSelection(id) {
+  return host.inputSelection(Number(id));
+}
+
+export function inputSetSelection(id, start, end) {
+  host.inputSetSelection(Number(id), Number(start), Number(end));
+}
+
+export function inputSelectAll(id) {
+  host.inputSelectAll(Number(id));
+}
+
+export function inputReplaceText(id, start, end, text) {
+  host.inputReplaceText(Number(id), Number(start), Number(end), String(text));
+}
+
+export function inputInsertText(id, text) {
+  host.inputInsertText(Number(id), String(text));
+}
+
 // Generic host actions: capabilities and reactive window/file-drop
 // subscriptions are synchronous bridge calls; OS/async actions return
 // Promises created by the Go runtime's AsyncHostFunc plumbing.

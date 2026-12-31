@@ -23,7 +23,15 @@
     "invalid",
     "range",
     "valueText",
-    "step"
+    "step",
+    "contentTransition",
+    "keepFocus",
+    "tabStop",
+    "busy",
+    "passThrough",
+    "draggable",
+    "dragOffset",
+    "highlightText"
   ],
   "controlled": [
     "value",
@@ -1188,6 +1196,127 @@
       "validation": "boolean",
       "valid": true,
       "invalid": "yes"
+    },
+    {
+      "name": "contentTransition",
+      "ts": "boolean | ContentTransitionSpec",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseContentTransition",
+      "binding": "applyCommon -> Element.ContentTransition (Text/RichText/Icon/Image native morph/numeric/fade)",
+      "mygoAPI": "Element.ContentTransition(ui.ContentTransition)",
+      "validation": "contentTransitionSpec",
+      "valid": {"numeric": true, "morph": true, "animation": {"duration": 200}},
+      "invalid": {"bogus": true}
+    },
+    {
+      "name": "keepFocus",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.KeepFocus()",
+      "mygoAPI": "Element.KeepFocus()",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "tabStop",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.TabStop(bool)",
+      "mygoAPI": "Element.TabStop(bool)",
+      "validation": "boolean",
+      "valid": false,
+      "invalid": "yes"
+    },
+    {
+      "name": "busy",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.Busy(bool)",
+      "mygoAPI": "Element.Busy(bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "passThrough",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.PassThrough(bool)",
+      "mygoAPI": "Element.PassThrough(bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "draggable",
+      "ts": "boolean | DraggableSpec",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseDraggableSpec",
+      "binding": "applyCommon -> Element.Draggable(dragOffset signal, ui.DraggableOptions); native drag events",
+      "mygoAPI": "Element.Draggable(*Signal[Point], ui.DraggableOptions)",
+      "validation": "draggableSpec",
+      "valid": true,
+      "invalid": "left"
+    },
+    {
+      "name": "dragOffset",
+      "ts": "Reactive<{x: number; y: number}>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "draggable offset signal watched for JS writes ({x, y})",
+      "mygoAPI": "Signal.Set(ui.Point)",
+      "validation": "pointObject",
+      "valid": {"x": 0, "y": 0},
+      "invalid": "left"
+    },
+    {
+      "name": "scrollSnap",
+      "ts": "Reactive<\"none\" | \"mandatory\" | \"proximity\" | \"paged\">",
+      "kind": "customHandler",
+      "handler": "applyScrollProp / parseScrollSnap",
+      "binding": "buildScrollViewNode / applyProp -> Element.ScrollSnap(style.Snap*)",
+      "mygoAPI": "Element.ScrollSnap",
+      "validation": "scrollSnap",
+      "valid": "paged",
+      "invalid": "bogus"
+    },
+    {
+      "name": "dismissOnEscape",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp dismissOnEscape (Portal layer escape shortcut; default true)",
+      "mygoAPI": "Element.OverlayShortcut(0, ui.KeyEscape, ...)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "dismissOnOutside",
+      "ts": "boolean",
+      "kind": "directProp",
+      "handler": "applyOverlayProp",
+      "binding": "storeOverlayProp dismissOnOutside (Portal panel OnPressOutside/backdrop)",
+      "mygoAPI": "Element.OnPressOutside",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "highlightText",
+      "ts": "HighlightTextSpec | (() => HighlightTextSpec)",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseHighlightText",
+      "binding": "applyCommon -> Element.HighlightText(&ui.TextHighlight{Terms, Current, Color, CurrentColor})",
+      "mygoAPI": "Element.HighlightText(*ui.TextHighlight)",
+      "validation": "highlightTextSpec",
+      "valid": {"terms": ["needle"], "current": 0},
+      "invalid": {"terms": "needle"}
     }
   ],
   "components": [
@@ -1213,7 +1342,8 @@
         "keepScrollbars",
         "scrollbar",
         "fadeEdges",
-        "followEnd"
+        "followEnd",
+        "scrollSnap"
       ]
     },
     {
@@ -1557,6 +1687,18 @@
     {
       "name": "OverlayTrigger",
       "extra": []
+    },
+    {
+      "name": "Portal",
+      "extra": [
+        "open",
+        "modal",
+        "autoFocus",
+        "backdrop",
+        "backdropStyle",
+        "dismissOnEscape",
+        "dismissOnOutside"
+      ]
     },
     {
       "name": "Dialog",

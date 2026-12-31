@@ -37,8 +37,8 @@ func (a *Adapter) applyStyleProp(rec *NodeRecord, key string, value any, fail fu
 		}
 		return true, nil
 	case "backdropStyle":
-		if rec.Type != "DialogBase" && rec.Type != "Overlay" && rec.Type != "Popover" && rec.Type != "PopoverBase" {
-			return true, fail("backdropStyle is only supported on DialogBase/Overlay/Popover")
+		if rec.Type != "DialogBase" && rec.Type != "Overlay" && rec.Type != "Popover" && rec.Type != "PopoverBase" && rec.Type != "Portal" {
+			return true, fail("backdropStyle is only supported on DialogBase/Overlay/Popover/Portal")
 		}
 		if err := a.applyAuxStyle(value, rec.backdropStyleID()); err != nil {
 			return true, fail(err.Error())

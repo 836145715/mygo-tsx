@@ -5,15 +5,20 @@
 import type {
   AlignValue,
   AnimationSpec,
+  AttachSpec,
   ColorToken,
   CornersValue,
+  EdgesSpec,
   FocusRingSpec,
   FontWeightValue,
   GradientSpec,
+  InsetSpec,
   KeyframeSpec,
   LengthValue,
   OverflowValue,
+  PointSpec,
   ShadowSpec,
+  SizeSpec,
   TrackSpec,
 } from "../index";
 
@@ -46,6 +51,34 @@ export interface ConstantStyleSpec {
   ml?: number;
   /** Corner radius: uniform number, [topLeft, topRight, bottomRight, bottomLeft] array, or { topLeft, topRight, bottomRight, bottomLeft } object (omitted corners are 0). */
   radius?: CornersValue;
+  /** Width and height together: one length for a square or [width, height]. */
+  size?: SizeSpec;
+  /** Clip-path inset: clips the element and its shadow/children to the box shrunk by the inset (MyGo s.ClipInset); percent scales with the box, radius rounds the clip corners. */
+  clipInset?: InsetSpec;
+  /** Exact line height in DIPs regardless of font size (MyGo s.FixedLineHeight; 0 resets). */
+  fixedLineHeight?: number;
+  /** Pointer hit slop outside the box in DIPs (MyGo s.HitSlop*); enlarges hover/click target without changing layout. */
+  hitSlop?: EdgesSpec;
+  /** Logical start inset (left in LTR, right in RTL; MyGo s.InsetStart). */
+  insetStart?: LengthValue;
+  /** Logical end inset (right in LTR, left in RTL; MyGo s.InsetEnd). */
+  insetEnd?: LengthValue;
+  /** Logical start margin (MyGo s.MarginStart). */
+  marginStart?: number;
+  /** Logical end margin (MyGo s.MarginEnd). */
+  marginEnd?: number;
+  /** Marks a scroll snap point on both axes (MyGo s.SnapAlign). */
+  snapAlign?: AlignValue;
+  /** Marks a horizontal scroll snap point (MyGo s.SnapAlignX). */
+  snapAlignX?: AlignValue;
+  /** Marks a vertical scroll snap point (MyGo s.SnapAlignY). */
+  snapAlignY?: AlignValue;
+  /** Transform origin as fractions of the element box (MyGo s.Origin; default center 0.5,0.5). */
+  origin?: PointSpec;
+  /** Pose translation in percent of the element's own width/height (MyGo s.TranslatePercent). */
+  translatePercent?: PointSpec;
+  /** Anchor this element outside the flow to a point of its parent's padding box (MyGo s.Attach). */
+  attach?: AttachSpec;
   opacity?: number;
   fontSize?: number;
   fontWeight?: FontWeightValue;
@@ -176,6 +209,34 @@ export interface StyleSpec {
   ml?: number | (() => number);
   /** Corner radius: uniform number, [topLeft, topRight, bottomRight, bottomLeft] array, or { topLeft, topRight, bottomRight, bottomLeft } object (omitted corners are 0). */
   radius?: CornersValue | (() => CornersValue);
+  /** Width and height together: one length for a square or [width, height]. */
+  size?: SizeSpec | (() => SizeSpec);
+  /** Clip-path inset: clips the element and its shadow/children to the box shrunk by the inset (MyGo s.ClipInset); percent scales with the box, radius rounds the clip corners. */
+  clipInset?: InsetSpec;
+  /** Exact line height in DIPs regardless of font size (MyGo s.FixedLineHeight; 0 resets). */
+  fixedLineHeight?: number | (() => number);
+  /** Pointer hit slop outside the box in DIPs (MyGo s.HitSlop*); enlarges hover/click target without changing layout. */
+  hitSlop?: EdgesSpec;
+  /** Logical start inset (left in LTR, right in RTL; MyGo s.InsetStart). */
+  insetStart?: LengthValue | (() => LengthValue);
+  /** Logical end inset (right in LTR, left in RTL; MyGo s.InsetEnd). */
+  insetEnd?: LengthValue | (() => LengthValue);
+  /** Logical start margin (MyGo s.MarginStart). */
+  marginStart?: number | (() => number);
+  /** Logical end margin (MyGo s.MarginEnd). */
+  marginEnd?: number | (() => number);
+  /** Marks a scroll snap point on both axes (MyGo s.SnapAlign). */
+  snapAlign?: AlignValue;
+  /** Marks a horizontal scroll snap point (MyGo s.SnapAlignX). */
+  snapAlignX?: AlignValue;
+  /** Marks a vertical scroll snap point (MyGo s.SnapAlignY). */
+  snapAlignY?: AlignValue;
+  /** Transform origin as fractions of the element box (MyGo s.Origin; default center 0.5,0.5). */
+  origin?: PointSpec;
+  /** Pose translation in percent of the element's own width/height (MyGo s.TranslatePercent). */
+  translatePercent?: PointSpec;
+  /** Anchor this element outside the flow to a point of its parent's padding box (MyGo s.Attach). */
+  attach?: AttachSpec;
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
   fontWeight?: FontWeightValue | (() => FontWeightValue);

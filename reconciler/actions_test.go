@@ -22,6 +22,21 @@ type fakeNodeActions struct {
 	metrics      map[string]any
 	metricsOK    bool
 	metricsCalls []uint32
+	measureCalls []measureCall
+	inputOps     []inputOp
+}
+
+type measureCall struct {
+	text     string
+	style    map[string]any
+	maxWidth float32
+}
+
+type inputOp struct {
+	kind       string
+	id         uint32
+	start, end int
+	text       string
 }
 
 type scrollToCall struct {
@@ -100,6 +115,47 @@ func (a *fakeNodeActions) ScrollMetricsNode(nodeID uint32) (map[string]any, bool
 	ok := a.metricsOK
 	a.mu.Unlock()
 	return m, ok
+}
+
+func (a *fakeNodeActions) MeasureText(text string, style map[string]any, maxWidth float32) (map[string]any, error) {
+	a.mu.Lock()
+	a.measureCalls = append(a.measureCalls, measureCall{text: text, style: style, maxWidth: maxWidth})
+	a.mu.Unlock()
+	return map[string]any{
+		"width": float64(maxWidth), "height": float64(10), "lineCount": 1,
+		"truncated": false, "lines": []any{},
+	}, nil
+}
+
+func (a *fakeNodeActions) InputSelectionNode(nodeID uint32) (start, end int, ok bool) {
+	if nodeID == 1 {
+		return 2, 4, true
+	}
+	return 0, 0, false
+}
+
+func (a *fakeNodeActions) SetInputSelectionNode(nodeID uint32, start, end int) {
+	a.mu.Lock()
+	a.inputOps = append(a.inputOps, inputOp{kind: "set", id: nodeID, start: start, end: end})
+	a.mu.Unlock()
+}
+
+func (a *fakeNodeActions) SelectAllInputNode(nodeID uint32) {
+	a.mu.Lock()
+	a.inputOps = append(a.inputOps, inputOp{kind: "all", id: nodeID})
+	a.mu.Unlock()
+}
+
+func (a *fakeNodeActions) ReplaceInputTextNode(nodeID uint32, start, end int, text string) {
+	a.mu.Lock()
+	a.inputOps = append(a.inputOps, inputOp{kind: "replace", id: nodeID, start: start, end: end, text: text})
+	a.mu.Unlock()
+}
+
+func (a *fakeNodeActions) InsertInputTextNode(nodeID uint32, text string) {
+	a.mu.Lock()
+	a.inputOps = append(a.inputOps, inputOp{kind: "insert", id: nodeID, text: text})
+	a.mu.Unlock()
 }
 
 func (a *fakeNodeActions) snapshot() ([]focusCall, []uint32) {

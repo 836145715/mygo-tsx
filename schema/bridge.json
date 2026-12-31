@@ -73,6 +73,20 @@
       "ts": "interface ScrollByOptions {\n    x?: number;\n    y?: number;\n    animated?: boolean;\n    animation?: unknown;\n  }"
     },
     {
+      "name": "TextMeasureLine",
+      "ts": "interface TextMeasureLine {\n    x: number;\n    y: number;\n    width: number;\n    height: number;\n    baseline: number;\n    ascent: number;\n    descent: number;\n    start: number;\n    end: number;\n  }"
+    },
+    {
+      "name": "TextMetrics",
+      "ts": "interface TextMetrics {\n    width: number;\n    height: number;\n    lineCount: number;\n    truncated: boolean;\n    lines: TextMeasureLine[];\n  }",
+      "description": "JSON result of measureText: shaped text dimensions and line boxes in DIPs."
+    },
+    {
+      "name": "InputSelection",
+      "ts": "interface InputSelection {\n    valid: boolean;\n    start: number;\n    end: number;\n  }",
+      "description": "JSON result of inputSelection: rune offsets of the cached input selection (start==end is the caret)."
+    },
+    {
       "name": "WindowSizeState",
       "ts": "interface WindowSizeState {\n    width: number;\n    height: number;\n    ready: boolean;\n  }",
       "description": "JSON returned by windowSize."
@@ -625,6 +639,130 @@
       ],
       "returns": "string",
       "description": "Returns JSON ScrollMetrics `{offset, maxOffset, viewport, content, edges, scrolling, valid}`."
+    },
+    {
+      "name": "measureText",
+      "goHandler": "hostMeasureText",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "text",
+          "type": "string"
+        },
+        {
+          "name": "style",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "maxWidth",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "returns": "string",
+      "description": "Shapes text with the compiled StyleSpec JSON (optional) and wrap width, returning TextMetrics JSON."
+    },
+    {
+      "name": "inputSelection",
+      "goHandler": "hostInputSelection",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        }
+      ],
+      "returns": "string",
+      "description": "Returns JSON InputSelection `{valid, start, end}` cached from the last frame (runes; start==end is the caret)."
+    },
+    {
+      "name": "inputSetSelection",
+      "goHandler": "hostInputSetSelection",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "start",
+          "type": "number"
+        },
+        {
+          "name": "end",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Selects runes [start, end) of an Input/TextArea (equal start/end sets the caret); clamps to the text length."
+    },
+    {
+      "name": "inputSelectAll",
+      "goHandler": "hostInputSelectAll",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Selects the entire text of an Input/TextArea with the caret at its end."
+    },
+    {
+      "name": "inputReplaceText",
+      "goHandler": "hostInputReplaceText",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "start",
+          "type": "number"
+        },
+        {
+          "name": "end",
+          "type": "number"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Replaces runes [start, end) of an Input/TextArea with text as one undoable edit; caret moves after the inserted text."
+    },
+    {
+      "name": "inputInsertText",
+      "goHandler": "hostInputInsertText",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ],
+      "returns": "void",
+      "description": "Inserts text at the current selection/caret of an Input/TextArea, replacing the selection."
     },
     {
       "name": "hostCapabilities",

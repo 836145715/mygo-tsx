@@ -16,15 +16,20 @@ var tsIdentRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
 var styleHelperTypes = []string{
 	"AlignValue",
 	"AnimationSpec",
+	"AttachSpec",
 	"ColorToken",
 	"CornersValue",
+	"EdgesSpec",
 	"FocusRingSpec",
 	"FontWeightValue",
 	"GradientSpec",
+	"InsetSpec",
 	"KeyframeSpec",
 	"LengthValue",
 	"OverflowValue",
+	"PointSpec",
 	"ShadowSpec",
+	"SizeSpec",
 	"TrackSpec",
 }
 
