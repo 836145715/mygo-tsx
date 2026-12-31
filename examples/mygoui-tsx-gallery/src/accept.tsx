@@ -10,15 +10,27 @@ import {
   UIArcChipGroup,
   UIArcConfirmMorph,
   UIArcCopyButton,
+  NewField,
+  NewForm,
   UIArcDecimalInput,
+  UIArcField,
+  UIArcFieldset,
+  UIArcFileDropzone,
+  UIArcFileUpload,
+  UIArcForm,
+  UIArcInlineEdit,
   UIArcInput,
   UIArcLink,
   UIArcNumberInput,
+  UIArcOTPField,
   UIArcPasswordField,
   UIArcRadioCards,
   UIArcRadioGroup,
+  UIArcRating,
+  UIArcScrubInput,
   UIArcSearchInput,
   UIArcSegmentedControl,
+  UIArcShortcutRecorder,
   UIArcSlider,
   UIArcSwitch,
   UIArcTabs,
@@ -43,10 +55,21 @@ const HEIGHTS: Record<string, number> = {
   "checkbox-group": 240,
   "radio-cards": 300,
   tabs: 200,
+  "form-and-field": 240,
+  "bound-form": 240,
+  "file-dropzone": 220,
+  "file-upload": 460,
+  "inline-edit": 200,
+  "otp-input": 200,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
 const CHIP_ORDER = ["Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"];
+const UPLOAD_ITEMS = [
+  { name: "design-tokens.json", size: "24 KB", status: "done", progress: 100 },
+  { name: "bundle-darwin-arm64.tar.gz", size: "8.0 MB", status: "uploading", progress: 62 },
+  { name: "oversized-video.mov", size: "90 MB", status: "error", error: "Exceeds 50 MB limit.", progress: 0 },
+];
 
 export default function AcceptStage(props: any = {}) {
   const component = String(props.component || "switch");
@@ -55,20 +78,52 @@ export default function AcceptStage(props: any = {}) {
   const invalid = Boolean(props.invalid);
   const initialOff = props.initial === "off";
   const height = HEIGHTS[component] || 160;
+  const pick = props.selected === undefined ? "" : String(props.selected);
   const initialValue =
     props.value === undefined
       ? component === "number-input"
         ? 20
+        : component === "rating"
+        ? pick === "selected-2"
+          ? 2
+          : 4
+        : component === "scrub-input"
+        ? 75
         : 50
       : Number(props.value);
   const initialText =
-    props.text === undefined
-      ? component === "decimal-input"
-        ? "49.50"
+    props.text !== undefined
+      ? String(props.text)
+      : component === "decimal-input"
+      ? "49.50"
+      : component === "otp-input"
+      ? pick === "empty"
+        ? ""
+        : pick === "invalid"
+        ? "12"
+        : pick === "filled" || pick === "disabled"
+        ? "482910"
+        : "482"
+      : component === "inline-edit"
+      ? pick === "error" || pick === "empty"
+        ? ""
+        : "Edge Gateway v2"
+      : component === "form-and-field"
+      ? pick === "invalid"
+        ? "ab"
+        : pick === "error"
+        ? "demo"
+        : pick === "filled"
+        ? "acme-studio"
         : ""
-      : String(props.text);
+      : component === "bound-form"
+      ? pick === "invalid"
+        ? "bad"
+        : pick === "success-submit" || pick === "filled"
+        ? "alex@example.com"
+        : ""
+      : "";
   const initialSelected = props.selected === "beta" ? "beta" : "alpha";
-  const pick = props.selected === undefined ? "" : String(props.selected);
 
   const choiceDefault =
     component === "radio-cards"
@@ -105,6 +160,24 @@ export default function AcceptStage(props: any = {}) {
   const actionPhase = signal<ActionPhase>(String(props.phase || "idle") as ActionPhase);
   const copyStatus = signal<string>("idle");
   const range = signal<string>("none");
+  const picked = signal<string>("No files selected yet");
+  const shortcut = signal<string>(pick === "empty" ? "" : "Ctrl+Shift+P");
+  const shortcutNote = signal<string>("");
+  const formStatus = signal<string>("");
+  const otpErrorProp: any =
+    pick === "invalid" ? { error: "Verification code expired." } : {};
+
+  let uploadInit: any[] =
+    pick === "empty"
+      ? []
+      : pick === "uploading"
+      ? [UPLOAD_ITEMS[1]]
+      : pick === "success"
+      ? [UPLOAD_ITEMS[0]]
+      : pick === "error"
+      ? [UPLOAD_ITEMS[2]]
+      : UPLOAD_ITEMS.map((item) => ({ ...item }));
+  const uploadFiles = signal<any[]>(uploadInit);
 
   const app = createAppearance({ dark, accent: "Neutral" });
   const t = () => themedTokens(app);
@@ -112,6 +185,33 @@ export default function AcceptStage(props: any = {}) {
   const value = signal(initialValue);
   const text = signal(initialText);
   const selected = signal(initialSelected);
+
+  const validateSlug = (v: string): string => {
+    const s = v.trim();
+    if (s === "") return "";
+    if (s.length < 3) return "Enter at least 3 characters";
+    if (s === "demo") return "demo is already taken";
+    return "";
+  };
+  const validateEmail = (v: string): string => {
+    const s = v.trim();
+    if (s === "") return "Enter an email address.";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)) return "Check the email format.";
+    return "";
+  };
+  const slugField: any =
+    component === "form-and-field" ? NewField(text, validateSlug) : null;
+  if (slugField && (pick === "invalid" || pick === "error")) slugField.touch();
+  const emailField: any =
+    component === "bound-form" ? NewField(text, validateEmail) : null;
+  if (emailField && pick === "invalid") emailField.touch();
+  const emailForm: any = emailField ? NewForm(emailField) : null;
+  const submitEmail = () => {
+    if (!emailForm) return;
+    formStatus.set(
+      emailForm.validate() ? "valid email format" : "enter a valid email address"
+    );
+  };
   // Some UIArc input props omit `invalid` from their declared props type even
   // though the headless wrappers forward generic ARIA props at runtime.
   const invalidProp: any = invalid ? { invalid: true } : {};
@@ -336,6 +436,132 @@ export default function AcceptStage(props: any = {}) {
                 : undefined
             }
           />
+        ) : component === "scrub-input" ? (
+          <>
+            <UIArcScrubInput
+              label="Opacity"
+              gripLabel="Adjust Opacity"
+              value={value}
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              disabled={disabled}
+            />
+            <Text>{() => "value: " + Math.round(value.get())}</Text>
+          </>
+        ) : component === "rating" ? (
+          <>
+            <UIArcRating
+              label="Product rating"
+              value={value}
+              max={5}
+              allowClear
+              disabled={disabled}
+            />
+            <Text>{() => "rating: " + value.get() + " / 5"}</Text>
+          </>
+        ) : component === "form-and-field" ? (
+          <UIArcFieldset legend="Workspace identity" style={{ w: "fill" }}>
+            <UIArcField
+              label="Slug"
+              placeholder="acme-studio"
+              description="Choose a short workspace slug."
+              value={text}
+              state={slugField}
+              disabled={disabled}
+            />
+          </UIArcFieldset>
+        ) : component === "bound-form" ? (
+          <>
+            <UIArcForm
+              label="Email check"
+              submitLabel="Check email"
+              disabled={disabled}
+              onSubmit={submitEmail}
+            >
+              <UIArcField
+                label="Email"
+                placeholder="alex@example.com"
+                value={text}
+                state={emailField}
+                disabled={disabled}
+              />
+            </UIArcForm>
+            <Text>
+              {() => "form: " + text.get() + " / " + (formStatus.get() || "idle")}
+            </Text>
+          </>
+        ) : component === "file-dropzone" ? (
+          <>
+            <UIArcFileDropzone
+              label="Drop files or click to browse"
+              hint="Supports PNG, SVG, Go, and JSON files"
+              showList={false}
+              disabled={disabled}
+              onAdd={(paths: string[]) =>
+                picked.set(paths.length + " file(s): " + paths.join(", "))
+              }
+            />
+            <Text>{() => picked.get()}</Text>
+          </>
+        ) : component === "file-upload" ? (
+          <UIArcFileUpload
+            label="Release assets"
+            hint="Drop archives, manifests, or screenshots"
+            files={uploadFiles}
+            disabled={disabled}
+          />
+        ) : component === "inline-edit" ? (
+          <>
+            <UIArcInlineEdit
+              label="Service title"
+              value={text}
+              placeholder="Untitled service"
+              variant="title"
+              showActions
+              defaultEditing={pick === "editing" || pick === "error"}
+              validate={(v: string) =>
+                v.trim() === "" ? "Service title cannot be empty." : ""
+              }
+              disabled={disabled}
+            />
+            <Text>{() => "value: " + (text.get() || "(empty)")}</Text>
+          </>
+        ) : component === "otp-input" ? (
+          <>
+            <UIArcOTPField
+              label="Two-factor code"
+              length={6}
+              value={text}
+              disabled={disabled}
+              {...otpErrorProp}
+            />
+            <Text>{() => "code: " + (text.get() || "(empty)")}</Text>
+          </>
+        ) : component === "shortcut-recorder" ? (
+          <>
+            <UIArcShortcutRecorder
+              label="Quick action shortcut"
+              value={shortcut}
+              style={{ w: "fill" }}
+              disabled={disabled}
+              onRecordingChange={(on: boolean) =>
+                shortcutNote.set(
+                  on ? "Listening for shortcut (Esc to cancel)..." : ""
+                )
+              }
+            />
+            <Text>
+              {() => {
+                const note = shortcutNote.get();
+                if (note !== "") return note;
+                const k = shortcut.get();
+                if (k !== "") return "Accelerator: " + k;
+                return "No shortcut bound";
+              }}
+            </Text>
+          </>
         ) : component === "text-input" ? (
           <>
             <UIArcInput

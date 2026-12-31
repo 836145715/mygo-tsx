@@ -146,6 +146,49 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 		case "confirm-morph":
 			_, ok := tt.AccessByRole(ui.RoleGroup, "Delete workspace")
 			return ok
+		case "scrub-input":
+			_, ok := tt.AccessByRole(ui.RoleSlider, "Adjust Opacity")
+			return ok
+		case "rating":
+			if _, ok := tt.AccessByRole(ui.RoleSlider, "Product rating"); ok {
+				return true
+			}
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Product rating")
+			return ok
+		case "form-and-field":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Slug")
+			return ok
+		case "bound-form":
+			_, ok := tt.AccessByRole(ui.RoleTextField, "Email")
+			return ok
+		case "file-dropzone":
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Browse files"); ok {
+				return true
+			}
+			return tt.HasExactText("No files selected yet")
+		case "file-upload":
+			return tt.HasExactText("Release assets")
+		case "inline-edit":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "value: ") {
+					return true
+				}
+			}
+			return false
+		case "otp-input":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "code: ") {
+					return true
+				}
+			}
+			return false
+		case "shortcut-recorder":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "Accelerator: ") || strings.HasPrefix(s, "Listening for shortcut") || s == "No shortcut bound" {
+					return true
+				}
+			}
+			return false
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -164,6 +207,14 @@ func acceptStageHeight(component string) float32 {
 		return 240
 	case "radio-cards":
 		return 300
+	case "form-and-field", "bound-form":
+		return 240
+	case "file-dropzone":
+		return 220
+	case "file-upload":
+		return 460
+	case "inline-edit", "otp-input":
+		return 200
 	}
 	return 160
 }
@@ -3055,11 +3106,936 @@ func (h *acceptHarness) deepConfirmMorph(theme string, dark bool) []deepCapture 
 	return out
 }
 
+func deepHasFocus(tt *ui.Tester) bool {
+	for _, a := range tt.AccessAll() {
+		if a.Focused {
+			return true
+		}
+	}
+	return false
+}
+
+func deepStarPoint(root ui.Rect, index int) ui.Point {
+	return ui.Point{X: root.X + float32(index-1)*34 + 16, Y: root.Y + root.H/2}
+}
+
+func deepRatingRoot(t *testing.T, tt *ui.Tester) ui.AccessInfo {
+	t.Helper()
+	if info, ok := tt.AccessByRole(ui.RoleSlider, "Product rating"); ok {
+		return info
+	}
+	return requireAccess(t, tt, ui.RoleGroup, "Product rating")
+}
+
+func (h *acceptHarness) deepScrubInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "scrub-input", "dark": dark, "value": 75}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "scrub-input", "dark": dark, "value": 75}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "scrub-input", theme, state)})
+	}
+	grip := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleSlider, "Adjust Opacity")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		info := grip(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("scrub-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		root := requireAccess(t, tt, ui.RoleGroup, "Opacity")
+		tt.MoveTo(root.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		info := grip(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "scrubbing")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := grip(tt); !info.Focused {
+			t.Errorf("scrub-input Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := grip(tt); !info.Focused {
+			t.Errorf("scrub-input Tab focus failed before step: %+v", info)
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "value: 76")
+		settleAccept(tt)
+		add(tt, "keyboard-step")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		center := grip(tt).Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		runAcceptMotion(tt, "drag", func() {
+			tt.Press(center, 0)
+			tt.Frame()
+			tt.MoveTo(ui.Point{X: center.X + 30, Y: center.Y})
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("scrub-input drag still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: 75")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		runAcceptMotion(tt, "step", func() {
+			tt.Key(0, ui.KeyRight)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "value: 76")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("scrub-input step still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepRating(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "rating", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "rating", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "rating", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		root := deepRatingRoot(t, tt)
+		tt.MoveTo(deepStarPoint(root.Bounds, 3))
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		root := deepRatingRoot(t, tt)
+		center := deepStarPoint(root.Bounds, 3)
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("rating Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected-2"))
+		waitAcceptText(t, tt, ins, "rating: 2 / 5")
+		settleAccept(tt)
+		add(tt, "selected-2")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "rating: 5 / 5")
+		settleAccept(tt)
+		add(tt, "keyboard-end")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		root := deepRatingRoot(t, tt)
+		point := deepStarPoint(root.Bounds, 3)
+		runAcceptMotion(tt, "hover", func() { tt.MoveTo(point) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("rating hover still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "rating: 4 / 5")
+		settleAccept(tt)
+		root := deepRatingRoot(t, tt)
+		point := deepStarPoint(root.Bounds, 2)
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(point)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "rating: 2 / 5")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("rating select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepFormAndField(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "form-and-field", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "form-and-field", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "form-and-field", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Slug")
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := field(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("form-and-field default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("form-and-field Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "invalid"))
+		waitAcceptText(t, tt, ins, "Enter at least 3 characters")
+		settleAccept(tt)
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		waitAcceptText(t, tt, ins, "demo is already taken")
+		settleAccept(tt)
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "filled"))
+		settleAccept(tt)
+		if info := field(tt); info.Value != "acme-studio" {
+			t.Errorf("form-and-field filled ARIA = %+v", info)
+		}
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("form-and-field disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("form-and-field focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepBoundForm(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "bound-form", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "bound-form", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "bound-form", theme, state)})
+	}
+	field := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Email")
+	}
+	submit := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Check email")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "form:  / idle")
+		settleAccept(tt)
+		if info := field(tt); info.Disabled || !info.Focusable {
+			t.Errorf("bound-form default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := field(tt); !info.Focused {
+			t.Errorf("bound-form Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		settleAccept(tt)
+		if info := field(tt); !info.Disabled {
+			t.Errorf("bound-form disabled field ARIA = %+v", info)
+		}
+		if info := submit(tt); !info.Disabled {
+			t.Errorf("bound-form disabled submit ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "invalid"))
+		waitAcceptText(t, tt, ins, "Check the email format.")
+		settleAccept(tt)
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		button := submit(tt)
+		tt.ClickAt(button.Bounds.Center())
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "form:  / enter a valid email address")
+		waitAcceptText(t, tt, ins, "Enter an email address.")
+		settleAccept(tt)
+		add(tt, "submit-invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "success-submit"))
+		waitAcceptText(t, tt, ins, "form: alex@example.com / idle")
+		settleAccept(tt)
+		button := submit(tt)
+		tt.ClickAt(button.Bounds.Center())
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "form: alex@example.com / valid email format")
+		settleAccept(tt)
+		add(tt, "submit-success")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("bound-form focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepFileDropzone(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "file-dropzone", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "file-dropzone", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "file-dropzone", theme, state)})
+	}
+	zone := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Browse files")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		info := zone(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("file-dropzone default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		tt.MoveTo(zone(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := zone(tt); !info.Focused {
+			t.Errorf("file-dropzone Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		if info := zone(tt); !info.Disabled {
+			t.Errorf("file-dropzone disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		center := zone(tt).Bounds.Center()
+		if !tt.DragFiles(center) {
+			t.Errorf("file-dropzone DragFiles did not reach target")
+		}
+		settleAccept(tt)
+		add(tt, "dragover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		center := zone(tt).Bounds.Center()
+		tt.DragFiles(center)
+		tt.Frame()
+		if !tt.DropFiles(center, "/tmp/a", "/tmp/b") {
+			t.Errorf("file-dropzone DropFiles did not reach target")
+		}
+		waitAcceptText(t, tt, ins, "2 file(s): /tmp/a, /tmp/b")
+		settleAccept(tt)
+		add(tt, "dropped")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		center := zone(tt).Bounds.Center()
+		tt.DragFiles(center)
+		tt.Frame()
+		tt.DragFilesOut()
+		settleAccept(tt)
+		add(tt, "drag-leave")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "No files selected yet")
+		settleAccept(tt)
+		center := zone(tt).Bounds.Center()
+		runAcceptMotion(tt, "drag-enter", func() {
+			tt.DragFiles(center)
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("file-dropzone drag-enter still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepFileUpload(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "file-upload", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "file-upload", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "file-upload", theme, state)})
+	}
+	removeUploading := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Remove bundle-darwin-arm64.tar.gz")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "design-tokens.json")
+		waitAcceptText(t, tt, ins, "bundle-darwin-arm64.tar.gz")
+		waitAcceptText(t, tt, ins, "Exceeds 50 MB limit.")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		waitAcceptText(t, tt, ins, "Release assets")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "uploading"))
+		waitAcceptText(t, tt, ins, "Uploading 62%")
+		settleAccept(tt)
+		add(tt, "uploading")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "success"))
+		waitAcceptText(t, tt, ins, "Uploaded")
+		settleAccept(tt)
+		add(tt, "success")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		waitAcceptText(t, tt, ins, "Exceeds 50 MB limit.")
+		settleAccept(tt)
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "bundle-darwin-arm64.tar.gz")
+		settleAccept(tt)
+		tt.MoveTo(removeUploading(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover-remove")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "design-tokens.json")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("file-upload Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "bundle-darwin-arm64.tar.gz")
+		settleAccept(tt)
+		center := removeUploading(tt).Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		runAcceptMotion(tt, "press", func() { tt.Press(center, 0) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("file-upload press still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepInlineEdit(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "inline-edit", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "inline-edit", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "inline-edit", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Edit")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("inline-edit default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		waitAcceptText(t, tt, ins, "value: (empty)")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		settleAccept(tt)
+		tt.MoveTo(trigger(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("inline-edit Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "editing"))
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		requireAccess(t, tt, ui.RoleTextField, "Service title")
+		settleAccept(tt)
+		add(tt, "editing")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		waitAcceptText(t, tt, ins, "value: (empty)")
+		requireAccess(t, tt, ui.RoleTextField, "Service title")
+		save := requireAccess(t, tt, ui.RoleButton, "Save")
+		tt.ClickAt(save.Bounds.Center())
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "Service title cannot be empty.")
+		settleAccept(tt)
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("inline-edit disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "value: Edge Gateway v2")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		runAcceptMotion(tt, "edit", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitGallery(t, tt, ins, func() bool {
+				_, ok := tt.AccessByRole(ui.RoleTextField, "Service title")
+				return ok
+			}, "inline-edit editing")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("inline-edit edit still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepOTPInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "otp-input", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "otp-input", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "otp-input", theme, state)})
+	}
+	firstField := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTextField, "Digit 1")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "code: 482")
+		settleAccept(tt)
+		if info := firstField(tt); info.Disabled || !info.Focusable {
+			t.Errorf("otp-input default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		waitAcceptText(t, tt, ins, "code: (empty)")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "filled"))
+		waitAcceptText(t, tt, ins, "code: 482910")
+		settleAccept(tt)
+		add(tt, "filled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "invalid"))
+		waitAcceptText(t, tt, ins, "code: 12")
+		waitAcceptText(t, tt, ins, "Verification code expired.")
+		settleAccept(tt)
+		add(tt, "invalid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(map[string]any{"component": "otp-input", "dark": dark, "selected": "disabled", "disabled": true})
+		waitAcceptText(t, tt, ins, "code: 482910")
+		settleAccept(tt)
+		if info := firstField(tt); !info.Disabled {
+			t.Errorf("otp-input disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "code: 482")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("otp-input Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		waitAcceptText(t, tt, ins, "code: (empty)")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("4")
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "code: 4")
+		settleAccept(tt)
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "code: 482")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() { tt.Key(0, ui.KeyTab) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("otp-input focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepShortcutRecorder(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "shortcut-recorder", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "shortcut-recorder", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "shortcut-recorder", theme, state)})
+	}
+	center := ui.Point{X: 210, Y: 46}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		waitAcceptText(t, tt, ins, "No shortcut bound")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		tt.MoveTo(center)
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("shortcut-recorder Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		tt.ClickAt(center)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "Listening for shortcut (Esc to cancel)...")
+		settleAccept(tt)
+		add(tt, "recording")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "Accelerator: Ctrl+Shift+P")
+		settleAccept(tt)
+		runAcceptMotion(tt, "record", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("shortcut-recorder record still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
 	"copy-button", "checkbox-group", "radio-cards", "segmented-control", "toggle-group",
 	"chip-group", "tabs", "link", "button-group", "action-button", "confirm-morph",
+	"scrub-input", "rating", "form-and-field", "bound-form", "file-dropzone",
+	"file-upload", "inline-edit", "otp-input", "shortcut-recorder",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -3148,6 +4124,24 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepActionButton(theme, dark)
 			case "confirm-morph":
 				themeCaptures = h.deepConfirmMorph(theme, dark)
+			case "scrub-input":
+				themeCaptures = h.deepScrubInput(theme, dark)
+			case "rating":
+				themeCaptures = h.deepRating(theme, dark)
+			case "form-and-field":
+				themeCaptures = h.deepFormAndField(theme, dark)
+			case "bound-form":
+				themeCaptures = h.deepBoundForm(theme, dark)
+			case "file-dropzone":
+				themeCaptures = h.deepFileDropzone(theme, dark)
+			case "file-upload":
+				themeCaptures = h.deepFileUpload(theme, dark)
+			case "inline-edit":
+				themeCaptures = h.deepInlineEdit(theme, dark)
+			case "otp-input":
+				themeCaptures = h.deepOTPInput(theme, dark)
+			case "shortcut-recorder":
+				themeCaptures = h.deepShortcutRecorder(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -3283,6 +4277,47 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "disabled"}, {"default", "confirming"}, {"confirming", "done"},
 				{"confirming", "error"},
 			},
+			"scrub-input": {
+				{"default", "hover"}, {"default", "scrubbing"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "keyboard-step"},
+			},
+			"rating": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected-2"}, {"default", "keyboard-end"},
+				{"selected-2", "keyboard-end"},
+			},
+			"form-and-field": {
+				{"default", "focus-visible"}, {"default", "invalid"}, {"default", "error"},
+				{"default", "filled"}, {"default", "disabled"}, {"invalid", "error"},
+			},
+			"bound-form": {
+				{"default", "focus-visible"}, {"default", "disabled"}, {"default", "invalid"},
+				{"default", "submit-invalid"}, {"default", "submit-success"},
+				{"submit-invalid", "submit-success"},
+			},
+			"file-dropzone": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "dragover"}, {"default", "dropped"}, {"dragover", "dropped"},
+			},
+			"file-upload": {
+				{"default", "empty"}, {"default", "uploading"}, {"default", "success"},
+				{"default", "error"}, {"uploading", "success"}, {"success", "error"},
+				{"default", "hover-remove"}, {"default", "focus-visible"},
+			},
+			"inline-edit": {
+				{"default", "empty"}, {"default", "hover"}, {"default", "focus-visible"},
+				{"default", "editing"}, {"default", "error"}, {"default", "disabled"},
+				{"editing", "error"},
+			},
+			"otp-input": {
+				{"default", "empty"}, {"default", "filled"}, {"default", "invalid"},
+				{"default", "disabled"}, {"default", "focus-visible"},
+				{"default", "keyboard-type"}, {"empty", "filled"},
+			},
+			"shortcut-recorder": {
+				{"default", "empty"}, {"default", "hover"}, {"default", "focus-visible"},
+				{"default", "recording"}, {"default", "disabled"}, {"empty", "recording"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
@@ -3311,6 +4346,15 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"button-group":      {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
 			"action-button":     {{prefix: "press", animate: true}},
 			"confirm-morph":     {{prefix: "arm", animate: true}},
+			"scrub-input":       {{prefix: "drag", animate: false}, {prefix: "step", animate: false}},
+			"rating":            {{prefix: "hover", animate: true}, {prefix: "select", animate: true}},
+			"form-and-field":    {{prefix: "focus", animate: true}},
+			"bound-form":        {{prefix: "focus", animate: true}},
+			"file-dropzone":     {{prefix: "drag-enter", animate: false}},
+			"file-upload":       {{prefix: "press", animate: true}},
+			"inline-edit":       {{prefix: "edit", animate: false}},
+			"otp-input":         {{prefix: "focus", animate: false}},
+			"shortcut-recorder": {{prefix: "record", animate: false}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
