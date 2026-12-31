@@ -75,6 +75,18 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 		case "switch":
 			_, ok := tt.AccessByRole(ui.RoleSwitch, "Accept switch")
 			return ok
+		case "button":
+			_, ok := tt.AccessByRole(ui.RoleButton, "Accept button")
+			return ok
+		case "checkbox":
+			_, ok := tt.AccessByRole(ui.RoleCheckBox, "Accept checkbox")
+			return ok
+		case "toggle":
+			_, ok := tt.AccessByRole(ui.RoleToggleButton, "Accept toggle")
+			return ok
+		case "radiogroup":
+			_, ok := tt.AccessByRole(ui.RoleRadioGroup, "Accept radio group")
+			return ok
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -117,6 +129,17 @@ func (h *acceptHarness) capture(tt *ui.Tester, component, theme, state string) v
 func (h *acceptHarness) close(ins *mygotsx.Instance, tt *ui.Tester) {
 	h.t.Helper()
 	closeLabPage(h.t, ins, tt)
+}
+
+func runAcceptMotion(tt *ui.Tester, prefix string, trigger func(), add func(state string)) {
+	trigger()
+	tt.Frame()
+	for i, tick := range visualaccept.MotionTicks {
+		if i > 0 {
+			visualaccept.Step(tt, tick.After-visualaccept.MotionTicks[i-1].After)
+		}
+		add(visualaccept.MotionState(prefix, tick.Label))
+	}
 }
 
 type deepCapture struct {
@@ -487,14 +510,465 @@ func (h *acceptHarness) deepSlider(theme string, dark bool) []deepCapture {
 	return out
 }
 
+func (h *acceptHarness) deepButton(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "button", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "button", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "button", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleButton, "Accept button")
+		if info.Disabled || !info.Focusable {
+			t.Errorf("button default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleButton, "Accept button")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleButton, "Accept button")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleButton, "Accept button"); !info.Focused {
+			t.Errorf("button Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleButton, "Accept button"); !info.Disabled {
+			t.Errorf("button disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	// Press and release springs: 0/50/100/200/300ms + settled end frame each.
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleButton, "Accept button")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		runAcceptMotion(tt, "press", func() { tt.Press(center, 0) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("button press still animating at 1200ms")
+		}
+		runAcceptMotion(tt, "release", func() { tt.Release(center) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("button release still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCheckbox(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "checkbox", "dark": dark, "initial": "off"}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "checkbox", "dark": dark, "initial": "off"}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "checkbox", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox")
+		if info.Checked || info.Disabled || !info.Focusable {
+			t.Errorf("checkbox default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox"); !info.Focused {
+			t.Errorf("checkbox Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox"); !info.Disabled {
+			t.Errorf("checkbox disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(map[string]any{"component": "checkbox", "dark": dark})
+		waitAcceptText(t, tt, ins, "checkbox: on")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox"); !info.Checked {
+			t.Errorf("checkbox checked ARIA = %+v", info)
+		}
+		add(tt, "checked")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox"); !info.Focused {
+			t.Errorf("checkbox Tab focus failed before Space: %+v", info)
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "checkbox: on")
+		if info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox"); !info.Checked {
+			t.Errorf("checkbox Space did not check: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-space")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "checkbox: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleCheckBox, "Accept checkbox")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "checkbox: on")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("checkbox toggle still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepToggle(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "toggle", "dark": dark, "initial": "off"}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "toggle", "dark": dark, "initial": "off"}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "toggle", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle")
+		if info.Checked || info.Disabled || !info.Focusable {
+			t.Errorf("toggle default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle"); !info.Focused {
+			t.Errorf("toggle Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle"); !info.Disabled {
+			t.Errorf("toggle disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(map[string]any{"component": "toggle", "dark": dark})
+		waitAcceptText(t, tt, ins, "toggle: on")
+		settleAccept(tt)
+		if info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle"); !info.Checked {
+			t.Errorf("toggle checked ARIA = %+v", info)
+		}
+		add(tt, "checked")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle"); !info.Focused {
+			t.Errorf("toggle Tab focus failed before Space: %+v", info)
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "toggle: on")
+		if info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle"); !info.Checked {
+			t.Errorf("toggle Space did not check: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-space")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "toggle: off")
+		settleAccept(tt)
+		info := requireAccess(t, tt, ui.RoleToggleButton, "Accept toggle")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "toggle: on")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("toggle toggle still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepRadioGroup(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "radiogroup", "dark": dark, "selected": "alpha"}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "radiogroup", "dark": dark, "selected": "alpha"}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "radiogroup", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		alpha := requireAccess(t, tt, ui.RoleRadio, "Alpha")
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		if !alpha.Checked || beta.Checked || !alpha.Focusable || alpha.Disabled {
+			t.Errorf("radio default ARIA alpha=%+v beta=%+v", alpha, beta)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		tt.MoveTo(beta.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		center := beta.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := requireAccess(t, tt, ui.RoleRadio, "Alpha"); !after.Checked {
+			t.Errorf("radio press should keep Alpha checked: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleRadio, "Alpha"); !info.Focused {
+			t.Errorf("radio Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		alpha := requireAccess(t, tt, ui.RoleRadio, "Alpha")
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		if !alpha.Disabled && !beta.Disabled {
+			t.Errorf("radio disabled ARIA alpha=%+v beta=%+v", alpha, beta)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(map[string]any{"component": "radiogroup", "dark": dark, "selected": "beta"})
+		waitAcceptText(t, tt, ins, "radio: beta")
+		settleAccept(tt)
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		if !beta.Checked || !beta.Focusable {
+			t.Errorf("radio selected-beta ARIA = %+v", beta)
+		}
+		add(tt, "selected-beta")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := requireAccess(t, tt, ui.RoleRadio, "Alpha"); !info.Focused {
+			t.Errorf("radio Tab focus failed before Right: %+v", info)
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "radio: beta")
+		if info := requireAccess(t, tt, ui.RoleRadio, "Beta"); !info.Checked {
+			t.Errorf("radio Right did not select Beta: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-right")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "radio: alpha")
+		settleAccept(tt)
+		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(beta.Bounds.Center())
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "radio: beta")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("radio select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+var deepSupportedComponents = []string{"switch", "slider", "button", "checkbox", "radiogroup", "toggle"}
+
 func deepComponents(t *testing.T) []string {
 	t.Helper()
 	raw := strings.TrimSpace(os.Getenv("MYGO_TSX_ACCEPT_DEEP"))
 	if raw == "" {
-		t.Skip("set MYGO_TSX_ACCEPT_DEEP=switch,slider (or all) to run Tier L3 deep contact-sheet acceptance")
+		t.Skip("set MYGO_TSX_ACCEPT_DEEP=switch,slider,button,checkbox,radiogroup,toggle (or all) to run Tier L3 deep contact-sheet acceptance")
 	}
 	if raw == "1" || strings.EqualFold(raw, "all") {
-		return []string{"switch", "slider"}
+		return append([]string(nil), deepSupportedComponents...)
+	}
+	supported := map[string]bool{}
+	for _, c := range deepSupportedComponents {
+		supported[c] = true
 	}
 	var out []string
 	for _, c := range strings.Split(raw, ",") {
@@ -502,12 +976,10 @@ func deepComponents(t *testing.T) []string {
 		if c == "" {
 			continue
 		}
-		switch c {
-		case "switch", "slider":
-			out = append(out, c)
-		default:
-			t.Fatalf("unknown deep acceptance component %q (supported: switch, slider)", c)
+		if !supported[c] {
+			t.Fatalf("unknown deep acceptance component %q (supported: %s)", c, strings.Join(deepSupportedComponents, ", "))
 		}
+		out = append(out, c)
 	}
 	if len(out) == 0 {
 		t.Skip("MYGO_TSX_ACCEPT_DEEP selected no components")
@@ -529,6 +1001,14 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepSwitch(theme, dark)
 			case "slider":
 				themeCaptures = h.deepSlider(theme, dark)
+			case "button":
+				themeCaptures = h.deepButton(theme, dark)
+			case "checkbox":
+				themeCaptures = h.deepCheckbox(theme, dark)
+			case "toggle":
+				themeCaptures = h.deepToggle(theme, dark)
+			case "radiogroup":
+				themeCaptures = h.deepRadioGroup(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -559,13 +1039,33 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
 				{"default", "disabled"}, {"hover", "pressed"},
 			},
+			"button": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"hover", "pressed"},
+			},
+			"checkbox": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "checked"}, {"hover", "pressed"},
+			},
+			"toggle": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "checked"}, {"hover", "pressed"},
+			},
+			"radiogroup": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected-beta"}, {"hover", "pressed"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
 			animate bool
 		}{
-			"switch": {{prefix: "toggle", animate: true}},
-			"slider": {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"switch":     {{prefix: "toggle", animate: true}},
+			"slider":     {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"button":     {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"checkbox":   {{prefix: "toggle", animate: true}},
+			"toggle":     {{prefix: "toggle", animate: true}},
+			"radiogroup": {{prefix: "select", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
