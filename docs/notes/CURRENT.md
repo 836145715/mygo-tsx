@@ -93,13 +93,13 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
   ```
   可用 `MYGO_TSX_ACCEPT_THEMES=light|dark`、`MYGO_TSX_ACCEPT_SECTION=headless|uiarc|blocks|screens` 缩小范围。
 - **L2 结构断言（默认、无截图）**：按家族运行 role/geometry/ARIA/键盘路径断言（`TestVisualAcceptanceStructuralL2`，`examples/mygoui-tsx-gallery/visual_acceptance_structural_test.go`，覆盖 Controls/Inputs/Overlays/Disclosure/UIArc Slider 等代表页），不产图、不依赖参考图片基线；失败直接阻断。
-- **L3 深度/动效（opt-in）**：每个被选组件抓亮/暗状态矩阵（默认、适用 `hover`/`pressed`/`focus-visible`/`disabled`/checked-or-selected/键盘路径，逐项断言）+ 动效采样帧（`0/50/100/200/300ms` + 结束帧 1200ms 且 `Animating()==false`；Switch `toggle`、Slider `hover-lift`/`value-jump` 立即吸附、Button `press`/`release`、Checkbox/Toggle `toggle`、RadioGroup `select`），合成单张联系表 `sheets/<component>-contact.png` + 同序 JSON；与深度参考基线对比，仅失败帧写并排图 `failures/deep/`，通过帧只留 metrics、不写逐帧文件。fixture 为 `examples/mygoui-tsx-gallery/src/accept.tsx`，共享深度参考基线在仓库外 `state-accept/ref`（参考侧 harness 同目录 `ref-harness/zz_accept_ref_test.go`）。
+- **L3 深度/动效（opt-in）**：每个被选组件抓亮/暗状态矩阵（默认、适用 `hover`/`pressed`/`focus-visible`/`disabled`/checked-or-selected/invalid/filled/empty/cleared/键盘路径，逐项断言）+ 动效采样帧（`0/50/100/200/300ms` + 结束帧 1200ms 且 `Animating()==false`；Switch `toggle`、Slider `hover-lift`/`value-jump` 立即吸附、Button `press`/`release`、Checkbox/Toggle `toggle`、RadioGroup `select`、输入家族 `focus` 及 Password `reveal`），合成单张联系表 `sheets/<component>-contact.png` + 同序 JSON；与深度参考基线对比，仅失败帧写并排图 `failures/deep/`，通过帧只留 metrics、不写逐帧文件。fixture 为 `examples/mygoui-tsx-gallery/src/accept.tsx`；输入家族页面 id 为 `text-input/search-input/password-input/text-area/number-input/decimal-input`（420x200 stage）。共享深度参考基线在仓库外 `state-accept/ref`（参考侧 harness 同目录 `ref-harness/zz_accept_ref_test.go`）。
   ```sh
-  MYGO_TSX_ACCEPT_DEEP=switch,slider,button,checkbox,radiogroup,toggle \
+  MYGO_TSX_ACCEPT_DEEP=text-input,search-input,password-input,text-area,number-input,decimal-input \
     MYGO_TSX_ACCEPT_BASELINE=<state-accept-root> MYGO_TSX_ACCEPT_OUT=<out> \
     go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceDeep$' -count=1 -v
   ```
-  `MYGO_TSX_ACCEPT_DEEP=all` 展开为已支持组件列表（当前 `switch,slider,button,checkbox,radiogroup,toggle`）。需要全状态/逐帧取证时用 `internal/visualaccept` 的 `Capture/Compare/StateDistinctGate/MotionGate`，固定采样 `0/50/100/200/300ms/结束帧`，不得以 JS 帧循环替代。
+  `MYGO_TSX_ACCEPT_DEEP=all` 展开为已支持组件列表（当前 `switch,slider,button,checkbox,radiogroup,toggle,text-input,search-input,password-input,text-area,number-input,decimal-input`）。需要全状态/逐帧取证时用 `internal/visualaccept` 的 `Capture/Compare/StateDistinctGate/MotionGate`，固定采样 `0/50/100/200/300ms/结束帧`，不得以 JS 帧循环替代。
 - **ARIA/键盘与状态规则（L2/L3 覆盖）**：role、可访问 name、value/range（`min/max/now/step`）、`checked/mixed/expanded/selected/disabled/focused` 与参考一致；键盘路径至少 `Tab` 聚焦、`Enter`/`Space`、方向键/`Home`/`End`（按组件适用），以可访问状态变化为准。动效帧须真实经过动画并与参考时序/曲线一致；参考即时跳变而我方有额外动画同样判不通过。
 - **证据与缺能力红线**：证据统一写仓库外目录（`MYGO_TSX_ACCEPT_OUT`），不提交大体积图片。任何所需平台能力（状态样式/原生控件/动效原语/ARIA/键盘）缺失时**立即停工**，不得用 hack、写死颜色/尺寸、JS 逐帧、降级外观或“近似实现”绕过；按最小复现（参考源码位置、期望行为、当前失败证据、所需平台能力）上报**能力补齐会话（item 155）**，补齐合并后再继续验收。
 
