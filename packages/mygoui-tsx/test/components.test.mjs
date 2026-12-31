@@ -575,6 +575,8 @@ function fireKey(node, key, mods = []) {
   assert.ok(group && nodeC);
   assert.equal(group.props.value, "a");
   assert.equal(group.props.disabled, false);
+  assert.equal(group.props.orientation, undefined, "RadioGroup layout orientation is not aria-orientation");
+  assert.equal(group.props.focusGroup, undefined, "reference RadioGroup owns its own roving keys");
   assert.equal(nodeC.props.disabled, true);
   assert.equal(states.get("a").selected(), true);
   assert.equal(states.get("b").selected(), false);

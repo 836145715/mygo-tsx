@@ -309,6 +309,33 @@ function clickNode(node) {
   reset();
   __mountComponent(() =>
     UIArcRadioGroup({
+      label: "Plain",
+      defaultValue: "alpha",
+      items: [
+        { value: "alpha", label: "Alpha" },
+        { value: "beta", label: "Beta" },
+      ],
+    })
+  );
+  const plainGroup = created("RadioGroup", (o) => resolved(o.props.label) === "Plain");
+  assert.ok(plainGroup);
+  assert.equal(plainGroup.props.orientation, undefined);
+  assert.equal(plainGroup.props.focusGroup, undefined);
+  const pgs = styleOf(plainGroup);
+  assert.equal(pgs.gap, 8);
+  assert.equal(pgs.align, undefined, "vertical group relies on default stretch rows");
+  const plainRow = allCreated("RadioBase")[0];
+  assert.ok(plainRow);
+  const prs = styleOf(plainRow);
+  assert.equal(prs.direction, "horizontal");
+  assert.equal(prs.gap, 9);
+  assert.equal(prs.minH, 28);
+  assert.equal(prs.w, undefined, "plain radio rows stretch to the widest label");
+  assert.equal(prs.alignSelf, undefined);
+
+  reset();
+  __mountComponent(() =>
+    UIArcRadioGroup({
       label: "Digest",
       bordered: true,
       defaultValue: "daily",
