@@ -81,7 +81,6 @@ type intervalSlider struct {
 	active        *ui.Signal[int]
 	hover         *ui.Signal[int]
 	lift          [2]*ui.Animated
-	position      [2]*ui.Animated
 	dragFromTrack bool
 	startX        float64
 	startValue    float64
@@ -167,13 +166,8 @@ func (r *intervalSlider) bindThumb(i int, label func() string) {
 	thumb := ui.Box().BaseStyle(s.Position(s.Absolute), s.Top(0), s.Bottom(0)).
 		Focusable().Role(ui.RoleSlider).Orientation(ui.Horizontal).Label(label)
 	r.thumbs[i] = thumb
-	initial := r.limits()
-	r.position[i] = newDrawAnimated(sliderFraction(r.value.Peek()[i], initial.lo, initial.hi), ui.Snappy)
 	thumb.Style(s.Dynamic(func() s.Attr {
 		f := sliderFraction(r.value.Get()[i], r.limits().lo, r.limits().hi)
-		if pos := r.position[i]; pos != nil {
-			f = pos.Get()
-		}
 		return s.Of(s.Width(r.look().thumbSize), s.InsetStart(s.Percent(f*100)))
 	}))
 	thumb.OnPointer(r.pointer).OnKey(func(e ui.KeyEvent) bool { return r.key(i, e) })
@@ -185,15 +179,7 @@ func (r *intervalSlider) bindThumb(i int, label func() string) {
 	r.lift[i] = ui.NewAnimated(0, ui.Snappy)
 	ui.Effect(func() {
 		look := r.look()
-		l, v := r.limits(), r.value.Get()
-		f := sliderFraction(v[i], l.lo, l.hi)
-		if pos := r.position[i]; pos != nil {
-			if look.motion != nil {
-				pos.Animate(f, *look.motion)
-			} else {
-				pos.Jump(f)
-			}
-		}
+		r.value.Get()
 		active, hover := r.active.Get(), r.hover.Get()
 		target := float32(0)
 		if active == i || (active == joinedThumbs && i == 1) {
@@ -348,11 +334,6 @@ func (r *intervalSlider) bindPaint() {
 		l := r.limits()
 		v := r.value.Peek()
 		f := [2]float32{sliderFraction(v[0], l.lo, l.hi), sliderFraction(v[1], l.lo, l.hi)}
-		for i, pos := range r.position {
-			if pos != nil {
-				f[i] = pos.Peek()
-			}
-		}
 		var lifts [2]float32
 		if !p.ReduceMotion() {
 			for i, a := range r.lift {
@@ -369,11 +350,6 @@ func (r *intervalSlider) bindPaint() {
 		for _, a := range r.lift {
 			if a != nil {
 				a.Get()
-			}
-		}
-		for _, pos := range r.position {
-			if pos != nil {
-				pos.Get()
 			}
 		}
 		r.root.Repaint()

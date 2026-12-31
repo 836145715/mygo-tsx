@@ -133,7 +133,7 @@ func (a *Adapter) bindSliderPaint(rec *NodeRecord, el ui.Element, lo, hi func() 
 	ctx := ui.Current()
 	vertical := opts.Orientation == ui.Vertical
 	var appearance *ui.Signal[any]
-	var lift, position *ui.Animated
+	var lift *ui.Animated
 	if custom {
 		appearance = a.propSignal(rec, "sliderAppearance")
 		el.Style(s.Dynamic(func() s.Attr {
@@ -148,7 +148,6 @@ func (a *Adapter) bindSliderPaint(rec *NodeRecord, el ui.Element, lo, hi func() 
 			return s.Of(s.PaddingLeft(inset), s.PaddingRight(inset))
 		}))
 		lift = ui.NewAnimated(0, ui.Snappy)
-		position = newDrawAnimated(sliderFraction(rec.num().Peek(), lo(), hi()), ui.Snappy)
 		hover, press := ui.NewSignal(false), ui.NewSignal(false)
 		el.OnHover(hover.Set).OnPointer(func(e ui.PointerEvent) {
 			if e.Kind == ui.PointerCancel || (e.Kind == ui.PointerRelease && e.Button == 0) {
@@ -166,17 +165,13 @@ func (a *Adapter) bindSliderPaint(rec *NodeRecord, el ui.Element, lo, hi func() 
 			} else if !disabled && over {
 				target = v.hoverLift
 			}
-			f := sliderFraction(rec.num().Get(), lo(), hi())
+			// Value changes snap immediately like the mygoui reference; motion
+			// only drives the hover/pressed thumb lift and shadow.
+			rec.num().Get()
 			if v.motion != nil {
 				lift.Animate(target, *v.motion)
-				if position != nil {
-					position.Animate(f, *v.motion)
-				}
 			} else {
 				lift.Jump(target)
-				if position != nil {
-					position.Jump(f)
-				}
 			}
 		})
 	}
@@ -190,9 +185,6 @@ func (a *Adapter) bindSliderPaint(rec *NodeRecord, el ui.Element, lo, hi func() 
 			elevation = min(max(lift.Peek(), 0), 256)
 		}
 		f := sliderFraction(rec.num().Peek(), lo(), hi())
-		if position != nil {
-			f = position.Peek()
-		}
 		paintSliderAt(p, r, look, lo(), hi(), opts.Step, f, elevation,
 			vertical, !vertical && ui.Untrack(ctx.Direction) == ui.RightToLeft)
 	})
@@ -205,9 +197,6 @@ func (a *Adapter) bindSliderPaint(rec *NodeRecord, el ui.Element, lo, hi func() 
 			appearance.Get()
 			if lift != nil {
 				lift.Get()
-			}
-			if position != nil {
-				position.Get()
 			}
 		}
 		el.Repaint()

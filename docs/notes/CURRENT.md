@@ -93,7 +93,7 @@ CGO_ENABLED=1 go test -race ./... -count=1 -timeout 480s
   ```
   可用 `MYGO_TSX_ACCEPT_THEMES=light|dark`、`MYGO_TSX_ACCEPT_SECTION=headless|uiarc|blocks|screens` 缩小范围。
 - **L2 结构断言（默认、无截图）**：按家族运行 role/geometry/ARIA/键盘路径断言（`TestVisualAcceptanceStructuralL2`，`examples/mygoui-tsx-gallery/visual_acceptance_structural_test.go`，覆盖 Controls/Inputs/Overlays/Disclosure/UIArc Slider 等代表页），不产图、不依赖参考图片基线；失败直接阻断。
-- **L3 深度/动效（opt-in）**：每个被选组件抓亮/暗关键态（默认 + 适用 `hover`/`pressed`/`focus-visible`，状态/不适用项逐项说明）+ 一个中间动效帧（100ms）+ 结束帧（1200ms 且 `Animating()==false`），合成单张联系表 `sheets/<component>-contact.png` + 同序 JSON；与深度参考基线对比，仅失败帧写并排图 `failures/deep/`，通过帧只留 metrics。fixture 为 `examples/mygoui-tsx-gallery/src/accept.tsx`。
+- **L3 深度/动效（opt-in）**：每个被选组件抓亮/暗完整状态矩阵（默认、适用 `hover`/`pressed`/`focus-visible`/`disabled`/键盘路径/off 态，逐项断言）+ 动效采样帧（`0/50/100/200/300ms` + 结束帧 1200ms 且 `Animating()==false`；Slider 含 `hover-lift` 与 `value-jump` 立即吸附），合成单张联系表 `sheets/<component>-contact.png` + 同序 JSON；与深度参考基线对比，仅失败帧写并排图 `failures/deep/`，通过帧只留 metrics。fixture 为 `examples/mygoui-tsx-gallery/src/accept.tsx`。
   ```sh
   MYGO_TSX_ACCEPT_DEEP=switch,slider MYGO_TSX_ACCEPT_BASELINE=<state-accept-root> MYGO_TSX_ACCEPT_OUT=<out> \
     go test ./examples/mygoui-tsx-gallery -run '^TestVisualAcceptanceDeep$' -count=1 -v

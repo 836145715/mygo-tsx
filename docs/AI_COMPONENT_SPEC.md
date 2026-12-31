@@ -80,7 +80,7 @@ export default function App() {
 | `Divider` | — | `ui.Divider()` |
 | `Progress` | `value: 0..1`（负数表示不确定进度） | `ui.ProgressBar` |
 
-`Slider.sliderAppearance` 和 `RangeSlider.sliderAppearance` 接受对象或响应式 getter，可配置 `trackSize`、`thumbSize`、`thumbRadius`、轨道/填充/滑块颜色、滑块边框及阴影、刻度颜色，以及 `motion`、`hoverLift`、`pressedLift`；`motion` 同时驱动滑块随数值变化和悬停/按压抬升，减弱动效时立即到位。使用此属性时，运行时为滑动方向保留半个滑块尺寸的内边距；需要外层边框时可用容器包裹滑杆。`onChange` 提供数值变化，原生侧直接处理拖拽绘制。双滑块键控顺序为 low → high，Tab 可在两个手柄间移动；任意 TSX 滑块插槽仍不属于此属性的范围。
+`Slider.sliderAppearance` 和 `RangeSlider.sliderAppearance` 接受对象或响应式 getter，可配置 `trackSize`、`thumbSize`、`thumbRadius`、轨道/填充/滑块颜色、滑块边框及阴影、刻度颜色，以及 `motion`、`hoverLift`、`pressedLift`；`motion` 驱动悬停/按压抬升与阴影，数值变化始终立即吸附（与 mygoui 参考一致），减弱动效时抬升也立即到位。使用此属性时，运行时为滑动方向保留半个滑块尺寸的内边距；需要外层边框时可用容器包裹滑杆。`onChange` 提供数值变化，原生侧直接处理拖拽绘制。双滑块键控顺序为 low → high，Tab 可在两个手柄间移动；任意 TSX 滑块插槽仍不属于此属性的范围。
 
 ### 叠加、菜单与快捷键
 

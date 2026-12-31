@@ -1,6 +1,7 @@
 package mygotsx_test
 
 import (
+	"bytes"
 	"image/color"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ export default function App() {
 	waitState("level=-10,gain=90")
 }
 
-func TestSliderThumbFollowsSpringMotion(t *testing.T) {
+func TestSliderValueSnapsWhileHoverLiftAnimates(t *testing.T) {
 	ins, tt := loadTSX(t, mygotsx.NewEngine(mygotsx.EngineOptions{DevMode: true}), `
 import { Button, Column, Slider, Text, signal } from "@mygo-tsx/core";
 export default function App() {
@@ -99,10 +100,12 @@ export default function App() {
       style={{ w: 220, h: 36 }}
       sliderAppearance={() => ({
         thumbSize: 30, trackSize: 6, thumbColor: "#ff0000", thumbBorderWidth: 0,
+        hoverLift: 1, pressedLift: 1.35,
         ...(animate.get() ? { motion: { spring: { duration: 320, bounce: 0 } } } : { motion: undefined }),
       })} />
     <Button onClick={() => level.set(100)}>Jump</Button>
-    <Button onClick={() => animate.set(false)}>Still</Button>
+    <Button onClick={() => { level.set(100); animate.set(false); }}>Jump still</Button>
+    <Button onClick={() => level.set(0)}>Reset</Button>
     <Text>{() => "level=" + level.get()}</Text>
   </Column>;
 }`, mygotsx.MountOptions{})
@@ -112,35 +115,79 @@ export default function App() {
 	if !ok {
 		t.Fatal("missing slider")
 	}
-	target := ui.Point{X: thumb.Bounds.X + thumb.Bounds.W - 15, Y: thumb.Bounds.Center().Y}
-	isRed := func() bool {
-		px := tt.Image().RGBAAt(int(target.X), int(target.Y))
+	b := thumb.Bounds
+	right := ui.Point{X: b.X + b.W - 15, Y: b.Center().Y}
+	left := ui.Point{X: b.X + 15, Y: b.Center().Y}
+	isRed := func(p ui.Point) bool {
+		px := tt.Image().RGBAAt(int(p.X), int(p.Y))
 		return px.R == 0xff && px.G == 0 && px.B == 0
 	}
+	// Programmatic value jumps snap immediately; the spring never animates position.
 	if err := tt.Click("Jump"); err != nil {
 		t.Fatal(err)
 	}
-	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=100") }, "motion target value")
-	if isRed() {
-		t.Fatal("animated thumb jumped directly to target; motion is not applied to position")
-	}
-	tt.Advance(1200 * time.Millisecond)
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=100") }, "jump value")
 	tt.Frame()
-	if !isRed() {
-		t.Fatal("animated thumb did not reach target after settling")
+	if !isRed(right) {
+		t.Fatal("value jump did not snap thumb to target on the trigger frame")
 	}
-	if err := tt.Click("Still"); err != nil {
+	if tt.Animating() {
+		t.Fatal("value jump started a position animation")
+	}
+	if err := tt.Click("Reset"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Drag(target, ui.Point{X: thumb.Bounds.Center().X - thumb.Bounds.W/2 + 15, Y: target.Y})
-	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=0") }, "drag to start")
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=0") }, "reset value")
+	tt.Frame()
+	if !isRed(left) {
+		t.Fatal("value reset did not snap thumb back to start")
+	}
+	// Keyboard jump (Home/End) also snaps without a position tween.
+	if err := tt.Focus("Motion level"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=100") }, "keyboard jump value")
+	tt.Frame()
+	if !isRed(right) {
+		t.Fatal("End key jump did not snap thumb to max immediately")
+	}
+	if err := tt.Click("Reset"); err != nil {
+		t.Fatal(err)
+	}
+	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=0") }, "reset after keyboard")
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
+	tt.Frame()
+	tt.Frame()
+
+	// Hover lift still springs: a mid frame differs from the settled frame.
+	before := append([]byte(nil), tt.Image().Pix...)
+	tt.MoveTo(b.Center())
+	tt.Frame()
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("hover lift did not start an animation")
+	}
 	tt.Advance(1200 * time.Millisecond)
 	tt.Frame()
-	if err := tt.Click("Jump"); err != nil {
+	if tt.Animating() {
+		t.Fatal("hover lift still animating after 1200ms")
+	}
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("hover lift produced no visual change")
+	}
+
+	// Reduced/disabled motion still snaps values and skips the lift animation.
+	if err := tt.Click("Jump still"); err != nil {
 		t.Fatal(err)
 	}
 	waitCond(t, tt, ins, func() bool { return tt.HasExactText("level=100") }, "still target value")
-	if !isRed() {
-		t.Fatal("motion disabled should place the thumb at its target immediately")
+	tt.Frame()
+	if !isRed(right) {
+		t.Fatal("still appearance did not place the thumb at target immediately")
+	}
+	if tt.Animating() {
+		t.Fatal("still appearance started an animation")
 	}
 }
