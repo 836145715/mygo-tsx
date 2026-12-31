@@ -173,42 +173,61 @@ func TestOverlayComponentLabPages(t *testing.T) {
 
 	t.Run("floating-panel", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "floating-panel")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("View options") }, "floating panel mount")
+		if _, ok := tt.AccessByRole(ui.RoleDialog, "Canvas"); ok {
+			t.Fatalf("floating panel should start closed")
+		}
+		if err := tt.Click("View options"); err != nil {
+			t.Fatal(err)
+		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notes")
-			return ok && tt.HasExactText("position: 40,48")
-		}, "floating panel mount")
-		if err := tt.Focus("Move Notes"); err != nil {
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+			return ok && tt.HasExactText("Show grid") && tt.HasExactText("Show guides") && tt.HasExactText("Done")
+		}, "floating panel open")
+		if err := tt.Focus("Move panel"); err != nil {
+			t.Fatal(err)
+		}
+		before, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+		if !ok {
+			t.Fatalf("floating dialog missing")
+		}
+		tt.Key(0, ui.KeyRight)
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+			return ok && info.Bounds.X == before.Bounds.X+8 && info.Bounds.Y == before.Bounds.Y
+		}, "floating panel right")
+		tt.Key(0, ui.KeyDown)
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+			return ok && info.Bounds.X == before.Bounds.X+8 && info.Bounds.Y == before.Bounds.Y+8
+		}, "floating panel down")
+		if err := tt.Focus("Resize panel"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyRight)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("position: 52,48") }, "floating panel right")
-		tt.Key(0, ui.KeyDown)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("position: 52,60") }, "floating panel down")
-		tt.Key(0, ui.KeyHome)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("position: 40,48") }, "floating panel home reset")
-		handle, ok := tt.Find("Move Notes")
-		if !ok {
-			t.Fatalf("floating panel handle missing")
-		}
-		start := ui.Point{X: handle.Center().X, Y: handle.Center().Y}
-		tt.Press(start, 0)
-		tt.MoveTo(ui.Point{X: start.X + 20, Y: start.Y + 10})
-		tt.Release(ui.Point{X: start.X + 20, Y: start.Y + 10})
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("position: 60,58") }, "floating panel pointer drag")
-		if err := tt.Click("Close panel"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+			return ok && info.Bounds.W == before.Bounds.W+8
+		}, "floating panel resize")
+		if err := tt.Click("Done"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notes")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
 			return !ok
 		}, "floating panel close")
-		if err := tt.Click("Open panel"); err != nil {
+		if err := tt.Click("View options"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notes")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
 			return ok
 		}, "floating panel reopen")
+		tt.Key(0, ui.KeyEscape)
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Canvas")
+			return !ok
+		}, "floating panel escape")
 		closeLabPage(t, ins, tt)
 	})
 
