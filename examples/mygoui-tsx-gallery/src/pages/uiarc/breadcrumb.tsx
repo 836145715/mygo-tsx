@@ -31,7 +31,7 @@ export default defineControlPage({
   const path = signal(FULL.slice());
   const items = () => path.get().map((label) => ({ label }));
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcBreadcrumb
         label="Navigation path"
         items={items}

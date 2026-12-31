@@ -53,7 +53,7 @@ export default defineControlPage({
   accessibility: "The chart exposes role=group named by label; legend pills are buttons with checked state and the plot area scrubs points with a floating tooltip.",
   related: ["Bar chart", "Sparkline", "Donut chart"],
 }, (_props: ControlPreviewProps): unknown => (
-  <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+  <Column style={{ w: "fill", gap: 14, align: "start" }}>
     <UIArcLineChart
       label="Gateway Throughput"
       title="Gateway Throughput"

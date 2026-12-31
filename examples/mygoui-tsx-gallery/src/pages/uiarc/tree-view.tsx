@@ -65,7 +65,7 @@ export default defineControlPage({
   const expanded = signal<string[]>(["mygoui", "cmd", "internal", "internal/gallery"]);
   const selected = signal("mygoui");
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <UIArcTreeView
         label="Repository tree"
         items={TREE}

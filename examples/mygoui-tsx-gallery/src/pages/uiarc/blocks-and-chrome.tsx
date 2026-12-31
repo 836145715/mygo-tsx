@@ -31,7 +31,7 @@ export default defineControlPage({
   accessibility: "StatCard exposes a trend pill beside its tabular value; PropertyList is a named group of KeyValue rows with muted labels and right-aligned values.",
   related: ["Blocks", "Scaffold", "Toolbar & Status bar"],
 }, (): unknown => (
-  <Column style={{ w: "fill", maxW: 700, gap: 14, align: "start" }}>
+  <Column style={{ w: "fill", gap: 14, align: "start" }}>
     <Row style={{ direction: "horizontal", align: "stretch", gap: 12, wrap: true, w: "fill", minW: 0 }}>
       <UIArcStatCard
         title="Weekly deploys"

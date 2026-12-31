@@ -30,7 +30,7 @@ export default defineControlPage({
   const { app } = props;
   const { t } = previewContext(app);
   return (
-    <Column style={{ w: "fill", maxW: 640, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Column
         style={(): StyleSpec => ({
           w: "fill",

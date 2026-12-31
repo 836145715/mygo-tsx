@@ -63,7 +63,7 @@ export default defineControlPage({
     return found ? found.title : "";
   };
   return (
-    <Column style={{ w: "fill", maxW: 680, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcDocumentTabs
         label="Editor tabs"
         tabs={tabs}

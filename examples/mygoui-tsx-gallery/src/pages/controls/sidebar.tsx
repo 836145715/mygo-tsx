@@ -51,7 +51,7 @@ export default defineControlPage({
     },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessSidebar
         label="Mail navigation"
         title="Mailbox"

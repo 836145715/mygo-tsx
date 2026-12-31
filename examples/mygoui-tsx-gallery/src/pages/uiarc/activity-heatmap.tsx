@@ -54,7 +54,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const selected = signal("2025-04-16");
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", gap: 14, align: "start" }}>
       <UIArcActivityHeatmap
         label="Workspace Activity"
         title="Workspace Activity"

@@ -33,7 +33,7 @@ export default defineControlPage({
   accessibility: "Role=group chart shell; the ring is labelled, and legend rows are buttons with checked state exposing slice values and shares.",
   related: ["Line chart", "Bar chart", "Progress circle & Spinner"],
 }, (_props: ControlPreviewProps): unknown => (
-  <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+  <Column style={{ w: "fill", gap: 14, align: "start" }}>
     <UIArcDonutChart
       label="Acquisition Channels"
       title="Acquisition Channels"

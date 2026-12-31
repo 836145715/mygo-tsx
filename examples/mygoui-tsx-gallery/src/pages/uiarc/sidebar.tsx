@@ -54,7 +54,7 @@ export default defineControlPage({
     <UIArcIcon name={(ICONS[item.id] || item.icon || "FileText") as any} size={16} />
   );
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Box
         style={(): StyleSpec => ({
           w: 240,

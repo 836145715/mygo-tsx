@@ -51,7 +51,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const stacked = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <Show
         when={() => !stacked.get()}
         fallback={

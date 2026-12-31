@@ -52,7 +52,7 @@ export default defineControlPage({
   const selected = signal("Overview");
   const sidebarOpen = () => !collapsed.get();
   return (
-    <Column style={{ w: "fill", maxW: 720, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Box
         style={(): StyleSpec => ({
           w: "fill",

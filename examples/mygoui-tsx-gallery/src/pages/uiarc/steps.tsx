@@ -39,7 +39,7 @@ export default defineControlPage({
   const step = signal(1);
   const title = () => ITEMS[Math.min(ITEMS.length - 1, Math.max(0, step.get()))]?.title || "";
   return (
-    <Column style={{ w: "fill", maxW: 680, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", gap: 14, align: "start" }}>
       <Column style={{ w: "fill", minW: 0, gap: 10, align: "start" }}>
         <UIArcSteps
           label="Setup progress"

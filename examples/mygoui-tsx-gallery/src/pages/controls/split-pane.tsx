@@ -56,7 +56,7 @@ export default defineControlPage({
     justify: "center",
   });
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessSplitPane
         label="Split preview"
         size={size}

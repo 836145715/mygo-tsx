@@ -178,7 +178,7 @@ export default defineControlPage({
     );
   };
   return (
-    <Column style={{ w: "fill", maxW: 820, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 12 }}>
         <Column style={{ w: 160, minW: 140, gap: 8, shrink: 0 }}>
           <UIArcTreeView

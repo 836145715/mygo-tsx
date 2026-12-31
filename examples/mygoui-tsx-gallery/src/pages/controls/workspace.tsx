@@ -58,7 +58,7 @@ export default defineControlPage({
     bg: t().background,
   });
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessWorkspace
         label="Workspace preview"
         sidebarWidth={150}

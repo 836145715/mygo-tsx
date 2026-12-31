@@ -51,7 +51,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const current = signal("home");
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessNavigationStack
         label="Project stack"
         pages={PAGES}

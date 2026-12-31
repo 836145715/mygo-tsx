@@ -34,7 +34,7 @@ export default defineControlPage({
   const status = signal("Ready");
   const saves = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 680, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Column
         style={(): StyleSpec => ({
           w: "fill",

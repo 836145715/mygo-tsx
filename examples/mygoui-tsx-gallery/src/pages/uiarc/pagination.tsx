@@ -42,7 +42,7 @@ export default defineControlPage({
     return "Showing items " + (start + 1) + "–" + end + " of " + TOTAL + " (page " + p + " of " + totalPages + ")";
   };
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Column style={{ w: "fill", minW: 0, gap: 8, align: "start" }}>
         <UIArcPagination
           label="Pagination"

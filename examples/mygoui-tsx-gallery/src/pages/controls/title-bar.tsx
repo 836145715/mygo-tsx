@@ -28,7 +28,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const last = signal("ready");
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessTitleBar
         label="Editor window title bar"
         title="Acme Studio"

@@ -60,7 +60,7 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   return (
-    <Column style={{ w: "fill", maxW: 640, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", gap: 14, align: "start" }}>
       <UIArcAccentSwatches appearance={app} />
       <ThemeScope theme="dark" accent="Blue" style={{ w: "fill", minW: 0 }}>
         <ScopedDarkCard />
