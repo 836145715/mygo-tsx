@@ -105,6 +105,7 @@
 | 通用 flags：`keepFocus`/`tabStop`/`busy`/`passThrough` | ✅ 第二批 | 映射 `Element.KeepFocus/TabStop/Busy/PassThrough`；applyProp 与 resetProp 支持 |
 | 焦点/按键/指针/按压/滚轮/捏合/长按/拖拽事件 | ✅ 第二批 | `onKeyUp/onPress/onPressOutside/onPressInside/onLongPress/onPinch/onWheel/onDragging/onDragEnd/onSettle`；`events.json` 生成类型与测试 |
 | 组件式 `Shortcut` 全局快捷键 | ✅ | 现有 `Shortcut` 组件；元素级 `onShortcut` 未单独封装（可用 `onKeyDown`） |
+| 节点级文件/数据拖入离开事件 | ✅ item 183 | `onFileDragOver`（`filedragover`，payload `{value:boolean}`）映射 MyGo `Element.OnFileDragHover`，被动 hover 不抢 drop；`onDataDragOver`（`datadragover`，payload `{value:boolean, offer:{formats,operations,suggested,files}}`）映射 `Element.OnDataDragOver` + 内置格式 `OnDataDrop` 目标；`frameSync` 同帧提交；事件移除/节点销毁清理 MyGo observer/drop target；`file_drag_runtime_test.go` / `adapter/mygo/file_drag_test.go`（`Tester.DragFiles/DragFilesOut/DragData/DragDataOut` + ARIA + 清理） | `host.onFileDrop` 仍是唯一文件 drop 路径且能力门禁不变；`offer.files` 仅 `EnableHostActions` 开启时非空；`onDataDragOver` 仅匹配内置格式（Text/HTML/URIList/FileList/PNG/Markdown），自定义格式待平台提供格式列表 prop |
 
 ## 2. 第二批新增能力与 API 用法
 
@@ -211,6 +212,24 @@ onDragging={(e) => ...} onDragEnd={(e) => { target = projectVelocity(e.offset?..
 - `onDragEnd` 载荷 `{velocity:{x,y}}`；`onSettle` 载荷 `{offset:{x,y}}`；`onDragging` `{value:boolean}`；JS 写 `dragOffset` 经 watcher 写入原生 offset signal（可动画归位）。纯函数 `projectVelocity/rubberBand/nearestPoint` 与原生数学一致。
 - 事件：`onKeyUp`（可返回 true/consume）、`onPress`（down/up）、`onPressOutside`/`onPressInside`、`onLongPress`（原生触摸/系统长按）、`onPinch`（`{x,y,scale,rotation}`）、`onWheel`（`{dx,dy,precise,momentum,phase,mods}`，返回 true/consume 吞滚动）。
 
+### 2.6.1 节点级文件/数据拖入离开事件
+
+```tsx
+const over = signal(false);
+<ButtonBase
+  label="Browse files"
+  style={() => ({ borderColor: over.get() ? "#2563eb" : "#cccccc", animate: { duration: 160, colors: true } })}
+  onFileDragOver={(e) => over.set(Boolean(e.value))}
+>
+  Drop files here
+</ButtonBase>
+```
+
+- `onFileDragOver` → `filedragover`，payload `{ type, target, value: boolean }`；映射 MyGo `Element.OnFileDragHover`（被动观察元素或后代上的文件拖入/离开/被遮挡/禁用/丢弃后清除，不接管文件，不影响 `host.onFileDrop` 或 `Tester.DragFiles` 的接受结果）。`Tester.DragFiles(p)` 进入为 `true`，`Tester.DragFilesOut()`/`Tester.DropFiles(p, ...)` 为 `false`。
+- `onDataDragOver` → `datadragover`，payload `{ type, target, value: boolean, offer: { formats, operations, suggested, files } }`；映射 MyGo `Element.OnDataDragOver`（`offer.operations` 为 `["copy"]`/`["move"]` 子集，`suggested` 为 `"copy"|"move"|""`）。MyGo 只为接受数据的节点回传 hover，因此适配器临时以内置格式（Text/HTML/URIList/FileList/PNG/Markdown，copy|move）注册 `OnDataDrop` 目标；`offer.files` 仅在 `EnableHostActions` 开启时返回路径，否则为空数组。
+- 两者 `frameSync: true` 同帧提交状态（与离散 pointer/click 一致）；事件注册在 `adapter/mygo/file_drag.go`，节点销毁或 `OpRemoveEvent` 时清理 MyGo observer/drop target；`OpAddEvent` 到已构建节点会触发重建重新绑定。
+- `file-dropzone` 组件线消费方式：在可交互区域节点上接 `onFileDragOver={(e) => dragOver.set(Boolean(e.value))}`，用 `dragOver()` 切换 `zoneStyle` 的 `active` 视觉（边框/背景/动效用现有 Token + `animate`）；drop 仍走现有 `host.onFileDrop` + `host.pickFiles`。
+
 ### 2.7 样式新增
 
 ```tsx
@@ -243,7 +262,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 
 ## 3. 测试与验证结果
 
-- 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（125 props / 52 components / 32 events）、`bridgegen`（43 methods: 37 sync + 6 async）、`build-core`；`check-drift` 11/11。
+- 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（126 props / 52 components / 34 events）、`bridgegen`（43 methods: 37 sync + 6 async）、`build-core`；`check-drift` 11/11。
 - 新增/扩展测试：
   - `platform_capabilities_test.go`：`TestStyleCornersGradientsAndFocusRing`、`TestKeyframeLoopsDeterministicAndReduceMotion`、`TestKeyframeCleanupAndValidation`、`TestStateTransitionsInterpolateAndRetarget`、`TestAdditionalStyleCapabilities`、`TestCapabilityEventsAndContentTransition`、`TestDraggableLongPressAndScrollSnap`、`TestKeyframeColorAndGradientLoops`、`TestMeasureTextAPI`、`TestInputSelectionAndEditingAPI`、`TestHighlightTextProp`、`TestPortalFocusScopeAndDismiss`。
   - `event_frame_sync_test.go`（item 175）：`TestFrameSyncClickAndPointerStateUpdateCommitsInSameFrame`（click→state→motion 首帧 t=0 与 pointer press/release 同帧状态更新）、`TestConfirmMorphArmMotionTiming`（ConfirmMorph arm-0/50/100ms 归一化进度对齐 mygoui v0.6.0 参考时序）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncFlushesMicrotasksAndOps`、`TestSessionDispatchEventSyncReportsCallbackErrors`；`adapter/mygo/event_delivery_test.go`：`TestEventFrameSyncDeliveryRouting`、`TestEventFrameSyncFallsBackToAsyncHook`。

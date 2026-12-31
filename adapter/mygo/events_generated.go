@@ -33,6 +33,8 @@ var nativeEventTable = []nativeEventSpec{
 	{Name: "dragend", Prop: "onDragEnd", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon draggable OnDragEnd(velocity) -> dispatch {velocity:{x,y}}", Sync: false, FrameSync: false},
 	{Name: "settle", Prop: "onSettle", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon draggable OnSettle(at) -> dispatch {offset:{x,y}}", Sync: false, FrameSync: false},
 	{Name: "focuschange", Prop: "onFocusChange", Transport: "addEvent", PayloadType: "FocusChangeEvent", Consumption: "async", Binding: "applyCommon -> Element.OnFocus", Sync: false, FrameSync: false},
+	{Name: "filedragover", Prop: "onFileDragOver", Transport: "addEvent", PayloadType: "FileDragOverEvent", Consumption: "async", Binding: "applyCommon -> bindFileDragEvents: Element.OnFileDragHover(func(over bool)) -> dispatch {type,target,value:over}", Sync: false, FrameSync: true},
+	{Name: "datadragover", Prop: "onDataDragOver", Transport: "addEvent", PayloadType: "DataDragOverEvent", Consumption: "async", Binding: "applyCommon -> bindFileDragEvents: Element.OnDataDrop(default formats) + Element.OnDataDragOver(offer, over) -> dispatch {type,target,value:over,offer:{formats,operations,suggested,files}}", Sync: false, FrameSync: true},
 	{Name: "activate", Prop: "onActivate", Transport: "addEvent", PayloadType: "ActivateEvent", Consumption: "async", Binding: "List/Table/Tree -> ui.List/Table/Tree RowLabel OnActivate", Sync: false, FrameSync: false},
 	{Name: "select", Prop: "onSelect", Transport: "addEvent", PayloadType: "SelectEvent", Consumption: "async", Binding: "Menu item OnClick dispatches select", Sync: false, FrameSync: false},
 	{Name: "runclick", Prop: "onRunClick", Transport: "addEvent", PayloadType: "RunClickEvent", Consumption: "async", Binding: "RichText run/link OnClick dispatches runclick; core richtext.ts then invokes run.onClick and onLink client-side", Sync: false, FrameSync: false},
@@ -69,6 +71,8 @@ const (
 	nativeEventDragend        = "dragend"
 	nativeEventSettle         = "settle"
 	nativeEventFocuschange    = "focuschange"
+	nativeEventFiledragover   = "filedragover"
+	nativeEventDatadragover   = "datadragover"
 	nativeEventActivate       = "activate"
 	nativeEventSelect         = "select"
 	nativeEventRunclick       = "runclick"
