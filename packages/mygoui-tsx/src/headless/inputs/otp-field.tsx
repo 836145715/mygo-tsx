@@ -93,10 +93,12 @@ export function HeadlessOTPField(props: HeadlessOTPFieldProps = {}): unknown {
     if (props.alphanumeric) return "alphanumeric";
     return "numeric";
   };
+  const forwarded = ariaProps(props as Record<string, unknown>);
+  delete forwarded.error;
   return (
     <Column style={props.style} hidden={props.hidden}>
       <OneTimeCodeInput
-        {...ariaProps(props as Record<string, unknown>)}
+        {...forwarded}
         label={props.label}
         value={() => ctrl.read() || ""}
         length={length}
@@ -106,7 +108,6 @@ export function HeadlessOTPField(props: HeadlessOTPFieldProps = {}): unknown {
         masked={props.masked}
         disabled={disabled}
         invalid={invalid}
-        error={errorText()}
         style={props.inputStyle ?? props.slotStyle}
         onChange={(e: EventPayload) => {
           const code = e.value === undefined || e.value === null ? "" : String(e.value);

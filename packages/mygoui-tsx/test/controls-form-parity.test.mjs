@@ -1096,7 +1096,7 @@ function clickNode(node) {
   assert.equal(resolved(field.props.label), "Code");
   assert.equal(propOf(field, "length"), 4);
   assert.equal(propOf(field, "invalid"), true);
-  assert.equal(propOf(field, "error"), "Wrong code");
+  assert.equal(propOf(field, "error"), undefined);
   assert.equal(allCreated("Input").length, 0, "no digit-slot Input hacks");
   const ss = styleOf(field);
   assert.equal(ss.gap, 8);
