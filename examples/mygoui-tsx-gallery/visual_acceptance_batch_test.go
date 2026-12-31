@@ -39,6 +39,70 @@ type acceptBatchSection struct {
 
 var acceptGroupRe = regexp.MustCompile(`^\s*g\("([^"]+)",\s*"((?:[^"\\]|\\.)*)",\s*(true|false),\s*\[`)
 var acceptPageRe = regexp.MustCompile(`^\s*p\("([^"]+)",\s*"((?:[^"\\]|\\.)*)",\s*(true|false)\)`)
+var acceptSummaryRe = regexp.MustCompile(`(?m)^\s*summary:\s*"((?:[^"\\]|\\.)*)",?\s*$`)
+var acceptModuleMapRe = regexp.MustCompile(`"([^"]+)":\s*"([^"]+)"`)
+
+func acceptUIARCModuleMap(t *testing.T) map[string]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("src", "catalog.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	inMap := false
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "export const UIARC_MODULE_MAP") {
+			inMap = true
+			continue
+		}
+		if inMap {
+			if strings.HasPrefix(line, "};") {
+				break
+			}
+			if m := acceptModuleMapRe.FindStringSubmatch(line); m != nil {
+				out[m[1]] = m[2]
+			}
+		}
+	}
+	return out
+}
+
+// acceptPageSummary resolves a catalog page's rendered summary text so batch
+// capture waits for the target page content instead of stale text matches.
+func acceptPageSummary(t *testing.T, sectionID, pageID string, uiarcMap map[string]string) string {
+	t.Helper()
+	candidates := []string{}
+	switch sectionID {
+	case "uiarc":
+		candidates = append(candidates, filepath.Join("src", "pages", "uiarc", pageID+".tsx"))
+		module := uiarcMap[pageID]
+		if module == "" {
+			module = pageID
+		}
+		candidates = append(candidates,
+			filepath.Join("src", "pages", "uiarc", module+".tsx"),
+			filepath.Join("src", "pages", "controls", module+".tsx"),
+		)
+	case "headless":
+		candidates = append(candidates,
+			filepath.Join("src", "pages", "controls", pageID+".tsx"),
+			filepath.Join("src", "pages", "uiarc", pageID+".tsx"),
+		)
+	default:
+		candidates = append(candidates, filepath.Join("src", "pages", sectionID, pageID+".tsx"))
+	}
+	for _, rel := range candidates {
+		data, err := os.ReadFile(rel)
+		if err != nil {
+			continue
+		}
+		if m := acceptSummaryRe.FindStringSubmatch(string(data)); m != nil {
+			return m[1]
+		}
+	}
+	t.Fatalf("cannot resolve summary for %s/%s (tried %v)", sectionID, pageID, candidates)
+	return ""
+}
 
 func parseAcceptCatalog(t *testing.T) []acceptBatchSection {
 	t.Helper()
@@ -158,6 +222,15 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 		t.Fatalf("load cached reference baseline: %v", err)
 	}
 	catalog := parseAcceptCatalog(t)
+	uiarcMap := acceptUIARCModuleMap(t)
+	summaries := map[string]string{}
+	for _, sec := range catalog {
+		for _, grp := range sec.groups {
+			for _, page := range grp.pages {
+				summaries[sec.id+"|"+page.id] = acceptPageSummary(t, sec.id, page.id, uiarcMap)
+			}
+		}
+	}
 	uiPath := buildGalleryUI(t)
 	src, err := mygotsx.FromFile(uiPath)
 	if err != nil {
@@ -227,12 +300,16 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 						return navOK && clearOK
 					})
 					acceptWaitStable(t, tt, ins, "filter "+page.id)
+					summary := summaries[sec.id+"|"+page.id]
 					if err := tt.Click(navLabel); err != nil {
 						t.Fatalf("click %s (section %s): %v", navLabel, sec.id, err)
 					}
 					acceptWait(t, tt, ins, "page "+sec.id+"/"+page.id, func() bool {
+						if summary == "" || !tt.HasExactText(summary) {
+							return false
+						}
 						_, titleOK := tt.Find("page-title")
-						return titleOK && acceptExactTextCount(tt.Texts(), page.title) >= 3
+						return titleOK
 					})
 					acceptWaitStable(t, tt, ins, "page "+sec.id+"/"+page.id)
 					tt.Advance(220 * time.Millisecond)

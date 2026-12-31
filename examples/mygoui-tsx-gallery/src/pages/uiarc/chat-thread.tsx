@@ -61,11 +61,9 @@ export default defineControlPage({
     <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcChatThread
         messages={messages}
-        label="Copilot chat thread"
         height={310}
         typing={typing}
         typingLabel="Copilot is thinking..."
-        placeholder="Ask about logs, traces, or code..."
         onSend={(text: string) => {
           const n = messages.get().length + 1;
           messages.set(

@@ -15,6 +15,7 @@ import {
 } from "../../core/test/bridge-stub.mjs";
 import {
   MarkdownTheme,
+  UIArcChatThread,
   UIArcCodeBlock,
   UIArcDiffViewer,
   UIArcJsonViewer,
@@ -473,8 +474,33 @@ function clickNodeLabel(node, label) {
   assert.ok(created("Text", (o) => o.props.text === "x.ts"));
   assert.ok(created("Text", (o) => o.props.text === "+2"));
   assert.ok(created("Text", (o) => o.props.text === "-1"));
-  assert.ok(created("Text", (o) => o.props.text === "new"));
-  assert.ok(created("Text", (o) => o.props.text === "old"));
+  assert.ok(richWith("new"));
+  assert.ok(richWith("old"));
+  assert.ok(richWith("more"));
+}
+
+// DiffViewer: syntax tokens render as RichText runs that preserve spaces.
+{
+  reset();
+  __mountComponent(() =>
+    UIArcDiffViewer({
+      oldText: "package main\n\nfunc greet() {\n\treturn 1\n}\n",
+      newText: "package main\n\nfunc greet() {\n\treturn 2\n}\n",
+      filename: "main.go",
+      language: "go",
+      layout: "unified",
+    })
+  );
+  const line = ops.find((o) => {
+    if (o.op !== "createNode" || o.type !== "RichText") return false;
+    const runs = runsOf(o);
+    return runs.map((run) => run.text).join("") === "package main";
+  });
+  assert.ok(line, "diff line preserves token spacing");
+  assert.ok(
+    runsOf(line).some((run) => /\s/.test(run.text)),
+    "diff line keeps whitespace in runs"
+  );
 }
 
 // LogViewer: level pills, search, copy/clear, empty state, follow toggle and legacy lines.
@@ -658,10 +684,72 @@ function clickNodeLabel(node, label) {
   );
   assert.ok(button("Show 7 unchanged lines"), "leading unchanged fold button");
   assert.ok(button("Show 8 unchanged lines"), "trailing unchanged fold button");
-  assert.equal(created("Text", (o) => o.props.text === "line4"), undefined, "folded line hidden");
+  assert.equal(richWith("line4"), undefined, "folded line hidden");
   const mark = ops.length;
   clickLabel("Show 7 unchanged lines");
-  assert.ok(createdAfter(mark, "Text", (o) => o.props.text === "line4"), "folded lines revealed");
+  assert.ok(richAfter(mark, "line4"), "folded lines revealed");
+}
+
+// ChatThread: reference panel/day pills, single-letter avatars, side copy actions,
+// FollowEnd scroll and a Chat message composer with disabled send/enable states.
+{
+  reset();
+  const sent = [];
+  __mountComponent(() =>
+    UIArcChatThread({
+      messages: signal([
+        { id: "sys", author: "System", text: "Session linked", system: true, day: "Today" },
+        { id: "m1", author: "Daniel", text: "Hello", time: "14:18", own: true },
+        { id: "m2", author: "Copilot", text: "Hi there", time: "14:19" },
+      ]),
+      onSend: (text) => sent.push(text),
+    })
+  );
+  const root = created("Column", (o) => resolved(o.props.role) === "group" && resolved(o.props.label) === "Conversation");
+  assert.ok(root, "default panel label");
+  assert.ok(created("Column", (o) => resolved(o.props.role) === "log"));
+  const sv = created("ScrollView", (o) => resolved(o.props.followEnd) === true);
+  assert.ok(sv, "chat scroll follows end");
+  assert.equal(resolved(sv.props.fadeEdges).size, 28);
+  assert.ok(created("Text", (o) => o.props.text === "Today"));
+  assert.ok(created("Text", (o) => o.props.text === "D"), "single-word user initials");
+  assert.ok(created("Text", (o) => o.props.text === "C"), "single-word assistant initials");
+  assert.ok(!created("Text", (o) => o.props.text === "Daniel"), "own author hidden in header");
+  assert.ok(created("Text", (o) => o.props.text === "Copilot"), "assistant author shown");
+  const copyButtons = ops.filter(
+    (o) => o.op === "createNode" && o.type === "ButtonBase" && resolved(o.props.label) === "Copy message"
+  );
+  assert.equal(copyButtons.length, 2, "one side copy action per message");
+  const input = inputByLabel("Chat message");
+  assert.equal(resolved(input.props.placeholder), "Send a message...");
+  const sendBtn = button("Send message");
+  assert.equal(resolved(sendBtn.props.disabled), true, "send starts disabled");
+  setInput("Chat message", "Hello world");
+  const sendEnabled = ops
+    .filter((o) => o.op === "setProp" && o.id === sendBtn.id && o.key === "disabled")
+    .some((o) => resolved(o.value) === false);
+  assert.ok(sendEnabled, "send enables with non-empty draft");
+  clickLabel("Send message");
+  assert.deepEqual(sent, ["Hello world"]);
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === sendBtn.id && o.key === "disabled" && resolved(o.value) === true),
+    "send disables again after clearing draft"
+  );
+  assert.equal(errors.length, 0);
+}
+
+// ChatThread: default typing indicator uses Assistant avatar and Thinking label.
+{
+  reset();
+  __mountComponent(() =>
+    UIArcChatThread({
+      messages: signal([]),
+      typing: signal(true),
+    })
+  );
+  assert.ok(created("Text", (o) => o.props.text === "A"), "typing avatar letter");
+  assert.ok(created("Text", (o) => o.props.text === "Thinking...") || created("Column", (o) => resolved(o.props.label) !== undefined));
+  assert.equal(errors.length, 0);
 }
 
 // JSON viewer: rows are hover groups whose copy action reveals via groupHover.

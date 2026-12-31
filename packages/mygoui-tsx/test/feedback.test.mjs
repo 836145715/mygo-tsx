@@ -219,9 +219,16 @@ function clickButton(label) {
     filename: "x.ts",
   }));
   assert.ok(created("Text", (o) => o.props.text === "x.ts"));
-  assert.ok(created("Text", (o) => o.props.text === "new"));
-  assert.ok(created("Text", (o) => o.props.text === "old"));
-  assert.ok(created("Text", (o) => o.props.text === "more"));
+  const diffRun = (text) =>
+    ops.some((o) => {
+      if (o.op !== "createNode" || o.type !== "RichText") return false;
+      const raw = o.props.runs;
+      const runs = typeof raw === "function" ? raw() : raw;
+      return Array.isArray(runs) && runs.some((run) => run.text === text);
+    });
+  assert.ok(diffRun("new"));
+  assert.ok(diffRun("old"));
+  assert.ok(diffRun("more"));
 
   reset();
   __mountComponent(() => UIArcMarkdownView({
