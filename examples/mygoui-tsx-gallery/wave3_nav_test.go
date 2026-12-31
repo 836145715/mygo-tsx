@@ -20,13 +20,13 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 	}, "wave3 gallery mount")
 
 	headlessPages := []struct{ id, title, summary string }{
-		{"workspace", "Workspace", "Compose a sidebar, main canvas and inspector into a responsive workspace shell."},
+		{"workspace", "Workspace", "Read messages, swipe to archive and undo changes across the mailbox."},
 		{"split-pane", "Split Pane", "Drag the divider or use keyboard steps to resize two panes."},
 		{"resizable-group", "Resizable Group", "Resize three adjacent panes with draggable, keyboard-accessible separators."},
 		{"sidebar", "Sidebar", "Navigate grouped entries with selection, collapse and a compact rail mode."},
 		{"inspector", "Inspector", "Inspect selected properties in collapsible sections with inline row actions."},
-		{"navigation-split-view", "Navigation Split View", "Pick items in a collapsible sidebar and render their detail pane."},
-		{"title-bar", "Title Bar", "Render window-like chrome whose controls report minimize, maximize and close intent."},
+		{"navigation-split-view", "Navigation Split View", "Edit a workspace name, switch appearance and record a shortcut. Settings sections move into a drawer on narrow screens."},
+		{"title-bar", "Title Bar", "Compose interactive controls inside a draggable window header. This embedded preview ignores host gestures."},
 		{"navigation-stack", "Navigation Stack", "Push linked pages onto a history stack and navigate back with one action."},
 		{"document-tabs", "Document Tabs", "Select, close, add and overflow document tabs in a workspace editor strip."},
 		{"breadcrumb", "Breadcrumb", "Show a clickable trail with current and disabled entries for hierarchical navigation."},
@@ -72,13 +72,14 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("workspace: sidebar on / inspector on")
+		return tt.HasExactText("Inbox") && tt.HasExactText("Archive") &&
+			tt.HasExactText("Review the release notes") && tt.HasExactText("Mail")
 	}, "gallery Workspace page")
-	if err := tt.Click("Toggle workspace sidebar"); err != nil {
+	if err := tt.Click("Folders"); err != nil {
 		t.Fatal(err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("workspace: sidebar off / inspector on")
+		return !tt.HasExactText("Sent")
 	}, "gallery Workspace toggle")
 	if err := tt.Click("Clear filter"); err != nil {
 		t.Fatal(err)
@@ -140,20 +141,47 @@ func TestComponentLabWave3NavPages(t *testing.T) {
 	t.Run("workspace", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "workspace")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("workspace: sidebar on / inspector on")
+			return tt.HasExactText("Mail") && tt.HasExactText("Folders") &&
+				tt.HasExactText("Inbox") && tt.HasExactText("Sent") &&
+				tt.HasExactText("Archive") && tt.HasExactText("Review the release notes")
 		}, "workspace mount")
-		if err := tt.Click("Toggle workspace sidebar"); err != nil {
+		if err := tt.Click("Sent"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("workspace: sidebar off / inspector on")
+			return tt.HasExactText("Shared the prototype") &&
+				tt.HasExactText("The new build is ready for your team to try.")
+		}, "workspace folder switch")
+		if err := tt.Click("Inbox"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Review the release notes")
+		}, "workspace folder back")
+		if err := tt.Click("Folders"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return !tt.HasExactText("Sent")
 		}, "workspace sidebar off")
-		if err := tt.Click("Toggle workspace inspector"); err != nil {
+		if err := tt.Click("Folders"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("workspace: sidebar off / inspector off")
+			return tt.HasExactText("Sent")
+		}, "workspace sidebar on")
+		if err := tt.Click("Details"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return !tt.HasExactText("Could you check the migration steps before we publish on Friday?")
 		}, "workspace inspector off")
+		if err := tt.Click("Details"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Could you check the migration steps before we publish on Friday?")
+		}, "workspace inspector on")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -216,40 +244,42 @@ func TestComponentLabWave3NavPages(t *testing.T) {
 	t.Run("navigation-split-view", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "navigation-split-view")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("split-view: inbox / sidebar open")
+			return tt.HasExactText("Settings") && tt.HasExactText("General") &&
+				tt.HasExactText("Keyboard") && tt.HasExactText("Workspace name") &&
+				tt.HasExactText("Studio") && tt.HasExactText("Dark appearance") &&
+				tt.HasExactText("Apply")
 		}, "navigation split mount")
-		if err := tt.Click("Reports"); err != nil {
+		if err := tt.Click("Keyboard"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("split-view: reports / sidebar open")
-		}, "navigation split select")
-		if err := tt.Click("Collapse sidebar"); err != nil {
+			return tt.HasExactText("Toggle appearance") && tt.HasExactText("Reset shortcut") &&
+				!tt.HasExactText("Workspace name")
+		}, "navigation split keyboard detail")
+		if err := tt.Click("General"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("split-view: reports / sidebar closed")
-		}, "navigation split collapse")
-		if err := tt.Click("Expand sidebar"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("split-view: reports / sidebar open")
-		}, "navigation split expand")
+			return tt.HasExactText("Workspace name") && tt.HasExactText("Apply")
+		}, "navigation split general detail")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("title-bar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "title-bar")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: ready") }, "title bar mount")
-		if err := tt.Click("Minimize window"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Document tools") && tt.HasExactText("Draft") && tt.HasExactText("Pinned")
+		}, "title bar mount")
+		if info, ok := tt.AccessByRole(ui.RoleCheckBox, "Pinned"); !ok || info.Checked {
+			t.Fatalf("pinned initial: %+v ok=%v", info, ok)
+		}
+		if err := tt.Click("Pinned"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: minimize") }, "title bar minimize")
-		if err := tt.Click("Close window"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("titlebar: close") }, "title bar close")
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleCheckBox, "Pinned")
+			return ok && info.Checked
+		}, "title bar pinned")
 		closeLabPage(t, ins, tt)
 	})
 

@@ -206,7 +206,7 @@ func TestGalleryUsageCodeReactivity(t *testing.T) {
 	}
 
 	openFilteredGalleryPage(t, tt, ins, "Filter components", "checkbox", "checkbox",
-		"Bind a custom check mark to a boolean signal.")
+		"Binary and tri-state selection control with optional supporting description and top-aligned optical mark.")
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("checkbox.tsx") && !tt.HasExactText("bar-chart.tsx")
 	}, "checkbox usage filename")
