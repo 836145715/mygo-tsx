@@ -4,18 +4,37 @@ import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 
 const DOC = `# Architecture Overview
 
-Built on **MyGo beta.13** native layout with *Oklab* color mixing and \`TypeScale\` metrics.
+Built on **MyGo beta.13** native layout with *Oklab* color mixing, \`TypeScale\` metrics, ~~legacy CSS~~ and <u>underlined</u> notes plus [docs](https://example.dev).
 
 > [!TIP]
 > Theme tokens adapt automatically between Light and Dark modes.
+
+## Modules at a glance
 
 | Module | Role | Status |
 | --- | --- | --- |
 | Tokens | Oklab light & dark palette | Ready |
 | DiffViewer | Virtualized side-by-side diff | Ready |
 
+1. Parse **CommonMark** with *GitHub* extensions.
+2. Render inline \`RichText\` runs and nested lists.
+   - Nested bullet with [inline link](https://example.dev)
+   - ==highlighted== and ~~struck~~ text
+
+- [x] Ship highlighted code fences
+- [ ] Add theme screenshots
+
+---
+
 \`\`\`go
-kit.MarkdownView(doc, kit.MarkdownOptions{})
+package main
+
+import "fmt"
+
+// greet prints a welcome message.
+func greet(name string) {
+	fmt.Println("hello", name, 42)
+}
 \`\`\`
 `;
 
