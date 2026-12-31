@@ -42,6 +42,7 @@
     "exit",
     "animate",
     "matchId",
+    "keyframes",
     "key",
     "children"
   ],
@@ -132,6 +133,17 @@
       "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
       "binding": "merged into style bundle by core before interning",
       "mygoAPI": "style matchId attr via internStyle",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "keyframes",
+      "ts": "KeyframeSpec",
+      "doc": "Shorthand for style.keyframes (native keyframe loop; merged into the style bundle).",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "adapter parseKeyframeSpec -> ui.Keyframes + LiveOpacity/LivePose",
       "validation": "hostBinding",
       "go": false
     },

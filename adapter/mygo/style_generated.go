@@ -45,19 +45,23 @@ var stylePrepassKeys = map[string]bool{
 
 // styleMetaKeys lists element-level flag keys from the style schema.
 var styleMetaKeys = map[string]bool{
+	"focusRing":    true,
 	"selectable":   true,
 	"unselectable": true,
 }
 
 // styleMotionKeys lists transition/match keys from the style schema.
 var styleMotionKeys = map[string]bool{
-	"animate": true,
-	"matchId": true,
+	"animate":   true,
+	"keyframes": true,
+	"matchId":   true,
 }
 
 // styleMotionKind maps a motion key to its schema valueKind.
 func styleMotionKind(key string) string {
 	switch key {
+	case "keyframes":
+		return "keyframeSpec"
 	case "animate":
 		return "animationSpec"
 	case "matchId":
@@ -168,6 +172,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.Background(c), true, nil
+	case "bgGradient":
+		attr, err := encodeStyleBgGradient(key, v)
+		return attr, true, err
 	case "blur":
 		n, err := asFloat(v)
 		if err != nil {
@@ -191,6 +198,9 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.BorderColor(c), true, nil
+	case "borderGradient":
+		attr, err := encodeStyleBorderGradient(key, v)
+		return attr, true, err
 	case "borderLeftColor":
 		return s.Attr{}, true, fmt.Errorf("%s: MyGo style supports only a single borderColor (per-side border colors are not supported)", key)
 	case "borderRightColor":
@@ -490,11 +500,8 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		}
 		return s.PaddingY(n), true, nil
 	case "radius":
-		n, err := asFloat(v)
-		if err != nil {
-			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
-		}
-		return s.Radius(n), true, nil
+		attr, err := encodeStyleRadius(key, v)
+		return attr, true, err
 	case "right":
 		ln, err := asLength(v)
 		if err != nil {

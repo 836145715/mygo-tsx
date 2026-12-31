@@ -170,9 +170,10 @@
     },
     {
       "key": "radius", "category": "visual", "scopes": ["style", "constant"],
-      "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
-      "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Radius",
-      "tests": {"valid": [{"value": 12}], "invalid": [{"value": "wide", "errorContains": "expected number"}]}
+      "valueKind": "corners", "tsType": "CornersValue | (() => CornersValue)", "constantTsType": "CornersValue",
+      "validation": "non-negative number or [topLeft, topRight, bottomRight, bottomLeft] or corners object", "mode": "custom", "adapterEncoder": "encodeStyleRadius",
+      "description": "Corner radius: uniform number, [topLeft, topRight, bottomRight, bottomLeft] array, or { topLeft, topRight, bottomRight, bottomLeft } object (omitted corners are 0).",
+      "tests": {"valid": [{"value": 12}, {"value": [12, 12, 0, 0]}, {"value": {"topLeft": 12, "topRight": 12, "bottomRight": 0, "bottomLeft": 0}}], "invalid": [{"value": "wide", "errorContains": "radius expects"}, {"value": [1, 2, 3], "errorContains": "4 numbers"}, {"value": {"bogus": 1}, "errorContains": "unknown corners property"}, {"value": -1, "errorContains": "non-negative"}]}
     },
     {
       "key": "opacity", "category": "visual", "scopes": ["style", "constant"],
@@ -426,6 +427,77 @@
       "adapterEncoder": "encodeStyleShadow",
       "description": "Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow).",
       "tests": {"valid": [{"value": {"y": 1, "blur": 2, "color": "#000000"}}], "invalid": [{"value": {"bogus": 1}, "errorContains": "unknown shadow property"}]}
+    },
+    {
+      "key": "bgGradient", "category": "paint", "scopes": ["style", "constant"],
+      "valueKind": "gradientSpec", "tsType": "GradientSpec", "constantTsType": "GradientSpec",
+      "validation": "linear, radial or conic gradient spec (stops or from/to)", "mode": "custom",
+      "adapterEncoder": "encodeStyleBgGradient",
+      "description": "Gradient painted over bg across the element box (mapped to ui.GradientFill); linear, radial or conic.",
+      "tests": {
+        "valid": [
+          {"value": {"kind": "linear", "angle": 90, "from": "#ff0000", "to": "#0000ff"}},
+          {"value": {"kind": "linear", "angle": 135, "stops": [{"at": 0, "color": "#ff0000"}, {"at": 1, "color": "#0000ff"}], "oklab": true}},
+          {"value": {"kind": "radial", "centerX": 0.5, "centerY": 0.5, "radius": 20, "stops": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#00000000"}]}},
+          {"value": {"kind": "conic", "angle": 0, "stops": [{"at": 0, "color": "#ff0000"}, {"at": 1, "color": "#0000ff"}]}}
+        ],
+        "invalid": [
+          {"value": {"kind": "linear"}, "errorContains": "from and to"},
+          {"value": {"kind": "spiral", "from": "#ff0000", "to": "#0000ff"}, "errorContains": "unknown gradient kind"},
+          {"value": {"kind": "linear", "from": "nope", "to": "#ffffff"}, "errorContains": "unknown color token"},
+          {"value": {"kind": "linear", "angle": 90, "stops": [{"at": 0, "color": "#ff0000"}]}, "errorContains": "at least two stops"},
+          {"value": {"kind": "linear", "angle": 90, "from": "#ff0000", "to": "#0000ff", "bogus": 1}, "errorContains": "unknown gradient property"}
+        ]
+      }
+    },
+    {
+      "key": "borderGradient", "category": "border", "scopes": ["style", "constant"],
+      "valueKind": "gradientSpec", "tsType": "GradientSpec", "constantTsType": "GradientSpec",
+      "validation": "linear, radial or conic gradient spec (stops or from/to)", "mode": "custom",
+      "adapterEncoder": "encodeStyleBorderGradient",
+      "description": "Gradient painted on the border over borderColor (mapped to ui.BorderGradient).",
+      "tests": {
+        "valid": [
+          {"value": {"kind": "linear", "angle": 90, "from": "#ff0000", "to": "#00ff00"}},
+          {"value": {"kind": "conic", "stops": [{"at": 0, "color": "#ff0000"}, {"at": 1, "color": "#0000ff"}]}}
+        ],
+        "invalid": [
+          {"value": {"kind": "radial"}, "errorContains": "at least two stops"},
+          {"value": "linear", "errorContains": "gradient expects"}
+        ]
+      }
+    },
+    {
+      "key": "focusRing", "category": "interaction", "scopes": ["style"],
+      "valueKind": "focusRing", "tsType": "FocusRingSpec",
+      "validation": "boolean or { color?, offset? }; top-level only", "mode": "meta", "adapterEncoder": "encodeStyleMetaKey",
+      "description": "Native focus ring control (Element.FocusRing/FocusRingColor/FocusRingOffset): false hides the default ring, true keeps it, { color, offset } customizes it.",
+      "tests": {
+        "valid": [{"value": false}, {"value": true}, {"value": {"color": "#ff0000", "offset": 2}}],
+        "invalid": [{"value": "yes", "errorContains": "focusRing expects"}, {"value": {"bogus": 1}, "errorContains": "unknown focusRing property"}, {"value": {"offset": "near"}, "errorContains": "focusRing.offset expects"}]
+      }
+    },
+    {
+      "key": "keyframes", "category": "motion", "scopes": ["style"],
+      "valueKind": "keyframeSpec", "tsType": "KeyframeSpec",
+      "validation": "keyframe loop spec with duration and at least one channel (opacity/rotate/scale/x/y); top-level only", "mode": "motion",
+      "adapterEncoder": "parseKeyframeSpec",
+      "description": "Declarative keyframe loop animated natively via ui.Keyframes + LiveOpacity/LivePose (set repeat: \"forever\" for continuous loops).",
+      "tests": {
+        "valid": [
+          {"value": {"duration": 1000, "repeat": "forever", "rotate": [0, 360]}},
+          {"value": {"duration": 800, "repeat": "forever", "alternate": true, "opacity": [1, 0.5], "nonMotion": true}},
+          {"value": {"duration": 600, "repeat": "forever", "scale": [{"at": 0, "value": 1}, {"at": 0.5, "value": 1.04, "easing": "easeOut"}, {"at": 1, "value": 1}]}}
+        ],
+        "invalid": [
+          {"value": {"duration": 0, "rotate": [0, 360]}, "errorContains": "duration must be a positive"},
+          {"value": {"duration": 1000}, "errorContains": "at least one channel"},
+          {"value": {"duration": 1000, "rotate": [0]}, "errorContains": "at least two"},
+          {"value": {"duration": 1000, "rotate": [{"at": 0, "value": 0}, {"at": 0.5, "value": 90}]}, "errorContains": "last frame"},
+          {"value": {"duration": 1000, "rotate": [0, 10], "spin": true}, "errorContains": "unknown keyframes option"},
+          {"value": {"duration": 1000, "repeat": "always", "rotate": [0, 10]}, "errorContains": "repeat"}
+        ]
+      }
     },
     {
       "key": "overflow", "category": "layout", "scopes": ["style", "constant"],

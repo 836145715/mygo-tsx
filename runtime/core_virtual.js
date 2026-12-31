@@ -2619,7 +2619,7 @@ function captureStyle(getter, animSpec) {
 }
 
 // packages/core/src/host/props.ts
-var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId"];
+var ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId", "keyframes"];
 var EMPTY_CONTROLLED = [];
 function prepareHostProps(props) {
   const initial = {};
@@ -2643,7 +2643,7 @@ function prepareHostProps(props) {
     if (!Object.prototype.hasOwnProperty.call(props, key)) continue;
     if (key === "children") continue;
     if (key === "ref") continue;
-    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId") continue;
+    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId" || key === "keyframes") continue;
     let val = props[key];
     if (key !== "style" && val && typeof val === "object" && typeof val.get === "function" && typeof val.set === "function") {
       const sig = val;

@@ -72,12 +72,14 @@ type Adapter struct {
 	sessionToken any
 
 	// UI-thread state.
-	nodes          map[uint32]*NodeRecord
-	rawStyles      map[uint32]map[string]any
-	styles         map[uint32]s.Attr
-	styleCache     map[string]s.Attr
-	styleFlags     map[uint32]styleFlags
-	styleCacheFlag map[string]styleFlags
+	nodes           map[uint32]*NodeRecord
+	rawStyles       map[uint32]map[string]any
+	styles          map[uint32]s.Attr
+	styleCache      map[string]s.Attr
+	styleFlags      map[uint32]styleFlags
+	styleCacheFlag  map[string]styleFlags
+	styleLoops      map[uint32]*keyframeSpec
+	styleCacheLoops map[string]*keyframeSpec
 	// pendingRelations defers LabelledBy/DescribedBy associations whose
 	// target node has not been built yet; keyed by target node ID.
 	pendingRelations map[uint32][]pendingRelation
@@ -168,6 +170,8 @@ func NewAdapter(opts Options) *Adapter {
 		styleCache:       make(map[string]s.Attr),
 		styleFlags:       make(map[uint32]styleFlags),
 		styleCacheFlag:   make(map[string]styleFlags),
+		styleLoops:       make(map[uint32]*keyframeSpec),
+		styleCacheLoops:  make(map[string]*keyframeSpec),
 		pendingRelations: make(map[uint32][]pendingRelation),
 		bounds:           make(map[uint32]adapterBounds),
 		boundsWatch:      make(map[uint32]bool),
@@ -295,16 +299,19 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	if attr, ok := a.styleCache[key]; ok {
 		a.styles[id] = attr
 		a.styleFlags[id] = a.styleCacheFlag[key]
+		a.styleLoops[id] = a.styleCacheLoops[key]
 		return attr, nil
 	}
-	attr, flags, err := compileStyleSpecMeta(raw)
+	attr, info, err := compileStyleSpecInfo(raw)
 	if err != nil {
 		return s.Attr{}, err
 	}
 	a.styleCache[key] = attr
-	a.styleCacheFlag[key] = flags
+	a.styleCacheFlag[key] = info.flags
+	a.styleCacheLoops[key] = info.keyframes
 	a.styles[id] = attr
-	a.styleFlags[id] = flags
+	a.styleFlags[id] = info.flags
+	a.styleLoops[id] = info.keyframes
 	return attr, nil
 }
 

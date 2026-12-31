@@ -625,6 +625,11 @@ function reset() {
           animate: { duration: 150, easing: "easeOut", opacity: true },
           style: () => style.get(),
         }),
+        Box({
+          label: "keyframed",
+          keyframes: { duration: 800, repeat: "forever", rotate: [0, 360] },
+          style: { w: 50, h: 50 },
+        }),
         Svg({ svg: "<svg/>", fit: "contain" }),
         Svg({ content: "<svg/>" }),
         Canvas({
@@ -663,6 +668,16 @@ function reset() {
   const dynStyleId = dyn.props.style;
   const dynStyle = stylesRegistered.find((s) => s.w === 40);
   assert.ok(dynStyle && dynStyle.animate && dynStyle.animate.duration === 150);
+
+  // keyframes shorthand merges into the style bundle like animate/matchId.
+  const keyframed = creates.find((o) => o.props.label === "keyframed");
+  assert.ok(keyframed);
+  assert.equal(keyframed.props.keyframes, undefined);
+  const keyframeStyle = stylesRegistered.find((s) => s.w === 50 && s.keyframes);
+  assert.ok(keyframeStyle, "keyframes shorthand merge missing from style spec");
+  assert.equal(keyframeStyle.keyframes.duration, 800);
+  assert.equal(keyframeStyle.keyframes.repeat, "forever");
+  assert.deepEqual(keyframeStyle.keyframes.rotate, [0, 360]);
   // Changing the style getter re-registers a merged style with the animation
   // intent intact (no JS frame callback / rAF).
   ops.length = 0;

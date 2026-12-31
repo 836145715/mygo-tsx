@@ -239,6 +239,8 @@ func (a *Adapter) Cleanup() {
 	a.styleCache = make(map[string]s.Attr)
 	a.styleFlags = make(map[uint32]styleFlags)
 	a.styleCacheFlag = make(map[string]styleFlags)
+	a.styleLoops = make(map[uint32]*keyframeSpec)
+	a.styleCacheLoops = make(map[string]*keyframeSpec)
 	a.pendingRelations = make(map[uint32][]pendingRelation)
 	a.resetBounds()
 	a.resetScrollMetrics()

@@ -483,6 +483,62 @@ export interface ShadowSpec {
   inset?: boolean;
 }
 
+/** Corner radii: uniform number, CSS-order [topLeft, topRight, bottomRight, bottomLeft], or an object (omitted corners are 0). */
+export type CornersValue =
+  | number
+  | [number, number, number, number]
+  | { topLeft?: number; topRight?: number; bottomRight?: number; bottomLeft?: number };
+
+/** Per-element native focus ring override (MyGo Element.FocusRing/FocusRingColor/FocusRingOffset). */
+export type FocusRingSpec =
+  | boolean
+  | {
+      color?: ColorToken;
+      /** Offset in DIPs outside the element edge (negative puts it inside). */
+      offset?: number;
+    };
+
+/** One color stop of a gradient; at is 0..1 along the gradient. */
+export interface GradientStopSpec {
+  at: number;
+  color: ColorToken;
+}
+
+/** Declarative background/border gradient (mapped to ui.GradientFill / ui.BorderGradient). */
+export type GradientSpec =
+  | {
+      kind: "linear";
+      /** Degrees clockwise from upwards (90 = left to right, 180 = top to bottom; default 180). */
+      angle?: number;
+      from?: ColorToken;
+      to?: ColorToken;
+      /** Position of from/to along the gradient, 0..1 (both 0 = full box). */
+      start?: number;
+      end?: number;
+      oklab?: boolean;
+      /** Two or more stops; takes the place of from/to. */
+      stops?: GradientStopSpec[];
+    }
+  | {
+      kind: "radial";
+      /** Center fraction of width/height (default 0.5, 0.5). */
+      centerX?: number;
+      centerY?: number;
+      /** Reach from center in DIPs; 0 reaches the farthest corner. */
+      radius?: number;
+      oklab?: boolean;
+      stops: GradientStopSpec[];
+    }
+  | {
+      kind: "conic";
+      centerX?: number;
+      centerY?: number;
+      /** Starting angle in degrees clockwise from upwards. */
+      angle?: number;
+      oklab?: boolean;
+      stops: GradientStopSpec[];
+    };
+
 /** Spring configuration: preset/object with perceptual (duration, bounce) or physical (mass, stiffness, damping) fields. */
 export interface SpringOptionsSpec {
   preset?: "smooth" | "snappy" | "morph" | "bouncy";
@@ -505,6 +561,42 @@ export type EasingSpec =
   | [number, number, number, number];
 
 /** Declarative animation intent; durations/delays are milliseconds. */
+/** One explicit keyframe stop; at is normalized 0..1 of the duration. */
+export interface KeyframeStopSpec {
+  at: number;
+  value: number;
+  easing?: EasingSpec;
+}
+
+/** Track values: evenly spaced numbers or explicit stops with easing. */
+export type KeyframeTrackSpec = number[] | KeyframeStopSpec[];
+
+/**
+ * Declarative keyframe loop animated natively (ui.Keyframes + LiveOpacity/LivePose).
+ * No JS frame loop runs; Tester.Advance drives the clock deterministically.
+ */
+export interface KeyframeSpec {
+  /** One cycle duration in milliseconds (positive). */
+  duration: number;
+  /** Default easing for frames arriving without their own (linear default). */
+  easing?: EasingSpec;
+  /** Repeat count after the first play; "forever" loops until unmounted. */
+  repeat?: number | "forever";
+  /** Play every other iteration backward. */
+  alternate?: boolean;
+  /** Hold the first value before playing, in ms. */
+  delay?: number;
+  /** Hold the end value between repeats, in ms. */
+  repeatDelay?: number;
+  /** Keep animating under reduced motion (for opacity-only pulses); motion channels rest by default. */
+  nonMotion?: boolean;
+  opacity?: KeyframeTrackSpec;
+  rotate?: KeyframeTrackSpec;
+  scale?: KeyframeTrackSpec;
+  x?: KeyframeTrackSpec;
+  y?: KeyframeTrackSpec;
+}
+
 export interface AnimationSpec {
   /** Curve duration in ms (use this or spring, not both). */
   duration?: number;

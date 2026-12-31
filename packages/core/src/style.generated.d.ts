@@ -6,7 +6,11 @@ import type {
   AlignValue,
   AnimationSpec,
   ColorToken,
+  CornersValue,
+  FocusRingSpec,
   FontWeightValue,
+  GradientSpec,
+  KeyframeSpec,
   LengthValue,
   OverflowValue,
   ShadowSpec,
@@ -40,7 +44,8 @@ export interface ConstantStyleSpec {
   mr?: number;
   mb?: number;
   ml?: number;
-  radius?: number;
+  /** Corner radius: uniform number, [topLeft, topRight, bottomRight, bottomLeft] array, or { topLeft, topRight, bottomRight, bottomLeft } object (omitted corners are 0). */
+  radius?: CornersValue;
   opacity?: number;
   fontSize?: number;
   fontWeight?: FontWeightValue;
@@ -96,6 +101,10 @@ export interface ConstantStyleSpec {
   pretty?: boolean;
   /** Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow). */
   shadow?: ShadowSpec | ShadowSpec[];
+  /** Gradient painted over bg across the element box (mapped to ui.GradientFill); linear, radial or conic. */
+  bgGradient?: GradientSpec;
+  /** Gradient painted on the border over borderColor (mapped to ui.BorderGradient). */
+  borderGradient?: GradientSpec;
   overflow?: OverflowValue;
   noWrap?: boolean;
   /** Italic text (mapped to MyGo s.Italic). */
@@ -165,7 +174,8 @@ export interface StyleSpec {
   mr?: number | (() => number);
   mb?: number | (() => number);
   ml?: number | (() => number);
-  radius?: number | (() => number);
+  /** Corner radius: uniform number, [topLeft, topRight, bottomRight, bottomLeft] array, or { topLeft, topRight, bottomRight, bottomLeft } object (omitted corners are 0). */
+  radius?: CornersValue | (() => CornersValue);
   opacity?: number | (() => number);
   fontSize?: number | (() => number);
   fontWeight?: FontWeightValue | (() => FontWeightValue);
@@ -225,6 +235,14 @@ export interface StyleSpec {
   unselectable?: boolean;
   /** Single elevation shadow or layer list (mapped to MyGo s.Shadow / BoxShadow). */
   shadow?: ShadowSpec | ShadowSpec[];
+  /** Gradient painted over bg across the element box (mapped to ui.GradientFill); linear, radial or conic. */
+  bgGradient?: GradientSpec;
+  /** Gradient painted on the border over borderColor (mapped to ui.BorderGradient). */
+  borderGradient?: GradientSpec;
+  /** Native focus ring control (Element.FocusRing/FocusRingColor/FocusRingOffset): false hides the default ring, true keeps it, { color, offset } customizes it. */
+  focusRing?: FocusRingSpec;
+  /** Declarative keyframe loop animated natively via ui.Keyframes + LiveOpacity/LivePose (set repeat: "forever" for continuous loops). */
+  keyframes?: KeyframeSpec;
   overflow?: OverflowValue;
   noWrap?: boolean;
   /** Italic text (mapped to MyGo s.Italic). */
