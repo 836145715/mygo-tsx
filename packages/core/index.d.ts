@@ -1171,8 +1171,14 @@ export interface InputProps extends CommonProps {
   maxLength?: Reactive<number>;
   /** Read-only editor (text visible, not editable). */
   readOnly?: Reactive<boolean>;
-  /** Initial visible line count for multiline inputs. */
+  /** Fixed visible line count for multiline inputs (or the minimum lines when maxRows is set). */
   rows?: Reactive<number>;
+  /**
+   * Auto-growing multiline cap: with maxRows set, the text area grows with its
+   * wrapped content from rows lines (default 3 if omitted) up to maxRows lines
+   * and then scrolls (MyGo TextArea.Lines(min, max)). Omit for fixed rows.
+   */
+  maxRows?: Reactive<number>;
   onChange?: (event: EventPayload & { value?: string }) => void;
   onSubmit?: (event: EventPayload & { value?: string }) => void;
 }

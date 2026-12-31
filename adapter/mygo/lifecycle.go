@@ -208,6 +208,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	rec.inputSel = nil
 	rec.inputSetSel = nil
 	rec.inputReplace = nil
+	rec.inputSetLines = nil
 	for i := len(rec.disposers) - 1; i >= 0; i-- {
 		safeCall(rec.disposers[i])
 	}

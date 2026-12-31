@@ -115,7 +115,11 @@ func (a *Adapter) applyCollectionProp(rec *NodeRecord, key string, value any, fa
 			if !ok || f < 1 || f != float64(int(f)) {
 				return true, fail(fmt.Sprintf("expected positive integer, got %v", value))
 			}
+			if _, _, _, err := parseTextAreaLines(rec.props); err != nil {
+				return true, fail(err.Error())
+			}
 			a.propSignal(rec, key).Set(value)
+			a.recomputeInputLines(rec)
 			return true, nil
 		}
 		if rec.Type != "Grid" {
@@ -126,6 +130,20 @@ func (a *Adapter) applyCollectionProp(rec *NodeRecord, key string, value any, fa
 			return true, fail(err.Error())
 		}
 		rec.gridRows().Set(tracks)
+		return true, nil
+	case "maxRows":
+		if rec.Type != "Input" {
+			return true, fail("maxRows prop is only supported on Input")
+		}
+		f, ok := propFloatAny(value)
+		if !ok || f < 1 || f != float64(int(f)) {
+			return true, fail(fmt.Sprintf("expected positive integer, got %v", value))
+		}
+		if _, _, _, err := parseTextAreaLines(rec.props); err != nil {
+			return true, fail(err.Error())
+		}
+		a.propSignal(rec, key).Set(value)
+		a.recomputeInputLines(rec)
 		return true, nil
 	default:
 		return false, nil

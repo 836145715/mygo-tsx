@@ -411,6 +411,17 @@
       }
     },
     {
+      "name": "maxRows",
+      "ts": "Reactive<number>",
+      "kind": "customHandler",
+      "handler": "applyCollectionProp / parseTextAreaLines",
+      "binding": "Input multiline: rows (min, default 3 when omitted) / maxRows -> TextArea.Lines(min, max); without maxRows rows stays fixed Lines(rows, rows)",
+      "mygoAPI": "ui.TextAreaElement.Lines(min, max)",
+      "validation": "positiveInteger",
+      "valid": 8,
+      "invalid": 0
+    },
+    {
       "name": "labels",
       "ts": "Reactive<string[]>",
       "kind": "customHandler",
@@ -1754,7 +1765,8 @@
         "search",
         "maxLength",
         "readOnly",
-        "rows"
+        "rows",
+        "maxRows"
       ]
     }
   ],

@@ -100,9 +100,10 @@ type NodeRecord struct {
 	dragSignal *ui.Signal[ui.Point]
 
 	// Input selection closures for an Input/TextArea editor (UI thread only).
-	inputSel     func() (int, int)
-	inputSetSel  func(int, int)
-	inputReplace func(int, int, string)
+	inputSel      func() (int, int)
+	inputSetSel   func(int, int)
+	inputReplace  func(int, int, string)
+	inputSetLines func(min, max int)
 
 	// HighlightText reactive terms/current and resolved colors.
 	highlightTerms        *ui.Signal[string]

@@ -86,7 +86,7 @@
 
 | 能力 | 状态 | 现状与证据 | 备注 |
 | --- | --- | --- | --- |
-| Input 原生模式 | ✅ | `password/multiline/search/maxLength/readOnly/rows/placeholder/onSubmit/onChange`；`TestRuntimeInputModes` | — |
+| Input 原生模式 | ✅ | `password/multiline/search/maxLength/readOnly/rows/maxRows/placeholder/onSubmit/onChange`；`TestRuntimeInputModes` | `rows` 仅给固定行数（`Lines(rows, rows)` 兼容旧行为）；`rows` + `maxRows` 自动增长至上限后滚动（`TextArea.Lines(min, max)`，省略 `rows` 时 min=3），支持动态更新/重置；`TestTextAreaLineGrowthCapability` |
 | 选区/光标读写 API | ✅ 第二批 | bridge `inputSelection/inputSetSelection/inputSelectAll/inputReplaceText/inputInsertText`；`NodeHandle.getSelection()`（缓存上一帧 rune 选区，首查标记测量）、`setSelection(start,end?)`、`setCaret(i)`、`selectAll()`、`replaceText(start,end,text)`、`insertText(text)`；适配器 Input/TextArea 绑定原生 `TextSelection/SetTextSelection/ReplaceText`；`TestInputSelectionAndEditingAPI` | 写入为异步 UI 动作，测试/调用后下一帧缓存更新 |
 | 光标屏幕矩形 | ❌ | MyGo `TextInputElement` 未导出 caret rect（仅 Tester 测试侧 `TextCaret`） | §5：需 MyGo 公开 input caret rect API；当前可用 `measureText` + `bounds()` 近似 |
 | 撤销/重做命令桥接 | ❌ | `ReplaceText` 自身进入原生 undo 栈，但 JS 无 undo/redo 命令 | §5：可选补 bridge 命令 |
