@@ -1,34 +1,52 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
+import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
+  UIArcActionButton,
   UIArcButton,
+  UIArcButtonGroup,
   UIArcCheckbox,
+  UIArcCheckboxGroup,
+  UIArcChipGroup,
+  UIArcConfirmMorph,
+  UIArcCopyButton,
   UIArcDecimalInput,
   UIArcInput,
+  UIArcLink,
   UIArcNumberInput,
   UIArcPasswordField,
+  UIArcRadioCards,
   UIArcRadioGroup,
   UIArcSearchInput,
+  UIArcSegmentedControl,
   UIArcSlider,
   UIArcSwitch,
+  UIArcTabs,
   UIArcTextArea,
   UIArcToggle,
+  UIArcToggleGroup,
   createAppearance,
   themedTokens,
 } from "mygoui-tsx";
 
 // Deterministic acceptance stage used by the headless state+motion harness
 // (internal/visualaccept). Mirrors the mygoui v0.6.0 reference stage geometry:
-// 420x160 root for controls, 420x200 for input-family stages (text area/error
-// text needs room), padding 24, gap 12, start aligned, Neutral accent.
-const TALL_COMPONENTS = [
-  "text-input",
-  "search-input",
-  "password-input",
-  "text-area",
-  "number-input",
-  "decimal-input",
-];
+// 420x160 root for compact controls, taller roots for stacked families,
+// padding 24, gap 12, start aligned, Neutral accent.
+const HEIGHTS: Record<string, number> = {
+  "text-input": 200,
+  "search-input": 200,
+  "password-input": 200,
+  "text-area": 200,
+  "number-input": 200,
+  "decimal-input": 200,
+  "checkbox-group": 240,
+  "radio-cards": 300,
+  tabs: 200,
+};
+
+const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
+const CHIP_ORDER = ["Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"];
 
 export default function AcceptStage(props: any = {}) {
   const component = String(props.component || "switch");
@@ -36,7 +54,7 @@ export default function AcceptStage(props: any = {}) {
   const disabled = Boolean(props.disabled);
   const invalid = Boolean(props.invalid);
   const initialOff = props.initial === "off";
-  const tall = TALL_COMPONENTS.includes(component);
+  const height = HEIGHTS[component] || 160;
   const initialValue =
     props.value === undefined
       ? component === "number-input"
@@ -50,6 +68,44 @@ export default function AcceptStage(props: any = {}) {
         : ""
       : String(props.text);
   const initialSelected = props.selected === "beta" ? "beta" : "alpha";
+  const pick = props.selected === undefined ? "" : String(props.selected);
+
+  const choiceDefault =
+    component === "radio-cards"
+      ? "performance"
+      : component === "segmented-control"
+      ? "metrics"
+      : component === "tabs"
+      ? "general"
+      : "";
+  const choice = signal(pick || choiceDefault);
+
+  const keysDefault =
+    component === "checkbox-group"
+      ? ["photos"]
+      : component === "toggle-group"
+      ? ["Bold", "Italic"]
+      : component === "chip-group"
+      ? ["Keyboard nav", "Oklab tokens"]
+      : [];
+  let keysInit = keysDefault;
+  if (component === "checkbox-group") {
+    if (pick === "all") keysInit = ["photos", "videos", "documents"];
+    else if (pick === "none") keysInit = [];
+    else if (pick === "videos") keysInit = ["videos"];
+  } else if (component === "toggle-group") {
+    if (pick === "all") keysInit = ["Bold", "Italic", "Underline"];
+    else if (pick === "none") keysInit = [];
+    else if (pick === "bold") keysInit = ["Bold"];
+  } else if (component === "chip-group") {
+    if (pick === "all") keysInit = CHIP_ORDER.slice();
+    else if (pick === "none") keysInit = [];
+  }
+  const keys = signal<string[]>(keysInit);
+  const actionPhase = signal<ActionPhase>(String(props.phase || "idle") as ActionPhase);
+  const copyStatus = signal<string>("idle");
+  const range = signal<string>("none");
+
   const app = createAppearance({ dark, accent: "Neutral" });
   const t = () => themedTokens(app);
   const on = signal(!initialOff);
@@ -63,13 +119,18 @@ export default function AcceptStage(props: any = {}) {
     { value: "alpha", label: "Alpha" },
     { value: "beta", label: "Beta" },
   ];
+  const disabledItem = (base: any) => ({ ...base, disabled });
+
+  const orderValues = (list: string[], order: string[]): string =>
+    order.filter((v) => list.includes(v)).join(",");
+
   return (
     <ThemeProvider appearance={app}>
       <Column
         label="accept-root"
         style={() => ({
           w: 420,
-          h: tall ? 200 : 160,
+          h: height,
           minW: 0,
           minH: 0,
           p: 24,
@@ -80,11 +141,7 @@ export default function AcceptStage(props: any = {}) {
       >
         {component === "switch" ? (
           <>
-            <UIArcSwitch
-              label="Accept switch"
-              checked={on}
-              disabled={disabled}
-            />
+            <UIArcSwitch label="Accept switch" checked={on} disabled={disabled} />
             <Text>{() => "switch: " + (on.get() ? "on" : "off")}</Text>
           </>
         ) : component === "slider" ? (
@@ -109,20 +166,12 @@ export default function AcceptStage(props: any = {}) {
           />
         ) : component === "checkbox" ? (
           <>
-            <UIArcCheckbox
-              label="Accept checkbox"
-              checked={on}
-              disabled={disabled}
-            />
+            <UIArcCheckbox label="Accept checkbox" checked={on} disabled={disabled} />
             <Text>{() => "checkbox: " + (on.get() ? "on" : "off")}</Text>
           </>
         ) : component === "toggle" ? (
           <>
-            <UIArcToggle
-              label="Accept toggle"
-              checked={on}
-              disabled={disabled}
-            />
+            <UIArcToggle label="Accept toggle" checked={on} disabled={disabled} />
             <Text>{() => "toggle: " + (on.get() ? "on" : "off")}</Text>
           </>
         ) : component === "radiogroup" ? (
@@ -135,6 +184,158 @@ export default function AcceptStage(props: any = {}) {
             />
             <Text>{() => "radio: " + selected.get()}</Text>
           </>
+        ) : component === "copy-button" ? (
+          <>
+            <UIArcCopyButton
+              label="Copy install command"
+              text="go get github.com/Cyenoch/mygoui"
+              disabled={disabled}
+              onSuccess={() => copyStatus.set("copied")}
+              onError={() => copyStatus.set("failed")}
+            />
+            <Text>{() => "copy: " + copyStatus.get()}</Text>
+          </>
+        ) : component === "checkbox-group" ? (
+          <>
+            <UIArcCheckboxGroup
+              label="Offline access"
+              parentLabel="All folders"
+              items={[
+                disabledItem({ value: "photos", label: "Photos" }),
+                disabledItem({ value: "videos", label: "Videos" }),
+                disabledItem({ value: "documents", label: "Documents" }),
+              ]}
+              value={keys}
+            />
+            <Text>{() => "selected: " + keys.get().length}</Text>
+          </>
+        ) : component === "radio-cards" ? (
+          <>
+            <UIArcRadioCards
+              label="Compute tier"
+              value={choice}
+              items={[
+                disabledItem({
+                  value: "standard",
+                  label: "Standard",
+                  description: "2 vCPU, 4 GB memory, shared burst",
+                  meta: "$18/mo",
+                }),
+                disabledItem({
+                  value: "performance",
+                  label: "Performance",
+                  description: "4 vCPU, 16 GB memory, dedicated NVMe",
+                  meta: "$64/mo",
+                }),
+                disabledItem({
+                  value: "cluster",
+                  label: "Cluster",
+                  description: "16 vCPU, 64 GB memory, multi-AZ HA",
+                  meta: "$220/mo",
+                }),
+              ]}
+            />
+            <Text>{() => "plan: " + choice.get()}</Text>
+          </>
+        ) : component === "segmented-control" ? (
+          <>
+            <UIArcSegmentedControl
+              label="View mode"
+              value={choice}
+              items={[
+                disabledItem({ value: "overview", label: "Overview" }),
+                disabledItem({ value: "metrics", label: "Metrics" }),
+                disabledItem({ value: "logs", label: "Logs" }),
+              ]}
+            />
+            <Text>{() => "mode: " + choice.get()}</Text>
+          </>
+        ) : component === "toggle-group" ? (
+          <>
+            <UIArcToggleGroup
+              label="Text formatting"
+              mode="multiple"
+              value={keys}
+              items={FORMAT_ORDER.slice(0, 3).map((v) => disabledItem({ value: v, label: v }))}
+            />
+            <Text>{() => "format: " + orderValues(keys.get(), FORMAT_ORDER)}</Text>
+          </>
+        ) : component === "chip-group" ? (
+          <>
+            <UIArcChipGroup
+              label="Capabilities"
+              mode="multiple"
+              value={keys}
+              items={CHIP_ORDER.map((v) => disabledItem({ value: v, label: v }))}
+            />
+            <Text>{() => "selected: " + keys.get().length}</Text>
+          </>
+        ) : component === "tabs" ? (
+          <>
+            <UIArcTabs
+              label="Settings tabs"
+              value={choice}
+              disabled={disabled}
+              style={{ gap: 0 }}
+              tabs={[
+                { value: "general", label: "General", content: "" },
+                { value: "security", label: "Security", content: "" },
+                { value: "billing", label: "Billing", content: "" },
+              ]}
+            />
+            <Text>{() => "tab: " + choice.get()}</Text>
+          </>
+        ) : component === "link" ? (
+          <UIArcLink
+            text="Read architecture guide"
+            href="https://github.com/Cyenoch/mygoui"
+            external
+            tone={pick === "sky" ? "sky" : "neutral"}
+          />
+        ) : component === "button-group" ? (
+          <>
+            <UIArcButtonGroup
+              label="Range selector"
+              variant={pick === "solid" ? "solid" : "outline"}
+              disabled={disabled}
+              items={[
+                { label: "Day", onClick: () => range.set("day") },
+                { label: "Week", onClick: () => range.set("week") },
+                { label: "Month", onClick: () => range.set("month") },
+              ]}
+            />
+            <Text>{() => "range: " + range.get()}</Text>
+          </>
+        ) : component === "action-button" ? (
+          <>
+            <UIArcActionButton
+              label="Publish release"
+              text="Publish release"
+              variant="primary"
+              disabled={disabled}
+              loadingLabel="Publishing..."
+              successLabel="Published"
+              errorLabel="Retry failed"
+              phase={actionPhase}
+            />
+            <Text>{() => "phase: " + actionPhase.get()}</Text>
+          </>
+        ) : component === "confirm-morph" ? (
+          <UIArcConfirmMorph
+            label="Delete workspace"
+            icon="Trash2"
+            prompt="Delete?"
+            confirmLabel="Delete"
+            doneLabel="Deleted"
+            destructive
+            disabled={disabled}
+            defaultArmed={pick === "confirming"}
+            onConfirm={
+              props.failConfirm
+                ? () => Promise.reject(new Error("boom"))
+                : undefined
+            }
+          />
         ) : component === "text-input" ? (
           <>
             <UIArcInput
@@ -219,3 +420,9 @@ export default function AcceptStage(props: any = {}) {
     </ThemeProvider>
   );
 }
+
+
+
+
+
+

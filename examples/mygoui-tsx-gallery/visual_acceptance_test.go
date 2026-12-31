@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,16 +62,13 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 5 * time.Second, DevMode: true})
+	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 5 * time.Second, DevMode: true, EnableHostActions: true})
 	ins, err := eng.Load(context.Background(), src, mygotsx.MountOptions{ID: "accept-deep", Props: props})
 	if err != nil {
 		h.t.Fatalf("Load accept fixture: %v", err)
 	}
 	component := fmt.Sprint(props["component"])
-	height := float32(160)
-	if deepTallComponent(component) {
-		height = 200
-	}
+	height := acceptStageHeight(component)
 	tt := ui.NewTester(func() { ins.Render() }, 420, height)
 	h.t.Cleanup(func() { tt.Close() })
 	waitGallery(h.t, tt, ins, func() bool {
@@ -108,6 +106,46 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 		case "decimal-input":
 			_, ok := tt.AccessByRole(ui.RoleTextField, "Accept decimal input")
 			return ok
+		case "copy-button":
+			_, ok := tt.AccessByRole(ui.RoleButton, "Copy install command")
+			return ok
+		case "checkbox-group":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Offline access")
+			return ok
+		case "radio-cards":
+			_, ok := tt.AccessByRole(ui.RoleRadioGroup, "Compute tier")
+			return ok
+		case "segmented-control":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "View mode")
+			return ok
+		case "toggle-group":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Text formatting")
+			return ok
+		case "chip-group":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Capabilities")
+			return ok
+		case "tabs":
+			_, ok := tt.AccessByRole(ui.RoleTabList, "Settings tabs")
+			return ok
+		case "link":
+			_, ok := tt.AccessByRole(ui.RoleLink, "Read architecture guide")
+			return ok
+		case "button-group":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Range selector")
+			return ok
+		case "action-button":
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Publish release"); ok {
+				return true
+			}
+			for _, name := range []string{"Publishing...", "Published", "Retry failed"} {
+				if _, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+					return true
+				}
+			}
+			return false
+		case "confirm-morph":
+			_, ok := tt.AccessByRole(ui.RoleGroup, "Delete workspace")
+			return ok
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -118,12 +156,16 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 	return ins, tt
 }
 
-func deepTallComponent(component string) bool {
+func acceptStageHeight(component string) float32 {
 	switch component {
-	case "text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input":
-		return true
+	case "text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input", "tabs":
+		return 200
+	case "checkbox-group":
+		return 240
+	case "radio-cards":
+		return 300
 	}
-	return false
+	return 160
 }
 
 func settleAccept(tt *ui.Tester) {
@@ -1678,9 +1720,1346 @@ func (h *acceptHarness) deepDecimalInput(theme string, dark bool) []deepCapture 
 	return out
 }
 
+func (h *acceptHarness) deepCopyButton(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "copy-button", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "copy-button", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "copy-button", theme, state)})
+	}
+	btn := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Copy install command")
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := btn(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("copy-button default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := btn(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := btn(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := btn(tt); !info.Focused {
+			t.Errorf("copy-button Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		settleAccept(tt)
+		if info := btn(tt); !info.Disabled {
+			t.Errorf("copy-button disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := btn(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "Copied")
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		settleAccept(tt)
+		waitAcceptText(t, tt, ins, "copy: copied")
+		add(tt, "success")
+		if got := tt.Clipboard(); got != "go get github.com/Cyenoch/mygoui" {
+			t.Errorf("copy-button clipboard = %q", got)
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.FailClipboard(errors.New("denied"))
+		info := btn(tt)
+		tt.ClickAt(info.Bounds.Center())
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "Copy failed")
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		settleAccept(tt)
+		waitAcceptText(t, tt, ins, "copy: failed")
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := btn(tt)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "copy", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "Copied")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("copy-button copy still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCheckboxGroup(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "checkbox-group", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "checkbox-group", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "checkbox-group", theme, state)})
+	}
+	parent := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleCheckBox, "All folders")
+	}
+	item := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleCheckBox, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		p := parent(tt)
+		if p.Checked || !p.Mixed {
+			t.Errorf("checkbox-group default parent ARIA = %+v", p)
+		}
+		if !item(tt, "Photos").Checked || item(tt, "Videos").Checked {
+			t.Errorf("checkbox-group default items = %+v / %+v", item(tt, "Photos"), item(tt, "Videos"))
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		p := parent(tt)
+		tt.MoveTo(p.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		v := item(tt, "Videos")
+		center := v.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if p := parent(tt); !p.Focused {
+			t.Errorf("checkbox-group Tab focus failed: %+v", p)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		if it := item(tt, "Photos"); !it.Disabled {
+			t.Errorf("checkbox-group disabled item ARIA = %+v", it)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "all"))
+		waitAcceptText(t, tt, ins, "selected: 3")
+		settleAccept(tt)
+		if p := parent(tt); !p.Checked || p.Mixed {
+			t.Errorf("checkbox-group all parent ARIA = %+v", p)
+		}
+		add(tt, "all-selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "none"))
+		waitAcceptText(t, tt, ins, "selected: 0")
+		settleAccept(tt)
+		if p := parent(tt); p.Checked || p.Mixed {
+			t.Errorf("checkbox-group none parent ARIA = %+v", p)
+		}
+		add(tt, "none-selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if p := parent(tt); !p.Focused {
+			t.Errorf("checkbox-group Tab focus failed before Space: %+v", p)
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "selected: 3")
+		if p := parent(tt); !p.Checked {
+			t.Errorf("checkbox-group Space did not select all: %+v", p)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-space")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 1")
+		settleAccept(tt)
+		v := item(tt, "Videos")
+		center := v.Bounds.Center()
+		runAcceptMotion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "selected: 2")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("checkbox-group toggle still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepRadioCards(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "radio-cards", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "radio-cards", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "radio-cards", theme, state)})
+	}
+	card := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleRadio, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		if info := card(tt, "Performance"); !info.Checked || info.Disabled || !info.Focusable {
+			t.Errorf("radio-cards default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		info := card(tt, "Standard")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		info := card(tt, "Standard")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := card(tt, "Performance"); !after.Checked {
+			t.Errorf("radio-cards press should keep Performance selected: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := card(tt, "Performance"); !info.Focused {
+			t.Errorf("radio-cards Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		if info := card(tt, "Standard"); !info.Disabled {
+			t.Errorf("radio-cards disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "cluster"))
+		waitAcceptText(t, tt, ins, "plan: cluster")
+		settleAccept(tt)
+		if info := card(tt, "Cluster"); !info.Checked {
+			t.Errorf("radio-cards selected-cluster ARIA = %+v", info)
+		}
+		add(tt, "selected-cluster")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := card(tt, "Performance"); !info.Focused {
+			t.Errorf("radio-cards Tab focus failed before Right: %+v", info)
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "plan: cluster")
+		if info := card(tt, "Cluster"); !info.Checked {
+			t.Errorf("radio-cards Right did not select Cluster: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-right")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "plan: performance")
+		settleAccept(tt)
+		info := card(tt, "Standard")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "plan: standard")
+			if after := card(tt, "Standard"); !after.Checked {
+				t.Errorf("radio-cards click did not select Standard: %+v", after)
+			}
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("radio-cards select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSegmentedControl(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "segmented-control", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "segmented-control", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "segmented-control", theme, state)})
+	}
+	seg := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleToggleButton, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		if info := seg(tt, "Metrics"); !info.Checked || info.Disabled {
+			t.Errorf("segmented-control default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		info := seg(tt, "Overview")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		info := seg(tt, "Overview")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := seg(tt, "Metrics"); !after.Checked {
+			t.Errorf("segmented-control press should keep Metrics selected: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		focused := false
+		for _, name := range []string{"Overview", "Metrics", "Logs"} {
+			if info := seg(tt, name); info.Focused {
+				focused = true
+			}
+		}
+		if !focused {
+			t.Errorf("segmented-control Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		if info := seg(tt, "Overview"); !info.Disabled {
+			t.Errorf("segmented-control disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "logs"))
+		waitAcceptText(t, tt, ins, "mode: logs")
+		settleAccept(tt)
+		if info := seg(tt, "Logs"); !info.Checked {
+			t.Errorf("segmented-control selected-logs ARIA = %+v", info)
+		}
+		add(tt, "selected-logs")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		for _, name := range []string{"Overview", "Metrics", "Logs"} {
+			if info, ok := tt.AccessByRole(ui.RoleToggleButton, name); ok && info.Focused {
+				break
+			}
+			if name == "Logs" {
+				t.Errorf("segmented-control Tab focus failed before keyboard select: %+v", tt.AccessAll())
+			}
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnd)
+		tt.Frame()
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "mode: logs")
+		if info := seg(tt, "Logs"); !info.Checked {
+			t.Errorf("segmented-control keyboard did not select Logs: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "mode: metrics")
+		settleAccept(tt)
+		info := seg(tt, "Logs")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "mode: logs")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("segmented-control select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepToggleGroup(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "toggle-group", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "toggle-group", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "toggle-group", theme, state)})
+	}
+	item := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleToggleButton, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		if info := item(tt, "Bold"); !info.Checked || info.Disabled {
+			t.Errorf("toggle-group default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		info := item(tt, "Underline")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		info := item(tt, "Underline")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := item(tt, "Underline"); after.Checked {
+			t.Errorf("toggle-group press should not check Underline: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		focused := false
+		for _, name := range []string{"Bold", "Italic", "Underline"} {
+			if info := item(tt, name); info.Focused {
+				focused = true
+			}
+		}
+		if !focused {
+			t.Errorf("toggle-group Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		if info := item(tt, "Bold"); !info.Disabled {
+			t.Errorf("toggle-group disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "all"))
+		waitAcceptText(t, tt, ins, "format: Bold,Italic,Underline")
+		settleAccept(tt)
+		if info := item(tt, "Underline"); !info.Checked {
+			t.Errorf("toggle-group all ARIA = %+v", info)
+		}
+		add(tt, "all-selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := item(tt, "Bold"); !info.Focused {
+			if info := item(tt, "Italic"); !info.Focused {
+				t.Errorf("toggle-group Tab focus failed before Space: %+v", tt.AccessAll())
+			}
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("format: Italic") || tt.HasExactText("format: Bold")
+		}, "toggle-group keyboard toggle")
+		settleAccept(tt)
+		add(tt, "keyboard-toggle")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "format: Bold,Italic")
+		settleAccept(tt)
+		info := item(tt, "Underline")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "format: Bold,Italic,Underline")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("toggle-group toggle still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepChipGroup(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "chip-group", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "chip-group", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "chip-group", theme, state)})
+	}
+	chip := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleToggleButton, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		if info := chip(tt, "Keyboard nav"); !info.Checked || info.Disabled {
+			t.Errorf("chip-group default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		info := chip(tt, "Virtual scroll")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		info := chip(tt, "Virtual scroll")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := chip(tt, "Virtual scroll"); after.Checked {
+			t.Errorf("chip-group press should not check Virtual scroll: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		focused := false
+		for _, name := range []string{"Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"} {
+			if info := chip(tt, name); info.Focused {
+				focused = true
+			}
+		}
+		if !focused {
+			t.Errorf("chip-group Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		if info := chip(tt, "Keyboard nav"); !info.Disabled {
+			t.Errorf("chip-group disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "all"))
+		waitAcceptText(t, tt, ins, "selected: 4")
+		settleAccept(tt)
+		if info := chip(tt, "Native flyout"); !info.Checked {
+			t.Errorf("chip-group all ARIA = %+v", info)
+		}
+		add(tt, "all-selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		focused := false
+		for _, name := range []string{"Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"} {
+			if info := chip(tt, name); info.Focused {
+				focused = true
+			}
+		}
+		if !focused {
+			t.Errorf("chip-group Tab focus failed before Space: %+v", tt.AccessAll())
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("selected: 1") || tt.HasExactText("selected: 3")
+		}, "chip-group keyboard toggle")
+		settleAccept(tt)
+		add(tt, "keyboard-toggle")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "selected: 2")
+		settleAccept(tt)
+		info := chip(tt, "Virtual scroll")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "toggle", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "selected: 3")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("chip-group toggle still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTabs(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tabs", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "tabs", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tabs", theme, state)})
+	}
+	tab := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleTab, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		if info := tab(tt, "General"); !info.Selected || info.Disabled {
+			t.Errorf("tabs default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		info := tab(tt, "Security")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		info := tab(tt, "Security")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		if after := tab(tt, "General"); !after.Selected {
+			t.Errorf("tabs press should keep General selected: %+v", after)
+		}
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := tab(tt, "General"); !info.Focused {
+			t.Errorf("tabs Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		if info := tab(tt, "General"); !info.Disabled {
+			t.Errorf("tabs disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "billing"))
+		waitAcceptText(t, tt, ins, "tab: billing")
+		settleAccept(tt)
+		if info := tab(tt, "Billing"); !info.Selected {
+			t.Errorf("tabs selected-billing ARIA = %+v", info)
+		}
+		add(tt, "selected-billing")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := tab(tt, "General"); !info.Focused {
+			t.Errorf("tabs Tab focus failed before Right: %+v", info)
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "tab: security")
+		if info := tab(tt, "Security"); !info.Selected {
+			t.Errorf("tabs Space did not select Security: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "tab: general")
+		settleAccept(tt)
+		info := tab(tt, "Security")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "tab: security")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tabs select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepLink(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "link", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "link", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "link", theme, state)})
+	}
+	link := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleLink, "Read architecture guide")
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		if info := link(tt); info.Disabled || !info.Focusable {
+			t.Errorf("link default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := link(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := link(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := link(tt); !info.Focused {
+			t.Errorf("link Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "sky"))
+		settleAccept(tt)
+		add(tt, "tone-sky")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := link(tt)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "hover", func() {
+			tt.MoveTo(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("link hover still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepButtonGroup(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "button-group", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "button-group", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "button-group", theme, state)})
+	}
+	btn := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		if info := btn(tt, "Day"); info.Disabled || !info.Focusable {
+			t.Errorf("button-group default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		info := btn(tt, "Week")
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		info := btn(tt, "Week")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := btn(tt, "Day"); !info.Focused {
+			t.Errorf("button-group Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		if info := btn(tt, "Day"); !info.Disabled {
+			t.Errorf("button-group disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "solid"))
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		add(tt, "solid")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := btn(tt, "Day"); !info.Focused {
+			t.Errorf("button-group Tab focus failed before Enter: %+v", info)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		waitAcceptText(t, tt, ins, "range: day")
+		settleAccept(tt)
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "range: none")
+		settleAccept(tt)
+		info := btn(tt, "Week")
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		runAcceptMotion(tt, "press", func() { tt.Press(center, 0) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("button-group press still animating at 1200ms")
+		}
+		runAcceptMotion(tt, "release", func() {
+			tt.Release(center)
+			tt.Frame()
+			waitAcceptText(t, tt, ins, "range: week")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("button-group release still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepActionButton(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "action-button", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "action-button", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "action-button", theme, state)})
+	}
+	button := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Publish release")
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		info := button(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("action-button default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		info := button(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		info := button(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := button(tt); !info.Focused {
+			t.Errorf("action-button Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		if info := button(tt); !info.Disabled {
+			t.Errorf("action-button disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	for _, phase := range []string{"loading", "success", "error"} {
+		state := map[string]any{"component": "action-button", "dark": dark, "phase": phase}
+		ins, tt := h.mount(state)
+		waitAcceptText(t, tt, ins, "phase: "+phase)
+		want := map[string]string{"loading": "Publishing...", "success": "Published", "error": "Retry failed"}[phase]
+		waitAcceptText(t, tt, ins, want)
+		settleAccept(tt)
+		add(tt, phase)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		waitAcceptText(t, tt, ins, "phase: idle")
+		settleAccept(tt)
+		info := button(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		runAcceptMotion(tt, "press", func() { tt.Press(center, 0) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("action-button press still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepConfirmMorph(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "confirm-morph", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "confirm-morph", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "confirm-morph", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return requireAccess(t, tt, ui.RoleButton, "Delete workspace")
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable {
+			t.Errorf("confirm-morph default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := trigger(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("confirm-morph Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("confirm-morph disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "confirming"))
+		settleAccept(tt)
+		requireAccess(t, tt, ui.RoleButton, "Delete")
+		requireAccess(t, tt, ui.RoleButton, "Cancel")
+		add(tt, "confirming")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := trigger(tt)
+		tt.ClickAt(info.Bounds.Center())
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleButton, "Delete")
+			return ok
+		}, "confirm-morph armed")
+		confirm := requireAccess(t, tt, ui.RoleButton, "Delete")
+		tt.ClickAt(confirm.Bounds.Center())
+		waitAcceptText(t, tt, ins, "Deleted")
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		settleAccept(tt)
+		add(tt, "done")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("failConfirm", true))
+		settleAccept(tt)
+		info := trigger(tt)
+		tt.ClickAt(info.Bounds.Center())
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleButton, "Delete")
+			return ok
+		}, "confirm-morph error armed")
+		confirm := requireAccess(t, tt, ui.RoleButton, "Delete")
+		tt.ClickAt(confirm.Bounds.Center())
+		waitAcceptText(t, tt, ins, "Failed")
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		settleAccept(tt)
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "arm", func() {
+			tt.ClickAt(center)
+			waitGallery(t, tt, ins, func() bool {
+				_, ok := tt.AccessByRole(ui.RoleButton, "Delete")
+				return ok
+			}, "confirm-morph arm motion armed")
+			tt.MoveTo(ui.Point{X: 4, Y: 4})
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("confirm-morph arm still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
+	"copy-button", "checkbox-group", "radio-cards", "segmented-control", "toggle-group",
+	"chip-group", "tabs", "link", "button-group", "action-button", "confirm-morph",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -1747,6 +3126,28 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepNumberInput(theme, dark)
 			case "decimal-input":
 				themeCaptures = h.deepDecimalInput(theme, dark)
+			case "copy-button":
+				themeCaptures = h.deepCopyButton(theme, dark)
+			case "checkbox-group":
+				themeCaptures = h.deepCheckboxGroup(theme, dark)
+			case "radio-cards":
+				themeCaptures = h.deepRadioCards(theme, dark)
+			case "segmented-control":
+				themeCaptures = h.deepSegmentedControl(theme, dark)
+			case "toggle-group":
+				themeCaptures = h.deepToggleGroup(theme, dark)
+			case "chip-group":
+				themeCaptures = h.deepChipGroup(theme, dark)
+			case "tabs":
+				themeCaptures = h.deepTabs(theme, dark)
+			case "link":
+				themeCaptures = h.deepLink(theme, dark)
+			case "button-group":
+				themeCaptures = h.deepButtonGroup(theme, dark)
+			case "action-button":
+				themeCaptures = h.deepActionButton(theme, dark)
+			case "confirm-morph":
+				themeCaptures = h.deepConfirmMorph(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -1821,23 +3222,88 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "invalid"}, {"default", "empty"}, {"default", "keyboard-type"},
 				{"default", "keyboard-step"},
 			},
+			"copy-button": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "success"}, {"default", "error"},
+				{"success", "error"},
+			},
+			"checkbox-group": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "all-selected"}, {"default", "none-selected"},
+				{"default", "keyboard-space"},
+			},
+			"radio-cards": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected-cluster"},
+				{"default", "keyboard-right"},
+			},
+			"segmented-control": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected-logs"},
+				{"default", "keyboard-select"},
+			},
+			"toggle-group": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "all-selected"},
+				{"default", "keyboard-toggle"},
+			},
+			"chip-group": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "all-selected"},
+				{"default", "keyboard-toggle"},
+			},
+			"tabs": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected-billing"},
+				{"default", "keyboard-select"},
+			},
+			"link": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "tone-sky"},
+			},
+			"button-group": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "solid"},
+				{"default", "keyboard-enter"},
+			},
+			"action-button": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "loading"}, {"loading", "success"},
+				{"loading", "error"},
+			},
+			"confirm-morph": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "confirming"}, {"confirming", "done"},
+				{"confirming", "error"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
 			animate bool
 		}{
-			"switch":         {{prefix: "toggle", animate: true}},
-			"slider":         {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
-			"button":         {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"checkbox":       {{prefix: "toggle", animate: true}},
-			"toggle":         {{prefix: "toggle", animate: true}},
-			"radiogroup":     {{prefix: "select", animate: true}},
-			"text-input":     {{prefix: "focus", animate: true}},
-			"search-input":   {{prefix: "focus", animate: true}},
-			"password-input": {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
-			"text-area":      {{prefix: "focus", animate: true}},
-			"number-input":   {{prefix: "focus", animate: true}},
-			"decimal-input":  {{prefix: "focus", animate: true}},
+			"switch":            {{prefix: "toggle", animate: true}},
+			"slider":            {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"button":            {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"checkbox":          {{prefix: "toggle", animate: true}},
+			"toggle":            {{prefix: "toggle", animate: true}},
+			"radiogroup":        {{prefix: "select", animate: true}},
+			"text-input":        {{prefix: "focus", animate: true}},
+			"search-input":      {{prefix: "focus", animate: true}},
+			"password-input":    {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
+			"text-area":         {{prefix: "focus", animate: true}},
+			"number-input":      {{prefix: "focus", animate: true}},
+			"decimal-input":     {{prefix: "focus", animate: true}},
+			"copy-button":       {{prefix: "copy", animate: true}},
+			"checkbox-group":    {{prefix: "toggle", animate: true}},
+			"radio-cards":       {{prefix: "select", animate: true}},
+			"segmented-control": {{prefix: "select", animate: true}},
+			"toggle-group":      {{prefix: "toggle", animate: true}},
+			"chip-group":        {{prefix: "toggle", animate: true}},
+			"tabs":              {{prefix: "select", animate: true}},
+			"link":              {{prefix: "hover", animate: false}},
+			"button-group":      {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"action-button":     {{prefix: "press", animate: true}},
+			"confirm-morph":     {{prefix: "arm", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
