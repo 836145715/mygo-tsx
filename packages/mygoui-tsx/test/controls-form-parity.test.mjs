@@ -350,8 +350,10 @@ function clickNode(node) {
   clickNode(btn);
   assert.equal(copied, "hello");
   assert.ok(hostCalls.some((c) => c.name === "clipboardWriteText" && c.text === "hello"));
+  assert.equal(resolved(btn.props.label), "Copy");
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Copied"));
   assert.ok(
-    ops.some((o) => o.op === "setProp" && o.id === btn.id && o.key === "label" && o.value === "Copied")
+    !ops.some((o) => o.op === "setProp" && o.id === btn.id && o.key === "label" && o.value === "Copied")
   );
 }
 
@@ -689,7 +691,7 @@ function clickNode(node) {
   assert.ok(underlineIndicator, "measured underline sliding indicator");
   const uind = styleOf(underlineIndicator);
   assert.equal(uind.bg, tk.foreground);
-  assert.equal(uind.left, 0);
+  assert.ok(uind.left > 0, "underline indicator tracks selected tab geometry");
   assert.equal(uind.bottom, 0);
 
   reset();

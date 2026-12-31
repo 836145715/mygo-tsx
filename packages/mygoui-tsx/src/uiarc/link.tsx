@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Row, Show, Text, host, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Row, Text, host } from "@mygo-tsx/core";
 import type { EventPayload, StyleSpec } from "@mygo-tsx/core";
 import { ariaProps } from "../shared/aria";
 import { propText, strOf } from "../shared/reactive";
@@ -25,7 +25,6 @@ export function UIArcLink(props: UIArcLinkProps = {}): unknown {
   const { t } = uiarcTheme();
   const text = propText(props, "");
   const label = (): string => strOf(props.label) || text();
-  const hovered = signal(false);
   const tone: BadgeTone = props.tone || "neutral";
   const ink = (): string => {
     const tk = t();
@@ -47,11 +46,10 @@ export function UIArcLink(props: UIArcLinkProps = {}): unknown {
       fontSize: TypeScale.sm,
       fontWeight: TypeScale.labelWeight,
       cursor: "pointer",
+      // Reference mygoui v0.6.0 linkStyle: only hover color change and
+      // underline; focus/pressed add no separate colors.
       hover: { fg: hoverInk() },
-      pressed: { fg: hoverInk() },
-      focused: { fg: hoverInk() },
       disabled: { opacity: 0.45, cursor: "default" },
-      animate: { duration: 160, easing: [0.22, 1, 0.36, 1], colors: true },
     }),
     props.style
   );
@@ -60,33 +58,23 @@ export function UIArcLink(props: UIArcLinkProps = {}): unknown {
     w: "fit",
     shrink: 0,
   };
-  const underlineStyle = (): StyleSpec => ({
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: -2,
-    h: 1,
-    minH: 1,
-    bg: hoverInk(),
-    shrink: 0,
-  });
   const linkText = () => (
     <Box style={labelBoxStyle}>
       {props.children !== undefined ? (
-        props.children
+        <Box accessHidden style={labelBoxStyle}>
+          {props.children}
+        </Box>
       ) : (
         <Text
+          accessHidden
           style={(): StyleSpec => ({
-            fg: hovered.get() ? hoverInk() : ink(),
             noWrap: true,
+            hover: { underline: true },
           })}
         >
           {() => text()}
         </Text>
       )}
-      <Show when={hovered}>
-        <Box style={underlineStyle} />
-      </Show>
     </Box>
   );
   const openURL = (href: string) => {
@@ -115,8 +103,6 @@ export function UIArcLink(props: UIArcLinkProps = {}): unknown {
       disabled={props.disabled}
       hidden={props.hidden}
       style={style}
-      onPointerEnter={() => hovered.set(true)}
-      onPointerLeave={() => hovered.set(false)}
       onClick={activated}
     >
       {linkText()}

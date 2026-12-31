@@ -60,6 +60,7 @@ export interface UIArcIconProps extends ComponentBaseProps {
   size?: UIArcIconSize;
   tone?: UIArcIconTone;
   accessHidden?: Reactive<boolean>;
+  contentTransition?: boolean | Record<string, unknown>;
 }
 
 function sizeOf(size: UIArcIconSize | undefined): number {
@@ -120,6 +121,7 @@ export function UIArcIcon(props: UIArcIconProps = {}): unknown {
       label={props.label}
       hidden={props.hidden}
       accessHidden={props.label === undefined ? true : props.accessHidden}
+      contentTransition={props.contentTransition}
       key={props.key}
     />
   );

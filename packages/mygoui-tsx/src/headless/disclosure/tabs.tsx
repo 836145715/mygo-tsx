@@ -62,7 +62,6 @@ export function HeadlessTabs(props: HeadlessTabsProps): unknown {
   // branch keyed by tab value so panel content never goes stale.
   return (
     <Column
-      label={props.label}
       style={props.style}
       hidden={props.hidden}
       key={props.key}
@@ -98,17 +97,22 @@ export function HeadlessTabs(props: HeadlessTabsProps): unknown {
         </For>
       </Row>
       <For each={tabs} key={(tab: TabItem) => tab.value}>
-        {(tab: TabItem) => (
-          <Show when={() => active() === tab.value}>
-            <Column role="tabpanel" label={tab.label} style={props.panelStyle}>
-              {props.renderPanel ? (
-                props.renderPanel(tab)
-              ) : (
-                <Text style={props.contentStyle}>{tab.content || ""}</Text>
-              )}
-            </Column>
-          </Show>
-        )}
+        {(tab: TabItem) => {
+          const content =
+            tab.content === undefined || tab.content === null ? "" : String(tab.content);
+          if (props.renderPanel === undefined && content === "") return null;
+          return (
+            <Show when={() => active() === tab.value}>
+              <Column role="tabpanel" label={tab.label} style={props.panelStyle}>
+                {props.renderPanel ? (
+                  props.renderPanel(tab)
+                ) : (
+                  <Text style={props.contentStyle}>{content}</Text>
+                )}
+              </Column>
+            </Show>
+          );
+        }}
       </For>
     </Column>
   );
