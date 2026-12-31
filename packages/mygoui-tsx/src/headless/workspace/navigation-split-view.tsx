@@ -1,235 +1,267 @@
-import { ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { isSignalLike, readReactive, strOf } from "../../shared/reactive";
+import { Box, Column, Row, Show, createRef, effect, signal, windowSize } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { boolOf, isSignalLike, readReactive } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
-import type { SidebarNavItem } from "./sidebar";
-
-export interface NavigationSplitItem extends SidebarNavItem {}
+import { consumeKey } from "../commands/keyboard";
+import { HeadlessDrawer } from "../overlays/drawer";
+import { clampPaneWidth, paneWidthRange, type HeadlessPaneOptions, type SplitLimits } from "./pane-options";
 
 export interface HeadlessNavigationSplitViewProps {
   label?: Reactive<string>;
-  sidebarLabel?: Reactive<string>;
-  items: Reactive<NavigationSplitItem[]>;
-  value?: Reactive<string>;
-  defaultValue?: string;
-  onSelect?: (item: NavigationSplitItem) => void;
-  detail?: unknown;
-  renderDetail?: (item: NavigationSplitItem | undefined) => unknown;
-  emptyLabel?: Reactive<string>;
-  sidebarWidth?: number;
-  sidebarOpen?: Reactive<boolean>;
-  defaultSidebarOpen?: boolean;
-  /** Hide the sidebar header row (title + collapse button) while keeping its accessible label. */
-  hideSidebarHeader?: boolean;
-  onSidebarOpenChange?: (open: boolean) => void;
-  collapseLabel?: Reactive<string>;
-  expandLabel?: Reactive<string>;
+  pane?: HeadlessPaneOptions;
+  /** Switch the sidebar into a drawer below this width; negative keeps the split. */
+  compactWidth?: number;
+  compactDrawer?: Reactive<boolean>;
+  /** Override the measured container width for breakpoint decisions. */
+  availableWidth?: () => number;
+  fullWidthTitleBar?: boolean;
+  titleBar?: (leadingInset: () => number) => unknown;
+  sidebar?: unknown | (() => unknown);
+  detail?: unknown | (() => unknown);
+  drawerLabel?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
-  sidebarStyle?: StyleSpec | (() => StyleSpec);
-  sidebarHeaderStyle?: StyleSpec | (() => StyleSpec);
-  sidebarTitleStyle?: StyleSpec | (() => StyleSpec);
-  toggleStyle?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
-  activeItemStyle?: StyleSpec | (() => StyleSpec);
-  itemLabelStyle?: StyleSpec | (() => StyleSpec);
-  detailStyle?: StyleSpec | (() => StyleSpec);
-  detailHeaderStyle?: StyleSpec | (() => StyleSpec);
-  detailTitleStyle?: StyleSpec | (() => StyleSpec);
-  detailBodyStyle?: StyleSpec | (() => StyleSpec);
-  emptyStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-function asItems(raw: unknown): NavigationSplitItem[] {
-  return Array.isArray(raw) ? (raw as NavigationSplitItem[]) : [];
+const NAVIGATION_DEFAULT_LIMITS: SplitLimits = {
+  firstMin: 180,
+  firstMax: 340,
+  secondMin: 360,
+};
+
+function pointerX(event: EventPayload): number {
+  const wx = Number(event.windowX);
+  if (Number.isFinite(wx)) return wx;
+  return Number(event.x) || 0;
+}
+
+function resolveSlot(slot: unknown): unknown {
+  return typeof slot === "function" ? (slot as () => unknown)() : slot;
 }
 
 /**
- * Navigation split view: a selectable sidebar list beside a detail pane.
- * Clicking an item updates selection (controlled or uncontrolled) and the
- * detail pane renders the custom `detail`/`renderDetail` content or the
- * selected item's content. The sidebar can be collapsed into a compact rail
- * with an accessible expand toggle in the detail header.
+ * Navigation split view keeps the detail subtree mounted while the sidebar
+ * folds into a modal drawer below `compactWidth`. The leading pane is a
+ * retained, resizable splitter with range/value semantics, keyboard and
+ * pointer sizing and double-click reset.
  */
-export function HeadlessNavigationSplitView(
-  props: HeadlessNavigationSplitViewProps = { items: [] }
-): unknown {
-  const items = (): NavigationSplitItem[] => asItems(readReactive(props.items, []));
-  const internalValue = signal(props.defaultValue ?? "");
-  const internalOpen = signal(props.defaultSidebarOpen === undefined ? true : props.defaultSidebarOpen);
-  const selectedId = (): string => {
-    const raw = props.value !== undefined ? strOf(props.value) : internalValue.get();
-    const list = items();
-    if (raw && list.some((item) => item.id === raw)) return raw;
-    return list.length > 0 ? list[0].id : "";
+export function HeadlessNavigationSplitView(props: HeadlessNavigationSplitViewProps = {}): unknown {
+  const pane: HeadlessPaneOptions = props.pane || {};
+  const reset = Number.isFinite(Number(pane.reset)) && Number(pane.reset) > 0 ? Number(pane.reset) : 240;
+  const internalWidth = signal(reset);
+  const internalOpen = signal(false);
+  const rootRef = createRef<NodeHandle>();
+  const dividerRef = createRef<NodeHandle>();
+  const vp = windowSize();
+  const limits = pane.limits || NAVIGATION_DEFAULT_LIMITS;
+
+  const requestedCompact = props.compactWidth === undefined || props.compactWidth === 0 ? 760 : props.compactWidth;
+  const containerWidth = (): number => {
+    if (props.availableWidth) {
+      const w = Number(props.availableWidth());
+      if (Number.isFinite(w)) return w;
+    }
+    const b = rootRef.current?.bounds();
+    if (b && b.width > 0) return b.width;
+    return vp.get().width || 0;
   };
-  const selectedItem = (): NavigationSplitItem | undefined => {
-    const id = selectedId();
-    return items().find((item) => item.id === id);
-  };
-  const sidebarOpen = (): boolean => {
-    if (props.sidebarOpen !== undefined) return Boolean(readReactive(props.sidebarOpen, true));
-    return internalOpen.get();
-  };
-  const setSidebarOpen = (next: boolean) => {
-    if (props.sidebarOpen === undefined) {
+  const compact = (): boolean =>
+    requestedCompact >= 0 && containerWidth() < requestedCompact;
+
+  const drawerOpen = (): boolean =>
+    props.compactDrawer !== undefined ? boolOf(props.compactDrawer) : internalOpen.get();
+  const setDrawerOpen = (next: boolean): void => {
+    if (props.compactDrawer === undefined) {
       internalOpen.set(next);
-    } else if (isSignalLike<boolean>(props.sidebarOpen)) {
-      props.sidebarOpen.set(next);
+    } else if (isSignalLike<boolean>(props.compactDrawer)) {
+      props.compactDrawer.set(next);
     }
-    if (props.onSidebarOpenChange) props.onSidebarOpenChange(next);
   };
-  const selectItem = (item: NavigationSplitItem) => {
-    if (item.disabled || Boolean(readReactive(props.disabled, false))) return;
-    if (props.value === undefined) {
-      internalValue.set(item.id);
-    } else if (isSignalLike<string>(props.value)) {
-      props.value.set(item.id);
+  const paneCollapsed = (): boolean => pane.collapsed !== undefined && boolOf(pane.collapsed);
+  const sidebarHidden = (): boolean => compact() || paneCollapsed();
+
+  const rawWidth = (): number => {
+    if (pane.width !== undefined) {
+      const n = Number(readReactive(pane.width, reset));
+      return Number.isFinite(n) ? n : reset;
     }
-    if (props.onSelect) props.onSelect(item);
+    return internalWidth.get();
   };
-  const title = () => (props.label !== undefined ? strOf(props.label) : "Navigation split view");
-  const sidebarLabel = () =>
-    props.sidebarLabel !== undefined ? strOf(props.sidebarLabel) : "Navigation";
-  const collapseLabel = () =>
-    props.collapseLabel !== undefined ? strOf(props.collapseLabel) : "Collapse sidebar";
-  const expandLabel = () =>
-    props.expandLabel !== undefined ? strOf(props.expandLabel) : "Expand sidebar";
-  const emptyLabel = () =>
-    props.emptyLabel !== undefined ? strOf(props.emptyLabel) : "Select an item";
-  const sidebarWidth = props.sidebarWidth ?? 180;
+  const clamp = (raw: number): number => clampPaneWidth(raw, containerWidth(), limits, false);
+  const width = (): number => clamp(rawWidth());
+  const writeWidth = (next: number): void => {
+    const clamped = clamp(next);
+    if (pane.width === undefined) {
+      internalWidth.set(clamped);
+    } else if (isSignalLike<number>(pane.width)) {
+      pane.width.set(clamped);
+    }
+  };
+  const range = (): { min: number; max: number; now: number } =>
+    paneWidthRange(containerWidth(), rawWidth(), limits, false);
+
+  let dragging = false;
+  let dragPointer = 0;
+  let dragFrom = 0;
+  const onDividerPointer = (event: EventPayload): void => {
+    const kind = String(event.kind || "");
+    if (event.button !== undefined && Number(event.button) !== 0 && (kind === "press" || kind === "move")) {
+      return;
+    }
+    if (kind === "press") {
+      if (Number(event.clicks) >= 2) {
+        writeWidth(reset);
+        return;
+      }
+      dividerRef.current?.focus();
+      dragPointer = pointerX(event);
+      dragFrom = width();
+      dragging = true;
+      return;
+    }
+    if (kind === "move") {
+      if (!dragging) return;
+      writeWidth(dragFrom + (pointerX(event) - dragPointer));
+      return;
+    }
+    if (kind === "release" || kind === "cancel") dragging = false;
+  };
+  const onDividerKeyDown = (event: EventPayload): boolean | void => {
+    const key = String(event.key || "").toLowerCase();
+    if (key === "left") {
+      consumeKey(event);
+      writeWidth(width() - 10);
+      return true;
+    }
+    if (key === "right") {
+      consumeKey(event);
+      writeWidth(width() + 10);
+      return true;
+    }
+    return false;
+  };
+
+  // Compact drawer toggles with the collapsed signal and dismisses on widening.
+  let prevCollapsed = paneCollapsed();
+  let prevCompact = compact();
+  effect(() => {
+    const nowCollapsed = paneCollapsed();
+    const nowCompact = compact();
+    if (nowCompact && pane.collapsed !== undefined && nowCollapsed !== prevCollapsed) {
+      setDrawerOpen(!drawerOpen());
+    }
+    if (!nowCompact && prevCompact && drawerOpen()) {
+      setDrawerOpen(false);
+    }
+    prevCollapsed = nowCollapsed;
+    prevCompact = nowCompact;
+  });
 
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
-      direction: "horizontal",
+      direction: "vertical",
       w: "fill",
       minW: 0,
       minH: 0,
-      align: "stretch",
-      gap: 8,
+      grow: 1,
+      overflow: "clip",
     }),
     props.style
   );
-  const sidebarStyle = mergeStyle(
+  const dividerStyle = mergeStyle(
     (): StyleSpec => ({
-      w: sidebarWidth,
-      minW: 0,
-      shrink: 0,
-      gap: 4,
-      align: "start",
-    }),
-    props.sidebarStyle
-  );
-  const detailStyle = mergeStyle(
-    (): StyleSpec => ({
-      grow: 1,
-      w: "fill",
-      minW: 0,
-      gap: 6,
-      align: "start",
-    }),
-    props.detailStyle
-  );
-  const itemStyle = mergeStyle(
-    (): StyleSpec => ({
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      w: 12,
+      left: width() - 6,
+      zIndex: 6,
+      cursor: "ew-resize",
       direction: "horizontal",
       align: "center",
-      gap: 8,
-      w: "fill",
-      minW: 0,
-      px: 8,
-      py: 6,
-      radius: 6,
-      cursor: "pointer",
+      justify: "center",
     }),
-    props.itemStyle
+    undefined
   );
-  const activeItemStyle = mergeStyle((): StyleSpec => ({}), props.activeItemStyle);
+  const dividerLabel = pane.label || "Navigation divider";
+  const sidebarLabel = props.drawerLabel !== undefined ? props.drawerLabel : "Navigation";
+  const leadingInset = (): number => (compact() ? 0 : width());
 
   return (
-    <Row
-      role="region"
-      label={props.label ?? (() => title())}
-      style={rootStyle}
-      disabled={props.disabled}
-      hidden={props.hidden}
-      key={props.key}
-    >
-      <Show when={sidebarOpen}>
-        <Column role="navigation" label={sidebarLabel} style={sidebarStyle}>
-          <Show when={() => props.hideSidebarHeader !== true}>
-          <Row style={mergeStyle((): StyleSpec => ({ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }), props.sidebarHeaderStyle)}>
-            <Text style={props.sidebarTitleStyle}>{sidebarLabel}</Text>
-            <ButtonBase
-              label={collapseLabel}
-              role="button"
-              style={props.toggleStyle}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <Text style={{ noWrap: true }}>«</Text>
-            </ButtonBase>
-          </Row>
-          </Show>
-          <For each={() => items()} key={(item: NavigationSplitItem) => item.id}>
-            {(item: NavigationSplitItem) => (
-              <ButtonBase
-                label={item.label}
-                role="button"
-                checked={() => selectedId() === item.id}
-                accessSelected={() => selectedId() === item.id}
-                disabled={item.disabled}
-                style={() => {
-                  const base = itemStyle() as StyleSpec;
-                  if (selectedId() !== item.id) return base;
-                  return { ...base, ...(activeItemStyle() as StyleSpec) };
-                }}
-                onClick={() => selectItem(item)}
-              >
-                <Text style={props.itemLabelStyle}>{item.label}</Text>
-              </ButtonBase>
-            )}
-          </For>
+    <Column ref={rootRef} style={rootStyle} disabled={props.disabled} hidden={props.hidden} key={props.key}>
+      {props.fullWidthTitleBar && typeof props.titleBar === "function" ? props.titleBar(leadingInset) : null}
+      <Row
+        style={{
+          direction: "horizontal",
+          position: "relative",
+          align: "stretch",
+          grow: 1,
+          w: "fill",
+          minW: 0,
+          minH: 0,
+          overflow: "clip",
+        }}
+      >
+        <Column
+          hidden={sidebarHidden}
+          accessHidden={sidebarHidden}
+          style={() => ({
+            w: width(),
+            minW: 0,
+            shrink: 0,
+            h: "fill",
+            overflow: "clip",
+            position: "relative",
+          })}
+        >
+          {resolveSlot(props.sidebar)}
         </Column>
+        <Box
+          ref={dividerRef}
+          role="splitter"
+          label={dividerLabel}
+          orientation="horizontal"
+          focusable
+          hidden={sidebarHidden}
+          accessHidden={sidebarHidden}
+          range={range}
+          valueText={() => String(Math.round(range().now))}
+          step={10}
+          style={dividerStyle}
+          onPointer={onDividerPointer}
+          onKeyDown={onDividerKeyDown}
+        >
+          <Box passThrough accessHidden style={{ w: 1, h: "fill", alignSelf: "center", bg: "border" }} />
+        </Box>
+        <Column style={{ grow: 1, w: "fill", minW: 0, minH: 0, h: "fill", overflow: "clip" }}>
+          {!props.fullWidthTitleBar && typeof props.titleBar === "function" ? props.titleBar(leadingInset) : null}
+          {resolveSlot(props.detail)}
+        </Column>
+      </Row>
+      <Show when={compact}>
+        <HeadlessDrawer
+          open={drawerOpen}
+          onOpenChange={(next: boolean) => setDrawerOpen(next)}
+          side="left"
+          label={sidebarLabel}
+          style={() => ({
+            p: 0,
+            gap: 0,
+            w: 280,
+            maxW: "fill",
+            h: "fill",
+            minH: 0,
+            radius: 0,
+            bg: "surface",
+            alignSelf: "start",
+          })}
+          backdropStyle={() => ({ p: 0, align: "start", justify: "start" })}
+        >
+          {resolveSlot(props.sidebar)}
+        </HeadlessDrawer>
       </Show>
-      <Column style={detailStyle}>
-        <Row style={mergeStyle((): StyleSpec => ({ direction: "horizontal", align: "center", gap: 8, w: "fill", minW: 0 }), props.detailHeaderStyle)}>
-          <Show when={() => !sidebarOpen()}>
-            <ButtonBase
-              label={expandLabel}
-              role="button"
-              style={props.toggleStyle}
-              onClick={() => setSidebarOpen(true)}
-            >
-              <Text style={{ noWrap: true }}>»</Text>
-            </ButtonBase>
-          </Show>
-          <Text style={props.detailTitleStyle}>{() => selectedItem()?.label || emptyLabel()}</Text>
-        </Row>
-        <Column style={mergeStyle((): StyleSpec => ({ w: "fill", minW: 0, gap: 6 }), props.detailBodyStyle)}>
-          <For
-            each={() => {
-              const item = selectedItem();
-              return item ? [item] : [];
-            }}
-            key={(item: NavigationSplitItem) => item.id}
-          >
-            {(item: NavigationSplitItem) =>
-              props.renderDetail ? (
-                props.renderDetail(item)
-              ) : props.detail !== undefined ? (
-                props.detail
-              ) : (
-                <Text style={props.emptyStyle}>{item.content || item.label}</Text>
-              )
-            }
-          </For>
-          <Show when={() => selectedItem() === undefined}>
-            <Text style={props.emptyStyle}>{emptyLabel}</Text>
-          </Show>
-        </Column>
-      </Column>
-    </Row>
+    </Column>
   );
 }

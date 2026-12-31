@@ -244,33 +244,84 @@ function firePointer(node, payload) {
   assert.equal(errors.length, 0);
 }
 
-// HeadlessNavigationSplitView: select item and collapse/expand sidebar.
+// HeadlessInspector trailing pane: splitter sizing, reset and collapse.
 {
   reset();
-  const value = signal("one");
-  const selected = [];
+  const width = signal(220);
+  const collapsed = signal(false);
   __mountComponent(() =>
-    HeadlessNavigationSplitView({
-      value,
-      onSelect: (item) => selected.push(item.id),
-      items: [
-        { id: "one", label: "One", content: "First detail" },
-        { id: "two", label: "Two", content: "Second detail" },
-      ],
+    HeadlessInspector({
+      pane: {
+        width,
+        collapsed,
+        reset: 220,
+        limits: { firstMin: 100, secondMin: 80, secondMax: 300 },
+      },
+      content: "Document body",
+      inspector: "Inspector body",
     })
   );
-  assert.ok(created("Text", (o) => o.props.text === "First detail"));
-  const two = created("ButtonBase", (o) => resolved(o.props.label) === "Two");
-  assert.ok(two);
-  clickNode(two);
-  assert.equal(value.get(), "two");
-  assert.deepEqual(selected, ["two"]);
-  const collapse = created("ButtonBase", (o) => resolved(o.props.label) === "Collapse sidebar");
-  assert.ok(collapse);
-  clickNode(collapse);
-  const expand = created("ButtonBase", (o) => resolved(o.props.label) === "Expand sidebar");
-  assert.ok(expand);
-  clickNode(expand);
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Document body"));
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Inspector body"));
+  const splitter = created("Box", (o) => o.props.role === "splitter" && resolved(o.props.label) === "Inspector divider");
+  assert.ok(splitter);
+  fireKey(splitter, "left");
+  assert.equal(width.get(), 230);
+  fireKey(splitter, "right");
+  assert.equal(width.get(), 220);
+  firePointer(splitter, { kind: "press", button: 0, windowX: 200, windowY: 10 });
+  firePointer(splitter, { kind: "move", windowX: 180, windowY: 10 });
+  assert.equal(width.get(), 240);
+  firePointer(splitter, { kind: "release", windowX: 180, windowY: 10 });
+  firePointer(splitter, { kind: "press", button: 0, windowX: 100, windowY: 10, clicks: 2 });
+  assert.equal(width.get(), 220);
+  collapsed.set(true);
+  __flushForTests();
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === splitter.id && o.key === "hidden" && o.value === true),
+    "collapsed inspector hides its splitter"
+  );
+  assert.equal(errors.length, 0);
+}
+
+// HeadlessNavigationSplitView: sidebar/detail split, splitter resize and collapse.
+{
+  reset();
+  const width = signal(180);
+  const collapsed = signal(false);
+  __mountComponent(() =>
+    HeadlessNavigationSplitView({
+      pane: {
+        width,
+        collapsed,
+        reset: 180,
+        limits: { firstMin: 100, firstMax: 300, secondMin: 120 },
+      },
+      compactWidth: -1,
+      sidebar: "Sidebar body",
+      detail: "Detail body",
+    })
+  );
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Sidebar body"));
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Detail body"));
+  const splitter = created("Box", (o) => o.props.role === "splitter" && resolved(o.props.label) === "Navigation divider");
+  assert.ok(splitter);
+  fireKey(splitter, "right");
+  assert.equal(width.get(), 190);
+  fireKey(splitter, "left");
+  assert.equal(width.get(), 180);
+  firePointer(splitter, { kind: "press", button: 0, windowX: 100, windowY: 10 });
+  firePointer(splitter, { kind: "move", windowX: 140, windowY: 10 });
+  assert.equal(width.get(), 220);
+  firePointer(splitter, { kind: "release", windowX: 140, windowY: 10 });
+  firePointer(splitter, { kind: "press", button: 0, windowX: 100, windowY: 10, clicks: 2 });
+  assert.equal(width.get(), 180);
+  collapsed.set(true);
+  __flushForTests();
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === splitter.id && o.key === "hidden" && o.value === true),
+    "collapsed sidebar hides its splitter"
+  );
   assert.equal(errors.length, 0);
 }
 

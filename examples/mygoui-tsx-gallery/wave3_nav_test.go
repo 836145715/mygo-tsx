@@ -24,7 +24,7 @@ func TestGalleryWave3NavRoutes(t *testing.T) {
 		{"split-pane", "Split Pane", "Drag the divider or use keyboard steps to resize two panes."},
 		{"resizable-group", "Resizable Group", "Resize three adjacent panes with draggable, keyboard-accessible separators."},
 		{"sidebar", "Sidebar", "Navigate grouped entries with selection, collapse and a compact rail mode."},
-		{"inspector", "Inspector", "Inspect selected properties in collapsible sections with inline row actions."},
+		{"inspector", "Inspector", "Pan and zoom the canvas, pick a fill and drag the radius control. Hide and reopen Properties to resume editing."},
 		{"navigation-split-view", "Navigation Split View", "Edit a workspace name, switch appearance and record a shortcut. Settings sections move into a drawer on narrow screens."},
 		{"title-bar", "Title Bar", "Compose interactive controls inside a draggable window header. This embedded preview ignores host gestures."},
 		{"navigation-stack", "Navigation Stack", "Push linked pages onto a history stack and navigate back with one action."},
@@ -233,18 +233,31 @@ func TestComponentLabWave3NavPages(t *testing.T) {
 
 	t.Run("inspector", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "inspector")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("inspector: last none") }, "inspector mount")
-		if err := tt.Click("Reset width"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Properties") && tt.HasExactText("Fill") &&
+				hasAnyTextContaining(tt, "100%") && tt.HasExactText("26")
+		}, "inspector mount")
+		if err := tt.Click("Properties"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("inspector: last reset-width") }, "inspector action")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleSlider, "Adjust Corner radius")
+			return !ok
+		}, "inspector hide properties")
+		if err := tt.Click("Properties"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleSlider, "Adjust Corner radius")
+			return ok
+		}, "inspector reopen properties")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("navigation-split-view", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "navigation-split-view")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Settings") && tt.HasExactText("General") &&
+			return tt.HasText("Settings sections") && tt.HasExactText("General") &&
 				tt.HasExactText("Keyboard") && tt.HasExactText("Workspace name") &&
 				tt.HasExactText("Studio") && tt.HasExactText("Dark appearance") &&
 				tt.HasExactText("Apply")
@@ -254,7 +267,7 @@ func TestComponentLabWave3NavPages(t *testing.T) {
 		}
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Toggle appearance") && tt.HasExactText("Reset shortcut") &&
-				!tt.HasExactText("Workspace name")
+				!tt.HasText("Workspace name")
 		}, "navigation split keyboard detail")
 		if err := tt.Click("General"); err != nil {
 			t.Fatal(err)

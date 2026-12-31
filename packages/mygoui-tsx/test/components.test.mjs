@@ -156,6 +156,21 @@ function fireKey(node, key, mods = []) {
   __flushForTests();
 }
 
+function firePointer(node, payload) {
+  const ev = eventFor(node, "pointer");
+  assert.ok(ev, "missing pointer listener on " + node.type);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "pointer", target: node.id, ...payload }));
+  __flushForTests();
+}
+
+function latestProp(node, key) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "setProp" && o.id === node.id && o.key === key) return o.value;
+  }
+  return node.props[key];
+}
+
 // Wave 2 command model: explicit nested scopes, grouping, filtering and recent.
 {
   const scope = createCommandScope();
@@ -1752,6 +1767,54 @@ function fireKey(node, key, mods = []) {
   ]) {
     assert.equal(typeof component, "function");
   }
+}
+
+// FloatingPanel: non-modal portal, bounds constraint, arrow nudge and Escape cancel.
+{
+  reset();
+  const open = signal(false);
+  const bounds = signal({ x: 80, y: 120, width: 264, height: 184 });
+  __mountComponent(() =>
+    HeadlessFloatingPanel({
+      open,
+      bounds,
+      minimum: { width: 190, height: 150 },
+      triggerLabel: "View options",
+      title: "Canvas",
+      closeLabel: "Done",
+      showClose: true,
+      children: Text({ text: "Panel body" }),
+    })
+  );
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "View options");
+  assert.ok(trigger);
+  const portal = created("Portal");
+  assert.ok(portal && latestProp(portal, "modal") === false);
+  clickNode(trigger);
+  assert.equal(open.get(), true);
+  const move = created("Box", (o) => resolved(o.props.label) === "Move panel");
+  const resize = created("Box", (o) => resolved(o.props.label) === "Resize panel");
+  assert.ok(move && resize);
+  fireKey(move, "right");
+  assert.equal(bounds.get().x, 88);
+  fireKey(move, "down");
+  assert.equal(bounds.get().y, 128);
+  fireKey(resize, "right");
+  assert.equal(bounds.get().width, 272);
+  fireKey(resize, "left");
+  assert.equal(bounds.get().width, 264);
+  firePointer(move, { kind: "press", button: 0, windowX: 100, windowY: 100 });
+  firePointer(move, { kind: "move", windowX: 140, windowY: 130 });
+  assert.equal(bounds.get().x, 128);
+  assert.equal(bounds.get().y, 158);
+  fireKey(move, "escape");
+  assert.equal(bounds.get().x, 88);
+  assert.equal(bounds.get().y, 128);
+  const close = created("ButtonBase", (o) => resolved(o.props.label) === "Done");
+  assert.ok(close);
+  clickNode(close);
+  assert.equal(open.get(), false);
+  assert.equal(errors.length, 0);
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

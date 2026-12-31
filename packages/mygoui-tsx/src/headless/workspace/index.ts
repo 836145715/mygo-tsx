@@ -1,4 +1,5 @@
 export * from "./workspace";
+export type { HeadlessPaneOptions, SplitLimits } from "./pane-options";
 export * from "./split-pane";
 export * from "./resizable-group";
 export * from "./sidebar";

@@ -4496,28 +4496,38 @@ export interface HeadlessActionSheetProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
+export interface FloatingPanelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface FloatingPanelSize {
+  width?: number;
+  height?: number;
+}
 export interface HeadlessFloatingPanelProps {
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  bounds?: Reactive<FloatingPanelRect>;
+  defaultBounds?: Partial<FloatingPanelRect>;
+  onBoundsChange?: (bounds: FloatingPanelRect) => void;
+  minimum?: FloatingPanelSize;
   label?: Reactive<string>;
   title?: Reactive<string>;
-  x?: Reactive<number>;
-  y?: Reactive<number>;
-  defaultX?: number;
-  defaultY?: number;
-  draggable?: boolean;
-  keyboardStep?: number;
   triggerLabel?: Reactive<string>;
-  showClose?: boolean;
+  triggerContent?: unknown;
   closeLabel?: Reactive<string>;
-  onOpenChange?: (open: boolean) => void;
-  onPositionChange?: (x: number, y: number) => void;
-  style?: StyleSpec | (() => StyleSpec);
+  showClose?: boolean;
+  showTrigger?: boolean;
   triggerStyle?: StyleSpec | (() => StyleSpec);
   panelStyle?: StyleSpec | (() => StyleSpec);
-  handleStyle?: StyleSpec | (() => StyleSpec);
+  moveStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
   closeStyle?: StyleSpec | (() => StyleSpec);
+  resizeStyle?: StyleSpec | (() => StyleSpec);
+  resizeContent?: unknown;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -7238,7 +7248,24 @@ export interface InspectorSection {
   open?: boolean;
 }
 
+export interface SplitLimits {
+  firstMin?: number;
+  firstMax?: number;
+  secondMin?: number;
+  secondMax?: number;
+}
+export interface HeadlessPaneOptions {
+  width?: Reactive<number>;
+  collapsed?: Reactive<boolean>;
+  limits?: SplitLimits;
+  reset?: number;
+  label?: string;
+}
 export interface HeadlessInspectorProps {
+  pane?: HeadlessPaneOptions;
+  content?: unknown;
+  inspector?: unknown;
+  dividerStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   title?: Reactive<string>;
   sections?: Reactive<InspectorSection[]>;
@@ -7262,38 +7289,18 @@ export interface HeadlessInspectorProps {
   key?: string | number;
 }
 
-export interface NavigationSplitItem extends SidebarNavItem {}
-
 export interface HeadlessNavigationSplitViewProps {
   label?: Reactive<string>;
-  sidebarLabel?: Reactive<string>;
-  items: Reactive<NavigationSplitItem[]>;
-  value?: Reactive<string>;
-  defaultValue?: string;
-  onSelect?: (item: NavigationSplitItem) => void;
-  detail?: unknown;
-  renderDetail?: (item: NavigationSplitItem | undefined) => unknown;
-  emptyLabel?: Reactive<string>;
-  sidebarWidth?: number;
-  sidebarOpen?: Reactive<boolean>;
-  defaultSidebarOpen?: boolean;
-  hideSidebarHeader?: boolean;
-  onSidebarOpenChange?: (open: boolean) => void;
-  collapseLabel?: Reactive<string>;
-  expandLabel?: Reactive<string>;
+  pane?: HeadlessPaneOptions;
+  compactWidth?: number;
+  compactDrawer?: Reactive<boolean>;
+  availableWidth?: () => number;
+  fullWidthTitleBar?: boolean;
+  titleBar?: (leadingInset: () => number) => unknown;
+  sidebar?: unknown | (() => unknown);
+  detail?: unknown | (() => unknown);
+  drawerLabel?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
-  sidebarStyle?: StyleSpec | (() => StyleSpec);
-  sidebarHeaderStyle?: StyleSpec | (() => StyleSpec);
-  sidebarTitleStyle?: StyleSpec | (() => StyleSpec);
-  toggleStyle?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
-  activeItemStyle?: StyleSpec | (() => StyleSpec);
-  itemLabelStyle?: StyleSpec | (() => StyleSpec);
-  detailStyle?: StyleSpec | (() => StyleSpec);
-  detailHeaderStyle?: StyleSpec | (() => StyleSpec);
-  detailTitleStyle?: StyleSpec | (() => StyleSpec);
-  detailBodyStyle?: StyleSpec | (() => StyleSpec);
-  emptyStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
