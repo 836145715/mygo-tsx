@@ -116,7 +116,7 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			_, ok := tt.AccessByRole(ui.RoleRadioGroup, "Compute tier")
 			return ok
 		case "segmented-control":
-			_, ok := tt.AccessByRole(ui.RoleGroup, "View mode")
+			_, ok := tt.AccessByRole(ui.RoleRadioGroup, "View mode")
 			return ok
 		case "toggle-group":
 			_, ok := tt.AccessByRole(ui.RoleGroup, "Text formatting")
@@ -2113,7 +2113,7 @@ func (h *acceptHarness) deepSegmentedControl(theme string, dark bool) []deepCapt
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "segmented-control", theme, state)})
 	}
 	seg := func(tt *ui.Tester, name string) ui.AccessInfo {
-		return requireAccess(t, tt, ui.RoleToggleButton, name)
+		return requireAccess(t, tt, ui.RoleRadio, name)
 	}
 	{
 		ins, tt := h.mount(base)
@@ -2197,7 +2197,7 @@ func (h *acceptHarness) deepSegmentedControl(theme string, dark bool) []deepCapt
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		for _, name := range []string{"Overview", "Metrics", "Logs"} {
-			if info, ok := tt.AccessByRole(ui.RoleToggleButton, name); ok && info.Focused {
+			if info, ok := tt.AccessByRole(ui.RoleRadio, name); ok && info.Focused {
 				break
 			}
 			if name == "Logs" {

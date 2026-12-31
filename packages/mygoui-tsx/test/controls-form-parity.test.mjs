@@ -173,25 +173,65 @@ function clickNode(node) {
   const two = created("ButtonBase", (o) => resolved(o.props.label) === "Two");
   assert.ok(one && two);
   const s1 = styleOf(one);
+  const s2 = styleOf(two);
   assert.equal(s1.minH, 50);
   assert.equal(s1.px, 20);
   assert.equal(s1.fg, tk.background);
-  const draws = allCreated("Draw");
-  assert.equal(draws.length, 2, "each segment paints its own rounded surface");
-  const layerOf = (node) => {
-    const layers = typeof node.props.layers === "function" ? node.props.layers() : node.props.layers;
-    assert.ok(Array.isArray(layers) && layers.length >= 1);
-    return layers[0];
-  };
-  const d1 = layerOf(draws[0]);
-  const d2 = layerOf(draws[1]);
-  assert.equal(d1.fill, tk.foreground);
-  assert.equal(d1.stroke, mixOklab(tk.background, tk.foreground, 0.22));
-  assert.deepEqual(d1.radii, [18, 0, 0, 18]);
-  assert.deepEqual(d2.radii, [0, 18, 18, 0]);
-  assert.equal(styleOf(two).ml, -1);
+  assert.equal(s1.borderWidth, 1, "border participates in layout like reference buttons");
+  assert.equal(s1.bg, tk.foreground);
+  assert.equal(s1.borderColor, mixOklab(tk.background, tk.foreground, 0.22));
+  assert.deepEqual(s1.radius, [18, 0, 0, 18]);
+  assert.deepEqual(s2.radius, [0, 18, 18, 0]);
+  assert.equal(s1.hover.bg, mixOklab(tk.foreground, tk.background, 0.1));
+  assert.equal(s1.hover.zIndex, 1);
+  assert.equal(s1.pressed.bg, mixOklab(tk.foreground, tk.background, 0.18));
+  assert.equal(s1.focused.borderColor, tk.focus);
+  assert.equal(s1.focused.zIndex, 2);
+  assert.equal(s1.disabled.opacity, 0.52);
+  assert.equal(s1.animate.colors, true);
+  assert.equal(s2.ml, -1);
+  assert.equal(allCreated("Draw").length, 0, "segments paint natively, not via Draw overlay");
   clickNode(two);
   assert.deepEqual(clicks, [2]);
+
+  // Outline face keeps border seam, hover/pressed surface + z lift, focus ring
+  // border, and disabled muted surface.
+  reset();
+  __mountComponent(() =>
+    UIArcButtonGroup({
+      label: "Range",
+      items: [
+        { label: "Day", onClick: () => {} },
+        { label: "Week", onClick: () => {} },
+        { label: "Month", onClick: () => {} },
+      ],
+    })
+  );
+  const day = created("ButtonBase", (o) => resolved(o.props.label) === "Day");
+  const week = created("ButtonBase", (o) => resolved(o.props.label) === "Week");
+  const month = created("ButtonBase", (o) => resolved(o.props.label) === "Month");
+  assert.ok(day && week && month);
+  const ds = styleOf(day);
+  const ws = styleOf(week);
+  const ms = styleOf(month);
+  assert.equal(ds.borderWidth, 1);
+  assert.equal(ds.bg, tk.surface);
+  assert.equal(ds.borderColor, tk.border);
+  assert.equal(ds.hover.bg, tk.surfaceMuted);
+  assert.equal(ds.hover.borderColor, tk.borderStrong);
+  assert.equal(ds.hover.zIndex, 1);
+  assert.equal(ds.pressed.bg, tk.surfaceMuted);
+  assert.equal(ds.pressed.borderColor, tk.borderStrong);
+  assert.equal(ds.focused.borderColor, tk.foreground);
+  assert.equal(ds.focused.zIndex, 2);
+  assert.equal(ds.disabled.bg, tk.surfaceMuted);
+  assert.equal(ds.disabled.fg, tk.textMuted);
+  assert.equal(ds.disabled.borderColor, tk.border);
+  assert.deepEqual(ds.radius, [18, 0, 0, 18]);
+  assert.deepEqual(ws.radius, [0, 0, 0, 0]);
+  assert.deepEqual(ms.radius, [0, 18, 18, 0]);
+  assert.equal(ws.ml, -1);
+  assert.equal(ms.ml, -1);
 }
 
 // ActionButton async state machine.
@@ -474,8 +514,22 @@ function clickNode(node) {
   assert.equal(cs.minH, 36);
   assert.equal(cs.px, 14);
   assert.equal(cs.radius, 9999);
-  const chipCheck = created("Icon");
-  assert.ok(chipCheck, "chips reserve a leading check icon");
+  assert.equal(cs.bg, tk.surface);
+  assert.equal(cs.borderColor, tk.border);
+  assert.equal(cs.fg, tk.textSecondary);
+  assert.equal(cs.hover.borderColor, tk.borderStrong);
+  assert.equal(cs.hover.fg, tk.foreground);
+  assert.equal(cs.pressed.scale, 0.97);
+  assert.equal(cs.checked.bg, tk.accentSubtle);
+  assert.equal(cs.checked.borderColor, tk.accentBorder);
+  assert.equal(cs.checked.fg, tk.accentStrong);
+  assert.equal(cs.disabled.opacity, 0.5);
+  assert.equal(created("Icon"), undefined, "chips do not reserve a leading check cap");
+  assert.equal(
+    created("Box", (o) => resolved(o.props.accessHidden) === true),
+    undefined,
+    "chip content has no hidden check-cap box"
+  );
 }
 
 // Tabs / TabsUnderline / SegmentedControl.
@@ -548,25 +602,73 @@ function clickNode(node) {
       ],
     })
   );
-  const segTray = created("Row", (o) => resolved(o.props.label) === "Mode");
-  assert.ok(segTray);
+  const segTray = created("RadioGroup", (o) => resolved(o.props.label) === "Mode");
+  assert.ok(segTray, "segmented control uses radio group semantics");
+  assert.equal(created("ToggleBase"), undefined, "segments must not be toggle buttons");
   const sts = styleOf(segTray);
   assert.equal(sts.p, 3);
   assert.equal(sts.gap, 2);
   assert.equal(sts.radius, 18);
   assert.equal(sts.bg, tk.surfaceMuted);
-  const seg = created("ToggleBase", (o) => resolved(o.props.label) === "List");
-  assert.ok(seg);
+  const seg = created("RadioBase", (o) => resolved(o.props.label) === "List");
+  assert.ok(seg, "segments are radio bases");
+  assert.equal(seg.props.value, "List");
+  assert.equal(seg.props.group, true);
   const segs = styleOf(seg);
   assert.equal(segs.radius, 15);
+  assert.equal(segs.minH, 36);
+  assert.equal(segs.px, 12);
+  assert.equal(segs.borderWidth, 1);
   assert.equal(segs.checked.fg, tk.foreground);
   assert.equal(segs.checked.bg, undefined);
-  const segIndicator = created("Box", (o) => styleOf(o).position === "absolute" && styleOf(o).radius === 15);
+  const segIndicator = created("Box", (o) => styleOf(o).position === "absolute" && styleOf(o).bg === tk.surface);
   assert.ok(segIndicator, "measured segmented sliding indicator");
   const sind = styleOf(segIndicator);
+  assert.equal(sind.radius, 15);
   assert.equal(sind.bg, tk.surface);
   assert.equal(sind.borderColor, tk.border);
   assert.deepEqual(sind.shadow, tk.shadows.resting);
+
+  // Controlled radio change flows through the group's single change channel.
+  reset();
+  const mode = signal("List");
+  __mountComponent(() =>
+    UIArcSegmentedControl({
+      label: "Mode",
+      value: mode,
+      items: [
+        { value: "List", label: "List" },
+        { value: "Grid", label: "Grid" },
+      ],
+    })
+  );
+  const tray2 = created("RadioGroup", (o) => resolved(o.props.label) === "Mode");
+  const ev = eventFor(tray2, "change");
+  assert.ok(ev);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "change", target: tray2.id, value: "Grid" }));
+  __flushForTests();
+  assert.equal(mode.get(), "Grid");
+
+  // Blocks-style custom itemStyle/renderItem keeps state.checked alias.
+  reset();
+  let seenChecked = false;
+  __mountComponent(() =>
+    UIArcSegmentedControl({
+      label: "Compact",
+      defaultValue: "A",
+      items: [
+        { value: "A", label: "A" },
+        { value: "B", label: "B" },
+      ],
+      style: () => ({ p: 2, gap: 2 }),
+      itemStyle: () => ({ minH: 26, h: 26, px: 10, borderWidth: 0 }),
+      renderItem: (_item, state) => {
+        seenChecked = state.checked() === state.selected();
+        return null;
+      },
+    })
+  );
+  assert.equal(seenChecked, true);
 }
 
 // Inputs / Search / Password.

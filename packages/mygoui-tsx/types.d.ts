@@ -430,6 +430,9 @@ export interface HeadlessRadioGroupProps {
   orientation?: "horizontal" | "vertical";
   items?: HeadlessRadioOption[];
   renderItem?: (item: HeadlessRadioOption, state: HeadlessRadioRenderState) => unknown;
+  leading?: unknown;
+  itemRef?: (item: HeadlessRadioOption, index: number) => any;
+  rootRef?: (node: any) => void;
   children?: unknown;
 }
 
@@ -5598,8 +5601,14 @@ export interface UIArcActionButtonProps extends UIArcButtonProps {
   phase?: Reactive<ActionPhase>;
   onError?: (error: unknown) => void;
 }
+export interface UIArcSegmentedRenderState extends HeadlessRadioRenderState {
+  checked: () => boolean;
+}
 export interface UIArcSegmentedControlProps
-  extends Omit<HeadlessToggleGroupProps, "mode" | "orientation"> {}
+  extends Omit<HeadlessRadioGroupProps, "orientation" | "renderItem"> {
+  defaultModeValue?: string;
+  renderItem?: (item: HeadlessRadioOption, state: UIArcSegmentedRenderState) => unknown;
+}
 export interface UIArcChipGroupProps extends HeadlessToggleGroupProps {}
 export interface UIArcRadioCardOption extends HeadlessRadioOption {
   description?: string;
