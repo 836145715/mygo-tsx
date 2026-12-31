@@ -43,3 +43,38 @@ func TestWave2AInputParity(t *testing.T) {
 		closeLabPage(t, ins, tt)
 	})
 }
+
+// TestWave2ATextAreaLineGrowth locks UIArcTextArea to the reference
+// TextArea.Lines(3, 8) behavior: grow with lines up to maxRows=8, then cap.
+func TestWave2ATextAreaLineGrowth(t *testing.T) {
+	h := newAcceptHarness(t)
+	measure := func(label, text string) float32 {
+		t.Helper()
+		ins, tt := h.mount(map[string]any{
+			"component": "text-area",
+			"dark":      false,
+			"text":      text,
+		})
+		tt.Resize(420, 800)
+		waitGallery(t, tt, ins, func() bool {
+			info, ok := tt.AccessByRole(ui.RoleTextField, "Accept text area")
+			return ok && info.Value == text
+		}, "text area growth "+label)
+		info := requireAccess(t, tt, ui.RoleTextField, "Accept text area")
+		h.close(ins, tt)
+		return info.Bounds.H
+	}
+
+	hMin := measure("min", "one")
+	if hMin < 109.5 || hMin > 110.5 {
+		t.Fatalf("one-line text area height = %.1f, want 110px min height", hMin)
+	}
+	hEight := measure("eight", "1\n2\n3\n4\n5\n6\n7\n8")
+	if hEight <= hMin+8 {
+		t.Fatalf("eight-line text area height = %.1f, want growth above %.1f", hEight, hMin)
+	}
+	hNine := measure("nine", "1\n2\n3\n4\n5\n6\n7\n8\n9")
+	if diff := hNine - hEight; diff < -1 || diff > 1 {
+		t.Fatalf("nine-line text area height = %.1f vs eight-line %.1f, want cap at maxRows=8", hNine, hEight)
+	}
+}

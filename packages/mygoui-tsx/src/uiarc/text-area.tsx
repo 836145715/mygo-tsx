@@ -27,6 +27,7 @@ export function UIArcTextArea(props: UIArcTextAreaProps = {}): unknown {
       invalid={invalid}
       multiline={props.multiline === undefined ? true : props.multiline}
       rows={props.rows === undefined ? 3 : props.rows}
+      maxRows={props.maxRows === undefined ? 8 : props.maxRows}
       style={style}
       onFocusChange={(e) => {
         if (e.value === false) field.touch();
