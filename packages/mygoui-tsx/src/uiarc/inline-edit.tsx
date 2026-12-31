@@ -1,9 +1,10 @@
-import { ButtonBase, Column, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { ButtonBase, Column, Input, Row, Show, Text, createRef, effect, onCleanup, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { type HeadlessInlineEditProps } from "../headless/inputs/index";
 import { useStringControl, useValueControl } from "../headless/hooks";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { Radii, TypeScale } from "../theme";
 import { uiarcInputMotion, uiarcReduce } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
@@ -36,11 +37,12 @@ function fontStyle(variant: "body" | "title"): StyleSpec {
   };
 }
 
-/** UIArc inline edit: click-to-edit text with transparent trigger and action panel. */
+/** UIArc inline edit: click-to-edit text with transparent trigger and attached action panel. */
 export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const variant: "body" | "title" = props.variant === "title" ? "title" : "body";
   const minH = variant === "title" ? 44 : 36;
+  const showActions = props.showActions !== false;
   const ctrl = useStringControl({
     value: props.value,
     defaultValue: props.defaultValue ?? "",
@@ -90,13 +92,49 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
     if (d && typeof d.get === "function") return Boolean(d.get());
     return Boolean(d);
   };
+
+  // The error/actions panel is attached below the root as an overlay so it
+  // never pushes sibling content down (reference ui.AttachTo offset 4).
+  const rootRefObj = createRef();
+  const rootHeight = signal(minH);
+  let measureTimer: TimerHandle = null;
+  const measure = () => {
+    try {
+      const b = rootRefObj.current?.bounds?.();
+      if (b && b.height > 0) rootHeight.set(b.height);
+    } catch (_) {
+      // Bounds are unavailable in headless tests; fallback to minH.
+    }
+  };
+  const scheduleMeasure = () => {
+    measure();
+    if (measureTimer === null) {
+      measureTimer = scheduleTimer(() => {
+        measureTimer = null;
+        measure();
+      }, 32);
+    }
+  };
+  onCleanup(() => {
+    cancelTimer(measureTimer);
+    measureTimer = null;
+  });
+  effect(() => {
+    editing();
+    errorText();
+    scheduleMeasure();
+  });
+
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "vertical",
+      position: "relative",
       w: "fill",
       minW: 0,
-      gap: 4,
+      gap: 0,
       align: "start",
+      // Lift the host so the attached overlay stacks above following rows.
+      zIndex: errorText() !== "" || (editing() && showActions) ? 5 : undefined,
     }),
     props.style
   );
@@ -169,6 +207,9 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
   const panelStyle = (): StyleSpec => ({
     direction: "horizontal",
     align: "center",
+    position: "absolute",
+    top: rootHeight.get() + 4,
+    left: 0,
     w: "fit",
     gap: 8,
     pt: 4,
@@ -180,6 +221,7 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
     borderColor: t().border,
     bg: t().surfaceRaised,
     shadow: t().shadows.raised,
+    zIndex: 20,
   });
   const saveStyle = mergeStyle(
     (): StyleSpec => ({
@@ -217,7 +259,15 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
     props.actionStyle
   );
   return (
-    <Column style={rootStyle} hidden={props.hidden} key={props.key}>
+    <Column
+      ref={(node: any) => {
+        rootRefObj.current = node;
+        if (node) scheduleMeasure();
+      }}
+      style={rootStyle}
+      hidden={props.hidden}
+      key={props.key}
+    >
       <Show when={editing}>
         <Row group style={shellStyle}>
           <Input
@@ -257,7 +307,7 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
           />
         </ButtonBase>
       </Show>
-      <Show when={() => errorText() !== "" || (editing() && props.showActions !== false)}>
+      <Show when={() => errorText() !== "" || (editing() && showActions)}>
         <Row style={panelStyle}>
           <Show when={() => errorText() !== ""}>
             <Text
@@ -271,7 +321,7 @@ export function UIArcInlineEdit(props: UIArcInlineEditProps = {}): unknown {
               {errorText}
             </Text>
           </Show>
-          <Show when={() => editing() && props.showActions !== false}>
+          <Show when={() => editing() && showActions}>
             <Row style={{ direction: "horizontal", align: "center", gap: 4 }}>
               <ButtonBase
                 label={saveLabel}

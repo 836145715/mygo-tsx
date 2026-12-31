@@ -26,6 +26,7 @@ import {
   UIArcCopyButton,
   UIArcCheckbox,
   UIArcCheckboxGroup,
+  UIArcSwitch,
   UIArcRadioGroup,
   UIArcRadioCards,
   UIArcToggle,
@@ -44,12 +45,15 @@ import {
   NewField,
   NewForm,
   UIArcNumberField,
+  UIArcStepper,
+  UIArcRangeSlider,
   UIArcDecimalInput,
   UIArcScrubInput,
   UIArcOTPField,
   UIArcInlineEdit,
   UIArcShortcutRecorder,
   UIArcFileDropzone,
+  UIArcFileUpload,
   UIArcToolbar,
   UIArcStatusBar,
   UIArcConfirmMorph,
@@ -171,9 +175,20 @@ function clickNode(node) {
   const s1 = styleOf(one);
   assert.equal(s1.minH, 50);
   assert.equal(s1.px, 20);
-  assert.equal(s1.bg, tk.foreground);
   assert.equal(s1.fg, tk.background);
-  assert.equal(s1.borderColor, mixOklab(tk.background, tk.foreground, 0.22));
+  const draws = allCreated("Draw");
+  assert.equal(draws.length, 2, "each segment paints its own rounded surface");
+  const layerOf = (node) => {
+    const layers = typeof node.props.layers === "function" ? node.props.layers() : node.props.layers;
+    assert.ok(Array.isArray(layers) && layers.length >= 1);
+    return layers[0];
+  };
+  const d1 = layerOf(draws[0]);
+  const d2 = layerOf(draws[1]);
+  assert.equal(d1.fill, tk.foreground);
+  assert.equal(d1.stroke, mixOklab(tk.background, tk.foreground, 0.22));
+  assert.deepEqual(d1.radii, [18, 0, 0, 18]);
+  assert.deepEqual(d2.radii, [0, 18, 18, 0]);
   assert.equal(styleOf(two).ml, -1);
   clickNode(two);
   assert.deepEqual(clicks, [2]);
@@ -387,8 +402,33 @@ function clickNode(node) {
   assert.ok(itemA);
   const is = styleOf(itemA);
   assert.equal(is.radius, 15);
-  assert.equal(is.checked.bg, mixOklab(tk.surface, tk.control.on, 0.11));
   assert.equal(is.checked.fg, tk.foreground);
+  const tgDraw = created("Draw");
+  assert.ok(tgDraw, "active toggle fill is painted via Draw");
+  const tgLayers = typeof tgDraw.props.layers === "function" ? tgDraw.props.layers() : tgDraw.props.layers;
+  assert.equal(tgLayers.length, 1);
+  assert.equal(tgLayers[0].fill, mixOklab(tk.surface, tk.control.on, 0.11));
+  assert.deepEqual(tgLayers[0].radii, [15, 15, 15, 15]);
+
+  // Adjacent active items square their shared inner corners.
+  reset();
+  __mountComponent(() =>
+    UIArcToggleGroup({
+      label: "Joined",
+      mode: "multiple",
+      defaultValue: ["a", "b"],
+      items: [
+        { value: "a", label: "A" },
+        { value: "b", label: "B" },
+      ],
+    })
+  );
+  const joinedDraws = allCreated("Draw");
+  assert.equal(joinedDraws.length, 2);
+  const jl0 = (typeof joinedDraws[0].props.layers === "function" ? joinedDraws[0].props.layers() : joinedDraws[0].props.layers)[0];
+  const jl1 = (typeof joinedDraws[1].props.layers === "function" ? joinedDraws[1].props.layers() : joinedDraws[1].props.layers)[0];
+  assert.deepEqual(jl0.radii, [15, 0, 0, 15]);
+  assert.deepEqual(jl1.radii, [0, 15, 15, 0]);
 
   reset();
   __mountComponent(() =>
@@ -434,10 +474,17 @@ function clickNode(node) {
   assert.equal(tstyle.px, 12);
   assert.equal(tstyle.radius, 14);
   assert.equal(tstyle.checked.fg, tk.accentStrong);
-  assert.equal(tstyle.checked.bg, tk.surface);
-  assert.equal(tstyle.checked.borderColor, tk.border);
-  assert.deepEqual(tstyle.checked.shadow, tk.shadows.resting);
+  assert.equal(tstyle.checked.bg, undefined);
   assert.equal(tstyle.animate.spring.duration, 260);
+  const tabIndicator = created("Box", (o) => styleOf(o).position === "absolute" && styleOf(o).radius === 14);
+  assert.ok(tabIndicator, "measured raised sliding indicator");
+  const ind = styleOf(tabIndicator);
+  assert.equal(ind.bg, tk.surface);
+  assert.equal(ind.borderColor, tk.border);
+  assert.equal(ind.borderWidth, 1);
+  assert.deepEqual(ind.shadow, tk.shadows.resting);
+  assert.equal(ind.animate.spring.duration, 260);
+  assert.equal(ind.animate.position, true);
 
   reset();
   __mountComponent(() => UIArcTabsUnderline({ label: "Sections", tabs, defaultValue: "b" }));
@@ -447,13 +494,20 @@ function clickNode(node) {
   assert.equal(us.gap, 4);
   assert.equal(us.borderBottomWidth, 1);
   assert.equal(us.borderColor, tk.borderSubtle);
+  assert.equal(us.position, "relative");
   const utab = created("ButtonBase", (o) => o.props.role === "tab" && resolved(o.props.label) === "Beta");
   assert.ok(utab);
   const uts = styleOf(utab);
   assert.equal(uts.borderBottomWidth, 2);
-  assert.equal(uts.checked.borderColor, tk.foreground);
   assert.equal(uts.checked.fg, tk.foreground);
+  assert.equal(uts.checked.borderColor, undefined);
   assert.equal(uts.checked.bg, undefined);
+  const underlineIndicator = created("Box", (o) => styleOf(o).position === "absolute" && styleOf(o).h === 2);
+  assert.ok(underlineIndicator, "measured underline sliding indicator");
+  const uind = styleOf(underlineIndicator);
+  assert.equal(uind.bg, tk.foreground);
+  assert.equal(uind.left, 0);
+  assert.equal(uind.bottom, 0);
 
   reset();
   __mountComponent(() =>
@@ -478,9 +532,13 @@ function clickNode(node) {
   const segs = styleOf(seg);
   assert.equal(segs.radius, 15);
   assert.equal(segs.checked.fg, tk.foreground);
-  assert.equal(segs.checked.bg, tk.surface);
-  assert.equal(segs.checked.borderColor, tk.border);
-  assert.deepEqual(segs.checked.shadow, tk.shadows.resting);
+  assert.equal(segs.checked.bg, undefined);
+  const segIndicator = created("Box", (o) => styleOf(o).position === "absolute" && styleOf(o).radius === 15);
+  assert.ok(segIndicator, "measured segmented sliding indicator");
+  const sind = styleOf(segIndicator);
+  assert.equal(sind.bg, tk.surface);
+  assert.equal(sind.borderColor, tk.border);
+  assert.deepEqual(sind.shadow, tk.shadows.resting);
 }
 
 // Inputs / Search / Password.
@@ -532,7 +590,7 @@ function clickNode(node) {
   assert.ok(searchIcon);
   assert.equal(styleOf(searchIcon).w, 15);
   assert.equal(styleOf(searchIcon).fg, tk.foreground);
-  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear search");
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear");
   assert.ok(clear);
   assert.equal(styleOf(clear).w, 24);
   assert.equal(styleOf(clear).radius, 9999);
@@ -749,7 +807,13 @@ function clickNode(node) {
 
   reset();
   __mountComponent(() =>
-    UIArcInlineEdit({ label: "Title", defaultValue: "Draft", variant: "body", editLabel: "Edit title" })
+    UIArcInlineEdit({
+      label: "Title",
+      defaultValue: "Draft",
+      variant: "body",
+      editLabel: "Edit title",
+      showActions: true,
+    })
   );
   const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Edit title");
   assert.ok(trigger);
@@ -773,6 +837,22 @@ function clickNode(node) {
   assert.equal(styleOf(save).bg, tk.foreground);
   assert.equal(styleOf(cancel).w, 26);
   assert.equal(styleOf(cancel).radius, 9999);
+  const panel = created("Row", (o) => styleOf(o).position === "absolute");
+  assert.ok(panel, "actions/error panel is attached as a bottom overlay");
+  const panelStyle = styleOf(panel);
+  assert.equal(panelStyle.left, 0);
+  assert.equal(panelStyle.top, 40);
+  assert.equal(panelStyle.bg, tk.surfaceRaised);
+  assert.equal(panelStyle.zIndex, 20);
+
+  // Without showActions no Save/Cancel panel is rendered while editing.
+  reset();
+  __mountComponent(() =>
+    UIArcInlineEdit({ label: "Body", defaultValue: "x", editLabel: "Edit body", showActions: false })
+  );
+  const bodyTrigger = created("ButtonBase", (o) => resolved(o.props.label) === "Edit body");
+  clickNode(bodyTrigger);
+  assert.equal(created("ButtonBase", (o) => resolved(o.props.label) === "Save"), undefined);
 
   reset();
   __mountComponent(() => UIArcShortcutRecorder({ label: "Shortcut", clearable: true }));
@@ -911,4 +991,158 @@ function clickNode(node) {
   assert.equal(zone.minH, 96);
   assert.equal(zone.py, 24);
   assert.equal(zone.px, 20);
+}
+
+// FileUpload composes FileDropzone + queue rows, not a separate browse button.
+{
+  reset();
+  __setHostCapabilities({ available: true, pickFiles: true });
+  __setHostPickFilesResult(["/tmp/report.pdf"]);
+  const files = signal([]);
+  __mountComponent(() => UIArcFileUpload({ label: "Uploads", files }));
+  const dropzone = created("ButtonBase", (o) => resolved(o.props.label) === "Uploads");
+  assert.ok(dropzone, "FileUpload renders the FileDropzone");
+  clickNode(dropzone);
+  assert.equal(files.get().length, 1);
+  assert.equal(files.get()[0].name, "report.pdf");
+  const remove = created("ButtonBase", (o) => resolved(o.props.label) === "Remove report.pdf");
+  assert.ok(remove);
+  clickNode(remove);
+  assert.equal(files.get().length, 0);
+  assert.equal(created("ButtonBase", (o) => resolved(o.props.label) === "Clear uploads"), undefined);
+}
+
+// Stepper: 36px shell, 34px cells, 1px divider, bounds.
+{
+  reset();
+  const value = signal(3);
+  __mountComponent(() =>
+    UIArcStepper({ label: "Stepper", value, min: 0, max: 5, step: 2 })
+  );
+  const shell = created("Row", (o) => o.props.role === "group" && resolved(o.props.label) === "Stepper");
+  assert.ok(shell);
+  const ss = styleOf(shell);
+  assert.equal(ss.h, 36);
+  assert.equal(ss.radius, 12);
+  assert.equal(ss.borderColor, tk.borderStrong);
+  assert.equal(ss.bg, tk.surface);
+  assert.equal(ss.hover.borderColor, tk.foreground);
+  const inc = created("ButtonBase", (o) => resolved(o.props.label) === "Increase");
+  const dec = created("ButtonBase", (o) => resolved(o.props.label) === "Decrease");
+  assert.ok(inc && dec);
+  assert.equal(styleOf(inc).w, 34);
+  assert.equal(styleOf(inc).pressed.scale, 0.92);
+  clickNode(inc);
+  assert.equal(value.get(), 5);
+  clickNode(inc);
+  assert.equal(value.get(), 5, "clamped at max");
+  clickNode(dec);
+  assert.equal(value.get(), 3);
+}
+
+// RangeSlider: draw layers include track, interval fill and two 22px thumbs.
+{
+  reset();
+  const low = signal(20);
+  const high = signal(80);
+  __mountComponent(() =>
+    UIArcRangeSlider({ label: "Range", low, high, min: 0, max: 100, step: 1 })
+  );
+  const root = created("Draw", (o) => o.props.role === "slider");
+  assert.ok(root);
+  const rs = styleOf(root);
+  assert.equal(rs.h, 28);
+  const layers = typeof root.props.layers === "function" ? root.props.layers() : root.props.layers;
+  const fills = layers.filter((l) => l.shape === "rect");
+  assert.equal(fills.length, 2);
+  assert.equal(fills[0].fill, tk.control.track);
+  assert.equal(fills[1].fill, tk.control.fill);
+  assert.equal(Math.round(fills[1].x * 100), 20);
+  assert.equal(Math.round(fills[1].w * 100), 60);
+  const thumbs = layers.filter((l) => l.shape === "circle" && l.shadow);
+  assert.equal(thumbs.length, 2);
+  const keyEv = eventFor(root, "keydown");
+  assert.ok(keyEv);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "right" }));
+  __flushForTests();
+  assert.equal(low.get(), 21);
+}
+
+// DecimalInput keeps exact BigInt values beyond float precision.
+{
+  reset();
+  const amount = signal("9999999999999999.99");
+  __mountComponent(() =>
+    UIArcDecimalInput({
+      label: "Big",
+      value: amount,
+      min: "0.00",
+      max: "9999999999999999.99",
+      step: "0.01",
+      decimals: 2,
+    })
+  );
+  const dec = created("ButtonBase", (o) => resolved(o.props.label) === "Decrease");
+  const inc = created("ButtonBase", (o) => resolved(o.props.label) === "Increase");
+  clickNode(dec);
+  assert.equal(amount.get(), "9999999999999999.98");
+  clickNode(inc);
+  assert.equal(amount.get(), "9999999999999999.99");
+}
+
+// ShortcutRecorder stores shortcuts as per-token flat Kbd caps.
+{
+  reset();
+  __mountComponent(() =>
+    UIArcShortcutRecorder({ label: "Shortcut", value: signal("Ctrl+Shift+P") })
+  );
+  const caps = allCreated("Row").filter((r) => {
+    const st = styleOf(r);
+    return st.minH === 22 && st.radius === 6;
+  });
+  assert.equal(caps.length, 3, "one Kbd per shortcut token");
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear shortcut");
+  assert.ok(clear);
+  assert.equal(styleOf(clear).w, 24);
+  assert.equal(styleOf(clear).radius, 9999);
+}
+
+// Rating exposes a focusable slider root with keyboard stepping.
+{
+  reset();
+  const stars = signal(2);
+  __mountComponent(() => UIArcRating({ label: "Rating", value: stars }));
+  const root = created("Row", (o) => resolved(o.props.label) === "Rating");
+  assert.ok(root);
+  assert.equal(root.props.focusable, true);
+  const keyEv = eventFor(root, "keydown");
+  assert.ok(keyEv);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "ArrowRight" }));
+  __flushForTests();
+  assert.equal(stars.get(), 3);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "Home" }));
+  __flushForTests();
+  assert.equal(stars.get(), 0);
+  __dispatchEvent(keyEv.cbId, JSON.stringify({ type: "keydown", target: root.id, key: "End" }));
+  __flushForTests();
+  assert.equal(stars.get(), 5);
+}
+
+// Checkbox/radio/toggle rows are style groups so mark groupHover/groupPressed work.
+{
+  reset();
+  __mountComponent(() => UIArcCheckbox({ label: "Accept" }));
+  const cb = created("CheckboxBase");
+  assert.ok(cb, "checkbox base");
+  assert.equal(cb.props.group, true);
+  reset();
+  __mountComponent(() => UIArcRadioGroup({ label: "R", items: [{ value: "a", label: "A" }] }));
+  const rb = created("RadioBase");
+  assert.ok(rb, "radio base");
+  assert.equal(rb.props.group, true);
+  reset();
+  __mountComponent(() => UIArcSwitch({ label: "S" }));
+  const sb = created("SwitchBase");
+  assert.ok(sb, "switch base");
+  assert.equal(sb.props.group, true);
 }

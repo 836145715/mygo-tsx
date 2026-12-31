@@ -85,7 +85,14 @@ export function UIArcSwitch(props: UIArcSwitchProps = {}): unknown {
           </Row>
           {description ? (
             <Box style={{ direction: "vertical", gap: 2, align: "start", shrink: 1 }}>
-              <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, noWrap: true })}>
+              <Text
+                style={() => ({
+                  fg: t().foreground,
+                  fontSize: TypeScale.sm,
+                  fontWeight: TypeScale.labelWeight,
+                  noWrap: true,
+                })}
+              >
                 {() => label()}
               </Text>
               <Text style={() => ({ fg: t().textMuted, fontSize: TypeScale.xs, noWrap: false })}>

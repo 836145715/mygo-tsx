@@ -64,6 +64,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
         value={item.value}
         label={item.label}
         disabled={item.disabled || undefined}
+        group
         style={props.itemStyle}
       >
         {content}

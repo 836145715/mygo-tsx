@@ -1,12 +1,15 @@
-import type { StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Row } from "@mygo-tsx/core";
+import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessNumberField,
   type HeadlessNumberFieldProps,
 } from "../headless/inputs/index";
+import { useNumberControl } from "../headless/hooks";
 import { useFieldContext } from "../shared/field-context";
-import { boolOf } from "../shared/reactive";
+import { boolOf, readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { UIArcIcon } from "./icons";
+import { uiarcInputMotion, uiarcPoseMotion, uiarcReduce } from "./controls-helpers";
 import {
   numberAffixStyle,
   numberEditorStyle,
@@ -68,3 +71,135 @@ export function UIArcNumberField(props: UIArcNumberFieldProps = {}): unknown {
 /** Reference NumberInput name alias. */
 export const UIArcNumberInput = UIArcNumberField;
 export type UIArcNumberInputProps = UIArcNumberFieldProps;
+
+export interface UIArcStepperProps {
+  style?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  precision?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: number) => void;
+}
+
+function clampStepper(n: number, lo: number, hi: number): number {
+  if (Number.isFinite(lo) && n < lo) return lo;
+  if (Number.isFinite(hi) && n > hi) return hi;
+  return n;
+}
+
+function roundStepper(n: number, digits: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const p = Math.pow(10, Math.max(0, digits));
+  return Math.round(n * p) / p;
+}
+
+/** UIArc compact numeric stepper: 36px shell, 34px cells and 1px Center divider. */
+export function UIArcStepper(props: UIArcStepperProps = {}): unknown {
+  const { t, reduce } = uiarcTheme();
+  const ctrl = useNumberControl({
+    value: props.value,
+    defaultValue: props.defaultValue ?? 0,
+    onChange: props.onChange,
+  });
+  const min = (): number => Number(readReactive(props.min, -Infinity));
+  const max = (): number => Number(readReactive(props.max, Infinity));
+  const step = (): number => {
+    const s = Number(readReactive(props.step, 1));
+    return s > 0 ? s : 1;
+  };
+  const decimals = (): number => {
+    if (props.precision !== undefined) return Math.max(0, Math.min(8, props.precision));
+    const m = String(step()).match(/\.(\d+)/);
+    return m ? m[1].length : 0;
+  };
+  const disabled = (): boolean => boolOf(props.disabled);
+  const bump = (dir: 1 | -1) => {
+    if (disabled()) return;
+    const next = clampStepper(
+      roundStepper(ctrl.read() + dir * step(), decimals()),
+      min(),
+      max()
+    );
+    ctrl.sync(next);
+  };
+  const atMin = (): boolean => {
+    const lo = min();
+    return Number.isFinite(lo) && ctrl.read() <= lo;
+  };
+  const atMax = (): boolean => {
+    const hi = max();
+    return Number.isFinite(hi) && ctrl.read() >= hi;
+  };
+  const shellStyle = mergeStyle(
+    (): StyleSpec => {
+      const tk = t();
+      const red = uiarcReduce(reduce);
+      const dis = disabled();
+      return {
+        direction: "horizontal",
+        align: "center",
+        shrink: 0,
+        h: 36,
+        minH: 36,
+        radius: 12,
+        borderWidth: 1,
+        overflow: "clip",
+        borderColor: tk.borderStrong,
+        bg: tk.surface,
+        fg: tk.foreground,
+        hover: { borderColor: tk.foreground },
+        focused: { borderColor: tk.foreground },
+        disabled: { opacity: 0.5 },
+        animate: uiarcInputMotion(red),
+        ...(dis ? { opacity: 0.5 } : {}),
+      };
+    },
+    props.style
+  );
+  const cellStyle = mergeStyle(
+    (): StyleSpec => ({
+      ...numberStepButtonStyle(t(), reduce()),
+      w: 34,
+      minW: 34,
+      h: "fill",
+      minH: 34,
+      radius: 0,
+      animate: uiarcPoseMotion(uiarcReduce(reduce), true),
+    }),
+    props.buttonStyle
+  );
+  return (
+    <Row
+      role="group"
+      label={props.label}
+      style={shellStyle}
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <ButtonBase
+        label="Decrease"
+        disabled={() => disabled() || atMin()}
+        style={cellStyle}
+        onClick={() => bump(-1)}
+      >
+        <UIArcIcon name="Minus" size={14} accessHidden />
+      </ButtonBase>
+      <Box style={() => ({ w: 1, minW: 1, h: "fill", shrink: 0, bg: t().borderSubtle })} />
+      <ButtonBase
+        label="Increase"
+        disabled={() => disabled() || atMax()}
+        style={cellStyle}
+        onClick={() => bump(1)}
+      >
+        <UIArcIcon name="Plus" size={14} accessHidden />
+      </ButtonBase>
+    </Row>
+  );
+}

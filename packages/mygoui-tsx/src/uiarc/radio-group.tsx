@@ -23,12 +23,12 @@ export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {
   renderItem?: HeadlessRadioGroupProps["renderItem"];
 }
 
-function indicator(t: Tokens, reduce: () => boolean, active: () => boolean) {
+function indicator(t: () => Tokens, reduce: () => boolean, active: () => boolean) {
   const on = () => active();
   return (
     <Box
       style={() => {
-        const tk = t;
+        const tk = t();
         const red = reduce();
         const isOn = active();
         return {
@@ -55,17 +55,17 @@ function indicator(t: Tokens, reduce: () => boolean, active: () => boolean) {
         };
       }}
     >
-      <Box style={() => radioDotStyle(t, reduce(), on())} />
+      <Box style={() => radioDotStyle(t(), reduce(), on())} />
     </Box>
   );
 }
 
 function choiceText(
-  t: Tokens,
+  t: () => Tokens,
   item: UIArcRadioOption,
   selected: () => boolean
 ) {
-  const labelColor = () => (selected() ? t.foreground : t.textSecondary);
+  const labelColor = () => (selected() ? t().foreground : t().textSecondary);
   if (item.description !== undefined && item.description !== "") {
     return (
       <Box style={{ direction: "vertical", gap: 2, minW: 0, grow: 1, align: "start" }}>
@@ -81,7 +81,7 @@ function choiceText(
         </Text>
         <Text
           style={() => ({
-            fg: t.textSecondary,
+            fg: t().textSecondary,
             fontSize: TypeScale.xs,
             noWrap: false,
           })}
@@ -166,8 +166,8 @@ export function UIArcRadioGroup(
       if (!bordered) {
         return (
           <>
-            {indicator(t(), reduce, state.selected)}
-            {choiceText(t(), item, state.selected)}
+            {indicator(t, reduce, state.selected)}
+            {choiceText(t, item, state.selected)}
           </>
         );
       }
@@ -203,8 +203,8 @@ export function UIArcRadioGroup(
             };
           }}
         >
-          {indicator(t(), reduce, state.selected)}
-          {choiceText(t(), item, state.selected)}
+          {indicator(t, reduce, state.selected)}
+          {choiceText(t, item, state.selected)}
         </Row>
       );
     });

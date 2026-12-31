@@ -134,6 +134,7 @@ export function HeadlessCheckboxGroup(
         key={item.value}
         label={item.label}
         disabled={item.disabled || undefined}
+        group
         style={rowStyle(props.itemStyle)}
         checked={checked}
         onChange={() => toggle(item.value)}
@@ -164,6 +165,7 @@ export function HeadlessCheckboxGroup(
       <CheckboxBase
         label={props.parentLabel || "All"}
         style={rowStyle(props.parentStyle)}
+        group
         checked={all}
         mixed={mixed}
         onChange={() => toggleAll()}

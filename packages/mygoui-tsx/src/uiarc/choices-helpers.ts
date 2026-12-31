@@ -64,7 +64,7 @@ export function raisedTabStyle(
   reduce: boolean,
   activeColor: string,
   radius: number,
-  raised: true,
+  _raised: true,
   overrides?: StyleSpec
 ): StyleSpec {
   const red = uiarcReduce(() => reduce);
@@ -76,14 +76,9 @@ export function raisedTabStyle(
     fg: t.textMuted,
     hover: { fg: t.foreground },
     pressed: { fg: t.foreground },
-    checked: raised
-      ? {
-          fg: activeColor,
-          bg: t.surface,
-          borderColor: t.border,
-          shadow: t.shadows.resting,
-        }
-      : { fg: activeColor },
+    // Raised surface/border/resting shadow is painted by the shared sliding
+    // indicator so it can slide between tabs/segments; the face only shifts ink.
+    checked: { fg: activeColor },
     disabled: { opacity: 0.5, cursor: "default" },
     animate: uiarcControlMotion(red),
   };
@@ -103,7 +98,8 @@ export function underlineTabStyle(t: Tokens, reduce: boolean, overrides?: StyleS
     fg: t.textSecondary,
     hover: { fg: t.foreground },
     pressed: { fg: t.foreground },
-    checked: { fg: t.foreground, borderColor: t.foreground },
+    // The 2px Foreground bar is painted by the shared sliding indicator.
+    checked: { fg: t.foreground },
     disabled: { opacity: 0.5, cursor: "default" },
     animate: uiarcControlMotion(red),
   };

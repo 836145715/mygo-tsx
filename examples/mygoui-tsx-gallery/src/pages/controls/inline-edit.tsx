@@ -42,6 +42,7 @@ export default defineControlPage({
         editLabel="Edit title"
         saveLabel="Save"
         cancelLabel="Cancel"
+        showActions
       />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton

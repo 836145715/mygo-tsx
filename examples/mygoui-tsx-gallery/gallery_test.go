@@ -22,7 +22,7 @@ var pageSummaries = map[string]string{
 	"nav-toggle":         "Keep a button pressed until the next activation.",
 	"nav-toggle-group":   "Combine related toggles with one keyboard entry point.",
 	"nav-radio-group":    "Choose one value from a named set of options.",
-	"nav-slider":         "Drag a thumb along a track to adjust a numeric value.",
+	"nav-slider":         "Drag a thumb along a track, pick an interval, or step a compact numeric control.",
 	"nav-toolbar":        "Group actions and toggles into a keyboard-navigable row.",
 }
 

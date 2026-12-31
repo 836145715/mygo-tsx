@@ -16,7 +16,7 @@ export default defineControlPage({
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '""', description: "Current search query." },
     { name: "label / placeholder", type: "Reactive<string>", defaultValue: "—", description: "Accessible name and empty hint." },
-    { name: "clearable / clearLabel", type: "boolean / Reactive<string>", defaultValue: 'true / "Clear search"', description: "Shows a clear action while the query is non-empty." },
+    { name: "clearable / clearLabel", type: "boolean / Reactive<string>", defaultValue: 'true / "Clear"', description: "Shows a clear action while the query is non-empty." },
     { name: "onSubmit", type: "(value: string) => void", defaultValue: "—", description: "Runs on Enter with the current query." },
   ],
   keyboard: [
@@ -35,7 +35,6 @@ export default defineControlPage({
         label="Search files"
         placeholder="Search files..."
         value={query}
-        clearLabel="Clear search"
       />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton

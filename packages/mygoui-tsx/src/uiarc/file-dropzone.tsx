@@ -1,10 +1,10 @@
-import { Box, ButtonBase, Column, For, Row, Text, host, onCleanup } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text, host, onCleanup } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import type { HeadlessFileDropzoneProps } from "../headless/inputs/index";
 import { useValueControl } from "../headless/hooks";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { alpha, TypeScale } from "../theme";
 import { uiarcInputMotion, uiarcReduce } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
 import { emptyIconBoxStyle, shellIconButtonFace } from "./inputs-helpers";
@@ -15,6 +15,14 @@ export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {
   pickOptions?: Record<string, unknown>;
   hint?: Reactive<string>;
   onAdd?: (paths: string[]) => void;
+  /** Keep the external attached-file list and clear row (default true). */
+  showList?: boolean;
+}
+
+function baseName(path: string): string {
+  const normalized = String(path).replace(/\\/g, "/");
+  const idx = normalized.lastIndexOf("/");
+  return idx >= 0 ? normalized.slice(idx + 1) : normalized;
 }
 
 function asFiles(raw: unknown): string[] {
@@ -75,8 +83,21 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
     }
     if (pickEnabled) {
       try {
+        const accept = strOf(props.accept).trim();
+        const filters = accept
+          ? [
+              {
+                name: accept,
+                extensions: accept
+                  .split(",")
+                  .map((part) => part.trim().replace(/^\./, ""))
+                  .filter((ext) => ext !== ""),
+              },
+            ]
+          : undefined;
         const result = host.pickFiles({
           multiple: props.multiple !== false,
+          ...(filters && filters[0].extensions.length > 0 ? { filters } : {}),
           ...(props.pickOptions || {}),
         });
         if (result && typeof (result as any).then === "function") {
@@ -103,6 +124,48 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
   const browseLabel = (): string => strOf(props.browseLabel || "Browse files");
   const emptyLabel = (): string => strOf(props.emptyLabel || "No files attached");
   const clearLabel = (): string => strOf(props.clearLabel || "Clear files");
+  const showList = props.showList !== false;
+  const chipStyle: StyleSpec = {
+    direction: "horizontal",
+    align: "center",
+    h: 26,
+    minH: 26,
+    pt: 0,
+    pr: 9,
+    pb: 0,
+    pl: 8,
+    gap: 5,
+    radius: 9999,
+    borderWidth: 1,
+    shrink: 0,
+  };
+  const chipTextStyle: StyleSpec = {
+    fontSize: TypeScale.xs,
+    fontWeight: TypeScale.labelWeight,
+    singleLine: true,
+    maxW: 160,
+  };
+  const previewRowStyle = (): StyleSpec => ({
+    position: "absolute",
+    bottom: 8,
+    left: 10,
+    right: 10,
+    zIndex: 2,
+    direction: "horizontal",
+    wrap: true,
+    justify: "center",
+    align: "center",
+    gap: 6,
+    pt: 5,
+    pr: 8,
+    pb: 5,
+    pl: 8,
+    radius: 18,
+    borderWidth: 1,
+    borderColor: t().border,
+    bg: alpha(t().surfaceRaised, 0.94),
+    shadow: t().shadows.raised,
+  });
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
     props.style
@@ -233,37 +296,74 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
             <Text style={hintStyle}>{hint}</Text>
           </Column>
         </Column>
+        <Show when={() => files().length > 0}>
+          <Row style={previewRowStyle}>
+            <For each={() => files().slice(0, 3)} key={(file, index) => file + ":" + index}>
+              {(file: string) => (
+                <Row
+                  style={() => ({
+                    ...chipStyle,
+                    bg: t().surface,
+                    borderColor: t().border,
+                    fg: t().foreground,
+                  })}
+                >
+                  <UIArcIcon name="File" size={12} tone="muted" accessHidden />
+                  <Text style={chipTextStyle}>{baseName(file)}</Text>
+                </Row>
+              )}
+            </For>
+            <Show when={() => files().length > 3}>
+              <Row
+                style={() => ({
+                  ...chipStyle,
+                  bg: t().surfaceMuted,
+                  borderColor: t().border,
+                  fg: t().textSecondary,
+                })}
+              >
+                <Text style={() => ({ ...chipTextStyle, fontFeatures: "tnum" })}>
+                  {() => "+" + (files().length - 3) + " more"}
+                </Text>
+              </Row>
+            </Show>
+          </Row>
+        </Show>
       </ButtonBase>
-      <Column style={listStyle} role="list" label="Attached files">
-        <For each={() => files()} key={(file, index) => file + ":" + index}>
-          {(file: string) => {
-            const removeOne = () => remove(file);
-            if (props.renderFile) return props.renderFile(file, removeOne);
-            return renderFile(file, removeOne);
-          }}
-        </For>
-      </Column>
-      <Row style={{ direction: "horizontal", align: "center", gap: 6, minW: 0 }}>
-        <Text
-          style={() => ({
-            grow: 1,
-            fg: t().textMuted,
-            fontSize: TypeScale.xs,
-            noWrap: true,
-          })}
-        >
-          {() => (files().length === 0 ? emptyLabel() : "")}
-        </Text>
-        <ButtonBase
-          label={clearLabel}
-          disabled={props.disabled}
-          style={actionStyle}
-          onClick={clear}
-          hidden={() => files().length === 0}
-        >
-          <UIArcIcon name="Trash2" size={13} accessHidden />
-        </ButtonBase>
-      </Row>
+      {showList ? (
+        <>
+          <Column style={listStyle} role="list" label="Attached files">
+            <For each={() => files()} key={(file, index) => file + ":" + index}>
+              {(file: string) => {
+                const removeOne = () => remove(file);
+                if (props.renderFile) return props.renderFile(file, removeOne);
+                return renderFile(file, removeOne);
+              }}
+            </For>
+          </Column>
+          <Row style={{ direction: "horizontal", align: "center", gap: 6, minW: 0 }}>
+            <Text
+              style={() => ({
+                grow: 1,
+                fg: t().textMuted,
+                fontSize: TypeScale.xs,
+                noWrap: true,
+              })}
+            >
+              {() => (files().length === 0 ? emptyLabel() : "")}
+            </Text>
+            <ButtonBase
+              label={clearLabel}
+              disabled={props.disabled}
+              style={actionStyle}
+              onClick={clear}
+              hidden={() => files().length === 0}
+            >
+              <UIArcIcon name="Trash2" size={13} accessHidden />
+            </ButtonBase>
+          </Row>
+        </>
+      ) : null}
     </Column>
   );
 }

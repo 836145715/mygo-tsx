@@ -248,7 +248,7 @@ func TestComponentLabWave1(t *testing.T) {
 	t.Run("search-input", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "search-input")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("search: design systems") }, "search input mount")
-		if err := tt.Click("Clear search"); err != nil {
+		if err := tt.Click("Clear"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("search: ") }, "search input cleared")

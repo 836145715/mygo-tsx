@@ -195,7 +195,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 shown") && tt.HasExactText("Vesper Media")
 	}, "account search Critical")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("clear account search: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account search cleared")
@@ -206,7 +206,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 shown") && tt.HasExactText("Boreal Analytics")
 	}, "account search across fields")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("clear account search 2: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account search cleared 2")
@@ -410,7 +410,7 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 members") && tt.HasText("Sora Takahashi") && !tt.HasText("Elena Rostova")
 	}, "team search filtered")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatalf("clear member search: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("4 members") }, "team search cleared")

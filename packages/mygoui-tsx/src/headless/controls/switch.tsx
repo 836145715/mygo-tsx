@@ -37,6 +37,7 @@ export function HeadlessSwitch(props: HeadlessSwitchProps = {}): unknown {
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
+      group
       checked={read}
       onChange={(e: EventPayload<boolean>) => sync(Boolean(e.value))}
       key={props.key}

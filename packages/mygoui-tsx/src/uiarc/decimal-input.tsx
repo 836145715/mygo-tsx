@@ -42,9 +42,10 @@ export interface UIArcDecimalInputProps {
   onChange?: (value: any) => void;
 }
 
-function parseDecimal(raw: string, scale: number): { value: number; fault: Fault } {
-  let s = raw.trim();
-  if (s === "") return { value: 0, fault: "invalid" };
+/** Exact decimal parse using BigInt, mirroring reference numeric.go parseDecimal. */
+function parseDecimal(raw: string, scale: number): { value: bigint; fault: Fault } {
+  let s = String(raw ?? "").trim();
+  if (s === "") return { value: 0n, fault: "invalid" };
   let neg = false;
   if (s.startsWith("-") || s.startsWith("+")) {
     neg = s[0] === "-";
@@ -53,37 +54,54 @@ function parseDecimal(raw: string, scale: number): { value: number; fault: Fault
   const dot = s.indexOf(".");
   let whole = dot >= 0 ? s.slice(0, dot) : s;
   let frac = dot >= 0 ? s.slice(dot + 1) : "";
-  if (whole === "" && frac === "") return { value: 0, fault: "invalid" };
+  if (whole === "" && frac === "") return { value: 0n, fault: "invalid" };
   if (whole.includes(",")) {
     const groups = whole.split(",");
     for (let i = 0; i < groups.length; i++) {
       const g = groups[i];
       if (g === "" || g.length > 3 || (i > 0 && g.length !== 3)) {
-        return { value: 0, fault: "invalid" };
+        return { value: 0n, fault: "invalid" };
       }
     }
     whole = whole.replace(/,/g, "");
   }
   const digits = whole + frac;
-  if (!/^[0-9]*$/.test(digits)) return { value: 0, fault: "invalid" };
+  if (!/^[0-9]*$/.test(digits) || digits === "") return { value: 0n, fault: "invalid" };
   if (frac.length > scale) {
     if (frac.slice(scale).replace(/0/g, "") !== "") {
-      return { value: 0, fault: "tooExact" };
+      return { value: 0n, fault: "tooExact" };
     }
     frac = frac.slice(0, scale);
   }
   const digitsText = (whole || "0") + frac + "0".repeat(Math.max(0, scale - frac.length));
-  const n = Number(digitsText);
-  if (!Number.isFinite(n)) return { value: 0, fault: "invalid" };
-  return { value: neg ? -n : n, fault: "fine" };
+  let value: bigint;
+  try {
+    value = BigInt(digitsText);
+  } catch (_) {
+    return { value: 0n, fault: "invalid" };
+  }
+  return { value: neg ? -value : value, fault: "fine" };
 }
 
-function formatDecimal(value: number, scale: number): string {
-  const neg = value < 0;
-  const abs = Math.abs(Math.round(value));
-  const s = String(abs).padStart(scale + 1, "0");
+function formatDecimal(value: bigint, scale: number): string {
+  const neg = value < 0n;
+  const abs = neg ? -value : value;
+  let s = abs.toString();
   if (scale === 0) return (neg ? "-" : "") + s;
+  if (s.length <= scale) s = "0".repeat(scale - s.length + 1) + s;
   return (neg ? "-" : "") + s.slice(0, s.length - scale) + "." + s.slice(s.length - scale);
+}
+
+function bigFromNumber(value: number, scale: number): bigint {
+  if (!Number.isFinite(value)) return 0n;
+  const p = Math.pow(10, scale);
+  const rounded = Math.round(value * p);
+  if (!Number.isFinite(rounded)) return 0n;
+  try {
+    return BigInt(rounded);
+  } catch (_) {
+    return 0n;
+  }
 }
 
 function decimalScale(step: any, decimals: number | undefined): number {
@@ -113,7 +131,7 @@ function isStringReactive(v: any): boolean {
   return false;
 }
 
-/** UIArc DecimalInput: exact decimal strings, precision validation and steppers. */
+/** UIArc DecimalInput: exact decimal strings, BigInt stepping, precision validation. */
 export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const field = useFieldContext();
@@ -126,7 +144,10 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
   const rawStep = readReactive<any>(props.step, stringMode ? "0.01" : 0.01);
   const scale = decimalScale(rawStep, props.decimals ?? props.precision);
   const unitParsed = parseDecimal(String(rawStep), scale);
-  const unit = unitParsed.fault === "fine" && unitParsed.value > 0 ? unitParsed.value : Math.pow(10, -scale);
+  const unit =
+    unitParsed.fault === "fine" && unitParsed.value > 0n
+      ? unitParsed.value
+      : BigInt(Math.pow(10, scale));
   const minRaw = readReactive<any>(props.min, undefined);
   const maxRaw = readReactive<any>(props.max, undefined);
   const minBound = minRaw === undefined || minRaw === "" ? null : parseDecimal(String(minRaw), scale);
@@ -135,9 +156,11 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
   const maxVal = maxBound && maxBound.fault === "fine" ? maxBound.value : null;
 
   const normalize = (raw: any): any => {
-    if (raw === undefined || raw === null) return stringMode ? formatDecimal(0, scale) : 0;
+    if (raw === undefined || raw === null) {
+      return stringMode ? formatDecimal(0n, scale) : 0;
+    }
     if (stringMode) {
-      return typeof raw === "string" ? raw : formatDecimal(Number(raw) || 0, scale);
+      return typeof raw === "string" ? raw : formatDecimal(bigFromNumber(Number(raw) || 0, scale), scale);
     }
     return typeof raw === "number" ? raw : Number(raw) || 0;
   };
@@ -156,7 +179,7 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     }
     const num = Number(raw) || 0;
     if (props.format) return props.format(num);
-    return formatDecimal(Math.round(num * Math.pow(10, scale)), scale);
+    return formatDecimal(bigFromNumber(num, scale), scale);
   };
   const initialRaw = ctrl.read();
   const draft = signal(displayValue(initialRaw));
@@ -167,29 +190,32 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     if (f === "tooExact") {
       return scale === 0 ? "Enter a whole number" : "Enter at most " + scale + " decimal places";
     }
-    if (f === "below") return "Enter at least " + formatDecimal(minVal as number, scale);
-    if (f === "above") return "Enter at most " + formatDecimal(maxVal as number, scale);
+    if (f === "below") return "Enter at least " + formatDecimal(minVal as bigint, scale);
+    if (f === "above") return "Enter at most " + formatDecimal(maxVal as bigint, scale);
     if (f === "invalid") return "Enter a valid number";
     return "";
   };
-  const inRange = (v: number): Fault => {
+  const inRange = (v: bigint): Fault => {
     if (minVal !== null && v < minVal) return "below";
     if (maxVal !== null && v > maxVal) return "above";
     return "fine";
   };
-  const writeScaled = (scaled: number) => {
-    const next = stringMode ? formatDecimal(scaled, scale) : Number(formatDecimal(scaled, scale));
+  const writeScaled = (scaled: bigint) => {
+    const formatted = formatDecimal(scaled, scale);
+    const next = stringMode ? formatted : Number(formatted);
     ctrl.sync(next);
+    return next;
   };
   const stepBy = (sign: 1 | -1) => {
     const cur = parseDecimal(String(ctrl.read()), scale);
-    let scaled = cur.fault === "fine" ? cur.value : 0;
+    let scaled = cur.fault === "fine" ? cur.value : 0n;
     scaled += sign > 0 ? unit : -unit;
     if (minVal !== null && scaled < minVal) scaled = minVal;
     if (maxVal !== null && scaled > maxVal) scaled = maxVal;
-    shown = stringMode ? formatDecimal(scaled, scale) : Number(formatDecimal(scaled, scale));
+    const formatted = formatDecimal(scaled, scale);
+    shown = stringMode ? formatted : Number(formatted);
     writeScaled(scaled);
-    draft.set(formatDecimal(scaled, scale));
+    draft.set(formatted);
     fault.set("fine");
   };
   const atBound = (sign: 1 | -1): boolean => {
@@ -226,7 +252,8 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
     if (f === "fine") {
       const cur = parseDecimal(String(ctrl.read()), scale);
       if (cur.fault !== "fine" || cur.value !== parsed.value) {
-        shown = stringMode ? formatDecimal(parsed.value, scale) : Number(formatDecimal(parsed.value, scale));
+        const formatted = formatDecimal(parsed.value, scale);
+        shown = stringMode ? formatted : Number(formatted);
         writeScaled(parsed.value);
       }
     }
@@ -313,7 +340,7 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
             disabled={props.disabled}
             invalid={invalid}
             error={errorText}
-            step={unit}
+            step={Number(formatDecimal(unit, scale))}
             style={inputStyle}
             onKeyDown={onKey}
             onChange={(e: EventPayload) =>
@@ -327,7 +354,7 @@ export function UIArcDecimalInput(props: UIArcDecimalInputProps = {}): unknown {
             }}
           />
           {suffixText() !== "" ? (
-            <Text style={suffixStyle}>{suffixText}</Text>
+            <Text style={suffixStyle}>{suffixText()}</Text>
           ) : null}
         </Box>
         <ButtonBase
