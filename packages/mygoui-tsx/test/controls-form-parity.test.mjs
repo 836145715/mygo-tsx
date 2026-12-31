@@ -598,9 +598,23 @@ function clickNode(node) {
   reset();
   __mountComponent(() => UIArcTextArea({ label: "Notes" }));
   const ta = created("Input");
-  assert.equal(styleOf(ta).minH, 110);
-  assert.equal(styleOf(ta).py, 12);
-  assert.equal(styleOf(ta).px, 12);
+  const tas = styleOf(ta);
+  assert.equal(tas.minH, 110);
+  assert.equal(tas.py, 12);
+  assert.equal(tas.px, 12);
+  // Reference textAreaFace is inputBaseFace + Padding(12) + MinHeight(110) only:
+  // no explicit fit height or line-height override, which shifted the first
+  // text line by 1px in L3 deep parity (tileDiff > threshold).
+  assert.equal(tas.h, undefined);
+  assert.equal(tas.lineHeight, undefined);
+  assert.equal(tas.noWrap, undefined);
+  assert.equal(tas.borderWidth, 1);
+  assert.equal(tas.radius, 18);
+  assert.equal(tas.bg, tk.surface);
+  assert.equal(tas.borderColor, tk.borderStrong);
+  assert.equal(tas.animate.duration, 160);
+  assert.deepEqual(tas.animate.easing, [0.22, 1, 0.36, 1]);
+  assert.equal(tas.animate.colors, true);
 
   reset();
   __mountComponent(() =>
