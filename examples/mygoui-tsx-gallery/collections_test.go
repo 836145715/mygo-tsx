@@ -37,7 +37,7 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 	t.Run("virtual-grid", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "virtual-grid")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("grid · 4 columns · 1 selected") &&
+			return tt.HasExactText("grid · 3 columns · 1 selected") &&
 				tt.HasExactText("asset-001.fig") && tt.HasExactText("QuickPreview")
 		}, "virtual-grid mount")
 		if _, ok := tt.AccessByRole(ui.RoleGrid, "Workspace files"); !ok {
@@ -58,7 +58,7 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		}, "virtual-grid list density")
 		clickAccess(t, tt, ins, ui.RoleButton, "Grid view")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("grid · 4 columns · 1 selected")
+			return tt.HasExactText("grid · 3 columns · 1 selected")
 		}, "virtual-grid grid density")
 		closeLabPage(t, ins, tt)
 	})

@@ -6979,6 +6979,7 @@ export interface HeadlessSidebarProps {
   groupStyle?: StyleSpec | (() => StyleSpec);
   groupHeaderStyle?: StyleSpec | (() => StyleSpec);
   groupLabelStyle?: StyleSpec | (() => StyleSpec);
+  groupCountStyle?: StyleSpec | (() => StyleSpec);
   itemsStyle?: StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   activeItemStyle?: StyleSpec | (() => StyleSpec);

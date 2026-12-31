@@ -140,6 +140,17 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     }),
     props.groupLabelStyle
   );
+  const groupCountStyle = mergeStyle(
+    (): StyleSpec => ({
+      fg: t().textMuted,
+      fontSize: TypeScale.xs,
+      fontWeight: TypeScale.bodyWeight,
+      fontFeatures: "tnum",
+      noWrap: true,
+      shrink: 0,
+    }),
+    props.groupCountStyle
+  );
   const itemsStyle = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
     props.itemsStyle
@@ -251,6 +262,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       groupStyle={groupStyle}
       groupHeaderStyle={groupHeaderStyle}
       groupLabelStyle={groupLabelStyle}
+      groupCountStyle={groupCountStyle}
       itemsStyle={itemsStyle}
       itemStyle={itemStyle}
       activeItemStyle={activeItemStyle}

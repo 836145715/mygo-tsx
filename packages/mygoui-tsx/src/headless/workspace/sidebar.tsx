@@ -53,6 +53,7 @@ export interface HeadlessSidebarProps {
   groupStyle?: StyleSpec | (() => StyleSpec);
   groupHeaderStyle?: StyleSpec | (() => StyleSpec);
   groupLabelStyle?: StyleSpec | (() => StyleSpec);
+  groupCountStyle?: StyleSpec | (() => StyleSpec);
   itemsStyle?: StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   activeItemStyle?: StyleSpec | (() => StyleSpec);
@@ -324,14 +325,13 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
                       <Text
                         style={mergeStyle(
                           () => ({
-                            fg: undefined,
                             fontSize: 12,
                             fontWeight: 400,
                             fontFeatures: "tnum",
                             noWrap: true,
                             shrink: 0,
                           }),
-                          props.groupLabelStyle
+                          props.groupCountStyle
                         )}
                       >
                         {group.count || ""}
