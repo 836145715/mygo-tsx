@@ -53,6 +53,8 @@ export interface ControlMeta {
 export interface ControlPreviewProps {
   signals: GallerySignals;
   app: Appearance;
+  /** Active gallery section, for shared Headless/UIArc page modules. */
+  section?: string;
 }
 
 export interface ControlPageModule {

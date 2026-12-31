@@ -10,7 +10,7 @@ import { mergeStyle, normalizeSize } from "../shared/style";
 import { TypeScale } from "../theme";
 import { Spinner } from "../components/spinner";
 import { buttonFace, destructiveButtonFace, uiarcReduce } from "./controls-helpers";
-import { UIArcIcon } from "./icons";
+import { UIArcIcon, type UIArcIconName } from "./icons";
 import { uiarcTheme, uiarcSpring } from "./styles";
 
 export type UIArcConfirmPhase =
@@ -22,6 +22,8 @@ export type UIArcConfirmPhase =
 
 export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {
   prompt?: Reactive<string>;
+  /** Optional leading icon name rendered in the idle action. */
+  icon?: UIArcIconName;
   destructive?: boolean;
   size?: "small" | "medium" | "large";
   pendingLabel?: Reactive<string>;
@@ -284,6 +286,9 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
           style={idleStyle}
           onClick={arm}
         >
+          {props.icon !== undefined ? (
+            <UIArcIcon name={props.icon} size={15} tone="inherit" accessHidden />
+          ) : null}
           <Text style={{ noWrap: true, shrink: 0 }}>{label}</Text>
         </ButtonBase>
       </Show>

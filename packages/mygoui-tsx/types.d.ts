@@ -468,7 +468,14 @@ export interface HeadlessToggleGroupProps {
   allowEmpty?: boolean;
   onChange?: (value: string | string[]) => void;
   items?: HeadlessToggleOption[];
-  renderItem?: (item: HeadlessToggleOption, state: HeadlessToggleRenderState) => unknown;
+  renderItem?: (
+    item: HeadlessToggleOption,
+    state: HeadlessToggleRenderState,
+    index?: number
+  ) => unknown;
+  leading?: unknown;
+  itemRef?: (item: HeadlessToggleOption, index: number) => any;
+  rootRef?: (node: any) => void;
   children?: unknown;
 }
 
@@ -3127,6 +3134,39 @@ export interface UIArcRadioGroupProps extends HeadlessRadioGroupProps {
   renderItem?: HeadlessRadioGroupProps["renderItem"];
 }
 export interface UIArcSliderProps extends HeadlessSliderProps {}
+export interface UIArcRangeSliderProps {
+  style?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  low?: Reactive<number>;
+  high?: Reactive<number>;
+  defaultLow?: number;
+  defaultHigh?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  format?: (value: number) => string;
+  onLowChange?: (value: number) => void;
+  onHighChange?: (value: number) => void;
+  onChange?: (low: number, high: number) => void;
+}
+export interface UIArcStepperProps {
+  style?: StyleSpec | (() => StyleSpec);
+  buttonStyle?: StyleSpec | (() => StyleSpec);
+  label?: Reactive<string>;
+  value?: Reactive<number>;
+  defaultValue?: number;
+  min?: Reactive<number>;
+  max?: Reactive<number>;
+  step?: Reactive<number>;
+  precision?: number;
+  disabled?: Reactive<boolean>;
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+  onChange?: (value: number) => void;
+}
 export interface UIArcToolbarProps extends HeadlessToolbarProps {}
 
 export function UIArcButton(props?: UIArcButtonProps): unknown;
@@ -3139,6 +3179,7 @@ export function UIArcToggle(props?: UIArcToggleProps): unknown;
 export function UIArcToggleGroup(props?: UIArcToggleGroupProps): unknown;
 export function UIArcRadioGroup(props?: UIArcRadioGroupProps): unknown;
 export function UIArcSlider(props?: UIArcSliderProps): unknown;
+export function UIArcRangeSlider(props?: UIArcRangeSliderProps): unknown;
 export function UIArcToolbar(props?: UIArcToolbarProps): unknown;
 
 export const UIArc: {
@@ -3887,6 +3928,9 @@ export interface HeadlessTabsProps {
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
+  listLeading?: unknown;
+  tabRef?: (tab: TabItem, index: number) => any;
+  listRef?: (node: any) => void;
   tabStyle?: StyleSpec | (() => StyleSpec);
   activeTabStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
@@ -4785,6 +4829,7 @@ export function UIArcForm(props: UIArcFormProps): unknown;
 export function UIArcNumberField(props?: UIArcNumberFieldProps): unknown;
 export const UIArcNumberInput: typeof UIArcNumberField;
 export type UIArcNumberInputProps = UIArcNumberFieldProps;
+export function UIArcStepper(props?: UIArcStepperProps): unknown;
 export function UIArcOTPField(props?: UIArcOTPFieldProps): unknown;
 export function UIArcPasswordField(props?: UIArcPasswordFieldProps): unknown;
 export function UIArcSelect(props: UIArcSelectProps): unknown;
@@ -4876,6 +4921,10 @@ export interface HeadlessScrubInputProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   format?: (value: number) => string;
+  handle?: unknown;
+  unit?: string;
+  overlay?: unknown;
+  onScrubbingChange?: (scrubbing: boolean) => void;
   onChange?: (value: number) => void;
 }
 
@@ -4907,6 +4956,13 @@ export interface HeadlessShortcutRecorderProps {
   triggerStyle?: StyleSpec | (() => StyleSpec);
   valueStyle?: StyleSpec | (() => StyleSpec);
   actionStyle?: StyleSpec | (() => StyleSpec);
+  placeholderStyle?: StyleSpec | (() => StyleSpec);
+  promptStyle?: StyleSpec | (() => StyleSpec);
+  promptRefusedStyle?: StyleSpec | (() => StyleSpec);
+  dotStyle?: StyleSpec | (() => StyleSpec);
+  dotRefusedStyle?: StyleSpec | (() => StyleSpec);
+  renderValue?: (read: () => string) => unknown;
+  clearContent?: unknown;
   label?: Reactive<string>;
   value?: Reactive<string>;
   defaultValue?: string;
@@ -4919,6 +4975,7 @@ export interface HeadlessShortcutRecorderProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  validate?: (shortcut: string) => string | void;
   onChange?: (shortcut: string) => void;
   onRecordingChange?: (recording: boolean) => void;
 }
@@ -5027,6 +5084,7 @@ export interface FileUploadItem {
   progress: number;
   status?: FileUploadStatus;
   size?: string;
+  error?: string;
 }
 export interface FileUploadActions {
   remove: () => void;
@@ -5399,8 +5457,12 @@ export interface UIArcFileDropzoneProps extends HeadlessFileDropzoneProps {
   pickOptions?: Record<string, unknown>;
   hint?: Reactive<string>;
   onAdd?: (paths: string[]) => void;
+  showList?: boolean;
 }
-export interface UIArcFileUploadProps extends HeadlessFileUploadProps {}
+export interface UIArcFileUploadProps extends HeadlessFileUploadProps {
+  hint?: Reactive<string>;
+  onAdd?: (paths: string[]) => void;
+}
 export interface UIArcInlineEditProps extends HeadlessInlineEditProps {
   variant?: "body" | "title";
   validate?: (value: string) => string;
@@ -5481,6 +5543,7 @@ export interface UIArcSegmentedControlProps
 export interface UIArcChipGroupProps extends HeadlessToggleGroupProps {}
 export interface UIArcRadioCardOption extends HeadlessRadioOption {
   description?: string;
+  meta?: string;
 }
 export interface UIArcRadioCardsProps
   extends Omit<HeadlessRadioGroupProps, "items" | "renderItem"> {
@@ -5490,6 +5553,7 @@ export interface UIArcRadioCardsProps
 export type UIArcConfirmPhase = "idle" | "confirming" | "pending" | "done" | "error";
 export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {
   prompt?: Reactive<string>;
+  icon?: UIArcIconName;
   destructive?: boolean;
   size?: LooseSize;
   pendingLabel?: Reactive<string>;
@@ -6639,6 +6703,10 @@ export interface ReorderableListProps {
   defaultOrder?: string[];
   onReorder?: (ids: string[], items: ReorderableItem[]) => void;
   onReorderRows?: (rows: number[], to: number) => void;
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelectedChange?: (id: string) => void;
+  showMoveButtons?: boolean;
   showPosition?: boolean;
   positionStyle?: StyleSpec | (() => StyleSpec);
   showDividers?: boolean;
@@ -6656,14 +6724,14 @@ export interface ReorderableListProps {
   rowStyle?: (
     item: ReorderableItem,
     index: number,
-    state: { dragging: () => boolean; dropTarget: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
   handleStyle?:
     | StyleSpec
     | (() => StyleSpec)
     | ((
         item: ReorderableItem,
-        state: { dragging: () => boolean; dropTarget: () => boolean }
+        state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
       ) => StyleSpec | (() => StyleSpec));
   buttonStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
@@ -7127,6 +7195,7 @@ export interface HeadlessNavigationSplitViewProps {
   sidebarWidth?: number;
   sidebarOpen?: Reactive<boolean>;
   defaultSidebarOpen?: boolean;
+  hideSidebarHeader?: boolean;
   onSidebarOpenChange?: (open: boolean) => void;
   collapseLabel?: Reactive<string>;
   expandLabel?: Reactive<string>;

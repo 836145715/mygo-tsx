@@ -1,52 +1,53 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcSearchInput } from "mygoui-tsx";
+import { Column, Text, signal } from "@mygo-tsx/core";
+import { UIArcSearchInput } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
+const ITEMS = ["TreeTable", "TreeView", "DataTable", "Select", "CodeBlock", "ToastStack"];
+
 export default defineControlPage({
-  summary: "Search with a native search field, search glyph and clear action.",
+  summary: "Integrated search shell with leading magnifier that brightens on focus and inline clear button.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcSearchInput } from "mygoui-tsx";',
     "",
-    'const query = signal("design systems");',
+    'const query = signal("tree");',
     "",
-    '<UIArcSearchInput label="Search files" value={query} clearable />',
+    '<UIArcSearchInput label="Filter items" placeholder="Type to filter..." value={query} />',
   ].join("\n"),
   api: [
-    { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '""', description: "Current search query." },
+    { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '""', description: "Reactive filter string cleared by the inline X button." },
     { name: "label / placeholder", type: "Reactive<string>", defaultValue: "—", description: "Accessible name and empty hint." },
-    { name: "clearable / clearLabel", type: "boolean / Reactive<string>", defaultValue: 'true / "Clear search"', description: "Shows a clear action while the query is non-empty." },
+    { name: "clearable / clearLabel", type: "boolean / Reactive<string>", defaultValue: 'true / "Clear"', description: "Shows a clear action while the query is non-empty." },
     { name: "onSubmit", type: "(value: string) => void", defaultValue: "—", description: "Runs on Enter with the current query." },
   ],
   keyboard: [
-    { keys: "Enter", description: "Submit the current search query." },
-    { keys: "Tab", description: "Move between the search field and clear action." },
+    { keys: "Escape", description: "Clear query or dismiss search focus." },
   ],
-  accessibility: "The native search textbox is named by label and paired with a labelled clear search button.",
-  related: ["Input group", "Search tokens", "Text input (UIArc)"],
+  accessibility: "The native search textbox is named by label and paired with a labelled clear button.",
+  related: ["Input group", "Search tokens", "Text input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const query = signal("design systems");
+  const query = signal("tree");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcSearchInput
-        label="Search files"
-        placeholder="Search files..."
+        label="Filter items"
+        placeholder="Type to filter..."
         value={query}
-        clearLabel="Clear search"
+        style={{ w: "fill" }}
       />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton
-          label="Reset search"
-          text="Reset search"
-          variant="ghost"
-          size="small"
-          onClick={() => query.set("design systems")}
-        />
-        <Text style={stateStyle}>{() => "search: " + query.get()}</Text>
-      </Row>
+      <Text style={stateStyle}>
+        {() => {
+          const term = query.get().trim().toLowerCase();
+          const matched = ITEMS.filter(
+            (it) => term === "" || it.toLowerCase().includes(term)
+          );
+          if (matched.length === 0) return "No matching components";
+          return "Matches: " + matched.join(", ");
+        }}
+      </Text>
     </Column>
   );
 });

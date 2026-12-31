@@ -1,68 +1,63 @@
-import { Box, Column, Text } from "@mygo-tsx/core";
+import { Column, Row, Text } from "@mygo-tsx/core";
 import { UIArcScrollArea } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-const EVENTS = Array.from({ length: 24 }, (_, i) => "Event " + (i + 1) + " · build log line");
+const SONGS = [
+  { title: "First Light", duration: "3:42" },
+  { title: "Coastline", duration: "4:16" },
+  { title: "Blue Hour", duration: "2:58" },
+  { title: "Night Train", duration: "3:25" },
+  { title: "Afterglow", duration: "4:03" },
+  { title: "Home Again", duration: "3:12" },
+  { title: "Last Ferry", duration: "4:38" },
+  { title: "Daybreak", duration: "3:55" },
+];
 
 export default defineControlPage({
-  summary: "Compose a viewport with native wheel, drag and visible scrollbars.",
+  summary: "Compose a viewport, scrollable content and draggable scrollbar.",
   code: [
     'import { UIArcScrollArea } from "mygoui-tsx";',
     "",
-    '<UIArcScrollArea label="Activity feed" style={{ h: 160 }}>',
-    "  {events.map((event) => <Text key={event}>{event}</Text>)}",
+    '<UIArcScrollArea label="Playlist" fadeEdges fadeSize={28} style={{ w: "fill", maxW: 360, h: 144 }}>',
+    "  {songs.map((song) => (",
+    '    <Row style={{ h: 36, align: "center", justify: "spaceBetween" }}>',
+    "      <Text>{song.title}</Text>",
+    "      <Text>{song.duration}</Text>",
+    "    </Row>",
+    "  ))}",
     "</UIArcScrollArea>",
   ].join("\n"),
   api: [
-    { name: "orientation", type: '"vertical" | "horizontal" | "both"', defaultValue: "vertical", description: "Scroll axis mapped to native overflow mode." },
-    { name: "keepScrollbars", type: "Reactive<boolean>", defaultValue: "true", description: "Keep native bars visible while content overflows." },
-    { name: "scrollbar", type: "ScrollbarStyleSpec", defaultValue: "11px track / 5px thumb", description: "Per-container thumb/track widths and colors." },
-    { name: "fadeEdges / fadeSize / fadeColor", type: "boolean / number / string", defaultValue: "false / 28 / Surface", description: "Reachable native ScrollView edge fades with optional depth." },
-    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Names the scroll region." },
+    { name: "state", type: "*ui.ScrollState", defaultValue: "—", description: "Shares offsets between the viewport and scrollbar." },
+    { name: "opts", type: "...ScrollAreaOptions", defaultValue: "optional", description: "Set scroll axes, fade depth, overflow thresholds and native scrollbars." },
   ],
-  keyboard: [
-    { keys: "Tab", description: "Focus moves to interactive content inside the viewport." },
-    { keys: "Mouse wheel / drag", description: "Scroll content with native wheel and draggable thumb." },
-  ],
-  accessibility: "The native ScrollView exposes a named scroll region; scroll bars are drag targets and keyboard focus scrolls items into view.",
-  related: ["Scroll bar in Gallery", "Scroll area (UIArc)", "Separator"],
+  keyboard: [],
+  accessibility: "Keep interactive content keyboard reachable.",
+  related: ["Scroll area (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
+  const { t } = previewContext(app);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
-      <Box
-        style={(): import("@mygo-tsx/core").StyleSpec => ({
-          w: "fill",
-          minW: 0,
-          h: 160,
-          minH: 160,
-          radius: 14,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surface,
-          overflow: "clip",
-          shrink: 0,
-        })}
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
+      <UIArcScrollArea
+        label="Playlist"
+        fadeEdges
+        fadeSize={28}
+        style={() => ({ w: "fill", maxW: 360, h: 144, minH: 144, radius: 8 })}
       >
-        <Box style={{ w: "fill", minW: 0, h: "fill", p: 10, gap: 0 }}>
-          <UIArcScrollArea label="Activity feed" style={{ w: "fill", h: "fill" }}>
-            <Column style={{ w: "fill", gap: 4 }}>
-              {EVENTS.map((event, i) => (
-                <Text
-                  key={i}
-                  label={"event-" + (i + 1)}
-                  style={{ fontSize: 13, h: 24, minH: 24, shrink: 0, noWrap: true }}
-                >
-                  {event}
-                </Text>
-              ))}
-            </Column>
-          </UIArcScrollArea>
-        </Box>
-      </Box>
-      <Text style={stateStyle}>scroll-area: wheel or drag the visible scrollbar</Text>
+        <Column style={{ w: "fill", minW: 0, py: 0, pl: 8, pr: 14, gap: 0 }}>
+          {SONGS.map((song) => (
+            <Row
+              key={song.title}
+              style={{ direction: "horizontal", align: "center", justify: "spaceBetween", h: 36, minH: 36, shrink: 0 }}
+            >
+              <Text style={() => ({ fg: t().foreground, fontSize: 13, noWrap: true })}>{song.title}</Text>
+              <Text style={() => ({ fg: t().textMuted, fontSize: 13, noWrap: true })}>{song.duration}</Text>
+            </Row>
+          ))}
+        </Column>
+      </UIArcScrollArea>
     </Column>
   );
 });

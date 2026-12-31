@@ -11,6 +11,7 @@ export interface FileUploadItem {
   progress: number;
   status?: FileUploadStatus;
   size?: string;
+  error?: string;
 }
 
 export interface FileUploadActions {
@@ -56,6 +57,7 @@ function asItems(raw: unknown): FileUploadItem[] {
       progress: Number.isFinite(progressRaw) ? Math.max(0, Math.min(100, progressRaw)) : 0,
       status: (item.status as FileUploadStatus | undefined) || "uploading",
       size: item.size === undefined ? undefined : String(item.size),
+      error: item.error === undefined ? undefined : String(item.error),
     });
   }
   return out;
@@ -100,9 +102,9 @@ export function HeadlessFileUpload(props: HeadlessFileUploadProps = {}): unknown
   const statusText = (item: FileUploadItem): string => {
     const pct = Math.round(item.progress) + "%";
     const status = item.status || "uploading";
-    if (status === "done") return "Done · " + pct;
-    if (status === "error") return "Failed";
-    return "Uploading · " + pct;
+    if (status === "done") return "Uploaded";
+    if (status === "error") return item.error || "Upload failed";
+    return "Uploading " + pct + "%";
   };
   return (
     <Column

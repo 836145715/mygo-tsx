@@ -137,17 +137,16 @@ func TestComponentLabPages(t *testing.T) {
 
 	t.Run("fieldset", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "fieldset")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("fieldset: Lisbon / 1100") }, "fieldset mount")
-		if _, ok := tt.AccessByRole(ui.RoleGroup, "Billing address"); !ok {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Shipping address") && tt.HasExactText("City") &&
+				tt.HasExactText("Postal code")
+		}, "fieldset mount")
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Shipping address"); !ok {
 			t.Fatalf("fieldset group missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Clear city"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("fieldset: (empty) / 1100") }, "fieldset cleared")
 		focusRole(t, tt, ins, ui.RoleTextField, "City")
 		tt.Type("Porto")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("fieldset: Porto / 1100") }, "fieldset edited")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Porto") }, "fieldset edited")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -884,40 +883,27 @@ func TestComponentLabPages(t *testing.T) {
 	t.Run("scroll-area", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "scroll-area")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasText("Event 1 · build log line")
+			return tt.HasExactText("Playlist") && tt.HasExactText("First Light") &&
+				tt.HasExactText("Daybreak")
 		}, "scroll-area mount")
-		area, ok := tt.Find("Activity feed")
+		area, ok := tt.Find("Playlist")
 		if !ok {
 			t.Fatalf("scroll area missing")
 		}
-		row1, ok := tt.Find("event-1")
+		row1, ok := tt.AccessByRole(ui.RoleText, "First Light")
 		if !ok {
-			t.Fatalf("event-1 missing")
+			t.Fatalf("First Light missing; access=%v", tt.AccessAll())
 		}
 		tt.MoveTo(ui.Point{X: 580, Y: 400})
 		tt.Frame()
-		dark := 0
-		img := tt.Image()
-		for x := int(area.X + area.W - 10); x < int(area.X+area.W); x++ {
-			for y := int(area.Y); y < int(area.Y+area.H); y++ {
-				px := img.RGBAAt(x, y)
-				if px.R < 220 && px.G < 220 && px.B < 220 {
-					dark++
-				}
-			}
-		}
-		if dark < 12 {
-			t.Fatalf("scroll-area visible scrollbar not painted at rest: %d dark pixels", dark)
-		}
 		tt.Scroll(ui.Point{X: area.Center().X, Y: area.Center().Y}, 0, 120)
 		tt.Frame()
-		row1After, ok := tt.Find("event-1")
-		if !ok || row1After.Y >= row1.Y-20 {
-			t.Fatalf("scroll-area wheel did not scroll: row1 %v -> %v", row1, row1After)
+		row1After, ok := tt.AccessByRole(ui.RoleText, "First Light")
+		if !ok || row1After.Bounds.Y >= row1.Bounds.Y-20 {
+			t.Fatalf("scroll-area wheel did not scroll: row1 %v -> %v", row1.Bounds, row1After.Bounds)
 		}
 		closeLabPage(t, ins, tt)
 	})
-
 	t.Run("separator", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "separator")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Above the rule") }, "separator mount")

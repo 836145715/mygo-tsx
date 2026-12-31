@@ -1,56 +1,52 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcDecimalInput } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcDecimalInput } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Edit a decimal number with fixed precision steppers.",
+  summary: "Exact string-backed decimal and currency input with prefix/suffix slots and zero floating-point drift.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDecimalInput } from "mygoui-tsx";',
     "",
-    "const price = signal(1.5);",
+    'const price = signal("49.50");',
     "",
     "<UIArcDecimalInput",
-    '  label="Price"',
-    "  value={price}",
-    "  step={0.25} decimals={2} min={0} max={10}",
+    '  label="Monthly budget" value={price} min="0.00" max="10000.00" step="1.00" prefix="$"',
     "/>",
   ].join("\n"),
   api: [
-    { name: "value / defaultValue", type: "Reactive<number> / number", defaultValue: "0", description: "Current decimal value." },
-    { name: "decimals", type: "number", defaultValue: "2", description: "Fixed decimal places used for display and rounding." },
-    { name: "step / min / max", type: "Reactive<number>", defaultValue: "0.01 / unbounded", description: "Stepper increment and bounds." },
+    { name: "value / defaultValue", type: "Reactive<string | number> / string", defaultValue: '""', description: "Exact decimal string value." },
+    { name: "min / max / step", type: "Reactive<string | number>", defaultValue: "— / 0.01", description: "Exact string bounds and step scale." },
+    { name: "prefix / suffix", type: "Reactive<string> | string", defaultValue: "—", description: "Currency symbol or unit suffix." },
+    { name: "decimals / precision", type: "number", defaultValue: "step decimals", description: "Fixed decimal scale." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Activate the focused Decrease or Increase button." },
-    { keys: "Tab", description: "Move between steppers and the decimal editor." },
+    { keys: "Arrow Up / Down", description: "Step exact decimal value." },
   ],
   accessibility: "The bounded number editor uses named Decrease/Increase steppers and a labelled textbox.",
-  related: ["Number input (UIArc)", "Scrub input (UIArc)", "Input"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const price = signal(1.5);
+  related: ["Number input", "Scrub input", "Text input"],
+}, (_props: ControlPreviewProps): unknown => {
+  const budget = signal("49.50");
+  const tax = signal("8.25");
   return (
-    <Column style={{ w: "fill", maxW: 280, gap: 10, align: "start" }}>
-      <UIArcDecimalInput
-        label="Price"
-        value={price}
-        min={0}
-        max={10}
-        step={0.25}
-        decimals={2}
-      />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton
-          label="Reset price"
-          text="Reset price"
-          variant="ghost"
-          size="small"
-          onClick={() => price.set(1.5)}
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
+        <UIArcDecimalInput
+          label="Monthly budget"
+          value={budget}
+          min="0.00"
+          max="10000.00"
+          step="1.00"
+          prefix="$"
         />
-        <Text style={stateStyle}>{() => "price: " + price.get().toFixed(2)}</Text>
+        <UIArcDecimalInput
+          label="Tax rate"
+          value={tax}
+          min="0.00"
+          max="30.00"
+          step="0.25"
+          suffix="%"
+        />
       </Row>
     </Column>
   );

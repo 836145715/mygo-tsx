@@ -4,15 +4,15 @@ import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Switch panels while preserving their local state.",
+  summary: "Pill-tray Tabs and minimal TabsUnderline variants following uiarc spacing and focus rules.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcTabs } from "mygoui-tsx";',
     "",
-    'const tab = signal("account");',
-    'const tabs = [{ value: "account", label: "Account", content: "Manage profile and email." }];',
+    'const tab = signal("general");',
+    'const tabs = [{ value: "general", label: "General", content: "General workspace preferences" }];',
     "",
-    '<UIArcTabs label="Settings sections" tabs={tabs} value={tab} />',
+    '<UIArcTabs label="Settings tabs" tabs={tabs} value={tab} />',
   ].join("\n"),
   api: [
     { name: "tabs", type: "Reactive<TabItem[]>", defaultValue: "—", description: "Tabs with value, label and panel content." },
@@ -21,14 +21,54 @@ export default defineControlPage({
     { name: "renderPanel", type: "(item) => unknown", defaultValue: "text content", description: "Custom panel content per tab." },
   ],
   keyboard: [
-    { keys: "Left / Right", description: "Move focus between tabs." },
-    { keys: "Enter / Space", description: "Select the focused tab." },
+    { keys: "Left / Right", description: "Move between tabs." },
   ],
-  accessibility: "Tabs have role=tab with selected state; panels have role=tabpanel named by the active tab. Arrow focus does not auto-activate yet (G25).",
-  related: ["Accordion", "Document tabs (UIArc)", "Tabs (UIArc)"],
+  accessibility: "Tabs have role=tab with selected state; panels have role=tabpanel named by the active tab.",
+  related: ["Accordion", "Document tabs", "Segmented control"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle } = previewContext(app);
+  const { t, stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const tab = signal("general");
+    const tabs = [
+      {
+        value: "general",
+        label: "General",
+        content: "General workspace preferences",
+      },
+      {
+        value: "security",
+        label: "Security",
+        content: "Two-factor & API access keys",
+      },
+      {
+        value: "billing",
+        label: "Billing",
+        content: "Invoices and usage billing",
+      },
+    ];
+    return (
+      <Column style={{ w: "fill", gap: 12, align: "start" }}>
+        <UIArcTabs
+          label="Settings tabs"
+          tabs={tabs}
+          value={tab}
+          style={{ w: "fill" }}
+          panelStyle={() => ({
+            w: "fill",
+            minW: 0,
+            p: 16,
+            radius: 18,
+            borderWidth: 1,
+            borderColor: t().border,
+            bg: t().surface,
+          })}
+        />
+      </Column>
+    );
+  }
+
   const tab = signal("account");
   const tabs = [
     { value: "account", label: "Account", content: "Manage profile and email." },
@@ -36,7 +76,7 @@ export default defineControlPage({
     { value: "security", label: "Security", content: "Passwords and active sessions." },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcTabs label="Settings sections" tabs={tabs} value={tab} style={{ w: "fill" }} />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton

@@ -41,6 +41,7 @@ export function HeadlessCheckbox(props: HeadlessCheckboxProps = {}): unknown {
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
+      group
       checked={read}
       mixed={props.mixed}
       onChange={(e: EventPayload<boolean>) => sync(Boolean(e.value))}

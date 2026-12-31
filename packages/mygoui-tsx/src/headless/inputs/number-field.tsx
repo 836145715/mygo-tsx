@@ -71,6 +71,14 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
     const next = clampTo(roundTo(ctrl.read() + dir * step(), decimals()), min(), max());
     ctrl.sync(next);
   };
+  const atMin = (): boolean => {
+    const lo = min();
+    return Number.isFinite(lo) && ctrl.read() <= lo;
+  };
+  const atMax = (): boolean => {
+    const hi = max();
+    return Number.isFinite(hi) && ctrl.read() >= hi;
+  };
   const onText = (raw: string) => {
     const trimmed = raw.trim();
     if (trimmed === "" || trimmed === "-" || trimmed === ".") return;
@@ -102,10 +110,10 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
     >
       <ButtonBase
         label="Decrease"
-        disabled={props.disabled}
+        disabled={() => disabled() || atMin()}
         style={props.buttonStyle}
         onClick={() => {
-          if (!disabled()) bump(-1);
+          if (!disabled() && !atMin()) bump(-1);
         }}
       >
         {props.decrementContent !== undefined ? (
@@ -138,10 +146,10 @@ export function HeadlessNumberField(props: HeadlessNumberFieldProps = {}): unkno
       </Box>
       <ButtonBase
         label="Increase"
-        disabled={props.disabled}
+        disabled={() => disabled() || atMax()}
         style={props.buttonStyle}
         onClick={() => {
-          if (!disabled()) bump(1);
+          if (!disabled() && !atMax()) bump(1);
         }}
       >
         {props.incrementContent !== undefined ? (

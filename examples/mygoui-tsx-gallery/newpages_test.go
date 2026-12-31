@@ -24,7 +24,7 @@ func TestGalleryNewComponentPages(t *testing.T) {
 		t.Fatalf("click nav-input: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Edit a single line of text using a native editor.") &&
+		return tt.HasExactText("Single-line text editor with BorderStrong rest outline, Foreground focus border, and zero purple ring.") &&
 			tt.HasExactText("input: Coastal trails")
 	}, "gallery Input page")
 	if tt.HasText("This page is a TODO placeholder") {
@@ -85,8 +85,8 @@ func TestGalleryNewComponentPages(t *testing.T) {
 	}
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Text input") &&
-			tt.HasExactText("input: Coastal trails") &&
-			tt.HasExactText("Edit a single line of text using a native editor.")
+			tt.HasExactText("Workspace slug") &&
+			tt.HasExactText("Single-line text editor with BorderStrong rest outline, Foreground focus border, and zero purple ring.")
 	}, "UIArc mapped Text input page")
 	if err := tt.Click("Clear filter"); err != nil {
 		t.Fatalf("clear UIArc filter: %v", err)

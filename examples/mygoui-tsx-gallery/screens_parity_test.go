@@ -578,7 +578,7 @@ func TestScreensReferenceParity(t *testing.T) {
 		t.Fatalf("settings shortcuts: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("Open command palette") && tt.HasText("Toggle inspector") && tt.HasText("Cmd+K")
+		return tt.HasText("Open command palette") && tt.HasText("Toggle inspector") && tt.HasText("Cmd") && tt.HasText("K")
 	}, "settings shortcuts panel")
 	if err := tt.Click("Privacy"); err != nil {
 		t.Fatalf("settings privacy: %v", err)

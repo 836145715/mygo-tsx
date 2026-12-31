@@ -1,42 +1,49 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcButtonGroup } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcButtonGroup, type UIArcButtonGroupItem } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Group related action buttons with a shared orientation and spacing.",
+  summary: "Joined horizontal or vertical button strip sharing 1px borders, outer Radii.Control corners, and hover/focus z-index lift.",
   code: [
-    'import { UIArcButton, UIArcButtonGroup } from "mygoui-tsx";',
+    'import { UIArcButtonGroup } from "mygoui-tsx";',
     "",
-    '<UIArcButtonGroup label="Text alignment" orientation="horizontal">',
-    '  <UIArcButton label="Left" text="Left" variant="secondary" />',
-    '  <UIArcButton label="Center" text="Center" variant="secondary" />',
-    "</UIArcButtonGroup>",
+    '<UIArcButtonGroup label="Range selector" items={[',
+    '  { label: "Day", onClick }, { label: "Week", onClick }, { label: "Month", onClick },',
+    "]} />",
+    '<UIArcButtonGroup label="Deploy group" variant="solid" items={[',
+    '  { label: "Deploy", icon: "Rocket", onClick },',
+    '  { label: "More options", icon: "ChevronDown", iconOnly: true, onClick },',
+    "]} />",
   ].join("\n"),
   api: [
-    { name: "orientation", type: '"horizontal" | "vertical"', defaultValue: "horizontal", description: "Grouping axis." },
-    { name: "gap", type: "number", defaultValue: "8", description: "Space between grouped buttons." },
-    { name: "wrap", type: "boolean", defaultValue: "true", description: "Wrap horizontal groups onto new rows." },
-    { name: "children", type: "unknown", defaultValue: "—", description: "Buttons or controls placed in the group." },
+    { name: "orientation", type: '"horizontal" | "vertical"', defaultValue: "horizontal", description: "Joined horizontal or vertical strip." },
+    { name: "variant", type: '"outline" | "solid"', defaultValue: "outline", description: "Bordered surface or primary solid fill." },
+    { name: "size", type: "LooseSize", defaultValue: "medium", description: "Small, Medium, or Large." },
+    { name: "items", type: "UIArcButtonGroupItem[]", defaultValue: "—", description: "Label, icon, iconOnly, disabled and action per segment." },
   ],
   keyboard: [
-    { keys: "Tab", description: "Move through each button in the group." },
-    { keys: "Enter / Space", description: "Activate the focused button." },
+    { keys: "Tab", description: "Move between segments." },
+    { keys: "Enter / Space", description: "Activate the focused segment." },
   ],
-  accessibility: "The wrapper exposes role=group named by label so assistive tech announces the shared purpose.",
+  accessibility: "The wrapper exposes role=group named by label and each segment is a native button.",
   related: ["Button", "Segmented control", "Toolbar"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const align = signal("left");
+}, (_props: ControlPreviewProps): unknown => {
+  const range = signal("week");
+  const day: UIArcButtonGroupItem[] = [
+    { label: "Day", onClick: () => range.set("day") },
+    { label: "Week", onClick: () => range.set("week") },
+    { label: "Month", onClick: () => range.set("month") },
+  ];
+  const deploy: UIArcButtonGroupItem[] = [
+    { label: "Deploy", icon: "Rocket" },
+    { label: "More options", icon: "ChevronDown", iconOnly: true },
+  ];
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
-      <UIArcButtonGroup label="Text alignment" orientation="horizontal">
-        <UIArcButton label="Left" text="Left" variant="secondary" size="small" onClick={() => align.set("left")} />
-        <UIArcButton label="Center" text="Center" variant="secondary" size="small" onClick={() => align.set("center")} />
-        <UIArcButton label="Right" text="Right" variant="secondary" size="small" onClick={() => align.set("right")} />
-      </UIArcButtonGroup>
-      <Text style={stateStyle}>{() => "align: " + align.get()}</Text>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
+      <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
+        <UIArcButtonGroup label="Range selector" items={day} />
+        <UIArcButtonGroup label="Deploy group" variant="solid" items={deploy} />
+      </Row>
     </Column>
   );
 });

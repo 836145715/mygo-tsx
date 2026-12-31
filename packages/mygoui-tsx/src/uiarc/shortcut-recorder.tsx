@@ -1,4 +1,4 @@
-import { signal } from "@mygo-tsx/core";
+import { For, Row, signal } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessShortcutRecorder,
@@ -8,23 +8,38 @@ import { isSignalLike, readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { Radii, TypeScale } from "../theme";
 import { uiarcInputMotion, uiarcReduce } from "./controls-helpers";
+import { UIArcIcon } from "./icons";
 import { shellIconButtonFace } from "./inputs-helpers";
+import { UIArcKbd } from "./kbd";
+import { shortcutTokens } from "./sliding-indicator";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcShortcutRecorderProps extends HeadlessShortcutRecorderProps {}
 
-/** UIArc shortcut recorder: 210x44 r18 shell with keycaps and 24px pill clear. */
+/** UIArc shortcut recorder: 210x44 r18 shell with per-token Kbd caps and 24px pill clear. */
 export function UIArcShortcutRecorder(
   props: UIArcShortcutRecorderProps = {}
 ): unknown {
   const { t, reduce } = uiarcTheme();
   const local = signal(false);
+  const localRefused = signal("");
   const recording = (): boolean =>
     props.recording !== undefined ? Boolean(readReactive(props.recording)) : local.get();
   const handleRecording = (next: boolean) => {
     if (props.recording === undefined) local.set(next);
     else if (isSignalLike(props.recording)) props.recording.set(next);
+    if (!next) localRefused.set("");
     if (props.onRecordingChange) props.onRecordingChange(next);
+  };
+  const validate = (shortcut: string): string | void => {
+    if (!props.validate) return;
+    const problem = props.validate(shortcut);
+    if (problem !== undefined && problem !== null && String(problem) !== "") {
+      localRefused.set(String(problem));
+      return problem;
+    }
+    localRefused.set("");
+    return undefined;
   };
   const style = mergeStyle(
     (): StyleSpec => {
@@ -32,6 +47,9 @@ export function UIArcShortcutRecorder(
       const red = uiarcReduce(reduce);
       const on = recording();
       const dis = Boolean(readReactive(props.disabled, false));
+      const refused = localRefused.get() !== "";
+      const border = refused ? tk.danger : on ? tk.foreground : tk.borderStrong;
+      const bg = refused ? tk.surface : on ? tk.surfaceMuted : tk.surface;
       return {
         direction: "horizontal",
         align: "center",
@@ -47,12 +65,12 @@ export function UIArcShortcutRecorder(
         radius: Radii.control,
         borderWidth: 1,
         overflow: "clip",
-        borderColor: on ? tk.foreground : tk.borderStrong,
-        bg: on ? tk.surfaceMuted : tk.surface,
+        borderColor: border,
+        bg,
         fg: tk.foreground,
         hover: { borderColor: tk.foreground },
         focusWithin: { borderColor: tk.foreground },
-        ...(dis ? { opacity: 0.5, bg: tk.surfaceMuted } : {}),
+        ...(dis ? { opacity: 0.5, bg: tk.surfaceMuted, cursor: "default" } : {}),
         animate: uiarcInputMotion(red),
       };
     },
@@ -79,24 +97,9 @@ export function UIArcShortcutRecorder(
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
-      justify: "center",
       w: "fit",
-      h: 22,
-      minW: 22,
-      minH: 22,
-      px: 6,
-      py: 0,
-      gap: 3,
-      radius: Radii.badge,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surfaceMuted,
-      fg: t().textMuted,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
-      fontFeatures: "tnum",
+      gap: 4,
       shrink: 0,
-      noWrap: true,
     }),
     props.valueStyle
   );
@@ -110,7 +113,7 @@ export function UIArcShortcutRecorder(
   );
   const promptStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().textSecondary,
+      fg: localRefused.get() !== "" ? t().danger : t().textSecondary,
       fontSize: TypeScale.sm,
       singleLine: true,
     }),
@@ -124,7 +127,7 @@ export function UIArcShortcutRecorder(
       minH: 7,
       radius: 9999,
       shrink: 0,
-      bg: t().foreground,
+      bg: localRefused.get() !== "" ? t().danger : t().foreground,
     }),
     props.dotStyle
   );
@@ -137,12 +140,18 @@ export function UIArcShortcutRecorder(
         minH: 24,
         radius: 9999,
         position: "absolute",
-        top: 0,
-        bottom: 0,
+        top: 10,
         right: 6,
         zIndex: 2,
       }),
     props.actionStyle
+  );
+  const renderValue = (read: () => string) => (
+    <Row style={valueStyle}>
+      <For each={() => shortcutTokens(read())} key={(tok: string, index: number) => tok + ":" + index}>
+        {(tok: string) => <UIArcKbd text={tok} />}
+      </For>
+    </Row>
   );
   return (
     <HeadlessShortcutRecorder
@@ -150,12 +159,17 @@ export function UIArcShortcutRecorder(
       clearable={props.clearable === undefined ? true : props.clearable}
       recording={recording}
       onRecordingChange={handleRecording}
+      validate={props.validate ? validate : undefined}
       style={style}
       triggerStyle={triggerStyle}
       valueStyle={valueStyle}
       placeholderStyle={placeholderStyle}
       promptStyle={promptStyle}
+      promptRefusedStyle={() => ({ fg: t().danger })}
       dotStyle={dotStyle}
+      dotRefusedStyle={() => ({ bg: t().danger })}
+      renderValue={props.renderValue || renderValue}
+      clearContent={props.clearContent ?? <UIArcIcon name="X" size={13} accessHidden />}
       actionStyle={actionStyle}
     />
   );

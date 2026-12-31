@@ -4,39 +4,50 @@ import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Edit a single line of text using a native editor.",
+  summary: "Single-line text editor with BorderStrong rest outline, Foreground focus border, and zero purple ring.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcInput } from "mygoui-tsx";',
     "",
-    'const name = signal("Coastal trails");',
+    'const slug = signal("mygoui-studio");',
     "",
-    "<UIArcInput",
-    '  label="Playlist name"',
-    '  placeholder="Untitled playlist"',
-    "  value={name}",
-    "/>",
+    '<UIArcInput label="Workspace slug" placeholder="workspace-slug" value={slug} />',
   ].join("\n"),
   api: [
     { name: "value", type: "Reactive<string>", defaultValue: "uncontrolled", description: "Receives text edits (signal, getter or controlled string)." },
     { name: "defaultValue", type: "string", defaultValue: '""', description: "Initial value for uncontrolled usage." },
     { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Names the native textbox." },
     { name: "placeholder", type: "Reactive<string>", defaultValue: "—", description: "Hint shown while the field is empty." },
-    { name: "multiline / password / maxLength", type: "Reactive", defaultValue: "native flags", description: "Native editor modes: text area, masked bullets, character limit." },
     { name: "onSubmit", type: "(value: string) => void", defaultValue: "—", description: "Runs on Enter from the editor." },
   ],
   keyboard: [
-    { keys: "Left / Right", description: "Move the caret." },
-    { keys: "Enter", description: "Submit the editor." },
+    { keys: "Tab", description: "Focus or blur the input." },
+    { keys: "Cmd+A / Cmd+C", description: "Standard native text selection and clipboard." },
   ],
   accessibility: "Native TextInput owns role=textbox, caret, selection and IME; keep the label stable after typing.",
-  related: ["Field", "Password Field", "Text input (UIArc)"],
+  related: ["Field", "Password input", "Search input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const slug = signal("mygoui-studio");
+    return (
+      <Column style={{ w: "fill", gap: 10, align: "start" }}>
+        <UIArcInput
+          label="Workspace slug"
+          placeholder="workspace-slug"
+          value={slug}
+          style={{ w: "fill" }}
+        />
+        <Text style={stateStyle}>Current value updates reactively on every keystroke.</Text>
+      </Column>
+    );
+  }
+
   const name = signal("Coastal trails");
   return (
-    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcInput
         label="Playlist name"
         placeholder="Untitled playlist"

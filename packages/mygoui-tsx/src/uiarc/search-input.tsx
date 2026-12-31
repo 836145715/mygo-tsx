@@ -17,7 +17,7 @@ import { uiarcTheme } from "./styles";
 
 export interface UIArcSearchInputProps extends HeadlessInputGroupProps {}
 
-/** UIArc search input: 44/r18 shell, 15px search glyph and 24px pill clear action. */
+/** UIArc search input: 44/r18 shell, 15px search glyph and 24px pill clear ("Clear"). */
 export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const field = useFieldContext();
@@ -74,7 +74,7 @@ export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
       {...props}
       search={props.search === undefined ? true : props.search}
       clearable={props.clearable === undefined ? true : props.clearable}
-      clearLabel={props.clearLabel || "Clear search"}
+      clearLabel={props.clearLabel || "Clear"}
       clearContent={<UIArcIcon name="X" size={14} accessHidden />}
       invalid={invalid}
       style={style}

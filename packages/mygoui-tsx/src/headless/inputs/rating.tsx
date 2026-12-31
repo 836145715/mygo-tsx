@@ -64,10 +64,41 @@ export function HeadlessRating(props: HeadlessRatingProps = {}): unknown {
   const stars: number[] = [];
   for (let i = 1; i <= max(); i++) stars.push(i);
   const labelText = () => strOf(props.label || "Rating");
+  const setValue = (v: number) => {
+    if (Boolean(readReactive(props.disabled, false)) || props.readOnly) return;
+    ctrl.sync(clampRating(v, max()));
+  };
+  const onKeyDown = (e: any): boolean | void => {
+    if (Boolean(readReactive(props.disabled, false)) || props.readOnly) return false;
+    const key = String(e.key || "").toLowerCase();
+    if (key === "arrowright" || key === "arrowup") {
+      setValue(current() + 1);
+      return true;
+    }
+    if (key === "arrowleft" || key === "arrowdown") {
+      setValue(current() - 1);
+      return true;
+    }
+    if (key === "home") {
+      setValue(0);
+      return true;
+    }
+    if (key === "end") {
+      setValue(max());
+      return true;
+    }
+    return false;
+  };
   return (
     <Row
       {...ariaProps(props as Record<string, unknown>)}
       role="group"
+      focusable
+      orientation="horizontal"
+      range={() => ({ min: 0, max: max(), now: current() })}
+      step={1}
+      valueText={() => current() + " / " + max()}
+      onKeyDown={onKeyDown}
       label={labelText}
       style={props.style}
       disabled={props.disabled}

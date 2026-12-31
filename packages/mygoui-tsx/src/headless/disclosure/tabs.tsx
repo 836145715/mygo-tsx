@@ -16,6 +16,12 @@ export interface HeadlessTabsProps {
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
+  /** Optional leading child inside the tablist (e.g. a sliding indicator). */
+  listLeading?: unknown;
+  /** Ref callback for each tab button, used to measure indicator bounds. */
+  tabRef?: (tab: TabItem, index: number) => any;
+  /** Ref callback for the tablist container. */
+  listRef?: (node: any) => void;
   tabStyle?: StyleSpec | (() => StyleSpec);
   activeTabStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
@@ -62,15 +68,18 @@ export function HeadlessTabs(props: HeadlessTabsProps): unknown {
       key={props.key}
     >
       <Row
+        ref={props.listRef}
         role="tablist"
         label={props.label}
         orientation="horizontal"
         focusGroup="horizontal"
         style={props.listStyle}
       >
+        {props.listLeading !== undefined ? props.listLeading : null}
         <For each={tabs} key={(tab: TabItem) => tab.value}>
-          {(tab: TabItem) => (
+          {(tab: TabItem, index: number) => (
             <ButtonBase
+              ref={props.tabRef ? props.tabRef(tab, index) : undefined}
               label={tab.label}
               role="tab"
               checked={() => active() === tab.value}

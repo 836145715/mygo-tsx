@@ -42,7 +42,17 @@ export interface HeadlessToggleGroupProps extends AriaProps {
   allowEmpty?: boolean;
   onChange?: (value: string | string[]) => void;
   items?: HeadlessToggleOption[];
-  renderItem?: (item: HeadlessToggleOption, state: HeadlessToggleRenderState) => unknown;
+  renderItem?: (
+    item: HeadlessToggleOption,
+    state: HeadlessToggleRenderState,
+    index?: number
+  ) => unknown;
+  /** Optional leading child inside the group (e.g. a sliding indicator). */
+  leading?: unknown;
+  /** Ref callback for each toggle item, used to measure indicator bounds. */
+  itemRef?: (item: HeadlessToggleOption, index: number) => any;
+  /** Ref callback for the group container. */
+  rootRef?: (node: any) => void;
   children?: unknown;
 }
 
@@ -113,7 +123,7 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
       isChecked: selected,
     };
     const content = props.renderItem
-      ? props.renderItem(item, state)
+      ? props.renderItem(item, state, index)
       : <Text style={{ noWrap: true }}>{item.label}</Text>;
     const rawStyle =
       typeof props.itemStyle === "function" && (props.itemStyle as any).length >= 2
@@ -122,6 +132,7 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
     return (
       <ToggleBase
         key={item.value}
+        ref={props.itemRef ? props.itemRef(item, index) : undefined}
         label={item.label}
         disabled={item.disabled || undefined}
         style={rawStyle}
@@ -149,7 +160,17 @@ export function HeadlessToggleGroup(props: HeadlessToggleGroupProps = {}): unkno
     key: props.key,
   };
   if (orientation === "vertical") {
-    return <Column {...rootProps}>{itemNodes}</Column>;
+    return (
+      <Column {...rootProps} ref={props.rootRef}>
+        {props.leading !== undefined ? props.leading : null}
+        {itemNodes}
+      </Column>
+    );
   }
-  return <Row {...rootProps}>{itemNodes}</Row>;
+  return (
+    <Row {...rootProps} ref={props.rootRef}>
+      {props.leading !== undefined ? props.leading : null}
+      {itemNodes}
+    </Row>
+  );
 }

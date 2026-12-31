@@ -40,6 +40,33 @@ export default defineControlPage({
   const { signals, app } = props;
   const { t, reduce, stateStyle } = previewContext(app);
 
+  if (props.section === "uiarc") {
+    return (
+      <Column style={{ w: "fill", gap: 12, align: "center" }}>
+        <Row
+          style={{
+            direction: "horizontal",
+            align: "center",
+            justify: "center",
+            gap: 12,
+            w: "fill",
+            wrap: true,
+          }}
+        >
+          <UIArcButton
+            label="Publish"
+            text="Publish"
+            variant="primary"
+            leading={<UIArcIcon name="Send" size={15} accessHidden />}
+          />
+          <UIArcButton label="Save draft" text="Save draft" variant="secondary" />
+          <UIArcButton label="Cancel" text="Cancel" variant="ghost" />
+          <UIArcButton label="Delete" text="Delete" variant="danger" />
+        </Row>
+      </Column>
+    );
+  }
+
   const face = (): StyleSpec => ({
     h: 40,
     minH: 40,

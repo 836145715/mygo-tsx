@@ -3,6 +3,7 @@ import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl, useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
+import { resolveStyleSpec } from "../../shared/style";
 
 export interface HeadlessShortcutRecorderProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
@@ -11,7 +12,15 @@ export interface HeadlessShortcutRecorderProps extends AriaProps {
   actionStyle?: StyleSpec | (() => StyleSpec);
   placeholderStyle?: StyleSpec | (() => StyleSpec);
   promptStyle?: StyleSpec | (() => StyleSpec);
+  /** Style merged into the prompt while a validator refuses the chord. */
+  promptRefusedStyle?: StyleSpec | (() => StyleSpec);
   dotStyle?: StyleSpec | (() => StyleSpec);
+  /** Style merged into the recording dot while a validator refuses the chord. */
+  dotRefusedStyle?: StyleSpec | (() => StyleSpec);
+  /** Optional custom renderer for the stored shortcut (receives a reactive reader). */
+  renderValue?: (read: () => string) => unknown;
+  /** Optional clear/cancel button content. */
+  clearContent?: unknown;
   label?: Reactive<string>;
   value?: Reactive<string>;
   defaultValue?: string;
@@ -114,6 +123,13 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
       if (key === "enter" || key === "space") {
         toggle();
         if (e.preventDefault) e.preventDefault();
+        return;
+      }
+      if ((key === "backspace" || key === "delete") && strOf(props.clearLabel || "Clear shortcut") !== "") {
+        if (Boolean(readReactive(props.clearable, true)) && valueCtrl.read() !== "") {
+          valueCtrl.sync("");
+          if (e.preventDefault) e.preventDefault();
+        }
       }
       return;
     }
@@ -172,13 +188,30 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
         onKeyDown={onKeyDown}
       >
         <Show when={recording}>
-          <Box style={props.dotStyle} accessHidden />
-          <Text style={props.promptStyle}>
+          <Box
+            style={() => {
+              const base = resolveStyleSpec(props.dotStyle);
+              if (refused.get() === "") return base;
+              return { ...base, ...resolveStyleSpec(props.dotRefusedStyle) };
+            }}
+            accessHidden
+          />
+          <Text
+            style={() => {
+              const base = resolveStyleSpec(props.promptStyle);
+              if (refused.get() === "") return base;
+              return { ...base, ...resolveStyleSpec(props.promptRefusedStyle) };
+            }}
+          >
             {() => refused.get() || recordingLabel()}
           </Text>
         </Show>
         <Show when={() => !recording() && valueCtrl.read() !== ""}>
-          <Text style={props.valueStyle}>{() => valueCtrl.read()}</Text>
+          {props.renderValue ? (
+            props.renderValue(valueCtrl.read)
+          ) : (
+            <Text style={props.valueStyle}>{() => valueCtrl.read()}</Text>
+          )}
         </Show>
         <Show when={() => !recording() && valueCtrl.read() === ""}>
           <Text style={props.placeholderStyle}>{() => placeholder()}</Text>
@@ -192,7 +225,11 @@ export function HeadlessShortcutRecorder(props: HeadlessShortcutRecorderProps = 
           style={props.actionStyle}
           onClick={clear}
         >
-          <Text style={{ noWrap: true }}>×</Text>
+          {props.clearContent !== undefined ? (
+            props.clearContent
+          ) : (
+            <Text style={{ noWrap: true }}>×</Text>
+          )}
         </ButtonBase>
       ) : null}
     </Row>

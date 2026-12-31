@@ -34,7 +34,7 @@ export function UIArcReorderableList(props: UIArcReorderableListProps): unknown 
   const rowStyle = (
     item: ReorderableItem,
     index: number,
-    state: { dragging: () => boolean; dropTarget: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
   ): StyleSpec | (() => StyleSpec) => {
     const upstream = props.rowStyle ? props.rowStyle(item, index, state) : undefined;
     const base = (): StyleSpec => {
@@ -70,7 +70,7 @@ export function UIArcReorderableList(props: UIArcReorderableListProps): unknown 
   };
   const handleStyle = (
     _item: ReorderableItem,
-    state: { dragging: () => boolean; dropTarget: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
   ): StyleSpec => {
     const tk = t();
     const dragging = state.dragging();

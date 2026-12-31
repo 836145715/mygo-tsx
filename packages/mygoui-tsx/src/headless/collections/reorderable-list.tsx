@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Column, For, Row, ScrollView, Text, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
@@ -19,6 +19,12 @@ export interface ReorderableListProps {
   onReorder?: (ids: string[], items: ReorderableItem[]) => void;
   /** Reference-style callback exposing moved row indices and insertion index. */
   onReorderRows?: (rows: number[], to: number) => void;
+  /** Selected row id (controlled or default). */
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelectedChange?: (id: string) => void;
+  /** Hide built-in move up/down buttons (drag handle and Alt+Arrow still reorder). */
+  showMoveButtons?: boolean;
   /** Display 1-based tabular-nums position badge at row end. */
   showPosition?: boolean;
   positionStyle?: StyleSpec | (() => StyleSpec);
@@ -40,7 +46,7 @@ export interface ReorderableListProps {
   rowStyle?: (
     item: ReorderableItem,
     index: number,
-    state: { dragging: () => boolean; dropTarget: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
   handleStyle?:
     | StyleSpec
@@ -80,6 +86,13 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
     normalize: asStringArray,
   });
   const drag = signal<DragState | null>(null);
+  const localSelected = signal(props.defaultSelected ?? "");
+  const selectedId = (): string =>
+    props.selected !== undefined ? strOf(props.selected) : localSelected.get();
+  const selectRow = (id: string) => {
+    if (props.selected === undefined) localSelected.set(id);
+    if (props.onSelectedChange) props.onSelectedChange(id);
+  };
   const scroll = createVirtualScroll({
     scrollOffset: props.scrollOffset,
     defaultScrollOffset: props.defaultScrollOffset,
@@ -88,6 +101,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
   });
   const items = () => asArray<ReorderableItem>(readReactive<ReorderableItem[]>(props.items, []));
   const disabled = () => Boolean(readReactive(props.disabled, false));
+  const showMoveButtons = (): boolean => props.showMoveButtons !== false;
   const rowHeight = () => Math.max(1, Number(props.rowHeight ?? 40) || 40);
   const styleHeight = (): number => {
     const st = resolveStyle(props.style);
@@ -252,6 +266,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
           const state = {
             dragging: () => drag.get()?.id === item.id,
             dropTarget: () => drag.get()?.target === index,
+            selected: () => selectedId() === item.id,
           };
           const atStart = index <= 0;
           const atEnd = index >= ordered().length - 1;
@@ -259,6 +274,8 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
             <Row
               role="listitem"
               label={item.label}
+              checked={() => selectedId() === item.id}
+              onClick={() => selectRow(item.id)}
               style={() => ({
                 position: "relative",
                 direction: "horizontal",
@@ -315,6 +332,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                   </Text>
                 ) : null}
               </Column>
+              <Show when={showMoveButtons}>
               <ButtonBase
                 label={"Move " + (strOf(item.label) || item.id) + " up"}
                 disabled={() => atStart || disabled()}
@@ -327,6 +345,8 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                   <Text style={{ noWrap: true }}>↑</Text>
                 )}
               </ButtonBase>
+              </Show>
+              <Show when={showMoveButtons}>
               <ButtonBase
                 label={"Move " + (strOf(item.label) || item.id) + " down"}
                 disabled={() => atEnd || disabled()}
@@ -339,6 +359,7 @@ export function HeadlessReorderableList(props: ReorderableListProps): unknown {
                   <Text style={{ noWrap: true }}>↓</Text>
                 )}
               </ButtonBase>
+              </Show>
               {props.showPosition ? (
                 <Text
                   style={() => ({

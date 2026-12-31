@@ -16,13 +16,13 @@ import (
 
 var pageSummaries = map[string]string{
 	"nav-button":         "Style a single action and respond to activation with OnClick.",
-	"nav-checkbox":       "Bind a custom check mark to a boolean signal.",
-	"nav-checkbox-group": "Select individual items or change all visible items together.",
-	"nav-switch":         "Turn a setting on or off with a custom track and thumb.",
-	"nav-toggle":         "Keep a button pressed until the next activation.",
-	"nav-toggle-group":   "Combine related toggles with one keyboard entry point.",
-	"nav-radio-group":    "Choose one value from a named set of options.",
-	"nav-slider":         "Drag a thumb along a track to adjust a numeric value.",
+	"nav-checkbox":       "Binary and tri-state selection control with optional supporting description and top-aligned optical mark.",
+	"nav-checkbox-group": "Select individual folders or change every enabled folder with one checkbox.",
+	"nav-switch":         "Borderless pill toggle using Control tokens with smooth spring thumb translation.",
+	"nav-toggle":         "Keep an action pressed until it is activated again.",
+	"nav-toggle-group":   "Flush multi-select toolbar group with joined rounded corners for adjacent active items.",
+	"nav-radio-group":    "Mutually exclusive choice list supporting compact inline rows or bordered option containers.",
+	"nav-slider":         "Custom-drawn 6px tracks, 22px circular thumbs with 3-layer ring shadows, RangeSlider, and Stepper.",
 	"nav-toolbar":        "Group actions and toggles into a keyboard-navigable row.",
 }
 
@@ -1083,7 +1083,7 @@ func TestGalleryTabNavigationDatasets(t *testing.T) {
 		t.Fatalf("Click UIArc nav-slider: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("volume: 65%") && tt.HasExactText("Slider & Range")
+		return tt.HasExactText("Master volume") && tt.HasExactText("Slider & Range")
 	}, "UIArc mapped Slider preview")
 
 	// Headless page selection survives section round-trips.

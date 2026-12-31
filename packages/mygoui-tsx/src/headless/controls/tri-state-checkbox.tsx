@@ -44,6 +44,7 @@ export function HeadlessTriStateCheckbox(
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
+      group
       checked={read}
       mixed={mixed}
       onChange={(e: EventPayload<boolean>) => {

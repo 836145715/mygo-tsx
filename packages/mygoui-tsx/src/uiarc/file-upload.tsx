@@ -1,27 +1,58 @@
-import { Box, ButtonBase, Column, Row, Text } from "@mygo-tsx/core";
-import type { StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
+import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
-  HeadlessFileUpload,
   type FileUploadActions,
   type FileUploadItem,
   type HeadlessFileUploadProps,
 } from "../headless/inputs/index";
+import { useValueControl } from "../headless/hooks";
+import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { mixOklab, TypeScale } from "../theme";
 import { Spinner } from "../components/spinner";
 import { uiarcReduce } from "./controls-helpers";
+import { UIArcFileDropzone } from "./file-dropzone";
 import { UIArcIcon, type UIArcIconName } from "./icons";
 import { shellIconButtonFace } from "./inputs-helpers";
 import { UIArcProgress } from "./progress";
 import { uiarcTheme } from "./styles";
 
-export interface UIArcFileUploadProps extends HeadlessFileUploadProps {}
+export interface UIArcFileUploadProps extends HeadlessFileUploadProps {
+  hint?: Reactive<string>;
+  onAdd?: (paths: string[]) => void;
+}
+
+function baseName(path: string): string {
+  const normalized = String(path).replace(/\\/g, "/");
+  const idx = normalized.lastIndexOf("/");
+  return idx >= 0 ? normalized.slice(idx + 1) : normalized;
+}
+
+function normalizeItems(raw: unknown): FileUploadItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FileUploadItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const name = String(item.name ?? "");
+    if (name === "") continue;
+    const progressRaw = Number(item.progress);
+    out.push({
+      name,
+      progress: Number.isFinite(progressRaw) ? Math.max(0, Math.min(100, progressRaw)) : 0,
+      status: (item.status as FileUploadItem["status"] | undefined) || "uploading",
+      size: item.size === undefined ? undefined : String(item.size),
+      error: item.error === undefined ? undefined : String(item.error),
+    });
+  }
+  return out;
+}
 
 function statusLabel(item: FileUploadItem): string {
   const status = item.status || "uploading";
   const pct = Math.round(item.progress);
   if (status === "done") return "Uploaded";
-  if (status === "error") return "Upload failed";
+  if (status === "error") return item.error || "Upload failed";
   return "Uploading " + pct + "%";
 }
 
@@ -39,9 +70,43 @@ function fileIcon(name: string): UIArcIconName {
   return "File";
 }
 
-/** UIArc file upload: dropzone + queue rows with 4px progress, retry/remove. */
+/** UIArc file upload: composes FileDropzone + queue rows with 4px progress, retry/remove. */
 export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const ctrl = useValueControl<FileUploadItem[]>({
+    value: props.files,
+    defaultValue: props.defaultValue ? props.defaultValue.slice() : [],
+    onChange: props.onChange,
+    normalize: normalizeItems,
+  });
+  const items = (): FileUploadItem[] => ctrl.read();
+  const disabled = (): boolean => Boolean(readReactive(props.disabled, false));
+  const remove = (name: string) => {
+    if (disabled()) return;
+    const next = items().filter((item) => item.name !== name);
+    if (next.length === items().length) return;
+    ctrl.sync(next);
+    if (props.onRemove) props.onRemove(name);
+  };
+  const retry = (name: string) => {
+    if (disabled()) return;
+    if (props.onRetry) props.onRetry(name);
+  };
+  const receive = (paths: string[]) => {
+    if (disabled()) return;
+    const clean = paths.map(String).filter((p) => p !== "");
+    if (clean.length === 0) return;
+    if (props.onAdd) {
+      props.onAdd(clean);
+      return;
+    }
+    const added = clean.map((path) => ({
+      name: baseName(path),
+      progress: 0,
+      status: "uploading" as const,
+    }));
+    ctrl.sync(items().concat(added));
+  };
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 10, align: "start" }),
     props.style
@@ -49,28 +114,6 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
   const listStyle = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 6 }),
     props.listStyle
-  );
-  const browseStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 6,
-      w: "fit",
-      h: 36,
-      minH: 36,
-      px: 12,
-      radius: 18,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontWeight: 500,
-      cursor: "pointer",
-      hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
-      disabled: { opacity: 0.5, cursor: "default" },
-    }),
-    props.browseStyle
   );
   const actionStyle = mergeStyle(
     (): StyleSpec =>
@@ -104,13 +147,16 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
             radius: 18,
             borderWidth: 1,
             borderColor:
-              status === "error" ? t().danger : t().borderSubtle,
+              status === "error"
+                ? mixOklab(t().borderSubtle, t().danger, 0.45)
+                : t().borderSubtle,
             bg: t().surfaceMuted,
             fg: t().foreground,
             animate: {
               spring: { duration: 400, bounce: 0 },
               colors: true,
               opacity: true,
+              height: true,
             },
           })}
         >
@@ -162,10 +208,8 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
             {status === "uploading" ? (
               <UIArcProgress
                 value={() => item.progress / 100}
-                format={(_v, ratio) => Math.round(ratio * 100) + "%"}
-                style={{ w: "fill", maxW: 10000, gap: 0, mt: 3, h: 4 }}
-                labelStyle={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}
-                valueStyle={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}
+                label={item.name + " progress"}
+                style={() => ({ w: "fill", minW: 0, maxW: 10000, h: 4, minH: 4, mt: 3, gap: 0 })}
               />
             ) : null}
           </Column>
@@ -178,9 +222,10 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
                 <UIArcIcon name="Check" size={14} tone="success" accessHidden />
               </Box>
             ) : null}
-            {status === "error" ? (
+            {status === "error" && props.onRetry ? (
               <ButtonBase
                 label={"Retry " + item.name}
+                disabled={props.disabled}
                 style={actionStyle}
                 onClick={actions.retry}
               >
@@ -189,6 +234,7 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
             ) : null}
             <ButtonBase
               label={"Remove " + item.name}
+              disabled={props.disabled}
               style={actionStyle}
               onClick={actions.remove}
             >
@@ -198,14 +244,41 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
         </Row>
       );
     });
+  const dropLabel = (): string => strOf(props.label) || "Upload files";
+  const dropHint = (): string => strOf(props.hint) || "Drag & drop files here, or click to browse";
   return (
-    <HeadlessFileUpload
-      {...props}
+    <Column
+      role="group"
+      label={props.label}
       style={style}
-      listStyle={listStyle}
-      browseStyle={browseStyle}
-      actionStyle={actionStyle}
-      renderFile={renderFile}
-    />
+      hidden={props.hidden}
+      key={props.key}
+    >
+      <UIArcFileDropzone
+        label={dropLabel}
+        hint={dropHint}
+        browseLabel={props.browseLabel || dropLabel}
+        files={() => items().map((item) => item.name)}
+        showList={false}
+        multiple
+        disabled={props.disabled}
+        onAdd={receive}
+        onBrowse={props.onBrowse}
+      />
+      <Show when={() => items().length > 0}>
+        <Column style={listStyle} role="list" label="Upload queue">
+          <For each={() => items()} key={(item, index) => item.name + ":" + index}>
+            {(item: FileUploadItem) => {
+              const actions: FileUploadActions = {
+                remove: () => remove(item.name),
+                retry: () => retry(item.name),
+              };
+              if (props.renderFile) return props.renderFile(item, actions);
+              return renderFile(item, actions);
+            }}
+          </For>
+        </Column>
+      </Show>
+    </Column>
   );
 }
