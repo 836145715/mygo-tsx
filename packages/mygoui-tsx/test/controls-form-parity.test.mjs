@@ -1381,6 +1381,28 @@ function clickNode(node) {
     (o) => resolved(o.props.label) === "Drop files or click to browse"
   );
   assert.ok(namedZone, "dropzone button uses label as accessible name");
+  const dragEvent = ops.find(
+    (o) => o.op === "addEvent" && o.event === "filedragover" && o.id === namedZone.id
+  );
+  assert.ok(dragEvent, "dropzone binds node-level onFileDragOver");
+  __dispatchEvent(
+    dragEvent.cbId,
+    JSON.stringify({ type: "filedragover", target: dragEvent.id, value: true })
+  );
+  __flushForTests();
+  const overStyle = [...styleMap().values()].find(
+    (s) =>
+      s &&
+      s.borderStyle === "solid" &&
+      s.borderColor === tk.focus &&
+      s.bg === mixOklab(tk.surface, tk.accent, 0.025)
+  );
+  assert.ok(overStyle, "dragover applies reference solid focus/tinted zone style");
+  __dispatchEvent(
+    dragEvent.cbId,
+    JSON.stringify({ type: "filedragover", target: dragEvent.id, value: false })
+  );
+  __flushForTests();
   const dropHandler = hostFileDropSubscriptions[0];
   __dispatchEvent(dropHandler, JSON.stringify({ paths: ["/tmp/a", "/tmp/b"] }));
   __flushForTests();

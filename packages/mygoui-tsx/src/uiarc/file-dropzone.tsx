@@ -1,10 +1,10 @@
-import { Box, ButtonBase, Column, For, Row, Show, Text, host, onCleanup } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text, host, onCleanup, signal } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import type { HeadlessFileDropzoneProps } from "../headless/inputs/index";
 import { useValueControl } from "../headless/hooks";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { alpha, TypeScale } from "../theme";
+import { alpha, mixOklab, TypeScale } from "../theme";
 import { uiarcInputMotion, uiarcReduce } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
 import { emptyIconBoxStyle, shellIconButtonFace } from "./inputs-helpers";
@@ -32,6 +32,7 @@ function asFiles(raw: unknown): string[] {
 /** UIArc file dropzone: dashed r26 zone, host drop/picker bridge and file list. */
 export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const dragOver = signal(false);
   const ctrl = useValueControl<string[]>({
     value: props.files,
     defaultValue: props.defaultFiles ? props.defaultFiles.slice() : [],
@@ -174,6 +175,7 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
     (): StyleSpec => {
       const tk = t();
       const red = uiarcReduce(reduce);
+      const over = dragOver.get();
       return {
         direction: "vertical",
         align: "center",
@@ -187,11 +189,11 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
         gap: 10,
         radius: 26,
         borderWidth: 1,
-        borderStyle: "dashed",
+        borderStyle: over ? "solid" : "dashed",
         cursor: "pointer",
         textAlign: "center",
-        bg: tk.surface,
-        borderColor: tk.borderStrong,
+        bg: over ? mixOklab(tk.surface, tk.accent, 0.025) : tk.surface,
+        borderColor: over ? tk.focus : tk.borderStrong,
         fg: tk.foreground,
         hover: { bg: tk.surfaceMuted, borderColor: tk.textMuted },
         focused: { borderColor: tk.foreground },
@@ -202,12 +204,16 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
     props.zoneStyle
   );
   const iconBoxStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...emptyIconBoxStyle(),
-      bg: t().surfaceMuted,
-      borderColor: t().border,
-      animate: uiarcInputMotion(uiarcReduce(reduce)),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      const over = dragOver.get();
+      return {
+        ...emptyIconBoxStyle(),
+        bg: over ? tk.surface : tk.surfaceMuted,
+        borderColor: over ? tk.borderStrong : tk.border,
+        animate: uiarcInputMotion(uiarcReduce(reduce)),
+      };
+    },
     undefined
   );
   const titleStyle = (): StyleSpec => ({
@@ -284,11 +290,17 @@ export function UIArcFileDropzone(props: UIArcFileDropzoneProps = {}): unknown {
         label={browseLabel}
         disabled={props.disabled}
         style={zoneStyle}
+        onFileDragOver={(e: EventPayload) => dragOver.set(Boolean(e.value))}
         onClick={browse}
       >
         <Column style={{ direction: "vertical", align: "center", gap: 10, minW: 0 }}>
           <Box style={iconBoxStyle} accessHidden>
-            <UIArcIcon name="Upload" size={20} tone="secondary" accessHidden />
+            <UIArcIcon
+              name="Upload"
+              size={20}
+              style={() => ({ fg: dragOver.get() ? t().foreground : t().textSecondary })}
+              accessHidden
+            />
           </Box>
           <Column style={{ direction: "vertical", align: "center", gap: 3, minW: 0 }}>
             <Text style={titleStyle}>{() => label() || "Files"}</Text>
