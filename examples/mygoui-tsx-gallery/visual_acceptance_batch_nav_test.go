@@ -19,7 +19,7 @@ func TestAcceptPageSummaryParsesTargetPages(t *testing.T) {
 		{"screens", "project-overview", "Project workspace combining live milestone completion, interactive task checkboxes, Timeline, and team roster."},
 	}
 	for _, tc := range cases {
-		if got := acceptPageSummary(t, tc.section, tc.pageID); got != tc.want {
+		if got := acceptPageSummary(t, tc.section, tc.pageID, nil); got != tc.want {
 			t.Errorf("acceptPageSummary(%q, %q) = %q, want %q", tc.section, tc.pageID, got, tc.want)
 		}
 	}
@@ -39,8 +39,8 @@ func TestVisualAcceptanceBatchNavWaitsForPageBody(t *testing.T) {
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Filter blocks") }, "Blocks dataset")
 
-	uptimeSummary := acceptPageSummary(t, "blocks", "uptime-status")
-	metricSummary := acceptPageSummary(t, "blocks", "metric-explorer")
+	uptimeSummary := acceptPageSummary(t, "blocks", "uptime-status", nil)
+	metricSummary := acceptPageSummary(t, "blocks", "metric-explorer", nil)
 	if uptimeSummary == "" || metricSummary == "" {
 		t.Fatalf("missing page summaries: uptime=%q metric=%q", uptimeSummary, metricSummary)
 	}
