@@ -51,7 +51,6 @@ export function UIArcOTPField(props: UIArcOTPFieldProps = {}): unknown {
     () => ({
       fg: t().danger,
       fontSize: TypeScale.xs,
-      lineHeight: 1.4,
       noWrap: false,
     }),
     props.errorStyle

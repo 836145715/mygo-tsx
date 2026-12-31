@@ -1124,7 +1124,7 @@ function clickNode(node) {
   assert.equal(resolved(field.props.label), "Code");
   assert.equal(propOf(field, "length"), 4);
   assert.equal(propOf(field, "invalid"), true);
-  assert.equal(propOf(field, "error"), "Wrong code");
+  assert.equal(propOf(field, "error"), undefined);
   assert.equal(allCreated("Input").length, 0, "no digit-slot Input hacks");
   const ss = styleOf(field);
   assert.equal(ss.gap, 8);
@@ -1541,6 +1541,76 @@ function clickNode(node) {
   assert.ok(clear);
   assert.equal(styleOf(clear).w, 24);
   assert.equal(styleOf(clear).radius, 9999);
+}
+
+// ShortcutRecorder overlay: single labelled trigger, native clear semantics,
+// and cancel state without expanded mismatch.
+{
+  reset();
+  const value = signal("Ctrl+Shift+P");
+  let recordingEvents = 0;
+  __mountComponent(() =>
+    UIArcShortcutRecorder({
+      label: "Quick action shortcut",
+      recordLabel: "Record shortcut",
+      value,
+      onRecordingChange: () => recordingEvents++,
+    })
+  );
+  const triggers = allCreated("Box", (o) => o.props.role === "button");
+  const trigger = triggers.find(
+    (o) => resolved(o.props.label) === "Quick action shortcut"
+  );
+  assert.ok(trigger, "trigger uses the field label");
+  assert.equal(resolved(propOf(trigger, "valueText")), "Ctrl+Shift+P");
+  assert.equal(trigger.props.accessExpanded, undefined);
+  const ts = styleOf(trigger);
+  assert.equal(ts.py, 6);
+  assert.equal(ts.borderWidth, 1);
+  assert.equal(ts.opacity, 0);
+  const nativeClear = triggers.find((o) => resolved(o.props.label) === "Clear");
+  assert.ok(nativeClear, "native clear role button");
+  assert.equal(styleOf(nativeClear).w, 16);
+  const clear = created(
+    "ButtonBase",
+    (o) => resolved(o.props.label) === "Clear shortcut"
+  );
+  assert.ok(clear, "clear shortcut button");
+  clickNode(trigger);
+  assert.equal(recordingEvents, 1);
+  assert.equal(resolved(propOf(trigger, "valueText")), "Press Shortcut");
+  assert.equal(resolved(propOf(nativeClear, "label")), "Cancel");
+  assert.equal(resolved(propOf(clear, "label")), "Cancel recording");
+}
+
+// FileUpload: root is not a labelled group, progress carries 0..1 range and
+// 4px height, and queue files are not duplicated as dropzone preview chips.
+{
+  reset();
+  __mountComponent(() =>
+    UIArcFileUpload({
+      label: "Release assets",
+      defaultValue: [{ name: "a.zip", progress: 50, status: "uploading" }],
+    })
+  );
+  const progress = created("Column", (o) => o.props.role === "progressbar");
+  assert.ok(progress);
+  assert.deepEqual(resolved(progress.props.range), { min: 0, max: 1, now: 0.5 });
+  assert.equal(styleOf(progress).h, 4);
+  assert.equal(
+    allCreated("Column").some(
+      (c) =>
+        c.props.role === "group" &&
+        resolved(c.props.label) === "Release assets"
+    ),
+    false,
+    "upload root is not a labelled group"
+  );
+  assert.equal(
+    allCreated("Text", (o) => resolved(o.props.text) === "a.zip").length,
+    1,
+    "queue file not duplicated as preview chip"
+  );
 }
 
 // Rating exposes a focusable slider root with keyboard stepping.

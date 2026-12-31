@@ -55,6 +55,7 @@ export function UIArcShortcutRecorder(
         align: "center",
         position: "relative",
         w: "fit",
+        shrink: 0,
         minW: 210,
         minH: 44,
         pt: 0,
@@ -65,12 +66,13 @@ export function UIArcShortcutRecorder(
         radius: Radii.control,
         borderWidth: 1,
         overflow: "clip",
+        cursor: "text",
         borderColor: border,
         bg,
         fg: tk.foreground,
         hover: { borderColor: tk.foreground },
         focusWithin: { borderColor: tk.foreground },
-        ...(dis ? { opacity: 0.5, bg: tk.surfaceMuted, cursor: "default" } : {}),
+        ...(dis ? { opacity: 0.5, bg: tk.surfaceMuted } : {}),
         animate: uiarcInputMotion(red),
       };
     },
@@ -78,17 +80,20 @@ export function UIArcShortcutRecorder(
   );
   const triggerStyle = mergeStyle(
     (): StyleSpec => ({
+      w: "fill",
+      h: "fit",
+      minW: 0,
+      px: 26,
+      py: 6,
+      borderWidth: 1,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.bodyWeight,
+      opacity: 0,
       direction: "horizontal",
       align: "center",
-      gap: 6,
-      grow: 1,
-      minW: 0,
-      h: "fill",
-      px: 0,
-      py: 0,
-      borderWidth: 0,
+      gap: 0,
       bg: "#00000000",
-      cursor: "pointer",
+      cursor: "default",
       overflow: "clip",
     }),
     props.triggerStyle
@@ -139,10 +144,6 @@ export function UIArcShortcutRecorder(
         minW: 24,
         minH: 24,
         radius: 9999,
-        position: "absolute",
-        top: 10,
-        right: 6,
-        zIndex: 2,
       }),
     props.actionStyle
   );
@@ -160,6 +161,7 @@ export function UIArcShortcutRecorder(
       recording={recording}
       onRecordingChange={handleRecording}
       validate={props.validate ? validate : undefined}
+      overlayTrigger
       style={style}
       triggerStyle={triggerStyle}
       valueStyle={valueStyle}
