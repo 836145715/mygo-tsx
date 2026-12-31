@@ -33,7 +33,7 @@ export default defineControlPage({
   const entries = signal([...INITIAL]);
   let seq = 5;
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcLogViewer entries={entries} label="Runtime logs" maxHeight={240} />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton

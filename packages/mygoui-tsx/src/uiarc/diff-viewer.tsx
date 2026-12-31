@@ -1,5 +1,5 @@
-import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Text, effect, memo, signal } from "@mygo-tsx/core";
-import type { Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, RichText, Row, ScrollView, Show, Text, effect, memo, signal } from "@mygo-tsx/core";
+import type { Reactive, RichTextRun, Signal, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, strOf } from "../shared/reactive";
 import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
@@ -259,46 +259,43 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
 
   const codeLine = (text: string) => {
     const tokens = tokenizeCodeLines(text, language(), filename())[0]?.tokens || [];
-    if (tokens.length === 0) {
-      return (
-        <Text
-          style={(): StyleSpec => ({
-            fg: t().foreground,
-            fontFamily: "monospace",
-            fontSize: 13,
-            lineHeight: 1.55,
-            noWrap: !wrap,
-            wrap,
-            grow: 1,
-            minW: 0,
-          })}
-        >
-          {" "}
-        </Text>
-      );
-    }
-    return tokens.map((tok, idx) => (
-      <Text
-        key={idx}
-        style={(): StyleSpec => {
-          const tk = t();
-          const color = syntaxTokenColor(tok.kind, tk);
-          return {
-            fg: color.fg,
-            fontFamily: "monospace",
-            fontSize: 13,
-            lineHeight: 1.55,
-            fontWeight: color.bold ? 600 : undefined,
-            italic: color.italic || undefined,
-            noWrap: !wrap,
-            wrap,
-            shrink: 0,
-          };
-        }}
-      >
-        {tok.text}
-      </Text>
-    ));
+    const runs = (): RichTextRun[] => {
+      const tk = t();
+      if (tokens.length === 0) {
+        return [{ key: "empty", text: " ", color: tk.foreground, fontFamily: "monospace", fontSize: 13, lineHeight: 1.55 }];
+      }
+      return tokens.map((tok, idx) => {
+        const color = syntaxTokenColor(tok.kind, tk);
+        const run: RichTextRun = {
+          key: String(idx),
+          text: tok.text,
+          color: color.fg,
+          fontFamily: "monospace",
+          fontSize: 13,
+          lineHeight: 1.55,
+        };
+        if (color.bold) run.fontWeight = 600;
+        if (color.italic) run.italic = true;
+        return run;
+      });
+    };
+    return (
+      <RichText
+        runs={runs}
+        style={(): StyleSpec => ({
+          w: wrap ? "fill" : "fit",
+          minW: wrap ? 0 : "fill",
+          grow: wrap ? 1 : 0,
+          shrink: 0,
+          fg: t().foreground,
+          fontFamily: "monospace",
+          fontSize: 13,
+          lineHeight: 1.55,
+          noWrap: !wrap,
+          wrap,
+        })}
+      />
+    );
   };
 
   const gutterStyle = (): StyleSpec => ({
