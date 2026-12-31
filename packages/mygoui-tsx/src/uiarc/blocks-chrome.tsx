@@ -24,12 +24,14 @@ export interface UIArcStatCardProps {
   delta?: string;
   trend?: "neutral" | "success" | "danger";
   caption?: string;
+  /** Optional bottom slot (for example a Sparkline trend footer). */
+  footer?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-/** Reference StatCard: Card surface with 14px secondary title, trend pill, 22/500 tabular value and caption. */
+/** Reference StatCard: Card surface with 14px secondary title, trend pill, 22/500 tabular value and caption/footer. */
 export function UIArcStatCard(props: UIArcStatCardProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const delta = () => (props.delta === undefined ? "" : String(props.delta));
@@ -143,6 +145,9 @@ export function UIArcStatCard(props: UIArcStatCardProps = {}): unknown {
           </Text>
         </Show>
       </Column>
+      <Show when={() => props.footer !== undefined && props.footer !== null}>
+        <Column style={{ w: "fill", minW: 0 }}>{props.footer}</Column>
+      </Show>
     </Column>
   );
 }

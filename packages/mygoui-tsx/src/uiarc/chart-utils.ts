@@ -306,7 +306,70 @@ function tickDecimals(step: number): number {
   return 0;
 }
 
-/** Nice linear scale with deterministic tick values. */
+const E10 = Math.sqrt(50);
+const E5 = Math.sqrt(10);
+const E2 = Math.sqrt(2);
+
+/** d3-array tickSpec: first/last tick index and step (negative inverse below 1), matching ui/chart Linear. */
+function tickSpec(lo: number, hi: number, count: number): [number, number, number] {
+  const step = (hi - lo) / Math.max(0, count);
+  const power = Math.floor(Math.log10(step));
+  const e = step / Math.pow(10, power);
+  let factor = 1;
+  if (e >= E10) factor = 10;
+  else if (e >= E5) factor = 5;
+  else if (e >= E2) factor = 2;
+  let i1: number;
+  let i2: number;
+  let inc: number;
+  if (power < 0) {
+    inc = Math.pow(10, -power) / factor;
+    i1 = Math.round(lo * inc);
+    i2 = Math.round(hi * inc);
+    if (i1 / inc < lo) i1++;
+    if (i2 / inc > hi) i2--;
+    inc = -inc;
+  } else {
+    inc = Math.pow(10, power) * factor;
+    i1 = Math.round(lo / inc);
+    i2 = Math.round(hi / inc);
+    if (i1 * inc < lo) i1++;
+    if (i2 * inc > hi) i2--;
+  }
+  if (i2 < i1 && 0.5 <= count && count < 2) return tickSpec(lo, hi, count * 2);
+  return [i1, i2, inc];
+}
+
+function tickIncrement(lo: number, hi: number, count: number): number {
+  return tickSpec(lo, hi, count)[2];
+}
+
+function tickValues(lo: number, hi: number, count: number): number[] {
+  if (!(count > 0) || !Number.isFinite(lo) || !Number.isFinite(hi)) return [];
+  if (lo === hi) return [lo];
+  let a = lo;
+  let b = hi;
+  const reverse = b < a;
+  if (reverse) {
+    const tmp = a;
+    a = b;
+    b = tmp;
+  }
+  const [i1, i2, inc] = tickSpec(a, b, count);
+  if (!(i2 >= i1) || !Number.isFinite(inc)) return [];
+  const n = Math.floor(i2 - i1) + 1;
+  const out: number[] = [];
+  const factor = Math.pow(10, Math.max(0, -Math.floor(Math.log10(Math.abs(inc || 1))) + 6));
+  const snap = (v: number) => Math.round(v * factor) / factor;
+  for (let i = 0; i < n; i++) {
+    const k = reverse ? n - 1 - i : i;
+    const value = inc < 0 ? (i1 + k) / -inc : (i1 + k) * inc;
+    out.push(snap(value === 0 ? 0 : value));
+  }
+  return out;
+}
+
+/** Reference chartScale: chart.NewLinear(lo, hi).Nice(4) then Ticks(4) (d3 ticks). */
 export function niceDomain(min: number, max: number, targetTicks = 4): ChartDomain {
   let lo = Number.isFinite(min) ? min : 0;
   let hi = Number.isFinite(max) ? max : 1;
@@ -323,23 +386,32 @@ export function niceDomain(min: number, max: number, targetTicks = 4): ChartDoma
       hi += pad;
     }
   }
-  const span = hi - lo;
-  const rawStep = span / Math.max(1, targetTicks);
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const normalized = rawStep / magnitude;
-  const niceStep =
-    (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10) *
-    magnitude;
-  const niceLo = Math.floor(lo / niceStep + 1e-9) * niceStep;
-  const niceHi = Math.ceil(hi / niceStep - 1e-9) * niceStep;
-  const decimals = tickDecimals(niceStep);
-  const factor = Math.pow(10, decimals);
-  const count = Math.max(1, Math.round((niceHi - niceLo) / niceStep));
-  const ticks: number[] = [];
-  for (let i = 0; i <= count; i++) {
-    ticks.push(Math.round((niceLo + i * niceStep) * factor) / factor);
+  const count = Math.max(1, Math.floor(targetTicks));
+  // Port of ui/chart Linear.Nice(count): iterate tickIncrement up to 10 times.
+  let niceLo = lo;
+  let niceHi = hi;
+  let prev = 0;
+  for (let iter = 0; iter < 10; iter++) {
+    const step = tickIncrement(niceLo, niceHi, count);
+    if (step === prev) break;
+    if (step > 0) {
+      niceLo = Math.floor(niceLo / step) * step;
+      niceHi = Math.ceil(niceHi / step) * step;
+    } else if (step < 0) {
+      niceLo = Math.ceil(niceLo * step) / step;
+      niceHi = Math.floor(niceHi * step) / step;
+    } else {
+      break;
+    }
+    prev = step;
   }
-  return { min: niceLo, max: niceHi, step: niceStep, ticks };
+  const raw = tickValues(niceLo, niceHi, count);
+  const ticks = raw.map((v) => (Math.abs(v) < 1e-12 ? 0 : v));
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.abs(niceHi - niceLo);
+  const decimals = Math.max(0, tickDecimals(step));
+  const factor = Math.pow(10, decimals);
+  const snapped = ticks.map((v) => Math.round(v * factor) / factor);
+  return { min: Math.round(niceLo * factor) / factor, max: Math.round(niceHi * factor) / factor, step, ticks: snapped };
 }
 
 export function linearTicks(min: number, max: number, count = 4): number[] {

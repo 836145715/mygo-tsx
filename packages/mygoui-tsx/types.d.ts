@@ -7575,6 +7575,7 @@ export interface UIArcStatCardProps {
   delta?: string;
   trend?: "neutral" | "success" | "danger";
   caption?: string;
+  footer?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;

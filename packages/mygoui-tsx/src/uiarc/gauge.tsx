@@ -212,7 +212,7 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
             position: "absolute",
             top: geometry().centerTop,
             left: 0,
-            right: 0,
+            w: size(),
             align: "center",
             gap: 3,
           })}

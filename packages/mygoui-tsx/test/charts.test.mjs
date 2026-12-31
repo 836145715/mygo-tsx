@@ -14,7 +14,9 @@ import {
   UIArcSparkline,
   UIArcGauge,
   UIArcActivityHeatmap,
+  createAppearance,
 } from "../src/index.ts";
+import { activateAppearance } from "../src/appearance.ts";
 
 function reset() {
   __resetBridge();
@@ -32,6 +34,14 @@ function allCreated(type, pred = () => true) {
 
 function resolved(v) {
   return typeof v === "function" ? v() : v;
+}
+
+function latestProp(node, key) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "setProp" && o.id === node.id && o.key === key) return o.value;
+  }
+  return node.props[key];
 }
 
 function eventFor(node, event) {
@@ -420,6 +430,57 @@ for (const key of ["LineChart", "BarChart", "DonutChart", "Sparkline", "Gauge", 
   __mountComponent(() => UIArcGauge({ value: 64, thresholds: [{ from: 0, tone: "success" }, { from: 75, tone: "warning" }] }));
   __flushForTests();
   checkSvg("gauge", created("Svg", (o) => o.props.label === "gauge-plot"));
+
+  // Bar chart d3 nice ticks (0, 20, 40, 60, 80, 100 for 0..86), average rule and dashed series survive.
+  reset();
+  __mountComponent(() =>
+    UIArcBarChart({
+      data: [
+        { label: "Mon", value: 42 },
+        { label: "Tue", value: 68 },
+        { label: "Wed", value: 54 },
+        { label: "Thu", value: 86 },
+        { label: "Fri", value: 74 },
+        { label: "Sat", value: 38 },
+        { label: "Sun", value: 61 },
+      ],
+      showAverage: true,
+      unit: "min",
+    })
+  );
+  __flushForTests();
+  const barSvg = created("Svg", (o) => o.props.label === "bar-chart-plot");
+  const barMarkup = resolved(barSvg.props.svg);
+  for (const tick of ["0", "20", "40", "60", "80", "100"]) {
+    assert.ok(barMarkup.includes(">" + tick + "</text>"), "bar axis tick " + tick + " in: " + barMarkup);
+  }
+  assert.ok(barMarkup.includes('stroke-dasharray="4 4"'), "bar average dashed rule");
+
+  // Chart paint tokens resolve to concrete light and dark hex colors (no ld: wire tokens).
+  const appearance = createAppearance({ dark: false, accent: "Neutral" });
+  activateAppearance(appearance);
+  reset();
+  __mountComponent(() =>
+    UIArcLineChart({
+      data: [
+        { label: "A", values: { a: 1, b: 2 } },
+        { label: "B", values: { a: 2, b: 1 } },
+        { label: "C", values: { a: 3, b: 2 } },
+      ],
+      series: [{ key: "a", label: "Alpha" }, { key: "b", label: "Beta", dashed: true }],
+    })
+  );
+  __flushForTests();
+  const lineSvgNode = created("Svg", (o) => o.props.label === "line-chart-plot");
+  const lineLight = resolved(lineSvgNode.props.svg);
+  assert.ok(/#[0-9a-fA-F]{6}/.test(lineLight) && !lineLight.includes("ld:"), "light svg concrete colors");
+  appearance.dark.set(true);
+  __flushForTests();
+  const lineDark = resolved(latestProp(lineSvgNode, "svg"));
+  assert.ok(/#[0-9a-fA-F]{6}/.test(lineDark) && !lineDark.includes("ld:"), "dark svg concrete colors");
+  assert.ok(lineDark.includes('stroke="#') && lineDark.includes('stroke-dasharray="5 4"'), "dark svg strokes present");
+  assert.ok(lineDark !== lineLight, "dark theme produces distinct chart colors");
+  activateAppearance(createAppearance());
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
