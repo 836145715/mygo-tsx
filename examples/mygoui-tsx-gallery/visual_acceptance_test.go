@@ -3271,8 +3271,15 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "disabled"}, {"default", "loading"}, {"loading", "success"},
 				{"loading", "error"},
 			},
+			// ConfirmMorph reference pill has overflow:clip and its idle trigger
+			// fills the pill's padding box; MyGo's native focus ring is outset by
+			// FocusRingWidth(2)+FocusRingOffset(1)=3 DIP, so the pill clips the
+			// whole ring in both themes. Reference focus-visible is therefore
+			// byte-identical to default (hash 804682CF... in light); keep the
+			// focus-visible baseline frame and ARIA Focused assertion, but do not
+			// require a visual default!=focus-visible distinctness gate.
 			"confirm-morph": {
-				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "hover"}, {"default", "pressed"},
 				{"default", "disabled"}, {"default", "confirming"}, {"confirming", "done"},
 				{"confirming", "error"},
 			},
