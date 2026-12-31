@@ -615,6 +615,16 @@ function clickNode(node) {
   assert.equal(tas.animate.duration, 160);
   assert.deepEqual(tas.animate.easing, [0.22, 1, 0.36, 1]);
   assert.equal(tas.animate.colors, true);
+  // Reference TextArea uses Lines(3, 8): rows=3 min, maxRows=8 growth cap.
+  assert.equal(resolved(ta.props.multiline), true);
+  assert.equal(resolved(ta.props.rows), 3);
+  assert.equal(resolved(ta.props.maxRows), 8);
+
+  reset();
+  __mountComponent(() => UIArcTextArea({ label: "Notes", rows: 2, maxRows: 5 }));
+  const capped = created("Input");
+  assert.equal(resolved(capped.props.rows), 2);
+  assert.equal(resolved(capped.props.maxRows), 5);
 
   reset();
   __mountComponent(() =>
