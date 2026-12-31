@@ -297,6 +297,19 @@ func TestScreensReferenceParity(t *testing.T) {
 		return tt.HasExactText("Calendar") && tt.HasExactText("Oct 12–16") &&
 			tt.HasExactText("Calendars") && tt.HasExactText("Architecture sync")
 	}, "week calendar content")
+	// The 5-day grid must fit the content column so Thu/Fri are not clipped.
+	for _, day := range []string{"Mon", "Tue", "Wed", "Thu", "Fri"} {
+		visible := false
+		for _, info := range tt.AccessAll() {
+			if info.Name == day && info.Bounds.W > 0 && info.Bounds.H > 0 {
+				visible = true
+				break
+			}
+		}
+		if !visible {
+			t.Fatalf("week calendar day %q clipped in current content width", day)
+		}
+	}
 	saveGalleryPng(t, tt, "screen-week-calendar.png")
 	if err := tt.Click("Next week"); err != nil {
 		t.Fatalf("calendar next week: %v", err)
