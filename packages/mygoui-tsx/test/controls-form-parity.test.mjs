@@ -727,8 +727,9 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcNumberField({ label: "Qty", defaultValue: 2, min: 0, max: 5, step: 1, prefix: "$", suffix: "kg" })
   );
-  const shell = created("Row", (o) => o.props.role === "group" && resolved(o.props.label) === "Qty");
+  const shell = created("Row", (o) => o.props.role === "group" && styleOf(o).w === 180);
   assert.ok(shell);
+  assert.equal(shell.props.label, undefined, "shell group is not named; the editor carries the label");
   const ns = styleOf(shell);
   assert.equal(ns.w, 180);
   assert.equal(ns.minW, 112);
@@ -737,8 +738,15 @@ function clickNode(node) {
   assert.equal(ns.gap, 2);
   assert.equal(ns.radius, 18);
   assert.equal(ns.borderColor, tk.borderStrong);
-  const dec = created("ButtonBase", (o) => resolved(o.props.label) === "Decrease");
+  const mid = created(
+    "Row",
+    (o) => o.props.role === "group" && styleOf(o).grow === 1 && styleOf(o).justify === "center"
+  );
+  assert.ok(mid, "clickable input group wrapper");
+  const dec = created("Box", (o) => resolved(o.props.label) === "Decrease");
   assert.ok(dec);
+  assert.equal(dec.props.keepFocus, true);
+  assert.equal(dec.props.focusable, undefined);
   const ds = styleOf(dec);
   assert.equal(ds.w, 34);
   assert.equal(ds.h, 34);
@@ -747,11 +755,19 @@ function clickNode(node) {
   const editor = created("Input", (o) => resolved(o.props.label) === "Qty");
   assert.ok(editor);
   const es = styleOf(editor);
-  assert.equal(es.textAlign, "center");
-  assert.equal(es.fontWeight, 500);
-  assert.equal(es.fontFeatures, "tnum");
+  assert.equal(es.fg, tk.foreground);
+  assert.equal(es.borderWidth, 0);
+  assert.equal(es.bg, "#00000000");
+  assert.equal(es.px, 3);
   assert.ok(created("Text", (o) => o.props.text === "$"));
   assert.ok(created("Text", (o) => o.props.text === "kg"));
+  const decKey = eventFor(editor, "keydown");
+  assert.ok(decKey, "NumberField editor keydown binding");
+  assert.equal(String(resolved(editor.props.value)), "2");
+  // Plain Up/Down step; modifier keys are left to text navigation.
+  __dispatchEvent(decKey.cbId, JSON.stringify({ type: "keydown", target: editor.id, key: "up", mods: [] }));
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "value" && String(typeof o.value === "function" ? o.value() : o.value) === "3"));
 
   reset();
   const amount = signal("1.50");
@@ -765,28 +781,39 @@ function clickNode(node) {
       decimals: 2,
     })
   );
-  const inc = created("ButtonBase", (o) => resolved(o.props.label) === "Increase");
+  const inc = created("Box", (o) => resolved(o.props.label) === "Increase");
   assert.ok(inc);
+  assert.equal(inc.props.keepFocus, true);
   clickNode(inc);
   assert.equal(amount.get(), "1.75");
   const din = created("Input", (o) => resolved(o.props.label) === "Amount");
   assert.ok(din);
+  const decShell = created("Row", (o) => o.props.role === "group" && styleOf(o).w === 180);
+  assert.ok(decShell, "DecimalInput shell group");
+  assert.equal(decShell.props.label, undefined);
+  const rootKey = eventFor(decShell, "keydown");
+  assert.ok(rootKey, "DecimalInput root keydown binding");
+  __dispatchEvent(rootKey.cbId, JSON.stringify({ type: "keydown", target: decShell.id, key: "up", mods: [] }));
+  __flushForTests();
+  assert.equal(amount.get(), "2.00");
   const change = eventFor(din, "change");
   __dispatchEvent(change.cbId, JSON.stringify({ type: "change", target: din.id, value: "12.00" }));
   __flushForTests();
-  assert.equal(amount.get(), "1.75");
-  assert.ok(created("Text", (o) => o.props.text === "Enter at most 10.00"));
+  assert.equal(amount.get(), "2.00");
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.key === "error" && o.value === "Enter at most 10.00")
+  );
   ops.length = 0;
   __dispatchEvent(change.cbId, JSON.stringify({ type: "change", target: din.id, value: "1.234" }));
   __flushForTests();
   assert.ok(
-    ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Enter at most 2 decimal places")
+    ops.some((o) => o.op === "setProp" && o.key === "error" && o.value === "Enter at most 2 decimal places")
   );
   ops.length = 0;
   __dispatchEvent(change.cbId, JSON.stringify({ type: "change", target: din.id, value: "abc" }));
   __flushForTests();
   assert.ok(
-    ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "Enter a valid number")
+    ops.some((o) => o.op === "setProp" && o.key === "error" && o.value === "Enter a valid number")
   );
 
   reset();
@@ -1117,8 +1144,8 @@ function clickNode(node) {
       decimals: 2,
     })
   );
-  const dec = created("ButtonBase", (o) => resolved(o.props.label) === "Decrease");
-  const inc = created("ButtonBase", (o) => resolved(o.props.label) === "Increase");
+  const dec = created("Box", (o) => resolved(o.props.label) === "Decrease");
+  const inc = created("Box", (o) => resolved(o.props.label) === "Increase");
   clickNode(dec);
   assert.equal(amount.get(), "9999999999999999.98");
   clickNode(inc);
@@ -1181,3 +1208,9 @@ function clickNode(node) {
   assert.ok(sb, "switch base");
   assert.equal(sb.props.group, true);
 }
+
+
+
+
+
+

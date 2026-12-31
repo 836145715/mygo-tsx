@@ -13,6 +13,7 @@ import { uiarcInputMotion, uiarcPoseMotion, uiarcReduce } from "./controls-helpe
 import {
   numberAffixStyle,
   numberEditorStyle,
+  numberExplicitInvalidHint,
   numberShellStyle,
   numberStepButtonStyle,
 } from "./numeric-helpers";
@@ -31,9 +32,16 @@ export function UIArcNumberField(props: UIArcNumberFieldProps = {}): unknown {
     if (props.invalid !== undefined) return boolOf(props.invalid);
     return field.invalid();
   };
+  // Reference buildNumberShell reddens the shell only from an enclosing Field's
+  // invalid state; an explicit Invalid on the shell redirects to the editor.
   const style = mergeStyle(
-    (): StyleSpec =>
-      numberShellStyle(t(), reduce(), invalid()),
+    (): StyleSpec => {
+      const base = numberShellStyle(t(), reduce(), field.invalid());
+      if (props.invalid !== undefined && invalid() && !field.invalid()) {
+        return { ...base, ...numberExplicitInvalidHint(t()) };
+      }
+      return base;
+    },
     props.style
   );
   const buttonStyle = mergeStyle(
