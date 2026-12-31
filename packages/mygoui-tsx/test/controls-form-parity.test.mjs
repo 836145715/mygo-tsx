@@ -1214,6 +1214,7 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcConfirmMorph({
       label: "Delete workspace",
+      icon: "Trash2",
       confirmLabel: "Confirm delete",
       cancelLabel: "Cancel",
       prompt: "Sure?",
@@ -1231,6 +1232,13 @@ function clickNode(node) {
   assert.deepEqual(ps.shadow, tk.shadows.resting);
   const idle = created("ButtonBase", (o) => resolved(o.props.label) === "Delete workspace");
   assert.ok(idle);
+  const idleStyle = styleOf(idle);
+  assert.equal(idleStyle.gap, 8);
+  assert.equal(idleStyle.px, 14);
+  assert.equal(idleStyle.pressed.bg, alpha(tk.foreground, 0.09));
+  const idleIcon = created("Icon");
+  assert.ok(idleIcon);
+  assert.equal(styleOf(idleIcon).fg, tk.textSecondary);
   clickNode(idle);
   const confirm = created("ButtonBase", (o) => resolved(o.props.label) === "Confirm delete");
   assert.ok(confirm);
@@ -1239,7 +1247,47 @@ function clickNode(node) {
   clickNode(confirm);
   assert.equal(confirmed, 1);
   assert.ok(created("Text", (o) => o.props.text === "Done"));
-
+}
+{
+  reset();
+  __mountComponent(() => UIArcConfirmMorph({ label: "Delete workspace", disabled: true }));
+  const pill = created("Row", (o) => o.props.role === "group");
+  assert.ok(pill);
+  assert.equal(propOf(pill, "disabled"), true, "disabled propagates from the pill root");
+  const idle = created("ButtonBase", (o) => resolved(o.props.label) === "Delete workspace");
+  assert.ok(idle);
+  assert.ok(propOf(idle, "disabled") !== true, "inner button inherits disabled without own flag");
+}
+{
+  reset();
+  __mountComponent(() =>
+    UIArcConfirmMorph({
+      label: "Delete workspace",
+      confirmLabel: "Confirm delete",
+      destructive: true,
+      onConfirm: () => {
+        throw new Error("boom");
+      },
+    })
+  );
+  const idle = created("ButtonBase", (o) => resolved(o.props.label) === "Delete workspace");
+  assert.ok(idle);
+  clickNode(idle);
+  const confirm = created("ButtonBase", (o) => resolved(o.props.label) === "Confirm delete");
+  assert.ok(confirm);
+  clickNode(confirm);
+  const errorRow = allCreated("Row").find((o) => {
+    const s = styleOf(o);
+    return s && s.pl === 12 && s.pr === 4 && s.gap === 6;
+  });
+  assert.ok(errorRow, "error row uses reference left12/right4 padding");
+  const retry = created("ButtonBase", (o) => resolved(o.props.label) === "Retry");
+  assert.ok(retry);
+  assert.equal(styleOf(retry).px, 10);
+  assert.ok(created("Text", (o) => o.props.text === "Failed"));
+  assert.equal(errors.length, 0);
+}
+{
   reset();
   const stars = signal(2);
   __mountComponent(() => UIArcRating({ label: "Rating", value: stars }));

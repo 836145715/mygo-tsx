@@ -1,4 +1,4 @@
-import { ButtonBase, Row, Show, Text, createRef, onCleanup, signal } from "@mygo-tsx/core";
+import { ButtonBase, Row, Show, Text, createRef, measureText, onCleanup, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessConfirmMorph,
@@ -7,7 +7,7 @@ import {
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mergeStyle, normalizeSize } from "../shared/style";
-import { TypeScale } from "../theme";
+import { TypeScale, alpha } from "../theme";
 import { Spinner } from "../components/spinner";
 import { buttonFace, destructiveButtonFace, uiarcReduce } from "./controls-helpers";
 import { UIArcIcon, type UIArcIconName } from "./icons";
@@ -48,18 +48,29 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     readReactive(props.armed, false) || props.defaultArmed ? "confirming" : "idle"
   );
   const hovered = signal(false);
+  const pillRef = createRef();
   const triggerRef = createRef();
   const confirmRef = createRef();
   const doneRef = createRef();
   const retryRef = createRef();
+  const bindPill = (handle: any) => {
+    pillRef.current = handle;
+    if (handle && typeof handle.bounds === "function") handle.bounds();
+  };
+  const fitScale: Record<UIArcConfirmPhase, number> = {
+    idle: 1,
+    confirming: 1,
+    pending: 1,
+    done: 1,
+    error: 1,
+  };
   let generation = 0;
   let timer: TimerHandle = null;
-  let focusTimer: TimerHandle = null;
+  let focusToken = 0;
   let disposed = false;
   onCleanup(() => {
     disposed = true;
     cancelTimer(timer);
-    cancelTimer(focusTimer);
   });
   const label = () => strOf(props.label || "Delete");
   const confirmLabel = () => strOf(props.confirmLabel || (destructive ? "Delete" : "Confirm"));
@@ -69,6 +80,74 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
   const doneLabel = () => strOf(props.doneLabel || "Done");
   const errorLabel = () => strOf(props.errorLabel || "Failed");
   const disabled = () => Boolean(readReactive(props.disabled, false));
+  const textW = (value: string, fontSize: number, weight: number): number =>
+    measureText(value, { style: { fontSize, fontWeight: weight, noWrap: true } }).width;
+  // Natural content widths mirror the reference MeasureWithin() boxes so the
+  // morph can scale newly mounted content into the previous pill width.
+  const idleWidth = (): number =>
+    28 +
+    (props.icon !== undefined ? 15 + 8 : 0) +
+    textW(label(), TypeScale.sm, TypeScale.labelWeight);
+  const confirmingWidth = (): number => {
+    const hasPrompt = prompt() !== "";
+    const promptW = hasPrompt
+      ? textW(prompt(), TypeScale.sm, TypeScale.labelWeight) + 16
+      : 0;
+    const cancelW = textW(cancelLabel(), TypeScale.sm, TypeScale.labelWeight) + 22;
+    const confirmW = textW(confirmLabel(), TypeScale.sm, TypeScale.labelWeight) + 24 + 2;
+    const gaps = (hasPrompt ? 3 : 2) - 1;
+    return 8 + gaps * 4 + promptW + cancelW + confirmW;
+  };
+  const pendingWidth = (): number =>
+    26 + 14 + 8 + textW(pendingLabel(), TypeScale.sm, TypeScale.labelWeight);
+  const doneWidth = (): number =>
+    26 + 15 + 7 + textW(doneLabel(), TypeScale.sm, TypeScale.labelWeight);
+  const errorWidth = (): number => {
+    const retryW = 20 + 2 + textW("Retry", TypeScale.xs, TypeScale.labelWeight);
+    return (
+      16 +
+      15 +
+      6 +
+      textW(errorLabel(), TypeScale.sm, TypeScale.labelWeight) +
+      6 +
+      retryW
+    );
+  };
+  const widthFor = (p: UIArcConfirmPhase): number => {
+    switch (p) {
+      case "confirming":
+        return confirmingWidth();
+      case "pending":
+        return pendingWidth();
+      case "done":
+        return doneWidth();
+      case "error":
+        return errorWidth();
+      default:
+        return idleWidth();
+    }
+  };
+  const currentAvailable = (): number => {
+    const node = pillRef.current;
+    const b = node && typeof node.bounds === "function" ? node.bounds() : null;
+    if (b && b.width > 2) return b.width - 2;
+    return widthFor(phase.peek());
+  };
+  const goPhase = (next: UIArcConfirmPhase) => {
+    const available = currentAvailable();
+    const width = widthFor(next);
+    fitScale[next] = available > 0 && width > available ? available / width : 1;
+    phase.set(next);
+  };
+  const fitEnterStyle = (scale: number): StyleSpec => {
+    if (!(scale < 1)) return {};
+    return {
+      noShrink: true,
+      origin: [0, 0.5],
+      enter: { scale },
+      animate: { spring: uiarcSpring("morph"), pose: true },
+    };
+  };
   const syncArmed = (next: boolean) => {
     if (props.armed !== undefined && isSignalLike(props.armed)) {
       (props.armed as any).set(next);
@@ -76,13 +155,14 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     if (props.onArmedChange) props.onArmedChange(next);
   };
   const focusSoon = (ref: any, expected: UIArcConfirmPhase) => {
-    cancelTimer(focusTimer);
-    focusTimer = scheduleTimer(() => {
-      focusTimer = null;
-      if (disposed || phase.peek() !== expected) return;
+    const token = ++focusToken;
+    // Queue after the reactive mount microtask so the new branch ref exists;
+    // NodeHandle.focus posts the native focus to the next UI frame.
+    Promise.resolve().then(() => {
+      if (token !== focusToken || disposed || phase.peek() !== expected) return;
       const h = ref && ref.current;
       if (h && typeof h.focus === "function") h.focus({ noRing: false });
-    }, 0);
+    });
   };
   const timeoutFor = (expected: UIArcConfirmPhase): number => {
     if (expected === "confirming") {
@@ -105,11 +185,11 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
       timer = null;
       if (disposed || generation !== runID || phase.peek() !== expected) return;
       if (expected === "confirming") {
-        phase.set("idle");
+        goPhase("idle");
         syncArmed(false);
         if (props.onCancel) props.onCancel();
       } else if (expected === "done" || expected === "error") {
-        phase.set("idle");
+        goPhase("idle");
       }
     }, ms);
   };
@@ -117,7 +197,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     cancelTimer(timer);
     const p = phase.peek();
     if (p !== "confirming" && p !== "done" && p !== "error") return;
-    phase.set("idle");
+    goPhase("idle");
     syncArmed(false);
     if (p === "confirming" && props.onCancel) props.onCancel();
     if (refocus) {
@@ -129,7 +209,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     cancelTimer(timer);
     generation++;
     const runID = generation;
-    phase.set("confirming");
+    goPhase("confirming");
     syncArmed(true);
     if (props.onArm) props.onArm();
     armTimeout(runID, "confirming");
@@ -140,32 +220,32 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     cancelTimer(timer);
     generation++;
     const runID = generation;
-    phase.set("pending");
+    goPhase("pending");
     try {
       const result: any = props.onConfirm ? (props.onConfirm as any)() : undefined;
       if (result && typeof result.then === "function") {
         result.then(
           () => {
             if (disposed || generation !== runID) return;
-            phase.set("done");
+            goPhase("done");
             armTimeout(runID, "done");
             focusSoon(doneRef, "done");
           },
           (err: unknown) => {
             if (disposed || generation !== runID) return;
-            phase.set("error");
+            goPhase("error");
             if (props.onError) props.onError(err as Error);
             armTimeout(runID, "error");
             focusSoon(retryRef, "error");
           }
         );
       } else {
-        phase.set("done");
+        goPhase("done");
         armTimeout(runID, "done");
         focusSoon(doneRef, "done");
       }
     } catch (err) {
-      phase.set("error");
+      goPhase("error");
       if (props.onError) props.onError(err as Error);
       armTimeout(runID, "error");
       focusSoon(retryRef, "error");
@@ -208,7 +288,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     props.style
   );
   const idleStyle = (): StyleSpec => ({
-    ...buttonFace("primary", t()),
+    ...fitEnterStyle(fitScale.idle),
     direction: "horizontal",
     align: "center",
     justify: "center",
@@ -216,7 +296,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     minH: pillH - 2,
     px: 14,
     py: 0,
-    gap: 6,
+    gap: 8,
     radius: 9999,
     borderWidth: 0,
     fontSize: TypeScale.sm,
@@ -225,7 +305,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     bg: "#00000000",
     fg: t().foreground,
     hover: { bg: t().surfaceMuted },
-    pressed: { bg: t().foreground ? t().surfaceMuted : t().surfaceMuted },
+    pressed: { bg: alpha(t().foreground, 0.09) },
     borderColor: "#00000000",
     shadow: [],
     animate: {
@@ -235,7 +315,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
       shadow: true,
     },
   });
-  const smallButton = (base: StyleSpec): StyleSpec => ({
+  const smallButton = (base: StyleSpec, pressScale = 0.97): StyleSpec => ({
     direction: "horizontal",
     align: "center",
     justify: "center",
@@ -257,15 +337,17 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
     ...base,
     pressed: {
       ...((base.pressed as any) || {}),
-      scale: uiarcReduce(reduce) ? 1 : 0.97,
+      scale: uiarcReduce(reduce) ? 1 : pressScale,
     },
   });
   return (
     <Row
+      ref={bindPill}
       role="group"
       label={label}
       style={pillStyle}
       hidden={props.hidden}
+      disabled={props.disabled}
       key={props.key}
       onPointerEnter={() => {
         hovered.set(true);
@@ -282,26 +364,26 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
         <ButtonBase
           ref={triggerRef}
           label={label}
-          disabled={props.disabled}
           style={idleStyle}
           onClick={arm}
         >
           {props.icon !== undefined ? (
-            <UIArcIcon name={props.icon} size={15} tone="inherit" accessHidden />
+            <UIArcIcon name={props.icon} size={15} tone="secondary" accessHidden />
           ) : null}
           <Text style={{ noWrap: true, shrink: 0 }}>{label}</Text>
         </ButtonBase>
       </Show>
       <Show when={() => phase.get() === "confirming"}>
         <Row
-          style={{
+          style={() => ({
+            ...fitEnterStyle(fitScale.confirming),
             direction: "horizontal",
             align: "center",
             gap: 4,
             py: 0,
             px: 4,
             minW: 0,
-          }}
+          })}
         >
           <Show when={() => prompt() !== ""}>
             <Text
@@ -320,7 +402,6 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
           </Show>
           <ButtonBase
             label={cancelLabel}
-            disabled={props.disabled}
             style={() => smallButton({
               bg: "#00000000",
               fg: t().textSecondary,
@@ -333,7 +414,6 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
           <ButtonBase
             ref={confirmRef}
             label={confirmLabel}
-            disabled={props.disabled}
             style={() => smallButton({
               ...(destructive ? destructiveButtonFace(t()) : buttonFace("primary", t())),
               borderWidth: 1,
@@ -347,7 +427,8 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
       </Show>
       <Show when={() => phase.get() === "pending"}>
         <Row
-          style={{
+          style={() => ({
+            ...fitEnterStyle(fitScale.pending),
             direction: "horizontal",
             align: "center",
             gap: 8,
@@ -355,7 +436,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
             pr: 14,
             pb: 0,
             pl: 12,
-          }}
+          })}
         >
           <Spinner size="small" label="" style={() => ({ fg: t().textSecondary })} />
           <Text
@@ -374,7 +455,8 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
         <Row
           ref={doneRef}
           focusable
-          style={{
+          style={() => ({
+            ...fitEnterStyle(fitScale.done),
             direction: "horizontal",
             align: "center",
             gap: 7,
@@ -382,7 +464,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
             pr: 14,
             pb: 0,
             pl: 12,
-          }}
+          })}
         >
           <UIArcIcon name="Check" size={15} tone="success" accessHidden />
           <Text
@@ -399,15 +481,16 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
       </Show>
       <Show when={() => phase.get() === "error"}>
         <Row
-          style={{
+          style={() => ({
+            ...fitEnterStyle(fitScale.error),
             direction: "horizontal",
             align: "center",
             gap: 6,
             pt: 0,
-            pr: 12,
+            pr: 4,
             pb: 0,
-            pl: 4,
-          }}
+            pl: 12,
+          })}
         >
           <UIArcIcon name="CircleAlert" size={15} tone="danger" accessHidden />
           <Text
@@ -423,7 +506,6 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
           <ButtonBase
             ref={retryRef}
             label="Retry"
-            disabled={props.disabled}
             style={() => smallButton({
               ...buttonFace("secondary", t()),
               h: innerBtnH,
@@ -435,7 +517,7 @@ export function UIArcConfirmMorph(props: UIArcConfirmMorphProps = {}): unknown {
               bg: t().surface,
               fg: t().foreground,
               borderColor: t().border,
-            })}
+            }, 1)}
             onClick={runConfirm}
           >
             <Text style={{ noWrap: true, shrink: 0 }}>Retry</Text>
