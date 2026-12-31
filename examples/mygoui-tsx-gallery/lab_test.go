@@ -232,16 +232,19 @@ func TestComponentLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("password: hunter2 / shown") && tt.HasExactText("Hide password")
+			return tt.HasExactText("password: hunter2 / shown")
 		}, "password revealed")
-		info, ok := tt.AccessByRole(ui.RoleButton, "Hide password")
-		if !ok || !info.Expanded {
-			t.Fatalf("reveal toggle should expose expanded: %+v ok=%v", info, ok)
+		info, ok := tt.AccessByRole(ui.RoleToggleButton, "Show password")
+		if !ok || !info.Checked || info.Expanded || info.Focused {
+			t.Fatalf("reveal toggle should be checked and keep focus: %+v ok=%v", info, ok)
 		}
-		if err := tt.Click("Hide password"); err != nil {
+		if err := tt.Click("Show password"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("password: hunter2 / hidden") }, "password hidden")
+		if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Show password"); !ok || info.Checked {
+			t.Fatalf("reveal toggle should uncheck: %+v ok=%v", info, ok)
+		}
 		if err := tt.Click("Clear password"); err != nil {
 			t.Fatal(err)
 		}

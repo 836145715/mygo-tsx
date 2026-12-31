@@ -606,22 +606,28 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcSearchInput({ label: "Search", value: signal("design"), clearable: true })
   );
-  const shell = created("Row", (o) => o.props.role === "group" && resolved(o.props.label) === "Search");
+  const shell = created("Row", (o) => o.props.role === "group" && o.props.label === undefined);
   assert.ok(shell);
+  assert.ok(eventFor(shell, "click"), "shell click focuses the editor");
   const ss = styleOf(shell);
   assert.equal(ss.minH, 44);
   assert.equal(ss.radius, 18);
   assert.equal(ss.px, 12);
   assert.equal(ss.gap, 8);
   assert.equal(ss.focusWithin.borderColor, tk.foreground);
+  const searchInput = created("Input", (o) => resolved(o.props.label) === "Search");
+  assert.ok(searchInput);
+  assert.equal(resolved(searchInput.props.invalid), false);
   const searchIcon = created("Icon");
   assert.ok(searchIcon);
   assert.equal(styleOf(searchIcon).w, 15);
   assert.equal(styleOf(searchIcon).fg, tk.foreground);
   const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear");
   assert.ok(clear);
+  assert.equal(resolved(clear.props.keepFocus), true);
   assert.equal(styleOf(clear).w, 24);
   assert.equal(styleOf(clear).radius, 9999);
+  assert.equal(styleOf(clear).hitSlop, 4);
 
   reset();
   __mountComponent(() =>
@@ -636,13 +642,19 @@ function clickNode(node) {
   assert.equal(pws.pl, 12);
   assert.equal(pws.gap, 6);
   assert.equal(pws.focusWithin.borderColor, tk.foreground);
+  assert.equal(pwRow.props.role, "group");
+  assert.equal(pwRow.props.label, undefined);
   const toggle = created("ButtonBase", (o) => resolved(o.props.label) === "Show password");
   assert.ok(toggle);
+  assert.equal(toggle.props.role, "togglebutton");
+  assert.equal(resolved(toggle.props.keepFocus), true);
   const tg = styleOf(toggle);
   assert.equal(tg.w, 30);
   assert.equal(tg.h, 30);
   assert.equal(tg.radius, 12);
   assert.equal(tg.pressed.scale, 0.94);
+  assert.equal(tg.pressed.bg, tk.surfaceMuted);
+  assert.equal(tg.pressed.fg, tk.foreground);
   assert.equal(tg.checked.fg, tk.foreground);
 }
 

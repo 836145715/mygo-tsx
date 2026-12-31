@@ -1797,13 +1797,16 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
 				{"default", "invalid"}, {"default", "filled"},
 			},
+			// Search/Password shells keep the rest border when only the editor
+			// carries Invalid (reference invalid == default pixels); invalid is
+			// asserted through ARIA (deep state checks and baseline compare).
 			"search-input": {
 				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
-				{"default", "invalid"}, {"default", "filled"}, {"filled", "cleared"},
+				{"default", "filled"}, {"filled", "cleared"},
 			},
 			"password-input": {
 				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
-				{"default", "invalid"}, {"default", "filled"},
+				{"default", "filled"},
 			},
 			"text-area": {
 				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},

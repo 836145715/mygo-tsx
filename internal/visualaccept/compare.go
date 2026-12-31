@@ -278,6 +278,23 @@ func BatchThresholds(section string) Thresholds {
 	}
 }
 
+// maskedPasswordText reports whether a text entry is only MyGo's password
+// mask bullets (the display of a hidden editor value). Newer MyGo versions
+// include it in Texts() while the beta.14 reference baseline omits it; the
+// password state itself is still asserted through ARIA and the deep checks.
+func maskedPasswordText(s string) bool {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r != '•' {
+			return false
+		}
+	}
+	return true
+}
+
 // comparableTexts drops editor-value text entries that newer MyGo versions
 // include in Texts() while the beta.14 reference baseline only reports them
 // through AccessInfo.Value, so value text is compared via ARIA/fields instead.
@@ -290,7 +307,7 @@ func comparableTexts(m Meta) []string {
 	}
 	out := make([]string, 0, len(m.Texts))
 	for _, t := range m.Texts {
-		if values[NormalizeText(t)] {
+		if values[NormalizeText(t)] || maskedPasswordText(t) {
 			continue
 		}
 		out = append(out, t)
