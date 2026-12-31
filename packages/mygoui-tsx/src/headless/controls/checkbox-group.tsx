@@ -60,13 +60,12 @@ export function HeadlessCheckboxGroup(
     onChangePolicy: "delegate",
     normalize: (raw) => (Array.isArray(raw) ? raw.map(String) : []),
   });
-  const selectedEnabled = (): string[] => {
+  const selectedCount = (): number => {
     const sel = read();
-    return enabledItems.filter((it) => sel.includes(it.value)).map((it) => it.value);
+    return items.filter((it) => sel.includes(it.value)).length;
   };
-  const all = (): boolean =>
-    enabledItems.length > 0 && selectedEnabled().length === enabledItems.length;
-  const some = (): boolean => selectedEnabled().length > 0;
+  const all = (): boolean => items.length > 0 && selectedCount() === items.length;
+  const some = (): boolean => selectedCount() > 0;
   const mixed = (): boolean => some() && !all();
   const isChecked = (key: string): boolean => read().includes(key);
   const toggle = (key: string): void => {
@@ -104,14 +103,17 @@ export function HeadlessCheckboxGroup(
     toggleAll,
     toggle,
   };
-  const rowStyle = (override?: StyleSpec | (() => StyleSpec)) =>
+  const rowStyle = (
+    override?: StyleSpec | (() => StyleSpec),
+    marginStart?: number
+  ) =>
     mergeStyle(
       () => ({
         direction: "horizontal",
         align: "center",
         gap: 9,
-        w: "fit",
         shrink: 0,
+        ...(marginStart !== undefined ? { marginStart } : {}),
       }),
       override
     );
@@ -120,6 +122,7 @@ export function HeadlessCheckboxGroup(
     ? props.renderParent(groupState)
     : <Text style={{ noWrap: true }}>{props.parentLabel || "All"}</Text>;
 
+  const indent = props.indent === undefined ? 18 : props.indent;
   const itemNodes = items.map((item) => {
     const checked = () => isChecked(item.value);
     const state = {
@@ -135,7 +138,7 @@ export function HeadlessCheckboxGroup(
         label={item.label}
         disabled={item.disabled || undefined}
         group
-        style={rowStyle(props.itemStyle)}
+        style={rowStyle(props.itemStyle, indent)}
         checked={checked}
         onChange={() => toggle(item.value)}
       >
@@ -147,7 +150,6 @@ export function HeadlessCheckboxGroup(
   const rootStyle = mergeStyle(
     () => ({
       direction: "vertical",
-      align: "start",
       alignSelf: "start",
       gap: 0,
     }),
@@ -172,9 +174,7 @@ export function HeadlessCheckboxGroup(
       >
         {parentChildren}
       </CheckboxBase>
-      <Column style={{ pl: props.indent === undefined ? 18 : props.indent, gap: 0 }}>
-        {itemNodes}
-      </Column>
+      {itemNodes}
     </Column>
   );
 }

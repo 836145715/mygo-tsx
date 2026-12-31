@@ -18,9 +18,17 @@ export interface HeadlessRadioRenderState {
   select: () => void;
 }
 
+export type HeadlessRadioItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((
+      state: HeadlessRadioRenderState,
+      item: HeadlessRadioOption
+    ) => StyleSpec | (() => StyleSpec));
+
 export interface HeadlessRadioGroupProps extends AriaProps {
   style?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: HeadlessRadioItemStyle;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
@@ -58,6 +66,10 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
     const content = props.renderItem
       ? props.renderItem(item, state)
       : <Text style={{ noWrap: true }}>{item.label}</Text>;
+    const rawStyle =
+      typeof props.itemStyle === "function" && (props.itemStyle as any).length >= 2
+        ? (props.itemStyle as any)(state, item)
+        : props.itemStyle;
     return (
       <RadioBase
         key={item.value}
@@ -65,7 +77,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
         label={item.label}
         disabled={item.disabled || undefined}
         group
-        style={props.itemStyle}
+        style={rawStyle}
       >
         {content}
       </RadioBase>

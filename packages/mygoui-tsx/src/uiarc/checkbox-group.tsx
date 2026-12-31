@@ -1,4 +1,5 @@
 import { Text } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
 import { TypeScale } from "../theme";
 import {
   HeadlessCheckboxGroup,
@@ -8,10 +9,21 @@ import {
 } from "../headless/index";
 import { mergeStyle } from "../shared/style";
 import { checkboxLabel, checkboxMark } from "./checkbox-parts";
-import { checkRowStyle } from "./controls-helpers";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcCheckboxGroupProps extends HeadlessCheckboxGroupProps {}
+
+/** Reference checkRow without fixed width so rows stretch to the group width. */
+function groupCheckRowStyle(): StyleSpec {
+  return {
+    direction: "horizontal",
+    align: "center",
+    shrink: 0,
+    gap: 9,
+    minH: 28,
+    radius: 6,
+  };
+}
 
 /** UIArc CheckboxGroup: mixed parent + 27px indented checkbox items. */
 export function UIArcCheckboxGroup(
@@ -21,17 +33,16 @@ export function UIArcCheckboxGroup(
   const groupStyle = mergeStyle(
     () => ({
       direction: "vertical",
-      align: "start",
       alignSelf: "start",
       gap: 4,
       minW: 0,
     }),
     props.style
   );
-  const parentStyle = mergeStyle(() => checkRowStyle(), props.parentStyle);
+  const parentStyle = mergeStyle(() => groupCheckRowStyle(), props.parentStyle);
   const itemStyle = mergeStyle(
     () => ({
-      ...checkRowStyle(),
+      ...groupCheckRowStyle(),
       align: props.items.some((it) => it.description !== undefined && it.description !== "")
         ? "start"
         : "center",

@@ -4,6 +4,7 @@ import { mixOklab, TypeScale, type Tokens } from "../theme";
 import {
   HeadlessRadioGroup,
   type HeadlessRadioGroupProps,
+  type HeadlessRadioItemStyle,
   type HeadlessRadioOption,
   type HeadlessRadioRenderState,
 } from "../headless/index";
@@ -142,30 +143,39 @@ export function UIArcRadioGroup(
     w: "fit",
   });
   const style = mergeStyle(baseStyle, props.style);
-  const itemStyle = mergeStyle(
-    (): StyleSpec =>
-      bordered
-        ? {
-            w: "fill",
-            h: "fit",
-            p: 0,
-            borderWidth: 0,
-            bg: "#00000000",
-            shrink: 0,
-            alignSelf: "start",
-          }
-        : {
-            // Reference checkRow without width/alignSelf: rows stretch to the
-            // group's widest label in the default vertical stack.
-            direction: "horizontal",
-            align: "center",
-            shrink: 0,
-            gap: 9,
-            minH: 28,
-            radius: 6,
-          },
-    props.itemStyle
-  );
+  const baseItemStyle = (): StyleSpec =>
+    bordered
+      ? {
+          w: "fill",
+          h: "fit",
+          p: 0,
+          borderWidth: 0,
+          bg: "#00000000",
+          shrink: 0,
+          alignSelf: "start",
+        }
+      : {
+          // Reference checkRow without width/alignSelf: rows stretch to the
+          // group's widest label in the default vertical stack.
+          direction: "horizontal",
+          align: "center",
+          shrink: 0,
+          gap: 9,
+          minH: 28,
+          radius: 6,
+        };
+  const itemOverride = props.itemStyle;
+  const itemStyle: HeadlessRadioItemStyle =
+    typeof itemOverride === "function" && (itemOverride as any).length >= 2
+      ? (state, item) =>
+          mergeStyle(
+            baseItemStyle,
+            (itemOverride as any)(state, item)
+          )
+      : mergeStyle(
+          baseItemStyle,
+          itemOverride as StyleSpec | (() => StyleSpec) | undefined
+        );
   const renderItem =
     props.renderItem ||
     ((rawItem: HeadlessRadioOption, state: HeadlessRadioRenderState) => {

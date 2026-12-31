@@ -68,13 +68,12 @@ export function checkboxMark(
           justify: "center",
           shrink: 0,
           borderWidth: 1,
-          borderColor: tk.borderStrong,
+          borderColor: active() ? tk.control.on : tk.borderStrong,
           bg: tk.surface,
           groupHover: { borderColor: tk.textMuted },
           groupPressed: { scale: red ? 1 : 0.95 },
           checked: {
             bg: tk.control.on,
-            borderColor: tk.control.on,
           },
           animate: markMotion(reduce),
         };

@@ -417,9 +417,17 @@ export interface HeadlessRadioRenderState {
   select: () => void;
 }
 
+export type HeadlessRadioItemStyle =
+  | StyleSpec
+  | (() => StyleSpec)
+  | ((
+      state: HeadlessRadioRenderState,
+      item: HeadlessRadioOption
+    ) => StyleSpec | (() => StyleSpec));
+
 export interface HeadlessRadioGroupProps {
   style?: StyleSpec | (() => StyleSpec);
-  itemStyle?: StyleSpec | (() => StyleSpec);
+  itemStyle?: HeadlessRadioItemStyle;
   label?: Reactive<string>;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
