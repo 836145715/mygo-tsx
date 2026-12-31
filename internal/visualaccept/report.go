@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -16,16 +17,87 @@ type Summary struct {
 	Missing int `json:"missing"`
 }
 
+// SectionSummary aggregates one section/theme slice of the batch report.
+type SectionSummary struct {
+	Section    string  `json:"section"`
+	Theme      string  `json:"theme"`
+	Total      int     `json:"total"`
+	Passed     int     `json:"passed"`
+	Failed     int     `json:"failed"`
+	MedianDiff float64 `json:"medianDiff"`
+	P90Diff    float64 `json:"p90Diff"`
+	MedianTile float64 `json:"medianTile"`
+	MedianText float64 `json:"medianTextOverlap"`
+}
+
 // Report is the machine-readable output written to metrics.json + report.md.
 type Report struct {
-	Schema      string         `json:"schema"`
-	Baseline    string         `json:"baseline,omitempty"`
-	Out         string         `json:"out,omitempty"`
-	Thresholds  Thresholds     `json:"thresholds"`
-	Summary     Summary        `json:"summary"`
-	Comparisons []Comparison   `json:"comparisons"`
-	Gates       []GateResult   `json:"gates,omitempty"`
-	Motions     []MotionResult `json:"motions,omitempty"`
+	Schema      string           `json:"schema"`
+	Mode        string           `json:"mode,omitempty"`
+	Baseline    string           `json:"baseline,omitempty"`
+	Out         string           `json:"out,omitempty"`
+	Thresholds  Thresholds       `json:"thresholds,omitempty"`
+	Summary     Summary          `json:"summary"`
+	Sections    []SectionSummary `json:"sections,omitempty"`
+	Comparisons []Comparison     `json:"comparisons"`
+	Gates       []GateResult     `json:"gates,omitempty"`
+	Motions     []MotionResult   `json:"motions,omitempty"`
+}
+
+// SummarizeBatch aggregates comparisons by component(section)/theme.
+func SummarizeBatch(comparisons []Comparison) []SectionSummary {
+	type key struct{ section, theme string }
+	groups := map[key][]Comparison{}
+	var order []key
+	for _, c := range comparisons {
+		k := key{c.Component, c.Theme}
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], c)
+	}
+	out := make([]SectionSummary, 0, len(order))
+	for _, k := range order {
+		cs := groups[k]
+		s := SectionSummary{Section: k.section, Theme: k.theme, Total: len(cs)}
+		diffs := make([]float64, 0, len(cs))
+		tiles := make([]float64, 0, len(cs))
+		texts := make([]float64, 0, len(cs))
+		for _, c := range cs {
+			if c.Pass {
+				s.Passed++
+			} else {
+				s.Failed++
+			}
+			diffs = append(diffs, c.Metrics.DiffRatio)
+			tiles = append(tiles, c.Metrics.TileDiff)
+			texts = append(texts, c.TextOverlap)
+		}
+		sort.Float64s(diffs)
+		sort.Float64s(tiles)
+		sort.Float64s(texts)
+		median := func(v []float64) float64 {
+			if len(v) == 0 {
+				return 0
+			}
+			return v[len(v)/2]
+		}
+		s.MedianDiff = median(diffs)
+		s.MedianTile = median(tiles)
+		s.MedianText = median(texts)
+		if len(diffs) > 0 {
+			idx := int(float64(len(diffs)-1) * 0.9)
+			s.P90Diff = diffs[idx]
+		}
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Section != out[j].Section {
+			return out[i].Section < out[j].Section
+		}
+		return out[i].Theme < out[j].Theme
+	})
+	return out
 }
 
 // WriteReport writes metrics.json and a concise report.md under outDir.
@@ -53,10 +125,53 @@ func renderMarkdown(rep Report) string {
 	if rep.Baseline != "" {
 		fmt.Fprintf(&b, "Baseline: `%s`  \n", rep.Baseline)
 	}
-	fmt.Fprintf(&b, "Thresholds: diff<=%.3f, tile<=%.3f, mean<=%.3f, text>=%.2f, bounds<=%.1f, ARIA=%t  \n",
-		rep.Thresholds.MaxDiffRatio, rep.Thresholds.MaxTileDiff, rep.Thresholds.MaxMeanDiff,
-		rep.Thresholds.MinTextOverlap, rep.Thresholds.MaxBoundsDelta, rep.Thresholds.RequireARIA)
+	if rep.Mode == "batch" {
+		b.WriteString("Thresholds: per-section `visualaccept.BatchThresholds()` (visual metrics + text overlap; ARIA/keyboard handled by L2)  \n")
+	} else {
+		fmt.Fprintf(&b, "Thresholds: diff<=%.3f, tile<=%.3f, mean<=%.3f, text>=%.2f, bounds<=%.1f, ARIA=%t  \n",
+			rep.Thresholds.MaxDiffRatio, rep.Thresholds.MaxTileDiff, rep.Thresholds.MaxMeanDiff,
+			rep.Thresholds.MinTextOverlap, rep.Thresholds.MaxBoundsDelta, rep.Thresholds.RequireARIA)
+	}
 	fmt.Fprintf(&b, "Summary: %d total, %d passed, %d failed, %d missing\n\n", rep.Summary.Total, rep.Summary.Passed, rep.Summary.Failed, rep.Summary.Missing)
+	if rep.Mode == "batch" {
+		if len(rep.Sections) > 0 {
+			b.WriteString("## Section aggregates\n\n")
+			b.WriteString("| Section | Theme | Total | Passed | Failed | median diff | p90 diff | median tile | median text |\n")
+			b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			for _, s := range rep.Sections {
+				fmt.Fprintf(&b, "| %s | %s | %d | %d | %d | %.4f | %.4f | %.4f | %.2f |\n",
+					s.Section, s.Theme, s.Total, s.Passed, s.Failed, s.MedianDiff, s.P90Diff, s.MedianTile, s.MedianText)
+			}
+			b.WriteString("\n")
+		}
+		failed := make([]Comparison, 0)
+		for _, c := range rep.Comparisons {
+			if !c.Pass {
+				failed = append(failed, c)
+			}
+		}
+		b.WriteString("## Failures\n\n")
+		if len(failed) == 0 {
+			b.WriteString("None. Passing cases keep metrics JSON only; no per-page PNG/meta images are written.\n")
+		} else {
+			b.WriteString("| Section | Theme | Page | diff | tile | mean | text | Reasons | Compare |\n")
+			b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			limit := len(failed)
+			if limit > 40 {
+				limit = 40
+			}
+			for _, c := range failed[:limit] {
+				fmt.Fprintf(&b, "| %s | %s | %s | %.4f | %.4f | %.4f | %.2f | %s | %s |\n",
+					c.Component, c.Theme, c.State, c.Metrics.DiffRatio, c.Metrics.TileDiff, c.Metrics.MeanDiff,
+					c.TextOverlap, escapeCell(strings.Join(c.Reasons, "; ")), c.CompareFile)
+			}
+			if len(failed) > limit {
+				fmt.Fprintf(&b, "\n... %d more failures in metrics.json\n", len(failed)-limit)
+			}
+			b.WriteString("\nSide-by-side images are written only for failed cases under failures/. Passing cases keep metrics JSON only.\n")
+		}
+		return b.String()
+	}
 	if len(rep.Gates) > 0 {
 		b.WriteString("## Gates\n\n")
 		for _, g := range rep.Gates {

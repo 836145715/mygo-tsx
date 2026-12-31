@@ -256,6 +256,71 @@ func ARIADiff(ref, ours []Access) (equal bool, problems []string, boundsDelta fl
 	return true, nil, boundsDelta
 }
 
+// BatchThresholds returns the visual-only page-level gates used by the
+// default full-gallery batch comparison. Limits are calibrated per family
+// around the current accepted envelope (page chrome + doc text differ from
+// the Go reference by design, while preview/chart/layout regressions push
+// pages past p90). Flagged pages are candidates for Tier L3 deep review.
+// ARIA/keyboard semantics are covered by L2 structural assertions, and the
+// cached page baseline metadata predates some ARIA fields.
+func BatchThresholds(section string) Thresholds {
+	switch NormalizeSection(section) {
+	case "headless":
+		return Thresholds{MaxDiffRatio: 0.0525, MaxTileDiff: 0.23, MaxMeanDiff: 0.04, MinTextOverlap: 0.22, MaxBoundsDelta: 1e9}
+	case "uiarc":
+		return Thresholds{MaxDiffRatio: 0.075, MaxTileDiff: 0.23, MaxMeanDiff: 0.055, MinTextOverlap: 0.16, MaxBoundsDelta: 1e9}
+	case "blocks":
+		return Thresholds{MaxDiffRatio: 0.078, MaxTileDiff: 0.28, MaxMeanDiff: 0.05, MinTextOverlap: 0.10, MaxBoundsDelta: 1e9}
+	case "screens":
+		return Thresholds{MaxDiffRatio: 0.08, MaxTileDiff: 0.30, MaxMeanDiff: 0.055, MinTextOverlap: 0.15, MaxBoundsDelta: 1e9}
+	default:
+		return Thresholds{MaxDiffRatio: 0.08, MaxTileDiff: 0.25, MaxMeanDiff: 0.05, MinTextOverlap: 0.10, MaxBoundsDelta: 1e9}
+	}
+}
+
+// CompareVisual evaluates a full-gallery page pair on image metrics and text
+// overlap only (ARIA is intentionally left to structural assertions).
+func CompareVisual(ref, ours Snapshot, th Thresholds) Comparison {
+	c := Comparison{
+		Component: ref.Meta.Component,
+		Theme:     ref.Meta.Theme,
+		State:     ref.Meta.State,
+		RefFile:   ref.Meta.File,
+		OursFile:  ours.Meta.File,
+		Metrics:   ImageDiff(ref.Image, ours.Image),
+		ARIAEqual: true,
+	}
+	c.TextOverlap, c.RefOnlyTexts, c.OursOnlyText = TextOverlap(ref.Meta.Texts, ours.Meta.Texts)
+	if len(c.RefOnlyTexts) > 20 {
+		c.RefOnlyTexts = c.RefOnlyTexts[:20]
+	}
+	if len(c.OursOnlyText) > 20 {
+		c.OursOnlyText = c.OursOnlyText[:20]
+	}
+	if !c.Metrics.SizeMatch {
+		c.Reasons = append(c.Reasons, fmt.Sprintf("size mismatch ref=%dx%d ours=%dx%d", ref.Image.Bounds().Dx(), ref.Image.Bounds().Dy(), ours.Image.Bounds().Dx(), ours.Image.Bounds().Dy()))
+	}
+	if c.Metrics.DiffRatio > th.MaxDiffRatio {
+		c.Reasons = append(c.Reasons, fmt.Sprintf("diffRatio %.4f > %.4f", c.Metrics.DiffRatio, th.MaxDiffRatio))
+	}
+	if c.Metrics.TileDiff > th.MaxTileDiff {
+		c.Reasons = append(c.Reasons, fmt.Sprintf("tileDiff %.4f > %.4f", c.Metrics.TileDiff, th.MaxTileDiff))
+	}
+	if c.Metrics.MeanDiff > th.MaxMeanDiff {
+		c.Reasons = append(c.Reasons, fmt.Sprintf("meanDiff %.4f > %.4f", c.Metrics.MeanDiff, th.MaxMeanDiff))
+	}
+	if c.TextOverlap < th.MinTextOverlap {
+		c.Reasons = append(c.Reasons, fmt.Sprintf("textOverlap %.3f < %.3f", c.TextOverlap, th.MinTextOverlap))
+	}
+	c.Pass = len(c.Reasons) == 0
+	if c.Pass {
+		// Passing cases keep compact metrics only.
+		c.RefOnlyTexts = nil
+		c.OursOnlyText = nil
+	}
+	return c
+}
+
 // Compare evaluates one reference/ours snapshot pair under th.
 func Compare(ref, ours Snapshot, th Thresholds) Comparison {
 	c := Comparison{
