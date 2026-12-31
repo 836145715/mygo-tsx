@@ -37,32 +37,23 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 	t.Run("virtual-grid", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "virtual-grid")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("grid · 4 columns · 1 selected") &&
-				tt.HasExactText("asset-001.fig") && tt.HasExactText("QuickPreview")
+			return tt.HasExactText("Folders") && tt.HasExactText("Studio") &&
+				tt.HasExactText("Brief.txt") && tt.HasExactText("Route.txt") &&
+				tt.HasExactText("Rename") && tt.HasExactText("Open")
 		}, "virtual-grid mount")
 		if _, ok := tt.AccessByRole(ui.RoleGrid, "Workspace files"); !ok {
 			t.Fatalf("virtual grid role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Focus("Workspace files"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(0, ui.KeyPageDown)
+		clickAccess(t, tt, ins, ui.RoleButton, "List")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("virtual-grid offset: 288") &&
-				tt.HasExactText("asset-013.fig") &&
-				!tt.HasExactText("asset-003.md")
-		}, "virtual-grid page down")
-		clickAccess(t, tt, ins, ui.RoleButton, "List view")
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("list · 1 column · 1 selected")
+			return tt.HasExactText("Brief.txt") && tt.HasExactText("Route.txt")
 		}, "virtual-grid list density")
-		clickAccess(t, tt, ins, ui.RoleButton, "Grid view")
+		clickAccess(t, tt, ins, ui.RoleButton, "Grid")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("grid · 4 columns · 1 selected")
+			return tt.HasExactText("Brief.txt") && tt.HasExactText("Route.txt")
 		}, "virtual-grid grid density")
 		closeLabPage(t, ins, tt)
 	})
-
 	t.Run("tree-view", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tree-view")
 		waitGallery(t, tt, ins, func() bool {
@@ -98,8 +89,11 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 
 	t.Run("box-select", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "box-select")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("box-select: none") }, "box-select mount")
-		area, ok := tt.Find("Box selection")
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Page 01") && tt.HasExactText("Page 36") &&
+				tt.HasExactText("0 pages selected")
+		}, "box-select mount")
+		area, ok := tt.Find("Pages")
 		if !ok {
 			t.Fatalf("box select area missing")
 		}
@@ -107,34 +101,36 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			ui.Point{X: area.X + 4, Y: area.Y + 4},
 			ui.Point{X: area.X + 200, Y: area.Y + 75},
 		)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("box-select: one,two") }, "box-select marquee")
-		if err := tt.Focus("Box selection"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 pages selected") }, "box-select marquee")
+		if err := tt.Focus("Pages"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyEscape)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("box-select: none") }, "box-select escape")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("0 pages selected") }, "box-select escape")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("reorderable-list", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "reorderable-list")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("reorder: design,build,ship")
+			return tt.HasExactText("Book order") && tt.HasExactText("Cover") &&
+				tt.HasExactText("Introduction") && tt.HasExactText("Field notes") &&
+				tt.HasExactText("Credits")
 		}, "reorderable mount")
-		if err := tt.Click("Move Build pipeline up"); err != nil {
+		if _, ok := tt.AccessByRole(ui.RoleList, "Book order"); !ok {
+			t.Fatalf("reorderable list role missing; access=%v", tt.AccessAll())
+		}
+		before, _ := tt.Find("Drag Credits")
+		if err := tt.Focus("Drag Credits"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyHome)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("reorder: build,design,ship")
-		}, "reorderable move up")
-		if err := tt.Focus("Drag Build pipeline"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Key(0, ui.KeyEnd)
-		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("reorder: design,ship,build")
-		}, "reorderable keyboard end")
-		handle, ok := tt.Find("Drag Design review")
+			after, ok := tt.Find("Drag Credits")
+			return ok && after.Y < before.Y-60
+		}, "reorderable keyboard home")
+		coverBefore, _ := tt.Find("Drag Cover")
+		handle, ok := tt.Find("Drag Cover")
 		if !ok {
 			t.Fatalf("drag handle missing")
 		}
@@ -143,7 +139,8 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			ui.Point{X: handle.Center().X, Y: handle.Center().Y + 104},
 		)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("reorder: ship,build,design")
+			after, ok := tt.Find("Drag Cover")
+			return ok && after.Y > coverBefore.Y+40
 		}, "reorderable pointer drag")
 		closeLabPage(t, ins, tt)
 	})

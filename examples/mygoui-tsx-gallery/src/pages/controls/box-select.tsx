@@ -1,72 +1,70 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
-import { HeadlessBoxSelect, alpha } from "mygoui-tsx";
+import { HeadlessBoxSelect, alpha, type BoxSelectItem } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-const ITEMS = [
-  { id: "one", label: "One", x: 16, y: 16, w: 80, h: 50 },
-  { id: "two", label: "Two", x: 110, y: 16, w: 80, h: 50 },
-  { id: "three", label: "Three", x: 16, y: 90, w: 80, h: 50 },
-  { id: "four", label: "Four", x: 110, y: 90, w: 80, h: 50 },
-];
+const COLS = 9;
+const ITEMS: BoxSelectItem[] = Array.from({ length: 36 }, (_, i) => {
+  const n = i + 1;
+  const col = i % COLS;
+  const row = Math.floor(i / COLS);
+  return {
+    id: String(n),
+    label: "Page " + String(n).padStart(2, "0"),
+    x: col * 81.78,
+    y: row * 50,
+    w: 75.78,
+    h: 44,
+  };
+});
 
 export default defineControlPage({
-  summary: "Drag a clipped marquee across positioned items with Ctrl/Shift additive selection, Shift+Arrow ranges, Ctrl/Cmd+A and Escape.",
+  summary: "Drag a rectangle across pages. Hold Cmd or Ctrl to add to the selection.",
   code: [
     'import { HeadlessBoxSelect } from "mygoui-tsx";',
     "",
-    '<HeadlessBoxSelect items={items} width={220} height={160} selected={selected} />',
+    '<HeadlessBoxSelect label="Pages" items={pages} width={730} height={194} selected={selected} />',
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<BoxSelectItem[]>", defaultValue: "—", description: "Items positioned with x/y/w/h in container coordinates." },
-    { name: "selected / defaultSelected", type: "Reactive<string[]>", defaultValue: "[]", description: "Selected item ids, controlled or uncontrolled." },
-    { name: "onSelectionChange", type: "(ids) => void", defaultValue: "—", description: "Called as the marquee updates and on release." },
-    { name: "width / height", type: "number", defaultValue: "340 / 190", description: "Container size in DIPs." },
+    { name: "model", type: "*selection.Model[K]", defaultValue: "—", description: "Share the grid's Multiple model." },
+    { name: "Item", type: "(key K, cell ui.Element)", defaultValue: "—", description: "Register each mounted cell inside the renderer." },
+    { name: "Attach", type: "(view ui.Element, paint func(*ui.Painter, ui.Rect))", defaultValue: "—", description: "Bind the viewport and optionally paint the clipped selection rectangle." },
   ],
   keyboard: [
-    { keys: "Arrow keys", description: "Move the active item across the grid." },
-    { keys: "Shift + Arrows", description: "Extend a range selection from the anchor item." },
-    { keys: "Ctrl / Cmd + A", description: "Select every item." },
-    { keys: "Escape", description: "Clear selection." },
-    { keys: "Shift / Ctrl + drag", description: "Add marquee hits to the current selection." },
+    { keys: "Shift + Arrow keys", description: "Extend the native range." },
+    { keys: "Cmd or Ctrl + A", description: "Select all pages." },
+    { keys: "Escape", description: "Cancel the active rectangle." },
   ],
-  accessibility: "Role=listbox surface with role=option items reporting selected; marquee is clipped to the container; range selection via Shift+Arrows.",
-  related: ["Data Grid", "Reorderable List", "Listbox"],
+  accessibility: "The grid exposes the same selected items to keyboard users and assistive technology.",
+  related: ["Virtual list (UIArc)", "Tree view (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
+  const { t } = previewContext(app);
   const selected = signal<string[]>([]);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <HeadlessBoxSelect
-        label="Box selection"
+        label="Pages"
         items={ITEMS}
-        width={220}
-        height={160}
+        width={730}
+        height={194}
         selected={selected}
         style={() => ({
-          radius: 12,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surfaceMuted,
+          radius: 8,
         })}
         itemStyle={(_item, state) => () => ({
           radius: 8,
-          borderWidth: 1,
-          borderColor: state.selected() ? t().accent : t().border,
-          bg: state.selected() ? t().accentSubtle : t().surface,
-          fg: t().foreground,
-          fontSize: 12,
+          align: "center",
+          justify: "center",
+          bg: state.selected() ? alpha(t().accent, 0.24) : t().surfaceHover,
         })}
         marqueeStyle={() => ({
-          borderWidth: 1,
-          borderColor: t().accent,
           bg: alpha(t().accent, 0.16),
           radius: 4,
         })}
       />
-      <Text style={stateStyle}>
-        {() => "box-select: " + (selected.get().length ? selected.get().join(",") : "none")}
+      <Text style={() => ({ fg: t().textSecondary, fontSize: 13 })}>
+        {() => selected.get().length + " pages selected"}
       </Text>
     </Column>
   );

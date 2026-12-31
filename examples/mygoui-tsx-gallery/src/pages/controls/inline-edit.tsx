@@ -4,37 +4,66 @@ import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Edit a value in place with explicit save and cancel actions.",
+  summary: "Click-to-edit text transforming in place into a neutral Foreground-focused input with Enter commit and Escape revert.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcInlineEdit } from "mygoui-tsx";',
     "",
-    'const title = signal("Draft title");',
+    'const title = signal("Edge Gateway v2");',
     "",
     "<UIArcInlineEdit",
-    '  label="Inline title"',
-    "  value={title}",
-    '  editLabel="Edit title"',
+    '  label="Service title"',
+    '  placeholder="Untitled service"',
+    '  variant="title"',
+    "  showActions",
+    '  validate={(v) => (v.trim() === "" ? "Service title cannot be empty." : "")}',
     "/>",
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '""', description: "Committed text value." },
     { name: "editing / defaultEditing", type: "Reactive<boolean> / boolean", defaultValue: "false", description: "Controlled or initial edit mode." },
-    { name: "editLabel / saveLabel / cancelLabel", type: "Reactive<string>", defaultValue: '"Edit" / "Save" / "Cancel"', description: "Labels for the edit, save and cancel actions." },
-    { name: "onSubmit", type: "(value: string) => void", defaultValue: "—", description: "Runs after a save commits the draft." },
+    { name: "variant", type: '"body" | "title"', defaultValue: "body", description: "Body or title typography and minimum height." },
+    { name: "showActions", type: "boolean", defaultValue: "true", description: "Display Check/X quick action buttons while editing." },
+    { name: "validate / error", type: "fn / Reactive<string>", defaultValue: "—", description: "Inline validation error and commit callback." },
   ],
   keyboard: [
-    { keys: "Enter", description: "Save the draft from the inline editor." },
-    { keys: "Tab", description: "Move between editor, Save and Cancel." },
+    { keys: "Enter / Space / F2", description: "Enter edit mode." },
+    { keys: "Enter", description: "Commit draft and exit edit mode." },
+    { keys: "Escape", description: "Discard draft and restore previous value." },
   ],
   accessibility: "The display button is labelled by editLabel; the active editor uses label and exposes Save/Cancel buttons.",
-  related: ["Input", "Field", "Text input (UIArc)"],
+  related: ["Input", "Field", "Text input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const title = signal("Edge Gateway v2");
+    const desc = signal("Click to edit this environment summary in place.");
+    return (
+      <Column style={{ w: "fill", gap: 14, align: "start" }}>
+        <UIArcInlineEdit
+          label="Service title"
+          value={title}
+          placeholder="Untitled service"
+          variant="title"
+          showActions
+          validate={(v: string) =>
+            v.trim() === "" ? "Service title cannot be empty." : ""
+          }
+        />
+        <UIArcInlineEdit
+          label="Service description"
+          value={desc}
+          placeholder="Add a description..."
+        />
+      </Column>
+    );
+  }
+
   const title = signal("Draft title");
   return (
-    <Column style={{ w: "fill", maxW: 340, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcInlineEdit
         label="Inline title"
         value={title}

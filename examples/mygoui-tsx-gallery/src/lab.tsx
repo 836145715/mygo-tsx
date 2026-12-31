@@ -35,7 +35,7 @@ export default function Lab(props: any = {}) {
           bg: t().background,
         })}
       >
-        {page ? page.Preview({ signals, app }) : <Text>unknown page</Text>}
+        {page ? page.Preview({ signals, app, section: uiarcPage !== null ? "uiarc" : "headless" }) : <Text>unknown page</Text>}
       </Column>
     </ThemeProvider>
   );

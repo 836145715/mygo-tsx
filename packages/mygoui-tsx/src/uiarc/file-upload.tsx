@@ -222,7 +222,7 @@ export function UIArcFileUpload(props: UIArcFileUploadProps = {}): unknown {
                 <UIArcIcon name="Check" size={14} tone="success" accessHidden />
               </Box>
             ) : null}
-            {status === "error" ? (
+            {status === "error" && props.onRetry ? (
               <ButtonBase
                 label={"Retry " + item.name}
                 disabled={props.disabled}

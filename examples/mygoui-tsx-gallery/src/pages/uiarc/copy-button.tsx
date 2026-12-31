@@ -1,46 +1,37 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcCopyButton } from "mygoui-tsx";
+import { Column, Row } from "@mygo-tsx/core";
+import { UIArcCopyButton } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Copy a value to the clipboard and confirm with a copied label.",
+  summary: "One-click clipboard trigger that morphs smoothly into a confirmation checkmark and optionally raises a Toast.",
   code: [
     'import { UIArcCopyButton } from "mygoui-tsx";',
     "",
-    "<UIArcCopyButton",
-    '  text="docs.example/guide"',
-    '  onCopy={(text) => console.log("copied", text)}',
-    "/>",
+    '<UIArcCopyButton label="Copy install command" text="go get github.com/Cyenoch/mygoui" />',
+    '<UIArcCopyButton label="" text="sk_live_mygoui_token" />',
   ].join("\n"),
   api: [
-    { name: "text", type: "Reactive<string>", defaultValue: "—", description: "Value handed to the copy callback." },
-    { name: "label / copiedLabel", type: "Reactive<string>", defaultValue: '"Copy" / "Copied"', description: "Action copy before and after copying." },
-    { name: "onCopy", type: "(text: string) => void", defaultValue: "—", description: "Invoked with the text when the action is activated." },
-    { name: "onCopiedChange", type: "(copied: boolean) => void", defaultValue: "—", description: "Observes copied confirmation state." },
+    { name: "label", type: "Reactive<string>", defaultValue: '"Copy"', description: "Idle button text (empty string renders compact icon-only button)." },
+    { name: "text", type: "Reactive<string>", defaultValue: "—", description: "Lazy clipboard text evaluated at click time." },
+    { name: "success / failure", type: "Reactive<string>", defaultValue: '"Copied" / "Copy failed"', description: "Confirmation and failure copy." },
+    { name: "onCopy / onSuccess / onError", type: "callbacks", defaultValue: "—", description: "Observes copy attempts and clipboard result." },
+    { name: "resetAfter", type: "number", defaultValue: "2000", description: "Duration before reverting from Copied state." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Activate the focused copy button." },
+    { keys: "Enter / Space", description: "Write text to clipboard and show confirmation." },
   ],
   accessibility: "The button announces its current label (Copy or Copied) and supports native keyboard activation.",
   related: ["Button", "Action button", "Code block"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const copied = signal("(none)");
+}, (_props: ControlPreviewProps): unknown => {
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcCopyButton text="docs.example/guide" onCopy={(text) => copied.set(text)} />
-        <UIArcButton
-          label="Reset copy"
-          text="Reset copy"
-          variant="ghost"
-          size="small"
-          onClick={() => copied.set("(none)")}
+        <UIArcCopyButton
+          label="Copy install command"
+          text="go get github.com/Cyenoch/mygoui"
         />
+        <UIArcCopyButton label="" text="sk_live_mygoui_token" />
       </Row>
-      <Text style={stateStyle}>{() => "copied: " + copied.get()}</Text>
     </Column>
   );
 });

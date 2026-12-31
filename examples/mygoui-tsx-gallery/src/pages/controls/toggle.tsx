@@ -1,12 +1,13 @@
-import { Column, Text } from "@mygo-tsx/core";
-import { UIArcToggle } from "mygoui-tsx";
+import { Column, Text, signal } from "@mygo-tsx/core";
+import { UIArcIcon, UIArcToggle } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Keep a button pressed until the next activation.",
+  summary: "Keep an action pressed until it is activated again.",
   code: [
     '<UIArcToggle label="Pin note" checked={pinned}>',
+    '  <UIArcIcon name="Pin" size={14} accessHidden />',
     "  <Text>Pin note</Text>",
     "</UIArcToggle>",
   ].join("\n"),
@@ -21,6 +22,18 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { signals, app } = props;
   const { stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const pinned = signal(false);
+    return (
+      <Column style={{ w: "fill", gap: 12, align: "start" }}>
+        <UIArcToggle label="Pin note" checked={pinned} style={{ alignSelf: "start" }}>
+          <UIArcIcon name="Pin" size={14} accessHidden />
+          <Text style={{ noWrap: true, shrink: 0 }}>Pin note</Text>
+        </UIArcToggle>
+      </Column>
+    );
+  }
 
   return (
     <Column style={{ w: "fill", gap: 12, align: "start" }}>

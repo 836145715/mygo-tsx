@@ -55,7 +55,7 @@ export function ControlsPage(props: ControlsPageProps) {
   const filename = () => moduleId() + ".tsx";
   const renderPreview = (id: string) => {
     const module = resolveGalleryPage(activeSection.get(), id);
-    return module ? module.Preview({ signals, app }) : null;
+    return module ? module.Preview({ signals, app, section: activeSection.get() }) : null;
   };
   const metaSection = (title: string, children: unknown) => (
     <Column style={{ w: "fill", minW: 0, gap: 14 }}>

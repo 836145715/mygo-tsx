@@ -1,93 +1,60 @@
 import { Column, Text, signal } from "@mygo-tsx/core";
-import { HeadlessTitleBar } from "mygoui-tsx";
+import { HeadlessTitleBar, UIArcCheckbox } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Render window-like chrome whose controls report minimize, maximize and close intent.",
+  summary: "Compose interactive controls inside a draggable window header. This embedded preview ignores host gestures.",
   code: [
-    'import { HeadlessTitleBar } from "mygoui-tsx";',
+    'import { signal } from "@mygo-tsx/core";',
+    'import { HeadlessTitleBar, UIArcCheckbox } from "mygoui-tsx";',
     "",
-    '<HeadlessTitleBar title="Acme Studio" subtitle="workspace.tsx"',
-    '  onMinimize={onMin} onMaximize={onMax} onClose={onClose} />',
+    "const pinned = signal(false);",
+    "",
+    '<HeadlessTitleBar label="Document tools" showWindowControls={false}>',
+    '  <HeadlessTitleBar leading={<Text style={{ fontWeight: 600 }}>Draft</Text>}',
+    '    trailing={<UIArcCheckbox label="Pinned" checked={pinned} />} />',
+    "</HeadlessTitleBar>",
   ].join("\n"),
   api: [
-    { name: "title / subtitle", type: "Reactive<string>", defaultValue: "—", description: "Window title and optional context line." },
-    { name: "leading / trailing", type: "unknown", defaultValue: "—", description: "Optional slots before and after the title." },
-    { name: "showWindowControls", type: "boolean", defaultValue: "true", description: "Show minimize/maximize/close buttons." },
-    { name: "onMinimize / onMaximize / onClose", type: "() => void", defaultValue: "—", description: "Emit window-control intent to the host." },
+    { name: "options.Label", type: "string", defaultValue: "Title or Title bar", description: "Name the header for assistive technology." },
+    { name: "options.Span", type: "TitleBarSpan", defaultValue: "SpanWindow", description: "Reserve native controls on both edges, the start or the end." },
+    { name: "options.MinHeight", type: "float32", defaultValue: "52", description: "Set the minimum height before zoom and system insets." },
+    { name: "options.LeadingInset", type: "func() float32", defaultValue: "nil", description: "Account for an adjacent sidebar." },
+    { name: "options.Embedded", type: "bool", defaultValue: "false", description: "Ignore window controls, dragging and double-click gestures." },
+    { name: "options.OnDoubleClick", type: "func()", defaultValue: "nil", description: "Override the native double-click action." },
   ],
   keyboard: [
-    { keys: "Tab", description: "Move focus across leading, trailing and window control buttons." },
-    { keys: "Enter / Space", description: "Activate the focused window control button." },
+    { keys: "Tab", description: "Focus the next interactive child." },
+    { keys: "Space", description: "Toggle the pinned state." },
   ],
-  accessibility: "The bar uses the banner role and a named region; each window control is a labelled button (Minimize/Maximize/Close window) and does not touch real OS windows.",
-  related: ["Title bar (UIArc)", "Scaffold (UIArc)", "Workspace"],
+  accessibility: "The header defaults to a banner. Give each child control an accessible name.",
+  related: ["Title bar & Window (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
-  const last = signal("ready");
+  const { t } = previewContext(app);
+  const pinned = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 0, align: "stretch" }}>
       <HeadlessTitleBar
-        label="Editor window title bar"
-        title="Acme Studio"
-        subtitle="workspace.tsx"
-        leading={
-          <Text style={() => ({ fg: t().accent, fontSize: 12, fontWeight: 600, noWrap: true })}>
-            Acme
-          </Text>
-        }
-        trailing={
-          <Text style={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}>Desktop</Text>
-        }
-        onMinimize={() => last.set("minimize")}
-        onMaximize={() => last.set("maximize")}
-        onClose={() => last.set("close")}
+        label="Document tools"
+        showWindowControls={false}
         style={() => ({
           w: "fill",
-          h: 38,
-          minH: 38,
-          px: 10,
-          py: 0,
-          gap: 8,
-          radius: 10,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surfaceMuted,
+          h: 52,
+          minH: 52,
+          px: 16,
+          radius: 12,
+          gap: 10,
+          bg: t().surface,
         })}
-        titleStyle={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 600, noWrap: true })}
-        subtitleStyle={() => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}
-        controlStyle={() => ({
-          w: 26,
-          h: 26,
-          minW: 26,
-          minH: 26,
-          px: 0,
-          py: 0,
-          radius: 6,
-          borderWidth: 0,
-          bg: "#00000000",
-          fg: t().textSecondary,
-          cursor: "pointer",
-          hover: { bg: t().surfaceHover, fg: t().foreground },
-        })}
-        closeControlStyle={() => ({
-          w: 26,
-          h: 26,
-          minW: 26,
-          minH: 26,
-          px: 0,
-          py: 0,
-          radius: 6,
-          borderWidth: 0,
-          bg: "#00000000",
-          fg: t().textSecondary,
-          cursor: "pointer",
-          hover: { bg: t().danger, fg: t().accentForeground },
-        })}
+        leading={
+          <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 600, noWrap: true })}>
+            Draft
+          </Text>
+        }
+        trailing={<UIArcCheckbox label="Pinned" checked={pinned} />}
       />
-      <Text style={stateStyle}>{() => "titlebar: " + last.get()}</Text>
     </Column>
   );
 });

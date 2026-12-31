@@ -19,6 +19,8 @@ export interface HeadlessNavigationSplitViewProps {
   sidebarWidth?: number;
   sidebarOpen?: Reactive<boolean>;
   defaultSidebarOpen?: boolean;
+  /** Hide the sidebar header row (title + collapse button) while keeping its accessible label. */
+  hideSidebarHeader?: boolean;
   onSidebarOpenChange?: (open: boolean) => void;
   collapseLabel?: Reactive<string>;
   expandLabel?: Reactive<string>;
@@ -157,6 +159,7 @@ export function HeadlessNavigationSplitView(
     >
       <Show when={sidebarOpen}>
         <Column role="navigation" label={sidebarLabel} style={sidebarStyle}>
+          <Show when={() => props.hideSidebarHeader !== true}>
           <Row style={mergeStyle((): StyleSpec => ({ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }), props.sidebarHeaderStyle)}>
             <Text style={props.sidebarTitleStyle}>{sidebarLabel}</Text>
             <ButtonBase
@@ -168,6 +171,7 @@ export function HeadlessNavigationSplitView(
               <Text style={{ noWrap: true }}>«</Text>
             </ButtonBase>
           </Row>
+          </Show>
           <For each={() => items()} key={(item: NavigationSplitItem) => item.id}>
             {(item: NavigationSplitItem) => (
               <ButtonBase

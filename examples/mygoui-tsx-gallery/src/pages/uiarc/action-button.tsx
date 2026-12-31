@@ -1,53 +1,56 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcActionButton } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcActionButton, UIArcCheckbox } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Run an action with a button that includes a leading icon.",
+  summary: "Async-aware button with explicit Idle/Loading/Success/Error state machine, re-entry lock, and auto-reset.",
   code: [
     'import { UIArcActionButton } from "mygoui-tsx";',
     "",
-    '<UIArcActionButton icon="RotateCcw" label="Refresh" text="Refresh" variant="secondary" />',
-    '<UIArcActionButton icon="Save" label="Save" text="Save" variant="primary" />',
+    "<UIArcActionButton",
+    '  label="Publish release"',
+    "  variant=\"primary\"",
+    "  action={async () => publishRelease()}",
+    '  loadingLabel="Publishing..."',
+    '  successLabel="Published"',
+    '  errorLabel="Retry failed"',
+    "/>",
   ].join("\n"),
   api: [
-    { name: "icon", type: "UIArcIconName", defaultValue: "—", description: "Inline SVG icon rendered before the label." },
-    { name: "iconOnly", type: "boolean", defaultValue: "false", description: "Hide the text and keep label for accessibility." },
-    { name: "variant / size", type: "ButtonVariant / LooseSize", defaultValue: "primary / medium", description: "Shared UIArcButton styling options." },
-    { name: "loading", type: "Reactive<boolean>", defaultValue: "false", description: "Disables activation and shows the spinner." },
+    { name: "action", type: "() => Promise<void> | void", defaultValue: "—", description: "Async callback driving Idle/Loading/Success/Error." },
+    { name: "phase", type: "Reactive<ActionPhase>", defaultValue: "idle", description: "Optional external state machine signal." },
+    { name: "loadingLabel / successLabel / errorLabel", type: "Reactive<string>", defaultValue: '— / "Done" / "Failed"', description: "Copy for each phase." },
+    { name: "resetAfter", type: "number", defaultValue: "2200", description: "Auto-reset delay after completion (<=0 disables)." },
+    { name: "minWidth", type: "number", defaultValue: "120", description: "Stable minimum width preventing layout jitter." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Activate the focused action." },
+    { keys: "Enter / Space", description: "Trigger async callback when idle." },
   ],
-  accessibility: "The label names the action; icons are decorative and hidden from assistive technology.",
+  accessibility: "The label names the current phase action; icons are decorative and hidden from assistive technology.",
   related: ["Button", "Button group", "Copy button"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const refreshes = signal(0);
-  const saved = signal(false);
+}, (_props: ControlPreviewProps): unknown => {
+  const shouldFail = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
         <UIArcActionButton
-          icon="RotateCcw"
-          label="Refresh"
-          text="Refresh"
-          variant="secondary"
-          onClick={() => refreshes.set(refreshes.get() + 1)}
-        />
-        <UIArcActionButton
-          icon="Save"
-          label="Save"
-          text="Save"
+          label="Publish release"
+          text="Publish release"
           variant="primary"
-          onClick={() => saved.set(true)}
+          action={() =>
+            new Promise<void>((resolve, reject) => {
+              setTimeout(() => {
+                if (shouldFail.get()) reject(new Error("upstream timeout"));
+                else resolve();
+              }, 350);
+            })
+          }
+          loadingLabel="Publishing..."
+          successLabel="Published"
+          errorLabel="Retry failed"
         />
+        <UIArcCheckbox label="Simulate error" checked={shouldFail} />
       </Row>
-      <Text style={stateStyle}>
-        {() => "refreshes: " + refreshes.get() + " / saved: " + (saved.get() ? "yes" : "no")}
-      </Text>
     </Column>
   );
 });

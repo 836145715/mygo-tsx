@@ -4921,6 +4921,10 @@ export interface HeadlessScrubInputProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   format?: (value: number) => string;
+  handle?: unknown;
+  unit?: string;
+  overlay?: unknown;
+  onScrubbingChange?: (scrubbing: boolean) => void;
   onChange?: (value: number) => void;
 }
 
@@ -5549,6 +5553,7 @@ export interface UIArcRadioCardsProps
 export type UIArcConfirmPhase = "idle" | "confirming" | "pending" | "done" | "error";
 export interface UIArcConfirmMorphProps extends HeadlessConfirmMorphProps {
   prompt?: Reactive<string>;
+  icon?: UIArcIconName;
   destructive?: boolean;
   size?: LooseSize;
   pendingLabel?: Reactive<string>;
@@ -6698,6 +6703,10 @@ export interface ReorderableListProps {
   defaultOrder?: string[];
   onReorder?: (ids: string[], items: ReorderableItem[]) => void;
   onReorderRows?: (rows: number[], to: number) => void;
+  selected?: Reactive<string>;
+  defaultSelected?: string;
+  onSelectedChange?: (id: string) => void;
+  showMoveButtons?: boolean;
   showPosition?: boolean;
   positionStyle?: StyleSpec | (() => StyleSpec);
   showDividers?: boolean;
@@ -6715,14 +6724,14 @@ export interface ReorderableListProps {
   rowStyle?: (
     item: ReorderableItem,
     index: number,
-    state: { dragging: () => boolean; dropTarget: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
   handleStyle?:
     | StyleSpec
     | (() => StyleSpec)
     | ((
         item: ReorderableItem,
-        state: { dragging: () => boolean; dropTarget: () => boolean }
+        state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
       ) => StyleSpec | (() => StyleSpec));
   buttonStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
@@ -7179,6 +7188,7 @@ export interface HeadlessNavigationSplitViewProps {
   sidebarWidth?: number;
   sidebarOpen?: Reactive<boolean>;
   defaultSidebarOpen?: boolean;
+  hideSidebarHeader?: boolean;
   onSidebarOpenChange?: (open: boolean) => void;
   collapseLabel?: Reactive<string>;
   expandLabel?: Reactive<string>;

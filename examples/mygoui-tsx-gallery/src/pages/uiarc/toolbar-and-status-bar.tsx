@@ -1,78 +1,114 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
+import { Box, Column, Row, Text, signal } from "@mygo-tsx/core";
 import {
+  UIArcBadge,
   UIArcButton,
   UIArcStatusBar,
   UIArcToolbarBar,
-  type StatusBarItem,
 } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Frame commands in a desktop toolbar above a tonal status bar with live state segments.",
+  summary: "Keyboard FocusGroup Toolbar that preserves button borders, paired with bottom StatusBar, Separator, and ZStack.",
   code: [
-    'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcToolbarBar, UIArcStatusBar, UIArcButton } from "mygoui-tsx";',
+    'import { UIArcToolbarBar, UIArcStatusBar, UIArcButton, UIArcBadge } from "mygoui-tsx";',
     "",
-    'const status = signal("Ready");',
-    "",
-    '<UIArcToolbarBar leading={<UIArcButton label="Save" text="Save" onClick={save} />} />',
-    '<UIArcStatusBar items={[{ id: "state", label: status.get(), tone: "accent" }]} />',
+    '<UIArcToolbarBar label="Demo toolbar">',
+    '  <UIArcButton label="New file" text="New file" size="small" variant="primary" />',
+    '  <UIArcButton label="Format" text="Format" size="small" variant="secondary" />',
+    '  <UIArcBadge text="Ready" />',
+    "</UIArcToolbarBar>",
+    '<UIArcStatusBar label="Demo status">',
+    '  <Text>main*</Text><Text>UTF-8</Text><Text>Ln 42, Col 8</Text>',
+    "</UIArcStatusBar>",
   ].join("\n"),
   api: [
-    { name: "UIArcToolbarBar leading/trailing", type: "unknown", defaultValue: "—", description: "Command slots around the wrapped action area." },
-    { name: "UIArcToolbarBar children", type: "unknown", defaultValue: "—", description: "Main toolbar content." },
-    { name: "UIArcStatusBar items", type: "Reactive<StatusBarItem[]>", defaultValue: "[]", description: "Status segments with tone (neutral, accent, success, warning, danger)." },
-    { name: "UIArcStatusBar label/leading/trailing", type: "Reactive<string> / unknown", defaultValue: '"Status bar" / —', description: "Status region name and edge slots." },
+    { name: "UIArcToolbarBar", type: "Toolbar", defaultValue: "—", description: "Keyboard FocusGroup toolbar with border-preserving buttons." },
+    { name: "UIArcStatusBar", type: "StatusBar", defaultValue: "—", description: "Tabular-nums role=status footer strip." },
+    { name: "label / children", type: "Reactive<string> / unknown", defaultValue: "—", description: "Accessible region name and arbitrary toolbar/status content." },
   ],
   keyboard: [
-    { keys: "Tab", description: "Move focus across toolbar commands." },
+    { keys: "Arrow keys", description: "Move focus between toolbar buttons." },
     { keys: "Enter / Space", description: "Activate the focused toolbar button." },
   ],
-  accessibility: "The toolbar is a named role=toolbar region with wrapped commands; the status bar is a named role=status strip whose segments combine a tonal dot and text label.",
+  accessibility: "Toolbar and status bar are named role=toolbar and role=status regions; content is keyboard reachable.",
   related: ["Toolbar", "Scaffold", "Blocks & Chrome"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
-  const status = signal("Ready");
-  const saves = signal(0);
-  const statusItems = (): StatusBarItem[] => [
-    { id: "branch", label: "main", tone: "accent" },
-    { id: "state", label: status.get(), tone: "success" },
-    { id: "saves", label: saves.get() + " saves", tone: "neutral" },
-  ];
+  const { t } = previewContext(app);
+  const ready = signal("Ready");
   return (
-    <Column style={{ w: "fill", maxW: 600, gap: 10, align: "start" }}>
-      <UIArcToolbarBar
-        label="Workspace commands"
-        leading={
-          <UIArcButton
-            label="Save workspace"
-            text="Save"
-            variant="primary"
-            size="small"
-            onClick={() => {
-              saves.set(saves.get() + 1);
-              status.set("Saved");
-            }}
-          />
-        }
-        trailing={
-          <UIArcButton
-            label="Refresh preview"
-            text="Refresh"
-            variant="ghost"
-            size="small"
-            onClick={() => status.set("Refreshed")}
-          />
-        }
+    <Column style={{ w: "fill", gap: 0, align: "stretch" }}>
+      <Column
+        style={() => ({
+          w: "fill",
+          radius: 14,
+          borderWidth: 1,
+          overflow: "clip",
+          borderColor: t().border,
+          bg: t().surface,
+        })}
       >
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-          {() => "Status: " + status.get()}
-        </Text>
-      </UIArcToolbarBar>
-      <UIArcStatusBar label="Editor status" items={statusItems} />
-      <Text style={stateStyle}>{() => "toolbar: " + status.get() + " / " + saves.get() + " saves"}</Text>
+        <UIArcToolbarBar label="Demo toolbar">
+          <UIArcButton
+            label="New file"
+            text="New file"
+            size="small"
+            variant="primary"
+          />
+          <UIArcButton
+            label="Format"
+            text="Format"
+            size="small"
+            variant="secondary"
+          />
+          <Box style={{ grow: 1, minW: 0 }} />
+          <UIArcBadge text={() => ready.get()} />
+        </UIArcToolbarBar>
+        <Box style={{ p: 20 }}>
+          <Box
+            style={() => ({
+              p: 16,
+              px: 20,
+              radius: 12,
+              bg: t().surfaceMuted,
+            })}
+          >
+            <Text style={() => ({ fontSize: 12, fg: t().foreground })}>
+              ZStack base layer
+            </Text>
+          </Box>
+        </Box>
+        <UIArcStatusBar label="Demo status">
+          <Row
+            style={{
+              direction: "horizontal",
+              align: "center",
+              gap: 8,
+              w: "fill",
+              minW: 0,
+            }}
+          >
+            <Text style={() => ({ fontSize: 12, fontWeight: 500, fg: t().foreground })}>
+              main*
+            </Text>
+            <Box
+              style={() => ({
+                w: 1,
+                h: 12,
+                minW: 1,
+                shrink: 0,
+                bg: t().border,
+              })}
+            />
+            <Text style={() => ({ fontSize: 12, fg: t().textMuted })}>UTF-8</Text>
+            <Box style={{ grow: 1 }} />
+            <Text style={() => ({ fontSize: 12, fg: t().textMuted })}>
+              Ln 42, Col 8
+            </Text>
+          </Row>
+        </UIArcStatusBar>
+      </Column>
     </Column>
   );
 });

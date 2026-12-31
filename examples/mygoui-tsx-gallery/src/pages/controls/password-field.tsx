@@ -4,34 +4,50 @@ import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Reveal or mask a password with a linked toggle.",
+  summary: "Masked credential field with integrated inline visibility toggle inside a single flex shell.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcPasswordField } from "mygoui-tsx";',
     "",
-    'const secret = signal("hunter2");',
+    'const secret = signal("mygoui-secret-2026");',
     "const revealed = signal(false);",
     "",
-    '<UIArcPasswordField label="Password" value={secret} revealed={revealed} />',
+    '<UIArcPasswordField label="Password" placeholder="Enter password" value={secret} revealed={revealed} />',
   ].join("\n"),
   api: [
     { name: "value", type: "Reactive<string>", defaultValue: "uncontrolled", description: "Stores the password text." },
     { name: "revealed", type: "Reactive<boolean>", defaultValue: "false", description: "Controls whether bullets or plain text show." },
-    { name: "toggleLabel", type: "Reactive<string>", defaultValue: "Show/Hide password", description: "Names the reveal toggle." },
+    { name: "toggleLabel", type: "Reactive<string>", defaultValue: '"Show password"', description: "Names the reveal toggle." },
     { name: "toggle", type: "(revealed) => unknown", defaultValue: "text button", description: "Replace the toggle content (UIArc uses an eye icon)." },
   ],
   keyboard: [
-    { keys: "Space / Enter", description: "Activate the focused reveal toggle." },
+    { keys: "Tab", description: "Move focus between the text input and reveal toggle." },
   ],
   accessibility: "The native password flag hides bullets from copy/cut and assistive technology until revealed; the toggle announces aria-expanded.",
-  related: ["Input", "Field", "Password input (UIArc)"],
+  related: ["Text input", "Field", "OTP input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const secret = signal("mygoui-secret-2026");
+    const revealed = signal(false);
+    return (
+      <Column style={{ w: "fill", gap: 10, align: "start" }}>
+        <UIArcPasswordField
+          label="Password"
+          placeholder="Enter password"
+          value={secret}
+          revealed={revealed}
+        />
+      </Column>
+    );
+  }
+
   const secret = signal("hunter2");
   const revealed = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcPasswordField
         label="Password"
         placeholder="Enter password"

@@ -1,118 +1,172 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
-import { HeadlessNavigationSplitView } from "mygoui-tsx";
+import { ButtonBase, Column, Text, signal } from "@mygo-tsx/core";
+import {
+  HeadlessNavigationSplitView,
+  UIArcCheckbox,
+  UIArcInput,
+  UIArcShortcutRecorder,
+  type NavigationSplitItem,
+} from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
-const ITEMS = [
-  { id: "inbox", label: "Inbox", content: "12 unread conversations waiting for triage." },
-  { id: "reports", label: "Reports", content: "Weekly metrics, retention and revenue summaries." },
-  { id: "settings", label: "Settings", content: "Workspace identity, members and integrations." },
+const ITEMS: NavigationSplitItem[] = [
+  { id: "General", label: "General" },
+  { id: "Keyboard", label: "Keyboard" },
 ];
 
 export default defineControlPage({
-  summary: "Pick items in a collapsible sidebar and render their detail pane.",
+  summary: "Edit a workspace name, switch appearance and record a shortcut. Settings sections move into a drawer on narrow screens.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { HeadlessNavigationSplitView } from "mygoui-tsx";',
     "",
-    'const value = signal("inbox");',
+    'const page = signal("General");',
     "",
-    '<HeadlessNavigationSplitView items={items} value={value} sidebarOpen={sidebarOpen} />',
+    "<HeadlessNavigationSplitView",
+    '  label="Settings" sidebarLabel="Settings sections"',
+    '  items={[{ id: "General", label: "General" }, { id: "Keyboard", label: "Keyboard" }]}',
+    "  value={page} sidebarWidth={144}",
+    "  renderDetail={(item) => (item.id === \"General\" ? <GeneralSettings /> : <KeyboardSettings />)}",
+    "/>",
   ].join("\n"),
   api: [
-    { name: "items", type: "Reactive<NavigationSplitItem[]>", defaultValue: "—", description: "Sidebar entries with optional content for the detail pane." },
-    { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "first item", description: "Selected item id." },
-    { name: "detail / renderDetail", type: "unknown / (item) => unknown", defaultValue: "item content", description: "Custom detail pane content." },
-    { name: "sidebarOpen / onSidebarOpenChange", type: "Reactive<boolean> / (open) => void", defaultValue: "true", description: "Controlled sidebar collapse state." },
+    { name: "options.Pane", type: "PaneOptions", defaultValue: "{}", description: "Control sidebar sizing, collapse and divider appearance." },
+    { name: "options.CompactWidth", type: "float32", defaultValue: "760", description: "Switch to a drawer below this width. Negative keeps the split." },
+    { name: "options.CompactDrawer", type: "*ui.Signal[bool]", defaultValue: "nil", description: "Control the compact drawer directly." },
+    { name: "options.TitleBar", type: "func(func() float32)", defaultValue: "nil", description: "Receive the visible leading width for title bar clearance." },
+    { name: "sidebar, detail", type: "func()", defaultValue: "—", description: "Build navigation and retained detail content." },
   ],
   keyboard: [
-    { keys: "Tab", description: "Move between sidebar items and the collapse toggle." },
-    { keys: "Enter / Space", description: "Select the focused item or toggle the sidebar." },
+    { keys: "Left or Right", description: "Move the focused divider by 10 DIPs." },
+    { keys: "Enter or Space", description: "Activate the focused button or checkbox." },
+    { keys: "Escape", description: "Dismiss the compact navigation drawer." },
   ],
-  accessibility: "The sidebar is a named navigation landmark with selected item state; the collapse/expand buttons are named Collapse/Expand sidebar and the detail pane title follows the selection.",
-  related: ["Sidebar", "Split Pane", "Scaffold (UIArc)"],
+  accessibility: "The compact drawer uses modal focus handling.",
+  related: ["Scaffold (UIArc)", "Split pane (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { t, stateStyle } = previewContext(app);
-  const value = signal("inbox");
-  const sidebarOpen = signal(true);
+  const { t } = previewContext(app);
+  const value = signal("General");
+  const name = signal("Studio");
+  const dark = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 0, align: "stretch" }}>
       <HeadlessNavigationSplitView
-        label="Mail split view"
-        sidebarLabel="Mailboxes"
+        label="Settings"
+        sidebarLabel="Settings sections"
         items={ITEMS}
         value={value}
-        sidebarOpen={sidebarOpen}
-        sidebarWidth={150}
+        sidebarWidth={144}
+        hideSidebarHeader
         style={() => ({
           w: "fill",
-          minH: 170,
-          p: 8,
-          gap: 8,
+          h: 226,
+          minH: 226,
           radius: 12,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surfaceMuted,
-        })}
-        sidebarStyle={() => ({
-          w: 150,
-          minW: 0,
-          shrink: 0,
-          p: 6,
-          gap: 4,
-          radius: 8,
-          borderWidth: 1,
-          borderColor: t().border,
+          overflow: "clip",
           bg: t().surface,
+          gap: 0,
         })}
-        sidebarHeaderStyle={() => ({ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 })}
-        sidebarTitleStyle={() => ({ fg: t().textMuted, fontSize: 11, fontWeight: 600, noWrap: true, grow: 1 })}
-        toggleStyle={() => ({
-          w: 24,
-          h: 24,
-          minW: 24,
-          minH: 24,
-          px: 0,
-          py: 0,
-          radius: 6,
-          borderWidth: 0,
-          bg: "#00000000",
-          fg: t().textSecondary,
-          cursor: "pointer",
-          hover: { bg: t().surfaceHover },
-        })}
+        sidebarStyle={() => ({ w: 144, shrink: 0, p: 8, gap: 4, align: "start" })}
+        sidebarHeaderStyle={() => ({ h: 0, minH: 0, gap: 0, overflow: "clip" })}
         itemStyle={() => ({
           direction: "horizontal",
           align: "center",
-          gap: 8,
           w: "fill",
-          minW: 0,
           px: 8,
-          py: 6,
+          py: 9,
           radius: 7,
-          borderWidth: 0,
           bg: "#00000000",
           fg: t().textSecondary,
           fontSize: 13,
           cursor: "pointer",
           hover: { bg: t().surfaceHover },
-          checked: { bg: t().accentSubtle, fg: t().foreground },
         })}
+        activeItemStyle={() => ({ bg: t().accentSubtle, fg: t().foreground })}
         itemLabelStyle={() => ({ fg: t().foreground, fontSize: 13, noWrap: true })}
-        detailStyle={() => ({ grow: 1, w: "fill", minW: 0, p: 10, gap: 6, radius: 8, borderWidth: 1, borderColor: t().borderSubtle, bg: t().background })}
+        detailStyle={() => ({ grow: 1, w: "fill", minW: 0, p: 14, gap: 10, align: "start" })}
         detailHeaderStyle={() => ({ direction: "horizontal", align: "center", gap: 8, w: "fill", minW: 0 })}
-        detailTitleStyle={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 600, noWrap: true })}
-        emptyStyle={() => ({ fg: t().textSecondary, fontSize: 12, lineHeight: 1.4, noWrap: false })}
+        detailTitleStyle={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 600, noWrap: true })}
+        detailBodyStyle={() => ({ w: "fill", minW: 0, gap: 8 })}
+        renderDetail={(item) => {
+          if (!item) return null;
+          if (item.id === "Keyboard") {
+            return (
+              <Column style={{ w: "fill", minW: 0, gap: 8, align: "start" }}>
+                <Text style={() => ({ fg: t().foreground, fontSize: 13, noWrap: true })}>
+                  Toggle appearance
+                </Text>
+                <UIArcShortcutRecorder label="Appearance shortcut" value="Ctrl+Shift+D" />
+                <ButtonBase
+                  label="Reset shortcut"
+                  style={() => ({
+                    direction: "horizontal",
+                    align: "center",
+                    alignSelf: "start",
+                    px: 12,
+                    py: 7,
+                    radius: 7,
+                    bg: "#00000000",
+                    fg: t().foreground,
+                    fontSize: 13,
+                    cursor: "pointer",
+                    hover: { bg: t().surfaceHover },
+                  })}
+                >
+                  <Text style={{ noWrap: true, fontSize: 13 }}>Reset shortcut</Text>
+                </ButtonBase>
+              </Column>
+            );
+          }
+          return (
+            <Column
+              role="form"
+              label="Workspace settings"
+              style={{ w: "fill", minW: 0, gap: 8, align: "start" }}
+            >
+              <Column style={{ w: "fill", minW: 0, gap: 5 }}>
+                <Text style={() => ({ fg: t().foreground, fontSize: 13, fontWeight: 500, noWrap: true })}>
+                  Workspace name
+                </Text>
+                <UIArcInput
+                  label="Workspace name"
+                  value={name}
+                  style={() => ({
+                    w: "fill",
+                    h: 32,
+                    minH: 32,
+                    px: 8,
+                    radius: 7,
+                    bg: t().surfaceHover,
+                    borderWidth: 0,
+                    fg: t().foreground,
+                    fontSize: 13,
+                  })}
+                />
+              </Column>
+              <UIArcCheckbox label="Dark appearance" checked={dark} />
+              <ButtonBase
+                label="Apply"
+                style={() => ({
+                  direction: "horizontal",
+                  align: "center",
+                  alignSelf: "start",
+                  px: 12,
+                  py: 7,
+                  radius: 7,
+                  bg: t().surfacePressed,
+                  fg: t().foreground,
+                  fontSize: 13,
+                  cursor: "pointer",
+                  hover: { bg: t().surfaceHover },
+                })}
+              >
+                <Text style={{ noWrap: true, fontSize: 13 }}>Apply</Text>
+              </ButtonBase>
+            </Column>
+          );
+        }}
       />
-      <Text style={stateStyle}>
-        {() =>
-          "split-view: " +
-          value.get() +
-          " / sidebar " +
-          (sidebarOpen.get() ? "open" : "closed")
-        }
-      </Text>
     </Column>
   );
 });

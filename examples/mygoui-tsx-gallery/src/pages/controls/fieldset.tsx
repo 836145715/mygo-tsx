@@ -1,5 +1,5 @@
 import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcField, UIArcFieldset } from "mygoui-tsx";
+import { UIArcFieldset, UIArcInput } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
@@ -7,49 +7,75 @@ export default defineControlPage({
   summary: "Give related fields a shared legend.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
-    'import { UIArcField, UIArcFieldset } from "mygoui-tsx";',
+    'import { UIArcFieldset, UIArcInput } from "mygoui-tsx";',
     "",
-    'const city = signal("Lisbon");',
-    'const postal = signal("1100");',
+    'const city = signal("");',
+    'const postal = signal("");',
     "",
-    '<UIArcFieldset legend="Billing address">',
-    '  <UIArcField label="City" value={city} />',
-    '  <UIArcField label="Postal code" value={postal} />',
+    '<UIArcFieldset legend="Shipping address">',
+    '  <Row style={{ direction: "horizontal", gap: 10, wrap: true }}>',
+    '    <Column style={{ basis: 140, grow: 1, gap: 5 }}>',
+    '      <Text style={{ fontSize: 13, fontWeight: 500 }}>City</Text>',
+    '      <UIArcInput label="City" value={city} />',
+    "    </Column>",
+    '    <Column style={{ basis: 140, grow: 1, gap: 5 }}>',
+    '      <Text style={{ fontSize: 13, fontWeight: 500 }}>Postal code</Text>',
+    '      <UIArcInput label="Postal code" value={postal} />',
+    "    </Column>",
+    "  </Row>",
     "</UIArcFieldset>",
   ].join("\n"),
   api: [
-    { name: "legend", type: "Reactive<string>", defaultValue: "—", description: "Visible legend and accessible group name." },
-    { name: "children", type: "unknown", defaultValue: "—", description: "Related fields composed inside the group." },
-    { name: "legendStyle", type: "StyleSpec", defaultValue: "token style", description: "Override legend typography." },
+    { name: "legend", type: "string", defaultValue: "—", description: "Names the collection." },
   ],
-  keyboard: [
-    { keys: "Tab", description: "Move focus through the fields in the set." },
-  ],
-  accessibility: "The fieldset is a named group carrying the legend; label each field independently.",
-  related: ["Field", "Form", "Form & Field (UIArc)"],
+  keyboard: [],
+  accessibility: "Label each field independently of the legend.",
+  related: ["Form & Field (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
-  const { stateStyle } = previewContext(app);
-  const city = signal("Lisbon");
-  const postal = signal("1100");
+  const { t } = previewContext(app);
+  const city = signal("");
+  const postal = signal("");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
-      <UIArcFieldset legend="Billing address" style={{ w: "fill" }}>
-        <UIArcField label="City" value={city} placeholder="City" />
-        <UIArcField label="Postal code" value={postal} placeholder="Postal code" />
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <UIArcFieldset legend="Shipping address" style={{ w: "fill", maxW: 400, gap: 6 }}>
+        <Row style={{ direction: "horizontal", gap: 10, wrap: true, w: "fill", minW: 0 }}>
+          <Column style={{ basis: 140, grow: 1, minW: 0, gap: 5 }}>
+            <Text style={{ fontSize: 13, fontWeight: 500 }}>City</Text>
+            <UIArcInput
+              label="City"
+              value={city}
+              style={() => ({
+                h: 38,
+                minH: 38,
+                px: 11,
+                radius: 9,
+                bg: t().surface,
+                borderWidth: 1,
+                borderColor: t().border,
+                focused: { borderColor: t().accent },
+              })}
+            />
+          </Column>
+          <Column style={{ basis: 140, grow: 1, minW: 0, gap: 5 }}>
+            <Text style={{ fontSize: 13, fontWeight: 500 }}>Postal code</Text>
+            <UIArcInput
+              label="Postal code"
+              value={postal}
+              style={() => ({
+                h: 38,
+                minH: 38,
+                px: 11,
+                radius: 9,
+                bg: t().surface,
+                borderWidth: 1,
+                borderColor: t().border,
+                focused: { borderColor: t().accent },
+              })}
+            />
+          </Column>
+        </Row>
       </UIArcFieldset>
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton
-          label="Clear city"
-          text="Clear city"
-          variant="ghost"
-          size="small"
-          onClick={() => city.set("")}
-        />
-        <Text style={stateStyle}>
-          {() => "fieldset: " + (city.get() || "(empty)") + " / " + postal.get()}
-        </Text>
-      </Row>
     </Column>
   );
 });

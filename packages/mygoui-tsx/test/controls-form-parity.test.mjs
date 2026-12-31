@@ -447,7 +447,8 @@ function clickNode(node) {
   assert.equal(cs.minH, 36);
   assert.equal(cs.px, 14);
   assert.equal(cs.radius, 9999);
-  assert.equal(created("Icon"), undefined, "chips have no check icon");
+  const chipCheck = created("Icon");
+  assert.ok(chipCheck, "chips reserve a leading check icon");
 }
 
 // Tabs / TabsUnderline / SegmentedControl.

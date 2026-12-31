@@ -1,13 +1,13 @@
-import { Column, Text } from "@mygo-tsx/core";
+import { Column, Text, signal } from "@mygo-tsx/core";
 import { UIArcCheckboxGroup } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "./types";
 import { previewContext } from "./preview-context";
 
 export default defineControlPage({
-  summary: "Select individual items or change all visible items together.",
+  summary: "Select individual folders or change every enabled folder with one checkbox.",
   code: [
     '<UIArcCheckboxGroup',
-    '  label="Backup" parentLabel="All files"',
+    '  label="Offline access" parentLabel="All folders"',
     '  items={["Photos", "Videos", "Documents"].map(v => ({ value: v, label: v }))}',
     "  value={selected}",
     "/>",
@@ -19,7 +19,7 @@ export default defineControlPage({
     { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Provides the role=group accessible name." },
     { name: "indent", type: "number", defaultValue: "18", description: "Left indent of the item column." },
   ],
-  keyboard: [{ keys: "Space / Enter", description: "Toggle the focused checkbox." }],
+  keyboard: [{ keys: "Space", description: "Toggle the focused checkbox." }],
   accessibility: "Parent reports a mixed state for partial selection.",
   related: ["Checkbox", "Toggle Group", "Toolbar"],
 }, (props: ControlPreviewProps): unknown => {
@@ -31,6 +31,21 @@ export default defineControlPage({
     { value: "Videos", label: "Videos" },
     { value: "Documents", label: "Documents" },
   ];
+  if (props.section === "uiarc") {
+    const selected = signal<string[]>(["Photos"]);
+    return (
+      <Column style={{ w: "fill", gap: 12, align: "start" }}>
+        <UIArcCheckboxGroup
+          label="Offline access"
+          parentLabel="All folders"
+          items={items}
+          value={selected}
+          style={() => ({ gap: 2 })}
+        />
+      </Column>
+    );
+  }
+
   return (
     <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcCheckboxGroup

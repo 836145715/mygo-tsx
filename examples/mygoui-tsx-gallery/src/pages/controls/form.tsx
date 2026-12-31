@@ -10,10 +10,9 @@ export default defineControlPage({
     'import { UIArcField, UIArcForm } from "mygoui-tsx";',
     "",
     'const email = signal("");',
-    'const status = signal("");',
     "",
-    "<UIArcForm label=\"Email check\" submitLabel=\"Check email\" onSubmit={check} status={status}>",
-    '  <UIArcField label="Contact email" value={email} />',
+    '<UIArcForm label="Email check" submitLabel="Check email" onSubmit={check}>',
+    '  <UIArcField label="Email" value={email} />',
     "</UIArcForm>",
   ].join("\n"),
   api: [
@@ -21,18 +20,38 @@ export default defineControlPage({
     { name: "submitLabel", type: "Reactive<string>", defaultValue: '"Submit"', description: "Caption of the primary submit button." },
     { name: "onSubmit", type: "() => void", defaultValue: "—", description: "Runs when the submit action activates." },
     { name: "status", type: "Reactive<string>", defaultValue: "—", description: "Readable outcome shown with status/alert role." },
-    { name: "statusRole", type: '"status" | "alert"', defaultValue: "status", description: "Announcement semantics for the status line." },
     { name: "submit", type: "(fire, label) => unknown", defaultValue: "UIArcButton", description: "Replace the submit control." },
   ],
   keyboard: [
-    { keys: "Enter / Space", description: "Activate the focused submit button." },
-    { keys: "Tab", description: "Move between fields and the submit action." },
+    { keys: "Enter", description: "Submit from the example editor." },
   ],
   accessibility: "The form is a named form region; errors use role=alert and the outcome uses live status semantics.",
-  related: ["Field", "Fieldset", "Bound form (UIArc)"],
+  related: ["Field", "Fieldset", "Bound form"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
+
+  if (props.section === "uiarc") {
+    const email = signal("");
+    const validate = (v: string) => {
+      if (v.trim() === "") return "Enter an email address.";
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim())) return "Enter a valid email address.";
+      return "";
+    };
+    return (
+      <Column style={{ w: "fill", gap: 10, align: "start" }}>
+        <UIArcForm label="Email check" submitLabel="Check email" onSubmit={() => {}}>
+          <UIArcField
+            label="Email"
+            placeholder="alex@example.com"
+            value={email}
+            validate={validate}
+          />
+        </UIArcForm>
+      </Column>
+    );
+  }
+
   const email = signal("");
   const status = signal("");
   const validate = (v: string) => {
@@ -45,7 +64,7 @@ export default defineControlPage({
     status.set(problem === "" ? "valid email format" : "enter a valid email address");
   };
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcForm
         label="Email check"
         submitLabel="Check email"
