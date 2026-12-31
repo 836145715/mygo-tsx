@@ -70,10 +70,7 @@ export function uiarcTextAreaFace(
   return uiarcInputFaceLocal(t, reduce, invalid, {
     px: 12,
     py: 12,
-    h: "fit",
     minH: 110,
-    lineHeight: TypeScale.leadingBody,
-    noWrap: false,
     ...(overrides || {}),
   });
 }
