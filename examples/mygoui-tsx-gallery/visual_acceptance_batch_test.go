@@ -144,6 +144,25 @@ func acceptExactTextCount(texts []string, want string) int {
 	return n
 }
 
+var acceptSummaryRe = regexp.MustCompile(`summary:\s*"((?:[^"\\]|\\.)*)"`)
+
+// acceptPageSummary reads the page's declared summary from its source module so
+// navigation can wait for the new page body, not just a title that may already
+// appear in the previous page's Related list.
+func acceptPageSummary(t *testing.T, sectionID, pageID string) string {
+	t.Helper()
+	for _, candidate := range []string{pageID, strings.ReplaceAll(pageID, "-", "_")} {
+		data, err := os.ReadFile(filepath.Join("src", "pages", sectionID, candidate+".tsx"))
+		if err != nil {
+			continue
+		}
+		if m := acceptSummaryRe.FindSubmatch(data); m != nil {
+			return strings.ReplaceAll(string(m[1]), `\"`, `"`)
+		}
+	}
+	return ""
+}
+
 func TestVisualAcceptanceBatchL1(t *testing.T) {
 	baseline := os.Getenv("MYGO_TSX_ACCEPT_BASELINE")
 	if baseline == "" {
@@ -230,9 +249,11 @@ func TestVisualAcceptanceBatchL1(t *testing.T) {
 					if err := tt.Click(navLabel); err != nil {
 						t.Fatalf("click %s (section %s): %v", navLabel, sec.id, err)
 					}
+					wantSummary := acceptPageSummary(t, sec.id, page.id)
 					acceptWait(t, tt, ins, "page "+sec.id+"/"+page.id, func() bool {
 						_, titleOK := tt.Find("page-title")
-						return titleOK && acceptExactTextCount(tt.Texts(), page.title) >= 3
+						return titleOK && acceptExactTextCount(tt.Texts(), page.title) >= 3 &&
+							(wantSummary == "" || tt.HasExactText(wantSummary))
 					})
 					acceptWaitStable(t, tt, ins, "page "+sec.id+"/"+page.id)
 					tt.Advance(220 * time.Millisecond)
