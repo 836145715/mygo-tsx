@@ -1356,28 +1356,42 @@ export function StatCard(props: {
   minWidth?: number;
   padding?: number;
 }) {
-  const { t } = useScreenKit();
+  const { t, phone } = useScreenKit();
   const basis = props.basis === undefined ? 170 : props.basis;
   const minW = props.minWidth === undefined ? 130 : props.minWidth;
   const padding = props.padding === undefined ? 14 : props.padding;
+  const deltaTone = (): BadgeTone => {
+    const raw = props.delta ? strOf(props.delta as Reactive<string>).trim() : "";
+    if (raw.startsWith("+")) return "success";
+    if (raw.startsWith("-")) return "danger";
+    return "neutral";
+  };
   return (
-    <ScreenSurface padding={padding} gap={6} radius={12} style={{ grow: basis, minW: minW }}>
-      <Text style={() => ({ fg: t().textSecondary, fontSize: 12.5, noWrap: true })}>{props.label}</Text>
-      <Row style={{ direction: "horizontal", align: "baseline", gap: 8, wrap: true }}>
-        <Text style={() => ({ fg: t().foreground, fontSize: 22, fontWeight: 500, fontFeatures: "tnum", letterSpacing: -0.5, noWrap: true })}>
-          {() => strOf(props.value)}
-        </Text>
+    <ScreenSurface
+      padding={phone() ? 12 : padding}
+      gap={phone() ? 10 : 16}
+      radius={26}
+      shadow={true}
+      style={{ grow: 1, basis, minW }}
+    >
+      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 10 }}>
+        <Text style={() => ({ fg: t().textSecondary, fontSize: 14, fontWeight: 400, noWrap: false })}>{props.label}</Text>
         {props.delta ? (
-          <Text style={() => ({ fg: t().success, fontSize: 12, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
+          <Badge tone={deltaTone()} size="small" pill>
             {() => strOf(props.delta as Reactive<string>)}
-          </Text>
+          </Badge>
         ) : null}
       </Row>
-      {props.caption ? (
-        <Text style={() => ({ fg: t().textMuted, fontSize: 11.5, noWrap: false })}>
-          {() => strOf(props.caption as Reactive<string>)}
+      <Column style={{ minW: 0, gap: 6 }}>
+        <Text style={() => ({ fg: t().foreground, fontSize: 28, fontWeight: 500, fontFeatures: "tnum", letterSpacing: -0.5, noWrap: true })}>
+          {() => strOf(props.value)}
         </Text>
-      ) : null}
+        {props.caption ? (
+          <Text style={() => ({ fg: t().textMuted, fontSize: 12, noWrap: false })}>
+            {() => strOf(props.caption as Reactive<string>)}
+          </Text>
+        ) : null}
+      </Column>
     </ScreenSurface>
   );
 }
@@ -1621,47 +1635,18 @@ export function ScreenDialog(props: {
       onOpenChange={(open: boolean) => {
         if (!open) props.open.set(false);
       }}
+      title={props.title}
+      description={props.description}
       label={props.label || props.title}
-      showClose={false}
+      actions={props.footer}
       style={() => ({
         w: props.width === undefined ? 420 : props.width,
         maxW: "fill",
-        p: 20,
-        gap: 12,
-        radius: 18,
         borderColor: t().border,
         bg: t().surface,
       })}
     >
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", justify: "spaceBetween", gap: 10 }}>
-        <Column style={{ grow: 1, minW: 0, gap: 4 }}>
-          <Text style={() => ({ fg: t().foreground, fontSize: 18, fontWeight: 500, letterSpacing: -0.2, noWrap: false })}>
-            {props.title}
-          </Text>
-          {props.description ? (
-            <Text style={() => ({ fg: t().textSecondary, fontSize: 13.5, lineHeight: 1.45, noWrap: false })}>
-              {props.description}
-            </Text>
-          ) : null}
-        </Column>
-        <ModalClose onClose={() => props.open.set(false)} />
-      </Row>
       {props.children}
-      {props.footer !== undefined ? (
-        <Row
-          style={{
-            w: "fill",
-            minW: 0,
-            direction: "horizontal",
-            align: "center",
-            justify: "end",
-            gap: 8,
-            wrap: true,
-          }}
-        >
-          {props.footer}
-        </Row>
-      ) : null}
     </UIArcDialog>
   );
 }
@@ -1681,23 +1666,15 @@ export function ScreenDrawer(props: {
       onOpenChange={(open: boolean) => {
         if (!open) props.open.set(false);
       }}
+      title={props.title}
       label={props.label || props.title}
-      showClose={false}
       style={() => ({
         w: props.width === undefined ? 380 : props.width,
         maxW: "fill",
-        p: 18,
-        gap: 12,
         borderColor: t().border,
         bg: t().surface,
       })}
     >
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>
-        <Text style={() => ({ fg: t().foreground, fontSize: 17, fontWeight: 500, grow: 1, minW: 0, noWrap: false })}>
-          {props.title}
-        </Text>
-        <ModalClose onClose={() => props.open.set(false)} />
-      </Row>
       {props.children}
     </UIArcDrawer>
   );
@@ -1774,7 +1751,8 @@ export function KpiCard(props: {
       style={() => ({
         direction: "vertical",
         align: "start",
-        grow: basis,
+        grow: 1,
+        basis: basis,
         minW,
         p: 12,
         px: 14,

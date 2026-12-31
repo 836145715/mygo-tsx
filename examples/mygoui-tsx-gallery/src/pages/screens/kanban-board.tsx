@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Issue tracker with project navigation, live search and priority filters, column movement, and a New issue dialog.",
+    keywords: "kanban board issues larkspur sprint backlog todo progress review dialog",
+    whenToUse: [
+      "Organize sprint cycles and multi-stage issue workflows where cards move directly between status columns.",
+    ],
     code: `kit.Scaffold(kit.ScaffoldOptions{
 \tEmbedded:     true,
 \tSidebarWidth: ui.NewSignal[float32](184),

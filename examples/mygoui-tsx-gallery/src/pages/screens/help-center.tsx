@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Knowledge base studio with instant article search, category filtering, MarkdownView reader, inline editor, and helpfulness voting.",
+    keywords: "help center docs knowledge base markdownview search feedback articles",
+    whenToUse: [
+      "Author, preview, and organize self-serve documentation with live search and reader feedback signals.",
+    ],
     code: `kit.SearchInput(query, kit.InputOptions{Placeholder: "Search articles..."})
 kit.MarkdownView(articleBody, kit.MarkdownOptions{})`,
     api: [],

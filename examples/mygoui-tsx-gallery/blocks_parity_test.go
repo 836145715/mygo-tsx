@@ -188,6 +188,26 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 		t.Fatalf("clear health facet: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account facet cleared")
+	if err := tt.Click("Add filter"); err != nil {
+		t.Fatalf("open account add filter: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleButton, "Plan")
+		return ok
+	}, "account filter add menu")
+	clickAccess(t, tt, ins, ui.RoleButton, "Plan")
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleButton, "Starter")
+		return ok
+	}, "account plan options")
+	clickAccess(t, tt, ins, ui.RoleButton, "Starter")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("1 shown") && tt.HasText("Cinder AI") && tt.HasText("Remove Plan")
+	}, "account filter chip applied")
+	if err := tt.Click("Remove Plan"); err != nil {
+		t.Fatalf("remove plan filter chip: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account filter chip removed")
 	if err := tt.Click("Filter accounts"); err != nil {
 		t.Fatalf("focus account search: %v", err)
 	}
@@ -195,7 +215,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 shown") && tt.HasExactText("Vesper Media")
 	}, "account search Critical")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear all"); err != nil {
 		t.Fatalf("clear account search: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account search cleared")
@@ -206,7 +226,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 shown") && tt.HasExactText("Boreal Analytics")
 	}, "account search across fields")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear all"); err != nil {
 		t.Fatalf("clear account search 2: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") }, "account search cleared 2")
@@ -410,10 +430,30 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("1 members") && tt.HasText("Sora Takahashi") && !tt.HasText("Elena Rostova")
 	}, "team search filtered")
-	if err := tt.Click("Clear search"); err != nil {
+	if err := tt.Click("Clear all"); err != nil {
 		t.Fatalf("clear member search: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("4 members") }, "team search cleared")
+	if err := tt.Click("Add filter"); err != nil {
+		t.Fatalf("open team add filter: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleButton, "Status")
+		return ok
+	}, "team filter add menu")
+	clickAccess(t, tt, ins, ui.RoleButton, "Status")
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleButton, "Invited")
+		return ok
+	}, "team status options")
+	clickAccess(t, tt, ins, ui.RoleButton, "Invited")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("1 members") && tt.HasText("Devon Brooks") && tt.HasText("Remove Status")
+	}, "team filter chip applied")
+	if err := tt.Click("Remove Status"); err != nil {
+		t.Fatalf("remove status filter chip: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("4 members") }, "team filter chip removed")
 
 	if err := tt.Click("Invite member"); err != nil {
 		t.Fatalf("open invite dialog: %v", err)
@@ -457,10 +497,21 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 			tt.HasText("Invitation sent to casey@acme.dev") && tt.HasExactText("5 members")
 	}, "invite sent and added")
 
+	roleBefore, okBefore := tt.AccessByRole(ui.RoleComboBox, "Role for Sora Takahashi")
+	if !okBefore {
+		t.Fatalf("role select missing before open")
+	}
 	clickBlockControl(t, tt, "Role for Sora Takahashi")
 	waitGallery(t, tt, ins, func() bool {
 		return textCount(tt, "Owner") >= 2
 	}, "inline role select open")
+	roleAfter, okAfter := tt.AccessByRole(ui.RoleComboBox, "Role for Sora Takahashi")
+	if !okAfter || roleAfter.Bounds.Y != roleBefore.Bounds.Y || roleAfter.Bounds.H > roleBefore.Bounds.H+1 {
+		t.Fatalf("inline role select should popover without expanding the row: before=%+v after=%+v", roleBefore.Bounds, roleAfter.Bounds)
+	}
+	if viewport, okViewport := tt.Find("Team members viewport"); okViewport && viewport.H > 251 {
+		t.Fatalf("team table viewport expanded for inline role select: %+v", viewport)
+	}
 	if err := tt.Click("Viewer"); err != nil {
 		t.Fatalf("inline role Viewer: %v", err)
 	}
@@ -588,6 +639,8 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Enter all 6 verification digits (or click Fill demo code).")
 	}, "onboarding otp validation")
+	saveGalleryPng(t, tt, "block-auth-onboarding-otp-groups.png")
+	saveGalleryPng(t, tt, "block-auth-onboarding-otp-groups.png")
 	if err := tt.Click("Fill demo code"); err != nil {
 		t.Fatalf("fill demo code: %v", err)
 	}
@@ -898,5 +951,215 @@ func TestBlocksParityEvidence(t *testing.T) {
 			return tt.HasExactText(page.summary) && !tt.HasText("This page is a TODO placeholder")
 		}, "evidence page "+page.id)
 		saveGalleryPng(t, tt, "block-"+page.id+".png")
+	}
+}
+
+func TestBlocksPolishResiduals(t *testing.T) {
+	ins, tt := loadGallery(t, 1280, 1600)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("MyGo") && tt.HasExactText("saved: no") }, "gallery mount")
+	if err := tt.Click("tab-Blocks"); err != nil {
+		t.Fatalf("tab Blocks: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { _, ok := tt.Find("nav-uptime-status"); return ok }, "Blocks nav ready")
+	for _, group := range []string{"nav-group-Workspace & Team", "nav-group-AI & Developer", "nav-group-Desktop Chrome"} {
+		if err := tt.Click(group); err != nil {
+			t.Fatalf("expand %s: %v", group, err)
+		}
+	}
+	waitGallery(t, tt, ins, func() bool { _, ok := tt.Find("nav-command-notifications"); return ok }, "Blocks groups expanded")
+
+	// Command notifications: Kbd token caps + direct NotificationCenter overlay.
+	openBlockParity(t, tt, ins, "command-notifications", "Desktop command toolbar")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasExactText("Cmd") && tt.HasExactText("Shift") && tt.HasExactText("P")
+	}, "shortcut kbd tokens")
+	if err := tt.Click("Activity inbox"); err != nil {
+		t.Fatalf("open activity inbox: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Activity inbox")
+		return ok && tt.HasExactText("Notifications") == false && tt.HasExactText("Activity inbox") && tt.HasText("2 unread")
+	}, "activity inbox popover")
+	saveGalleryPng(t, tt, "block-command-notifications-inbox.png")
+	saveGalleryPng(t, tt, "block-command-notifications-inbox.png")
+	if err := tt.Click("Close notifications"); err != nil {
+		t.Fatalf("close activity inbox: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.AccessByRole(ui.RoleDialog, "Activity inbox")
+		return !ok
+	}, "activity inbox closed")
+
+	// Auth onboarding: grouped 6-digit OTP with dash separator between [3,3].
+	openBlockParity(t, tt, ins, "auth-onboarding", "Sign in to continue")
+	if err := tt.Click("Use Passkey / SSO"); err != nil {
+		t.Fatalf("use passkey: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Configure workspace") }, "onboarding setup")
+	if err := tt.Click("Back"); err != nil {
+		t.Fatalf("back: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Sign in to continue") }, "onboarding sign in")
+	if err := tt.Click("Continue"); err != nil {
+		t.Fatalf("continue: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Verify your email") }, "onboarding verify")
+	d1, _ := tt.Find("Digit 1")
+	d2, _ := tt.Find("Digit 2")
+	d3, _ := tt.Find("Digit 3")
+	d4, _ := tt.Find("Digit 4")
+	if d4.X-(d3.X+d3.W) <= d2Gap(d1, d2) {
+		t.Fatalf("expected wider gap between OTP groups, d1=%+v d2=%+v d3=%+v d4=%+v", d1, d2, d3, d4)
+	}
+	saveGalleryPng(t, tt, "block-auth-onboarding-otp-groups.png")
+	saveGalleryPng(t, tt, "block-auth-onboarding-otp-groups.png")
+	if err := tt.Click("Fill demo code"); err != nil {
+		t.Fatalf("fill demo code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Digit 1")
+		last, okLast := tt.AccessByRole(ui.RoleTextField, "Digit 6")
+		return ok && okLast && info.Value == "4" && last.Value == "0"
+	}, "otp grouped values")
+	if err := tt.Click("Verify code"); err != nil {
+		t.Fatalf("verify code: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Configure workspace") }, "otp verified")
+
+	// Plan & billing / pricing calculator: animated counter settles to target and changes after cadence.
+	openBlockParity(t, tt, ins, "plan-billing", "Subscription & quotas")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("$63") && tt.HasExactText("$23") }, "plan prices")
+	if err := tt.Click("Monthly"); err != nil {
+		t.Fatalf("monthly cadence: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("$79") && tt.HasExactText("$29") }, "monthly prices animated")
+	saveGalleryPng(t, tt, "block-plan-billing-monthly.png")
+	saveGalleryPng(t, tt, "block-plan-billing-monthly.png")
+	openBlockParity(t, tt, ins, "pricing-calculator", "Pricing calculator")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("$244") }, "pricing annual price")
+	if err := tt.Click("Monthly"); err != nil {
+		t.Fatalf("pricing monthly: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("$305") }, "pricing monthly animated")
+}
+
+func d2Gap(a, b ui.Rect) float32 { return b.X - (a.X + a.W) }
+
+// TestBlocksVisualAuditP1Parity guards the P1 visual-audit fixes: the
+// DesktopShell split gives the table enough width for Status, TeamAccess drops
+// the extra checkbox column while keeping row selection, AccountHealth weights
+// the donut row like the reference, and AICopilot matches the reference
+// two-lane chat thread (copy actions, reasoning disclosure, icon composer).
+func TestBlocksVisualAuditP1Parity(t *testing.T) {
+	ins, tt := loadGallery(t, 1440, 2600)
+	defer func() {
+		if err := ins.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		tt.Frame()
+		waitGalleryClose(t, ins)
+	}()
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("MyGo") && tt.HasExactText("saved: no") }, "gallery mount")
+	if err := tt.Click("tab-Blocks"); err != nil {
+		t.Fatalf("tab Blocks: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool {
+		_, ok := tt.Find("nav-account-health")
+		return ok
+	}, "Blocks nav ready")
+	for _, group := range []string{"nav-group-Workspace & Team", "nav-group-AI & Developer", "nav-group-Desktop Chrome"} {
+		if err := tt.Click(group); err != nil {
+			t.Fatalf("expand %s: %v", group, err)
+		}
+	}
+
+	// Account health: donut grows wider than the thresholds card.
+	openBlockParity(t, tt, ins, "account-health", "Account health")
+	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("6 shown") && tt.HasText("Northstar Labs") }, "account health initial")
+	var donut ui.AccessInfo
+	donutFound := false
+	for _, info := range tt.AccessAll() {
+		if info.Name == "Account health" && info.Bounds.H > 200 && info.Bounds.W > 300 {
+			donut = info
+			donutFound = true
+		}
+	}
+	share, shareOK := tt.AccessByRole(ui.RoleMeter, "Healthy share")
+	if !donutFound || !shareOK {
+		t.Fatalf("account health layout probes missing: donut=%v(%v) share=%v(%v)", donut, donutFound, share, shareOK)
+	}
+	if donut.Bounds.W < share.Bounds.W+60 {
+		t.Fatalf("account health donut should be wider than thresholds card: donut=%v meter=%v", donut.Bounds, share.Bounds)
+	}
+
+	// Team access: no checkbox/select column, row click still selects.
+	openBlockParity(t, tt, ins, "team-access", "Workspace members")
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("Elena Rostova") && tt.HasExactText("4 members") }, "team access initial")
+	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, "Select"); ok {
+		t.Fatalf("team access must not render a Select checkbox column")
+	}
+	for _, info := range tt.AccessAll() {
+		if strings.HasPrefix(info.Name, "Select row ") || info.Name == "Select all rows" {
+			t.Fatalf("team access must not render row checkboxes: %+v", info)
+		}
+	}
+	if err := tt.Click("Member: Sora Takahashi"); err != nil {
+		t.Fatalf("select member row: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("1 selected") && tt.HasText("Bulk role") }, "team row click selection")
+
+	// AI Copilot: two-lane bubbles, copy actions, collapsed reasoning and icon send.
+	openBlockParity(t, tt, ins, "ai-copilot-panel", "AI Copilot")
+	waitGallery(t, tt, ins, func() bool {
+		return tt.HasText("P95 climbed from 38 ms to 94 ms") && tt.HasExactText("32 tok") && tt.HasExactText("Reasoning")
+	}, "copilot thread initial")
+	if tt.HasText("Copilot · Hydrogen 4") {
+		t.Fatalf("copilot author should use plain model name, got texts=%v", tt.Texts())
+	}
+	if tt.HasText("1. Inspected edge-router cache-control rules.") {
+		t.Fatalf("reasoning should be collapsed by default")
+	}
+	copyButtons := 0
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "Copy message" && info.Bounds.W > 0 {
+			copyButtons++
+		}
+	}
+	if copyButtons < 2 {
+		t.Fatalf("expected copy message buttons for both lanes, got %d", copyButtons)
+	}
+	if err := tt.Click("Toggle reasoning"); err != nil {
+		t.Fatalf("toggle reasoning: %v", err)
+	}
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("1. Inspected edge-router cache-control rules.") }, "reasoning expanded")
+	send, sendOK := tt.AccessByRole(ui.RoleButton, "Send message")
+	if !sendOK || send.Bounds.W < 35 || send.Bounds.W > 37 || send.Bounds.H < 35 || send.Bounds.H > 37 {
+		t.Fatalf("send button should be 36x36 icon control, got ok=%v bounds=%v", sendOK, send.Bounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Chat message"); !ok {
+		t.Fatalf("composer input should be labelled Chat message")
+	}
+
+	// Desktop shell: table pane fills the split, Status column and selected wash visible.
+	openBlockParity(t, tt, ins, "desktop-shell-inspector", "Cluster Studio")
+	waitGallery(t, tt, ins, func() bool { return tt.HasText("api-prod-01") && tt.HasText("Inspector") }, "desktop shell initial")
+	grid, gridOK := tt.AccessByRole(ui.RoleGrid, "Cluster nodes")
+	if !gridOK || grid.Bounds.W < 350 {
+		t.Fatalf("cluster table pane should fill the split (~420), got ok=%v bounds=%v", gridOK, grid.Bounds)
+	}
+	status, statusOK := tt.AccessByRole(ui.RoleColumnHeader, "Status")
+	if !statusOK || status.Bounds.W < 40 {
+		t.Fatalf("Status column should be visible, got ok=%v bounds=%v", statusOK, status.Bounds)
+	}
+	selectedCell, selectedOK := tt.AccessByRole(ui.RoleCell, "Node: api-prod-01")
+	if !selectedOK || !selectedCell.Selected {
+		t.Fatalf("selected cluster row should expose selected state, got ok=%v info=%+v", selectedOK, selectedCell)
 	}
 }

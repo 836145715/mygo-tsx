@@ -853,13 +853,6 @@ export function KpiDrilldownBlock(props: KpiDrilldownBlockProps = {}) {
         style={() => ({
           w: 380,
           maxW: Math.max(280, Math.round(width() * 0.92)),
-          p: 18,
-          gap: 12,
-          radius: 0,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surface,
-          shadow: t().shadows.floating,
         })}
       >
         <Column style={{ w: "fill", minW: 0, gap: 14 }}>

@@ -1,6 +1,6 @@
-import { Column, Grid, Row, Show, Text, onCleanup, signal } from "@mygo-tsx/core";
+import { Column, Grid, Input, Row, Show, Text, onCleanup, signal } from "@mygo-tsx/core";
+import type { EventPayload, Signal } from "@mygo-tsx/core";
 import { UIArcInput } from "../uiarc/input";
-import { UIArcOTPField } from "../uiarc/otp-field";
 import { UIArcPasswordField } from "../uiarc/password-field";
 import { UIArcResult } from "../uiarc/result";
 import { UIArcSelect } from "../uiarc/select";
@@ -24,6 +24,88 @@ const TEAM_SIZES = ["1–10 engineers", "11–50 engineers", "51–250 engineers
 
 function validEmail(addr: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr.trim());
+}
+
+/** Grouped 6-digit OTP input matching reference OTPInput Groups [3,3] with a dash gap. */
+function GroupedOTPInput(props: {
+  value: Signal<string>;
+  invalid: () => boolean;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useCompositionView();
+  const chars = (): string[] => {
+    const code = props.value.get() || "";
+    const out: string[] = [];
+    for (let i = 0; i < 6; i++) out.push(code[i] || "");
+    return out;
+  };
+  const updateAt = (index: number, raw: string) => {
+    const cur = chars();
+    const cleaned = Array.from(raw).filter((ch) => /^[0-9]$/.test(ch));
+    const next = cur.slice();
+    if (cleaned.length === 0) next[index] = "";
+    else if (cleaned.length === 1) next[index] = cleaned[0];
+    else {
+      for (let k = 0; k < cleaned.length && index + k < 6; k++) next[index + k] = cleaned[k];
+    }
+    let last = 5;
+    while (last >= 0 && next[last] === "") last--;
+    props.onChange(next.slice(0, last + 1).join(""));
+  };
+  const slotStyle = () => {
+    const inv = props.invalid();
+    return {
+      w: 42,
+      minW: 42,
+      h: 46,
+      minH: 46,
+      px: 0,
+      py: 0,
+      radius: 12,
+      borderWidth: 1,
+      borderColor: inv ? t().danger : t().borderStrong,
+      bg: t().surface,
+      fg: t().foreground,
+      fontSize: 18,
+      fontWeight: 500,
+      fontFeatures: "tnum",
+      cursor: "text",
+      hover: { borderColor: inv ? t().danger : t().foreground },
+      focused: { borderColor: inv ? t().danger : t().foreground },
+      invalid: { borderColor: t().danger },
+    };
+  };
+  const slot = (index: number) => (
+    <Input
+      key={"otp-slot-" + index}
+      label={"Digit " + (index + 1)}
+      maxLength={1}
+      value={() => chars()[index] || ""}
+      invalid={props.invalid}
+      style={slotStyle}
+      onChange={(e: EventPayload) => updateAt(index, e.value === undefined ? "" : String(e.value))}
+    />
+  );
+  return (
+    <Column role="group" label="Verification code" style={{ gap: 6, minW: 0, align: "start" }}>
+      <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, noWrap: true })}>
+        Verification code
+      </Text>
+      <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
+        <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
+          {slot(0)}
+          {slot(1)}
+          {slot(2)}
+        </Row>
+        <Text style={() => ({ fg: t().textMuted, fontSize: 18, fontWeight: 500, noWrap: true })}>-</Text>
+        <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
+          {slot(3)}
+          {slot(4)}
+          {slot(5)}
+        </Row>
+      </Row>
+    </Column>
+  );
 }
 
 export function AuthOnboardingBlock(props: AuthOnboardingBlockProps = {}) {
@@ -256,10 +338,9 @@ export function AuthOnboardingBlock(props: AuthOnboardingBlockProps = {}) {
                 {() => deliveryStatus.get()}
               </Text>
             </Column>
-            <UIArcOTPField
-              label="Verification code"
-              length={6}
+            <GroupedOTPInput
               value={otp}
+              invalid={() => otpError.get() !== ""}
               onChange={(v: string) => {
                 otp.set(v);
                 otpError.set("");

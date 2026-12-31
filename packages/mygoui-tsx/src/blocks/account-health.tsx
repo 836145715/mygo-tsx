@@ -5,9 +5,9 @@ import { UIArcButton } from "../uiarc/button";
 import { UIArcDataTable } from "../uiarc/data-table";
 import { UIArcDonutChart } from "../uiarc/donut-chart";
 import { UIArcDrawer } from "../uiarc/drawer";
+import { UIArcFilterToolbar, type FilterChip, type FilterField } from "../uiarc/filter-toolbar";
 import { UIArcPagination } from "../uiarc/pagination";
 import { UIArcScrollArea } from "../uiarc/scroll-area";
-import { UIArcSearchInput } from "../uiarc/search-input";
 import {
   BlockButton,
   BlockCard,
@@ -59,12 +59,11 @@ function healthTone(health: string): "success" | "warning" | "danger" {
 }
 
 export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
-  const { t } = useCompositionView();
+  const { t, width } = useCompositionView();
   const toasts = useBlockToasts();
   const accounts = signal<AccountRow[]>(INITIAL_ACCOUNTS);
   const query = signal("");
-  const healthFilter = signal("");
-  const planFilter = signal("");
+  const filters = signal<FilterChip[]>([]);
   const pinnedAccount = signal(false);
   const showRenewal = signal(true);
   const selected = signal<string[]>([]);
@@ -84,9 +83,25 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
     return terms.every((term) => hay.includes(term));
   };
 
+  const chipValue = (id: "health" | "plan"): string => {
+    const found = filters.get().find((chip) => chip.id === id);
+    return found ? found.value : "";
+  };
+  const setChip = (id: "health" | "plan", label: string, value: string) => {
+    const current = chipValue(id);
+    if (current === value) {
+      filters.set(filters.get().filter((chip) => chip.id !== id));
+    } else {
+      const rest = filters.get().filter((chip) => chip.id !== id);
+      filters.set([...rest, { id, label, value }]);
+    }
+    page.set(1);
+  };
   const matchesFilters = (row: AccountRow, ignore?: "health" | "plan"): boolean => {
-    if (ignore !== "health" && healthFilter.get() !== "" && row.health !== healthFilter.get()) return false;
-    if (ignore !== "plan" && planFilter.get() !== "" && row.plan !== planFilter.get()) return false;
+    const hf = chipValue("health");
+    const pf = chipValue("plan");
+    if (ignore !== "health" && hf !== "" && row.health !== hf) return false;
+    if (ignore !== "plan" && pf !== "" && row.plan !== pf) return false;
     return matchesTerms(row, query.get());
   };
 
@@ -128,12 +143,13 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
   };
 
   const facetCount = (field: "health" | "plan", value: string): number => {
-    const ignore = field;
+    const hf = chipValue("health");
+    const pf = chipValue("plan");
     return accounts.get().filter((row) => {
       if (row[field] !== value) return false;
       return matchesTerms(row, query.get()) &&
-        (ignore === "health" || healthFilter.get() === "" || row.health === healthFilter.get()) &&
-        (ignore === "plan" || planFilter.get() === "" || row.plan === planFilter.get());
+        (field === "health" || hf === "" || row.health === hf) &&
+        (field === "plan" || pf === "" || row.plan === pf);
     }).length;
   };
 
@@ -191,8 +207,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
 
   const clearFilters = () => {
     query.set("");
-    healthFilter.set("");
-    planFilter.set("");
+    filters.set([]);
     selected.set([]);
     page.set(1);
   };
@@ -289,17 +304,14 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
     return list;
   };
 
+  const accountFields: FilterField[] = [
+    { id: "health", label: "Health", options: HEALTH_VALUES.map((v) => ({ value: v })) },
+    { id: "plan", label: "Plan", options: PLAN_VALUES.map((v) => ({ value: v })) },
+  ];
   const facetPill = (field: "health" | "plan", fieldLabel: string, value: string) => {
-    const active = () => (field === "health" ? healthFilter.get() === value : planFilter.get() === value);
+    const active = () => chipValue(field) === value;
     const count = () => facetCount(field, value);
-    const click = () => {
-      if (field === "health") {
-        healthFilter.set(healthFilter.get() === value ? "" : value);
-      } else {
-        planFilter.set(planFilter.get() === value ? "" : value);
-      }
-      page.set(1);
-    };
+    const click = () => setChip(field, fieldLabel, value);
     return (
       <ButtonBase
         key={field + "-" + value}
@@ -366,7 +378,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
 
   return (
     <BlockFrame label={props.label} style={props.style}>
-      <Grid columns={() => "repeat(auto-fit, minmax(260px, 1fr))"} style={{ gap: 14, w: "fill", minW: 0 }}>
+      <Row style={{ direction: "horizontal", wrap: true, align: "stretch", gap: 14, w: "fill", minW: 0 }}>
         <UIArcDonutChart
           title="Account health"
           subtitle={() => `${healthCounts().healthy + healthCounts().risk + healthCounts().critical} monitored customer workspaces`}
@@ -378,35 +390,44 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
             { id: "risk", label: "At risk", value: healthCounts().risk },
             { id: "critical", label: "Critical", value: healthCounts().critical },
           ]}
-          style={{ w: "fill", minW: 0 }}
+          style={{ grow: 1, basis: 320, minW: 260, w: "auto" }}
         />
-        <BlockCard title="Portfolio thresholds" description="Adoption and retention targets across cohorts" style={{ minW: 240 }}>
+        <BlockCard
+          title="Portfolio thresholds"
+          description="Adoption and retention targets across cohorts"
+          style={{ grow: 1, basis: 280, minW: 240, w: "auto" }}
+        >
           <BlockUsageMeter label="Healthy share" value={() => healthyPct()} max={100} warnAt={0.9} dangerAt={0.98} />
           <BlockUsageMeter label="Seat utilization" value={() => seatPct()} max={100} warnAt={0.85} dangerAt={0.96} />
           <BlockUsageMeter label="Onboarding completion" value={92} max={100} warnAt={1.01} dangerAt={1.01} />
         </BlockCard>
-      </Grid>
-
-      <Row
-        role="toolbar"
-        label="Account filters"
-        style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8, wrap: true }}
-      >
-        <UIArcSearchInput
-          label="Filter accounts"
-          placeholder="Search accounts..."
-          value={query}
-          clearable={true}
-          onChange={(v) => {
-            query.set(v);
-            page.set(1);
-          }}
-          style={{ grow: 1, minW: 180, maxW: 360 }}
-        />
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, fontFeatures: "tnum", noWrap: true })}>
-          {() => `${totalFiltered()} shown`}
-        </Text>
       </Row>
+
+      <UIArcFilterToolbar
+        label="Account filters"
+        query={() => query.get()}
+        onQueryChange={(v: string) => {
+          query.set(v);
+          page.set(1);
+        }}
+        search={{ label: "Filter accounts", placeholder: "Search accounts..." }}
+        filters={() => filters.get()}
+        fields={accountFields}
+        onAdd={(chip: FilterChip) => {
+          filters.update((list) => [...list.filter((c) => c.id !== chip.id), chip]);
+          page.set(1);
+        }}
+        onRemove={(id: string) => {
+          filters.update((list) => list.filter((c) => c.id !== id));
+          page.set(1);
+        }}
+        onClear={() => {
+          query.set("");
+          filters.set([]);
+          page.set(1);
+        }}
+        resultCount={() => `${totalFiltered()} shown`}
+      />
 
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", wrap: true, align: "center", gap: 6 }}>
         {HEALTH_VALUES.map((v) => facetPill("health", "Health", v))}
@@ -506,7 +527,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
             style={{ w: "fill", maxW: "fill" }}
             headerStyle={() => ({ h: 36, minH: 36, bg: t().surfaceMuted })}
             headerCellStyle={() => ({ px: 10, h: 36, minH: 36, fg: t().textSecondary, fontSize: 12, fontWeight: 500 })}
-            rowStyle={() => ({ h: 44, minH: 44, bg: "#00000000", hover: { bg: t().surfaceHover } })}
+            rowStyle={() => ({ h: 44, minH: 44 })}
             cellStyle={() => ({ px: 10, h: 44, minH: 44, fontSize: 14 })}
           />
         </UIArcScrollArea>
@@ -531,7 +552,7 @@ export function AccountHealthBlock(props: AccountHealthBlockProps = {}) {
         label="Account health playbook drawer"
         side="right"
         showClose={true}
-        style={{ w: 390, maxW: "fill", p: 18, gap: 14, radius: 0 }}
+        style={() => ({ w: 390, maxW: Math.max(280, Math.round(width() * 0.92)) })}
       >
         <Column style={{ w: "fill", minW: 0, gap: 14 }}>
           <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>

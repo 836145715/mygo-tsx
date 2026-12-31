@@ -222,7 +222,7 @@ export function WeekCalendarScreen(props: WeekCalendarScreenProps = {}) {
               >
                 <Column
                   style={() => ({
-                    minW: 660,
+                    minW: 0,
                     w: "fill",
                     radius: 12,
                     borderWidth: 1,

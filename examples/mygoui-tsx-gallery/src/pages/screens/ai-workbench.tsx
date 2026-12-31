@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Three-pane AI engineering studio with per-thread Sessions, Two-Lane AIChatThread, code artifacts, and real Tool trace / Token budget.",
+    keywords: "ai workbench assistant aichatthread usesession chatthread jsonviewer usagemeter markdown codeblock trace",
+    whenToUse: [
+      "Deliver desktop AI engineering workflows combining multi-session chat, structured tool traces, and token budget observability.",
+    ],
     code: `chat := ai.UseSession(threadSession, ai.WithStateSignal(persistedSnap))
 kit.Scaffold(kit.ScaffoldOptions{
 \tEmbedded:          true,

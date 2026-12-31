@@ -5,10 +5,10 @@ import { UIArcAvatar } from "../uiarc/avatar";
 import { UIArcButton } from "../uiarc/button";
 import { UIArcDataTable } from "../uiarc/data-table";
 import { UIArcDialog } from "../uiarc/dialog";
+import { UIArcFilterToolbar, type FilterChip, type FilterField } from "../uiarc/filter-toolbar";
 import { UIArcInput } from "../uiarc/input";
 import { UIArcPopconfirm } from "../uiarc/popconfirm";
 import { UIArcScrollArea } from "../uiarc/scroll-area";
-import { UIArcSearchInput } from "../uiarc/search-input";
 import { UIArcSelect } from "../uiarc/select";
 import {
   BlockButton,
@@ -48,25 +48,27 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
   const toasts = useBlockToasts();
   const members = signal<MemberRow[]>(INITIAL_MEMBERS);
   const query = signal("");
-  const roleFilter = signal("All roles");
-  const statusFilter = signal("All statuses");
+  const filters = signal<FilterChip[]>([]);
   const selected = signal<string[]>([]);
   const bulkRole = signal("Member");
-  const openRole = signal("");
   const inviteOpen = signal(false);
   const inviteEmail = signal("");
   const inviteRole = signal("Member");
   const inviteErr = signal("");
   let nextSeq = 5;
 
+  const chipValue = (id: string): string => {
+    const found = filters.get().find((chip) => chip.id === id);
+    return found ? found.value : "";
+  };
   const filteredRows = (): MemberRow[] => {
     const q = query.get().toLowerCase().trim();
-    const rf = roleFilter.get();
-    const sf = statusFilter.get();
+    const rf = chipValue("role");
+    const sf = chipValue("status");
     return members.get().filter((m) => {
       if (q !== "" && !`${m.name} ${m.email} ${m.role}`.toLowerCase().includes(q)) return false;
-      if (rf !== "All roles" && m.role !== rf) return false;
-      if (sf !== "All statuses" && m.status !== sf) return false;
+      if (rf !== "" && m.role !== rf) return false;
+      if (sf !== "" && m.status !== sf) return false;
       return true;
     });
   };
@@ -132,9 +134,12 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
 
   const clearFilters = () => {
     query.set("");
-    roleFilter.set("All roles");
-    statusFilter.set("All statuses");
+    filters.set([]);
   };
+  const teamFields: FilterField[] = [
+    { id: "role", label: "Role", options: ROLES.map((v) => ({ value: v })) },
+    { id: "status", label: "Status", options: ["Active", "Invited"].map((v) => ({ value: v })) },
+  ];
 
   return (
     <BlockFrame label={props.label} style={props.style}>
@@ -154,37 +159,22 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
         }
       />
 
-      <Row
-        role="toolbar"
+      <UIArcFilterToolbar
         label="Team filters"
-        style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}
-      >
-        <UIArcSearchInput
-          label="Search members"
-          placeholder="Filter by name or email..."
-          value={query}
-          clearable={true}
-          style={{ grow: 1, minW: 180, maxW: 360 }}
-          onChange={(v) => query.set(v)}
-        />
-        <UIArcSelect
-          label="Role filter"
-          options={["All roles", ...ROLES]}
-          value={roleFilter}
-          style={{ maxW: 150 }}
-          triggerStyle={{ h: 32, minH: 32 }}
-        />
-        <UIArcSelect
-          label="Status filter"
-          options={["All statuses", "Active", "Invited"]}
-          value={statusFilter}
-          style={{ maxW: 160 }}
-          triggerStyle={{ h: 32, minH: 32 }}
-        />
-        <Text style={() => ({ fg: t().textMuted, fontSize: 12, fontFeatures: "tnum", noWrap: true })}>
-          {() => `${filteredRows().length} members`}
-        </Text>
-      </Row>
+        query={() => query.get()}
+        onQueryChange={(v: string) => query.set(v)}
+        search={{ label: "Search members", placeholder: "Filter by name or email..." }}
+        filters={() => filters.get()}
+        fields={teamFields}
+        onAdd={(chip: FilterChip) => {
+          filters.update((list) => [...list.filter((c) => c.id !== chip.id), chip]);
+        }}
+        onRemove={(id: string) => {
+          filters.update((list) => list.filter((c) => c.id !== id));
+        }}
+        onClear={clearFilters}
+        resultCount={() => `${filteredRows().length} members`}
+      />
 
       <Show when={() => selected.get().length > 0}>
         <BlockMuted padding={8} gap={8} radius={10} style={{ px: 12 }}>
@@ -225,7 +215,7 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
           style={() => ({
             w: "fill",
             maxW: "fill",
-            h: openRole.get() !== "" ? 460 : 250,
+            h: 250,
             minH: 0,
             p: 0,
             gap: 0,
@@ -283,12 +273,7 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
                     value={() => memberById(row.id).role}
                     style={{ w: "fill", maxW: "fill" }}
                     triggerStyle={{ minH: 30, h: 30, minW: 0, w: "fill" }}
-                    onOpenChange={(open: boolean) => {
-                      if (open) openRole.set(row.id);
-                      else if (openRole.get() === row.id) openRole.set("");
-                    }}
                     onChange={(next: string) => {
-                      openRole.set("");
                       if (next !== memberById(row.id).role) updateRole(row.id, next);
                     }}
                   />
@@ -356,22 +341,14 @@ export function TeamAccessBlock(props: TeamAccessBlockProps = {}) {
             ]}
             rows={filteredRows}
             rowKey={(row: MemberRow) => row.id}
-            selectionMode="multi"
+            selectionMode="single"
             selected={selected}
             onSelectionChange={(keys: string[]) => selected.set(keys)}
             style={{ w: "fill", maxW: "fill" }}
             headerStyle={() => ({ h: 36, minH: 36, bg: t().surfaceMuted })}
             headerCellStyle={() => ({ px: 10, h: 36, minH: 36, fg: t().textSecondary, fontSize: 12, fontWeight: 500 })}
-            rowStyle={(row: MemberRow) =>
-              openRole.get() === row.id
-                ? { h: "fit", minH: 54, bg: t().surface, hover: { bg: t().surface } }
-                : { h: 54, minH: 54, bg: "#00000000", hover: { bg: t().surfaceHover } }
-            }
-            cellStyle={(col: { id: string }, row: MemberRow) =>
-              col.id === "role" && openRole.get() === row.id
-                ? { px: 10, minH: 54, h: "fit", fontSize: 14, align: "start" }
-                : { px: 10, h: 54, minH: 54, fontSize: 14 }
-            }
+            rowStyle={() => ({ h: 54, minH: 54 })}
+            cellStyle={() => ({ px: 10, h: 54, minH: 54, fontSize: 14 })}
           />
         </UIArcScrollArea>
       </Show>

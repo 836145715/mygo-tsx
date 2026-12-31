@@ -2,9 +2,8 @@ import { Box, Column, For, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcButton } from "../uiarc/button";
 import { UIArcButtonGroup } from "../uiarc/button-group";
 import { UIArcNotificationCenter } from "../uiarc/notification-center";
-import { UIArcPopover } from "../uiarc/popover";
-import { UIArcShortcutRecorder } from "../uiarc/shortcut-recorder";
 import { UIArcToolbarBar } from "../uiarc/toolbar-status-bar";
+import { BlockShortcutRecorder } from "./shortcut-recorder";
 import {
   BlockFrame,
   BlockIcon,
@@ -93,30 +92,21 @@ export function CommandNotificationsBlock(props: CommandNotificationsBlockProps 
           style={() => ({ radius: 0, borderWidth: 0, px: 10, py: 6, bg: t().surface })}
           trailing={
             <>
-              <UIArcShortcutRecorder
+              <BlockShortcutRecorder
                 label="Command shortcut"
                 value={shortcut}
                 placeholder="Record shortcut"
-                recordLabel="Record shortcut"
-                style={{ minW: 175 }}
-                triggerStyle={{ minW: 175, h: 32, minH: 32 }}
+                style={{ minW: 175, minH: 32, h: 32 }}
               />
-              <UIArcPopover
-                anchor="Activity inbox"
+              <UIArcNotificationCenter
                 label="Activity inbox"
+                title="Activity inbox"
+                notifications={notifications}
+                onChange={(items: any[]) => notifications.set(items as NotificationRow[])}
                 open={notifOpen}
                 onOpenChange={(open: boolean) => notifOpen.set(open)}
                 placement="bottom"
-                align="end"
-                style={{ p: 0, minW: 320, maxW: 340, radius: 16 }}
-              >
-                <UIArcNotificationCenter
-                  label="Activity inbox"
-                  notifications={notifications}
-                  onChange={(items: any[]) => notifications.set(items as NotificationRow[])}
-                  style={{ w: 320, maxW: 320, borderWidth: 0, radius: 0, bg: "#00000000" }}
-                />
-              </UIArcPopover>
+              />
             </>
           }
         >

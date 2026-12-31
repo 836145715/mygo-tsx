@@ -122,7 +122,7 @@ export function UsageForecastBlock(props: UsageForecastBlockProps = {}) {
           labels={["D1", "D5", "D10", "D15", "D20", "D25", "D30"]}
           series={() => [
             { name: "Actual & projected ($)", values: spendSeries() },
-            { name: "Budget cap ($)", values: [budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get()] },
+            { name: "Budget cap ($)", values: [budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get(), budgetCap.get()], dashed: true },
           ]}
           height={210}
           width={chartWidth()}

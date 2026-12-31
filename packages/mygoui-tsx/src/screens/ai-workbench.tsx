@@ -212,6 +212,7 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
   const activeThreadID = signal("th-1");
   const threads = signal<WbThread[]>(initialThreads());
   let threadSeq = 4;
+  let messageSeq = 100;
   const draftMessage = signal("");
 
   const findThread = (id: string): WbThread | undefined => threads.get().find((th) => th.id === id);
@@ -288,9 +289,10 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
     const th = liveThread();
     if (!th) return;
     const id = th.id;
-    const now = Date.now();
+    messageSeq += 1;
+    const seqKey = messageSeq;
     const userMsg: WbMessage = {
-      id: `u-${now}`,
+      id: `u-${seqKey}`,
       rev: 1,
       role: "user",
       text: trimmed,
@@ -303,7 +305,7 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
     const lower = trimmed.toLowerCase();
     const m = model.get();
     const fname = th.filename;
-    const replyId = `a-${now}`;
+    const replyId = `a-${seqKey}`;
     if (lower.includes("patch")) {
       updateThread(id, (cur) => {
         const snippet = cur.candidate || cur.snippet;
@@ -324,7 +326,7 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
             reasoning: `Synthesizing minimal patch for ${fname} and gating on operator approval.`,
             steps: [
               {
-                id: "wb-patch-" + now,
+                id: "wb-patch-" + seqKey,
                 tool: "apply_workspace_patch",
                 state: "awaiting_approval",
                 durationMs: 0,
@@ -354,7 +356,7 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
             model: m,
             steps: [
               {
-                id: "wb-bench-" + now,
+                id: "wb-bench-" + seqKey,
                 tool: "run_benchmark",
                 state: "ok",
                 durationMs: 412,
@@ -385,7 +387,7 @@ export function AiWorkbenchScreen(props: AiWorkbenchScreenProps = {}) {
           reasoning: `Correlating span latency with ${fname} execution path.`,
           steps: [
             {
-              id: "wb-trace-" + now,
+              id: "wb-trace-" + seqKey,
               tool: "inspect_trace",
               state: "ok",
               durationMs: 34,

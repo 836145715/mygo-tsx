@@ -4,6 +4,10 @@ import { defineGalleryPage } from "../gallery-page";
 export default defineGalleryPage(
   {
     summary: "Project workspace combining live milestone completion, interactive task checkboxes, Timeline, and team roster.",
+    keywords: "project overview tidewater tasks milestones progress checkbox timeline team",
+    whenToUse: [
+      "Present executive project status, live milestone progress bars, interactive task checklists, and team ownership in one view.",
+    ],
     code: `kit.Scaffold(kit.ScaffoldOptions{
 \tEmbedded:     true,
 \tSidebarWidth: ui.NewSignal[float32](184),

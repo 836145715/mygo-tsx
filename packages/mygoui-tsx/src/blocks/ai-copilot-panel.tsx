@@ -1,4 +1,4 @@
-import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import { Badge } from "../components/badge";
 import { UIArcAvatar } from "../uiarc/avatar";
 import { UIArcCodeBlock } from "../uiarc/code-block";
@@ -7,6 +7,7 @@ import { UIArcInput } from "../uiarc/input";
 import { UIArcMarkdownView } from "../uiarc/markdown-view";
 import { UIArcScrollArea } from "../uiarc/scroll-area";
 import { UIArcSelect } from "../uiarc/select";
+import { ViewerCopyButton, viewerPanelStyle } from "../uiarc/viewers-parts";
 import {
   BlockButton,
   BlockFrame,
@@ -15,7 +16,6 @@ import {
   BlockMuted,
   BlockSegmented,
   BlockToastOutlet,
-  blockUnifiedDiff,
   useBlockToasts,
 } from "./block-kit";
 import { type CompositionBaseProps, useCompositionView } from "./shared";
@@ -88,6 +88,12 @@ const SEEDED_MESSAGES: ChatMsg[] = [
 
 const DEFAULT_NOTE = "**Diagnosis:** Edge cache misses jumped after the 14:20 deploy because `/health` responses lacked explicit `Cache-Control` headers.";
 
+/** Reference AIChatThread surfaces only the assistant output-token count. */
+function formatUsage(raw: string): string {
+  const match = raw.match(/(\d+)\s*out/);
+  return match ? `${match[1]} tok` : raw;
+}
+
 export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
   const { t } = useCompositionView();
   const toasts = useBlockToasts();
@@ -95,6 +101,7 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
   const mode = signal("Ask");
   const messages = signal<ChatMsg[]>(SEEDED_MESSAGES.map((m) => ({ ...m })));
   const draft = signal("");
+  const reasoningOpen = signal<Record<string, boolean>>({});
   const appliedSnippet = signal(INITIAL_HEALTH_CODE);
   const latestNote = signal(DEFAULT_NOTE);
   const pending = signal<PendingPatch | null>(null);
@@ -236,6 +243,10 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
     draft.set("");
     sendPrompt(txt);
   };
+  const isReasoningOpen = (id: string): boolean => Boolean(reasoningOpen.get()[id]);
+  const toggleReasoning = (id: string) => {
+    reasoningOpen.update((cur) => ({ ...cur, [id]: !cur[id] }));
+  };
 
   return (
     <BlockFrame label={props.label} style={props.style}>
@@ -283,115 +294,199 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
         label="Copilot chat thread"
         role="log"
         style={() => ({
-          w: "fill",
-          minW: 0,
+          ...viewerPanelStyle(t()),
           h: 268,
           minH: 268,
-          gap: 0,
-          radius: 12,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surfaceMuted,
-          overflow: "clip",
         })}
       >
         <UIArcScrollArea
-          label="Copilot messages"
+          label="Copilot chat thread messages"
+          followEnd={true}
+          fadeEdges={true}
+          fadeColor={t().surface}
           style={() => ({
             w: "fill",
             maxW: "fill",
             h: "fill",
             minH: 0,
             grow: 1,
-            p: 12,
-            gap: 10,
+            p: 16,
+            gap: 14,
             radius: 0,
             borderWidth: 0,
             bg: "#00000000",
           })}
         >
-          <Column style={{ w: "fill", minW: 0, gap: 10 }}>
+          <Column style={{ w: "fill", minW: 0, gap: 14 }}>
             <For each={() => messages.get()} key={(m: ChatMsg) => m.id}>
               {(m: ChatMsg) => (
-                <Show when={() => m.role === "user"} fallback={
-                  <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 8 }}>
-                    <UIArcAvatar name="Copilot" size="small" />
-                    <Column style={{ grow: 1, minW: 0, gap: 4 }}>
-                      <Row style={{ direction: "horizontal", align: "center", gap: 6 }}>
-                        <Text style={() => ({ fg: t().textMuted, fontSize: 11.5, fontWeight: 500, noWrap: true })}>
-                          {m.model ? `Copilot · ${m.model}` : "Copilot"}
-                        </Text>
-                      </Row>
-                      <Show when={() => Boolean(m.reasoning)}>
-                        <Text style={() => ({ fg: t().textMuted, fontSize: 12, lineHeight: 1.4, noWrap: false, italic: true })}>
-                          {m.reasoning || ""}
-                        </Text>
-                      </Show>
-                      <Text style={() => ({ fg: t().foreground, fontSize: 14, lineHeight: 1.45, noWrap: false })}>
-                        {m.text}
-                      </Text>
-                      <Show when={() => Boolean(m.toolCall)}>
+                <Show
+                  when={() => m.role === "user"}
+                  fallback={
+                    <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 10 }}>
+                      <UIArcAvatar name={m.model || "Copilot"} size="small" />
+                      <Column style={{ align: "start", gap: 6, maxW: 584, minW: 0 }}>
                         <Row style={{ direction: "horizontal", align: "center", gap: 6, wrap: true }}>
-                          <Badge tone="neutral" size="small" pill>{m.toolCall ? m.toolCall.name : ""}</Badge>
-                          <Badge
-                            tone={m.toolCall && m.toolCall.status === "done" ? "success" : m.toolCall && m.toolCall.status === "denied" ? "danger" : "info"}
-                            size="small"
-                            pill
-                          >
-                            {m.toolCall && m.toolCall.status === "pending" ? "Approval required" : m.toolCall && m.toolCall.status === "done" ? "Done" : "Denied"}
-                          </Badge>
-                          <Show when={() => Boolean(m.toolCall && m.toolCall.status === "pending")}>
-                            <BlockButton label="Approve" variant="primary" onClick={() => approvePatch(true)} />
-                            <BlockButton label="Reject" variant="ghost" onClick={() => denyPatch(true)} />
+                          <Text style={() => ({ fg: t().foreground, fontSize: 12, fontWeight: 500, noWrap: true })}>
+                            {m.model ? m.model : "Copilot"}
+                          </Text>
+                          <Show when={() => Boolean(m.usage)}>
+                            <Text style={() => ({ fg: t().textMuted, fontSize: 11, fontFeatures: "tnum", noWrap: true })}>
+                              {formatUsage(m.usage || "")}
+                            </Text>
                           </Show>
                         </Row>
-                      </Show>
-                      <Show when={() => Boolean(m.usage)}>
-                        <Text style={() => ({ fg: t().textMuted, fontSize: 11, fontFeatures: "tnum", noWrap: true })}>
-                          {m.usage || ""}
-                        </Text>
-                      </Show>
-                    </Column>
-                  </Row>
-                }>
-                  <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", justify: "end", gap: 8 }}>
-                    <Column style={{ maxW: 320, minW: 0, gap: 3, align: "end" }}>
-                      <Text style={() => ({ fg: t().textMuted, fontSize: 11.5, fontWeight: 500, noWrap: true })}>You</Text>
-                      <Row
-                        style={() => ({
-                          px: 12,
-                          py: 8,
-                          radius: 14,
-                          bg: t().accent,
-                          fg: t().accentForeground,
-                        })}
-                      >
-                        <Text style={() => ({ fg: t().accentForeground, fontSize: 14, lineHeight: 1.45, noWrap: false })}>
-                          {m.text}
-                        </Text>
+                        <Show when={() => Boolean(m.reasoning)}>
+                          <Column style={{ minW: 0, gap: 4 }}>
+                            <ButtonBase
+                              role="button"
+                              label="Toggle reasoning"
+                              accessExpanded={() => isReasoningOpen(m.id)}
+                              style={() => ({
+                                direction: "horizontal",
+                                align: "center",
+                                gap: 5,
+                                h: 24,
+                                minH: 24,
+                                px: 9,
+                                py: 0,
+                                radius: 9999,
+                                borderWidth: 1,
+                                alignSelf: "start",
+                                cursor: "pointer",
+                                bg: t().surfaceMuted,
+                                borderColor: t().borderSubtle,
+                                fg: t().textSecondary,
+                                hover: { borderColor: t().borderStrong, fg: t().foreground },
+                              })}
+                              onClick={() => toggleReasoning(m.id)}
+                            >
+                              <BlockIcon name="BrainCircuit" size={12} />
+                              <Text style={() => ({ fg: t().textSecondary, fontSize: 11, fontWeight: 500, noWrap: true })}>
+                                Reasoning
+                              </Text>
+                              <BlockIcon
+                                name="ChevronDown"
+                                size={12}
+                                style={() => ({ rotate: isReasoningOpen(m.id) ? 180 : 0 })}
+                              />
+                            </ButtonBase>
+                            <Show when={() => isReasoningOpen(m.id)}>
+                              <Box
+                                style={() => ({
+                                  py: 8,
+                                  px: 11,
+                                  radius: 12,
+                                  borderWidth: 1,
+                                  borderColor: t().borderSubtle,
+                                  bg: t().surfaceMuted,
+                                  minW: 0,
+                                })}
+                              >
+                                <Text style={() => ({ fg: t().textSecondary, fontSize: 12, lineHeight: 1.45, noWrap: false })}>
+                                  {m.reasoning || ""}
+                                </Text>
+                              </Box>
+                            </Show>
+                          </Column>
+                        </Show>
+                        <Row style={{ direction: "horizontal", align: "end", gap: 6, minW: 0 }}>
+                          <Box
+                            style={() => ({
+                              py: 10,
+                              px: 14,
+                              radius: 16,
+                              borderWidth: 1,
+                              borderColor: t().borderSubtle,
+                              bg: t().surfaceMuted,
+                              minW: 0,
+                            })}
+                          >
+                            <Text style={() => ({ fg: t().foreground, fontSize: 14, lineHeight: 1.48, noWrap: false })}>
+                              {m.text}
+                            </Text>
+                          </Box>
+                          <ViewerCopyButton text={() => m.text} label="Copy message" size={26} radius={8} />
+                        </Row>
+                        <Show when={() => Boolean(m.toolCall)}>
+                          <Row style={{ direction: "horizontal", align: "center", gap: 6, wrap: true }}>
+                            <Badge tone="neutral" size="small" pill>{m.toolCall ? m.toolCall.name : ""}</Badge>
+                            <Badge
+                              tone={m.toolCall && m.toolCall.status === "done" ? "success" : m.toolCall && m.toolCall.status === "denied" ? "danger" : "info"}
+                              size="small"
+                              pill
+                            >
+                              {m.toolCall && m.toolCall.status === "pending" ? "Approval required" : m.toolCall && m.toolCall.status === "done" ? "Done" : "Denied"}
+                            </Badge>
+                            <Show when={() => Boolean(m.toolCall && m.toolCall.status === "pending")}>
+                              <BlockButton label="Approve" variant="primary" onClick={() => approvePatch(true)} />
+                              <BlockButton label="Reject" variant="ghost" onClick={() => denyPatch(true)} />
+                            </Show>
+                          </Row>
+                        </Show>
+                      </Column>
+                    </Row>
+                  }
+                >
+                  <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", justify: "end", gap: 10 }}>
+                    <Column style={{ align: "end", gap: 6, maxW: 584, minW: 0 }}>
+                      <Row style={{ direction: "horizontal", align: "end", gap: 6, minW: 0 }}>
+                        <ViewerCopyButton text={() => m.text} label="Copy message" size={26} radius={8} />
+                        <Box
+                          style={() => ({
+                            py: 10,
+                            px: 14,
+                            radius: 16,
+                            borderWidth: 1,
+                            borderColor: t().foreground,
+                            bg: t().foreground,
+                            minW: 0,
+                          })}
+                        >
+                          <Text style={() => ({ fg: t().background, fontSize: 14, lineHeight: 1.48, noWrap: false })}>
+                            {m.text}
+                          </Text>
+                        </Box>
                       </Row>
                     </Column>
+                    <UIArcAvatar name="You" size="small" />
                   </Row>
                 </Show>
               )}
             </For>
           </Column>
         </UIArcScrollArea>
-        <Box style={() => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
-        <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, p: 8, px: 10, shrink: 0, bg: t().surface }}>
+        <Row
+          style={() => ({
+            w: "fill",
+            minW: 0,
+            direction: "horizontal",
+            align: "center",
+            gap: 8,
+            py: 10,
+            px: 12,
+            borderWidth: 0,
+            borderTopWidth: 1,
+            borderColor: t().borderSubtle,
+            shrink: 0,
+            bg: t().surface,
+          })}
+        >
           <UIArcInput
-            label="Copilot message"
+            label="Chat message"
             placeholder="Ask about logs, traces, or code..."
             value={draft}
             onChange={(v: string) => draft.set(v)}
             onSubmit={() => submitDraft()}
-            style={{ grow: 1, minW: 0 }}
+            style={{ grow: 1, minW: 0, minH: 36, h: 36 }}
           />
           <BlockButton
-            label="Send"
+            label=""
             labelProp="Send message"
             variant="primary"
+            leading={<BlockIcon name="ArrowUp" size={15} />}
             onClick={submitDraft}
+            style={{ w: 36, h: 36, minW: 36, minH: 36, p: 0, px: 0, py: 0, gap: 0, radius: 9999, shrink: 0 }}
           />
         </Row>
       </Column>
@@ -430,6 +525,7 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
                   filename="health.go"
                   language="go"
                   showLineNumbers={true}
+                  notifyToast={true}
                 />
               )}
             </For>
@@ -437,7 +533,9 @@ export function AiCopilotPanelBlock(props: AiCopilotPanelBlockProps = {}) {
         >
           <UIArcDiffViewer
             filename="health.go"
-            diff={() => blockUnifiedDiff(BASE_HEALTH_CODE, activeDiffSnippet(), "health.go")}
+            language="go"
+            oldText={BASE_HEALTH_CODE}
+            newText={() => activeDiffSnippet()}
             maxHeight={190}
           />
         </Show>
