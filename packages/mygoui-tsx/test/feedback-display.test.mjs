@@ -692,20 +692,12 @@ function clickNode(node) {
   assert.equal(styleOf(arrow).w, 13);
   assert.equal(styleOf(arrow).fg, tk.textMuted);
   assert.equal(arrow.props.accessHidden, true);
-  const enter = eventFor(link, "pointerenter");
-  const leave = eventFor(link, "pointerleave");
-  assert.ok(enter && leave);
-  __dispatchEvent(enter.cbId, JSON.stringify({ type: "pointerenter", target: link.id }));
-  __flushForTests();
-  const underline = allCreated("Box").find((b) => {
-    const us = styleOf(b);
-    return us.position === "absolute" && us.h === 1;
-  });
-  assert.ok(underline, "hover underline");
-  assert.equal(styleOf(underline).bg, mix(tk.foreground, tk.background, 0.15));
-  __dispatchEvent(leave.cbId, JSON.stringify({ type: "pointerleave", target: link.id }));
-  __flushForTests();
-  assert.ok(ops.some((o) => o.op === "removeChild" && o.child === underline.id));
+  assert.equal(eventFor(link, "pointerenter"), undefined);
+  assert.equal(eventFor(link, "pointerleave"), undefined);
+  assert.equal(s.hover.fg, mix(tk.foreground, tk.background, 0.15));
+  const text = created("Text", (o) => o.props.accessHidden === true);
+  assert.ok(text);
+  assert.equal(styleOf(text).hover.underline, true);
 
   reset();
   __mountComponent(() => UIArcLink({ text: "Sky", tone: "sky" }));

@@ -6,6 +6,7 @@ import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { raisedTabStyle, trayStyle, underlineTabStyle } from "./choices-helpers";
 import { createSlidingIndicator } from "./sliding-indicator";
+import { createTabGeometry } from "./tab-geometry";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcTabsProps extends HeadlessTabsProps {}
@@ -37,12 +38,6 @@ export function UIArcTabs(props: UIArcTabsProps): unknown {
     const idx = list.findIndex((tab) => tab.value === current);
     return idx >= 0 ? idx : 0;
   };
-  const indicator = createSlidingIndicator({
-    kind: "raised",
-    activeIndex,
-    count: () => items().length,
-    radius: 14,
-  });
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
     props.style
@@ -68,6 +63,21 @@ export function UIArcTabs(props: UIArcTabsProps): unknown {
     }),
     props.labelStyle
   );
+  const geometry = createTabGeometry({
+    items,
+    activeIndex,
+    listStyle,
+    tabStyle,
+    activeTabStyle: props.activeTabStyle,
+    labelStyle,
+  });
+  const indicator = createSlidingIndicator({
+    kind: "raised",
+    activeIndex,
+    count: () => items().length,
+    radius: 14,
+    measure: () => geometry(activeIndex()),
+  });
   const panelStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
@@ -128,12 +138,6 @@ export function UIArcTabsUnderline(props: UIArcTabsProps): unknown {
     const idx = list.findIndex((tab) => tab.value === current);
     return idx >= 0 ? idx : 0;
   };
-  const indicator = createSlidingIndicator({
-    kind: "underline",
-    activeIndex,
-    count: () => items().length,
-    radius: 0,
-  });
   const style = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
     props.style
@@ -165,6 +169,21 @@ export function UIArcTabsUnderline(props: UIArcTabsProps): unknown {
     }),
     props.labelStyle
   );
+  const geometry = createTabGeometry({
+    items,
+    activeIndex,
+    listStyle,
+    tabStyle,
+    activeTabStyle: props.activeTabStyle,
+    labelStyle,
+  });
+  const indicator = createSlidingIndicator({
+    kind: "underline",
+    activeIndex,
+    count: () => items().length,
+    radius: 0,
+    measure: () => geometry(activeIndex()),
+  });
   const panelStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fill",

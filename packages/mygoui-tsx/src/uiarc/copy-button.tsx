@@ -114,19 +114,26 @@ export function UIArcCopyButton(props: UIArcCopyButtonProps): unknown {
       succeed(attempt);
       return;
     }
+    let result: any;
     try {
-      const result: any = host.clipboard.writeText(value);
-      if (result && typeof result.then === "function") {
-        result.then(
-          () => succeed(attempt),
-          (err: unknown) => fail(attempt, err)
-        );
-      } else {
-        succeed(attempt);
-      }
+      result = host.clipboard.writeText(value);
     } catch (err) {
       fail(attempt, err);
+      return;
     }
+    if (result && typeof result.then === "function") {
+      // Start the confirmation motion on the activation frame (the reference
+      // CopyButton updates its label from the native clipboard callback before
+      // layout), while the clipboard Promise settles the callbacks and reverts
+      // to the error state if the write is refused.
+      state.set("success");
+      result.then(
+        () => succeed(attempt),
+        (err: unknown) => fail(attempt, err)
+      );
+      return;
+    }
+    succeed(attempt);
   };
   const iconOnly = (): boolean => label() === "";
   const onCopyClick = () => copy();
@@ -135,6 +142,9 @@ export function UIArcCopyButton(props: UIArcCopyButtonProps): unknown {
       svg={iconMarkup}
       size={16}
       tone="inherit"
+      contentTransition={{
+        animation: { spring: { duration: 260, bounce: 0 } },
+      }}
       style={() => {
         const fg = iconTone();
         return fg ? { fg } : {};
@@ -154,7 +164,7 @@ export function UIArcCopyButton(props: UIArcCopyButtonProps): unknown {
   if (iconOnly()) {
     return (
       <UIArcButton
-        label={displayLabel}
+        label={label}
         text={undefined}
         children={null}
         variant="secondary"
@@ -170,7 +180,7 @@ export function UIArcCopyButton(props: UIArcCopyButtonProps): unknown {
   }
   return (
     <UIArcButton
-      label={displayLabel}
+      label={label}
       text={displayLabel}
       variant="secondary"
       size="small"
