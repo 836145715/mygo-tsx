@@ -172,8 +172,8 @@ export function ControlsPage(props: ControlsPageProps) {
           "Usage",
           <CodeBlock
             app={app}
-            code={meta()?.code || ""}
-            filename={filename()}
+            code={() => meta()?.code || ""}
+            filename={filename}
             language="tsx"
           />
         )}
