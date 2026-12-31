@@ -1,18 +1,29 @@
 import { Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Signal } from "@mygo-tsx/core";
-import { Badge, themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
+import { themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
 import type { GallerySignals } from "../signals";
 import { resolveGalleryPage } from "../pages/registry";
-import {
-  findPage,
-  uiarcModuleId,
-  type SectionId,
-} from "../catalog";
+import { type SectionId } from "../catalog";
 import { ApiTable } from "./ApiTable";
 import { CodeBlock } from "./CodeBlock";
 import { KeyboardTable } from "./KeyboardTable";
 import { PreviewTabs } from "./PreviewTabs";
 import { SectionTitle } from "./SectionTitle";
+import { DocAiNotes } from "./DocAiNotes";
+import { DocBulletList } from "./DocBulletList";
+import { DocExamples } from "./DocExamples";
+import { DocRelated } from "./DocRelated";
+import { DocVariants } from "./DocVariants";
+import { DocWhenToUse } from "./DocWhenToUse";
+import { resolveGalleryModule } from "./page-meta";
+import {
+  buildDocMarkdown,
+  docBullets,
+  docCodeFilename,
+  docCodeLanguage,
+  docMarkdownPath,
+  docSectionPresence,
+} from "./doc-section-meta";
 import { pageLayout, useViewport } from "../responsive";
 
 export interface ControlsPageProps {
@@ -23,43 +34,58 @@ export interface ControlsPageProps {
   app: Appearance;
   signals: GallerySignals;
   activeTab: Signal<string>;
+  onNavigate?: (sectionId: SectionId, groupId: string, pageId: string) => void;
 }
 
 export function ControlsPage(props: ControlsPageProps) {
   const { app, activeTab, signals, activeSection, activeGroup, activePage } = props;
   const t = () => themedTokens(app);
   const vp = useViewport();
-  const layout = () => pageLayout(vp.width());
+  const layout = () => pageLayout(vp.width(), activeSection.get());
 
-  const current = () => {
-    const sectionId = activeSection.get();
-    const groupId = activeGroup.get();
-    const pageId = activePage.get();
-    const found = findPage(sectionId, groupId, pageId);
-    if (!found) return null;
-    const moduleId = sectionId === "uiarc" ? uiarcModuleId(pageId) : pageId;
-    const module = resolveGalleryPage(sectionId, moduleId);
-    if (!module) return null;
-    return { found, moduleId, module };
-  };
+  const current = () =>
+    resolveGalleryModule(activeSection.get(), activeGroup.get(), activePage.get());
   const meta = () => current()?.module.meta;
-  const sectionLabel = () => current()?.found.section.label || "";
-  const groupTitle = () => current()?.found.group.title || "";
-  const pageTitle = () => current()?.found.page.title || "";
+  const presence = () => docSectionPresence(meta(), activeSection.get());
+  const sectionLabel = () => current()?.section.label || "";
+  const groupTitle = () => current()?.groupTitle || "";
+  const pageTitle = () => current()?.page.title || "";
   const summary = () => meta()?.summary || "";
-  const accessibility = () => meta()?.accessibility || "";
   const apiRows = () => meta()?.api || [];
   const keyboardRows = () => meta()?.keyboard || [];
   const relatedRows = () => meta()?.related || [];
   const moduleId = () => current()?.moduleId || "";
-  const filename = () => moduleId() + ".tsx";
+  const usageLanguage = () => docCodeLanguage(meta(), activeSection.get());
+  const usageFilename = () => docCodeFilename(meta(), moduleId(), activeSection.get());
+  const usageKey = () =>
+    moduleId() +
+    "|" +
+    activeSection.get() +
+    "|" +
+    usageLanguage() +
+    "|" +
+    usageFilename() +
+    "|" +
+    (meta()?.code || "");
   const renderPreview = (id: string) => {
     const module = resolveGalleryPage(activeSection.get(), id);
     return module ? module.Preview({ signals, app }) : null;
   };
-  const metaSection = (title: string, children: unknown) => (
-    <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+  const metaSection = (title: string, children: unknown, subtitle?: string) => (
+    <Column label={"doc-section-" + title} style={{ w: "fill", minW: 0, gap: 14 }}>
       <SectionTitle text={title} fg={() => t().foreground} />
+      {subtitle ? (
+        <Text
+          style={() => ({
+            fg: t().textSecondary,
+            fontSize: 14,
+            lineHeight: 1.5,
+            noWrap: false,
+          })}
+        >
+          {subtitle}
+        </Text>
+      ) : null}
       {children}
     </Column>
   );
@@ -75,9 +101,7 @@ export function ControlsPage(props: ControlsPageProps) {
       {text}
     </Text>
   );
-  const crumbSep = () => (
-    <UIArcIcon name="ChevronRight" size={13} tone="muted" />
-  );
+  const crumbSep = () => <UIArcIcon name="ChevronRight" size={13} tone="muted" />;
 
   return (
     <Column
@@ -87,7 +111,7 @@ export function ControlsPage(props: ControlsPageProps) {
         return {
           w: "fill",
           minW: 0,
-          maxW: 860,
+          maxW: l.maxWidth,
           alignSelf: "center",
           pt: l.pt,
           pb: l.pb,
@@ -163,84 +187,147 @@ export function ControlsPage(props: ControlsPageProps) {
         app={app}
         previewKey={moduleId}
         renderPreview={renderPreview}
-        filename={filename}
+        filename={usageFilename}
         section={() => activeSection.get()}
       />
 
-      <Show when={() => activeSection.get() !== "headless"}>
+      <Show when={() => presence().usage}>
         {metaSection(
           "Usage",
-          <CodeBlock
+          <For each={() => [usageKey()]} key={(raw: string) => raw}>
+            {(_raw: string) => (
+              <CodeBlock
+                app={app}
+                code={meta()?.code || ""}
+                filename={usageFilename()}
+                language={usageLanguage()}
+              />
+            )}
+          </For>
+        )}
+      </Show>
+
+      <Show when={() => presence().examples}>
+        {metaSection(
+          "Examples",
+          <DocExamples
             app={app}
-            code={() => meta()?.code || ""}
-            filename={filename}
-            language="tsx"
+            signals={signals}
+            moduleId={moduleId}
+            section={() => activeSection.get()}
+            examples={() => meta()?.examples || []}
           />
         )}
       </Show>
 
-      {metaSection("API reference", <ApiTable rows={apiRows} t={t} />)}
+      <Show when={() => presence().variants}>
+        {metaSection(
+          "Variants & States",
+          <DocVariants
+            app={app}
+            signals={signals}
+            moduleId={moduleId}
+            variants={() => meta()?.variants}
+          />
+        )}
+      </Show>
 
-      {metaSection("Keyboard interactions", <KeyboardTable rows={keyboardRows} t={t} />)}
+      <Show when={() => presence()["when-to-use"]}>
+        {metaSection(
+          "When to use",
+          <DocWhenToUse
+            app={app}
+            whenToUse={() => docBullets(meta()?.whenToUse)}
+            whenNotToUse={() => docBullets(meta()?.whenNotToUse)}
+          />
+        )}
+      </Show>
 
-      {metaSection(
-        "Accessibility",
-        <Row
-          style={() => ({
-            w: "fill",
-            minW: 0,
-            direction: "horizontal",
-            align: "start",
-            gap: 10,
-          })}
-        >
-          <Text
-            style={() => ({
-              fg: t().textMuted,
-              fontSize: 14,
-              lineHeight: 1.55,
-              noWrap: true,
-              shrink: 0,
-            })}
-          >
-            •
-          </Text>
-          <Text
-            style={() => ({
-              grow: 1,
-              minW: 0,
-              fg: t().textSecondary,
-              fontSize: 14,
-              lineHeight: 1.55,
-              noWrap: false,
-            })}
-          >
-            {() => accessibility()}
-          </Text>
-        </Row>
-      )}
+      <Show when={() => presence().api}>
+        {metaSection(
+          "API reference",
+          <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+            <Show when={() => activeSection.get() !== "headless"}>
+              <Column style={{ w: "fill", minW: 0, gap: 4 }}>
+                <Text
+                  style={() => ({
+                    fg: t().foreground,
+                    fontSize: 15,
+                    fontWeight: 600,
+                    noWrap: false,
+                  })}
+                >
+                  {() => pageTitle()}
+                </Text>
+                <Text
+                  style={() => ({
+                    fg: t().textSecondary,
+                    fontSize: 14,
+                    lineHeight: 1.45,
+                    noWrap: false,
+                  })}
+                >
+                  {() => summary()}
+                </Text>
+              </Column>
+            </Show>
+            <ApiTable rows={apiRows} t={t} />
+          </Column>
+        )}
+      </Show>
 
-      {metaSection(
-        "Related",
-        <Row
-          style={() => ({
-            direction: "horizontal",
-            gap: 8,
-            align: "center",
-            w: "fill",
-            minW: 0,
-            wrap: true,
-          })}
-        >
-          <For each={relatedRows} key={(rel: string) => rel}>
-            {(rel: string) => (
-              <Badge tone="neutral" size="small" label={"related-" + rel}>
-                {rel}
-              </Badge>
-            )}
-          </For>
-        </Row>
-      )}
+      <Show when={() => presence().keyboard}>
+        {metaSection("Keyboard interactions", <KeyboardTable rows={keyboardRows} t={t} />)}
+      </Show>
+
+      <Show when={() => presence().accessibility}>
+        {metaSection(
+          "Accessibility",
+          <DocBulletList app={app} items={() => docBullets(meta()?.accessibility)} />
+        )}
+      </Show>
+
+      <Show when={() => presence().motion}>
+        {metaSection("Motion", <DocBulletList app={app} items={() => docBullets(meta()?.motion)} />)}
+      </Show>
+
+      <Show when={() => presence().responsive}>
+        {metaSection(
+          "Responsive behavior",
+          <DocBulletList app={app} items={() => docBullets(meta()?.responsive)} />
+        )}
+      </Show>
+
+      <Show when={() => presence().performance}>
+        {metaSection(
+          "Performance",
+          <DocBulletList app={app} items={() => docBullets(meta()?.performance)} />
+        )}
+      </Show>
+
+      <Show when={() => presence()["ai-notes"]}>
+        {metaSection(
+          "Notes for AI",
+          <DocAiNotes
+            app={app}
+            notes={() => docBullets(meta()?.aiNotes)}
+            markdownPath={() => docMarkdownPath(activeSection.get(), moduleId())}
+            markdown={() => buildDocMarkdown(pageTitle(), meta(), activeSection.get(), moduleId())}
+          />
+        )}
+      </Show>
+
+      <Show when={() => presence().related}>
+        {metaSection(
+          "Related",
+          <DocRelated
+            app={app}
+            rels={relatedRows}
+            section={() => activeSection.get()}
+            onNavigate={props.onNavigate}
+          />
+        )}
+      </Show>
     </Column>
   );
 }

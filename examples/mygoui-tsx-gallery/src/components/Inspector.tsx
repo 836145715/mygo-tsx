@@ -1,17 +1,19 @@
-import { Column, Row, Text } from "@mygo-tsx/core";
+import { Column, For, Row, Text } from "@mygo-tsx/core";
 import { themedTokens, UIArcIcon, type Appearance } from "mygoui-tsx";
 import { useViewport } from "../responsive";
 
 export interface InspectorProps {
   app: Appearance;
-  entries: string[];
+  /** Static entry list or reactive getter driven by the current page metadata. */
+  entries: string[] | (() => string[]);
 }
 
 /** Right-hand "On this page" table of contents (reference chrome inspector). */
 export function Inspector(props: InspectorProps) {
-  const { app, entries } = props;
+  const { app } = props;
   const t = () => themedTokens(app);
   useViewport();
+  const entriesOf = () => (typeof props.entries === "function" ? props.entries() : props.entries);
   return (
     <Column
       label="gallery-inspector"
@@ -42,45 +44,51 @@ export function Inspector(props: InspectorProps) {
           borderColor: t().border,
         })}
       >
-        {entries.map((entry, i) => (
-          <Row
-            key={entry}
-            label={"inspector-" + entry}
-            style={() => ({
-              w: "fill",
-              minW: 0,
-              direction: "horizontal",
-              align: "center",
-              gap: 10,
-              pl: 0,
-              pr: 8,
-              py: 5,
-              shrink: 0,
-              borderWidth: 0,
-            })}
-          >
+        <For
+          each={() =>
+            entriesOf().map((entry, i) => ({ key: entry + ":" + i, entry, i }))
+          }
+          key={(item: { key: string; entry: string; i: number }) => item.key}
+        >
+          {(item: { key: string; entry: string; i: number }) => (
             <Row
+              label={"inspector-" + item.entry}
               style={() => ({
-                w: 2,
-                minW: 2,
-                h: 18,
-                radius: 1,
+                w: "fill",
+                minW: 0,
+                direction: "horizontal",
+                align: "center",
+                gap: 10,
+                pl: 0,
+                pr: 8,
+                py: 5,
                 shrink: 0,
-                bg: i === 0 ? t().foreground : t().borderSubtle,
-              })}
-            />
-            <Text
-              style={() => ({
-                fg: i === 0 ? t().foreground : t().textMuted,
-                fontSize: 13,
-                fontWeight: i === 0 ? 500 : 400,
-                noWrap: true,
+                borderWidth: 0,
               })}
             >
-              {entry}
-            </Text>
-          </Row>
-        ))}
+              <Row
+                style={() => ({
+                  w: 2,
+                  minW: 2,
+                  h: 18,
+                  radius: 1,
+                  shrink: 0,
+                  bg: item.i === 0 ? t().foreground : t().borderSubtle,
+                })}
+              />
+              <Text
+                style={() => ({
+                  fg: item.i === 0 ? t().foreground : t().textMuted,
+                  fontSize: 13,
+                  fontWeight: item.i === 0 ? 500 : 400,
+                  noWrap: true,
+                })}
+              >
+                {item.entry}
+              </Text>
+            </Row>
+          )}
+        </For>
       </Column>
       <Row style={() => ({ w: "fill", h: 1, shrink: 0, bg: t().borderSubtle })} />
       <Row

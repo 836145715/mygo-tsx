@@ -8,8 +8,10 @@ function keyTokens(keys: string): Array<{ chip: boolean; text: string }> {
   const out: Array<{ chip: boolean; text: string }> = [];
   for (const part of (keys || "").split(/\s+/)) {
     if (!part) continue;
-    if (part === "/" || part.toLowerCase() === "or" || part === "+") {
-      out.push({ chip: false, text: part === "/" ? "/" : part });
+    if (part === "/" || part.toLowerCase() === "or") {
+      out.push({ chip: false, text: "or" });
+    } else if (part === "+") {
+      out.push({ chip: false, text: "+" });
     } else {
       out.push({ chip: true, text: part });
     }
@@ -17,6 +19,7 @@ function keyTokens(keys: string): Array<{ chip: boolean; text: string }> {
   return out;
 }
 
+/** Reference Keyboard interactions panel: inset separators, Kbd chips, 220px key column. */
 export function KeyboardTable(props: { rows: () => KeyRow[]; t: () => Tokens }) {
   const { rows, t } = props;
   const vp = useViewport();
@@ -30,8 +33,9 @@ export function KeyboardTable(props: { rows: () => KeyRow[]; t: () => Tokens }) 
         borderWidth: 1,
         borderColor: t().border,
         bg: t().surface,
-        gap: 0,
-        p: 0,
+        gap: vp.isPhone() ? 8 : 12,
+        py: vp.isPhone() ? 12 : 16,
+        px: vp.isPhone() ? 12 : 20,
         overflow: "clip",
       })}
     >
@@ -52,8 +56,6 @@ export function KeyboardTable(props: { rows: () => KeyRow[]; t: () => Tokens }) 
                 direction: vp.isPhone() ? "vertical" : "horizontal",
                 align: vp.isPhone() ? "start" : "center",
                 gap: vp.isPhone() ? 8 : 16,
-                px: vp.isPhone() ? 12 : 20,
-                py: vp.isPhone() ? 12 : 16,
                 wrap: true,
               })}
             >

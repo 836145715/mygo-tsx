@@ -10,6 +10,11 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
   const cols = () => ({ prop: 148, type: 186, def: 112 });
   const rowAt = (i: number) => rows()[i];
   const rowCount = () => rows().length;
+  const defText = (i: number) => rowAt(i)?.defaultValue || "";
+  const hasDefault = (i: number) => {
+    const v = defText(i).trim();
+    return v !== "" && v !== "—" && v !== "-";
+  };
 
   const monoPill = (value: () => string, muted = false) => (
     <Box
@@ -102,7 +107,18 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
                     {() => rowAt(i)?.name || ""}
                   </Text>
                   {monoPill(() => rowAt(i)?.type || "")}
-                  {rowAt(i)?.defaultValue ? monoPill(() => rowAt(i)?.defaultValue || "", true) : null}
+                  <Show when={() => hasDefault(i)}>
+                    <Text
+                      style={() => ({
+                        fg: t().textMuted,
+                        fontSize: 12,
+                        fontWeight: 400,
+                        noWrap: true,
+                      })}
+                    >
+                      {() => "Default: " + defText(i)}
+                    </Text>
+                  </Show>
                 </Row>
                 <Text
                   style={() => ({
@@ -147,7 +163,23 @@ export function ApiTable(props: { rows: () => ApiRow[]; t: () => Tokens }) {
                   {monoPill(() => rowAt(i)?.type || "")}
                 </Box>
                 <Box style={() => ({ w: cols().def, shrink: 0, align: "start", direction: "vertical" })}>
-                  {monoPill(() => rowAt(i)?.defaultValue || "", true)}
+                  <Show
+                    when={() => hasDefault(i)}
+                    fallback={
+                      <Text
+                        style={() => ({
+                          fg: t().textMuted,
+                          fontSize: 12.5,
+                          lineHeight: 1.4,
+                          noWrap: true,
+                        })}
+                      >
+                        —
+                      </Text>
+                    }
+                  >
+                    {monoPill(() => defText(i), true)}
+                  </Show>
                 </Box>
                 <Text
                   style={() => ({

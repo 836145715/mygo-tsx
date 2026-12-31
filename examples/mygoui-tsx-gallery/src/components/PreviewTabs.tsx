@@ -18,7 +18,7 @@ export function PreviewTabs(props: PreviewTabsProps) {
   const { app, activeTab, previewKey, renderPreview, filename, section } = props;
   const t = () => themedTokens(app);
   const vp = useViewport();
-  const layout = () => pageLayout(vp.width());
+  const layout = () => pageLayout(vp.width(), section ? section() : undefined);
   const resetNonce = signal(0);
 
   const tabStyle = (active: () => boolean) => (): StyleSpec => {
@@ -280,7 +280,7 @@ export function PreviewTabs(props: PreviewTabsProps) {
             };
           }}
         >
-          <Column style={{ w: "fill", minW: 0, gap: 14 }}>
+          <Column style={{ w: "fill", minW: 0, gap: 14, align: "stretch" }}>
             <For
               each={() => [previewKey() + "|" + resetNonce.get()]}
               key={(raw: string) => raw}
