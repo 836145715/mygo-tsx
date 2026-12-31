@@ -1,6 +1,6 @@
 # examples/mygoui-tsx-gallery
 
-mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小 360×480），默认在进程内直接编译 `src/ui.tsx` 并监听源码热更新（HMR 增量，无需预构建 `dist/ui.js`）。
+mygoui Gallery（UIArc 外观）：真实 MyGo 窗口（默认 920×700，最小 360×480），默认在进程内把 `src/ui.tsx` 编译为低内存单文件 bundle，并监听源码变化做完整重载（无需预构建 `dist/ui.js`）；需要按模块增量 HMR 时设置 `MYGO_TSX_GALLERY_HMR=1`（HMR 模块注册表占用更多 JS/字节码内存）。
 
 - **5 个顶部 section tabs 联动左侧导航（对齐 mygoui v0.6.0 `internal/gallery/chrome.go`）**：
   - `Headless`：13 组 / 86 个示例（**86/86 已实现**：Controls 9、Inputs & Forms 7、Pickers 4、Disclosure & Navigation 4、Overlays & Menus 10、Display 5、Workspace 10、Collections 6、Commands & Search 9、Gestures & Drop 5、Editing & Pickers 10、Panels & Activity 5、Motion 2；无 TODO 占位页）。

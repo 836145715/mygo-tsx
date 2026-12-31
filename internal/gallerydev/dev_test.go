@@ -431,3 +431,33 @@ func TestCompileErrorIsStructured(t *testing.T) {
 		t.Fatalf("initial compile error = %T %v", err, err)
 	}
 }
+
+func TestOpenSourceLegacyOptionReloads(t *testing.T) {
+	src := newFixture(t)
+	dev, err := OpenSource(context.Background(), Options{
+		ID:        "gallerydev-legacy",
+		SourceDir: src,
+		Legacy:    true,
+		Logf:      func(string, ...any) {},
+		OnError:   func(error) {},
+	})
+	if err != nil {
+		t.Fatalf("OpenSource legacy: %v", err)
+	}
+	t.Cleanup(func() { _ = dev.Close() })
+	if !dev.legacy {
+		t.Fatal("legacy option did not select legacy compile mode")
+	}
+	tt := newTester(t, dev)
+	waitText(t, tt, dev.Instance(), "v1 count=0 local=0", "legacy initial render")
+
+	writeFile(t, filepath.Join(src, "label.ts"), fixtureLabel("v2"))
+	res, err := dev.Apply(context.Background())
+	if err != nil {
+		t.Fatalf("legacy Apply: %v", err)
+	}
+	if res.Mode != "reload" || !res.Reloaded || res.HotUpdated || res.Fallback {
+		t.Fatalf("legacy Apply result = %+v", res)
+	}
+	waitText(t, tt, dev.Instance(), "v2 count=0", "legacy reloaded render")
+}

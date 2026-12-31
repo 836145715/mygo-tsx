@@ -9,8 +9,10 @@
 //
 //	go run ./examples/mygoui-tsx-gallery
 //
-// By default src/ui.tsx is compiled at startup (HMR format with the workspace
-// mygoui-tsx package) and source files are watched for incremental hot updates.
+// By default src/ui.tsx is compiled at startup as a low-memory single-file
+// bundle with the workspace mygoui-tsx package and source files are watched
+// for full reloads; set MYGO_TSX_GALLERY_HMR=1 to opt into the per-module HMR
+// registry (incremental updates, higher JavaScript/bytecode memory).
 // MYGO_TSX_GALLERY_SRC overrides the source dir, MYGO_TSX_GALLERY_WATCH=0
 // disables auto-watch, and MYGO_TSX_UI or MYGO_TSX_GALLERY_UI loads a prebuilt
 // artifact instead.
@@ -24,6 +26,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -32,7 +36,21 @@ import (
 	"mygotsx/internal/gallerydev"
 )
 
+func envEnabled(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "1", "true", "on", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
 func main() {
+	if os.Getenv("GOGC") == "" {
+		// Keep the Go heap close to its live set; the gallery is idle most of
+		// the time and the default GOGC=100 headroom is the main RSS driver.
+		debug.SetGCPercent(50)
+	}
 	if d := os.Getenv("MYGO_TSX_GALLERY_TIMEOUT_MS"); d != "" {
 		var ms int
 		if _, err := fmt.Sscanf(d, "%d", &ms); err == nil && ms > 0 {
@@ -47,8 +65,12 @@ func main() {
 	opts := gallerydev.Options{
 		ID:      "mygoui-tsx-gallery",
 		Watch:   gallerydev.WatchEnabled(),
+		Legacy:  !envEnabled("MYGO_TSX_GALLERY_HMR"),
 		Logf:    log.Printf,
 		OnError: func(err error) { log.Printf("gallery: %v", err) },
+		OnUpdate: func(gallerydev.UpdateResult) {
+			debug.FreeOSMemory()
+		},
 	}
 	var dev *gallerydev.Dev
 	var err error
@@ -60,6 +82,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	debug.FreeOSMemory()
+	debug.FreeOSMemory()
 	defer func() { _ = dev.Close() }()
 	inst := dev.Instance()
 

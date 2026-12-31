@@ -15,6 +15,10 @@ import (
 	"mygotsx/protocol"
 )
 
+// hmrCompileOptions keeps the Gallery's HMR bootstrap small: source names and
+// line/column mappings stay, but duplicated original source text is omitted.
+var hmrCompileOptions = compiler.HMRCompileOptions{OmitSourcesContent: true}
+
 // Options configures a Gallery dev session.
 type Options struct {
 	// ID is the default MountOptions.ID when Mount.ID is empty.
@@ -30,6 +34,10 @@ type Options struct {
 	// Watch enables the portable polling source watcher (default false on the
 	// struct; use WatchEnabled() for the environment-controlled default).
 	Watch bool
+	// Legacy compiles a single-file non-HMR bundle instead of the per-module
+	// HMR registry. It uses far less JavaScript heap memory; source changes
+	// still reload when Watch is enabled, but reset instance state.
+	Legacy bool
 	// WatchInterval is the source polling interval (default 150ms).
 	WatchInterval time.Duration
 	// Debounce is the delay after a change before recompiling (default 50ms).
@@ -86,9 +94,25 @@ type Dev struct {
 	watching  bool
 }
 
-// OpenSource compiles the Gallery source in process (HMR format), loads the
-// initial Instance and optionally starts the source watcher. Compilation uses
-// the workspace mygoui-tsx PackageSource when present.
+// compactHMRBuild drops the bootstrap and per-module code/source-map payloads
+// after they have been loaded. HMR diffing only needs module ids, hashes,
+// component boundaries, styles and dependency metadata; keeping the compiled
+// JS payloads in Go memory would duplicate the JS registry for the whole
+// session.
+func compactHMRBuild(b *compiler.HMRBuild) {
+	if b == nil {
+		return
+	}
+	b.Bootstrap = nil
+	for i := range b.Modules {
+		b.Modules[i].Code = ""
+		b.Modules[i].SourceMap = ""
+	}
+}
+
+// OpenSource compiles the Gallery source in process (HMR format unless Legacy
+// is set), loads the initial Instance and optionally starts the source watcher.
+// Compilation uses the workspace mygoui-tsx PackageSource when present.
 func OpenSource(ctx context.Context, opts Options) (*Dev, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -104,7 +128,31 @@ func OpenSource(ctx context.Context, opts Options) (*Dev, error) {
 	if opts.Watch {
 		initial = scanSourceRoots(source.WatchDirs)
 	}
-	build, err := compiler.TransformFSHMR(ctx, os.DirFS(source.SourceDir), source.Entry, source.Packages...)
+	var (
+		build *compiler.HMRBuild
+		inst  *mygotsx.Instance
+	)
+	if opts.Legacy {
+		code, _, cerr := compiler.TransformFS(ctx, os.DirFS(source.SourceDir), source.Entry, source.Packages...)
+		if cerr != nil {
+			return nil, fmt.Errorf("gallerydev: compile %s: %w", filepath.Join(source.SourceDir, filepath.FromSlash(source.Entry)), cerr)
+		}
+		engine := mygotsx.NewEngine(opts.Engine)
+		inst, err = engine.Load(ctx, mygotsx.FromBytesNamed("ui.js", code), mountOptions(opts))
+		if err != nil {
+			return nil, fmt.Errorf("gallerydev: load initial UI: %w", err)
+		}
+		d := &Dev{
+			opts:   opts,
+			source: source,
+			engine: engine,
+			inst:   inst,
+			legacy: true,
+		}
+		d.startWatcher(ctx, initial)
+		return d, nil
+	}
+	build, err = compiler.TransformFSHMROptions(ctx, os.DirFS(source.SourceDir), source.Entry, hmrCompileOptions, source.Packages...)
 	if err != nil {
 		return nil, fmt.Errorf("gallerydev: compile %s: %w", filepath.Join(source.SourceDir, filepath.FromSlash(source.Entry)), err)
 	}
@@ -114,10 +162,11 @@ func OpenSource(ctx context.Context, opts Options) (*Dev, error) {
 		opts.Engine.MaxMemoryBytes = 64 << 20
 	}
 	engine := mygotsx.NewEngine(opts.Engine)
-	inst, err := engine.Load(ctx, mygotsx.FromBytesNamed("ui.js", build.Bootstrap), mountOptions(opts))
+	inst, err = engine.Load(ctx, mygotsx.FromBytesNamed("ui.js", build.Bootstrap), mountOptions(opts))
 	if err != nil {
 		return nil, fmt.Errorf("gallerydev: load initial UI: %w", err)
 	}
+	compactHMRBuild(build)
 	d := &Dev{
 		opts:      opts,
 		source:    source,
@@ -125,17 +174,22 @@ func OpenSource(ctx context.Context, opts Options) (*Dev, error) {
 		inst:      inst,
 		lastBuild: build,
 	}
-	if opts.Watch {
-		wctx, cancel := context.WithCancel(ctx)
-		d.cancel = cancel
-		d.watchDone = make(chan struct{})
-		d.watching = true
-		go func() {
-			defer close(d.watchDone)
-			d.watchLoop(wctx, initial)
-		}()
-	}
+	d.startWatcher(ctx, initial)
 	return d, nil
+}
+
+func (d *Dev) startWatcher(ctx context.Context, initial sourceSnapshot) {
+	if !d.opts.Watch {
+		return
+	}
+	wctx, cancel := context.WithCancel(ctx)
+	d.cancel = cancel
+	d.watchDone = make(chan struct{})
+	d.watching = true
+	go func() {
+		defer close(d.watchDone)
+		d.watchLoop(wctx, initial)
+	}()
 }
 
 // OpenPrebuilt loads an explicit prebuilt Gallery artifact without compiling
@@ -354,7 +408,7 @@ func (d *Dev) reload(ctx context.Context, reason string) (UpdateResult, error) {
 		return UpdateResult{}, err
 	}
 	fsys := os.DirFS(d.source.SourceDir)
-	next, err := compiler.TransformFSHMR(ctx, fsys, d.source.Entry, d.source.Packages...)
+	next, err := compiler.TransformFSHMROptions(ctx, fsys, d.source.Entry, hmrCompileOptions, d.source.Packages...)
 	if err != nil {
 		err = fmt.Errorf("gallerydev: compile %s: %w", filepath.Join(d.source.SourceDir, filepath.FromSlash(d.source.Entry)), err)
 		d.reportError(err)
@@ -374,6 +428,7 @@ func (d *Dev) reload(ctx context.Context, reason string) (UpdateResult, error) {
 		Script:     script,
 	})
 	if err == nil {
+		compactHMRBuild(next)
 		out := UpdateResult{
 			Mode:       "hmr",
 			Generation: nextGen,

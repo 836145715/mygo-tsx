@@ -50,9 +50,9 @@ type HMRModule struct {
 	// data (the module ID/relative source path).
 	SourceName string `json:"sourceName,omitempty"`
 	// SourceMap is the esbuild Source Map v3 JSON (external, with
-	// sourcesContent) for this module's transformed factory code. It is
-	// embedded into the bootstrap/update script registration payload, not the
-	// JSON manifest.
+	// sourcesContent unless HMRCompileOptions.OmitSourcesContent is set) for
+	// this module's transformed factory code. It is embedded into the
+	// bootstrap/update script registration payload, not the JSON manifest.
 	SourceMap string `json:"-"`
 	// Code is the transformed CommonJS-style factory body. It is embedded into
 	// the bootstrap ESM (initial build) or a classic-script update payload; it
@@ -332,6 +332,20 @@ func resolveHMRRequire(spec string, ref hmrModuleRef, pkgs []hmrPackageSource, e
 // M1 limits: circular local imports are rejected; source maps and incremental
 // CLI dev transport are later milestones.
 func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string, packages ...PackageSource) (*HMRBuild, error) {
+	return TransformFSHMROptions(ctx, fsys, entry, HMRCompileOptions{}, packages...)
+}
+
+// HMRCompileOptions controls optional TransformFSHMROptions behavior.
+type HMRCompileOptions struct {
+	// OmitSourcesContent omits embedded original source text from per-module
+	// source maps. Line/column mappings and source names remain; omitting the
+	// duplicated source text substantially shrinks the HMR bootstrap and the
+	// JS engine's compiled heap.
+	OmitSourcesContent bool
+}
+
+// TransformFSHMROptions is TransformFSHMR with optional compile settings.
+func TransformFSHMROptions(ctx context.Context, fsys fs.FS, entry string, opts HMRCompileOptions, packages ...PackageSource) (*HMRBuild, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -403,6 +417,10 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string, packages ...P
 			})
 		}
 		instrumented := instrumentHMRSource(srcText, id, sites)
+		sourcesContent := api.SourcesContentInclude
+		if opts.OmitSourcesContent {
+			sourcesContent = api.SourcesContentExclude
+		}
 		res := api.Transform(instrumented, api.TransformOptions{
 			Loader:          transformLoader(loader),
 			Format:          api.FormatCommonJS,
@@ -414,7 +432,7 @@ func TransformFSHMR(ctx context.Context, fsys fs.FS, entry string, packages ...P
 			LogLevel:        api.LogLevelSilent,
 			Charset:         api.CharsetUTF8,
 			Sourcemap:       api.SourceMapExternal,
-			SourcesContent:  api.SourcesContentInclude,
+			SourcesContent:  sourcesContent,
 		})
 		if len(res.Errors) > 0 {
 			d := toDiagnostic(id, id, res.Errors[0])
