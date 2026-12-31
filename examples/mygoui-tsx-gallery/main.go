@@ -41,11 +41,6 @@ func main() {
 				mygo.App.Quit()
 			})
 		}
-	} else {
-		time.AfterFunc(60*time.Second, func() {
-			log.Printf("gallery watchdog timeout after 60s")
-			mygo.App.Quit()
-		})
 	}
 
 	ctx := context.Background()
