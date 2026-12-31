@@ -330,14 +330,25 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 				tt.HasText("Can we verify FollowEnd and streaming shimmer in the gallery?") &&
 				tt.HasText("Sure! ScrollView.FollowEnd keeps the newest reply pinned")
 		}, "chat-thread mount")
+		sendBtn, ok := tt.AccessByRole(ui.RoleButton, "Send message")
+		if !ok || !sendBtn.Disabled {
+			t.Fatalf("chat send should start disabled: ok=%v btn=%+v", ok, sendBtn)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Chat message"); !ok {
+			t.Fatal("chat composer should be labelled Chat message")
+		}
 		if err := tt.Click("Simulate typing shimmer"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasText("Copilot is thinking...") }, "chat typing shimmer")
-		if err := tt.Click("Message"); err != nil {
+		if err := tt.Click("Chat message"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("Please verify the typing state")
+		waitGallery(t, tt, ins, func() bool {
+			b, ok := tt.AccessByRole(ui.RoleButton, "Send message")
+			return ok && !b.Disabled
+		}, "chat send enabled")
 		if err := tt.Click("Send message"); err != nil {
 			t.Fatal(err)
 		}

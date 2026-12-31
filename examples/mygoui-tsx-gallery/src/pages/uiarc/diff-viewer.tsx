@@ -1,4 +1,3 @@
-import { Column } from "@mygo-tsx/core";
 import { UIArcDiffViewer } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 
@@ -55,16 +54,14 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   void props;
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 10, align: "start" }}>
-      <UIArcDiffViewer
-        oldText={OLD_CODE}
-        newText={NEW_CODE}
-        filename="server.go"
-        language="go"
-        layout="split"
-        maxHeight={280}
-        label="Config diff"
-      />
-    </Column>
+    <UIArcDiffViewer
+      oldText={OLD_CODE}
+      newText={NEW_CODE}
+      filename="server.go"
+      language="go"
+      layout="split"
+      maxHeight={280}
+      label="Config diff"
+    />
   );
 });
