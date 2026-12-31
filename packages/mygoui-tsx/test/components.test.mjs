@@ -1384,10 +1384,12 @@ function latestProp(node, key) {
       ],
     })
   );
-  const grid = created("ToggleBase", (o) => resolved(o.props.label) === "Grid");
-  assert.ok(grid);
-  const gridEvent = changeEvent(grid);
-  __dispatchEvent(gridEvent.cbId, JSON.stringify({ type: "change", target: grid.id, value: true }));
+  const group = created("RadioGroup", (o) => resolved(o.props.label) === "Mode");
+  assert.ok(group);
+  assert.ok(created("RadioBase", (o) => resolved(o.props.label) === "Grid"));
+  assert.equal(created("ToggleBase"), undefined, "segmented control must use radio semantics");
+  const groupEvent = changeEvent(group);
+  __dispatchEvent(groupEvent.cbId, JSON.stringify({ type: "change", target: group.id, value: "Grid" }));
   __flushForTests();
   assert.equal(value.get(), "Grid");
 }

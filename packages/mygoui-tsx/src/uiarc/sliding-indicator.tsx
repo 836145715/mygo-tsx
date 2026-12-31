@@ -26,6 +26,13 @@ export interface SlidingIndicatorController {
   node: unknown;
 }
 
+export interface SlidingIndicatorRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface SlidingIndicatorOptions {
   kind: "raised" | "underline";
   /** Their active item index or -1 when nothing is selected. */
@@ -33,6 +40,8 @@ export interface SlidingIndicatorOptions {
   count: () => number;
   /** Default item corner radius (14 for Tabs, 15 for Segmented). */
   radius: number;
+  /** Optional deterministic layout measurement independent of NodeHandle frames. */
+  measure?: () => SlidingIndicatorRect | null;
 }
 
 /** Create the measured indicator node plus the ref callbacks for list/items. */
@@ -53,6 +62,19 @@ export function createSlidingIndicator(
     const idx = options.activeIndex();
     if (idx < 0 || idx >= options.count()) {
       ready.set(false);
+      return;
+    }
+    if (options.measure) {
+      const rect = options.measure();
+      if (!rect) {
+        ready.set(false);
+        return;
+      }
+      left.set(rect.left);
+      top.set(rect.top);
+      width.set(rect.width);
+      height.set(rect.height);
+      ready.set(true);
       return;
     }
     const item = itemNodes[idx];
@@ -162,13 +184,18 @@ export function createSlidingIndicator(
                 height: true,
                 pose: true,
               };
+          const itemH = height.get();
+          const radius =
+            itemH > 0 && itemH <= 32
+              ? Math.min(options.radius, Math.max(itemH * 0.28, 6))
+              : options.radius;
           return {
             position: "absolute",
             left: left.get(),
             top: top.get(),
             w: width.get(),
             h: height.get(),
-            radius: options.radius,
+            radius,
             borderWidth: 1,
             borderColor: tk.border,
             bg: tk.surface,

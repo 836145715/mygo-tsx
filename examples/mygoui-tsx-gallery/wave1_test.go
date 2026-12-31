@@ -208,15 +208,15 @@ func TestComponentLabWave1(t *testing.T) {
 			return tt.HasExactText("View mode") && tt.HasExactText("Overview") &&
 				tt.HasExactText("Metrics") && tt.HasExactText("Logs")
 		}, "segmented mount")
-		if _, ok := tt.AccessByRole(ui.RoleGroup, "View mode"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleRadioGroup, "View mode"); !ok {
 			t.Fatalf("segmented group missing; access=%v", tt.AccessAll())
 		}
-		if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Metrics"); !ok || !info.Checked {
+		if info, ok := tt.AccessByRole(ui.RoleRadio, "Metrics"); !ok || !info.Checked {
 			t.Fatalf("Metrics should be selected initially: %+v ok=%v", info, ok)
 		}
-		clickAccess(t, tt, ins, ui.RoleToggleButton, "Logs")
+		clickAccess(t, tt, ins, ui.RoleRadio, "Logs")
 		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleToggleButton, "Logs")
+			info, ok := tt.AccessByRole(ui.RoleRadio, "Logs")
 			return ok && info.Checked
 		}, "segmented choose Logs")
 		closeLabPage(t, ins, tt)

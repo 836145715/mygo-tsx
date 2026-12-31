@@ -31,6 +31,12 @@ export interface HeadlessRadioGroupProps extends AriaProps {
   orientation?: "horizontal" | "vertical";
   items?: HeadlessRadioOption[];
   renderItem?: (item: HeadlessRadioOption, state: HeadlessRadioRenderState) => unknown;
+  /** Optional leading child inside the group (e.g. a sliding indicator). */
+  leading?: unknown;
+  /** Ref callback for each radio item, used to measure indicator bounds. */
+  itemRef?: (item: HeadlessRadioOption, index: number) => any;
+  /** Ref callback for the group container. */
+  rootRef?: (node: any) => void;
   children?: unknown;
 }
 
@@ -48,7 +54,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
   });
   const items = props.items || [];
   const orientation = props.orientation || "vertical";
-  const nodes = items.map((item) => {
+  const nodes = items.map((item, index) => {
     const selected = () => read() === item.value;
     const state: HeadlessRadioRenderState = {
       selected,
@@ -61,6 +67,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
     return (
       <RadioBase
         key={item.value}
+        ref={props.itemRef ? props.itemRef(item, index) : undefined}
         value={item.value}
         label={item.label}
         disabled={item.disabled || undefined}
@@ -84,6 +91,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
   return (
     <CoreRadioGroup
       {...aria}
+      ref={props.rootRef}
       style={mergeStyle(baseStyle, props.style)}
       label={props.label}
       disabled={props.disabled}
@@ -93,6 +101,7 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
         sync(e.value === undefined ? "" : String(e.value));
       }}
     >
+      {props.leading !== undefined ? props.leading : null}
       {nodes}
     </CoreRadioGroup>
   );

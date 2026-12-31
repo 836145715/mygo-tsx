@@ -1,12 +1,17 @@
-import { Box, ButtonBase, Column, Draw, Row, Text, signal } from "@mygo-tsx/core";
-import type { DrawLayer, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Row, Text } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
 import { ariaProps } from "../shared/aria";
 import { readReactive } from "../shared/reactive";
 import { mergeStyle, normalizeSize } from "../shared/style";
 import { mixOklab, Radii, TypeScale, type Tokens } from "../theme";
 import type { ComponentBaseProps, LooseSize } from "../types";
 import { uiarcTheme } from "./styles";
-import { BUTTON_HEIGHTS, BUTTON_PAD_X, uiarcControlMotion, uiarcReduce } from "./controls-helpers";
+import {
+  BUTTON_HEIGHTS,
+  BUTTON_PAD_X,
+  uiarcControlMotion,
+  uiarcReduce,
+} from "./controls-helpers";
 import { UIArcIcon, type UIArcIconName } from "./icons";
 
 export type ButtonGroupOrientation = "horizontal" | "vertical";
@@ -60,42 +65,49 @@ function groupCornerRadii(
 }
 
 /** Reference groupSegmentFace colors resolved for hover/pressed/focus/disabled. */
-function segmentColors(
+function segmentFace(
   variant: ButtonGroupVariant,
-  t: Tokens,
-  state: { hover: boolean; pressed: boolean; focus: boolean; disabled: boolean }
-): { bg: string; border: string; fg: string; opacity: number } {
+  t: Tokens
+): StyleSpec {
   if (variant === "solid") {
     const divider = mixOklab(t.background, t.foreground, 0.22);
     const hover = mixOklab(t.foreground, t.background, 0.1);
     const press = mixOklab(t.foreground, t.background, 0.18);
-    if (state.disabled) {
-      return { bg: t.foreground, border: divider, fg: t.background, opacity: 0.52 };
-    }
     return {
-      bg: state.pressed ? press : state.hover ? hover : t.foreground,
-      border: state.focus ? t.focus : divider,
+      bg: t.foreground,
       fg: t.background,
-      opacity: 1,
-    };
-  }
-  if (state.disabled) {
-    return {
-      bg: t.surfaceMuted,
-      border: t.border,
-      fg: t.textMuted,
-      opacity: 1,
+      borderColor: divider,
+      hover: { bg: hover, zIndex: 1 },
+      pressed: { bg: press, zIndex: 1 },
+      focused: { zIndex: 2, borderColor: t.focus },
+      disabled: { opacity: 0.52 },
     };
   }
   return {
-    bg: state.hover || state.pressed ? t.surfaceMuted : t.surface,
-    border: state.focus ? t.foreground : state.hover || state.pressed ? t.borderStrong : t.border,
+    bg: t.surface,
     fg: t.foreground,
-    opacity: 1,
+    borderColor: t.border,
+    hover: {
+      bg: t.surfaceMuted,
+      borderColor: t.borderStrong,
+      zIndex: 1,
+    },
+    pressed: {
+      bg: t.surfaceMuted,
+      borderColor: t.borderStrong,
+      zIndex: 1,
+    },
+    focused: { borderColor: t.foreground, zIndex: 2 },
+    disabled: {
+      opacity: 1,
+      bg: t.surfaceMuted,
+      fg: t.textMuted,
+      borderColor: t.border,
+    },
   };
 }
 
-/** UIArc ButtonGroup: joined segments with per-corner radii painted via Draw. */
+/** UIArc ButtonGroup: joined segments with per-corner radii and shared 1px seams. */
 export function UIArcButtonGroup(props: UIArcButtonGroupProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "horizontal";
@@ -158,52 +170,35 @@ export function UIArcButtonGroup(props: UIArcButtonGroupProps = {}): unknown {
         const iconOnly = Boolean(item.iconOnly);
         const disabled = (): boolean =>
           Boolean(readReactive(props.disabled, false)) || Boolean(item.disabled);
-        const hovered = signal(false);
-        const pressed = signal(false);
-        const focused = signal(false);
         const radii = groupCornerRadii(index, total, vertical);
-        const state = () => {
-          const dis = disabled();
-          return {
-            hover: !dis && hovered.get(),
-            pressed: !dis && pressed.get(),
-            focus: !dis && focused.get(),
-            disabled: dis,
-          };
-        };
         const label = (): string =>
           item.label !== undefined ? item.label : (item.text ?? "");
         const style = mergeStyle(
           (): StyleSpec => {
             const tk = t();
-            const st = state();
-            const colors = segmentColors(variant, tk, st);
-            const z = st.disabled ? undefined : st.focus ? 2 : st.hover || st.pressed ? 1 : undefined;
+            const face = segmentFace(variant, tk);
+            const sizeProps: StyleSpec = iconOnly
+              ? { w: h, minH: h, minW: h, px: 0, py: 0 }
+              : vertical
+              ? { w: "fill", minH: h, px: BUTTON_PAD_X[size], py: 0 }
+              : { w: "fit", minH: h, px: BUTTON_PAD_X[size], py: 0 };
             return {
               direction: "horizontal",
               align: "center",
               justify: vertical && !iconOnly ? "start" : "center",
-              position: "relative",
               shrink: 0,
-              w: iconOnly ? h : vertical ? "fill" : "fit",
               h: "fit",
-              minH: h,
-              minW: iconOnly ? h : undefined,
-              px: iconOnly ? 0 : BUTTON_PAD_X[size],
-              py: 0,
               gap: 8,
-              radius: 0,
-              borderWidth: 0,
-              bg: "#00000000",
-              fg: colors.fg,
-              opacity: colors.opacity,
-              zIndex: z,
+              radius: radii,
+              borderWidth: 1,
               fontWeight: TypeScale.labelWeight,
               fontSize: TypeScale.sm,
-              cursor: st.disabled ? "default" : "pointer",
+              cursor: "pointer",
+              animate: uiarcControlMotion(uiarcReduce(reduce)),
+              ...sizeProps,
+              ...face,
               ml: !vertical && index > 0 ? -1 : undefined,
               mt: vertical && index > 0 ? -1 : undefined,
-              animate: uiarcControlMotion(uiarcReduce(reduce)),
             };
           },
           item.style
@@ -229,7 +224,7 @@ export function UIArcButtonGroup(props: UIArcButtonGroupProps = {}): unknown {
         ) : (
           <>
             {leading}
-            <Text style={{ shrink: 0, noWrap: true, zIndex: 1 }}>{label}</Text>
+            <Text style={{ shrink: 0, noWrap: true }}>{label}</Text>
             {item.trailing !== undefined ? item.trailing : null}
           </>
         );
@@ -240,47 +235,7 @@ export function UIArcButtonGroup(props: UIArcButtonGroupProps = {}): unknown {
             disabled={disabled}
             style={style}
             onClick={item.onClick}
-            onPointerEnter={() => hovered.set(true)}
-            onPointerLeave={() => {
-              hovered.set(false);
-              pressed.set(false);
-            }}
-            onFocusChange={(e: any) => focused.set(Boolean(e.value))}
-            onPointer={(e: any) => {
-              const kind = String(e.kind || "");
-              if (kind === "press") pressed.set(true);
-              else if (kind === "release" || kind === "cancel") pressed.set(false);
-            }}
           >
-            <Draw
-              style={{
-                position: "absolute",
-                top: 0,
-                right: 0,
-                bottom: 0,
-                left: 0,
-                zIndex: 0,
-              }}
-              motion={uiarcControlMotion(uiarcReduce(reduce))}
-              layers={(): DrawLayer[] => {
-                const tk = t();
-                const st = state();
-                const colors = segmentColors(variant, tk, st);
-                return [
-                  {
-                    shape: "rect",
-                    x: 0,
-                    y: 0,
-                    w: 1,
-                    h: 1,
-                    radii,
-                    fill: colors.bg,
-                    stroke: colors.border,
-                    strokeWidth: 1,
-                  },
-                ];
-              }}
-            />
             {content}
           </ButtonBase>
         );
