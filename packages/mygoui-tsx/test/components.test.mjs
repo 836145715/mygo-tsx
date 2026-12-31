@@ -1467,7 +1467,7 @@ function latestProp(node, key) {
   __mountComponent(() => UIArcTagInput({ label: "Tags" }));
   assert.ok(created("Input", (o) => resolved(o.props.label) === "Tags"));
   __mountComponent(() => UIArcFileDropzone({ label: "Files", defaultFiles: ["a.txt"] }));
-  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Browse files"));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Files"));
   __mountComponent(() =>
     UIArcFileUpload({
       label: "Uploads",

@@ -898,10 +898,19 @@ function clickNode(node) {
   assert.ok(label);
   assert.equal(styleOf(label).fontSize, 14);
   assert.equal(styleOf(label).fontWeight, 500);
+  assert.equal(field.props.description, undefined, "field group does not own description ARIA");
+  assert.equal(field.props.error, undefined, "field group does not own error ARIA");
+  const content = allCreated("Column", (o) => styleOf(o).gap === 6)[0];
+  assert.ok(content, "field control column uses reference gap 6");
+  assert.equal(styleOf(content).minW, 0);
+  const input = created("Input");
+  assert.ok(input);
   const desc = created("Text", (o) => o.props.text === "Helper");
   assert.ok(desc);
   assert.equal(styleOf(desc).fontSize, 12);
   assert.equal(styleOf(desc).fg, tk.textMuted);
+  const opIndex = (node) => ops.findIndex((o) => o.op === "createNode" && o.id === node.id);
+  assert.ok(opIndex(input) < opIndex(desc), "description renders below the control");
 
   reset();
   __mountComponent(() => UIArcFieldset({ legend: "Billing", children: [] }));
@@ -926,6 +935,23 @@ function clickNode(node) {
   assert.equal(created("ButtonBase"), undefined, "plain form has no invented submit");
   assert.equal(errors.length, 0);
 
+  // Disabled form disables its submit control and blocks submission.
+  reset();
+  let submitted = 0;
+  __mountComponent(() =>
+    UIArcForm({
+      label: "Email check",
+      submitLabel: "Check email",
+      disabled: true,
+      onSubmit: () => submitted++,
+    })
+  );
+  const disabledSubmit = created("ButtonBase", (o) => resolved(o.props.label) === "Check email");
+  assert.ok(disabledSubmit);
+  assert.equal(resolved(disabledSubmit.props.disabled), true);
+  clickNode(disabledSubmit);
+  assert.equal(submitted, 0, "disabled form submit does not fire");
+
   // FieldState gates errors on touch and resets value/touched.
   reset();
   const name = signal("ab");
@@ -937,7 +963,9 @@ function clickNode(node) {
   fieldState.touch();
   __flushForTests();
   assert.equal(fieldState.touched(), true);
-  assert.ok(created("Text", (o) => o.props.text === "Too short"));
+  const fieldError = created("Text", (o) => o.props.text === "Too short");
+  assert.ok(fieldError);
+  assert.equal(fieldError.props.role, undefined, "field error is plain reference text, not role=alert");
   fieldState.reset();
   __flushForTests();
   assert.equal(name.get(), "ab");
@@ -1332,8 +1360,8 @@ function clickNode(node) {
   __flushForTests();
   assert.deepEqual(files.get(), ["/init.txt", "/dropped/b.pdf"]);
   assert.ok(added.includes("/dropped/b.pdf"));
-  const browse = created("ButtonBase", (o) => resolved(o.props.label) === "Browse files");
-  assert.ok(browse);
+  const browse = created("ButtonBase", (o) => resolved(o.props.label) === "Files");
+  assert.ok(browse, "dropzone button uses the visible label as its accessible name");
   clickNode(browse);
   assert.ok(hostCalls.some((c) => c.name === "pickFiles"));
   assert.deepEqual(files.get(), ["/init.txt", "/dropped/b.pdf", "/picked/a.png"]);
@@ -1343,6 +1371,55 @@ function clickNode(node) {
   assert.equal(zone.minH, 96);
   assert.equal(zone.py, 24);
   assert.equal(zone.px, 20);
+
+  // Reference button name is the visible label; hidden-list dropped state
+  // does not keep preview chips for attached paths.
+  reset();
+  __setHostCapabilities({ available: true, fileDrop: true });
+  const dropped = signal([]);
+  __mountComponent(() =>
+    UIArcFileDropzone({
+      label: "Drop files or click to browse",
+      files: dropped,
+      showList: false,
+    })
+  );
+  const namedZone = created(
+    "ButtonBase",
+    (o) => resolved(o.props.label) === "Drop files or click to browse"
+  );
+  assert.ok(namedZone, "dropzone button uses label as accessible name");
+  const dragEvent = ops.find(
+    (o) => o.op === "addEvent" && o.event === "filedragover" && o.id === namedZone.id
+  );
+  assert.ok(dragEvent, "dropzone binds node-level onFileDragOver");
+  __dispatchEvent(
+    dragEvent.cbId,
+    JSON.stringify({ type: "filedragover", target: dragEvent.id, value: true })
+  );
+  __flushForTests();
+  const overStyle = [...styleMap().values()].find(
+    (s) =>
+      s &&
+      s.borderStyle === "solid" &&
+      s.borderColor === tk.focus &&
+      s.bg === mixOklab(tk.surface, tk.accent, 0.025)
+  );
+  assert.ok(overStyle, "dragover applies reference solid focus/tinted zone style");
+  __dispatchEvent(
+    dragEvent.cbId,
+    JSON.stringify({ type: "filedragover", target: dragEvent.id, value: false })
+  );
+  __flushForTests();
+  const dropHandler = hostFileDropSubscriptions[0];
+  __dispatchEvent(dropHandler, JSON.stringify({ paths: ["/tmp/a", "/tmp/b"] }));
+  __flushForTests();
+  assert.deepEqual(dropped.get(), ["/tmp/a", "/tmp/b"]);
+  assert.equal(
+    created("Text", (o) => o.props.text === "a" || o.props.text === "b"),
+    undefined,
+    "attached files are not rendered as drag-preview chips"
+  );
 }
 
 // FileUpload composes FileDropzone + queue rows, not a separate browse button.
