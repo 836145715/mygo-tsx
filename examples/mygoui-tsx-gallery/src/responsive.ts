@@ -18,6 +18,24 @@ export const BREAKPOINTS = {
   inspector: 1180,
 } as const;
 
+/**
+ * Documentation stage metrics shared with the reference gallery:
+ * atomic/Blocks pages use the 860px stage, Screens use the wider 1004px stage.
+ */
+export const STAGE = {
+  defaultMaxWidth: 860,
+  screensMaxWidth: 1004,
+  defaultPadX: 36,
+  screensPadX: 24,
+  defaultCanvasPad: 28,
+  screensCanvasPad: 14,
+  compactCanvasPad: 11,
+} as const;
+
+export function isScreensSection(section?: string): boolean {
+  return typeof section === "string" && section.toLowerCase() === "screens";
+}
+
 export interface Viewport {
   width: () => number;
   height: () => number;
@@ -58,16 +76,20 @@ export interface PageLayout {
   cardMinHeight: number;
   cardRadius: number;
   tableStacked: boolean;
+  /** Outer documentation stage width cap (860 default, 1004 Screens). */
+  maxWidth: number;
 }
 
-export function pageLayout(width: number): PageLayout {
+export function pageLayout(width: number, section?: string): PageLayout {
   const compact = width < 600;
   const docked = width >= BREAKPOINTS.compact;
   const inspector = width >= BREAKPOINTS.inspector;
+  const screens = isScreensSection(section);
   const pt = compact ? 14 : width < 1024 ? 22 : 28;
   const pb = compact ? 14 : width < 1024 ? 40 : 64;
-  const px = compact ? 12 : width < 1024 ? 24 : 36;
+  const px = compact ? 12 : screens ? STAGE.screensPadX : width < 1024 ? 24 : STAGE.defaultPadX;
   const gap = compact ? 20 : width < 1024 ? 24 : 32;
+  const maxWidth = screens ? STAGE.screensMaxWidth : STAGE.defaultMaxWidth;
   const contentWidth =
     width - (docked ? 248 : 0) - (inspector ? 188 : 0) - px * 2;
   return {
@@ -79,10 +101,15 @@ export function pageLayout(width: number): PageLayout {
     titleTracking: -0.9,
     sectionTitleSize: 22,
     summarySize: 15,
-    cardPadding: compact ? 11 : 28,
+    cardPadding: compact
+      ? STAGE.compactCanvasPad
+      : screens
+        ? STAGE.screensCanvasPad
+        : STAGE.defaultCanvasPad,
     cardMinHeight: compact ? 148 : 240,
     cardRadius: 22,
     tableStacked: contentWidth < 640,
+    maxWidth,
   };
 }
 

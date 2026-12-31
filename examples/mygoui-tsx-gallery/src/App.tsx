@@ -20,6 +20,8 @@ import { PlaceholderPage } from "./pages/PlaceholderPage";
 import { FoundationsPage } from "./pages/FoundationsPage";
 import { createGallerySignals } from "./signals";
 import { drawerWidthFor, useViewport } from "./responsive";
+import { galleryMetaFor } from "./components/page-meta";
+import { inspectorSectionTitles } from "./components/doc-section-meta";
 
 export default function App() {
   const app = createAppearance({ dark: false, accent: "Neutral" });
@@ -86,6 +88,15 @@ export default function App() {
   const isImplementedCurrent = () => {
     const found = findPage(activeSection.get(), activeGroup.get(), activePage.get());
     return Boolean(found && found.page.implemented);
+  };
+
+  const inspectorEntries = () => {
+    if (isFoundations()) {
+      return ["Preview", "Token swatches", "Badges", "Inline", "Buttons"];
+    }
+    const meta = galleryMetaFor(activeSection.get(), activeGroup.get(), activePage.get());
+    const entries = inspectorSectionTitles(meta, activeSection.get());
+    return entries.length > 0 ? entries : ["Preview"];
   };
 
   const sidebarBranches = (drawer: boolean) => (
@@ -179,6 +190,7 @@ export default function App() {
                   app={app}
                   signals={signals}
                   activeTab={activeTab}
+                  onNavigate={go}
                 />
               </Show>
               <Show when={() => !isFoundations() && !isImplementedCurrent()}>
@@ -193,14 +205,7 @@ export default function App() {
           </ScrollView>
 
           <Show when={() => vp.showInspector() && (isImplementedCurrent() || isFoundations())}>
-            <Inspector
-              app={app}
-              entries={
-                isFoundations()
-                  ? ["Preview", "Token swatches", "Badges", "Inline", "Buttons"]
-                  : ["Preview", "API reference", "Keyboard interactions", "Accessibility", "Related"]
-              }
-            />
+            <Inspector app={app} entries={() => inspectorEntries()} />
           </Show>
 
           <Show when={() => vp.isCompact() && drawerOpen.get()}>
