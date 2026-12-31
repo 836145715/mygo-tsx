@@ -52,7 +52,15 @@
     "matchId",
     "keyframes",
     "key",
-    "children"
+    "children",
+    "contentTransition",
+    "keepFocus",
+    "tabStop",
+    "busy",
+    "passThrough",
+    "draggable",
+    "dragOffset",
+    "highlightText"
   ],
   "props": [
     {

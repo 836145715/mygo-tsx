@@ -27,7 +27,7 @@ export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
   };
   const style = mergeStyle(
     (): StyleSpec =>
-      uiarcShellBoxFace(t(), uiarcReduce(reduce), invalid(), {
+      uiarcShellBoxFace(t(), uiarcReduce(reduce), field.invalid(), {
         direction: "horizontal",
         align: "center",
         px: 12,
@@ -52,6 +52,7 @@ export function UIArcSearchInput(props: UIArcSearchInputProps = {}): unknown {
         minW: 24,
         minH: 24,
         radius: 9999,
+        hitSlop: 4,
       }),
     props.actionStyle
   );

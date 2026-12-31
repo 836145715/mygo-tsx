@@ -1,4 +1,4 @@
-import { ButtonBase, Input, Row, Text } from "@mygo-tsx/core";
+import { ButtonBase, Input, Row, Text, createRef } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { ariaProps, type AriaProps } from "../../shared/aria";
 import { useStringControl, useValueControl } from "../hooks";
@@ -27,9 +27,11 @@ export interface HeadlessPasswordFieldProps extends AriaProps {
 /**
  * Masked credential field with a linked reveal toggle. The native TextInput
  * Password flag hides the value from rendering, copy/cut and assistive
- * technology; revealing flips it back without changing the text model.
+ * technology; revealing flips it back without changing the text model. The
+ * toggle is a pressed toggle button that keeps focus where it was.
  */
 export function HeadlessPasswordField(props: HeadlessPasswordFieldProps = {}): unknown {
+  const inputRef = createRef();
   const valueCtrl = useStringControl({
     value: props.value,
     defaultValue: props.defaultValue,
@@ -43,17 +45,20 @@ export function HeadlessPasswordField(props: HeadlessPasswordFieldProps = {}): u
   const revealed = () => Boolean(revealCtrl.read());
   const toggleLabel = () => {
     if (props.toggleLabel !== undefined) return strOf(props.toggleLabel);
-    return revealed() ? "Hide password" : "Show password";
+    return "Show password";
   };
   return (
     <Row
-      {...ariaProps(props as Record<string, unknown>)}
+      role="group"
       group
       style={props.style}
       hidden={props.hidden}
+      key={props.key}
+      onClick={() => inputRef.current?.focus()}
     >
       <Input
         {...ariaProps(props as Record<string, unknown>)}
+        ref={inputRef}
         label={props.label}
         placeholder={props.placeholder}
         value={valueCtrl.read}
@@ -64,11 +69,10 @@ export function HeadlessPasswordField(props: HeadlessPasswordFieldProps = {}): u
         onFocusChange={props.onFocusChange}
       />
       <ButtonBase
+        role="togglebutton"
         label={toggleLabel}
-        role="button"
+        keepFocus
         checked={revealed}
-        accessExpanded={revealed}
-        disabled={props.disabled}
         style={props.toggleStyle}
         onClick={() => revealCtrl.sync(!revealed())}
       >

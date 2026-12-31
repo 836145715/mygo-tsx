@@ -17,13 +17,13 @@ export default defineControlPage({
   api: [
     { name: "value", type: "Reactive<string>", defaultValue: "uncontrolled", description: "Stores the password text." },
     { name: "revealed", type: "Reactive<boolean>", defaultValue: "false", description: "Controls whether bullets or plain text show." },
-    { name: "toggleLabel", type: "Reactive<string>", defaultValue: '"Show password"', description: "Names the reveal toggle." },
+    { name: "toggleLabel", type: "Reactive<string>", defaultValue: '"Show password"', description: "Names the reveal toggle button." },
     { name: "toggle", type: "(revealed) => unknown", defaultValue: "text button", description: "Replace the toggle content (UIArc uses an eye icon)." },
   ],
   keyboard: [
     { keys: "Tab", description: "Move focus between the text input and reveal toggle." },
   ],
-  accessibility: "The native password flag hides bullets from copy/cut and assistive technology until revealed; the toggle announces aria-expanded.",
+  accessibility: "The native password flag hides bullets from copy/cut and assistive technology until revealed; the reveal toggle is a pressed toggle button (checked while revealed) that keeps focus in place.",
   related: ["Text input", "Field", "OTP input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

@@ -1,3 +1,4 @@
+import { Icon } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessPasswordField,
@@ -8,7 +9,7 @@ import { boolOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { Radii } from "../theme";
 import { uiarcReduce } from "./controls-helpers";
-import { UIArcIcon, UIARC_ICONS } from "./icons";
+import { UIARC_ICONS } from "./icons";
 import {
   shellIconButtonFace,
   uiarcShellBoxFace,
@@ -28,7 +29,7 @@ export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown
   };
   const style = mergeStyle(
     (): StyleSpec =>
-      uiarcShellBoxFace(t(), uiarcReduce(reduce), invalid(), {
+      uiarcShellBoxFace(t(), uiarcReduce(reduce), field.invalid(), {
         direction: "horizontal",
         align: "center",
         pr: 6,
@@ -43,31 +44,40 @@ export function UIArcPasswordField(props: UIArcPasswordFieldProps = {}): unknown
     props.inputStyle
   );
   const toggleStyle = mergeStyle(
-    (): StyleSpec =>
-      shellIconButtonFace(t(), uiarcReduce(reduce), {
+    (): StyleSpec => {
+      const red = uiarcReduce(reduce);
+      return shellIconButtonFace(t(), red, {
         w: 30,
         h: 30,
         minW: 30,
         minH: 30,
         radius: Radii.control - 6,
-        animate: {
-          spring: { duration: 260, bounce: 0 },
-          colors: true,
-          pose: true,
-          shadow: true,
+        pressed: {
+          bg: t().surfaceMuted,
+          fg: t().foreground,
+          scale: red ? 1 : 0.94,
         },
-        pressed: { scale: uiarcReduce(reduce) ? 1 : 0.94 },
         checked: { fg: t().foreground },
-      }),
+        animate: red
+          ? { duration: -1, colors: true, pose: true, shadow: true }
+          : {
+              spring: { duration: 260, bounce: 0 },
+              colors: true,
+              pose: true,
+              shadow: true,
+            },
+      });
+    },
     props.toggleStyle
   );
   const toggle =
     props.toggle ||
     ((revealed: () => boolean) => (
-      <UIArcIcon
+      <Icon
         svg={() => (revealed() ? UIARC_ICONS.EyeOff : UIARC_ICONS.Eye)}
-        size={16}
         accessHidden
+        contentTransition={{ animation: { spring: { duration: 260, bounce: 0 } } }}
+        style={{ w: 16, h: 16, shrink: 0 }}
       />
     ));
   return (

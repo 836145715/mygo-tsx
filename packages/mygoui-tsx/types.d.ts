@@ -4924,11 +4924,13 @@ export interface HeadlessInputGroupProps {
   value?: Reactive<string>;
   defaultValue?: string;
   disabled?: Reactive<boolean>;
+  readOnly?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
   search?: Reactive<boolean>;
   clearable?: boolean;
   clearLabel?: Reactive<string>;
+  clearContent?: unknown;
   prefix?: unknown;
   suffix?: unknown;
   onChange?: (value: string) => void;
