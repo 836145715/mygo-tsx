@@ -74,8 +74,8 @@ export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
     const custom = strOf(props.color);
     if (custom !== "") return resolveChartColor(tk, custom);
     const tone = props.tone;
-    if (tone === undefined || tone === "neutral") return tk.tones.sky;
-    return chartToneColor(tk, tone);
+    if (tone === undefined || tone === "neutral") return resolveChartColor(tk, tk.tones.sky);
+    return resolveChartColor(tk, chartToneColor(tk, tone), tk.tones.sky);
   };
   const formatValue = (v: number) =>
     props.formatValue ? props.formatValue(v) : formatChartNumber(v, "");
@@ -148,11 +148,11 @@ export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
     if (hi >= 0 && hi < n && Number.isFinite(list[hi])) {
       const hx = xAt(hi, n, w);
       const hy = yAt(list[hi], h);
-      out += `<line x1="${svgNumber(hx)}" y1="0" x2="${svgNumber(hx)}" y2="${svgNumber(h)}" stroke="${tk.borderStrong}" stroke-width="1"/>`;
+      out += `<line x1="${svgNumber(hx)}" y1="0" x2="${svgNumber(hx)}" y2="${svgNumber(h)}" stroke="${resolveChartColor(tk, tk.borderStrong)}" stroke-width="1"/>`;
       lastPoint = [hx, hy];
     }
     if (showDot && Number.isFinite(lastPoint[1])) {
-      out += `<circle cx="${svgNumber(lastPoint[0])}" cy="${svgNumber(lastPoint[1])}" r="4.5" fill="${tk.surface}"/>`;
+      out += `<circle cx="${svgNumber(lastPoint[0])}" cy="${svgNumber(lastPoint[1])}" r="4.5" fill="${resolveChartColor(tk, tk.surface)}"/>`;
       out += `<circle cx="${svgNumber(lastPoint[0])}" cy="${svgNumber(lastPoint[1])}" r="2.8" fill="${color}"/>`;
     }
     out += "</svg>";

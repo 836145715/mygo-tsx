@@ -62,7 +62,7 @@ export function UIArcToolbarBar(props: UIArcToolbarBarProps = {}): unknown {
       grow: 1,
       w: "fill",
       minW: 0,
-      wrap: true,
+      wrap: false,
     }),
     props.contentStyle
   );
@@ -236,7 +236,7 @@ export function UIArcStatusBar(props: UIArcStatusBarProps = {}): unknown {
           </Row>
         )}
       </For>
-      <Row style={{ direction: "horizontal", align: "center", gap: 6, grow: 1, minW: 0, justify: "end" }}>
+      <Row style={{ direction: "horizontal", align: "center", gap: 10, grow: 1, minW: 0, justify: "start" }}>
         {props.children}
       </Row>
       <Show when={() => props.trailing !== undefined && props.trailing !== null}>

@@ -61,7 +61,7 @@ export default defineControlPage({
     justify: "center",
   });
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessResizableGroup
         items={ITEMS}
         sizes={sizes}

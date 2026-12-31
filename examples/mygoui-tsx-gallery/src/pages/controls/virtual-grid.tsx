@@ -160,8 +160,9 @@ export default defineControlPage({
           minW: 0,
           h: "fill",
           minH: 0,
-          p: 10,
-          gap: 4,
+          p: 8,
+          px: 10,
+          gap: 3,
           radius: 10,
           borderWidth: 1,
           borderColor: isSelected() ? t().accent : t().border,
@@ -177,9 +178,9 @@ export default defineControlPage({
     );
   };
   return (
-    <Column style={{ w: "fill", maxW: 820, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 12 }}>
-        <Column style={{ w: 190, minW: 170, gap: 8, shrink: 0 }}>
+        <Column style={{ w: 160, minW: 140, gap: 8, shrink: 0 }}>
           <UIArcTreeView
             label="Folders"
             items={FOLDERS}
@@ -224,8 +225,26 @@ export default defineControlPage({
               }}
             />
             <Text style={stateStyle}>
-              {() => (view.get() === "grid" ? "grid · 4 columns" : "list · 1 column") + " · " + selected.get().length + " selected"}
+              {() => (view.get() === "grid" ? "grid · 3 columns" : "list · 1 column") + " · " + selected.get().length + " selected"}
             </Text>
+          </Row>
+          <Row
+            style={(): import("@mygo-tsx/core").StyleSpec => ({
+              w: "fill",
+              minW: 0,
+              direction: "horizontal",
+              align: "center",
+              gap: 10,
+              p: 10,
+              px: 12,
+              radius: 12,
+              borderWidth: 1,
+              borderColor: t().borderSubtle,
+              bg: t().surface,
+            })}
+          >
+            <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textMuted, fontSize: 11, fontWeight: 500, noWrap: true })}>QuickPreview</Text>
+            <QuickPreview files={files} selected={selected} t={t} />
           </Row>
           <Show when={editing}>
             <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8 }}>
@@ -292,7 +311,7 @@ export default defineControlPage({
             <HeadlessVirtualGrid
               label="Workspace files"
               items={() => visibleFiles()}
-              columns={4}
+              columns={3}
               rowHeight={96}
               viewportHeight={288}
               overscan={1}
@@ -324,23 +343,6 @@ export default defineControlPage({
               renderItem={(item: FileItem) => renderGridTile(item)}
             />
           </Show>
-        </Column>
-        <Column
-          style={(): import("@mygo-tsx/core").StyleSpec => ({
-            w: 190,
-            minW: 170,
-            shrink: 0,
-            p: 12,
-            gap: 8,
-            radius: 16,
-            borderWidth: 1,
-            borderColor: t().border,
-            bg: t().surface,
-            align: "start",
-          })}
-        >
-          <Text style={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().textMuted, fontSize: 11, fontWeight: 500, noWrap: true })}>QuickPreview</Text>
-          <QuickPreview files={files} selected={selected} t={t} />
         </Column>
       </Row>
       <Text style={stateStyle}>{() => "virtual-grid offset: " + offset.get()}</Text>

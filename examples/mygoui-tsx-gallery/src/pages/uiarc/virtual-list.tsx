@@ -39,7 +39,7 @@ export default defineControlPage({
   const offset = signal(0);
   const selected = signal(1);
   return (
-    <Column style={{ w: "fill", maxW: 640, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
         <UIArcButton label="Jump to top" text="Jump to top" variant="secondary" size="small" onClick={() => offset.set(0)} />
         <UIArcButton label="Jump to #5000" text="Jump to #5000" variant="secondary" size="small" onClick={() => offset.set(4999 * 40)} />

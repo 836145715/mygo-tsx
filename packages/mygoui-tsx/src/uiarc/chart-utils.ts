@@ -3,7 +3,7 @@
 
 import type { Reactive, Signal, WindowSize } from "@mygo-tsx/core";
 import { readReactive } from "../shared/reactive";
-import { alpha, mixOklab, type Tokens } from "../theme";
+import { alpha, formatColor, mixOklab, parseColor, type Tokens } from "../theme";
 
 export type ChartTone =
   | "accent"
@@ -69,7 +69,7 @@ export function chartColorAt(t: Tokens, colors: string[] | undefined, index: num
     return resolveChartColor(t, colors[index % colors.length]);
   }
   const palette = chartPalette(t);
-  return palette[index % palette.length];
+  return resolveChartColor(t, palette[index % palette.length]);
 }
 
 /** BadgeTone / NoticeTone color mapping used by Sparkline, Gauge and Heatmap. */
@@ -128,64 +128,123 @@ export function noticeToneColor(t: Tokens, tone: string | undefined): string {
   }
 }
 
-/** Resolve a token name or literal #hex color for use inside SVG markup. */
+/**
+ * Convert a MyGo color wire value ("#hex", "ld:light:dark", or a native
+ * theme token name such as "accent"/"textMuted") into concrete #hex/#rrggbbaa
+ * for use inside SVG markup, where the native style resolver does not apply.
+ */
+function concreteChartColor(raw: string | undefined, fallback: string): string {
+  const value = raw === undefined || raw === null ? "" : String(raw).trim();
+  if (value === "") return fallback;
+  try {
+    return formatColor(parseColor(value));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Resolve any token name, wire token, or literal #hex color to concrete hex for SVG markup. */
 export function resolveChartColor(t: Tokens, raw: string | undefined, fallback?: string): string {
   const value = raw === undefined || raw === null ? "" : String(raw).trim();
-  if (value === "") return fallback || t.accent;
-  if (value.startsWith("#")) return value;
+  const fallbackHex = (): string => {
+    const fb = fallback === undefined ? "" : String(fallback).trim();
+    if (fb !== "" && fb !== value) {
+      const inner = resolveChartColor(t, fb, "#000000");
+      if (inner !== "#000000" || fb === "#000000") return inner;
+    }
+    const accent = concreteChartColor(t.accent, "#000000");
+    return accent === "#000000" ? concreteChartColor((t.tones as unknown as Record<string, string>).sky, "#000000") : accent;
+  };
+  if (value === "") return fallbackHex();
+  if (value.startsWith("#")) return concreteChartColor(value, fallbackHex());
   const tones = t.tones as unknown as Record<string, string>;
+  let candidate = value;
   switch (value) {
     case "accent":
-      return t.accent;
+      candidate = t.accent;
+      break;
     case "accentStrong":
-      return t.accentStrong;
+      candidate = t.accentStrong;
+      break;
     case "accentSubtle":
-      return t.accentSubtle;
+      candidate = t.accentSubtle;
+      break;
     case "accentBorder":
-      return t.accentBorder;
+      candidate = t.accentBorder;
+      break;
     case "foreground":
     case "fg":
     case "text":
-      return t.foreground;
+      candidate = t.foreground;
+      break;
     case "textSecondary":
-      return t.textSecondary;
+      candidate = t.textSecondary;
+      break;
     case "textMuted":
     case "muted":
-      return t.textMuted;
+      candidate = t.textMuted;
+      break;
     case "background":
     case "bg":
-      return t.background;
+      candidate = t.background;
+      break;
     case "surface":
-      return t.surface;
+      candidate = t.surface;
+      break;
     case "surfaceRaised":
-      return t.surfaceRaised;
+      candidate = t.surfaceRaised;
+      break;
     case "surfaceMuted":
-      return t.surfaceMuted;
+      candidate = t.surfaceMuted;
+      break;
     case "surfaceHover":
-      return t.surfaceHover;
+      candidate = t.surfaceHover;
+      break;
     case "surfacePressed":
-      return t.surfacePressed;
+      candidate = t.surfacePressed;
+      break;
     case "border":
-      return t.border;
+      candidate = t.border;
+      break;
     case "borderSubtle":
-      return t.borderSubtle;
+      candidate = t.borderSubtle;
+      break;
     case "borderStrong":
-      return t.borderStrong;
+      candidate = t.borderStrong;
+      break;
     case "success":
-    case "green":
-      return value === "success" ? t.success : tones.green;
+      candidate = t.success;
+      break;
     case "warning":
-    case "amber":
-      return value === "warning" ? t.warning : tones.amber;
+      candidate = t.warning;
+      break;
     case "danger":
-    case "rose":
-      return value === "danger" ? t.danger : tones.rose;
+      candidate = t.danger;
+      break;
     case "info":
-      return t.info;
+      candidate = t.info;
+      break;
+    case "green":
+    case "amber":
+    case "rose":
+    case "sky":
+    case "teal":
+    case "violet":
+    case "orchid":
+      candidate = tones[value] || value;
+      break;
     default:
-      if (tones[value]) return tones[value];
-      return fallback || t.accent;
+      if (value.startsWith("ld:")) {
+        candidate = value;
+      } else if (tones[value]) {
+        candidate = tones[value];
+      } else {
+        candidate = value;
+      }
+      break;
   }
+  const resolved = concreteChartColor(candidate, "");
+  return resolved !== "" ? resolved : fallbackHex();
 }
 
 export function chartMix(t: Tokens, color: string, amount: number): string {
@@ -247,7 +306,70 @@ function tickDecimals(step: number): number {
   return 0;
 }
 
-/** Nice linear scale with deterministic tick values. */
+const E10 = Math.sqrt(50);
+const E5 = Math.sqrt(10);
+const E2 = Math.sqrt(2);
+
+/** d3-array tickSpec: first/last tick index and step (negative inverse below 1), matching ui/chart Linear. */
+function tickSpec(lo: number, hi: number, count: number): [number, number, number] {
+  const step = (hi - lo) / Math.max(0, count);
+  const power = Math.floor(Math.log10(step));
+  const e = step / Math.pow(10, power);
+  let factor = 1;
+  if (e >= E10) factor = 10;
+  else if (e >= E5) factor = 5;
+  else if (e >= E2) factor = 2;
+  let i1: number;
+  let i2: number;
+  let inc: number;
+  if (power < 0) {
+    inc = Math.pow(10, -power) / factor;
+    i1 = Math.round(lo * inc);
+    i2 = Math.round(hi * inc);
+    if (i1 / inc < lo) i1++;
+    if (i2 / inc > hi) i2--;
+    inc = -inc;
+  } else {
+    inc = Math.pow(10, power) * factor;
+    i1 = Math.round(lo / inc);
+    i2 = Math.round(hi / inc);
+    if (i1 * inc < lo) i1++;
+    if (i2 * inc > hi) i2--;
+  }
+  if (i2 < i1 && 0.5 <= count && count < 2) return tickSpec(lo, hi, count * 2);
+  return [i1, i2, inc];
+}
+
+function tickIncrement(lo: number, hi: number, count: number): number {
+  return tickSpec(lo, hi, count)[2];
+}
+
+function tickValues(lo: number, hi: number, count: number): number[] {
+  if (!(count > 0) || !Number.isFinite(lo) || !Number.isFinite(hi)) return [];
+  if (lo === hi) return [lo];
+  let a = lo;
+  let b = hi;
+  const reverse = b < a;
+  if (reverse) {
+    const tmp = a;
+    a = b;
+    b = tmp;
+  }
+  const [i1, i2, inc] = tickSpec(a, b, count);
+  if (!(i2 >= i1) || !Number.isFinite(inc)) return [];
+  const n = Math.floor(i2 - i1) + 1;
+  const out: number[] = [];
+  const factor = Math.pow(10, Math.max(0, -Math.floor(Math.log10(Math.abs(inc || 1))) + 6));
+  const snap = (v: number) => Math.round(v * factor) / factor;
+  for (let i = 0; i < n; i++) {
+    const k = reverse ? n - 1 - i : i;
+    const value = inc < 0 ? (i1 + k) / -inc : (i1 + k) * inc;
+    out.push(snap(value === 0 ? 0 : value));
+  }
+  return out;
+}
+
+/** Reference chartScale: chart.NewLinear(lo, hi).Nice(4) then Ticks(4) (d3 ticks). */
 export function niceDomain(min: number, max: number, targetTicks = 4): ChartDomain {
   let lo = Number.isFinite(min) ? min : 0;
   let hi = Number.isFinite(max) ? max : 1;
@@ -264,23 +386,32 @@ export function niceDomain(min: number, max: number, targetTicks = 4): ChartDoma
       hi += pad;
     }
   }
-  const span = hi - lo;
-  const rawStep = span / Math.max(1, targetTicks);
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const normalized = rawStep / magnitude;
-  const niceStep =
-    (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10) *
-    magnitude;
-  const niceLo = Math.floor(lo / niceStep + 1e-9) * niceStep;
-  const niceHi = Math.ceil(hi / niceStep - 1e-9) * niceStep;
-  const decimals = tickDecimals(niceStep);
-  const factor = Math.pow(10, decimals);
-  const count = Math.max(1, Math.round((niceHi - niceLo) / niceStep));
-  const ticks: number[] = [];
-  for (let i = 0; i <= count; i++) {
-    ticks.push(Math.round((niceLo + i * niceStep) * factor) / factor);
+  const count = Math.max(1, Math.floor(targetTicks));
+  // Port of ui/chart Linear.Nice(count): iterate tickIncrement up to 10 times.
+  let niceLo = lo;
+  let niceHi = hi;
+  let prev = 0;
+  for (let iter = 0; iter < 10; iter++) {
+    const step = tickIncrement(niceLo, niceHi, count);
+    if (step === prev) break;
+    if (step > 0) {
+      niceLo = Math.floor(niceLo / step) * step;
+      niceHi = Math.ceil(niceHi / step) * step;
+    } else if (step < 0) {
+      niceLo = Math.ceil(niceLo * step) / step;
+      niceHi = Math.floor(niceHi * step) / step;
+    } else {
+      break;
+    }
+    prev = step;
   }
-  return { min: niceLo, max: niceHi, step: niceStep, ticks };
+  const raw = tickValues(niceLo, niceHi, count);
+  const ticks = raw.map((v) => (Math.abs(v) < 1e-12 ? 0 : v));
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : Math.abs(niceHi - niceLo);
+  const decimals = Math.max(0, tickDecimals(step));
+  const factor = Math.pow(10, decimals);
+  const snapped = ticks.map((v) => Math.round(v * factor) / factor);
+  return { min: Math.round(niceLo * factor) / factor, max: Math.round(niceHi * factor) / factor, step, ticks: snapped };
 }
 
 export function linearTicks(min: number, max: number, count = 4): number[] {

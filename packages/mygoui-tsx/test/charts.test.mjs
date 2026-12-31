@@ -14,7 +14,9 @@ import {
   UIArcSparkline,
   UIArcGauge,
   UIArcActivityHeatmap,
+  createAppearance,
 } from "../src/index.ts";
+import { activateAppearance } from "../src/appearance.ts";
 
 function reset() {
   __resetBridge();
@@ -32,6 +34,14 @@ function allCreated(type, pred = () => true) {
 
 function resolved(v) {
   return typeof v === "function" ? v() : v;
+}
+
+function latestProp(node, key) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "setProp" && o.id === node.id && o.key === key) return o.value;
+  }
+  return node.props[key];
 }
 
 function eventFor(node, event) {
@@ -371,6 +381,106 @@ for (const key of ["LineChart", "BarChart", "DonutChart", "Sparkline", "Gauge", 
   __mountComponent(() => UIArcActivityHeatmap({ data: [] }));
   __flushForTests();
   assert.ok(created("Text", (o) => resolved(o.props.text) === "No activity data"));
+}
+
+// SVG paint attributes must carry concrete #hex colors (never native style
+// wire tokens such as "ld:#..#" or token names); otherwise the native SVG
+// rasterizer falls back to black fills and drops strokes.
+{
+  const paintAttr = /(?:fill|stroke|stop-color)="([^"]*)"/g;
+  const checkSvg = (name, svg) => {
+    assert.ok(svg, name + " svg exists");
+    const markup = resolved(svg.props.svg);
+    const unresolved = [];
+    for (const m of markup.matchAll(paintAttr)) {
+      const value = m[1];
+      if (value === "none" || value === "transparent" || value === "currentColor" || value.startsWith("url(#")) continue;
+      if (!/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value)) unresolved.push(m[0]);
+    }
+    assert.deepEqual(unresolved, [], name + " svg has unresolved paint tokens: " + markup);
+    assert.ok(!markup.includes("ld:"), name + " svg leaked ld wire token");
+    assert.ok(markup.includes("#"), name + " svg has concrete hex colors");
+  };
+  reset();
+  __mountComponent(() =>
+    UIArcLineChart({
+      data: [
+        { label: "A", values: { a: 1, b: 2 } },
+        { label: "B", values: { a: 2, b: 1 } },
+        { label: "C", values: { a: 3, b: 2 } },
+      ],
+      series: [{ key: "a", label: "Alpha" }, { key: "b", label: "Beta", dashed: true }],
+    })
+  );
+  __flushForTests();
+  checkSvg("line", created("Svg", (o) => o.props.label === "line-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcBarChart({ data: [{ label: "Mon", value: 4 }, { label: "Tue", value: 6 }], showAverage: true }));
+  __flushForTests();
+  checkSvg("bar", created("Svg", (o) => o.props.label === "bar-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcDonutChart({ data: [{ label: "A", value: 3 }, { label: "B", value: 1 }] }));
+  __flushForTests();
+  checkSvg("donut", created("Svg", (o) => o.props.label === "donut-chart-plot"));
+  reset();
+  __mountComponent(() => UIArcSparkline({ values: [1, 3, 2, 4], area: true }));
+  __flushForTests();
+  checkSvg("sparkline", created("Svg", (o) => o.props.label === "Trend plot"));
+  reset();
+  __mountComponent(() => UIArcGauge({ value: 64, thresholds: [{ from: 0, tone: "success" }, { from: 75, tone: "warning" }] }));
+  __flushForTests();
+  checkSvg("gauge", created("Svg", (o) => o.props.label === "gauge-plot"));
+
+  // Bar chart d3 nice ticks (0, 20, 40, 60, 80, 100 for 0..86), average rule and dashed series survive.
+  reset();
+  __mountComponent(() =>
+    UIArcBarChart({
+      data: [
+        { label: "Mon", value: 42 },
+        { label: "Tue", value: 68 },
+        { label: "Wed", value: 54 },
+        { label: "Thu", value: 86 },
+        { label: "Fri", value: 74 },
+        { label: "Sat", value: 38 },
+        { label: "Sun", value: 61 },
+      ],
+      showAverage: true,
+      unit: "min",
+    })
+  );
+  __flushForTests();
+  const barSvg = created("Svg", (o) => o.props.label === "bar-chart-plot");
+  const barMarkup = resolved(barSvg.props.svg);
+  for (const tick of ["0", "20", "40", "60", "80", "100"]) {
+    assert.ok(barMarkup.includes(">" + tick + "</text>"), "bar axis tick " + tick + " in: " + barMarkup);
+  }
+  assert.ok(barMarkup.includes('stroke-dasharray="4 4"'), "bar average dashed rule");
+
+  // Chart paint tokens resolve to concrete light and dark hex colors (no ld: wire tokens).
+  const appearance = createAppearance({ dark: false, accent: "Neutral" });
+  activateAppearance(appearance);
+  reset();
+  __mountComponent(() =>
+    UIArcLineChart({
+      data: [
+        { label: "A", values: { a: 1, b: 2 } },
+        { label: "B", values: { a: 2, b: 1 } },
+        { label: "C", values: { a: 3, b: 2 } },
+      ],
+      series: [{ key: "a", label: "Alpha" }, { key: "b", label: "Beta", dashed: true }],
+    })
+  );
+  __flushForTests();
+  const lineSvgNode = created("Svg", (o) => o.props.label === "line-chart-plot");
+  const lineLight = resolved(lineSvgNode.props.svg);
+  assert.ok(/#[0-9a-fA-F]{6}/.test(lineLight) && !lineLight.includes("ld:"), "light svg concrete colors");
+  appearance.dark.set(true);
+  __flushForTests();
+  const lineDark = resolved(latestProp(lineSvgNode, "svg"));
+  assert.ok(/#[0-9a-fA-F]{6}/.test(lineDark) && !lineDark.includes("ld:"), "dark svg concrete colors");
+  assert.ok(lineDark.includes('stroke="#') && lineDark.includes('stroke-dasharray="5 4"'), "dark svg strokes present");
+  assert.ok(lineDark !== lineLight, "dark theme produces distinct chart colors");
+  activateAppearance(createAppearance());
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

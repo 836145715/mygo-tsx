@@ -41,7 +41,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const val = signal(64);
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", gap: 14, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 20, wrap: true }}>
         <UIArcGauge value={val} label="Cluster Load" detail="16 cores allocated" thresholds={THRESHOLDS} />
         <UIArcGauge value={84} label="Memory Quota" detail="Semicircle mode" semicircle thresholds={THRESHOLDS} />

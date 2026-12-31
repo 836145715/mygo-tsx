@@ -22,6 +22,9 @@ export interface HeadlessSplitPaneProps {
   firstStyle?: StyleSpec | (() => StyleSpec);
   secondStyle?: StyleSpec | (() => StyleSpec);
   handleStyle?: StyleSpec | (() => StyleSpec);
+  /** Optional decorative divider line and centered pill grip rendered as children of the separator handle. */
+  renderDivider?: (state: { hovered: () => boolean; dragging: () => boolean }) => unknown;
+  renderGrip?: (state: { hovered: () => boolean; dragging: () => boolean }) => unknown;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -69,7 +72,8 @@ export function HeadlessSplitPane(props: HeadlessSplitPaneProps = {}): unknown {
     if (props.onSizeChange) props.onSizeChange(value);
   };
 
-  let dragging = false;
+  const dragging = signal(false);
+  const hovered = signal(false);
   let startX = 0;
   let startY = 0;
   let startSize = 0;
@@ -80,7 +84,7 @@ export function HeadlessSplitPane(props: HeadlessSplitPaneProps = {}): unknown {
     if (kind === "press") {
       if (event.button !== undefined && Number(event.button) !== 0) return;
       const [px, py] = pointOf(event);
-      dragging = true;
+      dragging.set(true);
       startX = px;
       startY = py;
       startSize = readSize();
@@ -88,15 +92,15 @@ export function HeadlessSplitPane(props: HeadlessSplitPaneProps = {}): unknown {
       return;
     }
     if (kind === "move") {
-      if (!dragging) return;
+      if (!dragging.get()) return;
       const [px, py] = pointOf(event);
       const delta = orientation === "horizontal" ? px - startX : py - startY;
       writeSize(startSize + delta);
       return;
     }
     if (kind === "release" || kind === "cancel") {
-      if (dragging && props.onDragEnd) props.onDragEnd();
-      dragging = false;
+      if (dragging.get() && props.onDragEnd) props.onDragEnd();
+      dragging.set(false);
     }
   };
 
@@ -171,6 +175,7 @@ export function HeadlessSplitPane(props: HeadlessSplitPaneProps = {}): unknown {
     props.separatorLabel !== undefined
       ? String(readReactive(props.separatorLabel, ""))
       : "Resize panes";
+  const gripState = { hovered: () => hovered.get(), dragging: () => dragging.get() };
   const handle = (
     <Box
       role="separator"
@@ -179,9 +184,16 @@ export function HeadlessSplitPane(props: HeadlessSplitPaneProps = {}): unknown {
       focusable
       style={handleStyle}
       onPointer={onPointer}
+      onPointerEnter={() => hovered.set(true)}
+      onPointerLeave={() => hovered.set(false)}
       onKeyDown={onKeyDown}
     >
-      <Box style={{ w: orientation === "horizontal" ? 2 : 18, h: orientation === "horizontal" ? 18 : 2, radius: 1 }} />
+      {props.renderDivider ? props.renderDivider(gripState) : null}
+      {props.renderGrip ? (
+        props.renderGrip(gripState)
+      ) : (
+        <Box style={{ w: orientation === "horizontal" ? 2 : 18, h: orientation === "horizontal" ? 18 : 2, radius: 1 }} />
+      )}
     </Box>
   );
   const firstPane = (

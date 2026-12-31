@@ -2,13 +2,17 @@ import { Box, ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { Radii, TypeScale, alpha, mixOklab } from "../theme";
+import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface StepItem {
   id?: string;
-  label: string;
+  label?: string;
+  title?: string;
   description?: string;
+  error?: string;
+  status?: "auto" | "completed" | "current" | "upcoming" | "error";
   disabled?: boolean;
 }
 
@@ -17,7 +21,10 @@ export interface UIArcStepsProps {
   current?: Reactive<number>;
   defaultCurrent?: number;
   onChange?: (index: number) => void;
+  /** Alias for onChange. */
+  onSelect?: (index: number) => void;
   clickable?: boolean;
+  allowUpcomingSelect?: boolean;
   orientation?: "horizontal" | "vertical";
   showNumbers?: boolean;
   label?: Reactive<string>;
@@ -41,16 +48,32 @@ function asSteps(raw: unknown): StepItem[] {
   return Array.isArray(raw) ? (raw as StepItem[]) : [];
 }
 
-type StepCell = { kind: "step"; item: StepItem; index: number } | { kind: "connector"; id: string; index: number };
+function stepTitleOf(item: StepItem): string {
+  if (item.label !== undefined) return String(item.label);
+  if (item.title !== undefined) return String(item.title);
+  return "";
+}
+
+function resolveStepState(index: number, current: number, item: StepItem): "completed" | "current" | "upcoming" | "error" {
+  if (item.status === "error" || (item.error !== undefined && item.error !== "")) return "error";
+  if (item.status === "completed" || item.status === "current" || item.status === "upcoming") return item.status;
+  if (index < current) return "completed";
+  if (index === current) return "current";
+  return "upcoming";
+}
+
+const MARKER_SIZE = 28;
+const MARKER_SLOT = 34;
 
 /**
- * UIArc steps: numbered/completed step markers with labels, descriptions,
- * optional clickable navigation and connector lines. Current index is
- * zero-based and can be controlled or uncontrolled.
+ * UIArc steps: reference horizontal/vertical wizard indicator with 28px discs
+ * in 34px halo slots, completed checkmarks, current ring, error state and
+ * Medium labels; completed steps are clickable when a callback is provided.
  */
 export function UIArcSteps(props: UIArcStepsProps): unknown {
   const { t, reduce } = uiarcTheme();
   const orientation = props.orientation || "horizontal";
+  const vertical = orientation === "vertical";
   const internal = signal(props.defaultCurrent ?? 0);
   const steps = (): StepItem[] => asSteps(readReactive(props.steps, []));
   const current = (): number => {
@@ -70,176 +93,258 @@ export function UIArcSteps(props: UIArcStepsProps): unknown {
     } else if (isSignalLike<number>(props.current)) {
       props.current.set(index);
     }
-    if (props.onChange) props.onChange(index);
+    const cb = props.onSelect || props.onChange;
+    if (cb) cb(index);
   };
   const label = () => (props.label !== undefined ? strOf(props.label) : "Steps");
-  const clickable = () => props.clickable !== false;
-  const showNumbers = () => props.showNumbers !== false;
-  const cells = (): StepCell[] => {
-    const list = steps();
-    const result: StepCell[] = [];
-    list.forEach((item, index) => {
-      result.push({ kind: "step", item, index });
-      if (index < list.length - 1) {
-        result.push({ kind: "connector", id: "connector:" + index, index });
-      }
-    });
-    return result;
+  const allowUpcoming = () => props.allowUpcomingSelect === true;
+  const clickableFor = (state: () => string) => (): boolean => {
+    if (props.clickable === false || Boolean(readReactive(props.disabled, false))) return false;
+    const s = state();
+    return s === "completed" || (allowUpcoming() && s !== "current");
   };
 
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
-      direction: orientation === "vertical" ? "vertical" : "horizontal",
-      align: orientation === "vertical" ? "start" : "center",
-      gap: orientation === "vertical" ? 6 : 8,
+      direction: vertical ? "vertical" : "horizontal",
+      align: vertical ? "start" : "stretch",
       w: "fill",
       minW: 0,
-      wrap: orientation === "horizontal",
+      gap: vertical ? 0 : 0,
       animate: uiarcMotion(reduce()),
     }),
     props.style
   );
-  const stepStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 8,
-      w: "fit",
-      minW: 0,
-      px: 4,
-      py: 4,
-      radius: 8,
-      cursor: clickable() ? "pointer" : "default",
-      hover: { bg: t().surfaceHover },
-      checked: { bg: t().accentSubtle },
-      disabled: { opacity: 0.45, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
-    props.stepStyle
-  );
-  const activeStepStyle = mergeStyle((): StyleSpec => ({}), props.activeStepStyle);
-  const doneStepStyle = mergeStyle((): StyleSpec => ({}), props.doneStepStyle);
-  const markerStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: 24,
-      minW: 24,
-      h: 24,
-      minH: 24,
-      radius: 12,
-      align: "center",
-      justify: "center",
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      fg: t().textSecondary,
-      fontSize: TypeScale.xs,
-      fontWeight: 600,
-      shrink: 0,
-      animate: uiarcMotion(reduce()),
-    }),
-    props.markerStyle
-  );
-  const activeMarkerStyle = mergeStyle(
-    (): StyleSpec => ({
-      borderColor: t().accent,
-      bg: t().accent,
-      fg: t().accentForeground,
-    }),
-    props.activeMarkerStyle
-  );
-  const doneMarkerStyle = mergeStyle(
-    (): StyleSpec => ({
-      borderColor: t().accentBorder,
-      bg: t().accentSubtle,
-      fg: t().accent,
-    }),
-    props.doneMarkerStyle
-  );
-  const labelStyle = mergeStyle(
-    (): StyleSpec => ({
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontWeight: TypeScale.labelWeight,
-      noWrap: true,
-    }),
-    props.labelStyle
-  );
-  const descriptionStyle = mergeStyle(
-    (): StyleSpec => ({
-      fg: t().textMuted,
-      fontSize: TypeScale.xs,
-      noWrap: true,
-    }),
-    props.descriptionStyle
-  );
-  const connectorStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: orientation === "horizontal" ? 22 : 1,
-      minW: orientation === "horizontal" ? 22 : 1,
-      h: orientation === "horizontal" ? 1 : 18,
-      minH: orientation === "horizontal" ? 1 : 18,
-      radius: 1,
-      bg: t().border,
-      shrink: 0,
-      alignSelf: orientation === "horizontal" ? "center" : "start",
-    }),
-    props.connectorStyle
-  );
+
+  const markerFace = (index: number, item: StepItem, state: () => string) => {
+    const slotStyle = mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        const s = state();
+        return {
+          w: MARKER_SLOT,
+          minW: MARKER_SLOT,
+          h: MARKER_SLOT,
+          minH: MARKER_SLOT,
+          align: "center",
+          justify: "center",
+          shrink: 0,
+          radius: Radii.pill,
+          borderWidth: 0,
+          bg:
+            s === "current"
+              ? tk.control.onSubtle
+              : s === "error"
+                ? alpha(tk.danger, 0.14)
+                : "#00000000",
+          animate: uiarcMotion(reduce()),
+        };
+      },
+      undefined
+    );
+    const discStyle = mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        const s = state();
+        const base: StyleSpec = {
+          direction: "horizontal",
+          align: "center",
+          justify: "center",
+          w: MARKER_SIZE,
+          minW: MARKER_SIZE,
+          h: MARKER_SIZE,
+          minH: MARKER_SIZE,
+          radius: Radii.pill,
+          borderWidth: 1.5,
+          bg: tk.surface,
+          fg: tk.textMuted,
+          fontSize: TypeScale.xs,
+          fontWeight: TypeScale.labelWeight,
+          fontFeatures: "tnum",
+          noWrap: true,
+          shrink: 0,
+          animate: uiarcMotion(reduce()),
+        };
+        if (s === "completed") {
+          base.bg = tk.control.on;
+          base.borderColor = tk.control.on;
+          base.fg = tk.control.glyph;
+        } else if (s === "current") {
+          base.bg = tk.surface;
+          base.borderColor = tk.control.on;
+          base.fg = tk.foreground;
+        } else if (s === "error") {
+          base.bg = mixOklab(tk.surface, tk.danger, 0.1);
+          base.borderColor = tk.danger;
+          base.fg = tk.danger;
+        } else {
+          base.bg = tk.surface;
+          base.borderColor = tk.borderStrong;
+          base.fg = tk.textMuted;
+        }
+        return base;
+      },
+      props.markerStyle
+    );
+    void index;
+    void item;
+    return (
+      <Box style={slotStyle} accessHidden>
+        <Box style={discStyle}>
+          <Show
+            when={() => state() === "completed" || state() === "error"}
+            fallback={<Text style={{ noWrap: true }}>{index + 1}</Text>}
+          >
+            <UIArcIcon name={state() === "error" ? "CircleAlert" : "Check"} size={14} />
+          </Show>
+        </Box>
+      </Box>
+    );
+  };
+
+  const textColumn = (item: StepItem, state: () => string, centered: boolean) => {
+    const title = stepTitleOf(item);
+    const detail = item.error ? String(item.error) : item.description ? String(item.description) : "";
+    const labelStyle = mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        const s = state();
+        return {
+          fg:
+            s === "current" || s === "error"
+              ? tk.foreground
+              : s === "completed"
+                ? tk.textSecondary
+                : tk.textMuted,
+          fontSize: TypeScale.sm,
+          fontWeight: TypeScale.labelWeight,
+          noWrap: true,
+          textAlign: centered ? "center" : "start",
+        };
+      },
+      props.labelStyle
+    );
+    const detailStyle = mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        return {
+          fg: item.error ? tk.danger : tk.textMuted,
+          fontSize: TypeScale.xs,
+          lineHeight: 1.35,
+          textAlign: centered ? "center" : "start",
+          noWrap: false,
+        };
+      },
+      props.descriptionStyle
+    );
+    return (
+      <Column style={{ gap: 2, minW: 0, align: centered ? "center" : "start" }}>
+        <Text style={labelStyle}>{title}</Text>
+        <Show when={() => detail !== ""}>
+          <Text style={detailStyle}>{detail}</Text>
+        </Show>
+      </Column>
+    );
+  };
+
+  const renderSelectable = (item: StepItem, index: number, state: () => string, render: () => unknown) => {
+    const title = stepTitleOf(item);
+    const clickable = clickableFor(state);
+    if (props.clickable === false && !props.onChange && !props.onSelect) {
+      return <Box role="listitem">{render()}</Box>;
+    }
+    return (
+      <ButtonBase
+        label={title}
+        role="button"
+        checked={() => state() === "current"}
+        accessSelected={() => state() === "current"}
+        disabled={() => Boolean(item.disabled) || !clickable()}
+        style={(): StyleSpec => ({
+          radius: Radii.badge,
+          borderWidth: 0,
+          bg: "#00000000",
+          cursor: clickable() ? "pointer" : "default",
+          hover: clickable() ? { opacity: 0.88 } : {},
+          animate: uiarcMotion(reduce()),
+        })}
+        onClick={() => {
+          if (clickable()) setCurrent(index);
+        }}
+      >
+        {render()}
+      </ButtonBase>
+    );
+  };
+
+  const connectorColor = (edgeState: () => string, orientationStyle: StyleSpec | (() => StyleSpec)) =>
+    mergeStyle(
+      (): StyleSpec => {
+        const tk = t();
+        return {
+          ...(typeof orientationStyle === "function" ? orientationStyle() : orientationStyle),
+          bg: edgeState() === "completed" ? tk.control.on : tk.border,
+          radius: Radii.pill,
+          shrink: 0,
+          animate: uiarcMotion(reduce()),
+        };
+      },
+      props.connectorStyle
+    );
+
+  const horizontalHalf = (visible: boolean, edgeIndex: number, list: StepItem[]) => {
+    if (!visible) {
+      return <Box style={{ grow: 1, basis: 0, minW: 4 }} accessHidden />;
+    }
+    return (
+      <Box
+        style={connectorColor(
+          () => resolveStepState(edgeIndex, current(), list[edgeIndex] || {}),
+          { h: 2, grow: 1, basis: 0, minW: 8 }
+        )}
+        accessHidden
+      />
+    );
+  };
 
   const renderStep = (item: StepItem, index: number) => {
-    const state = () => {
-      if (index < current()) return "done";
-      if (index === current()) return "active";
-      return "todo";
-    };
-    const stepFace = () => {
-      const base = stepStyle() as StyleSpec;
-      const s = state();
-      if (s === "active") return { ...base, ...(activeStepStyle() as StyleSpec) };
-      if (s === "done") return { ...base, ...(doneStepStyle() as StyleSpec) };
-      return base;
-    };
-    const markerFace = () => {
-      const base = markerStyle() as StyleSpec;
-      const s = state();
-      if (s === "active") return { ...base, ...(activeMarkerStyle() as StyleSpec) };
-      if (s === "done") return { ...base, ...(doneMarkerStyle() as StyleSpec) };
-      return base;
-    };
-    const content = (
-      <Row style={{ direction: "horizontal", align: "center", gap: 8, minW: 0 }}>
-        <Box style={markerFace}>
-          <Text style={{ noWrap: true }}>
-            {() => (state() === "done" ? "✓" : showNumbers() ? String(index + 1) : "•")}
-          </Text>
-        </Box>
-        <Column style={{ gap: 1, minW: 0, align: "start" }}>
-          <Text style={labelStyle}>{item.label}</Text>
-          <Show when={() => !!item.description}>
-            <Text style={descriptionStyle}>{item.description || ""}</Text>
-          </Show>
-        </Column>
-      </Row>
-    );
-    if (!clickable()) {
+    const list = steps();
+    const state = () => resolveStepState(index, current(), item);
+    const last = index === list.length - 1;
+    if (vertical) {
+      const vConnector = () =>
+        last ? null : (
+          <Box
+            style={connectorColor(state, { w: 2, grow: 1, minH: 18, mt: 4, mb: 4 })}
+            accessHidden
+          />
+        );
       return (
-        <Row style={stepFace} label={item.label}>
-          {content}
+        <Row key={item.id ?? index} role="listitem" style={{ direction: "horizontal", align: "stretch", gap: 10, minW: 0 }}>
+          <Column style={{ w: MARKER_SLOT, minW: MARKER_SLOT, align: "center", shrink: 0 }}>
+            {renderSelectable(item, index, state, () => markerFace(index, item, state))}
+            {vConnector()}
+          </Column>
+          <Box style={{ grow: 1, minW: 0, pt: 6, pb: last ? 2 : 18 }}>
+            {textColumn(item, state, false)}
+          </Box>
         </Row>
       );
     }
     return (
-      <ButtonBase
-        label={item.label}
-        role="button"
-        checked={() => index === current()}
-        accessSelected={() => index === current()}
-        disabled={() => Boolean(item.disabled) || Boolean(readReactive(props.disabled, false))}
-        style={stepFace}
-        onClick={() => setCurrent(index)}
+      <Column
+        key={item.id ?? index}
+        style={{ direction: "vertical", align: "center", grow: 1, basis: 0, gap: 6, minW: 0 }}
       >
-        {content}
-      </ButtonBase>
+        <Row style={{ direction: "horizontal", align: "center", w: "fill", gap: 3, minW: 0 }}>
+          {horizontalHalf(index > 0, index - 1, list)}
+          {renderSelectable(item, index, state, () => markerFace(index, item, state))}
+          {horizontalHalf(!last, index, list)}
+        </Row>
+        <Box style={{ pl: 4, pr: 4 }}>
+          {textColumn(item, state, true)}
+        </Box>
+      </Column>
     );
   };
 
@@ -247,20 +352,13 @@ export function UIArcSteps(props: UIArcStepsProps): unknown {
     <Row
       role="list"
       label={label}
+      focusGroup={vertical ? "vertical" : "horizontal"}
       style={rootStyle}
       hidden={props.hidden}
       key={props.key}
     >
-      <For each={cells} key={(cell: StepCell) => (cell.kind === "step" ? "step:" + (cell.item.id ?? cell.index) : cell.id)}>
-        {(cell: StepCell) =>
-          cell.kind === "step" ? (
-            <Row role="listitem" style={{ direction: "horizontal", align: "center", gap: 8, w: "fit", minW: 0 }}>
-              {renderStep(cell.item, cell.index)}
-            </Row>
-          ) : (
-            <Box style={connectorStyle} />
-          )
-        }
+      <For each={steps} key={(item: StepItem, index: number) => item.id ?? stepTitleOf(item) + ":" + index}>
+        {(item: StepItem, index: number) => renderStep(item, index)}
       </For>
       <Show when={() => steps().length === 0}>
         <Text style={props.emptyStyle}>No steps</Text>

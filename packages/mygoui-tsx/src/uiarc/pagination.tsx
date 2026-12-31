@@ -2,7 +2,8 @@ import { ButtonBase, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { ControlHeights, Radii, TypeScale } from "../theme";
+import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcPaginationProps {
@@ -11,7 +12,10 @@ export interface UIArcPaginationProps {
   page?: Reactive<number>;
   defaultPage?: number;
   onPageChange?: (page: number) => void;
+  /** Kept for API compatibility; the reference pagination always folds to 7 slots. */
   siblingCount?: number;
+  /** Compact summary ("page / pages") instead of numbered buttons. */
+  compact?: boolean;
   showPrevNext?: boolean;
   previousLabel?: Reactive<string>;
   nextLabel?: Reactive<string>;
@@ -27,46 +31,58 @@ export interface UIArcPaginationProps {
 
 type PageCell = { kind: "page"; page: number } | { kind: "ellipsis"; id: string };
 
-function pageCells(current: number, total: number, sibling: number): PageCell[] {
-  const pages = new Set<number>();
-  pages.add(1);
-  pages.add(total);
-  for (let i = current - sibling; i <= current + sibling; i++) {
-    if (i >= 1 && i <= total) pages.add(i);
-  }
-  const sorted = [...pages].sort((a, b) => a - b);
+/** Reference computePaginationSlots: at most 7 slots with 5-window folding. */
+function pageCells(current: number, total: number): PageCell[] {
   const cells: PageCell[] = [];
-  let previous = 0;
-  for (const page of sorted) {
-    if (previous > 0 && page - previous > 1) {
-      cells.push({ kind: "ellipsis", id: "gap:" + previous + ":" + page });
-    }
-    cells.push({ kind: "page", page });
-    previous = page;
+  if (total <= 0) return cells;
+  const addPage = (page: number) => cells.push({ kind: "page", page });
+  const addEllipsis = (id: string) => cells.push({ kind: "ellipsis", id });
+  if (total <= 7) {
+    for (let i = 1; i <= total; i++) addPage(i);
+    return cells;
   }
+  if (current <= 4) {
+    for (let i = 1; i <= 5; i++) addPage(i);
+    addEllipsis("tail");
+    addPage(total);
+    return cells;
+  }
+  if (current >= total - 3) {
+    addPage(1);
+    addEllipsis("head");
+    for (let i = 0; i < 5; i++) addPage(total - 4 + i);
+    return cells;
+  }
+  addPage(1);
+  addEllipsis("head");
+  addPage(current - 1);
+  addPage(current);
+  addPage(current + 1);
+  addEllipsis("tail");
+  addPage(total);
   return cells;
 }
 
 /**
- * UIArc pagination: numbered page buttons with ellipsis gaps, previous/next
- * navigation and accessible selected/disabled states. Page numbers are
- * 1-based; `page` is controlled via Signal/getter or uncontrolled.
+ * UIArc pagination: reference 36px radius-18 page bar with 7-slot ellipsis
+ * folding, resting-surface current page, ghost chevron step buttons and an
+ * optional compact "page / pages" summary.
  */
 export function UIArcPagination(props: UIArcPaginationProps): unknown {
   const { t, reduce } = uiarcTheme();
   const internal = signal(props.defaultPage ?? 1);
   const totalPages = (): number => {
     const raw = Math.floor(Number(readReactive(props.totalPages, 1)));
-    return Number.isFinite(raw) && raw > 0 ? raw : 1;
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
   };
   const current = (): number => {
     const raw = Math.floor(Number(props.page !== undefined ? readReactive(props.page, internal.get()) : internal.get()));
     if (!Number.isFinite(raw)) return 1;
-    return Math.max(1, Math.min(totalPages(), raw));
+    return Math.max(1, Math.min(Math.max(1, totalPages()), raw));
   };
   const setPage = (next: number) => {
     if (Boolean(readReactive(props.disabled, false))) return;
-    const value = Math.max(1, Math.min(totalPages(), Math.floor(next)));
+    const value = Math.max(1, Math.min(Math.max(1, totalPages()), Math.floor(next)));
     if (value === current()) return;
     if (props.page === undefined) {
       internal.set(value);
@@ -79,8 +95,7 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
   const previousLabel = () =>
     props.previousLabel !== undefined ? strOf(props.previousLabel) : "Previous page";
   const nextLabel = () => (props.nextLabel !== undefined ? strOf(props.nextLabel) : "Next page");
-  const sibling = Math.max(0, props.siblingCount ?? 1);
-  const cells = (): PageCell[] => pageCells(current(), totalPages(), sibling);
+  const cells = (): PageCell[] => pageCells(current(), totalPages());
 
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
@@ -89,7 +104,7 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       gap: 4,
       w: "fit",
       minW: 0,
-      wrap: true,
+      wrap: false,
       animate: uiarcMotion(reduce()),
     }),
     props.style
@@ -99,33 +114,37 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       direction: "horizontal",
       align: "center",
       justify: "center",
-      w: 30,
-      minW: 30,
-      h: 30,
-      minH: 30,
+      w: ControlHeights.small,
+      minW: ControlHeights.small,
+      h: ControlHeights.small,
+      minH: ControlHeights.small,
       px: 0,
       py: 0,
-      radius: 8,
-      borderWidth: 0,
+      radius: Radii.control,
+      borderWidth: 1,
+      borderColor: "#00000000",
       bg: "#00000000",
       fg: t().textSecondary,
-      fontSize: TypeScale.sm,
-      fontWeight: TypeScale.labelWeight,
+      fontSize: TypeScale.xs,
+      fontWeight: TypeScale.bodyWeight,
+      fontFeatures: "tnum",
       cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      pressed: { bg: t().surfacePressed },
-      checked: { bg: t().accentSubtle, fg: t().foreground },
-      disabled: { opacity: 0.45, cursor: "default" },
+      hover: { bg: t().surfaceMuted, fg: t().foreground },
+      pressed: { bg: t().surfaceMuted, fg: t().foreground },
+      disabled: { opacity: 0.4, cursor: "default" },
       animate: uiarcMotion(reduce()),
     }),
     props.pageStyle
   );
   const activePageStyle = mergeStyle(
     (): StyleSpec => ({
-      bg: t().accent,
-      fg: t().accentForeground,
-      fontWeight: 600,
-      hover: { bg: t().accentStrong, fg: t().accentForeground },
+      bg: t().surface,
+      borderColor: t().border,
+      fg: t().foreground,
+      fontWeight: TypeScale.labelWeight,
+      shadow: t().shadows.resting,
+      hover: { bg: t().surface, fg: t().foreground },
+      pressed: { bg: t().surface, fg: t().foreground },
     }),
     props.activePageStyle
   );
@@ -134,36 +153,52 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       direction: "horizontal",
       align: "center",
       justify: "center",
-      w: 30,
-      minW: 30,
-      h: 30,
-      minH: 30,
+      w: ControlHeights.small,
+      minW: ControlHeights.small,
+      h: ControlHeights.small,
+      minH: ControlHeights.small,
       px: 0,
       py: 0,
-      radius: 8,
-      borderWidth: 0,
+      radius: Radii.control,
+      borderWidth: 1,
+      borderColor: "#00000000",
       bg: "#00000000",
       fg: t().textSecondary,
-      fontSize: TypeScale.sm,
       cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      pressed: { bg: t().surfacePressed },
-      disabled: { opacity: 0.4, cursor: "default" },
+      hover: { bg: t().surfaceMuted, fg: t().foreground },
+      pressed: { bg: t().surfaceMuted, fg: t().foreground },
+      disabled: { opacity: 0.4, bg: "#00000000", fg: t().textMuted, cursor: "default" },
       animate: uiarcMotion(reduce()),
     }),
     props.navButtonStyle
   );
   const ellipsisStyle = mergeStyle(
     (): StyleSpec => ({
-      w: 22,
+      direction: "horizontal",
       align: "center",
       justify: "center",
+      w: ControlHeights.small,
+      minW: ControlHeights.small,
+      h: ControlHeights.small,
+      minH: ControlHeights.small,
       fg: t().textMuted,
-      fontSize: TypeScale.sm,
+      fontSize: TypeScale.xs,
       noWrap: true,
     }),
     props.ellipsisStyle
   );
+  const summaryStyle = mergeStyle(
+    (): StyleSpec => ({
+      px: 8,
+      py: 0,
+      fg: t().textSecondary,
+      fontSize: TypeScale.xs,
+      fontFeatures: "tnum",
+      noWrap: true,
+    }),
+    undefined
+  );
+  const compact = () => props.compact === true;
 
   return (
     <Row
@@ -181,32 +216,41 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
           style={navButtonStyle}
           onClick={() => setPage(current() - 1)}
         >
-          <Text style={{ noWrap: true }}>‹</Text>
+          <UIArcIcon name="ChevronLeft" size={16} />
         </ButtonBase>
       </Show>
-      <For each={cells} key={(cell: PageCell) => (cell.kind === "page" ? "page:" + cell.page : cell.id)}>
-        {(cell: PageCell) =>
-          cell.kind === "page" ? (
-            <ButtonBase
-              label={"Page " + cell.page}
-              role="button"
-              checked={() => current() === cell.page}
-              accessSelected={() => current() === cell.page}
-              disabled={props.disabled}
-              style={() => {
-                const base = pageStyle() as StyleSpec;
-                if (current() !== cell.page) return base;
-                return { ...base, ...(activePageStyle() as StyleSpec) };
-              }}
-              onClick={() => setPage(cell.page)}
-            >
-              <Text style={{ noWrap: true }}>{String(cell.page)}</Text>
-            </ButtonBase>
-          ) : (
-            <Text style={ellipsisStyle} accessHidden>…</Text>
-          )
-        }
-      </For>
+      <Show when={compact}>
+        <Text style={summaryStyle}>{() => current() + " / " + totalPages()}</Text>
+      </Show>
+      <Show when={() => !compact()}>
+        <For each={cells} key={(cell: PageCell) => (cell.kind === "page" ? "page:" + cell.page : cell.id)}>
+          {(cell: PageCell) =>
+            cell.kind === "page" ? (
+              <ButtonBase
+                label={"Page " + cell.page}
+                role="button"
+                checked={() => current() === cell.page}
+                accessSelected={() => current() === cell.page}
+                disabled={props.disabled}
+                style={() => {
+                  const base = pageStyle() as StyleSpec;
+                  if (current() !== cell.page) return base;
+                  return { ...base, ...(activePageStyle() as StyleSpec) };
+                }}
+                onClick={() => setPage(cell.page)}
+              >
+                <Text style={{ noWrap: true, fontSize: TypeScale.xs, fontFeatures: "tnum" }}>
+                  {String(cell.page)}
+                </Text>
+              </ButtonBase>
+            ) : (
+              <Row style={ellipsisStyle} accessHidden>
+                <Text style={{ noWrap: true }}>…</Text>
+              </Row>
+            )
+          }
+        </For>
+      </Show>
       <Show when={() => props.showPrevNext !== false}>
         <ButtonBase
           label={nextLabel}
@@ -215,7 +259,7 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
           style={navButtonStyle}
           onClick={() => setPage(current() + 1)}
         >
-          <Text style={{ noWrap: true }}>›</Text>
+          <UIArcIcon name="ChevronRight" size={16} />
         </ButtonBase>
       </Show>
     </Row>

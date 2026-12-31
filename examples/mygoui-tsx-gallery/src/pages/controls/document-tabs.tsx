@@ -54,7 +54,7 @@ export default defineControlPage({
     value.set(id);
   };
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessDocumentTabs
         label="Editor documents"
         tabs={tabs}

@@ -550,7 +550,7 @@ function firePointer(node, payload) {
   assert.ok(created("Text", (o) => resolved(o.props.text) === "…"));
 
   reset();
-  const current = signal(0);
+  const current = signal(1);
   const changes = [];
   __mountComponent(() =>
     UIArcSteps({
@@ -563,11 +563,14 @@ function firePointer(node, payload) {
       ],
     })
   );
+  const details = created("ButtonBase", (o) => resolved(o.props.label) === "Details");
+  assert.ok(details, "completed step is clickable");
+  clickNode(details);
+  assert.equal(current.get(), 0);
+  assert.deepEqual(changes, [0]);
   const review = created("ButtonBase", (o) => resolved(o.props.label) === "Review");
   assert.ok(review);
-  clickNode(review);
-  assert.equal(current.get(), 1);
-  assert.deepEqual(changes, [1]);
+  assert.equal(resolved(review.props.disabled), true, "current/upcoming steps are not clickable");
   const publish = created("ButtonBase", (o) => resolved(o.props.label) === "Publish");
   assert.ok(publish);
   assert.equal(resolved(publish.props.disabled), true);

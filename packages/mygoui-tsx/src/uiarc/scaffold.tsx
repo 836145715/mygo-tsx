@@ -14,6 +14,8 @@ export interface UIArcScaffoldProps {
   sidebar?: unknown;
   inspector?: unknown;
   statusBar?: unknown;
+  fullWidthTitleBar?: boolean;
+  embedded?: boolean;
   sidebarWidth?: number;
   inspectorWidth?: number;
   sidebarOpen?: Reactive<boolean>;
@@ -47,19 +49,22 @@ export interface UIArcScaffoldProps {
 export function UIArcScaffold(props: UIArcScaffoldProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      h: "fill",
-      minW: 0,
-      minH: 240,
-      gap: 0,
-      radius: 12,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().background,
-      overflow: "clip",
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        w: "fill",
+        h: "fill",
+        minW: 0,
+        minH: 0,
+        gap: 0,
+        radius: 0,
+        borderWidth: 0,
+        bg: tk.background,
+        fg: tk.foreground,
+        overflow: "clip",
+        animate: uiarcMotion(reduce()),
+      };
+    },
     props.style
   );
   const titleBarStyle = mergeStyle(
@@ -93,11 +98,12 @@ export function UIArcScaffold(props: UIArcScaffoldProps = {}): unknown {
   );
   const sidebarStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
+      w: props.sidebarWidth ?? 224,
       minW: 0,
-      gap: 4,
-      p: 6,
-      bg: t().surface,
+      align: "stretch",
+      gap: 0,
+      p: 0,
+      bg: "#00000000",
       borderWidth: 0,
     }),
     props.sidebarStyle
@@ -107,19 +113,20 @@ export function UIArcScaffold(props: UIArcScaffoldProps = {}): unknown {
       w: "fill",
       minW: 0,
       minH: 0,
-      gap: 8,
-      p: 8,
-      bg: t().background,
+      gap: 0,
+      p: 0,
+      bg: "#00000000",
     }),
     props.mainStyle
   );
   const inspectorStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
+      w: props.inspectorWidth ?? 260,
       minW: 0,
-      gap: 4,
-      p: 8,
-      bg: t().surface,
+      align: "stretch",
+      gap: 0,
+      p: 0,
+      bg: "#00000000",
       borderWidth: 0,
     }),
     props.inspectorStyle
@@ -128,8 +135,8 @@ export function UIArcScaffold(props: UIArcScaffoldProps = {}): unknown {
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      p: 4,
-      gap: 4,
+      p: 0,
+      gap: 0,
       borderWidth: 0,
     }),
     props.statusBarStyle
@@ -137,17 +144,17 @@ export function UIArcScaffold(props: UIArcScaffoldProps = {}): unknown {
   const workspaceProps: HeadlessWorkspaceProps = {
     label: props.label ?? "Application",
     sidebar: props.sidebar,
-    sidebarWidth: props.sidebarWidth ?? 190,
+    sidebarWidth: props.sidebarWidth ?? 224,
     sidebarOpen: props.sidebarOpen,
     defaultSidebarOpen: props.defaultSidebarOpen,
     onSidebarOpenChange: props.onSidebarOpenChange,
     sidebarStyle,
     inspector: props.inspector,
-    inspectorWidth: props.inspectorWidth ?? 180,
+    inspectorWidth: props.inspectorWidth ?? 260,
     inspectorOpen: props.inspectorOpen,
     defaultInspectorOpen: props.defaultInspectorOpen,
     onInspectorOpenChange: props.onInspectorOpenChange,
-    compactBelow: props.compactBelow ?? 640,
+    compactBelow: props.compactBelow ?? 760,
     style: workspaceStyle,
     mainStyle,
     inspectorStyle,

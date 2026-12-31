@@ -37,7 +37,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const selected = signal<string[]>([]);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <HeadlessBoxSelect
         label="Box selection"
         items={ITEMS}

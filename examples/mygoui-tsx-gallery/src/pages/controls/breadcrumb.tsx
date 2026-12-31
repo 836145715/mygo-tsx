@@ -34,7 +34,7 @@ export default defineControlPage({
     { id: "atlas", label: "Atlas" },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessBreadcrumb
         label="Project location"
         items={items}

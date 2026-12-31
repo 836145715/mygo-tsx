@@ -35,7 +35,7 @@ export default defineControlPage({
   const open = signal(true);
   const last = signal("none");
   return (
-    <Column style={{ w: "fill", maxW: 540, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessFindBar
         label="Find"
         open={open}

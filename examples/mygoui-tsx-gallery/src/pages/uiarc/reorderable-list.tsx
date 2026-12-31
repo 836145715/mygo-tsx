@@ -43,7 +43,7 @@ export default defineControlPage({
   const order = signal(["audit", "titlebar", "stage", "retina"]);
   const orderText = signal("audit,titlebar,stage,retina");
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <UIArcReorderableList
         label="Milestone checklist"
         items={ITEMS}

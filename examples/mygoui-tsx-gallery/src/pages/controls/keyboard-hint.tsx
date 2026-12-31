@@ -34,7 +34,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const last = signal("none");
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessKeyboardHint
         label="Editor shortcuts"
         hints={HINTS}

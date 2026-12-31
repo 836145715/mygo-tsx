@@ -349,18 +349,19 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     if (showGrid) {
       for (const tick of m.dom.ticks) {
         const y = yPos(tick);
-        const color = Math.abs(tick) < 1e-9 ? tk.border : tk.borderSubtle;
+        const color = Math.abs(tick) < 1e-9 ? resolveChartColor(tk, tk.border) : resolveChartColor(tk, tk.borderSubtle);
         out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${color}" stroke-width="1"/>`;
       }
     }
+    const muted = resolveChartColor(tk, tk.textMuted);
     for (const tick of m.dom.ticks) {
       const y = yPos(tick);
-      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + 4)}" fill="${tk.textMuted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
+      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + 4)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
     }
     const ticks: IndexedTick[] = m.data.map((d, i) => ({ index: i, label: d.label }));
     for (const tick of thinBottomTicks(ticks, 8)) {
       const x = padBox.left + (tick.index + 0.5) * slot;
-      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - 6)}" fill="${tk.textMuted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
+      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - 6)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
     }
     const groupW = Math.max(2, slot * 0.68);
     const k = m.vis.length;
@@ -383,7 +384,7 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     }
     if (m.average !== null) {
       const y = yPos(m.average);
-      out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${tk.textMuted}" stroke-width="1.2" stroke-dasharray="4 4"/>`;
+      out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${muted}" stroke-width="1.2" stroke-dasharray="4 4"/>`;
     }
     out += "</svg>";
     return out;

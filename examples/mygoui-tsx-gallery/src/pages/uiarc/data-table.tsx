@@ -1,8 +1,8 @@
-import { Column, Input, Row, Text, signal } from "@mygo-tsx/core";
+import { ButtonBase, Column, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
+import type { StyleSpec } from "@mygo-tsx/core";
 import {
   UIArcButton,
   UIArcDataTable,
-  UIArcInlineEdit,
   type DataGridColumn,
   type DataGridSort,
 } from "mygoui-tsx";
@@ -14,6 +14,84 @@ const TEAMS = ["Design", "Platform", "Security"];
 
 function recordName(idx: number): string {
   return "Record " + String(idx).padStart(5, "0");
+}
+
+/** Reference EditableText: bare click-to-edit text without a persistent pencil icon. */
+function EditableCell(props: {
+  key?: string | number;
+  idx: number;
+  value: () => string;
+  onChange: (next: string) => void;
+  t: () => any;
+}): unknown {
+  const editing = signal(false);
+  const draft = signal("");
+  const begin = () => {
+    draft.set(props.value());
+    editing.set(true);
+  };
+  const commit = () => {
+    const next = draft.get();
+    props.onChange(next);
+    editing.set(false);
+  };
+  const cancel = () => editing.set(false);
+  return (
+    <Column style={{ w: "fill", minW: 0, gap: 0, align: "start" }}>
+      <Show when={() => editing.get()}>
+        <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 6 }}>
+          <Input
+            label={"Edit record " + props.idx}
+            value={() => draft.get()}
+            onChange={(e: any) => draft.set(e.value === undefined ? "" : String(e.value))}
+            onSubmit={() => commit()}
+            style={(): StyleSpec => ({
+              grow: 1,
+              minW: 0,
+              h: 32,
+              minH: 32,
+              px: 8,
+              radius: 8,
+              borderWidth: 1,
+              borderColor: props.t().foreground,
+              bg: props.t().surface,
+              fg: props.t().foreground,
+              fontSize: 14,
+            })}
+          />
+          <UIArcButton label="Save" text="Save" variant="primary" size="small" onClick={commit} />
+          <UIArcButton label="Cancel" text="Cancel" variant="ghost" size="small" onClick={cancel} />
+        </Row>
+      </Show>
+      <Show when={() => !editing.get()}>
+        <ButtonBase
+          label={"Edit " + props.value()}
+          onClick={begin}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            w: "fill",
+            minW: 0,
+            minH: 32,
+            px: 0,
+            py: 0,
+            radius: 8,
+            borderWidth: 0,
+            bg: "#00000000",
+            fg: props.t().foreground,
+            fontSize: 14,
+            fontWeight: 400,
+            cursor: "text",
+            hover: { bg: props.t().surfaceMuted },
+          })}
+        >
+          <Text style={(): StyleSpec => ({ fg: props.t().foreground, fontSize: 14, noWrap: true, singleLine: true })}>
+            {() => props.value()}
+          </Text>
+        </ButtonBase>
+      </Show>
+    </Column>
+  );
 }
 
 export default defineControlPage({
@@ -50,6 +128,7 @@ export default defineControlPage({
   const { t } = previewContext(app);
   const query = signal("");
   const sort = signal<DataGridSort | null>(null);
+  const selectedRows = signal<string[]>(["1"]);
   const names = signal<string[]>(Array.from({ length: TOTAL + 1 }, (_, i) => (i === 0 ? "" : recordName(i))));
 
   const rows = () => {
@@ -74,60 +153,17 @@ export default defineControlPage({
       id: "Name",
       header: "Name",
       key: "name",
-      render: (_value, row: { idx: number }, rowIndex: number) => (
-        <UIArcInlineEdit
-          key={rowIndex}
-          label={"Edit record " + row.idx}
-          editLabel={() => "Edit " + names.get()[row.idx]}
+      render: (_value, row: { idx: number }) => (
+        <EditableCell
+          key={row.idx}
+          idx={row.idx}
+          t={t}
           value={() => names.get()[row.idx]}
           onChange={(next) => {
             const copy = names.get().slice();
             copy[row.idx] = next;
             names.set(copy);
           }}
-          style={{ w: "fill", minW: 0 }}
-          displayButtonStyle={(): import("@mygo-tsx/core").StyleSpec => ({
-            w: "fill",
-            minW: 0,
-            h: 32,
-            minH: 32,
-            px: 6,
-            py: 0,
-            radius: 8,
-            borderWidth: 0,
-            bg: "#00000000",
-            fg: t().foreground,
-            fontSize: 14,
-            cursor: "text",
-            hover: { bg: t().surfaceMuted },
-          })}
-          displayStyle={(): import("@mygo-tsx/core").StyleSpec => ({ fg: t().foreground, fontSize: 14, noWrap: true })}
-          inputStyle={(): import("@mygo-tsx/core").StyleSpec => ({
-            w: "fill",
-            minW: 0,
-            h: 32,
-            minH: 32,
-            px: 8,
-            radius: 8,
-            borderWidth: 1,
-            borderColor: t().foreground,
-            bg: t().surface,
-            fg: t().foreground,
-            fontSize: 14,
-          })}
-          actionStyle={(): import("@mygo-tsx/core").StyleSpec => ({
-            w: "fit",
-            h: 28,
-            minH: 28,
-            px: 8,
-            radius: 8,
-            borderWidth: 1,
-            borderColor: t().border,
-            bg: t().surface,
-            fg: t().foreground,
-            fontSize: 12,
-            cursor: "pointer",
-          })}
         />
       ),
     },
@@ -157,7 +193,7 @@ export default defineControlPage({
     },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 680, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", gap: 8, wrap: true }}>
         <Input
           label="Filter records"
@@ -188,10 +224,15 @@ export default defineControlPage({
         columns={columns}
         rows={rows}
         rowKey={(row: { id: number }) => row.id}
+        selectionMode="single"
+        selected={selectedRows}
+        onSelectionChange={(keys) => selectedRows.set(keys)}
         sort={sort}
         onSortChange={(next) => sort.set(next)}
         rowHeight={48}
+        headerHeight={40}
         viewportHeight={340}
+        showDividers
         fadeEdges={{ edges: "vertical", size: 18 }}
         style={() => ({ w: "fill", radius: 18, overflow: "clip" })}
       />

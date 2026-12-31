@@ -7,16 +7,21 @@ import {
 import { readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
-import { uiarcIconButton, uiarcMotion, uiarcTheme } from "./styles";
+import { UIArcIcon } from "./icons";
+import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcSidebarProps extends HeadlessSidebarProps {
-  /** Default sidebar width in DIPs. */
+  /** Default sidebar width in DIPs (reference 224). */
   width?: number;
   /** Default collapsed rail width in DIPs. */
   collapsedWidth?: number;
 }
 
-/** UIArc sidebar: token-styled navigation groups with active selection, badges and collapsible rail mode. */
+/**
+ * UIArc sidebar: reference 224px navigation surface with right hairline,
+ * neutral SurfaceMuted selection, 12px Medium muted section headers with
+ * rotating chevrons and counts, 34px rows, 16px icons and badges.
+ */
 export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const width = props.width ?? 224;
@@ -28,16 +33,24 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       ? Boolean(readReactive(props.collapsed, false))
       : localCollapsed.get();
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 6,
-      p: 8,
-      radius: 0,
-      bg: t().surface,
-      borderWidth: 0,
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      const targetWidth = collapsed() ? collapsedWidth : width;
+      return {
+        w: targetWidth,
+        minW: 0,
+        gap: 2,
+        p: 0,
+        pt: 10,
+        pb: 10,
+        radius: 0,
+        bg: tk.background,
+        borderWidth: 0,
+        borderRightWidth: props.borderless ? 0 : 1,
+        borderColor: tk.border,
+        animate: uiarcMotion(reduce()),
+      };
+    },
     props.style
   );
   const headerStyle = mergeStyle(
@@ -47,16 +60,16 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       gap: 8,
       w: "fill",
       minW: 0,
-      px: 4,
+      px: 10,
       py: 2,
     }),
     props.headerStyle
   );
   const titleStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontWeight: 600,
+      fg: t().textMuted,
+      fontSize: TypeScale.xs,
+      fontWeight: TypeScale.labelWeight,
       noWrap: true,
       grow: 1,
       minW: 0,
@@ -64,87 +77,129 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.titleStyle
   );
   const collapseButtonStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...uiarcIconButton(t(), reduce(), { w: 24, h: 24, minW: 24, minH: 24, radius: 6 }),
-      shrink: 0,
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "horizontal",
+        align: "center",
+        justify: "center",
+        w: 22,
+        minW: 22,
+        h: 22,
+        minH: 22,
+        px: 0,
+        py: 0,
+        radius: 6,
+        borderWidth: 0,
+        bg: "#00000000",
+        fg: tk.textSecondary,
+        cursor: "pointer",
+        hover: { bg: tk.surfaceMuted, fg: tk.foreground },
+        pressed: { bg: tk.surfacePressed },
+        disabled: { opacity: 0.45, cursor: "default" },
+        shrink: 0,
+      };
+    },
     props.collapseButtonStyle
   );
   const groupStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start", pt: 4 }),
     props.groupStyle
   );
   const groupHeaderStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 6,
-      w: "fill",
-      minW: 0,
-      px: 8,
-      py: 4,
-      radius: 6,
-      borderWidth: 0,
-      bg: "#00000000",
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover },
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "horizontal",
+        align: "center",
+        gap: 6,
+        w: "fill",
+        minW: 0,
+        px: 8,
+        py: 5,
+        radius: 8,
+        borderWidth: 0,
+        bg: "#00000000",
+        cursor: "pointer",
+        hover: { bg: tk.surfaceMuted },
+        disabled: { opacity: 0.45, cursor: "default" },
+        animate: uiarcMotion(reduce()),
+      };
+    },
     props.groupHeaderStyle
   );
   const groupLabelStyle = mergeStyle(
     (): StyleSpec => ({
       fg: t().textMuted,
       fontSize: TypeScale.xs,
-      fontWeight: 600,
-      letterSpacing: 0.4,
+      fontWeight: TypeScale.labelWeight,
       noWrap: true,
+      singleLine: true,
+      grow: 1,
+      minW: 0,
     }),
     props.groupLabelStyle
+  );
+  const groupCountStyle = mergeStyle(
+    (): StyleSpec => ({
+      fg: t().textMuted,
+      fontSize: TypeScale.xs,
+      fontWeight: TypeScale.bodyWeight,
+      fontFeatures: "tnum",
+      noWrap: true,
+      shrink: 0,
+    }),
+    props.groupCountStyle
   );
   const itemsStyle = mergeStyle(
     (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
     props.itemsStyle
   );
   const itemStyle = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 8,
-      w: "fill",
-      minW: 0,
-      px: 9,
-      py: 7,
-      h: 34,
-      minH: 34,
-      radius: 8,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().textSecondary,
-      fontSize: TypeScale.sm,
-      fontWeight: TypeScale.labelWeight,
-      cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      pressed: { bg: t().surfacePressed },
-      checked: { bg: t().accentSubtle, fg: t().foreground },
-      disabled: { opacity: 0.45, cursor: "default" },
-      animate: uiarcMotion(reduce()),
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "horizontal",
+        align: "center",
+        gap: 8,
+        w: "fill",
+        minW: 0,
+        px: 10,
+        py: 7,
+        minH: 34,
+        radius: 8,
+        borderWidth: 0,
+        bg: "#00000000",
+        fg: tk.textSecondary,
+        fontSize: TypeScale.sm,
+        fontWeight: TypeScale.bodyWeight,
+        cursor: "pointer",
+        hover: { bg: tk.surfaceHover, fg: tk.foreground },
+        pressed: { bg: tk.surfacePressed },
+        checked: { bg: tk.surfaceMuted, fg: tk.foreground, fontWeight: TypeScale.labelWeight },
+        disabled: { opacity: 0.45, cursor: "default" },
+        animate: uiarcMotion(reduce()),
+      };
+    },
     props.itemStyle
   );
   const activeItemStyle = mergeStyle(
-    (): StyleSpec => ({
-      bg: t().accentSubtle,
-      fg: t().foreground,
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        bg: tk.surfaceMuted,
+        fg: tk.foreground,
+        fontWeight: TypeScale.labelWeight,
+        hover: { bg: tk.surfaceMuted, fg: tk.foreground },
+      };
+    },
     props.activeItemStyle
   );
   const itemLabelStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().foreground,
       fontSize: TypeScale.sm,
-      fontWeight: TypeScale.labelWeight,
       noWrap: true,
+      singleLine: true,
       grow: 1,
       minW: 0,
     }),
@@ -152,9 +207,9 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
   );
   const iconStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().textMuted,
-      fontSize: TypeScale.base,
-      fontWeight: 600,
+      fg: t().textSecondary,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.labelWeight,
       noWrap: true,
       shrink: 0,
     }),
@@ -176,6 +231,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       minW: 0,
       gap: 6,
       pt: 6,
+      px: 10,
       borderWidth: 0,
     }),
     props.footerStyle
@@ -184,7 +240,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     (): StyleSpec => ({
       fg: t().textMuted,
       fontSize: TypeScale.sm,
-      px: 8,
+      px: 10,
       py: 6,
       noWrap: true,
     }),
@@ -199,17 +255,14 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         localCollapsed.set(next);
         if (props.onCollapsedChange) props.onCollapsedChange(next);
       }}
-      style={() => {
-        const base = style() as StyleSpec;
-        const targetWidth = collapsed() ? collapsedWidth : width;
-        return { ...base, w: targetWidth, maxW: targetWidth };
-      }}
+      style={style}
       headerStyle={headerStyle}
       titleStyle={titleStyle}
       collapseButtonStyle={collapseButtonStyle}
       groupStyle={groupStyle}
       groupHeaderStyle={groupHeaderStyle}
       groupLabelStyle={groupLabelStyle}
+      groupCountStyle={groupCountStyle}
       itemsStyle={itemsStyle}
       itemStyle={itemStyle}
       activeItemStyle={activeItemStyle}
@@ -218,6 +271,24 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       badgeStyle={badgeStyle}
       footerStyle={footerStyle}
       emptyStyle={emptyStyle}
+      renderGroupChevron={(open: boolean) => (
+        <UIArcIcon
+          name="ChevronRight"
+          size={13}
+          style={(): StyleSpec => ({
+            fg: t().textMuted,
+            shrink: 0,
+            rotate: open ? 90 : 0,
+          })}
+        />
+      )}
+      renderCollapseIcon={(isCollapsed: boolean) => (
+        <UIArcIcon
+          name={isCollapsed ? "PanelLeftOpen" : "PanelLeftClose"}
+          size={16}
+          style={(): StyleSpec => ({ fg: t().textSecondary, shrink: 0 })}
+        />
+      )}
     />
   );
 }

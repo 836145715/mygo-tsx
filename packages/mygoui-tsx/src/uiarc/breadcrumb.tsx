@@ -5,18 +5,22 @@ import {
 } from "../headless/workspace/index";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
+import { UIArcIcon } from "./icons";
 import { uiarcMotion, uiarcTheme } from "./styles";
 
 export interface UIArcBreadcrumbProps extends HeadlessBreadcrumbProps {}
 
-/** UIArc breadcrumb: token-styled trail with hoverable ancestors and muted separators. */
+/**
+ * UIArc breadcrumb: reference trail with 14px labels, 4/2 item padding,
+ * Medium current segment, subtle separators and hover underline on ancestors.
+ */
 export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
-      gap: 2,
+      gap: 6,
       w: "fill",
       minW: 0,
       wrap: true,
@@ -30,17 +34,17 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
       align: "center",
       w: "fit",
       minW: 0,
-      px: 6,
-      py: 3,
+      px: 2,
+      py: 4,
       radius: 6,
       borderWidth: 0,
       bg: "#00000000",
       fg: t().textSecondary,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.bodyWeight,
       cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      pressed: { bg: t().surfacePressed },
+      hover: { fg: t().foreground, underline: true },
+      pressed: { fg: t().foreground },
       disabled: { opacity: 0.45, cursor: "default" },
       animate: uiarcMotion(reduce()),
     }),
@@ -48,20 +52,20 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
   );
   const currentStyle = mergeStyle(
     (): StyleSpec => ({
-      px: 6,
-      py: 3,
+      px: 2,
+      py: 4,
       radius: 6,
       fg: t().foreground,
-      fontSize: TypeScale.xs,
-      fontWeight: 600,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.labelWeight,
       noWrap: true,
     }),
     props.currentStyle
   );
   const separatorStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().textMuted,
-      fontSize: TypeScale.sm,
+      fg: t().borderStrong,
+      fontSize: 14,
       noWrap: true,
       shrink: 0,
     }),
@@ -69,9 +73,8 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
   );
   const labelStyle = mergeStyle(
     (): StyleSpec => ({
-      fg: t().textSecondary,
-      fontSize: TypeScale.xs,
-      fontWeight: TypeScale.labelWeight,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.bodyWeight,
       noWrap: true,
     }),
     props.labelStyle
@@ -84,6 +87,13 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
       currentStyle={currentStyle}
       separatorStyle={separatorStyle}
       labelStyle={labelStyle}
+      renderSeparator={() => (
+        <UIArcIcon
+          name="ChevronRight"
+          size={14}
+          style={(): StyleSpec => ({ fg: t().borderStrong, shrink: 0 })}
+        />
+      )}
     />
   );
 }

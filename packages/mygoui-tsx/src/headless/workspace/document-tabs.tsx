@@ -1,4 +1,4 @@
-import { ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
@@ -8,6 +8,10 @@ export interface DocumentTab {
   title: string;
   dirty?: boolean;
   closable?: boolean;
+  /** Optional icon name (UIArc resolves Lucide names; headless renders via renderIcon). */
+  icon?: string;
+  /** Pinned tabs stay first-class and omit close/title chrome when iconic. */
+  pinned?: boolean;
 }
 
 export interface HeadlessDocumentTabsProps {
@@ -39,6 +43,11 @@ export interface HeadlessDocumentTabsProps {
   menuStyle?: StyleSpec | (() => StyleSpec);
   menuItemStyle?: StyleSpec | (() => StyleSpec);
   emptyStyle?: StyleSpec | (() => StyleSpec);
+  renderIcon?: (tab: DocumentTab) => unknown;
+  renderCloseIcon?: () => unknown;
+  renderAddIcon?: () => unknown;
+  renderOverflowIcon?: () => unknown;
+  iconStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
@@ -82,7 +91,7 @@ export function HeadlessDocumentTabs(props: HeadlessDocumentTabsProps = {}): unk
   };
   const closeTab = (tab: DocumentTab) => {
     if (Boolean(readReactive(props.disabled, false))) return;
-    if (props.closable === false || tab.closable === false) return;
+    if (props.closable === false || tab.closable === false || tab.pinned === true) return;
     const list = tabs();
     const index = list.findIndex((entry) => entry.id === tab.id);
     if (index < 0) return;
@@ -206,14 +215,32 @@ export function HeadlessDocumentTabs(props: HeadlessDocumentTabsProps = {}): unk
               }}
           onClick={() => selectTab(tab)}
         >
-          <Row style={{ direction: "horizontal", align: "center", gap: 4 }}>
-            <Text style={props.titleStyle}>{tab.title}</Text>
+          <Row style={{ direction: "horizontal", align: "center", gap: 7, minW: 0 }}>
+            <Show when={() => Boolean(tab.icon) && props.renderIcon !== undefined}>
+              {props.renderIcon ? props.renderIcon(tab) : null}
+            </Show>
+            <Show when={() => !(tab.pinned === true && tab.icon !== undefined && props.renderIcon !== undefined)}>
+              <Text style={props.titleStyle}>{tab.title}</Text>
+            </Show>
             <Show when={() => Boolean(tab.dirty)}>
-              <Text style={props.dirtyStyle}>•</Text>
+              <Box
+                accessHidden
+                style={mergeStyle(
+                  (): StyleSpec => ({
+                    w: 6,
+                    h: 6,
+                    minW: 6,
+                    minH: 6,
+                    radius: 9999,
+                    shrink: 0,
+                  }),
+                  props.dirtyStyle
+                )}
+              />
             </Show>
           </Row>
         </ButtonBase>
-        <Show when={() => !fromMenu && props.closable !== false && tab.closable !== false}>
+        <Show when={() => !fromMenu && props.closable !== false && tab.closable !== false && tab.pinned !== true}>
           <ButtonBase
             label={() => closeLabel() + " " + tab.title}
             role="button"
@@ -221,7 +248,7 @@ export function HeadlessDocumentTabs(props: HeadlessDocumentTabsProps = {}): unk
             style={closeStyle}
             onClick={() => closeTab(tab)}
           >
-            <Text style={{ noWrap: true }}>×</Text>
+            {props.renderCloseIcon ? props.renderCloseIcon() : <Text style={{ noWrap: true }}>×</Text>}
           </ButtonBase>
         </Show>
       </Row>
@@ -248,7 +275,7 @@ export function HeadlessDocumentTabs(props: HeadlessDocumentTabsProps = {}): unk
             style={props.addStyle}
             onClick={addTab}
           >
-            <Text style={{ noWrap: true }}>+</Text>
+            {props.renderAddIcon ? props.renderAddIcon() : <Text style={{ noWrap: true }}>+</Text>}
           </ButtonBase>
         </Show>
         <Show when={() => hiddenTabs().length > 0}>
@@ -260,7 +287,7 @@ export function HeadlessDocumentTabs(props: HeadlessDocumentTabsProps = {}): unk
             style={props.overflowStyle}
             onClick={() => overflowOpen.set(!overflowOpen.get())}
           >
-            <Text style={{ noWrap: true }}>⋯</Text>
+            {props.renderOverflowIcon ? props.renderOverflowIcon() : <Text style={{ noWrap: true }}>⋯</Text>}
           </ButtonBase>
         </Show>
       </Row>

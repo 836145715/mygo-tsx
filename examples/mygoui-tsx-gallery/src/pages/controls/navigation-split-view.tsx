@@ -37,7 +37,7 @@ export default defineControlPage({
   const value = signal("inbox");
   const sidebarOpen = signal(true);
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessNavigationSplitView
         label="Mail split view"
         sidebarLabel="Mailboxes"
