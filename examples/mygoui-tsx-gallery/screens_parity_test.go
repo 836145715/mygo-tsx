@@ -182,6 +182,10 @@ func TestScreensReferenceParity(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Issue details") && tt.HasText("Integrate Visa/MC network token provisioning with vault rotation.")
 	}, "kanban issue drawer")
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleDialog, "Kanban issue drawer")
+		return ok && info.Bounds.W >= 380 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+	}, "kanban issue drawer settled")
 	if err := tt.Click("Apply title & notes"); err != nil {
 		t.Fatalf("kanban apply: %v", err)
 	}
@@ -268,6 +272,10 @@ func TestScreensReferenceParity(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Task schedule") && tt.HasExactText("W1 – W3 (3w)") && tt.HasExactText("Maya Lin")
 	}, "gantt task drawer")
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleDialog, "Task schedule drawer")
+		return ok && info.Bounds.W >= 360 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+	}, "gantt task drawer settled")
 	if err := tt.Click("Apply changes"); err != nil {
 		t.Fatalf("gantt apply changes: %v", err)
 	}
@@ -345,6 +353,10 @@ func TestScreensReferenceParity(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Event details") && tt.HasExactText("Mon · 10:00 (60m)") && tt.HasExactText("Room 4B / Meet")
 	}, "calendar event drawer")
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleDialog, "Calendar event details")
+		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+	}, "calendar event drawer settled")
 	if err := tt.Click("Tentative"); err != nil {
 		t.Fatalf("calendar rsvp tentative: %v", err)
 	}
@@ -473,6 +485,10 @@ func TestScreensReferenceParity(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Member profile") && tt.HasText("Tokyo (01:40 JST)") && tt.HasText("Site Reliability Lead")
 	}, "team profile drawer")
+	waitGallery(t, tt, ins, func() bool {
+		info, ok := tt.AccessByRole(ui.RoleDialog, "Team member profile drawer")
+		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+	}, "team profile drawer settled")
 	if err := tt.Click("Set Active"); err != nil {
 		t.Fatalf("team set status: %v", err)
 	}

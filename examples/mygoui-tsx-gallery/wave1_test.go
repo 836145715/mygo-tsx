@@ -352,15 +352,20 @@ func TestComponentLabWave1(t *testing.T) {
 
 	t.Run("tag-input", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tag-input")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: design") }, "tag mount")
-		focusRole(t, tt, ins, ui.RoleTextField, "Tags")
-		tt.Type("ui")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Design,Platform") }, "tag mount")
+		focusRole(t, tt, ins, ui.RoleTextField, "Labels")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Security") }, "tag suggestions open")
+		tt.Type("sec")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleList, "Labels suggestions")
+			return ok && tt.HasExactText("Security")
+		}, "tag suggestions filtered")
 		tt.Key(0, ui.KeyEnter)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: design,ui") }, "tag committed")
-		if err := tt.Click("Remove design"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Design,Platform,Security") }, "tag suggestion committed")
+		if err := tt.Click("Remove Design"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: ui") }, "tag removed")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Platform,Security") }, "tag removed")
 		closeLabPage(t, ins, tt)
 	})
 }

@@ -1,42 +1,70 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
-import { UIArcButton, UIArcCarousel } from "mygoui-tsx";
+import { Column, signal } from "@mygo-tsx/core";
+import { UIArcCarousel } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 const SLIDES = [
-  { id: "s1", title: "Token-based theming", description: "Every component reads colors from the active appearance palette." },
-  { id: "s2", title: "Native interactions", description: "Dragging, keyboard activation and focus stay in Go." },
-  { id: "s3", title: "Responsive gallery", description: "Preview cards adapt across compact and wide breakpoints." },
+  {
+    id: "s1",
+    title: "Oklab Tokens",
+    description: "Perceptually uniform light & dark ramps.",
+    tag: "Tokens",
+    tone: "sky" as const,
+    note: "Swipe, drag scrollbar, click dots, or press arrow keys.",
+  },
+  {
+    id: "s2",
+    title: "Native TitleBar",
+    description: "Unified 52px chrome with traffic light inset.",
+    tag: "Chrome",
+    tone: "teal" as const,
+    note: "Swipe, drag scrollbar, click dots, or press arrow keys.",
+  },
+  {
+    id: "s3",
+    title: "TreeTable & Grid",
+    description: "10,000-row virtualized data tables.",
+    tag: "Data",
+    tone: "violet" as const,
+    note: "Swipe, drag scrollbar, click dots, or press arrow keys.",
+  },
+  {
+    id: "s4",
+    title: "Charts & Motion",
+    description: "Native ui/chart + GPU ColorEffect shimmer.",
+    tag: "Charts",
+    tone: "green" as const,
+    note: "Swipe, drag scrollbar, click dots, or press arrow keys.",
+  },
 ];
 
 export default defineControlPage({
-  summary: "Step through slides with prev/next controls and dot indicators.",
+  summary: "Paged card carousel with circular prev/next buttons, morphing capsule dot indicators, keyboard arrows, and AutoPlay.",
   code: [
+    'import { signal } from "@mygo-tsx/core";',
     'import { UIArcCarousel } from "mygoui-tsx";',
     "",
-    'const slides = [{ title: "First", description: "Intro" }, { title: "Second", description: "Details" }];',
+    "const index = signal(0);",
     "",
-    '<UIArcCarousel slides={slides} label="Feature tour" />',
+    '<UIArcCarousel index={index} label="Feature highlights" slideWidth={260}',
+    '  slides={[{ title: "Oklab Tokens", description: "Perceptually uniform ramps", tag: "Tokens", tone: "sky" }]} />',
   ].join("\n"),
   api: [
-    { name: "slides", type: "Reactive<CarouselSlide[]>", defaultValue: "[]", description: "Slides with title, description or custom content." },
+    { name: "slides", type: "Reactive<CarouselSlide[]>", defaultValue: "[]", description: "Slides with title, description, tag, tone, note or custom content." },
     { name: "index / onIndexChange", type: "Reactive<number> / fn", defaultValue: "0", description: "Controlled or uncontrolled active slide index." },
-    { name: "loop / showDots", type: "boolean", defaultValue: "false / true", description: "Wrap navigation and show dot indicators." },
+    { name: "slideWidth / gap", type: "number", defaultValue: "260 / 14", description: "Card width and inter-slide gap." },
+    { name: "loop / showDots", type: "boolean", defaultValue: "false / true", description: "Wrap navigation and show capsule indicators." },
   ],
-  keyboard: [{ keys: "Tab, Enter, Space", description: "Previous, next and dot buttons are native keyboard buttons." }],
-  accessibility: "The carousel region is labelled Slide N of M and dots expose selected state.",
+  keyboard: [
+    { keys: "Left / Right", description: "Step to the previous or next slide." },
+    { keys: "Home / End", description: "Jump to the first or last slide." },
+  ],
+  accessibility: "The carousel group is labelled Slide N of M; dots expose selected state and the prev/next controls are circular native buttons.",
   related: ["Image compare", "Tabs", "Card & Surface"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle } = previewContext(app);
+}, (_props: ControlPreviewProps): unknown => {
   const index = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
-      <UIArcCarousel slides={SLIDES} index={index} label="Feature tour" />
-      <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
-        <UIArcButton label="First slide" text="First slide" variant="ghost" size="small" onClick={() => index.set(0)} />
-        <Text style={stateStyle}>{() => "slide: " + (index.get() + 1) + "/" + SLIDES.length}</Text>
-      </Row>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
+      <UIArcCarousel slides={SLIDES} index={index} label="Feature highlights" slideWidth={260} />
     </Column>
   );
 });

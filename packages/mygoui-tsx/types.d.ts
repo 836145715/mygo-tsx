@@ -3638,6 +3638,7 @@ export interface CalendarBaseProps {
   showToday?: boolean;
   showHeader?: boolean;
   role?: string;
+  headerLayout?: "uiarc" | "centered";
   framed?: boolean;
   dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
   dayMotion?: AnimationSpec;
@@ -3709,6 +3710,7 @@ export interface HeadlessDatePickerProps {
   browse?: boolean;
   showToday?: boolean;
   role?: string;
+  headerLayout?: "uiarc" | "centered";
   framed?: boolean;
   onToday?: () => void;
   defaultMonth?: string;
@@ -3769,6 +3771,7 @@ export interface HeadlessDateRangePickerProps {
   browse?: boolean;
   showToday?: boolean;
   role?: string;
+  headerLayout?: "uiarc" | "centered";
   framed?: boolean;
   onToday?: () => void;
   defaultMonth?: string;
@@ -3842,6 +3845,8 @@ export interface HeadlessColorPickerProps {
   inputStyle?: StyleSpec | (() => StyleSpec);
   swatchGridStyle?: StyleSpec | (() => StyleSpec);
   swatchStyle?: ColorSwatchStyle;
+  showHsv?: boolean;
+  showRgb?: boolean;
   onEscape?: () => void;
 }
 
@@ -4018,7 +4023,7 @@ export interface HeadlessAlertDialogProps {
   key?: string | number;
 }
 
-export type DrawerSide = "right" | "left" | "bottom";
+export type DrawerSide = "right" | "left" | "bottom" | "top";
 export interface HeadlessDrawerProps {
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
@@ -4027,6 +4032,7 @@ export interface HeadlessDrawerProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  actions?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   backdropStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -4400,6 +4406,8 @@ export interface HeadlessCommandMenuProps {
 export interface ContextActionItem extends MenuItemDef {
   description?: string;
   shortcut?: string;
+  radio?: boolean;
+  submenu?: ContextActionItem[];
 }
 export interface ContextActionsTargetState {
   open: () => boolean;
@@ -4438,6 +4446,7 @@ export interface HeadlessBottomSheetProps {
   title?: Reactive<string>;
   description?: Reactive<string>;
   children?: unknown;
+  actions?: unknown;
   style?: StyleSpec | (() => StyleSpec);
   backdropStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
@@ -4656,7 +4665,12 @@ export interface UIArcNumberFieldProps extends HeadlessNumberFieldProps {
 }
 export interface UIArcOTPFieldProps extends HeadlessOTPFieldProps {}
 export interface UIArcPasswordFieldProps extends HeadlessPasswordFieldProps {}
-export interface UIArcSelectProps extends HeadlessSelectProps {}
+export interface UIArcSelectProps extends HeadlessSelectProps {
+  placement?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  name?: (value: string) => string;
+}
 export interface UIArcListboxProps extends HeadlessListboxProps {}
 export interface UIArcComboboxProps extends HeadlessComboboxProps {}
 export interface UIArcAutocompleteProps extends HeadlessAutocompleteProps {}
@@ -4700,15 +4714,32 @@ export interface UIArcTooltipProps extends HeadlessTooltipProps {
   trigger?: unknown;
   hoverDelay?: number;
   leaveDelay?: number;
+  onTriggerClick?: () => void;
 }
 export interface UIArcToastProps extends HeadlessToastProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
 }
-export interface UIArcMenuProps extends HeadlessMenuProps {}
-export interface UIArcContextMenuProps extends HeadlessContextMenuProps {}
+export interface UIArcMenuEntry extends MenuItemDef {
+  description?: string;
+  shortcut?: string;
+  radio?: boolean;
+  submenu?: UIArcMenuEntry[];
+}
+export interface UIArcMenuProps extends Omit<HeadlessMenuProps, "items" | "onSelect"> {
+  items?: Reactive<UIArcMenuEntry[]>;
+  onSelect?: (value: string, item: UIArcMenuEntry) => void;
+}
+export interface UIArcContextMenuProps extends Omit<HeadlessContextMenuProps, "items" | "onSelect"> {
+  items?: Reactive<UIArcMenuEntry[]>;
+  onSelect?: (value: string, item: UIArcMenuEntry) => void;
+}
 export type UIArcDrawnContextMenuProps = UIArcContextMenuProps;
-export interface UIArcMenubarProps extends HeadlessMenubarProps {}
+export interface UIArcMenubarMenu { id?: string; label: string; items: UIArcMenuEntry[]; }
+export interface UIArcMenubarProps extends Omit<HeadlessMenubarProps, "menus" | "onSelect"> {
+  menus?: Reactive<UIArcMenubarMenu[]>;
+  onSelect?: (menu: UIArcMenubarMenu, value: string, item: UIArcMenuEntry) => void;
+}
 export type UIArcAvatarSize = "sm" | "md" | "lg" | "xl" | "small" | "medium" | "large";
 export interface UIArcAvatarProps extends HeadlessAvatarProps {
   size?: UIArcAvatarSize;
@@ -5014,12 +5045,21 @@ export interface HeadlessTagInputProps {
   tagStyle?: StyleSpec | (() => StyleSpec);
   tagTextStyle?: StyleSpec | (() => StyleSpec);
   removeStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   placeholder?: Reactive<string>;
   value?: Reactive<string[]>;
   defaultValue?: string[];
   inputValue?: Reactive<string>;
   defaultInputValue?: string;
+  suggestions?: Reactive<string[]>;
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onQueryChange?: (query: string) => void;
   maxTags?: number;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
@@ -5470,7 +5510,12 @@ export interface UIArcInlineEditProps extends HeadlessInlineEditProps {
   showActions?: boolean;
 }
 export interface UIArcShortcutRecorderProps extends HeadlessShortcutRecorderProps {}
-export interface UIArcMultiSelectProps extends HeadlessMultiSelectProps {}
+export interface UIArcMultiSelectProps extends HeadlessMultiSelectProps {
+  placement?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  offset?: number;
+  name?: (value: string) => string;
+}
 export interface UIArcTagInputProps extends HeadlessTagInputProps {}
 export interface UIArcCopyButtonProps {
   text: Reactive<string>;
@@ -5756,11 +5801,14 @@ export interface UIArcToastItem extends ToastStackItem {
   type?: string;
   onAction?: () => void;
 }
+export type UIArcToastPosition = "bottom-right" | "bottom-left" | "bottom-center" | "top-right" | "top-center" | "top-left";
 export interface UIArcToastStackProps extends Omit<HeadlessToastStackProps, "items" | "renderItem"> {
   items?: Reactive<UIArcToastItem[]>;
   maxWidth?: number;
   actionLabel?: Reactive<string>;
   closeLabel?: Reactive<string>;
+  position?: UIArcToastPosition;
+  visibleCount?: number;
 }
 export function UIArcToastStack(props?: UIArcToastStackProps): unknown;
 
@@ -5932,11 +5980,13 @@ export function UIArcSnippet(props?: UIArcSnippetProps): unknown;
 export interface UIArcTimelineProps {
   items: Reactive<Array<{
     id?: string;
+    actor?: string;
     title: string;
     description?: string;
     time?: string;
     tone?: FeedbackTone;
     icon?: UIArcIconName;
+    content?: unknown;
   }>>;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -5977,11 +6027,14 @@ export function UIArcTextShimmer(props?: UIArcTextShimmerProps): unknown;
 export interface UIArcTextRevealProps {
   text?: string | number | (() => string | number);
   children?: unknown;
+  mode?: "word" | "line";
+  replay?: Reactive<number>;
   size?: number;
   weight?: number;
   stagger?: number;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
@@ -6145,64 +6198,81 @@ export interface UIArcChatThreadProps {
     time?: string;
     own?: boolean;
     avatarSrc?: string;
+    system?: boolean;
+    day?: string;
   }>>;
   label?: Reactive<string>;
+  height?: number;
+  typing?: Reactive<boolean>;
+  typingLabel?: Reactive<string>;
+  onSend?: (text: string) => void;
+  hideComposer?: Reactive<boolean>;
+  hideCopy?: Reactive<boolean>;
+  placeholder?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcChatThread(props: UIArcChatThreadProps): unknown;
 
+export interface CommentReaction {
+  emoji: string;
+  count: number;
+  mine?: boolean;
+}
+export interface CommentReply {
+  id?: string;
+  author: string;
+  text: string;
+  time?: string;
+  avatarSrc?: string;
+  role?: string;
+  reactions?: CommentReaction[];
+}
+export interface CommentItem {
+  id?: string;
+  author: string;
+  text: string;
+  time?: string;
+  avatarSrc?: string;
+  role?: string;
+  reactions?: CommentReaction[];
+  replies?: CommentReply[];
+}
 export interface UIArcCommentThreadProps {
-  comments: Reactive<Array<{
-    id?: string;
-    author: string;
-    text: string;
-    time?: string;
-    avatarSrc?: string;
-    replies?: Array<{
-      id?: string;
-      author: string;
-      text: string;
-      time?: string;
-      avatarSrc?: string;
-    }>;
-  }>>;
+  comments: Reactive<CommentItem[]>;
   label?: Reactive<string>;
+  title?: Reactive<string>;
+  onReply?: (parentID: string, text: string) => void;
+  onReact?: (commentID: string, emoji: string) => void;
+  hideComposer?: Reactive<boolean>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 export function UIArcCommentThread(props: UIArcCommentThreadProps): unknown;
 
+export interface NotificationActor {
+  name: string;
+  src?: string;
+  presence?: "online" | "offline" | "none";
+}
+export interface NotificationItem {
+  id: string;
+  title: string;
+  description?: string;
+  time?: string;
+  tone?: FeedbackTone;
+  read?: boolean;
+  actor?: NotificationActor;
+}
 export interface UIArcNotificationCenterProps {
-  notifications?: Reactive<Array<{
-    id: string;
-    title: string;
-    description?: string;
-    time?: string;
-    tone?: FeedbackTone;
-    read?: boolean;
-  }>>;
-  defaultNotifications?: Array<{
-    id: string;
-    title: string;
-    description?: string;
-    time?: string;
-    tone?: FeedbackTone;
-    read?: boolean;
-  }>;
+  notifications?: Reactive<NotificationItem[]>;
+  defaultNotifications?: NotificationItem[];
   title?: Reactive<string>;
   label?: Reactive<string>;
   maxWidth?: number;
-  onChange?: (items: Array<{
-    id: string;
-    title: string;
-    description?: string;
-    time?: string;
-    tone?: FeedbackTone;
-    read?: boolean;
-  }>) => void;
+  onChange?: (items: NotificationItem[]) => void;
   onMarkRead?: (id: string) => void;
   onDismiss?: (id: string) => void;
   style?: StyleSpec | (() => StyleSpec);
@@ -6216,6 +6286,9 @@ export interface UIArcCarouselProps {
     id?: string;
     title?: string;
     description?: string;
+    tag?: string;
+    tone?: BadgeTone;
+    note?: string;
     content?: unknown;
   }>>;
   index?: Reactive<number>;
@@ -6224,6 +6297,8 @@ export interface UIArcCarouselProps {
   showDots?: boolean;
   label?: Reactive<string>;
   height?: number;
+  slideWidth?: number;
+  gap?: number;
   onIndexChange?: (index: number) => void;
   style?: StyleSpec | (() => StyleSpec);
   slideStyle?: StyleSpec | (() => StyleSpec);
@@ -6233,8 +6308,10 @@ export interface UIArcCarouselProps {
 export function UIArcCarousel(props: UIArcCarouselProps): unknown;
 
 export interface UIArcImageCompareProps {
-  before: Reactive<string>;
-  after: Reactive<string>;
+  before?: Reactive<string>;
+  after?: Reactive<string>;
+  beforeContent?: unknown;
+  afterContent?: unknown;
   beforeLabel?: Reactive<string>;
   afterLabel?: Reactive<string>;
   value?: Reactive<number>;

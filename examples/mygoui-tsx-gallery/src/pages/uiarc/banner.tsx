@@ -21,7 +21,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const visible = signal(true);
   return (
-    <Column style={{ w: "fill", maxW: 620, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcBanner
         tone="info"
         inverted

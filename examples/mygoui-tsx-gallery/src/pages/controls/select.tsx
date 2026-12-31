@@ -9,14 +9,15 @@ export default defineControlPage({
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcSelect } from "mygoui-tsx";',
     "",
-    'const accent = signal("Violet");',
-    'const accents = ["Violet", "Blue", "Green", "Amber"];',
+    'const digest = signal("Weekly");',
+    'const options = ["Daily", "Weekly", "Monthly", "Never"];',
     "",
-    '<UIArcSelect label="Accent" options={accents} value={accent} />',
+    '<UIArcSelect label="Email digest" placeholder="Choose frequency" options={options} value={digest} />',
   ].join("\n"),
   api: [
     { name: "options", type: "Reactive<string[]>", defaultValue: "—", description: "Choices shown in the listbox." },
     { name: "value", type: "Reactive<string>", defaultValue: "uncontrolled", description: "Selected option value." },
+    { name: "name", type: "(value) => string", defaultValue: "identity", description: "Optional formatter for labels and type-ahead." },
     { name: "open", type: "Reactive<boolean>", defaultValue: "false", description: "Controls listbox visibility." },
     { name: "placeholder", type: "Reactive<string>", defaultValue: "Select an option", description: "Shown while no value is chosen." },
     { name: "onChange / onOpenChange", type: "(value) => void", defaultValue: "—", description: "Report selection and panel visibility." },
@@ -31,25 +32,25 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const accent = signal("Violet");
-  const options = ["Violet", "Blue", "Green", "Amber"];
+  const digest = signal("Weekly");
+  const options = ["Daily", "Weekly", "Monthly", "Never"];
   return (
-    <Column style={{ w: "fill", maxW: 300, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
       <UIArcSelect
-        label="Accent"
-        placeholder="Pick an accent"
+        label="Email digest"
+        placeholder="Choose frequency"
         options={options}
-        value={accent}
+        value={digest}
       />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton
-          label="Reset select"
-          text="Reset select"
+          label="Reset digest"
+          text="Reset digest"
           variant="ghost"
           size="small"
-          onClick={() => accent.set("Violet")}
+          onClick={() => digest.set("Weekly")}
         />
-        <Text style={stateStyle}>{() => "select: " + (accent.get() || "(none)")}</Text>
+        <Text style={stateStyle}>{() => "select: " + (digest.get() || "(none)")}</Text>
       </Row>
     </Column>
   );

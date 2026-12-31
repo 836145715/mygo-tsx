@@ -30,8 +30,23 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
     return s === "" ? "Close" : s;
   };
   const panelStyle = mergeStyle(
-    (): StyleSpec =>
-      arcModalFace(t(), {
+    (): StyleSpec => {
+      const tk = t();
+      // Uniform r24 is applied because the style schema has no per-corner
+      // radius; the reference bottom sheet uses top-only r24 with no bottom
+      // border, which is expressed via per-side border widths below.
+      const borders =
+        side === "bottom"
+          ? { borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 0, borderLeftWidth: 1 }
+          : side === "left"
+            ? { borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 0 }
+            : side === "right"
+              ? { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 1 }
+              : { borderTopWidth: 0, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 1 };
+      return arcModalFace(tk, {
+        borderWidth: 0,
+        borderColor: tk.border,
+        ...borders,
         p: 0,
         gap: 0,
         w: side === "bottom" ? "fill" : 360,
@@ -41,7 +56,8 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
         maxH: "fill",
         radius: side === "bottom" ? 24 : 22,
         overflow: "clip",
-      }),
+      });
+    },
     props.style
   );
   const backdropStyle = mergeStyle(
@@ -74,10 +90,10 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
       : arcModalMotion(reduce(), {
           scale: 1,
           y: 0,
-          x: side === "left" ? -40 : 40,
+          x: side === "left" ? -360 : 360,
           exitScale: 1,
           exitY: 0,
-          exitX: side === "left" ? -40 : 40,
+          exitX: side === "left" ? -360 : 360,
         });
   return (
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
@@ -115,6 +131,7 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
           title={props.title}
           description={props.description}
           children={props.children}
+          actions={(props as any).actions}
           showClose={showClose}
           closeLabel={closeLabel}
           onClose={() => ctrl.sync(false)}

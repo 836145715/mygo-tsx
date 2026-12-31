@@ -1,31 +1,60 @@
-import { Column, Text } from "@mygo-tsx/core";
-import { UIArcTextReveal } from "mygoui-tsx";
+import { Column, Row, signal } from "@mygo-tsx/core";
+import { UIArcButton, UIArcSurface, UIArcTextReveal } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
-import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "Reveal a headline word by word with declarative stagger timing.",
+  summary: "Staggered word-by-word and line-by-line entrance animation honoring ReduceMotion.",
   code: [
-    'import { UIArcTextReveal } from "mygoui-tsx";',
+    'import { signal } from "@mygo-tsx/core";',
+    'import { UIArcButton, UIArcSurface, UIArcTextReveal } from "mygoui-tsx";',
     "",
-    '<UIArcTextReveal size={22}>Design systems that feel alive</UIArcTextReveal>',
+    "const replay = signal(0);",
+    "",
+    '<UIArcTextReveal replay={replay} mode="word">Crafted native motion with Oklab clarity</UIArcTextReveal>',
+    '<UIArcTextReveal replay={replay} mode="line" size={13} weight={400}>Staggered word and line entrances\\nSettle immediately under ReduceMotion</UIArcTextReveal>',
+    '<UIArcButton label="Replay reveal" text="Replay reveal" variant="secondary" size="small" onClick={() => replay.set(replay.get() + 1)} />',
   ].join("\n"),
   api: [
-    { name: "children / text", type: "string | number", defaultValue: "Reveal your content", description: "Text split into animated words." },
-    { name: "size / weight", type: "number", defaultValue: "22 / 600", description: "Typography controls." },
-    { name: "stagger", type: "number (ms)", defaultValue: "40", description: "Delay between words; zero under reduced motion." },
+    { name: "mode", type: '"word" | "line"', defaultValue: '"word"', description: "Split and stagger by words or by lines." },
+    { name: "replay", type: "Reactive<number>", defaultValue: "—", description: "Incrementing replays the entrance reveal." },
+    { name: "size / weight / stagger", type: "number", defaultValue: "22 / 600 / 40ms", description: "Typography and per-item delay controls." },
   ],
-  keyboard: [{ keys: "Tab", description: "Revealed text is not interactive." }],
+  keyboard: [{ keys: "Tab, Enter, Space", description: "Replay reveal is a native button." }],
   accessibility: "Words mount immediately as readable text; motion is progressive and respects reduced motion.",
   related: ["Text shimmer", "Slot text", "Animated counter"],
-}, (props: ControlPreviewProps): unknown => {
-  const { app } = props;
-  const { stateStyle, bodyStyle } = previewContext(app);
+}, (_props: ControlPreviewProps): unknown => {
+  const replay = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
-      <UIArcTextReveal size={24}>Design systems that feel alive</UIArcTextReveal>
-      <Text style={bodyStyle}>{() => "Each word enters with a declarative delay from the motion tokens."}</Text>
-      <Text style={stateStyle}>{() => "reveal: words staggered"}</Text>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
+      <UIArcSurface variant="surface" padding={20} style={{ w: "fill" }}>
+        <Column style={{ gap: 12 }}>
+          <UIArcTextReveal
+            mode="word"
+            replay={replay}
+            size={22}
+            weight={600}
+          >
+            Crafted native motion with Oklab clarity
+          </UIArcTextReveal>
+          <UIArcTextReveal
+            mode="line"
+            replay={replay}
+            size={13}
+            weight={400}
+          >
+            {"Staggered word and line entrances\nSettle immediately under ReduceMotion"}
+          </UIArcTextReveal>
+        </Column>
+      </UIArcSurface>
+      <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
+        <UIArcButton
+          label="Replay reveal"
+          text="Replay reveal"
+          variant="secondary"
+          size="small"
+          onClick={() => replay.set(replay.get() + 1)}
+        />
+      </Row>
     </Column>
   );
 });

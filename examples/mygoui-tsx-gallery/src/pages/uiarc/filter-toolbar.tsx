@@ -50,7 +50,7 @@ export default defineControlPage({
   const query = signal("");
   const filters = signal<FilterChip[]>([{ id: "status", label: "Status", value: "Active" }]);
   return (
-    <Column style={{ w: "fill", maxW: 680, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <UIArcFilterToolbar
         label="Service filters"
         query={query}

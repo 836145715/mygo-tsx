@@ -451,9 +451,7 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			return tt.HasExactText("filter-toolbar: q=- filters=status") &&
 				tt.HasExactText("Paused") && tt.HasExactText("1 filter(s) active")
 		}, "filter toolbar add option chip")
-		if err := tt.Focus("Search"); err != nil {
-			t.Fatal(err)
-		}
+		focusRole(t, tt, ins, ui.RoleTextField, "Search")
 		tt.Type("api")
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("filter-toolbar: q=api filters=status")

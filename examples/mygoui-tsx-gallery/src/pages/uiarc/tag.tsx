@@ -19,7 +19,7 @@ export default defineControlPage({
 }, (_props: ControlPreviewProps): unknown => {
   const items = signal(["Production", "Zero-trust", "us-east-1"]);
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcTag>Static tag</UIArcTag>
         <UIArcTag tone="violet" pill>

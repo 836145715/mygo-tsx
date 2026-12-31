@@ -278,13 +278,13 @@ func TestRealWindowGallery(t *testing.T) {
 		client.waitTree(t, "dialog page", func(tr *galleryTree) bool {
 			return tr.hasExact("Open a modal surface with a backdrop and focus management.")
 		}, 5*time.Second)
-		client.click(t, "button", "Open dialog")
+		client.click(t, "button", "Rename project")
 		client.waitTree(t, "dialog modal open", func(tr *galleryTree) bool {
-			return tr.find("dialog", "Rename workspace") != nil
+			return tr.find("dialog", "Rename project") != nil
 		}, 5*time.Second)
 		client.key(t, "Escape")
 		client.waitTree(t, "dialog modal Escape close", func(tr *galleryTree) bool {
-			return tr.find("dialog", "Rename workspace") == nil
+			return tr.find("dialog", "Rename project") == nil
 		}, 5*time.Second)
 		client.click(t, "button", "Clear filter")
 		client.waitTree(t, "filter cleared after dialog", func(tr *galleryTree) bool {

@@ -57,7 +57,7 @@ export function UIArcPreviewCard(props: UIArcPreviewCardProps): unknown {
     closeTimer = scheduleTimer(() => {
       closeTimer = null;
       ctrl.sync(false);
-    }, props.closeDelay === undefined ? 150 : props.closeDelay);
+    }, props.closeDelay === undefined ? 0 : props.closeDelay);
   };
   const toggle = () => {
     clearTimers();

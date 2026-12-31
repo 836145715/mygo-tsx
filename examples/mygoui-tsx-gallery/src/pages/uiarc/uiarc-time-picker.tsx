@@ -1,17 +1,17 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcTimePicker } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "44px segmented time shell with inline focused segment and 12h/seconds support.",
+  summary: "Segmented hour/minute time editor with BorderStrong rest border and crisp Foreground focus.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcTimePicker } from "mygoui-tsx";',
     "",
-    'const time = signal("09:30");',
+    'const clock = signal("10:30");',
     "",
-    '<UIArcTimePicker value={time} showSeconds format="12h" label="Meeting time" />',
+    '<UIArcTimePicker value={clock} format="12h" label="Publish time" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: '"09:00"', description: 'Time stored as "HH:MM" or "HH:MM:SS".' },
@@ -30,17 +30,13 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const time = signal("09:30:00");
-  const showSeconds = signal(true);
+  const time = signal("10:30");
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcTimePicker
-        value={time}
-        showSeconds={showSeconds}
-        format="12h"
-        label="Meeting time"
-      />
-      <Text style={stateStyle}>{() => "time-picker: " + time.get() + " (12h, seconds)"}</Text>
+      <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+        <UIArcTimePicker value={time} showSeconds={false} format="12h" label="Publish time" />
+        <Text style={stateStyle}>{() => time.get()}</Text>
+      </Row>
     </Column>
   );
 });

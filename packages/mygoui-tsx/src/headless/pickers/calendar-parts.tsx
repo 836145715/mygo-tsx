@@ -102,6 +102,8 @@ export interface CalendarBaseProps {
   showHeader?: boolean;
   /** Root accessibility role (default "group"; UIArc calendar uses "table"). */
   role?: string;
+  /** Header layout: "uiarc" title-left + [prev Today next] right; "centered" prev/title/next. */
+  headerLayout?: "uiarc" | "centered";
   /** UIArc card framing hint: true adds card chrome, false renders bare width. */
   framed?: boolean;
   /** Native Draw layers for each day disc; when set day cells render as Draw. */
@@ -826,11 +828,48 @@ export function CalendarView(view: CalendarViewProps): unknown {
       onKeyDown={rootKeyDown}
     >
       <Show when={() => props.showHeader !== false}>
-        <Row style={headerStyle}>
-          <Text label={model.title} style={titleStyle}>
-            {model.title}
-          </Text>
-          <Row style={navStyle}>
+        <Show
+          when={() => props.headerLayout === "centered"}
+          fallback={
+            <Row style={headerStyle}>
+              <Text label={model.title} style={titleStyle}>
+                {model.title}
+              </Text>
+              <Row style={navStyle}>
+                <ButtonBase
+                  label="Previous month"
+                  style={navButtonStyle}
+                  onClick={() => {
+                    if (!boolOf(props.disabled)) model.goMonth(-1);
+                  }}
+                >
+                  <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+                </ButtonBase>
+                <Show when={() => props.showToday !== false}>
+                  <ButtonBase
+                    label="Today"
+                    style={todayButtonStyle}
+                    onClick={() => {
+                      if (!boolOf(props.disabled)) todayAction();
+                    }}
+                  >
+                    <Text style={{ noWrap: true }}>Today</Text>
+                  </ButtonBase>
+                </Show>
+                <ButtonBase
+                  label="Next month"
+                  style={navButtonStyle}
+                  onClick={() => {
+                    if (!boolOf(props.disabled)) model.goMonth(1);
+                  }}
+                >
+                  <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+                </ButtonBase>
+              </Row>
+            </Row>
+          }
+        >
+          <Row style={headerStyle}>
             <ButtonBase
               label="Previous month"
               style={navButtonStyle}
@@ -838,19 +877,20 @@ export function CalendarView(view: CalendarViewProps): unknown {
                 if (!boolOf(props.disabled)) model.goMonth(-1);
               }}
             >
-              <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+              <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 19, h: 19, shrink: 0 }} />
             </ButtonBase>
-            <Show when={() => props.showToday !== false}>
-              <ButtonBase
-                label="Today"
-                style={todayButtonStyle}
-                onClick={() => {
-                  if (!boolOf(props.disabled)) todayAction();
-                }}
-              >
-                <Text style={{ noWrap: true }}>Today</Text>
-              </ButtonBase>
-            </Show>
+            <Text
+              label={model.title}
+              style={() => ({
+                ...titleStyle(),
+                grow: 1,
+                textAlign: "center",
+                fontSize: 14,
+                fontWeight: 600,
+              })}
+            >
+              {model.title}
+            </Text>
             <ButtonBase
               label="Next month"
               style={navButtonStyle}
@@ -858,10 +898,10 @@ export function CalendarView(view: CalendarViewProps): unknown {
                 if (!boolOf(props.disabled)) model.goMonth(1);
               }}
             >
-              <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
+              <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 19, h: 19, shrink: 0 }} />
             </ButtonBase>
           </Row>
-        </Row>
+        </Show>
       </Show>
       <Show
         when={() => months() > 1}

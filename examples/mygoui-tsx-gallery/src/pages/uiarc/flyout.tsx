@@ -34,7 +34,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcFlyout
         triggerLabel="Open flyout"
         title="Inspector"

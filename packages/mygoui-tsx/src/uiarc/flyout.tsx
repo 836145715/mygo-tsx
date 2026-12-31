@@ -1,4 +1,4 @@
-import { Box, Column, Overlay, Row, Text, createRef } from "@mygo-tsx/core";
+import { Box, Column, Overlay, Row, ScrollView, Text, createRef } from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import type { HeadlessPopoverProps } from "../headless/overlays/index";
@@ -131,6 +131,7 @@ export function UIArcFlyout(props: UIArcFlyoutProps = {}): unknown {
         motion={arcPopupMotion(reduce())}
         style={panelStyle}
       >
+      <ScrollView fadeEdges style={{ w: "fill", minW: 0, maxH: 460 }}>
       <Column style={bodyStyle}>
         {props.title !== undefined || props.description !== undefined || showClose ? (
           <Row
@@ -171,6 +172,7 @@ export function UIArcFlyout(props: UIArcFlyoutProps = {}): unknown {
           </Row>
         ) : null}
         </Column>
+      </ScrollView>
       </Overlay>
     </Column>
   );

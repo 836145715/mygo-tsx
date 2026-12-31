@@ -1,5 +1,5 @@
 import { ButtonBase, Column, Row, Text, createRef } from "@mygo-tsx/core";
-import type { EventPayload, MenuItemDef, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import type { HeadlessMenuProps } from "../headless/overlays/index";
 import { readReactive, strOf } from "../shared/reactive";
@@ -7,12 +7,17 @@ import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { ArcChevron } from "./overlay-parts";
 import { ArcMenuOverlay, arcTriggerButtonStyle, type ArcMenuEntry } from "./menu-panel";
+
+export type { ArcMenuEntry as UIArcMenuEntry } from "./menu-panel";
 import { uiarcTheme } from "./styles";
 
-export interface UIArcMenuProps extends HeadlessMenuProps {}
+export interface UIArcMenuProps extends Omit<HeadlessMenuProps, "items" | "onSelect"> {
+  items: Reactive<ArcMenuEntry[]>;
+  onSelect?: (value: string, item: ArcMenuEntry) => void;
+}
 
-function asItems(raw: unknown): MenuItemDef[] {
-  return Array.isArray(raw) ? (raw as MenuItemDef[]) : [];
+function asItems(raw: unknown): ArcMenuEntry[] {
+  return Array.isArray(raw) ? (raw as ArcMenuEntry[]) : [];
 }
 
 /** UIArc menu: Secondary Small trigger + drawn Overlay menu panel. */
@@ -28,7 +33,7 @@ export function UIArcMenu(props: UIArcMenuProps): unknown {
     if (props.anchor !== undefined) return String(props.anchor);
     return strOf(props.label || "Menu");
   };
-  const items = (): ArcMenuEntry[] => asItems(readReactive<MenuItemDef[]>(props.items, []));
+  const items = (): ArcMenuEntry[] => asItems(readReactive<ArcMenuEntry[]>(props.items, []));
   const isOpen = () => ctrl.read();
   const triggerStyle = mergeStyle(
     (): StyleSpec => arcTriggerButtonStyle(t(), reduce(), "secondary", isOpen(), { gap: 8 }),

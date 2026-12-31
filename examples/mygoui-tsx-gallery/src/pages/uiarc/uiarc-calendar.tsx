@@ -3,15 +3,33 @@ import { UIArcCalendar } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatSelected(value: string): string {
+  if (!value) return "Selected: none";
+  const date = new Date(value + "T00:00:00Z");
+  return (
+    "Selected: " +
+    WEEKDAYS[date.getUTCDay()] +
+    ", " +
+    MONTHS[date.getUTCMonth()] +
+    " " +
+    date.getUTCDate() +
+    ", " +
+    date.getUTCFullYear()
+  );
+}
+
 export default defineControlPage({
-  summary: "300px token calendar card with circular 36px day discs in 38px cells, today dot, range bands and [< Today >] header.",
+  summary: "Circular 6×7 day grid with today dot marker, keyboard month stepping, and neutral or accent selection.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcCalendar } from "mygoui-tsx";',
     "",
-    'const date = signal("2026-12-15");',
+    'const day = signal("2026-12-14");',
     "",
-    '<UIArcCalendar value={date} defaultMonth="2026-12" label="Release date" />',
+    '<UIArcCalendar value={day} defaultMonth="2026-12" label="Release calendar" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: 'Selected date "YYYY-MM-DD".' },
@@ -30,11 +48,11 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const date = signal("2026-12-15");
+  const date = signal("2026-12-14");
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcCalendar value={date} defaultMonth="2026-12" label="Release date" />
-      <Text style={stateStyle}>{() => "calendar: " + (date.get() || "(none)")}</Text>
+      <UIArcCalendar value={date} defaultMonth="2026-12" label="Release calendar" />
+      <Text style={stateStyle}>{() => formatSelected(date.get())}</Text>
     </Column>
   );
 });

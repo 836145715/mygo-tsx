@@ -8,6 +8,10 @@ import { resolveCommandItemStyle, type CommandItemStyle } from "./model";
 export interface ContextActionItem extends MenuItemDef {
   description?: string;
   shortcut?: string;
+  /** Checked items report menuitemradio instead of menuitemcheckbox. */
+  radio?: boolean;
+  /** Nested submenu entries opened from this row. */
+  submenu?: ContextActionItem[];
 }
 
 export type ContextActionsTargetState = {

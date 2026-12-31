@@ -38,7 +38,7 @@ func TestComponentLabPickerPages(t *testing.T) {
 	t.Run("date-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "date-picker")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / closed") }, "date-picker mount")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Date picker")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Publish date")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / open") }, "date-picker open")
 		clickRole(t, tt, ins, ui.RoleCell, "Wednesday, December 16, 2026")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-16 / closed") }, "date-picker select closes")
@@ -48,7 +48,7 @@ func TestComponentLabPickerPages(t *testing.T) {
 	t.Run("date-range-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "date-range-picker")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / closed") }, "date-range-picker mount")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Date range picker")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Report dates")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / open") }, "date-range-picker open")
 		clickRole(t, tt, ins, ui.RoleCell, "Saturday, December 12, 2026")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-12 → … / open") }, "date-range-picker start")
@@ -73,24 +73,24 @@ func TestComponentLabPickerPages(t *testing.T) {
 
 	t.Run("color-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "color-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #7747ff") }, "color-picker mount")
-		clickRole(t, tt, ins, ui.RoleButton, "Swatch #22c55e")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #22c55e") }, "color-picker swatch")
-		slider, ok := tt.AccessByRole(ui.RoleSlider, "Hue")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #4976df") }, "color-picker mount")
+		clickRole(t, tt, ins, ui.RoleButton, "Swatch #19a686")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #19a686") }, "color-picker swatch")
+		slider, ok := tt.AccessByRole(ui.RoleSlider, "Alpha")
 		if !ok {
-			t.Fatalf("hue slider missing; access=%v", tt.AccessAll())
+			t.Fatalf("alpha slider missing; access=%v", tt.AccessAll())
 		}
 		tt.ClickAt(slider.Bounds.Center())
 		tt.Key(0, ui.KeyHome)
-		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("color-picker: #22c55e") }, "color-picker hue keyboard")
+		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("color-picker: #19a686") }, "color-picker alpha keyboard")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("color-well", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "color-well")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #22c55e / closed") }, "color-well mount")
-		clickRole(t, tt, ins, ui.RoleColorWell, "Accent color")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #22c55e / open") }, "color-well open")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #19a686 / closed") }, "color-well mount")
+		clickRole(t, tt, ins, ui.RoleColorWell, "Badge tint")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #19a686 / open") }, "color-well open")
 		clickRole(t, tt, ins, ui.RoleButton, "Swatch #ef4444")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #ef4444 / open") }, "color-well swatch")
 		tt.Key(0, ui.KeyEscape)
@@ -158,8 +158,8 @@ func TestGalleryPickerPages(t *testing.T) {
 		t.Fatalf("click nav-color-picker: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("SV gradient area, circular-thumb Hue/Opacity sliders, neutral HEX field, and 2×6 circular swatches.") &&
-			tt.HasExactText("color-picker: #7747ff")
+		return tt.HasExactText("2D saturation/brightness canvas, circular hue/alpha thumbs, hex editor, and curated swatch presets.") &&
+			tt.HasExactText("color-picker: #3b82f6")
 	}, "UIArc color picker page")
 	clickRole(t, tt, ins, ui.RoleButton, "Green")
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #22c55e") }, "UIArc color picker swatch")
@@ -170,54 +170,66 @@ func TestComponentLabUIArcPickerPages(t *testing.T) {
 
 	t.Run("uiarc-calendar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-calendar")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("calendar: 2026-12-15") }, "uiarc calendar mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Selected: Mon, Dec 14, 2026") }, "uiarc calendar mount")
 		saveGalleryPng(t, tt, "uiarc-calendar-light.png")
 		clickRole(t, tt, ins, ui.RoleCell, "Wednesday, December 16, 2026")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("calendar: 2026-12-16") }, "uiarc calendar select")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Selected: Wed, Dec 16, 2026") }, "uiarc calendar select")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-range-calendar", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-range-calendar")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("range: 2026-12-10 → 2026-12-14") }, "uiarc range mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Range: Dec 14 → Dec 20, 2026") }, "uiarc range mount")
 		clickRole(t, tt, ins, ui.RoleCell, "Saturday, December 12, 2026")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("range: 2026-12-12 → …") }, "uiarc range start")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Range: Dec 12 → …") }, "uiarc range start")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-date-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-date-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / closed") }, "uiarc date-picker mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Committed: 2026-12-14") }, "uiarc date-picker mount")
 		saveGalleryPng(t, tt, "uiarc-date-picker-closed-light.png")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Due date")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / open") }, "uiarc date-picker open")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Target date")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTable, "December 2026")
+			return ok
+		}, "uiarc date-picker open")
 		saveGalleryPng(t, tt, "uiarc-date-picker-open-light.png")
 		tt.Key(0, ui.KeyEscape)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / closed") }, "uiarc date-picker escape")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTable, "December 2026")
+			return !ok
+		}, "uiarc date-picker escape")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-date-range-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-date-range-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / closed") }, "uiarc date-range-picker mount")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Trip dates")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / open") }, "uiarc date-range-picker open")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RolePopUpButton, "Reporting window")
+			return ok
+		}, "uiarc date-range-picker mount")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Reporting window")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			return ok
+		}, "uiarc date-range-picker open")
 		saveGalleryPng(t, tt, "uiarc-date-range-picker-open-light.png")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-time-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-time-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 09:30:00 (12h, seconds)") }, "uiarc time-picker mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("10:30") }, "uiarc time-picker mount")
 		clickRole(t, tt, ins, ui.RoleGroup, "Hours")
 		tt.Key(0, ui.KeyDown)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 08:30:00 (12h, seconds)") }, "uiarc time-picker hour down")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("09:30") }, "uiarc time-picker hour down")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-color-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-color-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #7747ff") }, "uiarc color-picker mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #3b82f6") }, "uiarc color-picker mount")
 		saveGalleryPng(t, tt, "uiarc-color-picker-light.png")
 		clickRole(t, tt, ins, ui.RoleButton, "Green")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #22c55e") }, "uiarc color-picker swatch")
@@ -226,9 +238,9 @@ func TestComponentLabUIArcPickerPages(t *testing.T) {
 
 	t.Run("uiarc-color-well", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-color-well")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #22c55e / closed") }, "uiarc color-well mount")
-		clickRole(t, tt, ins, ui.RoleColorWell, "Accent color")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #22c55e / open") }, "uiarc color-well open")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-well: #10b981 / #7747ff") }, "uiarc color-well mount")
+		clickRole(t, tt, ins, ui.RoleColorWell, "Status tint")
+		waitGallery(t, tt, ins, func() bool { _, ok := tt.AccessByRole(ui.RoleSlider, "Saturation"); return ok }, "uiarc color-well open")
 		saveGalleryPng(t, tt, "uiarc-color-well-open-light.png")
 		closeLabPage(t, ins, tt)
 	})
@@ -239,10 +251,10 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 
 	t.Run("calendar-300-card-38-cells", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-calendar")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("calendar: 2026-12-15") }, "calendar mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Selected: Mon, Dec 14, 2026") }, "calendar mount")
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		root, ok := tt.AccessByRole(ui.RoleTable, "Release date")
+		root, ok := tt.AccessByRole(ui.RoleTable, "Release calendar")
 		if !ok {
 			t.Fatalf("calendar table root missing; all=%v", tt.AccessAll())
 		}
@@ -261,9 +273,12 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 
 	t.Run("date-picker-266-bare-overlay", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-date-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / closed") }, "date-picker mount")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Due date")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-picker: 2026-12-15 / open") }, "date-picker open")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Committed: 2026-12-14") }, "date-picker mount")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Target date")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleTable, "December 2026")
+			return ok
+		}, "date-picker open")
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
 		cal, ok := tt.AccessByRole(ui.RoleTable, "December 2026")
@@ -288,9 +303,15 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 
 	t.Run("range-picker-552-two-month-presets", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-date-range-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / closed") }, "range picker mount")
-		clickRole(t, tt, ins, ui.RolePopUpButton, "Trip dates")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("date-range-picker: 2026-12-10 → 2026-12-14 / open") }, "range picker open")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RolePopUpButton, "Reporting window")
+			return ok
+		}, "range picker mount")
+		clickRole(t, tt, ins, ui.RolePopUpButton, "Reporting window")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			return ok
+		}, "range picker open")
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
 		cal, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
@@ -319,19 +340,22 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 				t.Fatalf("preset %q missing; all=%v", name, tt.AccessAll())
 			}
 		}
-		if !tt.HasExactText("5 days") {
+		if !tt.HasExactText("15 days") {
 			t.Fatalf("range day count missing; texts=%v", tt.Texts())
 		}
 		if err := tt.Click("Last 7 days"); err != nil {
 			t.Fatalf("click preset: %v", err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasText("date-range-picker:") && tt.HasText("/ closed") }, "preset closes popup")
+		waitGallery(t, tt, ins, func() bool {
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			return !ok
+		}, "preset closes popup")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("color-picker-draw-sliders-2x6", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-color-picker")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #7747ff") }, "color picker mount")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("color-picker: #3b82f6") }, "color picker mount")
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
 		sv, ok := tt.AccessByRole(ui.RoleSlider, "Saturation")

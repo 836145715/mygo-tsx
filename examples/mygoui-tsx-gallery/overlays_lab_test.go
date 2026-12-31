@@ -529,9 +529,9 @@ func TestOverlayComponentLabPages(t *testing.T) {
 	t.Run("uiarc-command-palette", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc/command-palette")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("palette: closed / last: none")
+			return tt.HasExactText("Open local CommandPalette")
 		}, "uiarc command palette mount")
-		if err := tt.Click("Open command palette"); err != nil {
+		if err := tt.Click("Open local CommandPalette"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
@@ -544,9 +544,10 @@ func TestOverlayComponentLabPages(t *testing.T) {
 		}, "uiarc command palette filter")
 		tt.Key(0, ui.KeyEnter)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("palette: closed / last: invite")
-		}, "uiarc command palette select")
-		if err := tt.Click("Open command palette"); err != nil {
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Command palette")
+			return !ok
+		}, "uiarc command palette select closes")
+		if err := tt.Click("Open local CommandPalette"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {

@@ -396,7 +396,7 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 	t.Run("uiarc-pagination", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:pagination")
 		waitGallery(t, tt, ins, func() bool {
-			return hasAnyTextContaining(tt, "of 240 (page 1 of 12)") && tt.HasExactText("1 / 10")
+			return hasAnyTextContaining(tt, "of 240 (page 1 of 12)")
 		}, "uiarc pagination mount")
 		if err := tt.Click("Next page"); err != nil {
 			t.Fatal(err)
@@ -404,41 +404,46 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return hasAnyTextContaining(tt, "of 240 (page 2 of 12)")
 		}, "uiarc pagination next")
+		if err := tt.Click("Previous page"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return hasAnyTextContaining(tt, "of 240 (page 1 of 12)")
+		}, "uiarc pagination previous")
 		if err := tt.Click("Page 12"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
 			return hasAnyTextContaining(tt, "of 240 (page 12 of 12)")
 		}, "uiarc pagination jump last")
-		if err := tt.Click("Previous compact page"); err != nil {
-			t.Fatal(err)
-		}
-		waitGallery(t, tt, ins, func() bool {
-			return hasAnyTextContaining(tt, "of 240 (page 12 of 12)") && tt.HasExactText("1 / 10")
-		}, "uiarc pagination compact bounds")
 		closeLabPage(t, ins, tt)
 	})
 
 	t.Run("uiarc-steps", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc:steps")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("step: 1 / Access keys") && tt.HasExactText("Missing CGO toolchain")
+			return tt.HasExactText("Setup progress") && tt.HasExactText("Workspace") &&
+				tt.HasExactText("Access keys") && tt.HasExactText("Deploy")
 		}, "uiarc steps mount")
 		clickAccess(t, tt, ins, ui.RoleButton, "Back")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("step: 0 / Workspace")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Workspace")
+			return ok && info.Checked
 		}, "uiarc steps back")
 		clickAccess(t, tt, ins, ui.RoleButton, "Next step")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("step: 1 / Access keys")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Access keys")
+			return ok && info.Checked
 		}, "uiarc steps next")
 		clickAccess(t, tt, ins, ui.RoleButton, "Next step")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("step: 2 / Deploy")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Deploy")
+			return ok && info.Checked
 		}, "uiarc steps last")
 		clickAccess(t, tt, ins, ui.RoleButton, "Workspace")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("step: 0 / Workspace")
+			info, ok := tt.AccessByRole(ui.RoleButton, "Workspace")
+			return ok && info.Checked
 		}, "uiarc steps completed step click")
 		closeLabPage(t, ins, tt)
 	})

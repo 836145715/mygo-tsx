@@ -32,7 +32,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const items = signal([...INITIAL]);
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcNotificationCenter notifications={items} title="Notifications" />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton label="Reset notifications" text="Reset notifications" variant="ghost" size="small" onClick={() => items.set([...INITIAL])} />

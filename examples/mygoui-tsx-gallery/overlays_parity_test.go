@@ -18,42 +18,42 @@ func TestOverlayParityEvidence(t *testing.T) {
 
 	t.Run("select-overlay", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "select")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Violet") }, "select mount")
-		trigger, ok := tt.Find("Accent")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Weekly") }, "select mount")
+		trigger, ok := tt.Find("Email digest")
 		if !ok || trigger.H < 43 || trigger.H > 45 || trigger.W < 139 {
 			t.Fatalf("select trigger geometry=%+v ok=%v, want minH44 minW140", trigger, ok)
 		}
-		if err := tt.Focus("Accent"); err != nil {
+		if err := tt.Focus("Email digest"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Accent")
+			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
 			return ok
 		}, "select ArrowDown open")
 		settle(tt)
-		list, _ := tt.AccessByRole(ui.RoleList, "Accent")
+		list, _ := tt.AccessByRole(ui.RoleList, "Email digest")
 		if list.Bounds.W < trigger.W-1 || list.Bounds.W > trigger.W+1 {
 			t.Fatalf("select matchWidth list=%+v trigger=%+v", list.Bounds, trigger)
 		}
-		option, ok := tt.AccessByRole(ui.RoleListItem, "Blue")
+		option, ok := tt.AccessByRole(ui.RoleListItem, "Daily")
 		if !ok || option.Bounds.H < 35 || option.Bounds.H > 37 {
 			t.Fatalf("select option geometry=%+v ok=%v, want minH36", option.Bounds, ok)
 		}
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Accent")
-			return !ok && tt.Focused("Accent")
+			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			return !ok && tt.Focused("Email digest")
 		}, "select Escape closes and restores focus")
 		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Accent")
+			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
 			return ok
 		}, "select reopen for typeahead")
-		tt.Key(0, ui.KeyG)
-		waitGallery(t, tt, ins, func() bool { return tt.Focused("Green") }, "select typeahead focuses Green")
+		tt.Key(0, ui.KeyM)
+		waitGallery(t, tt, ins, func() bool { return tt.Focused("Monthly") }, "select typeahead focuses Monthly")
 		tt.Key(0, ui.KeyEnter)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Green") }, "select typeahead Enter")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Monthly") }, "select typeahead Enter")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -128,18 +128,31 @@ func TestOverlayParityEvidence(t *testing.T) {
 
 	t.Run("tooltip-hover-inverse", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tooltip")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tooltip: closed") }, "tooltip mount")
-		if err := tt.Hover("What is this?"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: no") }, "tooltip mount")
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Add to reading list"); ok {
+			t.Fatalf("tooltip should start hidden")
+		}
+		if err := tt.Hover("Save"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tooltip: open") && tt.HasExactText("A short hint attached to the trigger.")
-		}, "tooltip hover open")
-		if _, ok := tt.AccessByRole(ui.RoleTooltip, "A short hint attached to the trigger."); !ok {
+			return tt.HasExactText("Add to reading list")
+		}, "tooltip hover open after 600ms delay")
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, "Add to reading list"); !ok {
 			t.Fatalf("tooltip role missing; access=%v", tt.AccessAll())
 		}
 		tt.MoveTo(ui.Point{X: 560, Y: 380})
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tooltip: closed") }, "tooltip hover close")
+		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("Add to reading list") }, "tooltip hover close")
+		if err := tt.Click("Save"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("saved: yes") && tt.HasExactText("Saved") }, "tooltip toggle saved")
+		if err := tt.Hover("Saved"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("Remove from reading list")
+		}, "tooltip resolved hint updates")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -177,23 +190,26 @@ func TestOverlayParityEvidence(t *testing.T) {
 
 	t.Run("dialog-structured-geometry", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "dialog")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed") }, "dialog mount")
-		if err := tt.Click("Open dialog"); err != nil {
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed / project: Northwind") }, "dialog mount")
+		if err := tt.Click("Rename project"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
-			return ok && tt.HasExactText("Choose a short name for this workspace.")
+			_, ok := tt.AccessByRole(ui.RoleDialog, "Rename project")
+			return ok && tt.HasExactText("Project name")
 		}, "dialog open")
 		settle(tt)
-		dialog, _ := tt.AccessByRole(ui.RoleDialog, "Rename workspace")
+		dialog, _ := tt.AccessByRole(ui.RoleDialog, "Rename project")
 		if dialog.Bounds.W < 439 || dialog.Bounds.W > 441 {
 			t.Fatalf("dialog width=%v, want 440", dialog.Bounds.W)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Save"); !ok {
+			t.Fatalf("dialog footer Save action missing; access=%v", tt.AccessAll())
 		}
 		if err := tt.Click("Close"); err != nil {
 			t.Fatal(err)
 		}
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed") }, "dialog close button")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("dialog: closed / project: Northwind") }, "dialog close button")
 		closeLabPage(t, ins, tt)
 	})
 
@@ -298,27 +314,33 @@ func TestOverlayParityEvidence(t *testing.T) {
 		closeLabPage(t, ins, tt)
 	})
 
-	t.Run("toast-card-close-and-swipe", func(t *testing.T) {
+	t.Run("toast-stack-triggers-and-toasts", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "toast-stack")
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 2") && tt.HasExactText("Build finished")
+			return tt.HasExactText("Show stack") && tt.HasExactText("Show success toast") &&
+				tt.HasExactText("Toast with Undo") && tt.HasExactText("Error toast") &&
+				!tt.HasExactText("Changes saved")
 		}, "toast stack mount")
-		card, ok := tt.Find("Build finished")
-		if !ok {
-			t.Fatalf("toast title missing")
-		}
-		if err := tt.Click("Dismiss Build finished"); err != nil {
+		if err := tt.Click("Show stack"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 1") && !tt.HasExactText("Build finished")
-		}, "toast close button")
-		card, _ = tt.Find("Waiting for network reconnect.")
-		start := ui.Point{X: card.Center().X, Y: card.Center().Y}
-		tt.Drag(start, ui.Point{X: start.X + 130, Y: start.Y})
+			return tt.HasExactText("Changes saved") && tt.HasExactText("Sync paused") && tt.HasExactText("Link copied")
+		}, "toast stack cards visible in window layer")
+		if err := tt.Click("Show success toast"); err != nil {
+			t.Fatal(err)
+		}
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("toasts: 0") && !tt.HasExactText("Sync paused")
-		}, "toast swipe dismiss")
+			return tt.HasExactText("Deployment #1 succeeded")
+		}, "toast success trigger")
+		if err := tt.Click("Toast with Undo"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Archived 3 branches") }, "toast undo trigger")
+		if err := tt.Click("Error toast"); err != nil {
+			t.Fatal(err)
+		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Connection timed out") }, "toast error trigger")
 		closeLabPage(t, ins, tt)
 	})
 }

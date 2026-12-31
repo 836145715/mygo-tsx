@@ -66,23 +66,11 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
             minW: 0,
             pt: props.isSheet ? 0 : 20,
             pb: 20,
-            pl: props.isSheet ? 20 : 20,
+            pl: 20,
             pr: 20,
             gap: 12,
           }}
         >
-          {props.showClose ? (
-            <Row style={{ direction: "horizontal", w: "fill", justify: "end" }}>
-              <ArcModalCloseButton
-                t={t}
-                reduce={reduce}
-                label={props.closeLabel()}
-                pill={props.isSheet}
-                style={props.closeStyle}
-                onClick={props.onClose}
-              />
-            </Row>
-          ) : null}
           {props.children}
         </Column>
       </Column>
@@ -134,7 +122,7 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
           ) : null}
         </Row>
       ) : null}
-      <ScrollView style={{ w: "fill", minW: 0, grow: 1, minH: 0 }}>
+      <ScrollView fadeEdges style={{ w: "fill", minW: 0, grow: 1, minH: 0 }}>
         <Column style={bodyInner}>{props.children}</Column>
       </ScrollView>
       {hasActions ? (

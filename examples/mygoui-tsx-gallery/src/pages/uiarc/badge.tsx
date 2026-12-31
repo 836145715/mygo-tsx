@@ -30,7 +30,7 @@ export default defineControlPage({
     ["Green", "green"],
   ];
   return (
-    <Column style={{ w: "fill", maxW: 520, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcBadge tone="neutral">Neutral</UIArcBadge>
         <UIArcBadge tone="info" pill>Info</UIArcBadge>

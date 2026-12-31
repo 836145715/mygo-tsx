@@ -114,9 +114,10 @@ func TestGalleryOverlayWavePages(t *testing.T) {
 	}
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Search grouped commands in a styled modal palette.") &&
-			tt.HasExactText("palette: closed / last: none")
+			tt.HasExactText("Open local CommandPalette") &&
+			tt.HasText("Or press Cmd+K anywhere for Gallery's global palette.")
 	}, "UIArc Command palette page")
-	if err := tt.Click("Open command palette"); err != nil {
+	if err := tt.Click("Open local CommandPalette"); err != nil {
 		t.Fatal(err)
 	}
 	waitGallery(t, tt, ins, func() bool {

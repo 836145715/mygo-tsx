@@ -62,10 +62,11 @@ export function toneColors(t: Tokens, tone: FeedbackTone = "neutral"): ToneColor
 export function toneIconName(tone: FeedbackTone = "neutral"): UIArcIconName {
   switch (tone) {
     case "success":
-      return "CheckCircle";
+      return "CircleCheck";
     case "warning":
+      return "TriangleAlert";
     case "danger":
-      return "AlertTriangle";
+      return "CircleAlert";
     default:
       return "Info";
   }

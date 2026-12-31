@@ -11,12 +11,23 @@ export interface HeadlessTagInputProps {
   tagStyle?: StyleSpec | (() => StyleSpec);
   tagTextStyle?: StyleSpec | (() => StyleSpec);
   removeStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
+  optionStyle?: StyleSpec | (() => StyleSpec);
   label?: Reactive<string>;
   placeholder?: Reactive<string>;
   value?: Reactive<string[]>;
   defaultValue?: string[];
   inputValue?: Reactive<string>;
   defaultInputValue?: string;
+  /** Optional suggestion list shown in the picker popup and match-highlighted. */
+  suggestions?: Reactive<string[]>;
+  /** Optional controlled search query (defaults to the current draft). */
+  query?: Reactive<string>;
+  defaultQuery?: string;
+  open?: Reactive<boolean>;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onQueryChange?: (query: string) => void;
   maxTags?: number;
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;

@@ -1,18 +1,17 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import { UIArcDatePicker } from "mygoui-tsx";
 import { defineControlPage, type ControlPreviewProps } from "../controls/types";
 import { previewContext } from "../controls/preview-context";
 
 export default defineControlPage({
-  summary: "44px trigger with calendar icon and rotating chevron opening a 20px-radius popup with bare calendar and Clear/Today footer.",
+  summary: "Compact date trigger opening a SurfaceRaised calendar popover with Clear and Today footer actions.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcDatePicker } from "mygoui-tsx";',
     "",
-    'const date = signal("2026-12-15");',
-    'const open = signal(false);',
+    'const due = signal("2026-12-14");',
     "",
-    '<UIArcDatePicker value={date} open={open} defaultMonth="2026-12" label="Due date" />',
+    '<UIArcDatePicker value={due} defaultMonth="2026-12" label="Target date" />',
   ].join("\n"),
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: "Selected date; commits and closes on selection." },
@@ -30,20 +29,20 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
   const { stateStyle } = previewContext(app);
-  const date = signal("2026-12-15");
+  const date = signal("2026-12-14");
   const open = signal(false);
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
-      <UIArcDatePicker
-        value={date}
-        open={open}
-        defaultMonth="2026-12"
-        label="Due date"
-        placeholder="Pick a date"
-      />
-      <Text style={stateStyle}>
-        {() => "date-picker: " + (date.get() || "(none)") + " / " + (open.get() ? "open" : "closed")}
-      </Text>
+      <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+        <UIArcDatePicker
+          value={date}
+          open={open}
+          defaultMonth="2026-12"
+          label="Target date"
+          placeholder="Pick a date"
+        />
+        <Text style={stateStyle}>{() => "Committed: " + (date.get() || "(none)")}</Text>
+      </Row>
     </Column>
   );
 });

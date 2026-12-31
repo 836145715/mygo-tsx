@@ -35,7 +35,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const last = signal("none");
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcPopconfirm
         triggerLabel="Delete draft"
         title="Delete draft?"

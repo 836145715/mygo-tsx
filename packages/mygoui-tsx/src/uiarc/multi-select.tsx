@@ -26,6 +26,8 @@ export interface UIArcMultiSelectProps extends HeadlessMultiSelectProps {
   placement?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
+  /** Optional display/type-ahead formatter for stored values (reference SelectOptions.Name). */
+  name?: (value: string) => string;
 }
 
 function asOptions(raw: unknown): string[] {
@@ -55,11 +57,12 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
   let activeIndex = -1;
 
   const options = (): string[] => asOptions(readReactive<string[]>(props.options, []));
+  const displayName = (value: string): string => (props.name ? props.name(value) : value);
   const values = () => valueCtrl.read();
   const placeholder = () => strOf(props.placeholder || "Select options");
   const label = () => strOf(props.label);
   const isOpen = () => openCtrl.read();
-  const summary = () => (values().length > 0 ? values().join(", ") : "");
+  const summary = () => (values().length > 0 ? values().map(displayName).join(", ") : "");
   const toggleValue = (opt: string) => {
     const cur = values();
     const next = cur.includes(opt) ? cur.filter((v) => v !== opt) : cur.concat([opt]);
@@ -110,6 +113,18 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
       consumeKey(event);
       moveFocus(key);
       return true;
+    }
+    if (isOpen() && key.length === 1 && key !== " ") {
+      const list = options();
+      const start = activeIndex >= 0 ? activeIndex + 1 : 0;
+      for (let i = 0; i < list.length; i++) {
+        const idx = (start + i) % list.length;
+        if (displayName(list[idx]).toLowerCase().startsWith(key) || list[idx].toLowerCase().startsWith(key)) {
+          consumeKey(event);
+          focusOption(idx);
+          return true;
+        }
+      }
     }
     return false;
   };
@@ -189,9 +204,9 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
           <For each={visibleChips} key={(v: string) => v}>
             {(value: string) => (
               <Row style={chipStyle}>
-                <Text style={{ noWrap: true, maxW: 110, fontSize: TypeScale.xs }}>{value}</Text>
+                <Text style={{ noWrap: true, maxW: 110, fontSize: TypeScale.xs }}>{displayName(value)}</Text>
                 <ButtonBase
-                  label={"Remove " + value}
+                  label={"Remove " + displayName(value)}
                   style={removeStyle}
                   onClick={() => removeValue(value)}
                 >
@@ -247,7 +262,7 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
                   if (handle) optionRefs.set(index, handle);
                   else optionRefs.delete(index);
                 }}
-                label={opt}
+                label={displayName(opt)}
                 role="option"
                 checked={selected}
                 accessSelected={selected}
@@ -268,6 +283,18 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
                     moveFocus(key);
                     return true;
                   }
+                  if (key.length === 1 && key !== " ") {
+                    const list = options();
+                    const start = activeIndex >= 0 ? activeIndex + 1 : 0;
+                    for (let i = 0; i < list.length; i++) {
+                      const idx = (start + i) % list.length;
+                      if (displayName(list[idx]).toLowerCase().startsWith(key) || list[idx].toLowerCase().startsWith(key)) {
+                        consumeKey(e);
+                        focusOption(idx);
+                        return true;
+                      }
+                    }
+                  }
                   return false;
                 }}
                 onClick={() => toggleValue(opt)}
@@ -276,7 +303,7 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
                   props.renderOption(opt, renderState)
                 ) : (
                   <Row style={{ direction: "horizontal", align: "center", gap: 12, w: "fill", minW: 0 }}>
-                    <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{opt}</Text>
+                    <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{displayName(opt)}</Text>
                     <Show when={selected}>
                       <ArcCheckGlyph reduce={reduce()} />
                     </Show>

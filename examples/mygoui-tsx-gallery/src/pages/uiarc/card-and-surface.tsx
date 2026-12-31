@@ -25,7 +25,7 @@ export default defineControlPage({
   const { t, bodyStyle } = previewContext(app);
   const variantStyle = { w: "fit", px: 18, py: 14, radius: 14 } as const;
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 14, align: "start" }}>
+    <Column style={{ w: "fill", gap: 14, align: "start" }}>
       <UIArcCard
         title="API credentials"
         description="Rotate keys regularly and scope permissions per environment."
