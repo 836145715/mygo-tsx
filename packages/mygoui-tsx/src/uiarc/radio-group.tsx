@@ -8,7 +8,6 @@ import {
   type HeadlessRadioRenderState,
 } from "../headless/index";
 import { mergeStyle } from "../shared/style";
-import { checkRowStyle } from "./controls-helpers";
 import { radioDotStyle } from "./choices-helpers";
 import { uiarcTheme } from "./styles";
 
@@ -45,7 +44,7 @@ function indicator(t: () => Tokens, reduce: () => boolean, active: () => boolean
           borderColor: isOn ? tk.control.on : tk.borderStrong,
           bg: isOn ? tk.control.on : "#00000000",
           groupHover: { borderColor: isOn ? tk.control.on : tk.textMuted },
-          disabled: { borderColor: tk.border, bg: "#00000000" },
+          disabled: { borderColor: tk.border },
           groupPressed: { scale: red ? 1 : 0.9 },
           animate: {
             spring: { duration: 260, bounce: 0 },
@@ -72,6 +71,7 @@ function choiceText(
         <Text
           style={() => ({
             fg: labelColor(),
+            groupHover: { fg: t().foreground },
             fontSize: TypeScale.sm,
             fontWeight: TypeScale.labelWeight,
             noWrap: false,
@@ -95,6 +95,7 @@ function choiceText(
     <Text
       style={() => ({
         fg: labelColor(),
+        groupHover: { fg: t().foreground },
         fontSize: TypeScale.sm,
         noWrap: true,
       })}
@@ -110,6 +111,7 @@ function choiceText(
         <Text
           style={() => ({
             fg: labelColor(),
+            groupHover: { fg: t().foreground },
             fontSize: TypeScale.sm,
             fontWeight: TypeScale.labelWeight,
             fontFeatures: "tnum",
@@ -134,7 +136,7 @@ export function UIArcRadioGroup(
   const bordered = Boolean(props.bordered);
   const baseStyle = (): StyleSpec => ({
     direction: orientation === "horizontal" ? "horizontal" : "vertical",
-    align: orientation === "horizontal" ? "center" : "start",
+    ...(orientation === "horizontal" ? { align: "center" } : {}),
     alignSelf: "start",
     gap: 8,
     w: "fit",
@@ -153,9 +155,14 @@ export function UIArcRadioGroup(
             alignSelf: "start",
           }
         : {
-            ...checkRowStyle(),
-            w: "fit",
-            alignSelf: "start",
+            // Reference checkRow without width/alignSelf: rows stretch to the
+            // group's widest label in the default vertical stack.
+            direction: "horizontal",
+            align: "center",
+            shrink: 0,
+            gap: 9,
+            minH: 28,
+            radius: 6,
           },
     props.itemStyle
   );

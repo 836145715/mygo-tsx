@@ -943,8 +943,13 @@ func (h *acceptHarness) deepRadioGroup(theme string, dark bool) []deepCapture {
 		beta := requireAccess(t, tt, ui.RoleRadio, "Beta")
 		runAcceptMotion(tt, "select", func() {
 			tt.ClickAt(beta.Bounds.Center())
-			tt.Frame()
+			// waitAcceptText supplies the trigger frame (matching the reference's
+			// single tt.Frame after ClickAt) while waiting for the JS change event.
 			waitAcceptText(t, tt, ins, "radio: beta")
+			if info := requireAccess(t, tt, ui.RoleRadio, "Beta"); !info.Checked {
+				t.Errorf("radio click did not select Beta: %+v", info)
+			}
+			tt.Frame()
 			tt.MoveTo(ui.Point{X: 4, Y: 4})
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {

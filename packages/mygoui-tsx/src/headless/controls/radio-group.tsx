@@ -71,20 +71,23 @@ export function HeadlessRadioGroup(props: HeadlessRadioGroupProps = {}): unknown
       </RadioBase>
     );
   });
-  const baseStyle = (): StyleSpec => ({
-    direction: orientation === "horizontal" ? "horizontal" : "vertical",
-    align: orientation === "horizontal" ? "center" : "start",
-    gap: 4,
-  });
+  // Reference headless.RadioGroup only replaces the base gap; vertical groups
+  // keep the default stretch alignment so rows share the widest label width.
+  const baseStyle = (): StyleSpec =>
+    orientation === "horizontal"
+      ? { direction: "horizontal", align: "center", gap: 4 }
+      : { gap: 0 };
+  const aria = ariaProps(props as Record<string, unknown>);
+  // Like the reference RadioGroup the visual orientation does not set
+  // aria-orientation; horizontal/vertical only drives layout and roving.
+  delete aria.orientation;
   return (
     <CoreRadioGroup
-      {...ariaProps(props as Record<string, unknown>)}
+      {...aria}
       style={mergeStyle(baseStyle, props.style)}
       label={props.label}
       disabled={props.disabled}
       hidden={props.hidden}
-      orientation={orientation}
-      focusGroup={orientation}
       value={read}
       onChange={(e: EventPayload<string>) => {
         sync(e.value === undefined ? "" : String(e.value));
