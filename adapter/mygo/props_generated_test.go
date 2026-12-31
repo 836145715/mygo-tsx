@@ -1767,6 +1767,7 @@ var nativePropCases = []nativePropCase{
 	{component: "Input", prop: "maxLength", validJSON: "10", invalidJSON: "-1"},
 	{component: "Input", prop: "readOnly", validJSON: "true", invalidJSON: "\"yes\""},
 	{component: "Input", prop: "rows", validJSON: "2", invalidJSON: "0"},
+	{component: "Input", prop: "maxRows", validJSON: "8", invalidJSON: "0"},
 }
 
 func TestNativePropsSchemaSamples(t *testing.T) {
@@ -2040,7 +2041,7 @@ func TestNativePropsGeneratedTables(t *testing.T) {
 		"Menu":           {"accessExpanded", "accessHidden", "accessSelected", "anchor", "busy", "checked", "contentTransition", "describedBy", "description", "disabled", "dragOffset", "draggable", "error", "focusGroup", "focusable", "group", "hidden", "highlightText", "invalid", "items", "keepFocus", "label", "labelledBy", "mixed", "open", "orientation", "passThrough", "range", "role", "step", "style", "tabStop", "valueText"},
 		"Toast":          {"accessExpanded", "accessHidden", "accessSelected", "busy", "checked", "contentTransition", "describedBy", "description", "disabled", "dragOffset", "draggable", "error", "focusGroup", "focusable", "group", "hidden", "highlightText", "id", "invalid", "keepFocus", "label", "labelledBy", "message", "mixed", "orientation", "passThrough", "range", "role", "step", "style", "tabStop", "timeout", "title", "type", "valueText"},
 		"Shortcut":       {"accessExpanded", "accessHidden", "accessSelected", "busy", "checked", "contentTransition", "describedBy", "description", "disabled", "dragOffset", "draggable", "error", "focusGroup", "focusable", "group", "hidden", "highlightText", "hotkey", "invalid", "keepFocus", "key", "keyName", "label", "labelledBy", "mixed", "mods", "orientation", "passThrough", "range", "role", "step", "style", "tabStop", "valueText"},
-		"Input":          {"accessExpanded", "accessHidden", "accessSelected", "busy", "checked", "contentTransition", "describedBy", "description", "disabled", "dragOffset", "draggable", "error", "focusGroup", "focusable", "group", "hidden", "highlightText", "invalid", "keepFocus", "label", "labelledBy", "maxLength", "mixed", "multiline", "orientation", "passThrough", "password", "placeholder", "range", "readOnly", "role", "rows", "search", "step", "style", "tabStop", "value", "valueText"},
+		"Input":          {"accessExpanded", "accessHidden", "accessSelected", "busy", "checked", "contentTransition", "describedBy", "description", "disabled", "dragOffset", "draggable", "error", "focusGroup", "focusable", "group", "hidden", "highlightText", "invalid", "keepFocus", "label", "labelledBy", "maxLength", "maxRows", "mixed", "multiline", "orientation", "passThrough", "password", "placeholder", "range", "readOnly", "role", "rows", "search", "step", "style", "tabStop", "value", "valueText"},
 	}
 	if len(allowedProps) != len(wantAllowed) {
 		t.Fatalf("allowedProps has %d components, want %d", len(allowedProps), len(wantAllowed))

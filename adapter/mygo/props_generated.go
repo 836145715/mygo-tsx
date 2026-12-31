@@ -1867,6 +1867,7 @@ var allowedProps = map[string]map[string]bool{
 		"label":             true,
 		"labelledBy":        true,
 		"maxLength":         true,
+		"maxRows":           true,
 		"mixed":             true,
 		"multiline":         true,
 		"orientation":       true,

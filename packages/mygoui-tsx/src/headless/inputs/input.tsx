@@ -18,6 +18,8 @@ export interface HeadlessInputProps extends AriaProps {
   maxLength?: Reactive<number>;
   readOnly?: Reactive<boolean>;
   rows?: Reactive<number>;
+  /** Auto-growing multiline cap (native TextArea.Lines(rows|3, maxRows)). */
+  maxRows?: Reactive<number>;
   onChange?: (value: string) => void;
   onSubmit?: (value: string) => void;
   onKeyDown?: (event: EventPayload) => void;
@@ -47,6 +49,7 @@ export function HeadlessInput(props: HeadlessInputProps = {}): unknown {
       maxLength={props.maxLength}
       readOnly={props.readOnly}
       rows={props.rows}
+      maxRows={props.maxRows}
       disabled={props.disabled}
       hidden={props.hidden}
       style={props.style}

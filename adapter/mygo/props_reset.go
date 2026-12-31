@@ -161,9 +161,15 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		}
 	case "rows":
 		if rec.Type == "Input" {
-			a.propSignal(rec, key).Set(nil)
+			a.propSignal(rec, "rows").Set(nil)
+			a.recomputeInputLines(rec)
 		} else if rec.Type == "Grid" {
 			rec.gridRows().Set(s.TrackList{})
+		}
+	case "maxRows":
+		if rec.Type == "Input" {
+			a.propSignal(rec, "maxRows").Set(nil)
+			a.recomputeInputLines(rec)
 		}
 	case "svg", "content":
 		rec.svg().Set(nil)

@@ -64,7 +64,7 @@ export default function App() {
 | --- | --- | --- |
 | `Text` `Button` | `text` 或 children（字符串/数字/getter） | `ui.Text` / `ui.Button` |
 | `ButtonBase` | children、`onClick` | `ui.ButtonBase` 无样式按钮 |
-| `Input` | `value`、`placeholder`、`onChange`、`onSubmit` | `ui.TextInput` 原生值托管（IME 留在原生侧） |
+| `Input` | `value`、`placeholder`、`onChange`、`onSubmit`、`multiline`、`rows`、`maxRows` | `ui.TextInput` / `ui.TextArea` 原生值托管（IME 留在原生侧）；`rows` 固定行数，`rows` + `maxRows` 自动增长至上限后滚动（`TextArea.Lines(min, max)`） |
 | `Select` | `options: string[]`、`value`、`onChange` | `ui.Select` 下拉选择 |
 | `ComboboxBase` | `options`、`value`、`onChange`、`placeholder` | `ui.ComboboxBase` 文本输入 + 选项弹层 |
 | `Toggle` `Checkbox` `Switch` | `checked`（别名 `value`）、`onChange`、`label` | 原生开关/复选框 |

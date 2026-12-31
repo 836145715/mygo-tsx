@@ -130,8 +130,8 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 		} else if _, ok := rec.props["placeholder"]; ok {
 			ta.Placeholder(rec.placeholder().Peek())
 		}
-		if rows, ok := propFloatAny(rec.props["rows"]); ok && rows > 0 {
-			ta.Lines(int(rows), int(rows))
+		if minLines, maxLines, ok, err := parseTextAreaLines(rec.props); err == nil && ok {
+			ta.Lines(minLines, maxLines)
 		}
 		if maxLen, ok := propFloatAny(rec.props["maxLength"]); ok && maxLen > 0 {
 			ta.MaxLength(int(maxLen))
@@ -144,6 +144,7 @@ func (a *Adapter) buildInputNode(rec *NodeRecord) ui.Element {
 		rec.inputSel = func() (int, int) { return ta.TextSelection() }
 		rec.inputSetSel = func(start, end int) { ta.SetTextSelection(start, end) }
 		rec.inputReplace = func(start, end int, s string) { ta.ReplaceText(start, end, s) }
+		rec.inputSetLines = func(min, max int) { ta.Lines(min, max) }
 		el := a.common(rec, ta.Element)
 		return el
 	}
