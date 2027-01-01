@@ -67,15 +67,13 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
   const displayName = (value: string): string => (props.name ? props.name(value) : value);
   const current = () => valueCtrl.read();
   const placeholder = () => strOf(props.placeholder || "Select an option");
-  const label = () => strOf(props.label);
+  const label = () => strOf(props.label) || field.label();
   const isOpen = () => openCtrl.read();
   const summary = () => (current() !== "" ? displayName(current()) : placeholder());
-  const fieldError = field.error;
   const errorText = (): string => {
     if (props.error !== undefined) return strOf(props.error);
-    return fieldError ? fieldError() : "";
+    return field.error();
   };
-  const hasError = props.error !== undefined || fieldError !== undefined;
   const invalid = (): boolean => {
     if (props.invalid !== undefined) return boolOf(props.invalid);
     if (props.error !== undefined && strOf(props.error) !== "") return true;
@@ -241,8 +239,11 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     open: isOpen,
     placeholder,
   };
-  const triggerAria: Record<string, unknown> = { invalid };
-  if (hasError) triggerAria.error = errorText;
+  const triggerAria: Record<string, unknown> = {
+    invalid,
+    error: errorText,
+    description: field.description,
+  };
   const trigger = (
     <ButtonBase
       ref={(handle: NodeHandle | null) => {

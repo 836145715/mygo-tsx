@@ -84,16 +84,14 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
   const displayName = (value: string): string => (props.name ? props.name(value) : value);
   const values = () => valueCtrl.read();
   const placeholder = () => strOf(props.placeholder || "Select options");
-  const label = () => strOf(props.label);
+  const label = () => strOf(props.label) || field.label();
   const isOpen = () => openCtrl.read();
   const summary = () =>
     values().length > 0 ? values().map(displayName).join(", ") : placeholder();
-  const fieldError = field.error;
   const errorText = (): string => {
     if (props.error !== undefined) return strOf(props.error);
-    return fieldError ? fieldError() : "";
+    return field.error();
   };
-  const hasError = props.error !== undefined || fieldError !== undefined;
   const invalid = (): boolean => {
     if (props.invalid !== undefined) return boolOf(props.invalid);
     if (props.error !== undefined && strOf(props.error) !== "") return true;
@@ -325,8 +323,11 @@ export function UIArcMultiSelect(props: UIArcMultiSelectProps): unknown {
     const list = values();
     return list.length > 2 ? list.slice(0, 2) : list;
   };
-  const triggerAria: Record<string, unknown> = { invalid };
-  if (hasError) triggerAria.error = errorText;
+  const triggerAria: Record<string, unknown> = {
+    invalid,
+    error: errorText,
+    description: field.description,
+  };
   const trigger = (
     <ButtonBase
       ref={(handle: NodeHandle | null) => {
