@@ -1,8 +1,9 @@
-import { ButtonBase, Column, For, Overlay, Row, Show, Text, createRef } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../headless/hooks";
 import type { HeadlessSelectProps, SelectTriggerState } from "../headless/pickers/index";
 import { consumeKey } from "../headless/commands/keyboard";
+import { useFieldContext } from "../shared/field-context";
 import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
@@ -22,9 +23,30 @@ function asOptions(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.map((x) => String(x)) : [];
 }
 
-/** UIArc select: reference trigger shell + measured Overlay listbox. */
+function pickerMotion(reduce: boolean): OverlayMotionSpec {
+  if (reduce) return arcPickerMotion(true);
+  // Reference pickers mount through headless PopupMotion: 160ms EaseOut,
+  // exit 110ms, entering from opacity 0 / y -5 / scale .98 and leaving to
+  // opacity 0 / y -3 / scale .99 (flip aware).
+  return {
+    duration: 160,
+    easing: "easeOut",
+    exitDuration: 110,
+    exitEasing: "easeOut",
+    scale: 0.98,
+    y: -5,
+    opacity: 0,
+    exitScale: 0.99,
+    exitY: -3,
+    exitOpacity: 0,
+    flip: true,
+  };
+}
+
+/** UIArc select: reference popup-button trigger + measured Overlay listbox. */
 export function UIArcSelect(props: UIArcSelectProps): unknown {
   const { t, reduce } = uiarcTheme();
+  const field = useFieldContext();
   const valueCtrl = useStringControl({
     value: props.value,
     defaultValue: props.defaultValue ?? "",
@@ -36,8 +58,10 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     onChange: props.onOpenChange,
   });
   const triggerRef = createRef<NodeHandle>();
+  const listRef = createRef<NodeHandle>();
   const optionRefs = new Map<number, NodeHandle>();
-  let activeIndex = -1;
+  const activeIndex = signal(-1);
+  let suppressNextClick = false;
 
   const options = (): string[] => asOptions(readReactive<string[]>(props.options, []));
   const displayName = (value: string): string => (props.name ? props.name(value) : value);
@@ -45,33 +69,75 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
   const placeholder = () => strOf(props.placeholder || "Select an option");
   const label = () => strOf(props.label);
   const isOpen = () => openCtrl.read();
+  const summary = () => (current() !== "" ? displayName(current()) : placeholder());
+  const fieldError = field.error;
+  const errorText = (): string => {
+    if (props.error !== undefined) return strOf(props.error);
+    return fieldError ? fieldError() : "";
+  };
+  const hasError = props.error !== undefined || fieldError !== undefined;
+  const invalid = (): boolean => {
+    if (props.invalid !== undefined) return boolOf(props.invalid);
+    if (props.error !== undefined && strOf(props.error) !== "") return true;
+    return field.invalid();
+  };
+
+  const focusOption = (index: number, focusVisible = true) => {
+    const list = options();
+    if (list.length === 0) {
+      Promise.resolve().then(() =>
+        listRef.current?.focus({ preventScroll: true, focusVisible })
+      );
+      return;
+    }
+    const idx = ((index % list.length) + list.length) % list.length;
+    activeIndex.set(idx);
+    Promise.resolve().then(() => {
+      const handle = optionRefs.get(idx);
+      if (handle) handle.focus({ preventScroll: true, focusVisible });
+      else listRef.current?.focus({ preventScroll: true, focusVisible });
+    });
+  };
+  const openPanel = (pointer: boolean, direction?: "up" | "down") => {
+    const list = options();
+    let idx = list.indexOf(current());
+    if (idx < 0 && !pointer) {
+      idx = direction === "up" ? list.length - 1 : 0;
+    }
+    openCtrl.sync(true);
+    if (idx >= 0 && list.length > 0) {
+      focusOption(idx, !pointer);
+    } else {
+      activeIndex.set(-1);
+      Promise.resolve().then(() =>
+        listRef.current?.focus({ preventScroll: true, focusVisible: !pointer })
+      );
+    }
+  };
+  const closePanel = (focusTrigger: boolean) => {
+    openCtrl.sync(false);
+    activeIndex.set(-1);
+    if (focusTrigger) triggerRef.current?.focus({ preventScroll: true });
+  };
   const choose = (opt: string) => {
     valueCtrl.sync(opt);
-    openCtrl.sync(false);
-    triggerRef.current?.focus({ preventScroll: true });
-  };
-  const focusOption = (index: number) => {
-    const list = options();
-    if (list.length === 0) return;
-    const idx = ((index % list.length) + list.length) % list.length;
-    activeIndex = idx;
-    Promise.resolve().then(() => {
-      optionRefs.get(idx)?.focus({ preventScroll: true, focusVisible: true });
-    });
+    closePanel(true);
   };
   const moveFocus = (key: string) => {
     const list = options();
     if (list.length === 0) return;
-    let idx = activeIndex;
+    const currentIdx = activeIndex.get();
+    let idx = currentIdx;
     if (key === "home") idx = 0;
     else if (key === "end") idx = list.length - 1;
-    else if (key === "down") idx = activeIndex < 0 ? 0 : activeIndex + 1;
-    else idx = activeIndex < 0 ? list.length - 1 : activeIndex - 1;
+    else if (key === "down") idx = currentIdx < 0 ? 0 : currentIdx + 1;
+    else idx = currentIdx < 0 ? list.length - 1 : currentIdx - 1;
     focusOption(idx);
   };
   const typeahead = (key: string): boolean => {
     const list = options();
-    const start = activeIndex >= 0 ? activeIndex + 1 : 0;
+    const currentIdx = activeIndex.get();
+    const start = currentIdx >= 0 ? currentIdx + 1 : 0;
     for (let i = 0; i < list.length; i++) {
       const idx = (start + i) % list.length;
       if (displayName(list[idx]).toLowerCase().startsWith(key) || list[idx].toLowerCase().startsWith(key)) {
@@ -87,30 +153,23 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     const key = String(event.key || "").toLowerCase();
     if (key === "escape" && isOpen()) {
       consumeKey(event);
-      openCtrl.sync(false);
-      triggerRef.current?.focus({ preventScroll: true });
+      closePanel(true);
       return true;
     }
-    if (key === "down" || key === "up") {
-      consumeKey(event);
-      if (!isOpen()) {
-        const list = options();
-        const selected = list.indexOf(current());
-        activeIndex = selected;
-        openCtrl.sync(true);
-        if (selected >= 0) focusOption(selected);
-        else if (list.length > 0) focusOption(key === "down" ? 0 : list.length - 1);
-      } else {
-        moveFocus(key === "down" ? "down" : "up");
+    if (!isOpen()) {
+      if (key === "down" || key === "up" || key === " " || key === "enter") {
+        consumeKey(event);
+        openPanel(false, key === "up" ? "up" : "down");
+        return true;
       }
-      return true;
+      return false;
     }
-    if (isOpen() && (key === "home" || key === "end")) {
+    if (key === "down" || key === "up" || key === "home" || key === "end") {
       consumeKey(event);
       moveFocus(key);
       return true;
     }
-    if (isOpen() && key.length === 1 && key !== " ") {
+    if (key.length === 1 && key !== " ") {
       if (typeahead(key)) {
         consumeKey(event);
         return true;
@@ -124,18 +183,57 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     props.style
   );
   const triggerStyle = mergeStyle(
-    (): StyleSpec =>
-      arcSelectTriggerFace(t(), isOpen(), reduce(), {
-        w: "fit",
-      }),
+    (): StyleSpec => {
+      const tk = t();
+      const base = arcSelectTriggerFace(tk, isOpen(), reduce(), { w: "fit" });
+      if (!invalid()) return base;
+      return {
+        ...base,
+        borderColor: tk.danger,
+        invalid: { borderColor: tk.danger },
+        focused: { borderColor: tk.danger },
+      };
+    },
     props.triggerStyle
   );
+  const panelHeight = (): number => {
+    const count = options().length;
+    if (count <= 0) return 14;
+    return Math.min(300, 12 + 38 * count);
+  };
+  const ghostStyle = mergeStyle(
+    (): StyleSpec =>
+      arcPickerPanelFace(t(), {
+        w: "fill",
+        minW: 0,
+        h: panelHeight(),
+        overflow: "clip",
+      }),
+    undefined
+  );
   const panelStyle = mergeStyle(
-    (): StyleSpec => arcPickerPanelFace(t()),
+    (): StyleSpec =>
+      arcPickerPanelFace(t(), {
+        w: "fill",
+        minW: 0,
+        mt: -panelHeight(),
+        shadow: [],
+        // Reference child content is gone as the panel surface animates out.
+        exit: { opacity: 0 },
+        animate: {
+          duration: 1,
+          easing: "linear",
+          exitDuration: 1,
+        },
+      }),
     props.listStyle
   );
   const optionStyle = mergeStyle(
-    (): StyleSpec => arcOptionFace(t()),
+    (): StyleSpec =>
+      arcOptionFace(t(), {
+        checked: {},
+        focusRing: false,
+      }),
     props.optionStyle
   );
   const state: SelectTriggerState = {
@@ -143,21 +241,40 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     open: isOpen,
     placeholder,
   };
+  const triggerAria: Record<string, unknown> = { invalid };
+  if (hasError) triggerAria.error = errorText;
   const trigger = (
     <ButtonBase
       ref={(handle: NodeHandle | null) => {
         triggerRef.current = handle;
       }}
-      label={() => label() || (current() ? displayName(current()) : "") || placeholder()}
-      role="combobox"
+      label={() => label() || summary()}
+      valueText={summary}
+      role="popupbutton"
       accessExpanded={isOpen}
       disabled={props.disabled}
       style={triggerStyle}
+      {...triggerAria}
       onKeyDown={onTriggerKeyDown}
+      onPointer={(event: EventPayload) => {
+        if (boolOf(props.disabled)) return;
+        if (String(event.kind || "") !== "press") return;
+        if (event.button !== undefined && Number(event.button) !== 0) return;
+        suppressNextClick = true;
+        if (!isOpen()) openPanel(true);
+        else {
+          openCtrl.sync(false);
+          activeIndex.set(-1);
+        }
+      }}
       onClick={() => {
         if (boolOf(props.disabled)) return;
-        if (!isOpen()) activeIndex = options().indexOf(current());
-        openCtrl.sync(!isOpen());
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          return;
+        }
+        if (!isOpen()) openPanel(false);
+        else closePanel(true);
       }}
     >
       {props.renderTrigger ? (
@@ -185,64 +302,87 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
       {trigger}
       <Overlay
         open={isOpen}
-        onChange={(e: EventPayload) => openCtrl.sync(Boolean(e.value))}
+        onChange={(e: EventPayload) => {
+          const next = Boolean(e.value);
+          openCtrl.sync(next);
+          if (!next) activeIndex.set(-1);
+        }}
         triggerMode="manual"
         anchor={triggerRef}
         placement={props.placement || "bottom"}
         align={props.align || "start"}
         offset={props.offset === undefined ? 6 : props.offset}
         matchWidth
-        label={label}
-        role="listbox"
+        role="none"
         disabled={props.disabled}
-        motion={arcPickerMotion(reduce())}
-        style={panelStyle}
+        motion={pickerMotion(reduce())}
+        style={{ p: 0, borderWidth: 0, bg: "#00000000", shadow: [] }}
       >
-        <For each={options} key={(opt: string) => opt}>
-          {(opt: string, index: number) => (
-            <ButtonBase
-              ref={(handle: NodeHandle | null) => {
-                if (handle) optionRefs.set(index, handle);
-                else optionRefs.delete(index);
-              }}
-              label={displayName(opt)}
-              role="option"
-              checked={() => current() === opt}
-              accessSelected={() => current() === opt}
-              style={optionStyle}
-              onFocusChange={(e: EventPayload) => {
-                if (e.value) activeIndex = index;
-              }}
-              onKeyDown={(e: EventPayload) => {
-                const key = String(e.key || "").toLowerCase();
-                if (key === "escape") {
-                  consumeKey(e);
-                  openCtrl.sync(false);
-                  triggerRef.current?.focus({ preventScroll: true });
-                  return true;
-                }
-                if (key === "down" || key === "up" || key === "home" || key === "end") {
-                  consumeKey(e);
-                  moveFocus(key);
-                  return true;
-                }
-                if (key.length === 1 && key !== " ") {
-                  if (typeahead(key)) {
+        <Box style={ghostStyle} />
+        <Column
+          ref={(handle: NodeHandle | null) => {
+            listRef.current = handle;
+          }}
+          role="listbox"
+          focusable
+          style={panelStyle}
+        >
+          <For each={options} key={(opt: string) => opt}>
+            {(opt: string, index: number) => (
+              <ButtonBase
+                ref={(handle: NodeHandle | null) => {
+                  if (handle) optionRefs.set(index, handle);
+                  else optionRefs.delete(index);
+                }}
+                label={displayName(opt)}
+                role="option"
+                checked={() => current() === opt}
+                accessSelected={() => {
+                  const focused = activeIndex.get();
+                  return focused >= 0 ? focused === index : current() === opt;
+                }}
+                style={optionStyle}
+                onFocusChange={(e: EventPayload) => {
+                  if (e.value) activeIndex.set(index);
+                  else if (activeIndex.get() === index) activeIndex.set(-1);
+                }}
+                onKeyDown={(e: EventPayload) => {
+                  const key = String(e.key || "").toLowerCase();
+                  if (key === "enter" || key === " ") {
                     consumeKey(e);
+                    choose(opt);
                     return true;
                   }
-                }
-                return false;
-              }}
-              onClick={() => choose(opt)}
-            >
-              <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{displayName(opt)}</Text>
-              <Show when={() => current() === opt}>
-                <ArcCheckGlyph reduce={reduce()} />
-              </Show>
-            </ButtonBase>
-          )}
-        </For>
+                  if (key === "escape") {
+                    consumeKey(e);
+                    closePanel(true);
+                    return true;
+                  }
+                  if (key === "down" || key === "up" || key === "home" || key === "end") {
+                    consumeKey(e);
+                    moveFocus(key);
+                    return true;
+                  }
+                  if (key.length === 1 && key !== " ") {
+                    if (typeahead(key)) {
+                      consumeKey(e);
+                      return true;
+                    }
+                  }
+                  return false;
+                }}
+                onClick={() => choose(opt)}
+              >
+                <Text style={{ noWrap: true, grow: 1, minW: 0, fontSize: TypeScale.sm }}>{displayName(opt)}</Text>
+                <Row style={{ direction: "horizontal", align: "center", gap: 8, shrink: 0 }}>
+                  <Show when={() => current() === opt}>
+                    <ArcCheckGlyph reduce={reduce()} />
+                  </Show>
+                </Row>
+              </ButtonBase>
+            )}
+          </For>
+        </Column>
       </Overlay>
     </Column>
   );

@@ -3522,6 +3522,8 @@ export interface HeadlessSelectProps {
   listStyle?: StyleSpec | (() => StyleSpec);
   optionStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
+  invalid?: Reactive<boolean>;
+  error?: Reactive<string>;
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (value: string) => void;
@@ -5214,6 +5216,8 @@ export interface HeadlessMultiSelectProps {
   listStyle?: StyleSpec | (() => StyleSpec);
   optionStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
+  invalid?: Reactive<boolean>;
+  error?: Reactive<string>;
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (values: string[]) => void;

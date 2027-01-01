@@ -27,7 +27,7 @@ export default defineControlPage({
     { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus through options; toggle several without closing." },
     { keys: "Escape", description: "Close the listbox and restore focus to the trigger." },
   ],
-  accessibility: "The trigger is a combobox with 26px chips, +N overflow, clear selection and rotating chevron; the Overlay listbox uses r20 SurfaceRaised panels and 36px option rows with check glyphs.",
+  accessibility: "The trigger is a popup button with 26px chips, +N overflow, clear selection, rotating chevron and joined value text; the Overlay listbox is unnamed with r20 SurfaceRaised panels and 36px option rows with check glyphs.",
   related: ["Select", "Listbox", "Tag input"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

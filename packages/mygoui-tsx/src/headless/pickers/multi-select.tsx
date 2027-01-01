@@ -27,6 +27,8 @@ export interface HeadlessMultiSelectProps {
   listStyle?: StyleSpec | (() => StyleSpec);
   optionStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
+  invalid?: Reactive<boolean>;
+  error?: Reactive<string>;
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (values: string[]) => void;
@@ -65,9 +67,27 @@ export function HeadlessMultiSelect(props: HeadlessMultiSelectProps): unknown {
   const values = () => valueCtrl.read();
   const placeholder = () => strOf(props.placeholder || "Select options");
   const summary = () => (values().length > 0 ? values().join(", ") : "");
+  // Reference SelectBaseMultiple.toggle keeps values in option order, with
+  // any chosen value not among options after them.
   const toggle = (opt: string) => {
     const cur = values();
-    const next = cur.includes(opt) ? cur.filter((v) => v !== opt) : cur.concat([opt]);
+    const on = !cur.includes(opt);
+    const inSet = new Set(cur);
+    if (on) inSet.add(opt);
+    else inSet.delete(opt);
+    const next: string[] = [];
+    for (const item of options()) {
+      if (inSet.has(item)) {
+        next.push(item);
+        inSet.delete(item);
+      }
+    }
+    for (const item of cur) {
+      if (inSet.has(item)) {
+        next.push(item);
+        inSet.delete(item);
+      }
+    }
     valueCtrl.sync(next);
   };
   const state: MultiSelectTriggerState = {
@@ -76,6 +96,7 @@ export function HeadlessMultiSelect(props: HeadlessMultiSelectProps): unknown {
     open: () => openCtrl.read(),
     placeholder,
   };
+  const valueText = () => summary() || placeholder();
   return (
     <Column
       style={props.style}
@@ -84,7 +105,8 @@ export function HeadlessMultiSelect(props: HeadlessMultiSelectProps): unknown {
     >
       <ButtonBase
         label={() => strOf(props.label) || summary() || placeholder()}
-        role="combobox"
+        valueText={valueText}
+        role="popupbutton"
         accessExpanded={openCtrl.read}
         disabled={props.disabled}
         style={props.triggerStyle}
@@ -99,7 +121,7 @@ export function HeadlessMultiSelect(props: HeadlessMultiSelectProps): unknown {
         )}
       </ButtonBase>
       <Show when={() => openCtrl.read() && options().length > 0}>
-        <Column role="listbox" label={props.label} style={props.listStyle}>
+        <Column role="listbox" style={props.listStyle}>
           <For each={() => options()} key={(opt) => opt}>
             {(opt: string) => {
               const selected = () => values().includes(opt);
