@@ -316,6 +316,34 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 				}
 			}
 			return false
+		case "dialog":
+			return deepOvrHasName(tt, "Open Dialog")
+		case "alert-dialog":
+			return deepOvrHasName(tt, "Trigger AlertDialog")
+		case "sheet":
+			return deepOvrHasName(tt, "Open Sheet")
+		case "drawer":
+			return deepOvrHasName(tt, "Right drawer")
+		case "popover":
+			return deepOvrHasName(tt, "Open Popover")
+		case "popconfirm":
+			return deepOvrHasName(tt, "Revoke token") || deepOvrHasName(tt, "Revoke token?")
+		case "hover-card":
+			return deepOvrHasName(tt, "Hover for profile card")
+		case "tooltip":
+			return deepOvrHasName(tt, "Hover me")
+		case "menu":
+			return deepOvrHasName(tt, "Draft")
+		case "menubar":
+			return deepOvrHasName(tt, "Edit")
+		case "dropdown-menu":
+			return deepOvrHasName(tt, "View options")
+		case "context-menu":
+			return deepOvrHasName(tt, "Brief.pdf")
+		case "split-button":
+			return deepOvrHasName(tt, "Deploy")
+		case "command-palette":
+			return deepOvrHasName(tt, "Open local CommandPalette")
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -376,6 +404,24 @@ func acceptStageHeight(component string) float32 {
 		return 320
 	case "filterable-collection":
 		return 320
+	case "dialog", "sheet", "drawer":
+		return 420
+	case "alert-dialog", "menubar":
+		return 360
+	case "popover":
+		return 360
+	case "popconfirm", "context-menu":
+		return 320
+	case "hover-card", "menu":
+		return 300
+	case "tooltip":
+		return 220
+	case "dropdown-menu":
+		return 380
+	case "split-button":
+		return 340
+	case "command-palette":
+		return 480
 	}
 	return 160
 }
@@ -7983,6 +8029,2062 @@ func (h *acceptHarness) deepFilterableCollection(theme string, dark bool) []deep
 	return out
 }
 
+// --- Wave 9 UIArc Overlays & Menus deep fixtures ---
+
+func deepOvrAccessByName(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	for _, a := range tt.AccessAll() {
+		if a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			return a
+		}
+	}
+	t.Errorf("missing access name %q; all=%+v", name, tt.AccessAll())
+	return ui.AccessInfo{}
+}
+
+func deepOvrTryAccessByName(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
+	for _, a := range tt.AccessAll() {
+		if a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			return a, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+func deepOvrAccessNthNameX(t *testing.T, tt *ui.Tester, name string, index int) ui.AccessInfo {
+	t.Helper()
+	var list []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Name == name && (a.Role == ui.RoleButton || a.Role == ui.RoleMenuButton) && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			list = append(list, a)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Bounds.X < list[j].Bounds.X })
+	if index < 0 || index >= len(list) {
+		t.Errorf("missing access name=%q index=%d (found %d); all=%+v", name, index, len(list), tt.AccessAll())
+		return ui.AccessInfo{}
+	}
+	return list[index]
+}
+
+func deepOvrAccessButtonByY(t *testing.T, tt *ui.Tester, name string, top bool) ui.AccessInfo {
+	t.Helper()
+	var list []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			list = append(list, a)
+		}
+	}
+	if len(list) == 0 {
+		t.Errorf("missing button name %q; all=%+v", name, tt.AccessAll())
+		return ui.AccessInfo{}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Bounds.Y == list[j].Bounds.Y {
+			return list[i].Bounds.X < list[j].Bounds.X
+		}
+		if top {
+			return list[i].Bounds.Y < list[j].Bounds.Y
+		}
+		return list[i].Bounds.Y > list[j].Bounds.Y
+	})
+	return list[0]
+}
+
+func deepOvrHasName(tt *ui.Tester, name string) bool {
+	for _, a := range tt.AccessAll() {
+		if a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			return true
+		}
+	}
+	for _, s := range tt.Texts() {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}
+
+func deepOvrWait(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) bool {
+	t.Helper()
+	deadline := time.Now().Add(2500 * time.Millisecond)
+	for {
+		tt.Frame()
+		if cond() {
+			return true
+		}
+		if ins != nil {
+			if err := ins.Err(); err != nil {
+				t.Errorf("waiting for %s: instance error: %v", what, err)
+				return false
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("timeout waiting for %s; texts=%q", what, tt.Texts())
+			return false
+		}
+		time.Sleep(3 * time.Millisecond)
+	}
+}
+
+func deepOvrWaitName(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, name, what string) bool {
+	return deepOvrWait(t, tt, ins, func() bool { return deepOvrHasName(tt, name) }, what)
+}
+
+func deepOvrWaitNoName(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, name, what string) bool {
+	return deepOvrWait(t, tt, ins, func() bool { return !deepOvrHasName(tt, name) }, what)
+}
+
+func deepOvrClickName(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	deepClickInfo(t, tt, deepOvrAccessByName(t, tt, name), name)
+}
+
+func deepOvrRunMotionDelayed(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, prefix string, trigger func(), pre time.Duration, visible func() bool, add func(string)) {
+	t.Helper()
+	trigger()
+	// The runtime's JS timers (headless hover delays) run on the wall clock
+	// while visualaccept.Step drives only the Tester's animation clock. Advance
+	// the simulated clock for the delay, wait for the JS timer without calling
+	// Frame (each Frame would step the animation by 16ms), then sample frames.
+	if pre > 0 {
+		tt.Advance(pre)
+	}
+	if visible != nil {
+		time.Sleep(pre + 60*time.Millisecond)
+	}
+	if ins != nil {
+		if err := ins.Err(); err != nil {
+			t.Errorf("waiting for %s: instance error: %v", prefix, err)
+			return
+		}
+	}
+	tt.Frame()
+	if visible != nil && !visible() {
+		t.Errorf("%s did not become visible before motion frames; texts=%q", prefix, tt.Texts())
+	}
+	add(visualaccept.MotionState(prefix, visualaccept.MotionTicks[0].Label))
+	for i := 1; i < len(visualaccept.MotionTicks); i++ {
+		visualaccept.Step(tt, visualaccept.MotionTicks[i].After-visualaccept.MotionTicks[i-1].After)
+		add(visualaccept.MotionState(prefix, visualaccept.MotionTicks[i].Label))
+	}
+}
+
+func (h *acceptHarness) deepDialog(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "dialog", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "dialog", theme, state)})
+	}
+	desc := "Collaborators receive read/write access to this project."
+	openDialog := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Dialog")
+		deepClickInfo(t, tt, tr, what)
+		deepOvrWaitName(t, tt, ins, desc, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleDialog}, "Invite collaborator"); ok {
+			t.Errorf("dialog default should be closed")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog hover")
+		settleAccept(tt)
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Dialog")
+		tt.MoveTo(tr.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Dialog"), "dialog trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Dialog"); !tr.Focused {
+			t.Errorf("dialog Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog open")
+		settleAccept(tt)
+		openDialog(ins, tt, "dialog open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Invite collaborator")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("dialog open role = %+v", dlg)
+		}
+		for _, name := range []string{"Cancel", "Send invite", "Close"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, name)
+		}
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Email address")
+		if field.Value != "olivia@uiarc.dev" {
+			t.Errorf("dialog Email address value = %q", field.Value)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog open hover close")
+		settleAccept(tt)
+		openDialog(ins, tt, "dialog open hover close")
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Close")
+		tt.MoveTo(tr.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-close")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog open pressed cancel")
+		settleAccept(tt)
+		openDialog(ins, tt, "dialog open pressed cancel")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel"), "dialog Cancel")
+		settleAccept(tt)
+		add(tt, "open-pressed-cancel")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog open field focus")
+		settleAccept(tt)
+		openDialog(ins, tt, "dialog open field focus")
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Email address")
+		deepClickInfo(t, tt, field, "dialog Email address")
+		settleAccept(tt)
+		if after := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Email address"); !after.Focused {
+			t.Errorf("dialog email focus failed: %+v", after)
+		}
+		add(tt, "open-field-focus")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Dialog")
+			deepClickInfo(t, tt, tr, "dialog open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("dialog open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Dialog") }, "dialog close motion")
+		settleAccept(tt)
+		openDialog(ins, tt, "dialog close motion open")
+		runAcceptMotion(tt, "close", func() {
+			tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel")
+			deepClickInfo(t, tt, tr, "dialog close motion Cancel")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("dialog close motion still animating")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleDialog}, "Invite collaborator"); ok {
+			t.Errorf("dialog close motion dialog still present")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepAlertDialog(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "alert-dialog", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "alert-dialog", theme, state)})
+	}
+	msg := "Archived workspaces become read-only for all members."
+	openAlert := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Trigger AlertDialog")
+		deepClickInfo(t, tt, tr, what)
+		deepOvrWaitName(t, tt, ins, msg, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleAlertDialog}, "Archive workspace?"); ok {
+			t.Errorf("alert default should be closed")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Trigger AlertDialog").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Trigger AlertDialog"), "alert trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Trigger AlertDialog"); !tr.Focused {
+			t.Errorf("alert Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert open")
+		settleAccept(tt)
+		openAlert(ins, tt, "alert open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleAlertDialog}, "Archive workspace?")
+		if dlg.Role != ui.RoleAlertDialog {
+			t.Errorf("alert open role = %+v", dlg)
+		}
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel")
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Archive")
+		if cancel := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel"); !cancel.Focused {
+			t.Errorf("alert destructive should focus Cancel: %+v", cancel)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert open focus confirm")
+		settleAccept(tt)
+		openAlert(ins, tt, "alert open focus confirm")
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		settleAccept(tt)
+		if confirm := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Archive"); !confirm.Focused {
+			t.Errorf("alert Tab confirm focus failed: %+v", confirm)
+		}
+		add(tt, "open-focus-confirm")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert open hover archive")
+		settleAccept(tt)
+		openAlert(ins, tt, "alert open hover archive")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Archive").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-archive")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert open pressed cancel")
+		settleAccept(tt)
+		openAlert(ins, tt, "alert open pressed cancel")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel"), "alert Cancel")
+		settleAccept(tt)
+		add(tt, "open-pressed-cancel")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Trigger AlertDialog"), "alert open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("alert open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Trigger AlertDialog") }, "alert close motion")
+		settleAccept(tt)
+		openAlert(ins, tt, "alert close motion open")
+		runAcceptMotion(tt, "close", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel"), "alert close motion Cancel")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("alert close motion still animating")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleAlertDialog}, "Archive workspace?"); ok {
+			t.Errorf("alert close motion dialog still present")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSheet(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "sheet", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "sheet", theme, state)})
+	}
+	desc := "Select artifacts to bundle for distribution."
+	openSheet := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Sheet"), what)
+		deepOvrWaitName(t, tt, ins, desc, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Sheet").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Sheet"), "sheet trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Sheet"); !tr.Focused {
+			t.Errorf("sheet Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet open")
+		settleAccept(tt)
+		openSheet(ins, tt, "sheet open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Export release bundle")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("sheet open role = %+v", dlg)
+		}
+		mac := deepA11y(t, tt, []ui.AccessRole{ui.RoleCheckBox}, "Include macOS universal binary")
+		wasm := deepA11y(t, tt, []ui.AccessRole{ui.RoleCheckBox}, "Include WebAssembly build")
+		if !mac.Checked || !wasm.Checked {
+			t.Errorf("sheet open checkboxes = mac:%v wasm:%v", mac.Checked, wasm.Checked)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet open hover close")
+		settleAccept(tt)
+		openSheet(ins, tt, "sheet open hover close")
+		tr := deepOvrAccessButtonByY(t, tt, "Close", true)
+		tt.MoveTo(tr.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-close")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet open pressed export")
+		settleAccept(tt)
+		openSheet(ins, tt, "sheet open pressed export")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Export"), "sheet Export")
+		settleAccept(tt)
+		add(tt, "open-pressed-export")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet checkbox toggle")
+		settleAccept(tt)
+		openSheet(ins, tt, "sheet checkbox toggle")
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleCheckBox}, "Include macOS universal binary"), "sheet mac checkbox")
+		settleAccept(tt)
+		if mac := deepA11y(t, tt, []ui.AccessRole{ui.RoleCheckBox}, "Include macOS universal binary"); mac.Checked {
+			t.Errorf("sheet mac checkbox should be unchecked: %+v", mac)
+		}
+		add(tt, "open-checkbox-toggled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Sheet"), "sheet open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("sheet open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Sheet") }, "sheet close motion")
+		settleAccept(tt)
+		openSheet(ins, tt, "sheet close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("sheet close motion still animating")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleDialog}, "Export release bundle"); ok {
+			t.Errorf("sheet close motion dialog still present")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDrawer(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "drawer", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "drawer", theme, state)})
+	}
+	desc := "Slide-over panel with SurfaceRaised contrast."
+	openDrawer := func(ins *mygotsx.Instance, tt *ui.Tester, trigger, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, trigger), what)
+		deepOvrWaitName(t, tt, ins, desc, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Right drawer").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Right drawer"), "drawer trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Right drawer"); !tr.Focused {
+			t.Errorf("drawer Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer right open")
+		settleAccept(tt)
+		openDrawer(ins, tt, "Right drawer", "drawer right open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Right drawer")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("drawer right open role = %+v", dlg)
+		}
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Done")
+		add(tt, "open-right")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer right hover done")
+		settleAccept(tt)
+		openDrawer(ins, tt, "Right drawer", "drawer right hover done")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Done").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-right-hover-done")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer right pressed done")
+		settleAccept(tt)
+		openDrawer(ins, tt, "Right drawer", "drawer right pressed done")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Done"), "drawer Done")
+		settleAccept(tt)
+		add(tt, "open-right-pressed-done")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Left drawer") }, "drawer left open")
+		settleAccept(tt)
+		openDrawer(ins, tt, "Left drawer", "drawer left open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Left drawer")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("drawer left open role = %+v", dlg)
+		}
+		add(tt, "open-left")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer open-right motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open-right", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Right drawer"), "drawer open-right motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("drawer open-right motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Right drawer") }, "drawer close-right motion")
+		settleAccept(tt)
+		openDrawer(ins, tt, "Right drawer", "drawer close-right motion open")
+		runAcceptMotion(tt, "close-right", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Done"), "drawer close-right motion Done")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("drawer close-right motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepPopover(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "popover", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "popover", theme, state)})
+	}
+	openPop := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Popover"), what)
+		deepOvrWaitName(t, tt, ins, "Quick limits", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Popover").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Popover"), "popover trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Popover"); !tr.Focused {
+			t.Errorf("popover Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover open")
+		settleAccept(tt)
+		openPop(ins, tt, "popover open")
+		if !deepHasText(tt, "Quick limits") {
+			t.Errorf("popover open missing Quick limits")
+		}
+		if sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting"); !sw.Checked {
+			t.Errorf("popover open Rate limiting unchecked: %+v", sw)
+		}
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Apply")
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover hover switch")
+		settleAccept(tt)
+		openPop(ins, tt, "popover hover switch")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-switch")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover toggle switch")
+		settleAccept(tt)
+		openPop(ins, tt, "popover toggle switch")
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting"), "popover Rate limiting")
+		settleAccept(tt)
+		if sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting"); sw.Checked {
+			t.Errorf("popover toggle switch should be off: %+v", sw)
+		}
+		add(tt, "open-toggle-switch")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover hover apply")
+		settleAccept(tt)
+		openPop(ins, tt, "popover hover apply")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Apply").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-apply")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open Popover"), "popover open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("popover open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover close motion")
+		settleAccept(tt)
+		openPop(ins, tt, "popover close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("popover close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepPopconfirm(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "popconfirm", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "popconfirm", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "popconfirm", theme, state)})
+	}
+	openPC := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke token"), what)
+		deepOvrWaitName(t, tt, ins, "Revoke token?", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke token").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke token"), "popconfirm trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke token"); !tr.Focused {
+			t.Errorf("popconfirm Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm open")
+		settleAccept(tt)
+		openPC(ins, tt, "popconfirm open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Revoke token?")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("popconfirm open role = %+v", dlg)
+		}
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel")
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke")
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm hover confirm")
+		settleAccept(tt)
+		openPC(ins, tt, "popconfirm hover confirm")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-confirm")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm focus confirm")
+		settleAccept(tt)
+		openPC(ins, tt, "popconfirm focus confirm")
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		settleAccept(tt)
+		if btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke"); !btn.Focused {
+			t.Errorf("popconfirm Tab confirm focus failed: %+v", btn)
+		}
+		add(tt, "open-focus-confirm")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "loading"))
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token?") }, "popconfirm loading")
+		settleAccept(tt)
+		for _, name := range []string{"Cancel", "Revoke"} {
+			if btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, name); !btn.Disabled {
+				t.Errorf("popconfirm loading %s should be disabled: %+v", name, btn)
+			}
+		}
+		add(tt, "open-loading")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke token"), "popconfirm open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("popconfirm open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm close motion")
+		settleAccept(tt)
+		openPC(ins, tt, "popconfirm close motion open")
+		runAcceptMotion(tt, "close", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel"), "popconfirm close motion Cancel")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("popconfirm close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepHoverCard(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "hover-card", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "hover-card", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "hover-card", theme, state)})
+	}
+	name := "Nathaniel Cole"
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card default")
+		settleAccept(tt)
+		if deepHasText(tt, name) {
+			t.Errorf("hover-card default card should be hidden")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card").Bounds.Center())
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card"), "hover-card trigger")
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card hover open")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card").Bounds.Center())
+		deepOvrWaitName(t, tt, ins, name, "hover-card hover open")
+		settleAccept(tt)
+		if !deepHasText(tt, "Staff UI Engineer · Platform") {
+			t.Errorf("hover-card hover open texts = %q", tt.Texts())
+		}
+		add(tt, "hover-open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card"); !tr.Focused {
+			t.Errorf("hover-card Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "open"))
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, name) }, "hover-card open")
+		settleAccept(tt)
+		grp := deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Hover for profile card")
+		if grp.Role != ui.RoleGroup {
+			t.Errorf("hover-card open role = %+v", grp)
+		}
+		for _, txt := range []string{
+			"Nathaniel Cole",
+			"Staff UI Engineer · Platform",
+			"Maintains TreeTable, TitleBar, and Oklab design tokens.",
+		} {
+			if !deepHasText(tt, txt) {
+				t.Errorf("hover-card open missing text %q; texts=%q", txt, tt.Texts())
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card"), "hover-card open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("hover-card open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover for profile card") }, "hover-card close motion")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card").Bounds.Center())
+		deepOvrWaitName(t, tt, ins, name, "hover-card close motion open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card"), "hover-card close motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("hover-card close motion still animating")
+		}
+		if deepHasText(tt, name) {
+			t.Errorf("hover-card close motion card still present")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTooltip(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tooltip", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tooltip", theme, state)})
+	}
+	hint := "Instant keyboard & pointer tooltip"
+	hoverTrigger := func(tt *ui.Tester) {
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover me").Bounds.Center())
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTooltip}, hint); ok || deepHasText(tt, hint) {
+			t.Errorf("tooltip default should be hidden")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip hover")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip open")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip open")
+		settleAccept(tt)
+		tip := deepA11y(t, tt, []ui.AccessRole{ui.RoleTooltip}, hint)
+		if tip.Role != ui.RoleTooltip {
+			t.Errorf("tooltip open role = %+v", tip)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover me"); !tr.Focused {
+			t.Errorf("tooltip Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip closed")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip closed open")
+		settleAccept(tt)
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		deepOvrWaitNoName(t, tt, ins, hint, "tooltip closed hide")
+		settleAccept(tt)
+		if !deepOvrWaitNoName(t, tt, ins, hint, "tooltip hidden") {
+			t.Errorf("tooltip closed still visible")
+		}
+		add(tt, "closed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip open motion")
+		settleAccept(tt)
+		deepOvrRunMotionDelayed(t, tt, ins, "open", func() { hoverTrigger(tt) }, 600*time.Millisecond, func() bool {
+			return deepOvrHasName(tt, hint)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tooltip open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Hover me") }, "tooltip close motion")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip close motion open")
+		settleAccept(tt)
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		deepOvrWaitNoName(t, tt, ins, hint, "tooltip close motion hide")
+		tt.Frame()
+		for i, tick := range visualaccept.MotionTicks {
+			if i > 0 {
+				visualaccept.Step(tt, tick.After-visualaccept.MotionTicks[i-1].After)
+			}
+			add(tt, visualaccept.MotionState("close", tick.Label))
+		}
+		if tt.Animating() {
+			t.Errorf("tooltip close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "menu", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "menu", theme, state)})
+	}
+	openMenu := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), what)
+		deepOvrWaitName(t, tt, ins, "Published", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu default")
+		settleAccept(tt)
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status")
+		if tr.Expanded {
+			t.Errorf("menu default trigger expanded: %+v", tr)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), "menu trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"); !tr.Focused {
+			t.Errorf("menu Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open")
+		settleAccept(tt)
+		openMenu(ins, tt, "menu open")
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"); !tr.Expanded {
+			t.Errorf("menu open trigger not expanded: %+v", tr)
+		}
+		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Set status")
+		if menu.Role != ui.RoleMenu {
+			t.Errorf("menu open role = %+v", menu)
+		}
+		for _, name := range []string{"Draft", "In review"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open hover item")
+		settleAccept(tt)
+		openMenu(ins, tt, "menu open hover item")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Published").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-item")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open keyboard down")
+		settleAccept(tt)
+		openMenu(ins, tt, "menu open keyboard down")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "In review"); !item.Focused {
+			t.Errorf("menu keyboard down did not focus In review: %+v", item)
+		}
+		add(tt, "open-keyboard-down")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu selected")
+		settleAccept(tt)
+		openMenu(ins, tt, "menu selected open")
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Published"), "menu Published")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleMenu}, "Set status"); ok {
+			t.Errorf("menu selected panel still open")
+		}
+		if !deepHasText(tt, "Published") {
+			t.Errorf("menu selected status = %q", tt.Texts())
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), "menu open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("menu open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu close motion")
+		settleAccept(tt)
+		openMenu(ins, tt, "menu close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("menu close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "menubar", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "menubar", theme, state)})
+	}
+	mountBar := func(what string) (*mygotsx.Instance, *ui.Tester) {
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Edit") && deepHasText(tt, "Format") }, what)
+		settleAccept(tt)
+		return ins, tt
+	}
+	openMenu := func(ins *mygotsx.Instance, tt *ui.Tester, name, item, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, name), what)
+		deepOvrWaitName(t, tt, ins, item, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := mountBar("menubar default")
+		bar := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuBar}, "Document")
+		if bar.Role != ui.RoleMenuBar {
+			t.Errorf("menubar default role = %+v", bar)
+		}
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit")
+		if tr.Expanded {
+			t.Errorf("menubar default Edit expanded: %+v", tr)
+		}
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Document title")
+		if field.Value != "Field notes" {
+			t.Errorf("menubar default title value = %q", field.Value)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar hover")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar pressed")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"), "menubar Edit")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar focus")
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"); !tr.Focused {
+			t.Errorf("menubar Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar open edit")
+		openMenu(ins, tt, "Edit", "Restore title", "menubar open edit")
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"); !tr.Expanded {
+			t.Errorf("menubar open edit not expanded: %+v", tr)
+		}
+		if menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Edit"); menu.Role != ui.RoleMenu {
+			t.Errorf("menubar open edit menu = %+v", menu)
+		}
+		for _, name := range []string{"Clear", "Restore title"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name)
+		}
+		add(tt, "open-edit")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar open edit hover")
+		openMenu(ins, tt, "Edit", "Restore title", "menubar open edit hover")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Restore title").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-edit-hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar open format")
+		openMenu(ins, tt, "Format", "Uppercase", "menubar open format")
+		if menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Format"); menu.Role != ui.RoleMenu {
+			t.Errorf("menubar open format menu = %+v", menu)
+		}
+		add(tt, "open-format")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar after clear")
+		openMenu(ins, tt, "Edit", "Restore title", "menubar after clear open")
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Clear"), "menubar Clear")
+		settleAccept(tt)
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Document title")
+		if field.Value != "" {
+			t.Errorf("menubar after clear title value = %q", field.Value)
+		}
+		add(tt, "after-clear")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar open motion")
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"), "menubar open motion Edit")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("menubar open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := mountBar("menubar close motion")
+		openMenu(ins, tt, "Edit", "Restore title", "menubar close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("menubar close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDropdownMenu(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "dropdown-menu", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "dropdown-menu", theme, state)})
+	}
+	openDD := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"), what)
+		deepOvrWaitName(t, tt, ins, "Show line numbers", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"), "dropdown trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"); !tr.Focused {
+			t.Errorf("dropdown Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown open")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown open")
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"); !tr.Expanded {
+			t.Errorf("dropdown open trigger not expanded: %+v", tr)
+		}
+		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "View options")
+		if menu.Role != ui.RoleMenu {
+			t.Errorf("dropdown open role = %+v", menu)
+		}
+		for _, name := range []string{"Show line numbers", "Compact", "Regular", "Relaxed", "Export as"} {
+			deepOvrAccessByName(t, tt, name)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown hover item")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown hover item open")
+		tt.MoveTo(deepOvrAccessByName(t, tt, "Regular").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-item")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown keyboard down")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown keyboard down open")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemRadio, ui.RoleMenuItem}, "Compact"); !item.Focused {
+			t.Errorf("dropdown keyboard down did not focus Compact: %+v", item)
+		}
+		add(tt, "open-keyboard-down")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown checked-off")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown checked-off open")
+		deepClickInfo(t, tt, deepOvrAccessByName(t, tt, "Show line numbers"), "dropdown Show line numbers")
+		settleAccept(tt)
+		if !deepOvrHasName(tt, "Show line numbers") {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"), "dropdown reopen")
+			deepOvrWaitName(t, tt, ins, "Show line numbers", "dropdown reopened")
+			settleAccept(tt)
+		}
+		item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemCheckBox, ui.RoleMenuItem, ui.RoleCheckBox}, "Show line numbers")
+		if item.Checked {
+			t.Errorf("dropdown checked-off item still checked: %+v", item)
+		}
+		add(tt, "checked-off")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown radio-compact")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown radio open")
+		deepClickInfo(t, tt, deepOvrAccessByName(t, tt, "Compact"), "dropdown Compact")
+		settleAccept(tt)
+		if !deepOvrHasName(tt, "Show line numbers") {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"), "dropdown reopen radio")
+			deepOvrWaitName(t, tt, ins, "Show line numbers", "dropdown reopened radio")
+			settleAccept(tt)
+		}
+		item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemRadio, ui.RoleMenuItem, ui.RoleRadio}, "Compact")
+		if !item.Checked {
+			t.Errorf("dropdown radio Compact not checked: %+v", item)
+		}
+		if regular := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemRadio, ui.RoleMenuItem, ui.RoleRadio}, "Regular"); regular.Checked {
+			t.Errorf("dropdown radio Regular should be unchecked: %+v", regular)
+		}
+		add(tt, "radio-compact")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown submenu")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown submenu open")
+		// The reference demo opens the "Export as" submenu here. Our dropdown
+		// cannot mount an ArcMenuEntry.submenu yet (it crashes at render), so the
+		// fixture keeps the row and captures its hover state; the baseline
+		// comparison reports the missing submenu panel.
+		tt.MoveTo(deepOvrAccessByName(t, tt, "Export as").Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "open-submenu")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "View options"), "dropdown open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("dropdown open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown close motion")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("dropdown close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepContextMenu(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "context-menu", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "context-menu", theme, state)})
+	}
+	rightClickTarget := func(ins *mygotsx.Instance, tt *ui.Tester, target, what string) {
+		if err := tt.RightClick(target); err != nil {
+			t.Errorf("context right click %s: %v", what, err)
+		}
+		deepOvrWaitName(t, tt, ins, "Duplicate", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context default")
+		settleAccept(tt)
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf")
+		if tr.Expanded {
+			t.Errorf("context default target expanded: %+v", tr)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf"), "context target")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf"); !tr.Focused {
+			t.Errorf("context Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context open")
+		settleAccept(tt)
+		rightClickTarget(ins, tt, "Brief.pdf", "context open")
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf"); !tr.Expanded {
+			t.Errorf("context open target not expanded: %+v", tr)
+		}
+		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Brief.pdf")
+		if menu.Role != ui.RoleMenu {
+			t.Errorf("context open menu role = %+v", menu)
+		}
+		for _, name := range []string{"Duplicate", "Restore original"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context hover item")
+		settleAccept(tt)
+		rightClickTarget(ins, tt, "Brief.pdf", "context hover item open")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Restore original").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-item")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context keyboard down")
+		settleAccept(tt)
+		rightClickTarget(ins, tt, "Brief.pdf", "context keyboard down open")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Restore original"); !item.Focused {
+			t.Errorf("context keyboard down did not focus Restore original: %+v", item)
+		}
+		add(tt, "open-keyboard-down")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context selected")
+		settleAccept(tt)
+		rightClickTarget(ins, tt, "Brief.pdf", "context selected open")
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Duplicate"), "context Duplicate")
+		deepOvrWaitName(t, tt, ins, "Brief copy.pdf", "context duplicate name")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleMenu}, "Brief.pdf"); ok {
+			t.Errorf("context selected menu still open")
+		}
+		add(tt, "selected-duplicate")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			if err := tt.RightClick("Brief.pdf"); err != nil {
+				t.Errorf("context open motion right click: %v", err)
+			}
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("context open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context close motion")
+		settleAccept(tt)
+		rightClickTarget(ins, tt, "Brief.pdf", "context close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("context close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSplitButton(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "split-button", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "split-button", theme, state)})
+	}
+	openSplit := func(ins *mygotsx.Instance, tt *ui.Tester, arrowIndex int, item, what string) {
+		arrow := deepOvrAccessNthNameX(t, tt, "More options", arrowIndex)
+		deepClickInfo(t, tt, arrow, what)
+		deepOvrWaitName(t, tt, ins, item, what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") && deepOvrHasName(tt, "Export") }, "split default")
+		settleAccept(tt)
+		if grp := deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Deploy"); grp.Role != ui.RoleGroup {
+			t.Errorf("split default group role = %+v", grp)
+		}
+		arrow := deepOvrAccessNthNameX(t, tt, "More options", 0)
+		if arrow.Role != ui.RoleMenuButton {
+			t.Errorf("split arrow role = %+v, want RoleMenuButton", arrow)
+		}
+		if arrow.Expanded {
+			t.Errorf("split default arrow expanded: %+v", arrow)
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "More options"); ok {
+			t.Errorf("split arrow should be RoleMenuButton, not RoleButton")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split hover primary")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Deploy").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover-primary")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split pressed primary")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Deploy"), "split Deploy")
+		settleAccept(tt)
+		add(tt, "pressed-primary")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Deploy"); !tr.Focused {
+			t.Errorf("split Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Export") }, "split hover secondary")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Export").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover-secondary")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split open primary")
+		settleAccept(tt)
+		openSplit(ins, tt, 0, "Deploy to Staging", "split open primary")
+		arrow := deepOvrAccessNthNameX(t, tt, "More options", 0)
+		if !arrow.Expanded {
+			t.Errorf("split open primary arrow not expanded: %+v", arrow)
+		}
+		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "More options")
+		if menu.Role != ui.RoleMenu {
+			t.Errorf("split open primary menu role = %+v", menu)
+		}
+		for _, name := range []string{"Deploy to Staging", "Dry run"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name)
+		}
+		add(tt, "open-primary")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split open hover item")
+		settleAccept(tt)
+		openSplit(ins, tt, 0, "Deploy to Staging", "split open hover item open")
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Dry run").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "open-hover-item")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Export") }, "split open secondary")
+		settleAccept(tt)
+		openSplit(ins, tt, 1, "Export JSON", "split open secondary")
+		arrow := deepOvrAccessNthNameX(t, tt, "More options", 1)
+		if !arrow.Expanded {
+			t.Errorf("split open secondary arrow not expanded: %+v", arrow)
+		}
+		for _, name := range []string{"Export JSON", "Export Parquet"} {
+			deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name)
+		}
+		add(tt, "open-secondary")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			arrow := deepOvrAccessNthNameX(t, tt, "More options", 0)
+			deepClickInfo(t, tt, arrow, "split open motion arrow")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("split open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") }, "split close motion")
+		settleAccept(tt)
+		openSplit(ins, tt, 0, "Deploy to Staging", "split close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("split close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCommandPalette(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "command-palette", "dark": dark}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "command-palette", theme, state)})
+	}
+	openPalette := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open local CommandPalette"), what)
+		deepOvrWaitName(t, tt, ins, "Deploy release", what)
+		settleAccept(tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette hover")
+		settleAccept(tt)
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open local CommandPalette").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open local CommandPalette"), "palette trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open local CommandPalette"); !tr.Focused {
+			t.Errorf("palette Tab focus failed: %+v", tr)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette open")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette open")
+		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Command palette")
+		if dlg.Role != ui.RoleDialog {
+			t.Errorf("palette open role = %+v", dlg)
+		}
+		inp := deepA11y(t, tt, []ui.AccessRole{ui.RoleComboBox}, "Command palette")
+		if inp.Role != ui.RoleComboBox {
+			t.Errorf("palette input role = %+v, want RoleComboBox", inp)
+		}
+		for _, name := range []string{"Deploy release", "Invite teammate", "Toggle theme"} {
+			if !deepOvrHasName(tt, name) {
+				t.Errorf("palette open missing %q", name)
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette keyboard down")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette keyboard down open")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		if opt := deepA11y(t, tt, []ui.AccessRole{ui.RoleOption, ui.RoleListItem, ui.RoleButton}, "Invite teammate"); !opt.Selected {
+			t.Errorf("palette keyboard down Invite teammate = %+v", opt)
+		}
+		add(tt, "open-keyboard-down")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette filtered")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette filtered open")
+		tt.Type("deploy")
+		deepOvrWaitNoName(t, tt, ins, "Invite teammate", "palette filtered query")
+		settleAccept(tt)
+		if !deepOvrHasName(tt, "Deploy release") {
+			t.Errorf("palette filtered missing Deploy release")
+		}
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette empty")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette empty open")
+		tt.Type("zzz")
+		deepOvrWaitName(t, tt, ins, "No results", "palette empty state")
+		settleAccept(tt)
+		if !deepHasText(tt, "Try a different search or clear the query.") {
+			t.Errorf("palette empty helper text missing; texts=%q", tt.Texts())
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette cleared")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette cleared open")
+		tt.Type("deploy")
+		deepOvrWaitNoName(t, tt, ins, "Invite teammate", "palette cleared query")
+		deepOvrWaitName(t, tt, ins, "Clear search", "palette clear button")
+		deepClickInfo(t, tt, deepOvrAccessByName(t, tt, "Clear search"), "palette Clear search")
+		deepOvrWaitName(t, tt, ins, "Invite teammate", "palette cleared restored")
+		settleAccept(tt)
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette selected")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette selected open")
+		deepClickInfo(t, tt, deepOvrAccessByName(t, tt, "Deploy release"), "palette Deploy release")
+		deepOvrWaitNoName(t, tt, ins, "Deploy release", "palette selected closed")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleDialog}, "Command palette"); ok {
+			t.Errorf("palette selected dialog still open")
+		}
+		add(tt, "selected-closed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette open motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "open", func() {
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Open local CommandPalette"), "palette open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("palette open motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open local CommandPalette") }, "palette close motion")
+		settleAccept(tt)
+		openPalette(ins, tt, "palette close motion open")
+		runAcceptMotion(tt, "close", func() { tt.Key(0, ui.KeyEscape) }, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("palette close motion still animating")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -7993,6 +10095,8 @@ var deepSupportedComponents = []string{
 	"select", "multi-select", "listbox", "combobox", "autocomplete", "tag-input",
 	"calendar", "range-calendar", "date-picker", "date-range-picker", "time-picker", "color-picker", "color-well",
 	"tree-table", "data-table", "virtual-list", "tree-view", "reorderable-list", "filter-toolbar", "filterable-collection",
+	"dialog", "alert-dialog", "sheet", "drawer", "popover", "popconfirm", "hover-card", "tooltip",
+	"menu", "menubar", "dropdown-menu", "context-menu", "split-button", "command-palette",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -8139,6 +10243,34 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepFilterToolbar(theme, dark)
 			case "filterable-collection":
 				themeCaptures = h.deepFilterableCollection(theme, dark)
+			case "dialog":
+				themeCaptures = h.deepDialog(theme, dark)
+			case "alert-dialog":
+				themeCaptures = h.deepAlertDialog(theme, dark)
+			case "sheet":
+				themeCaptures = h.deepSheet(theme, dark)
+			case "drawer":
+				themeCaptures = h.deepDrawer(theme, dark)
+			case "popover":
+				themeCaptures = h.deepPopover(theme, dark)
+			case "popconfirm":
+				themeCaptures = h.deepPopconfirm(theme, dark)
+			case "hover-card":
+				themeCaptures = h.deepHoverCard(theme, dark)
+			case "tooltip":
+				themeCaptures = h.deepTooltip(theme, dark)
+			case "menu":
+				themeCaptures = h.deepMenu(theme, dark)
+			case "menubar":
+				themeCaptures = h.deepMenubar(theme, dark)
+			case "dropdown-menu":
+				themeCaptures = h.deepDropdownMenu(theme, dark)
+			case "context-menu":
+				themeCaptures = h.deepContextMenu(theme, dark)
+			case "split-button":
+				themeCaptures = h.deepSplitButton(theme, dark)
+			case "command-palette":
+				themeCaptures = h.deepCommandPalette(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -8426,6 +10558,75 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "disabled"}, {"default", "selected"}, {"default", "filtered"},
 				{"default", "empty"},
 			},
+			"dialog": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-close"}, {"open", "open-pressed-cancel"},
+				{"open", "open-field-focus"},
+			},
+			"alert-dialog": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-focus-confirm"}, {"open", "open-hover-archive"},
+				{"open", "open-pressed-cancel"},
+			},
+			"sheet": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-close"}, {"open", "open-pressed-export"},
+				{"open", "open-checkbox-toggled"},
+			},
+			"drawer": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open-right"}, {"open-right", "open-right-hover-done"},
+				{"open-right", "open-right-pressed-done"}, {"open-right", "open-left"},
+			},
+			"popover": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-switch"}, {"open", "open-toggle-switch"},
+				{"open", "open-hover-apply"},
+			},
+			"popconfirm": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-confirm"}, {"open", "open-focus-confirm"},
+				{"open", "open-loading"},
+			},
+			"hover-card": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "hover-open"}, {"default", "open"}, {"hover", "hover-open"},
+			},
+			"tooltip": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "open"},
+				{"hover", "open"},
+			},
+			"menu": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-item"}, {"open", "open-keyboard-down"},
+				{"default", "selected"},
+			},
+			"menubar": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open-edit"}, {"open-edit", "open-edit-hover"}, {"default", "open-format"},
+				{"default", "after-clear"},
+			},
+			"dropdown-menu": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-item"}, {"open", "open-keyboard-down"},
+				{"open", "open-submenu"}, {"open", "checked-off"}, {"open", "radio-compact"},
+			},
+			"context-menu": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-item"}, {"open", "open-keyboard-down"},
+				{"default", "selected-duplicate"},
+			},
+			"split-button": {
+				{"default", "hover-primary"}, {"default", "pressed-primary"},
+				{"default", "focus-visible"}, {"default", "hover-secondary"},
+				{"default", "open-primary"}, {"open-primary", "open-hover-item"},
+				{"default", "open-secondary"}, {"open-primary", "open-secondary"},
+			},
+			"command-palette": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-keyboard-down"}, {"open", "filtered"},
+				{"open", "empty"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
@@ -8483,6 +10684,20 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"reorderable-list":      {{prefix: "reorder", animate: true}},
 			"filter-toolbar":        {{prefix: "open", animate: true}, {prefix: "remove", animate: true}},
 			"filterable-collection": {{prefix: "filter", animate: true}, {prefix: "select", animate: true}},
+			"dialog":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"alert-dialog":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"sheet":                 {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"drawer":                {{prefix: "open-right", animate: true}, {prefix: "close-right", animate: true}},
+			"popover":               {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"popconfirm":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"hover-card":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tooltip":               {{prefix: "open", animate: true}, {prefix: "close", animate: false}},
+			"menu":                  {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"menubar":               {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"dropdown-menu":         {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"context-menu":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"split-button":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"command-palette":       {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
