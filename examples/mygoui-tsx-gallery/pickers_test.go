@@ -72,12 +72,12 @@ func TestComponentLabPickerPages(t *testing.T) {
 	t.Run("time-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "time-picker")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 09:30:00 (12h, seconds)") }, "time-picker mount")
-		clickRole(t, tt, ins, ui.RoleGroup, "Hours")
+		clickRole(t, tt, ins, ui.RoleStepper, "Meeting time hours")
 		tt.Key(0, ui.KeyUp)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 10:30:00 (12h, seconds)") }, "time-picker hour up")
-		clickRole(t, tt, ins, ui.RoleGroup, "Period")
+		clickRole(t, tt, ins, ui.RoleStepper, "Meeting time AM/PM")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 22:30:00 (12h, seconds)") }, "time-picker period toggle")
-		clickRole(t, tt, ins, ui.RoleGroup, "Minutes")
+		clickRole(t, tt, ins, ui.RoleStepper, "Meeting time minutes")
 		tt.Key(0, ui.KeyPageUp)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("time-picker: 22:35:00 (12h, seconds)") }, "time-picker pageup")
 		closeLabPage(t, ins, tt)
@@ -231,7 +231,7 @@ func TestComponentLabUIArcPickerPages(t *testing.T) {
 		}, "uiarc date-range-picker mount")
 		clickRole(t, tt, ins, ui.RolePopUpButton, "Reporting window")
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026\u2009–\u2009January 2027")
 			return ok
 		}, "uiarc date-range-picker open")
 		saveGalleryPng(t, tt, "uiarc-date-range-picker-open-light.png")
@@ -241,7 +241,7 @@ func TestComponentLabUIArcPickerPages(t *testing.T) {
 	t.Run("uiarc-time-picker", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc-time-picker")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("10:30") }, "uiarc time-picker mount")
-		clickRole(t, tt, ins, ui.RoleGroup, "Hours")
+		clickRole(t, tt, ins, ui.RoleStepper, "Publish time hours")
 		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("09:30") }, "uiarc time-picker hour down")
 		closeLabPage(t, ins, tt)
@@ -329,12 +329,12 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 		}, "range picker mount")
 		clickRole(t, tt, ins, ui.RolePopUpButton, "Reporting window")
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026\u2009–\u2009January 2027")
 			return ok
 		}, "range picker open")
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		cal, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+		cal, ok := tt.AccessByRole(ui.RoleGroup, "December 2026\u2009–\u2009January 2027")
 		if !ok {
 			t.Fatalf("range calendar missing; all=%v", tt.AccessAll())
 		}
@@ -367,7 +367,7 @@ func TestPickerReferenceGeometryAndOverlay(t *testing.T) {
 			t.Fatalf("click preset: %v", err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026 – January 2027")
+			_, ok := tt.AccessByRole(ui.RoleGroup, "December 2026\u2009–\u2009January 2027")
 			return !ok
 		}, "preset closes popup")
 		closeLabPage(t, ins, tt)

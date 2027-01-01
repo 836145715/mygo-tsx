@@ -3716,6 +3716,13 @@ export interface PickerTriggerContext {
   /** Resolved field description text. */
   description?: () => string;
 }
+
+export interface DateRangePickerTriggerContext extends PickerTriggerContext {
+  /** Toggle the popup (reference Popup Trigger click). */
+  toggle: () => void;
+  /** Anchor ref attached to the trigger button. */
+  triggerRef: RefObject;
+}
 export const PICKER_POPUP_MOTION: OverlayMotionSpec;
 
 export interface HeadlessDatePickerProps {
@@ -3798,9 +3805,11 @@ export interface HeadlessDateRangePickerProps {
   footerDaysStyle?: StyleSpec | (() => StyleSpec);
   presetStyle?: StyleSpec | (() => StyleSpec);
   presetRailStyle?: StyleSpec | (() => StyleSpec);
+  subheadingStyle?: CalendarStyle;
+  rangeBandStyle?: (day: CalendarDate, state: CalendarDayState) => StyleSpec;
   showFooter?: boolean;
   showPresets?: boolean;
-  triggerRender?: (ctx: PickerTriggerContext) => unknown;
+  triggerRender?: (ctx: DateRangePickerTriggerContext) => unknown;
   panelLabel?: string;
   months?: Reactive<number>;
   defaultMonths?: number;
@@ -3808,6 +3817,7 @@ export interface HeadlessDateRangePickerProps {
   dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
   dayMotion?: AnimationSpec;
   browse?: boolean;
+  showHeader?: boolean;
   showToday?: boolean;
   role?: string;
   headerLayout?: "uiarc" | "centered";

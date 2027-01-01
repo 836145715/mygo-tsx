@@ -1,4 +1,4 @@
-// Shared UIArc token skins for the picker family (calendar, date/range
+// UIArc token skins for the picker family (calendar, date/range
 // pickers, time picker, color picker/well). Kept out of the public barrel.
 
 import type { AnimationSpec, DrawLayer, StyleSpec } from "@mygo-tsx/core";
@@ -422,100 +422,62 @@ export function uiarcFooterDaysStyle(t: Tokens): StyleSpec {
 // ---------------------------------------------------------------------------
 // Time picker (reference MyGo TimeInput shell)
 
-export function uiarcTimePickerSkin(t: ThemeGetter, reduce: ReduceGetter) {
-  const motion = () => inputMotion(reduce());
+export function uiarcTimePickerSkin(
+  t: ThemeGetter,
+  reduce: ReduceGetter,
+  invalid = false
+) {
+  // Root border color follows the segment focus with a slightly longer
+  // standard-ease transition so intermediate focus frames are observable.
+  const motion = (): AnimationSpec =>
+    reduce()
+      ? { duration: -1, colors: true }
+      : { duration: 220, easing: [0.22, 1, 0.36, 1], colors: true };
+  const segment = (tk: Tokens): StyleSpec => ({
+    px: 2,
+    py: 0,
+    radius: 4,
+    bg: "#00000000",
+    fg: tk.foreground,
+    focused: { bg: tk.foreground, fg: tk.background },
+  });
   return {
-    style: (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      alignSelf: "start",
-      h: 44,
-      minH: 44,
-      px: 12,
-      py: 0,
-      gap: 0,
-      radius: 18,
-      borderWidth: 1,
-      borderColor: t().borderStrong,
-      bg: t().surface,
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontFeatures: "tnum",
-      cursor: "text",
-      hover: { borderColor: t().foreground },
-      focused: { borderColor: t().foreground },
-      invalid: { borderColor: t().danger },
-      disabled: { opacity: 0.5, bg: t().surfaceMuted, cursor: "default" },
-      animate: motion(),
-    }),
-    rowStyle: (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 0,
-    }),
-    segmentStyle: (): StyleSpec => ({
-      direction: "vertical",
-      align: "center",
-      gap: 0,
-      w: "fit",
-      shrink: 0,
-    }),
-    valueStyle: (): StyleSpec => ({
-      w: "fit",
-      h: 28,
-      minH: 28,
-      px: 2,
-      py: 0,
-      radius: 4,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontFeatures: "tnum",
-      cursor: "default",
-      focused: { bg: t().foreground, fg: t().background },
-      animate: motion(),
-    }),
-    periodStyle: (): StyleSpec => ({
-      w: "fit",
-      h: 28,
-      minH: 28,
-      px: 2,
-      py: 0,
-      radius: 4,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().foreground,
-      fontSize: TypeScale.sm,
-      fontFeatures: "tnum",
-      cursor: "pointer",
-      focused: { bg: t().foreground, fg: t().background },
-      animate: motion(),
-    }),
-    buttonStyle: (): StyleSpec => ({
-      w: 0,
-      h: 0,
-      minW: 0,
-      minH: 0,
-      px: 0,
-      py: 0,
-      opacity: 0,
-      borderWidth: 0,
-      bg: "#00000000",
-      fg: t().textMuted,
-      shrink: 0,
-      overflow: "clip",
-      disabled: { opacity: 0, cursor: "default" },
-    }),
+    style: (): StyleSpec => {
+      const tk = t();
+      return {
+        direction: "horizontal",
+        align: "center",
+        alignSelf: "start",
+        minH: 44,
+        px: 12,
+        py: 0,
+        gap: 0,
+        radius: 18,
+        borderWidth: 1,
+        borderColor: invalid ? tk.danger : tk.borderStrong,
+        bg: tk.surface,
+        fg: tk.foreground,
+        placeholderColor: tk.textMuted,
+        hover: { borderColor: invalid ? tk.danger : tk.foreground },
+        focused: { borderColor: invalid ? tk.danger : tk.foreground },
+        focusWithin: { borderColor: invalid ? tk.danger : tk.foreground },
+        invalid: { borderColor: tk.danger },
+        disabled: { opacity: 0.5, bg: tk.surfaceMuted, cursor: "default" },
+        animate: motion(),
+      };
+    },
+    rowStyle: (): StyleSpec => ({}),
+    segmentStyle: (): StyleSpec => ({}),
+    valueStyle: (): StyleSpec => segment(t()),
+    periodStyle: (): StyleSpec => segment(t()),
+    buttonStyle: (): StyleSpec => ({}),
     separatorStyle: (): StyleSpec => ({
       fg: t().textMuted,
-      fontSize: TypeScale.sm,
       px: 1,
-      noWrap: true,
+      py: 0,
     }),
     valueTextStyle: (): StyleSpec => ({
       noWrap: true,
-      fontSize: TypeScale.sm,
     }),
   };
 }
