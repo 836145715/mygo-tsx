@@ -51,13 +51,11 @@ export function useRangeCalendar(
   };
   const anchor = signal("");
   const hover = signal("");
-  const baseRange = signal<DateRangeValue>({ start: "", end: "" });
 
   const escape = (): boolean => {
     if (anchor.peek() !== "") {
       anchor.set("");
       hover.set("");
-      valueCtrl.sync(baseRange.peek());
       return true;
     }
     if (props.onEscape) props.onEscape();
@@ -89,18 +87,17 @@ export function useRangeCalendar(
   const select = (value: string): void => {
     if (model.isDayDisabled(value)) return;
     if (anchor.peek() === "") {
-      baseRange.set(normalizeDateRange(valueCtrl.read()));
+      // Reference previews the span from the first pick without committing
+      // the range value until the second pick.
       anchor.set(value);
       hover.set(value);
       model.setCursor(value, false, false);
-      valueCtrl.sync({ start: value, end: "" });
       return;
     }
     const pending = anchor.peek();
     const next = normalizeDateRange({ start: pending, end: value });
     anchor.set("");
     hover.set("");
-    model.setCursor(next.start, true, false);
     valueCtrl.sync(next);
   };
 

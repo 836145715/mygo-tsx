@@ -16,7 +16,7 @@ export default defineControlPage({
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: "Selected date; commits and closes on selection." },
     { name: "open / defaultOpen / onOpenChange", type: "Reactive<boolean> / boolean / callback", defaultValue: "false", description: "Popup visibility state." },
-    { name: "placeholder / format", type: "Reactive<string> / formatter", defaultValue: '"Select date"', description: "Trigger text and display formatter." },
+    { name: "placeholder / format", type: "Reactive<string> / formatter", defaultValue: '"Pick a date" / "M/D/YYYY"', description: "Trigger text and display formatter." },
     { name: "min / max / disabledDates", type: "same as Calendar", defaultValue: "—", description: "Disabled date constraints." },
   ],
   keyboard: [

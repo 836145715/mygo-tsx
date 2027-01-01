@@ -18,14 +18,14 @@ export default defineControlPage({
     { name: "value", type: "Reactive<DateRangeValue>", defaultValue: "uncontrolled", description: 'Range endpoints { start, end } as "YYYY-MM-DD"; empty string is pending/unset.' },
     { name: "defaultValue", type: "DateRangeValue", defaultValue: "{ start: '', end: '' }", description: "Initial range for uncontrolled usage." },
     { name: "min / max / disabledDates", type: "same as Calendar", defaultValue: "—", description: "Bounds and disabled dates shared with the single calendar." },
-    { name: "onChange", type: "(range) => void", defaultValue: "—", description: "Fires on both start and completed range; reversed clicks are sorted." },
+    { name: "onChange", type: "(range) => void", defaultValue: "—", description: "Fires when the range completes; the first pick previews a pending span; reversed clicks are sorted." },
   ],
   keyboard: [
     { keys: "Arrow keys / PageUp / PageDown / Home / End", description: "Move focus across days, months, years and weeks." },
     { keys: "Enter / Space", description: "Set the range start, then complete the range on the second activation." },
     { keys: "Escape", description: "Reported through onEscape and consumed." },
   ],
-  accessibility: "Range endpoints report aria-selected; interior days are styled in range. The grid keeps the same roles, labels and disabled semantics as Calendar.",
+  accessibility: "Range endpoints expose checked button state; interior days are styled in range. Days use the same labels and disabled semantics as Calendar.",
   related: ["Calendar", "Date range picker", "Range calendar (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

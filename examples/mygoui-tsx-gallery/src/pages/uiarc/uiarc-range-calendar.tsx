@@ -30,14 +30,14 @@ export default defineControlPage({
     { name: "value / defaultValue", type: "Reactive<DateRangeValue>", defaultValue: "uncontrolled", description: "Start/end endpoints; third activation starts a new range." },
     { name: "min / max / disabledDates", type: "Reactive<string> / Reactive<string[]>", defaultValue: "—", description: "Disabled bounds and date list." },
     { name: "label / defaultMonth", type: "Reactive<string> / string", defaultValue: '"Calendar"', description: "Accessible label and initial visible month." },
-    { name: "onChange / onEscape", type: "callbacks", defaultValue: "—", description: "Range updates and Escape handling." },
+    { name: "onChange / onEscape", type: "callbacks", defaultValue: "—", description: "Range updates on completion; first pick previews; Escape handling." },
   ],
   keyboard: [
     { keys: "Arrow keys / PageUp / PageDown", description: "Move focus across days and months." },
     { keys: "Enter / Space", description: "Pick range start then end." },
     { keys: "Escape", description: "Consumed and reported through onEscape." },
   ],
-  accessibility: "Endpoints expose selected state; in-range days get the accent-subtle token fill. Same grid/cell roles as Calendar.",
+  accessibility: "Endpoints expose checked button state; in-range days get the accent-subtle token fill. Days use the same labels and disabled semantics as Calendar.",
   related: ["Calendar", "Date range picker", "Range calendar (Headless)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

@@ -27,7 +27,9 @@ import {
   addMonths,
   dateParts,
   daysInMonth,
+  formatDateLabel,
   formatDateLong,
+  formatDateUs,
   isDateDisabled,
   isInDateRange,
   monthGrid,
@@ -101,6 +103,8 @@ function dispatchClick(node) {
   assert.deepEqual(weekdayLabels(0), ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]);
   assert.deepEqual(weekdayLabels(1), ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]);
   assert.equal(formatDateLong("2026-12-30"), "Wednesday, December 30, 2026");
+  assert.equal(formatDateLabel("2026-12-30"), "December 30, 2026");
+  assert.equal(formatDateUs("2026-12-30"), "12/30/2026");
   assert.ok(isDateDisabled("2026-12-10", { disabledDates: ["2026-12-10"] }));
   assert.ok(isDateDisabled("2026-12-01", { min: "2026-12-05" }));
   assert.ok(isDateDisabled("2026-12-20", { max: "2026-12-15" }));
@@ -148,7 +152,7 @@ function dispatchClick(node) {
 }
 
 // ---------------------------------------------------------------------------
-// HeadlessCalendar: selected state, arrow navigation consuming keys and focus
+// HeadlessCalendar: selected state, cursor navigation, roles/labels/checked
 {
   reset();
   const value = signal("2026-12-15");
@@ -164,46 +168,63 @@ function dispatchClick(node) {
   }
   __mountComponent(App);
   assert.equal(errors.length, 0);
-  const day15 = created("Box", (o) => o.props.label === formatDateLong("2026-12-15"));
-  const day16 = created("Box", (o) => o.props.label === formatDateLong("2026-12-16"));
-  assert.ok(day15 && day16, "calendar day cells mounted");
-  assert.equal(day15.props.accessSelected, true);
-  assert.equal(day16.props.accessSelected, false);
-  assert.equal(day15.props.role, "cell");
+  const day15 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-15"));
+  const day16 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-16"));
+  assert.ok(day15 && day16, "calendar day buttons mounted");
+  assert.equal(day15.props.checked, true);
+  assert.equal(day16.props.checked, false);
+  assert.equal(day15.props.role, "button");
+  assert.equal(day15.props.accessSelected, undefined, "days use checked, not accessSelected");
   const consumedRight = dispatchKey(day15, "right");
   assert.equal(consumedRight, true, "arrow key is consumed");
-  assert.ok(
-    focusCalls.some((c) => c.id === day16.id),
-    "arrow right moves focus with ref.focus()"
-  );
+  assert.equal(focusCalls.length, 0, "arrow navigation moves the cursor without native focus");
   assert.equal(dispatchKey(day15, "x"), false, "unhandled key is not consumed");
   assert.equal(dispatchKey(day15, "escape"), true);
   assert.equal(escaped, 1);
-  // Enter on day 16 selects it.
+  // Enter selects the calendar cursor (moved right to day 16).
   assert.equal(dispatchKey(day16, "enter"), true);
   __flushForTests();
   assert.equal(value.get(), "2026-12-16");
   assert.equal(errors.length, 0);
   assert.ok(
-    ops.some((o) => o.op === "setProp" && o.id === day16.id && o.key === "accessSelected" && o.value === true),
-    "selected day updates accessSelected"
+    ops.some((o) => o.op === "setProp" && o.id === day16.id && o.key === "checked" && o.value === true),
+    "selected day updates checked"
   );
 }
 
-// Calendar PageDown crosses to the next month and keeps focus on a day cell.
+// Calendar PageDown crosses to the next month and moves the cursor there.
 {
   reset();
+  const value = signal("2026-12-15");
   function App() {
-    return HeadlessCalendar({ defaultValue: "2026-12-15", defaultMonth: "2026-12" });
+    return HeadlessCalendar({ value, defaultMonth: "2026-12" });
   }
   __mountComponent(App);
-  const day15 = created("Box", (o) => o.props.label === formatDateLong("2026-12-15"));
+  const day15 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-15"));
   assert.ok(day15);
   assert.equal(dispatchKey(day15, "pagedown"), true);
   __flushForTests();
-  const day15Next = created("Box", (o) => o.props.label === formatDateLong("2027-01-15"));
+  const day15Next = created("Box", (o) => o.props.label === formatDateLabel("2027-01-15"));
   assert.ok(day15Next, "PageDown shows January 2027");
-  assert.ok(focusCalls.some((c) => c.id === day15Next.id), "PageDown focuses same day next month");
+  assert.equal(focusCalls.length, 0, "PageDown moves the cursor without native focus");
+  assert.equal(dispatchKey(day15Next, "enter"), true);
+  __flushForTests();
+  assert.equal(value.get(), "2027-01-15");
+}
+
+// Month nav buttons commit the moved cursor in non-browse mode.
+{
+  reset();
+  const value = signal("2026-12-15");
+  function App() {
+    return HeadlessCalendar({ value, defaultMonth: "2026-12", browse: false });
+  }
+  __mountComponent(App);
+  const next = created("ButtonBase", (o) => o.props.label === "Next month");
+  assert.ok(next);
+  dispatchClick(next);
+  __flushForTests();
+  assert.equal(value.get(), "2027-01-15", "Next month commits the new cursor date");
 }
 
 // Disabled dates are not selectable and min/max is enforced.
@@ -220,8 +241,8 @@ function dispatchClick(node) {
     });
   }
   __mountComponent(App);
-  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
-  const day25 = created("Box", (o) => o.props.label === formatDateLong("2026-12-25"));
+  const day10 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-10"));
+  const day25 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-25"));
   assert.ok(day10 && day25);
   assert.equal(day10.props.disabled, true);
   assert.equal(day25.props.disabled, true);
@@ -230,7 +251,7 @@ function dispatchClick(node) {
 }
 
 // ---------------------------------------------------------------------------
-// HeadlessRangeCalendar: two-click range, ordering and selected state
+// HeadlessRangeCalendar: preview first pick, commit on second pick
 {
   reset();
   const range = signal({ start: "", end: "" });
@@ -241,18 +262,23 @@ function dispatchClick(node) {
     });
   }
   __mountComponent(App);
-  const day20 = created("Box", (o) => o.props.label === formatDateLong("2026-12-20"));
-  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
+  const day20 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-20"));
+  const day10 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-10"));
   assert.ok(day20 && day10);
-  assert.equal(dispatchKey(day20, "enter"), true);
+  assert.equal(day20.props.role, "button");
+  dispatchClick(day20);
   __flushForTests();
-  assert.deepEqual(range.get(), { start: "2026-12-20", end: "" });
-  assert.equal(dispatchKey(day10, "enter"), true);
+  assert.deepEqual(range.get(), { start: "", end: "" }, "first pick previews without syncing value");
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === day20.id && o.key === "checked" && o.value === true),
+    "pending range start is marked checked"
+  );
+  dispatchClick(day10);
   __flushForTests();
   assert.deepEqual(range.get(), { start: "2026-12-10", end: "2026-12-20" });
-  const day15 = created("Box", (o) => o.props.label === formatDateLong("2026-12-15"));
+  const day15 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-15"));
   assert.ok(day15);
-  assert.equal(day15.props.accessSelected, false);
+  assert.equal(day15.props.checked, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -276,13 +302,14 @@ function dispatchClick(node) {
   assert.equal(pop.props.offset, 6);
   const trigger = created("ButtonBase", (o) => o.props.label === "Date picker");
   assert.ok(trigger, "trigger label");
-  assert.equal(trigger.props.valueText, "Dec 15, 2026", "trigger value summary");
+  assert.equal(trigger.props.valueText, "12/15/2026", "trigger value summary uses M/D/YYYY");
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
-  const day16 = created("Box", (o) => o.props.label === formatDateLong("2026-12-16"));
+  const day16 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-16"));
   assert.ok(day16);
-  dispatchKey(day16, "enter");
+  assert.equal(day16.props.role, "button");
+  dispatchClick(day16);
   __flushForTests();
   assert.equal(value.get(), "2026-12-16");
   assert.equal(open.get(), false, "selecting a date closes the picker");
@@ -309,17 +336,52 @@ function dispatchClick(node) {
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
-  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
-  const day12 = created("Box", (o) => o.props.label === formatDateLong("2026-12-12"));
+  const day10 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-10"));
+  const day12 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-12"));
   assert.ok(day10 && day12);
-  dispatchKey(day10, "enter");
+  dispatchClick(day10);
   __flushForTests();
-  assert.deepEqual(range.get(), { start: "2026-12-10", end: "" });
+  assert.deepEqual(range.get(), { start: "", end: "" }, "first pick previews the range only");
   assert.equal(open.get(), true, "picker stays open while the range is pending");
-  dispatchKey(day12, "enter");
+  dispatchClick(day12);
   __flushForTests();
   assert.deepEqual(range.get(), { start: "2026-12-10", end: "2026-12-12" });
   assert.equal(open.get(), false, "picker closes when the range completes");
+}
+
+// HeadlessDatePicker field wiring: error implies invalid; description is exposed.
+{
+  reset();
+  __mountComponent(() =>
+    HeadlessDatePicker({
+      defaultValue: "2026-12-15",
+      defaultMonth: "2026-12",
+      error: "Choose a date.",
+      description: "Pick one day.",
+    })
+  );
+  const trigger = created("ButtonBase", (o) => o.props.label === "Date picker");
+  assert.ok(trigger);
+  assert.equal(trigger.props.invalid, true);
+  assert.equal(trigger.props.error, "Choose a date.");
+  assert.equal(trigger.props.description, "Pick one day.");
+}
+
+// UIArcDatePicker manual-anchor trigger click toggles the popup.
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcDatePicker({ defaultValue: "2026-12-15", defaultMonth: "2026-12", open })
+  );
+  const trigger = created("ButtonBase", (o) => o.props.label === "Date picker");
+  assert.ok(trigger);
+  dispatchClick(trigger);
+  __flushForTests();
+  assert.equal(open.get(), true, "trigger click opens the popup");
+  dispatchClick(trigger);
+  __flushForTests();
+  assert.equal(open.get(), false, "trigger click closes the popup");
 }
 
 // ---------------------------------------------------------------------------
@@ -441,7 +503,7 @@ function dispatchClick(node) {
     })
   );
   assert.equal(errors.length, 0);
-  const uiDay = created("Draw", (o) => o.props.label === formatDateLong("2026-12-15"));
+  const uiDay = created("Draw", (o) => o.props.label === formatDateLabel("2026-12-15"));
   assert.ok(uiDay, "UIArc day disc renders as Draw");
   const layers = uiDay.props.layers;
   assert.ok(Array.isArray(layers) && layers.length === 3, "band + disc + today dot layers");
@@ -496,7 +558,7 @@ function dispatchClick(node) {
   __mountComponent(App);
   const trigger = created("ButtonBase", (o) => o.props.label === "Due");
   assert.ok(trigger, "trigger named by label");
-  assert.equal(trigger.props.valueText, "Dec 15, 2026");
+  assert.equal(trigger.props.valueText, "12/15/2026");
   assert.equal(dispatchKey(trigger, "down"), true);
   __flushForTests();
   assert.equal(open.get(), true, "ArrowDown opens the overlay");
@@ -522,12 +584,12 @@ function dispatchClick(node) {
     });
   }
   __mountComponent(App);
-  const day20 = created("Box", (o) => o.props.label === formatDateLong("2026-12-20"));
-  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
+  const day20 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-20"));
+  const day10 = created("Box", (o) => o.props.label === formatDateLabel("2026-12-10"));
   assert.ok(day20 && day10);
-  dispatchKey(day20, "enter");
+  dispatchClick(day20);
   __flushForTests();
-  assert.deepEqual(range.get(), { start: "2026-12-20", end: "" });
+  assert.deepEqual(range.get(), { start: "", end: "" }, "pending draft is internal");
   // Escape while a range draft is pending abandons the draft, not the host.
   assert.equal(dispatchKey(day20, "escape"), true);
   __flushForTests();

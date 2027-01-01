@@ -28,7 +28,7 @@ export default defineControlPage({
     { keys: "Enter / Space", description: "Select the focused date." },
     { keys: "Escape", description: "Reported through onEscape and consumed." },
   ],
-  accessibility: "The calendar exposes group/grid/row/cell roles, full-date accessible names, aria-selected on the selected day and disabled state for unavailable dates.",
+  accessibility: "Days expose button roles with full month-date names, checked state on the selected day and disabled state for unavailable dates.",
   related: ["Range calendar", "Date picker", "Calendar (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
