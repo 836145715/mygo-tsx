@@ -62,11 +62,12 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleTree, "File tree"); !ok {
 			t.Fatalf("tree role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Click("Expand docs"); err != nil {
+		if err := tt.Focus("docs"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyRight)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("tree: src / expanded: src,docs")
+			return tt.HasExactText("tree: docs / expanded: src,docs")
 		}, "tree-view expand docs")
 		if err := tt.Click("README.md"); err != nil {
 			t.Fatal(err)
@@ -78,11 +79,15 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyDown)
-		if err := tt.Click("Collapse src"); err != nil {
+		waitGallery(t, tt, ins, func() bool {
+			return tt.HasExactText("tree: app / expanded: src,docs")
+		}, "tree-view keyboard down")
+		if err := tt.Focus("src"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyLeft)
 		waitGallery(t, tt, ins, func() bool {
-			return !tt.HasExactText("app.tsx") && tt.HasExactText("tree: readme / expanded: docs")
+			return !tt.HasExactText("app.tsx") && tt.HasExactText("tree: src / expanded: docs")
 		}, "tree-view collapse src")
 		closeLabPage(t, ins, tt)
 	})
@@ -232,13 +237,22 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleTree, "Repository tree"); !ok {
 			t.Fatalf("uiarc tree role missing; access=%v", tt.AccessAll())
 		}
+		root, _ := tt.AccessByRole(ui.RoleTree, "Repository tree")
+		if !root.Focusable {
+			t.Fatalf("uiarc tree root should be focusable: %+v", root)
+		}
 		if err := tt.Click("chrome.go"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleTreeItem, "chrome.go")
-			return ok
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, "chrome.go")
+			return ok && row.Selected && row.Focusable
 		}, "uiarc tree select")
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RoleButton && (a.Name == "Collapse internal" || a.Name == "Expand internal") {
+				t.Fatalf("tree rows should expose no indicator button: %+v", a)
+			}
+		}
 		// Keyboard collapse internal hides its nested gallery children.
 		if err := tt.Focus("internal"); err != nil {
 			t.Fatal(err)
@@ -318,8 +332,14 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			return tt.HasExactText("Deployment #00001") && tt.HasExactText("Jump to #5000") &&
 				tt.HasExactText("Ready")
 		}, "uiarc virtual list mount")
-		if _, ok := tt.AccessByRole(ui.RoleList, "Virtual rows"); !ok {
-			t.Fatalf("uiarc virtual list role missing; access=%v", tt.AccessAll())
+		if root, ok := tt.AccessByRole(ui.RoleList, "Virtual rows"); !ok || !root.Focusable {
+			t.Fatalf("uiarc virtual list role missing or unfocusable; root=%+v ok=%v access=%v", root, ok, tt.AccessAll())
+		}
+		if first, ok := tt.AccessByRole(ui.RoleListItem, "Deployment #00001"); !ok || !first.Focusable || !first.Selected {
+			t.Fatalf("uiarc virtual list selected row ARIA = %+v ok=%v", first, ok)
+		}
+		if second, ok := tt.AccessByRole(ui.RoleListItem, "Deployment #00002"); !ok || !second.Focusable || second.Selected {
+			t.Fatalf("uiarc virtual list second row ARIA = %+v ok=%v", second, ok)
 		}
 		clickAccess(t, tt, ins, ui.RoleButton, "Jump to #5000")
 		waitGallery(t, tt, ins, func() bool {
@@ -336,6 +356,11 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		if err := tt.Focus("Virtual rows"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyDown)
+		waitGallery(t, tt, ins, func() bool {
+			row, ok := tt.AccessByRole(ui.RoleListItem, "Deployment #00002")
+			return ok && row.Selected && row.Focused
+		}, "uiarc virtual list keyboard selection")
 		tt.Key(0, ui.KeyPageDown)
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Deployment #00007")

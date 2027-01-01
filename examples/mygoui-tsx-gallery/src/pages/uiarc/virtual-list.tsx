@@ -24,14 +24,15 @@ export default defineControlPage({
     { name: "items / itemHeight", type: "Reactive<any[]> / number", defaultValue: "— / 32", description: "Fixed virtual row height in DIPs (40px reference rows)." },
     { name: "viewportHeight / overscan", type: "number", defaultValue: "240 / 2", description: "Visible height and extra rows. Window follows native ScrollView scrollOffset metrics, wheel, controlled offset and keys." },
     { name: "scrollOffset / onScrollOffsetChange", type: "Reactive<number> / (offset) => void", defaultValue: "uncontrolled", description: "Controlled offset enabling programmatic scroll-to-row and scroll-to-end." },
+    { name: "selected / onSelectionChange", type: "Reactive<any> / (item, index) => void", defaultValue: "uncontrolled", description: "Selected row identity and selection callback; rows expose selected/focusable accessibility state." },
     { name: "rowLabel / onRowClick", type: "function", defaultValue: "—", description: "Accessible row name and row activation callback." },
   ],
   keyboard: [
-    { keys: "Arrow Up / Down", description: "Scroll by one row height." },
+    { keys: "Arrow Up / Down", description: "Move row selection and scroll into view." },
     { keys: "Page Up / Down", description: "Scroll by one viewport." },
     { keys: "Home / End", description: "Jump to list boundaries." },
   ],
-  accessibility: "Named role=list with labelled listitem rows; only rows intersecting the viewport are mounted.",
+  accessibility: "Named role=list with focusable labelled listitem rows exposing aria-selected; only rows intersecting the viewport are mounted.",
   related: ["Virtual Grid", "Data Table", "Scroll Area"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
@@ -53,8 +54,9 @@ export default defineControlPage({
         overscan={2}
         scrollOffset={offset}
         onScrollOffsetChange={(v) => offset.set(v)}
+        selected={selected}
+        onSelectionChange={(idx: number) => selected.set(idx)}
         rowLabel={(idx: number) => "Deployment #" + String(idx).padStart(5, "0")}
-        onRowClick={(idx: number) => selected.set(idx)}
         rowStyle={(idx: number) => (): import("@mygo-tsx/core").StyleSpec => ({
           bg: selected.get() === idx ? t().surfaceMuted : "#00000000",
           hover: { bg: t().surfaceMuted },

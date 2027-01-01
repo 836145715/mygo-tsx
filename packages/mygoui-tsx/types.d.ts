@@ -3343,6 +3343,7 @@ export const UIArc: {
 export function uiarcSpring(name: "responsive" | "gentle" | "snappy" | "smooth" | "morph"): SpringOptionsSpec;
 export function uiarcSpringMs(ms: number): SpringOptionsSpec;
 export function uiarcMotion(reduceMotion?: boolean): Record<string, unknown>;
+export function uiarcInputMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcIndicatorMotion(reduceMotion?: boolean): Record<string, unknown>;
 export function uiarcOptionRow(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
 export function uiarcInputFace(t: Tokens, reduceMotion?: boolean, overrides?: StyleSpec): StyleSpec;
@@ -6696,18 +6697,25 @@ export interface VirtualListProps {
   renderItem?: (
     item: any,
     index: number,
-    state: { offset: () => number; totalHeight: () => number }
+    state: { offset: () => number; totalHeight: () => number; selected?: () => boolean }
   ) => unknown;
   style?: StyleSpec | (() => StyleSpec);
   viewportStyle?: StyleSpec | (() => StyleSpec);
   contentStyle?: StyleSpec | (() => StyleSpec);
-  rowStyle?: (item: any, index: number) => StyleSpec | (() => StyleSpec);
+  rowStyle?: (
+    item: any,
+    index: number,
+    state?: { selected: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
   rowRole?: "listitem" | "option";
   rowLabel?: (item: any, index: number) => string;
   onRowClick?: (item: any, index: number) => void;
+  selected?: Reactive<any>;
+  defaultSelected?: any;
+  onSelectionChange?: (item: any, index: number) => void;
   showDividers?: boolean;
   dividerColor?: string;
   disabled?: Reactive<boolean>;
@@ -6781,6 +6789,7 @@ export interface HeadlessTreeViewProps {
   renderNode?: (node: TreeNode, state: TreeViewState) => unknown;
   renderIndicator?: (state: TreeViewState, hasChildren: () => boolean) => unknown;
   style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
   rowStyle?: (node: TreeNode, state: TreeViewState) => StyleSpec | (() => StyleSpec);
   contentStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);

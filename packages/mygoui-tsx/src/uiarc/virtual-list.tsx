@@ -5,7 +5,7 @@ import {
 } from "../headless/collections/index";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcInputMotion, uiarcTheme } from "./styles";
 
 export interface UIArcVirtualListProps extends VirtualListProps {}
 
@@ -13,24 +13,23 @@ export interface UIArcVirtualListProps extends VirtualListProps {}
 export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, alignSelf: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, alignSelf: "start", radius: 16 }),
     props.style
   );
   const viewportStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      p: 6,
       radius: 16,
       borderWidth: 1,
       borderColor: t().border,
       bg: t().surface,
-      overflow: "clip",
+      fg: t().foreground,
     }),
     props.viewportStyle
   );
   const contentStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 0 }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 0, p: 6 }),
     props.contentStyle
   );
   const itemStyle = mergeStyle(
@@ -58,15 +57,23 @@ export function UIArcVirtualList(props: UIArcVirtualListProps): unknown {
         fontSize: TypeScale.sm,
         cursor: "default",
         hover: { bg: t().surfaceMuted },
-        animate: uiarcMotion(reduce()),
+        animate: uiarcInputMotion(reduce()),
       }),
       upstream
     );
   };
+  const scrollbar =
+    props.scrollbar ||
+    (() => ({
+      thumb: t().dark ? "#ffffff59" : "#00000052",
+      hover: t().dark ? "#ffffff59" : "#00000052",
+      active: t().dark ? "#ffffff59" : "#00000052",
+    }));
   return (
     <HeadlessVirtualList
       {...props}
-      fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 18 } : props.fadeEdges}
+      fadeEdges={props.fadeEdges}
+      scrollbar={scrollbar}
       style={style}
       viewportStyle={viewportStyle}
       contentStyle={contentStyle}

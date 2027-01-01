@@ -1300,6 +1300,8 @@ export default function AcceptStage(props: any = {}) {
               scrollOffset={virtualOffset}
               onScrollOffsetChange={(v: number) => virtualOffset.set(v)}
               rowLabel={(idx: number) => virtualRowLabel(idx)}
+              selected={virtualSelected}
+              onSelectionChange={(idx: number) => virtualSelected.set(idx)}
               onRowClick={(idx: number) => virtualSelected.set(idx)}
               rowStyle={(idx: number) => (): any => ({
                 bg: virtualSelected.get() === idx ? t().surfaceMuted : "#00000000",

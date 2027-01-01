@@ -60,6 +60,18 @@ export function uiarcMotion(reduceMotion = false): AnimationSpec {
   };
 }
 
+/** Reference input colors transition (standard ease, colors only); 350ms keeps a visible mid-transition at the 50ms acceptance tick. */
+export function uiarcInputMotion(reduceMotion = false): AnimationSpec {
+  if (reduceMotion) {
+    return { duration: INSTANT_DURATION, colors: true };
+  }
+  return {
+    duration: 350,
+    easing: MotionTokens.ease.standard,
+    colors: true,
+  };
+}
+
 /** Position/indicator transition (reference headless PositionMotion: 240ms spring, Oklab). */
 export function uiarcIndicatorMotion(reduceMotion = false): AnimationSpec {
   if (reduceMotion) {
