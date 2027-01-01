@@ -3,7 +3,9 @@ import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
   UIArcActionButton,
+  UIArcAlertDialog,
   UIArcAutocomplete,
+  UIArcAvatar,
   UIArcButton,
   UIArcButtonGroup,
   UIArcCalendar,
@@ -28,35 +30,49 @@ import {
   UIArcVirtualList,
   UIArcCheckboxGroup,
   UIArcChipGroup,
+  UIArcCommandPalette,
   UIArcConfirmMorph,
+  UIArcContextMenu,
   UIArcCopyButton,
   NewField,
   NewForm,
   UIArcDecimalInput,
+  UIArcDialog,
+  UIArcDrawer,
+  UIArcDropdownMenu,
   UIArcField,
   UIArcFieldset,
   UIArcFileDropzone,
   UIArcFileUpload,
   UIArcForm,
+  UIArcIcon,
   UIArcInlineEdit,
   UIArcInput,
   UIArcLink,
+  UIArcMenu,
+  UIArcMenubar,
   UIArcNumberInput,
   UIArcOTPField,
   UIArcPasswordField,
+  UIArcPopconfirm,
+  UIArcPopover,
+  UIArcPreviewCard,
   UIArcRadioCards,
   UIArcRadioGroup,
   UIArcRating,
   UIArcScrubInput,
   UIArcSearchInput,
   UIArcSegmentedControl,
+  UIArcSheet,
   UIArcShortcutRecorder,
   UIArcSlider,
+  UIArcSplitButton,
   UIArcSwitch,
   UIArcTabs,
   UIArcTextArea,
   UIArcToggle,
   UIArcToggleGroup,
+  UIArcTooltip,
   createAppearance,
   themedTokens,
 } from "mygoui-tsx";
@@ -101,6 +117,20 @@ const HEIGHTS: Record<string, number> = {
   "reorderable-list": 360,
   "filter-toolbar": 320,
   "filterable-collection": 320,
+  dialog: 420,
+  "alert-dialog": 360,
+  sheet: 420,
+  drawer: 420,
+  popover: 360,
+  popconfirm: 320,
+  "hover-card": 300,
+  tooltip: 220,
+  menu: 300,
+  menubar: 360,
+  "dropdown-menu": 380,
+  "context-menu": 320,
+  "split-button": 340,
+  "command-palette": 480,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -478,6 +508,25 @@ export default function AcceptStage(props: any = {}) {
     pick === "empty" ? "zzz" : pick === "filtered" ? "Table" : ""
   );
   const filterableSelected = signal<string>(pick === "selected" ? "DataTable" : "TreeTable");
+  const dialogOpen = signal(false);
+  const dialogEmail = signal("olivia@uiarc.dev");
+  const alertOpen = signal(false);
+  const sheetOpen = signal(false);
+  const sheetMac = signal(true);
+  const sheetWasm = signal(true);
+  const drawerRightOpen = signal(false);
+  const drawerLeftOpen = signal(false);
+  const popoverOpen = signal(false);
+  const popoverRate = signal(true);
+  const popconfirmOpen = signal(pick === "loading");
+  const popconfirmLoading = signal(pick === "loading");
+  const hoverOpen = signal(pick === "open");
+  const menuStatus = signal("Draft");
+  const menubarTitle = signal("Field notes");
+  const dropdownShowHidden = signal(true);
+  const dropdownDensity = signal("Regular");
+  const contextName = signal("Brief.pdf");
+  const commandOpen = signal(false);
   const treeTableColumns: any[] = [
     {
       id: "name",
@@ -590,6 +639,19 @@ export default function AcceptStage(props: any = {}) {
   // Some UIArc input props omit `invalid` from their declared props type even
   // though the headless wrappers forward generic ARIA props at runtime.
   const invalidProp: any = invalid ? { invalid: true } : {};
+  // Popconfirm runtime props `trigger`/`loading` exist in the component source
+  // but are not yet mirrored in the handwritten types.d.ts declaration.
+  const popconfirmWire: any = {
+    trigger: (
+      <UIArcButton
+        label="Revoke token"
+        text="Revoke token"
+        variant="danger"
+        onClick={() => popconfirmOpen.set(!popconfirmOpen.get())}
+      />
+    ),
+    loading: popconfirmLoading,
+  };
   const radioItems = [
     { value: "alpha", label: "Alpha" },
     { value: "beta", label: "Beta" },
@@ -1405,6 +1467,432 @@ export default function AcceptStage(props: any = {}) {
                 (filterableSelected.get() || "none")
               }
             </Text>
+          </>
+        ) : component === "dialog" ? (
+          <>
+            <UIArcButton
+              label="Open Dialog"
+              text="Open Dialog"
+              variant="primary"
+              onClick={() => dialogOpen.set(true)}
+            />
+            <UIArcDialog
+              title="Invite collaborator"
+              description="Collaborators receive read/write access to this project."
+              open={dialogOpen}
+              onOpenChange={(next: boolean) => dialogOpen.set(next)}
+              actions={
+                <>
+                  <UIArcButton
+                    label="Cancel"
+                    text="Cancel"
+                    variant="secondary"
+                    onClick={() => dialogOpen.set(false)}
+                  />
+                  <UIArcButton
+                    label="Send invite"
+                    text="Send invite"
+                    variant="primary"
+                    onClick={() => dialogOpen.set(false)}
+                  />
+                </>
+              }
+            >
+              <UIArcInput
+                label="Email address"
+                placeholder="name@company.com"
+                value={dialogEmail}
+              />
+            </UIArcDialog>
+          </>
+        ) : component === "alert-dialog" ? (
+          <>
+            <UIArcButton
+              label="Trigger AlertDialog"
+              text="Trigger AlertDialog"
+              variant="danger"
+              onClick={() => alertOpen.set(true)}
+            />
+            <UIArcAlertDialog
+              title="Archive workspace?"
+              message="Archived workspaces become read-only for all members."
+              cancelLabel="Cancel"
+              confirmLabel="Archive"
+              destructive
+              open={alertOpen}
+              onOpenChange={(next: boolean) => alertOpen.set(next)}
+              onConfirm={() => alertOpen.set(false)}
+              onCancel={() => alertOpen.set(false)}
+            />
+          </>
+        ) : component === "sheet" ? (
+          <>
+            <UIArcButton
+              label="Open Sheet"
+              text="Open Sheet"
+              variant="secondary"
+              onClick={() => sheetOpen.set(true)}
+            />
+            <UIArcSheet
+              title="Export release bundle"
+              description="Select artifacts to bundle for distribution."
+              side="bottom"
+              open={sheetOpen}
+              onOpenChange={(next: boolean) => sheetOpen.set(next)}
+              actions={
+                <>
+                  <UIArcButton
+                    label="Close"
+                    text="Close"
+                    variant="secondary"
+                    onClick={() => sheetOpen.set(false)}
+                  />
+                  <UIArcButton
+                    label="Export"
+                    text="Export"
+                    variant="primary"
+                    onClick={() => sheetOpen.set(false)}
+                  />
+                </>
+              }
+            >
+              <UIArcCheckbox label="Include macOS universal binary" checked={sheetMac} />
+              <UIArcCheckbox label="Include WebAssembly build" checked={sheetWasm} />
+            </UIArcSheet>
+          </>
+        ) : component === "drawer" ? (
+          <>
+            <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+              <UIArcButton
+                label="Right drawer"
+                text="Right drawer"
+                variant="secondary"
+                onClick={() => drawerRightOpen.set(true)}
+              />
+              <UIArcButton
+                label="Left drawer"
+                text="Left drawer"
+                variant="secondary"
+                onClick={() => drawerLeftOpen.set(true)}
+              />
+            </Row>
+            <UIArcDrawer
+              side="right"
+              title="Right drawer"
+              description="Slide-over panel with SurfaceRaised contrast."
+              open={drawerRightOpen}
+              onOpenChange={(next: boolean) => drawerRightOpen.set(next)}
+              actions={
+                <UIArcButton
+                  label="Done"
+                  text="Done"
+                  variant="primary"
+                  onClick={() => drawerRightOpen.set(false)}
+                />
+              }
+            >
+              <Text
+                style={() => ({
+                  fg: t().textMuted,
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                  noWrap: false,
+                })}
+              >
+                Press Escape or click Done to close.
+              </Text>
+            </UIArcDrawer>
+            <UIArcDrawer
+              side="left"
+              title="Left drawer"
+              description="Slide-over panel with SurfaceRaised contrast."
+              open={drawerLeftOpen}
+              onOpenChange={(next: boolean) => drawerLeftOpen.set(next)}
+              actions={
+                <UIArcButton
+                  label="Done"
+                  text="Done"
+                  variant="primary"
+                  onClick={() => drawerLeftOpen.set(false)}
+                />
+              }
+            >
+              <Text
+                style={() => ({
+                  fg: t().textMuted,
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                  noWrap: false,
+                })}
+              >
+                Press Escape or click Done to close.
+              </Text>
+            </UIArcDrawer>
+          </>
+        ) : component === "popover" ? (
+          <UIArcPopover
+            trigger={
+              <UIArcButton
+                label="Open Popover"
+                text="Open Popover"
+                variant="secondary"
+                onClick={() => popoverOpen.set(!popoverOpen.get())}
+              />
+            }
+            open={popoverOpen}
+            onOpenChange={(next: boolean) => popoverOpen.set(next)}
+            placement="bottom"
+            align="start"
+            offset={6}
+            style={{ w: 260, gap: 10 }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: 500, noWrap: true }}>Quick limits</Text>
+            <UIArcSwitch label="Rate limiting" checked={popoverRate} />
+            <UIArcButton
+              label="Apply"
+              text="Apply"
+              size="small"
+              onClick={() => popoverOpen.set(false)}
+            />
+          </UIArcPopover>
+        ) : component === "popconfirm" ? (
+          <UIArcPopconfirm
+            {...popconfirmWire}
+            triggerLabel="Revoke token"
+            open={popconfirmOpen}
+            onOpenChange={(next: boolean) => popconfirmOpen.set(next)}
+            title="Revoke token?"
+            message="Active clients using this token will immediately lose access."
+            confirmLabel="Revoke"
+            destructive
+            onConfirm={() => popconfirmOpen.set(false)}
+            onCancel={() => popconfirmOpen.set(false)}
+          />
+        ) : component === "hover-card" ? (
+          <UIArcPreviewCard
+            triggerLabel="Hover for profile card"
+            trigger={
+              <UIArcButton
+                label="Hover for profile card"
+                text="Hover for profile card"
+                variant="secondary"
+                onClick={() => hoverOpen.set(!hoverOpen.get())}
+              />
+            }
+            open={hoverOpen}
+            onOpenChange={(next: boolean) => hoverOpen.set(next)}
+            delay={-1}
+            closeDelay={-1}
+          >
+            <Column style={{ w: "fill", gap: 12, minW: 0 }}>
+              <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true, minW: 0 }}>
+                <UIArcAvatar name="Nathaniel Cole" presence="online" size="md" />
+                <Column style={{ gap: 2, minW: 0 }}>
+                  <Text style={{ fontSize: 14, fontWeight: 500, noWrap: true }}>
+                    Nathaniel Cole
+                  </Text>
+                  <Text
+                    style={() => ({
+                      fg: t().textMuted,
+                      fontSize: 12,
+                      lineHeight: 1.45,
+                      noWrap: true,
+                    })}
+                  >
+                    Staff UI Engineer · Platform
+                  </Text>
+                </Column>
+              </Row>
+              <Text
+                style={() => ({
+                  fg: t().textMuted,
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                  noWrap: false,
+                })}
+              >
+                Maintains TreeTable, TitleBar, and Oklab design tokens.
+              </Text>
+            </Column>
+          </UIArcPreviewCard>
+        ) : component === "tooltip" ? (
+          <UIArcTooltip
+            trigger={
+              <UIArcButton label="Hover me" text="Hover me" variant="secondary" />
+            }
+            text="Instant keyboard & pointer tooltip"
+          />
+        ) : component === "menu" ? (
+          <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true, minW: 0 }}>
+            <UIArcMenu
+              label="Set status"
+              items={[
+                { label: "Draft", value: "Draft" },
+                { label: "In review", value: "In review" },
+                { label: "Published", value: "Published" },
+              ]}
+              onSelect={(value: string) => menuStatus.set(value)}
+            />
+            <Text role="status">{() => menuStatus.get()}</Text>
+          </Row>
+        ) : component === "menubar" ? (
+          <Column style={{ w: "fill", maxW: 300, gap: 12 }}>
+            <UIArcMenubar
+              label="Document"
+              menus={() => [
+                {
+                  id: "edit",
+                  label: "Edit",
+                  items: [
+                    { label: "Clear", value: "Clear" },
+                    { label: "Restore title", value: "Restore title" },
+                  ],
+                },
+                {
+                  id: "format",
+                  label: "Format",
+                  items: [
+                    { label: "Uppercase", value: "Uppercase" },
+                    { label: "Lowercase", value: "Lowercase" },
+                  ],
+                },
+              ]}
+              onSelect={(_menu: any, value: string) => {
+                if (value === "Clear") menubarTitle.set("");
+                else if (value === "Restore title") menubarTitle.set("Field notes");
+                else if (value === "Uppercase") menubarTitle.update((s: string) => s.toUpperCase());
+                else if (value === "Lowercase") menubarTitle.update((s: string) => s.toLowerCase());
+              }}
+              style={{ w: "fill" }}
+            />
+            <UIArcInput label="Document title" placeholder="Untitled" value={menubarTitle} />
+          </Column>
+        ) : component === "dropdown-menu" ? (
+          <UIArcDropdownMenu
+            label="View options"
+            items={() => [
+              {
+                label: "Show line numbers",
+                value: "show-lines",
+                checked: dropdownShowHidden.get(),
+              },
+              { label: "", value: "", separator: true },
+              {
+                label: "Compact",
+                value: "Compact",
+                radio: true,
+                checked: dropdownDensity.get() === "Compact",
+              },
+              {
+                label: "Regular",
+                value: "Regular",
+                radio: true,
+                checked: dropdownDensity.get() === "Regular",
+              },
+              {
+                label: "Relaxed",
+                value: "Relaxed",
+                radio: true,
+                checked: dropdownDensity.get() === "Relaxed",
+              },
+              { label: "", value: "", separator: true },
+              {
+                label: "Export as",
+                value: "export-as",
+              },
+            ]}
+            onSelect={(value: string) => {
+              if (value === "show-lines") dropdownShowHidden.set(!dropdownShowHidden.get());
+              else if (value === "Compact" || value === "Regular" || value === "Relaxed") {
+                dropdownDensity.set(value);
+              }
+            }}
+          />
+        ) : component === "context-menu" ? (
+          <UIArcContextMenu
+            targetLabel={contextName}
+            items={[
+              { label: "Duplicate", value: "Duplicate" },
+              { label: "Restore original", value: "Restore original" },
+            ]}
+            onSelect={(value: string) =>
+              contextName.set(value === "Duplicate" ? "Brief copy.pdf" : "Brief.pdf")
+            }
+          />
+        ) : component === "split-button" ? (
+          <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true, minW: 0 }}>
+            <UIArcSplitButton
+              primaryLabel="Deploy"
+              menuLabel="More options"
+              variant="primary"
+              items={[
+                { label: "Deploy to Staging", value: "Deploy to Staging" },
+                { label: "Dry run", value: "Dry run" },
+              ]}
+              onPrimary={() => {}}
+            />
+            <UIArcSplitButton
+              primaryLabel="Export"
+              menuLabel="More options"
+              variant="secondary"
+              items={[
+                { label: "Export JSON", value: "Export JSON" },
+                { label: "Export Parquet", value: "Export Parquet" },
+              ]}
+              onPrimary={() => {}}
+            />
+          </Row>
+        ) : component === "command-palette" ? (
+          <>
+            <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true, minW: 0 }}>
+              <UIArcButton
+                label="Open local CommandPalette"
+                text="Open local CommandPalette"
+                variant="primary"
+                leading={<UIArcIcon name="Terminal" size={15} />}
+                onClick={() => commandOpen.set(true)}
+              />
+              <Text
+                style={() => ({
+                  fg: t().textMuted,
+                  fontSize: 12,
+                  lineHeight: 1.45,
+                  noWrap: false,
+                })}
+              >
+                Or press Cmd+K anywhere for Gallery's global palette.
+              </Text>
+            </Row>
+            <UIArcCommandPalette
+              label="Command palette"
+              title="Command palette"
+              inputLabel="Command palette"
+              placeholder="Search workspace actions..."
+              emptyText="No results"
+              open={commandOpen}
+              onOpenChange={(next: boolean) => commandOpen.set(next)}
+              commands={[
+                {
+                  id: "deploy",
+                  label: "Deploy release",
+                  group: "Workspace",
+                  keywords: ["ship", "publish"],
+                },
+                {
+                  id: "invite",
+                  label: "Invite teammate",
+                  group: "Workspace",
+                  keywords: ["member", "share"],
+                },
+                {
+                  id: "theme",
+                  label: "Toggle theme",
+                  group: "Appearance",
+                  keywords: ["dark", "light"],
+                },
+              ]}
+              onSelect={() => {}}
+            />
           </>
         ) : component === "decimal-input" ? (
           <>
