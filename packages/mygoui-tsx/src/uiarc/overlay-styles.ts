@@ -3,8 +3,15 @@
 // styles.ts so the shared base helpers stay untouched while the overlay family
 // converges on 1:1 reference geometry, colors and motion.
 
-import type { OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
+import { windowSize } from "@mygo-tsx/core";
+import type { ConstantStyleSpec, EasingSpec, OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
 import { MotionTokens, TypeScale, alpha, mixOklab, type Tokens } from "../theme";
+
+/** Reference uiarc `compactWindow`: window content width below 600 DIPs. */
+export function useOverlayCompact(): () => boolean {
+  const size = windowSize();
+  return () => (size.get().width || 0) < 600;
+}
 
 export const OverlayGeometry = {
   pickerPanelRadius: 20,
@@ -132,6 +139,68 @@ export function arcModalMotion(
     exitY: pose.exitY ?? 4,
     exitX: pose.exitX ?? 0,
     exitOpacity: 0,
+  };
+}
+
+export interface ArcModalMotionSpec {
+  enter: ConstantStyleSpec;
+  exit: ConstantStyleSpec;
+  duration: number;
+  easing?: EasingSpec;
+  exitDuration?: number;
+  exitEasing?: EasingSpec;
+}
+
+/**
+ * Reference modal layer motion (headless dialog/drawer timing): a timed
+ * EaseOut enter with the reference enter pose, and the uiarc 180ms exit curve
+ * with its exit pose.
+ */
+export function arcModalMotionStyle(reduce: boolean, spec: ArcModalMotionSpec): StyleSpec {
+  if (reduce) {
+    return {
+      animate: {
+        duration: 1,
+        easing: "linear",
+        exitDuration: 1,
+        exitEasing: "linear",
+        pose: true,
+        opacity: true,
+      },
+      enter: { opacity: 0 },
+      exit: { opacity: 0 },
+    };
+  }
+  return {
+    animate: {
+      duration: spec.duration,
+      easing: spec.easing ?? "easeOut",
+      exitDuration: spec.exitDuration ?? MotionTokens.duration.exit,
+      exitEasing: spec.exitEasing ?? MotionTokens.ease.exit,
+      pose: true,
+      opacity: true,
+    },
+    enter: spec.enter,
+    exit: spec.exit,
+  };
+}
+
+/**
+ * Reference modal scrim fade: the modal overlay's Smooth spring on opacity
+ * (native DialogBase derives the same fade from the panel transition).
+ */
+export function arcScrimMotionStyle(reduce: boolean): StyleSpec {
+  if (reduce) {
+    return {
+      animate: { duration: 1, easing: "linear", opacity: true },
+      enter: { opacity: 0 },
+      exit: { opacity: 0 },
+    };
+  }
+  return {
+    animate: { spring: { ...MotionTokens.spring.smooth }, opacity: true },
+    enter: { opacity: 0 },
+    exit: { opacity: 0 },
   };
 }
 

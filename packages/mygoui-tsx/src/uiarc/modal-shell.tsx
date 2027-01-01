@@ -6,6 +6,7 @@ import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { TypeScale, type Tokens } from "../theme";
 import { ArcModalCloseButton, ArcSheetGrabber } from "./overlay-parts";
+import { useOverlayCompact } from "./overlay-styles";
 
 export interface ArcModalContentProps {
   t: Tokens;
@@ -28,6 +29,7 @@ export interface ArcModalContentProps {
 
 export function ArcModalContent(props: ArcModalContentProps): unknown {
   const { t, reduce } = props;
+  const compact = useOverlayCompact();
   const hasTitle = props.title !== undefined;
   const hasDesc = props.description !== undefined;
   const hasActions = props.actions !== undefined;
@@ -36,7 +38,6 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
     fg: t.foreground,
     fontSize: TypeScale.lg,
     fontWeight: TypeScale.headingWeight,
-    lineHeight: 1.25,
     noWrap: false,
     ...(typeof props.titleStyle === "function" ? props.titleStyle() : props.titleStyle || {}),
   });
@@ -44,36 +45,24 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
     fg: t.textSecondary,
     fontSize: TypeScale.sm,
     fontWeight: TypeScale.bodyWeight,
-    lineHeight: 1.4,
     noWrap: false,
     ...(typeof props.descriptionStyle === "function" ? props.descriptionStyle() : props.descriptionStyle || {}),
   });
-  const bodyInner = (): StyleSpec => ({
-    w: "fill",
-    minW: 0,
-    p: 20,
-    gap: 12,
-    ...(typeof props.bodyStyle === "function" ? props.bodyStyle() : props.bodyStyle || {}),
-  });
+  const bodyInner = (): StyleSpec => {
+    const override = typeof props.bodyStyle === "function" ? props.bodyStyle() : props.bodyStyle || {};
+    return compact()
+      ? { w: "fill", minW: 0, pt: 10, pr: 8, pb: 16, pl: 8, gap: 12, ...override }
+      : { w: "fill", minW: 0, p: 20, gap: 12, ...override };
+  };
 
   if (!structured) {
+    // The panel itself owns the modal padding/gap for the unstructured form;
+    // the body and grabber mount directly inside it.
     return (
-      <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+      <>
         {props.isSheet ? <ArcSheetGrabber t={t} /> : null}
-        <Column
-          style={{
-            w: "fill",
-            minW: 0,
-            pt: props.isSheet ? 0 : 20,
-            pb: 20,
-            pl: 20,
-            pr: 20,
-            gap: 12,
-          }}
-        >
-          {props.children}
-        </Column>
-      </Column>
+        {props.children}
+      </>
     );
   }
 
@@ -89,10 +78,11 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
             align: "start",
             justify: "spaceBetween",
             gap: 16,
-            pt: props.isSheet ? 6 : 18,
-            pb: props.isSheet ? 14 : 18,
-            pl: 20,
-            pr: 20,
+            ...(compact()
+              ? { pt: 12, pr: 12, pb: 12, pl: 12 }
+              : props.isSheet
+                ? { pt: 6, pr: 20, pb: 14, pl: 20 }
+                : { pt: 18, pr: 20, pb: 18, pl: 20 }),
             borderBottomWidth: 1,
             borderColor: t.borderSubtle,
             shrink: 0,
@@ -122,28 +112,37 @@ export function ArcModalContent(props: ArcModalContentProps): unknown {
           ) : null}
         </Row>
       ) : null}
-      <ScrollView fadeEdges style={{ w: "fill", minW: 0, grow: 1, minH: 0 }}>
+      <ScrollView
+        fadeEdges
+        style={() => ({
+          w: "fill",
+          minW: 0,
+          grow: 1,
+          minH: 0,
+          ...(!hasActions && compact() ? { mb: 16 } : {}),
+        })}
+      >
         <Column style={bodyInner}>{props.children}</Column>
       </ScrollView>
       {hasActions ? (
         <Row
-          style={() => ({
-            direction: "horizontal",
-            w: "fill",
-            minW: 0,
-            align: "center",
-            justify: "end",
-            gap: 8,
-            pt: 14,
-            pb: 14,
-            pl: 20,
-            pr: 20,
-            borderTopWidth: 1,
-            borderColor: t.borderSubtle,
-            wrap: true,
-            shrink: 0,
-            ...(typeof props.footerStyle === "function" ? props.footerStyle() : props.footerStyle || {}),
-          })}
+          style={() => {
+            const c = compact();
+            return {
+              direction: "horizontal",
+              w: "fill",
+              minW: 0,
+              align: "center",
+              justify: "end",
+              gap: 8,
+              ...(c ? { pt: 12, pr: 12, pb: 12, pl: 12 } : { pt: 14, pr: 20, pb: 14, pl: 20 }),
+              borderTopWidth: 1,
+              borderColor: t.borderSubtle,
+              wrap: c,
+              shrink: 0,
+              ...(typeof props.footerStyle === "function" ? props.footerStyle() : props.footerStyle || {}),
+            };
+          }}
         >
           {props.actions}
         </Row>

@@ -952,6 +952,10 @@ function latestProp(node, key) {
   assert.ok(node);
   assert.equal(node.props.checked, false);
   assert.equal(node.props.disabled, false);
+  const cbStyles = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const cbFace = cbStyles.map((styles) => styles[node.props.style]).filter(Boolean).pop();
+  assert.equal(cbFace.w, undefined, "checkbox row stretches like reference checkRow");
+  assert.equal(cbFace.alignSelf, undefined, "checkbox row follows parent alignment");
   assert.ok(created("Box", (o) => resolved(o.props.label) === "mark"));
   const nodeEvent = changeEvent(node);
   assert.ok(nodeEvent);
@@ -1866,11 +1870,118 @@ function latestProp(node, key) {
   const overlay = created("Overlay");
   assert.ok(overlay && overlay.props.modal === true, "dialog uses Overlay modal");
   assert.equal(overlay.props.role, "dialog");
+  assert.equal(resolved(overlay.props.description), "Choose a short name.");
+  assert.equal(overlay.props.motion, undefined, "dialog motion lives on panel style");
   assert.equal(created("Dialog"), undefined, "dialog does not use native Dialog host");
+  const dlgStyles = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const dlgFace = dlgStyles.map((styles) => styles[overlay.props.style]).filter(Boolean).pop();
+  assert.ok(dlgFace, "dialog panel style registered");
+  assert.equal(dlgFace.w, 440);
+  assert.equal(dlgFace.radius, 24);
+  assert.equal(dlgFace.animate.duration, 200);
+  assert.equal(dlgFace.animate.easing, "easeOut");
+  assert.equal(dlgFace.animate.exitDuration, 180);
+  assert.deepEqual(dlgFace.enter, { scale: 0.97, y: 8, opacity: 0 });
+  assert.deepEqual(dlgFace.exit, { scale: 0.98, y: 4, opacity: 0 });
+  const dlgBackdrop =
+    typeof overlay.props.backdropStyle === "function"
+      ? overlay.props.backdropStyle()
+      : overlay.props.backdropStyle;
+  assert.equal(dlgBackdrop.animate.spring.duration, 400);
+  assert.equal(dlgBackdrop.animate.opacity, true);
   const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Rename project");
   clickNode(trigger);
   assert.equal(open.get(), true, "dialog trigger opens");
   assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Close"), "icon close button");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcAlertDialog({
+      title: "Archive workspace?",
+      message: "Archived workspaces become read-only for all members.",
+      cancelLabel: "Cancel",
+      confirmLabel: "Archive",
+      destructive: true,
+      open,
+    })
+  );
+  const overlay = created("Overlay");
+  assert.ok(overlay && overlay.props.modal === true, "alert dialog uses Overlay modal");
+  assert.equal(overlay.props.role, "alertdialog");
+  assert.equal(
+    resolved(overlay.props.description),
+    "Archived workspaces become read-only for all members."
+  );
+  assert.equal(overlay.props.dismissOnOutside, false, "alert dialog blocks outside dismissal");
+  const styles = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const face = styles.map((t) => t[overlay.props.style]).filter(Boolean).pop();
+  assert.ok(face, "alert dialog panel style registered");
+  assert.equal(face.w, 420);
+  assert.equal(face.animate.duration, 200);
+  assert.equal(face.animate.easing, "easeOut");
+  assert.deepEqual(face.enter, { scale: 0.97, y: 8, opacity: 0 });
+  assert.deepEqual(face.exit, { scale: 0.98, y: 4, opacity: 0 });
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcSheet({
+      title: "Export release bundle",
+      description: "Select artifacts to bundle for distribution.",
+      side: "bottom",
+      open,
+      children: Text({ text: "Include macOS universal binary" }),
+    })
+  );
+  const overlay = created("Overlay");
+  assert.ok(overlay && overlay.props.modal === true, "sheet uses Overlay modal");
+  assert.equal(overlay.props.role, "dialog");
+  assert.equal(
+    resolved(overlay.props.description),
+    "Select artifacts to bundle for distribution."
+  );
+  assert.equal(overlay.props.motion, undefined, "sheet motion lives on panel style");
+  const styles = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const face = styles.map((t) => t[overlay.props.style]).filter(Boolean).pop();
+  assert.ok(face, "sheet panel style registered");
+  assert.deepEqual(face.radius, [24, 24, 0, 0]);
+  assert.equal(face.maxW, 576);
+  assert.equal(face.animate.duration, 240);
+  assert.equal(face.animate.easing, "easeOut");
+  assert.deepEqual(face.enter, { translatePercent: [0, 100], opacity: 0 });
+  assert.deepEqual(face.exit, { y: 24, opacity: 0 });
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcDrawer({
+      side: "right",
+      title: "Right drawer",
+      description: "Slide-over panel with SurfaceRaised contrast.",
+      open,
+      children: Text({ text: "Press Escape or click Done to close." }),
+    })
+  );
+  const overlay = created("Overlay");
+  assert.ok(overlay && overlay.props.modal === true, "drawer uses Overlay modal");
+  assert.equal(overlay.props.role, "dialog");
+  assert.equal(
+    resolved(overlay.props.description),
+    "Slide-over panel with SurfaceRaised contrast."
+  );
+  assert.equal(overlay.props.motion, undefined, "drawer motion lives on panel style");
+  const styles = ops.filter((o) => o.op === "registerStyles").map((o) => o.styles);
+  const face = styles.map((t) => t[overlay.props.style]).filter(Boolean).pop();
+  assert.ok(face, "drawer panel style registered");
+  assert.deepEqual(face.radius, [22, 0, 0, 22]);
+  assert.equal(face.w, 360);
+  assert.equal(face.animate.duration, 240);
+  assert.deepEqual(face.enter, { translatePercent: [100, 0], opacity: 0 });
+  assert.deepEqual(face.exit, { translatePercent: [100, 0], opacity: 0 });
 }
 {
   reset();

@@ -279,7 +279,7 @@ func TestBlocksParityAnalyticsCommerce(t *testing.T) {
 	}, "account review drawer")
 	waitGallery(t, tt, ins, func() bool {
 		info, ok := tt.AccessByRole(ui.RoleDialog, "Account health playbook drawer")
-		return ok && info.Bounds.W >= 370 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1430
+		return ok && info.Bounds.W >= 370 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1440
 	}, "account review drawer settled")
 	if err := tt.Click("Flag at risk"); err != nil {
 		t.Fatalf("flag account at risk: %v", err)

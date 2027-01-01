@@ -6,7 +6,15 @@ import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale } from "../theme";
 import { UIArcButton } from "./button";
-import { arcButtonFace, arcDestructiveFace, arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import {
+  arcButtonFace,
+  arcDestructiveFace,
+  arcModalFace,
+  arcModalMotionStyle,
+  arcScrimColor,
+  arcScrimMotionStyle,
+  useOverlayCompact,
+} from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
@@ -18,6 +26,7 @@ export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
 /** UIArc alert dialog: reference w420 r24 p22 decision modal with token destructive ink. */
 export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
   const { t, reduce } = uiarcTheme();
+  const compact = useOverlayCompact();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
@@ -33,7 +42,9 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
       wasOpen = true;
       Promise.resolve().then(() => {
         const target = props.destructive ? cancelRef.current : confirmRef.current;
-        target?.focus({ preventScroll: true, focusVisible: true });
+        // Match the reference AutoFocus: focus the default action without
+        // the keyboard focus-visible ring until the user tabs.
+        target?.focus({ preventScroll: true });
       });
     } else if (!open) {
       wasOpen = false;
@@ -52,9 +63,14 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
       arcModalFace(t(), {
         w: 420,
         radius: 24,
-        p: 22,
+        ...arcModalMotionStyle(reduce(), {
+          duration: 200,
+          enter: { scale: 0.97, y: 8, opacity: 0 },
+          exit: { scale: 0.98, y: 4, opacity: 0 },
+        }),
+        p: compact() ? 14 : 22,
         gap: 10,
-        overflow: "clip",
+        overflow: "scroll",
       }),
     props.style
   );
@@ -62,8 +78,9 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
     (): StyleSpec => ({
       align: "center",
       justify: "center",
-      p: 16,
+      p: compact() ? 8 : 16,
       bg: arcScrimColor(t()),
+      ...arcScrimMotionStyle(reduce()),
     }),
     props.backdropStyle
   );
@@ -72,7 +89,6 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
       fg: t().foreground,
       fontSize: TypeScale.lg,
       fontWeight: TypeScale.headingWeight,
-      lineHeight: 1.25,
       noWrap: false,
     }),
     props.titleStyle
@@ -82,7 +98,6 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
       fg: t().textSecondary,
       fontSize: TypeScale.sm,
       fontWeight: TypeScale.bodyWeight,
-      lineHeight: 1.4,
       noWrap: false,
     }),
     props.messageStyle
@@ -171,8 +186,9 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
         modal
         role="alertdialog"
         label={() => strOf(props.title)}
+        description={() => (props.message === undefined ? "" : strOf(props.message))}
+        dismissOnOutside={false}
         backdropStyle={backdropStyle}
-        motion={arcModalMotion(reduce(), { scale: 0.96, y: 8, exitScale: 0.98, exitY: 4 })}
         style={panelStyle}
       >
       <Text role="heading" style={titleStyle}>

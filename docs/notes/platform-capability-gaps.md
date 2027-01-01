@@ -196,7 +196,7 @@ inputRef.current?.insertText("!");         // 替换当前选区/在光标插入
 </Portal>
 ```
 
-- 组件 props：`open/defaultOpen/onChange/onOpenChange`、`modal`（`focusTrap` 别名）、`autoFocus`、`backdrop/backdropStyle`、`dismissOnEscape`（默认 true）、`dismissOnOutside`（modal 默认 true，非 modal 默认 false）、`ref` 返回 `OverlayHandle`（open/close/toggle/isOpen + NodeHandle）。
+- 组件 props：`open/defaultOpen/onChange/onOpenChange`、`modal`（`focusTrap` 别名）、`autoFocus`、`backdrop/backdropStyle`、`dismissOnEscape`（默认 true）、`dismissOnOutside`（modal 默认 true，非 modal 默认 false；`Overlay` modal 同样支持 `dismissOnOutside={false}`，遮罩吸收外点并保留为全窗口 group 无障碍节点）、`ref` 返回 `OverlayHandle`（open/close/toggle/isOpen + NodeHandle）。
 - 实现：`ui.Show` + `ui.Overlay` + 全窗口 stage；modal 调用 `Element.Modal()`（焦点锁入、Tab 循环、AT/背景 inert、关闭焦点恢复），Escape 用 `OverlayShortcut`，outside 用 `OnPressOutside`/背景点击；非 modal stage `PassThrough(true)` 让空白区点击穿透。
 
 ### 2.6 Draggable 与手势/输入事件

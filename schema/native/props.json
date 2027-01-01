@@ -1389,8 +1389,8 @@
       "ts": "boolean",
       "kind": "directProp",
       "handler": "applyOverlayProp",
-      "binding": "storeOverlayProp dismissOnOutside (Portal panel OnPressOutside/backdrop)",
-      "mygoAPI": "Element.OnPressOutside",
+      "binding": "storeOverlayProp dismissOnOutside (Portal panel OnPressOutside/backdrop; Overlay modal backdrop absorbs the outside press when false)",
+      "mygoAPI": "Element.OnPressOutside / Element.OnPointer",
       "validation": "boolean",
       "valid": true,
       "invalid": "yes"
@@ -1769,6 +1769,7 @@
         "autoFocus",
         "backdrop",
         "backdropStyle",
+        "dismissOnOutside",
         "motion"
       ]
     },
