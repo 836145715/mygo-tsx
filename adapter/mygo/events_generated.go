@@ -15,7 +15,7 @@ type nativeEventSpec struct {
 
 var nativeEventTable = []nativeEventSpec{
 	{Name: "click", Prop: "onClick", Transport: "addEvent", PayloadType: "BaseEvent", Consumption: "async", Binding: "applyCommon -> click(): Element.OnClick only when rec.events[\"click\"] is registered (or overlay trigger)", Sync: false, FrameSync: true},
-	{Name: "change", Prop: "onChange", Transport: "addEvent", PayloadType: "ChangeEvent", Consumption: "controlledResync", Binding: "watchNative/watchBoolChange/watchIndexChange/watchOpenChange, TextInput/TextArea OnChange, Input dispatch", Sync: false, FrameSync: true},
+	{Name: "change", Prop: "onChange", Transport: "addEvent", PayloadType: "ChangeEvent", Consumption: "controlledResync", Binding: "watchNative/watchBoolChange/watchIndexChange/watchOpenChange, TextInput/TextArea OnChange, Input dispatch", Sync: false, FrameSync: false},
 	{Name: "submit", Prop: "onSubmit", Transport: "addEvent", PayloadType: "SubmitEvent", Consumption: "async", Binding: "buildInputNode TextInput.OnSubmit / TextArea.OnSubmit", Sync: false, FrameSync: false},
 	{Name: "complete", Prop: "onComplete", Transport: "addEvent", PayloadType: "CompleteEvent", Consumption: "async", Binding: "OneTimeCodeInput OnComplete(code) -> dispatch complete {value}", Sync: false, FrameSync: true},
 	{Name: "keydown", Prop: "onKeyDown", Transport: "addEvent", PayloadType: "KeydownEvent", Consumption: "syncResult", Binding: "applyCommon -> Element.OnKey -> dispatchEventResult; JS return true or preventDefault()/consume() consumes the native key", Sync: true, FrameSync: false},

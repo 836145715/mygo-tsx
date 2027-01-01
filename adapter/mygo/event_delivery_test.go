@@ -25,18 +25,19 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 		asyncEvents = append(asyncEvents, event)
 	}
 
-	for _, event := range []string{"click", "pointer", "pointerenter", "pointerleave", "press", "change"} {
+	for _, event := range []string{"click", "pointer", "pointerenter", "pointerleave", "press"} {
 		a.dispatchEvent(rec, event, map[string]any{"type": event})
 	}
 	// Pointer moves, scroll and drag keep the high-frequency async path, as do
-	// pointermove and non-frameSync events.
+	// pointermove, change on non-text nodes and other non-frameSync events.
 	a.dispatchEvent(rec, "pointer", map[string]any{"type": "pointer", "kind": "move"})
 	a.dispatchEvent(rec, "pointermove", map[string]any{"type": "pointer", "kind": "move"})
 	a.dispatchEvent(rec, "scroll", map[string]any{"type": "scroll"})
 	a.dispatchEvent(rec, "dragging", map[string]any{"type": "dragging"})
+	a.dispatchEvent(rec, "change", map[string]any{"type": "change"})
 	a.dispatchEvent(rec, "pointerstate", map[string]any{"type": "pointerstate"})
 
-	wantSync := []string{"click", "pointer", "pointerenter", "pointerleave", "press", "change"}
+	wantSync := []string{"click", "pointer", "pointerenter", "pointerleave", "press"}
 	if len(syncEvents) != len(wantSync) {
 		t.Fatalf("frameSync events = %v, want %v", syncEvents, wantSync)
 	}
@@ -45,7 +46,7 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 			t.Fatalf("frameSync events = %v, want %v", syncEvents, wantSync)
 		}
 	}
-	wantAsync := []string{"pointer", "pointermove", "scroll", "dragging", "pointerstate"}
+	wantAsync := []string{"pointer", "pointermove", "scroll", "dragging", "change", "pointerstate"}
 	if len(asyncEvents) != len(wantAsync) {
 		t.Fatalf("async events = %v, want %v", asyncEvents, wantAsync)
 	}
@@ -53,6 +54,53 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 		if asyncEvents[i] != wantAsync[i] {
 			t.Fatalf("async events = %v, want %v", asyncEvents, wantAsync)
 		}
+	}
+}
+
+func TestNativeChangeFrameSyncTextEditOnly(t *testing.T) {
+	cases := []struct {
+		typ      string
+		wantSync bool
+	}{
+		{"Input", true},
+		{"OneTimeCodeInput", true},
+		{"ComboboxBase", true},
+		{"Box", false},
+		{"Switch", false},
+		{"Checkbox", false},
+		{"Toggle", false},
+		{"Select", false},
+		{"Slider", false},
+		{"RangeSlider", false},
+		{"Split", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.typ, func(t *testing.T) {
+			a := NewAdapter(Options{DevMode: true})
+			rec := newRecord(1, tc.typ, a.gen.Load())
+			rec.events = map[string]uint32{nativeEventChange: 7}
+			var syncCount, asyncCount int
+			a.onEventFrameSync = func(_ uint32, event string, _ map[string]any) {
+				if event != nativeEventChange {
+					t.Fatalf("frameSync event = %q, want change", event)
+				}
+				syncCount++
+			}
+			a.onEvent = func(_ uint32, event string, _ map[string]any) {
+				if event != nativeEventChange {
+					t.Fatalf("async event = %q, want change", event)
+				}
+				asyncCount++
+			}
+			a.dispatchEvent(rec, nativeEventChange, map[string]any{"type": "change", "target": rec.ID})
+			if tc.wantSync {
+				if syncCount != 1 || asyncCount != 0 {
+					t.Fatalf("%s change delivery sync=%d async=%d, want 1/0", tc.typ, syncCount, asyncCount)
+				}
+			} else if syncCount != 0 || asyncCount != 1 {
+				t.Fatalf("%s change delivery sync=%d async=%d, want 0/1", tc.typ, syncCount, asyncCount)
+			}
+		})
 	}
 }
 
