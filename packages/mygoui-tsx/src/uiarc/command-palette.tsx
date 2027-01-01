@@ -1,5 +1,5 @@
 import { Box, ButtonBase, Column, For, Input, Overlay, Row, Show, Text, createRef, effect, signal } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../headless/hooks";
 import {
   collectCommands,
@@ -13,7 +13,7 @@ import type { HeadlessCommandPaletteProps } from "../headless/commands/command-p
 import { consumeKey, isNavKey, nextNavIndex } from "../headless/commands/keyboard";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { MotionTokens, TypeScale } from "../theme";
+import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 import { UIArcIcon } from "./icons";
 import { arcModalMotion, arcOverlaySurface, arcScrimColor } from "./overlay-styles";
@@ -50,15 +50,74 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
   const maxRecent = props.maxRecent ?? 4;
   const inputRef = createRef<NodeHandle>();
   const triggerRef = createRef<NodeHandle>();
+  const optionRefs = new Map<string, RefObject<NodeHandle>>();
+  const optionRefsVersion = signal(0);
+  // Keep grouped views referentially stable across reactive reads so For
+  // reuses rows instead of disposing and rebuilding them (new object
+  // identity makes For recreate rows even with the same key).
+  const viewCache = new Map<
+    string,
+    { item: CommandItem; group: string; activeIndex: number; view: ReturnType<typeof viewOf> }
+  >();
+  const groupCache = new Map<
+    string,
+    { title: string; recent: boolean; items: ReturnType<typeof viewOf>[] }
+  >();
+  function viewOf(item: CommandItem, key: string, group: string, activeIndex: number) {
+    return { item, key, group, activeIndex };
+  }
   let wasOpen = false;
 
+  const optionRefFor = (key: string): RefObject<NodeHandle> => {
+    let ref = optionRefs.get(key);
+    if (!ref) {
+      ref = createRef<NodeHandle>();
+      optionRefs.set(key, ref);
+    }
+    return ref;
+  };
   const items = (): CommandItem[] => collectCommands(props.commands, props.scope);
-  const groups = () =>
-    groupCommands({
+  const groups = () => {
+    const raw = groupCommands({
       items: items(),
       query: queryCtrl.read(),
       recentIds: recentSignal.get(),
     });
+    const out = raw.map((g) => {
+      const views = g.items.map((v) => {
+        const cached = viewCache.get(v.key);
+        if (
+          cached &&
+          cached.item === v.item &&
+          cached.group === v.group &&
+          cached.activeIndex === v.activeIndex
+        ) {
+          return cached.view;
+        }
+        viewCache.set(v.key, { item: v.item, group: v.group, activeIndex: v.activeIndex, view: v });
+        return v;
+      });
+      const key = (g.recent ? "recent:" : "group:") + g.title;
+      const cached = groupCache.get(key);
+      if (
+        cached &&
+        cached.items.length === views.length &&
+        cached.items.every((v, i) => v === views[i])
+      ) {
+        return cached;
+      }
+      const next = { title: g.title, recent: g.recent, items: views };
+      groupCache.set(key, next);
+      return next;
+    });
+    if (groupCache.size > out.length) {
+      const keep = new Set(out.map((g) => (g.recent ? "recent:" : "group:") + g.title));
+      for (const key of Array.from(groupCache.keys())) {
+        if (!keep.has(key)) groupCache.delete(key);
+      }
+    }
+    return out;
+  };
   const selectable = () => selectableCommands(groups());
   const active = () => {
     const list = selectable();
@@ -66,8 +125,17 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
     const cur = activeIndex.get();
     return cur < 0 ? 0 : cur >= list.length ? list.length - 1 : cur;
   };
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const list = selectable();
+    const cur = active();
+    if (cur < 0 || cur >= list.length) return null;
+    return optionRefs.get(commandKey(list[cur]))?.current ?? null;
+  };
   const focusInput = () => {
-    Promise.resolve().then(() => inputRef.current?.focus({ preventScroll: true, focusVisible: true }));
+    // Mirrors reference Input.Focus() (no forced focusVisible): restoring
+    // focus to the trigger after Escape must not paint a focus ring.
+    Promise.resolve().then(() => inputRef.current?.focus({ preventScroll: true }));
   };
   effect(() => {
     const open = ctrl.read();
@@ -80,6 +148,13 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
       wasOpen = false;
     }
   });
+  effect(() => {
+    if (!ctrl.read()) {
+      inputRef.current?.setActiveDescendant(null);
+      return;
+    }
+    inputRef.current?.setActiveDescendant(activeDescendant());
+  });
   const pick = (item: CommandItem) => {
     if (item.disabled) return;
     const value = commandValue(item);
@@ -91,6 +166,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
       if (props.onRecentChange) props.onRecentChange(next);
     }
     ctrl.sync(false);
+    triggerRef.current?.focus({ preventScroll: true });
   };
   const onKeyDown = (event: EventPayload): boolean | void => {
     const key = String(event.key || "").toLowerCase();
@@ -119,11 +195,11 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
   const panelStyle = mergeStyle(
     (): StyleSpec =>
       arcOverlaySurface(t(), {
+        w: "fill",
+        maxW: 560,
+        maxH: "fill",
         p: 0,
         gap: 0,
-        minW: 320,
-        maxW: 480,
-        maxH: "fill",
         radius: 20,
         overflow: "clip",
       }),
@@ -132,9 +208,8 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
   const backdropStyle = mergeStyle(
     (): StyleSpec => ({
       align: "center",
-      justify: "start",
-      pt: 64,
-      px: 16,
+      justify: "center",
+      p: 8,
       bg: arcScrimColor(t()),
     }),
     props.backdropStyle
@@ -143,6 +218,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
     (): StyleSpec => ({
       grow: 1,
       minW: 0,
+      minH: 0,
       p: 0,
       borderWidth: 0,
       bg: "#00000000",
@@ -157,10 +233,15 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
   const groupStyle = (): StyleSpec => ({
     direction: "horizontal",
     align: "center",
+    w: "fill",
+    minW: 0,
     minH: 30,
     pt: 8,
     pb: 4,
-    px: 10,
+    pl: 10,
+    pr: 10,
+    gap: 0,
+    radius: 0,
     bg: t().surfaceRaised,
   });
   const itemStyle = (item: CommandItem, selected: boolean): StyleSpec => ({
@@ -180,12 +261,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
     fontWeight: TypeScale.bodyWeight,
     cursor: "default",
     hover: { bg: t().surfaceMuted },
-    focused: { bg: t().surfaceMuted },
-    checked: { bg: t().surfaceMuted },
     disabled: { opacity: 0.45, cursor: "default" },
-    animate: reduce()
-      ? { duration: -1, colors: true }
-      : { spring: { ...MotionTokens.spring.snappy }, colors: true },
   });
   const labelStyle = (): StyleSpec => ({
     fg: t().foreground,
@@ -227,6 +303,10 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
   };
   const queryText = () => queryCtrl.read();
   const list = () => groups();
+  const listLabel = (): string => {
+    if (props.label !== undefined) return strOf(props.label);
+    return "Commands";
+  };
 
   const body = (
     <Column style={{ w: "fill", minW: 0, gap: 0 }}>
@@ -260,6 +340,8 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
             if (handle && ctrl.read()) handle.focus({ preventScroll: true });
           }}
           label={props.inputLabel !== undefined ? props.inputLabel : "Search commands"}
+          role="combobox"
+          accessExpanded={ctrl.read}
           placeholder={props.placeholder !== undefined ? props.placeholder : "Type a command..."}
           value={queryCtrl.read}
           style={inputStyle}
@@ -272,6 +354,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
         <Show when={() => queryText() !== ""}>
           <ButtonBase
             label="Clear search"
+            keepFocus
             style={(): StyleSpec => ({
               direction: "horizontal",
               align: "center",
@@ -285,7 +368,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
               borderWidth: 0,
               bg: "#00000000",
               fg: t().textMuted,
-              cursor: "pointer",
+              cursor: "default",
               hover: { bg: t().surfaceMuted, fg: t().foreground },
             })}
             onClick={() => {
@@ -294,11 +377,13 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
               inputRef.current?.focus({ preventScroll: true });
             }}
           >
-            <UIArcIcon name="X" size={14} tone="muted" accessHidden />
+            <UIArcIcon name="X" size={14} tone="inherit" accessHidden />
           </ButtonBase>
         </Show>
         <ButtonBase
           label="Close"
+          keepFocus
+          tabStop={false}
           style={(): StyleSpec => ({
             direction: "horizontal",
             align: "center",
@@ -324,12 +409,28 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
         </ButtonBase>
       </Row>
       <Show when={() => list().length > 0}>
-        <Column role="listbox" label={props.label !== undefined ? props.label : "Commands"} style={{ w: "fill", minW: 0, pt: 0, pb: 6, pl: 8, pr: 8, gap: 2 }}>
+        <Column
+          role="listbox"
+          label={listLabel}
+          style={{ w: "fill", minW: 0, h: 320, minH: 0, pt: 0, pb: 6, pl: 8, pr: 8, gap: 0 }}
+        >
           <For each={groups} key={(g) => (g.recent ? "recent:" : "group:") + g.title}>
             {(group) => (
-              <Column style={{ w: "fill", minW: 0, gap: 2, shrink: 0 }}>
-                <Row style={groupStyle}>
-                  <Text role="heading" style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true })}>
+              <Column style={{ w: "fill", minW: 0, gap: 0, shrink: 0 }}>
+                <Row
+                  role="option"
+                  label={group.title}
+                  style={groupStyle}
+                >
+                  <Text
+                    role="heading"
+                    style={(): StyleSpec => ({
+                      fg: t().textMuted,
+                      fontSize: TypeScale.xs,
+                      fontWeight: TypeScale.labelWeight,
+                      noWrap: true,
+                    })}
+                  >
                     {group.title}
                   </Text>
                 </Row>
@@ -338,14 +439,34 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
                     const item = view.item;
                     const selected = () => active() === view.activeIndex;
                     return (
-                      <ButtonBase
-                        label={item.label}
+                      <Row
+                        ref={(() => {
+                          // Capture this row's handle so a late cleanup from a
+                          // replaced row never clears a newer row's ref.
+                          let attached: NodeHandle | null = null;
+                          return (handle: NodeHandle | null) => {
+                            const ref = optionRefFor(view.key);
+                            if (handle) {
+                              attached = handle;
+                              if (ref.current !== handle) {
+                                ref.current = handle;
+                                Promise.resolve().then(() => optionRefsVersion.set(optionRefsVersion.get() + 1));
+                              }
+                            } else if (attached && ref.current === attached) {
+                              attached = null;
+                              ref.current = null;
+                              Promise.resolve().then(() => optionRefsVersion.set(optionRefsVersion.get() + 1));
+                            }
+                          };
+                        })()}
                         role="option"
-                        checked={selected}
+                        label={item.label}
                         accessSelected={selected}
                         disabled={item.disabled}
                         style={() => itemStyle(item, selected())}
-                        onKeyDown={onKeyDown}
+                        onPointerEnter={() => {
+                          if (!item.disabled && view.activeIndex >= 0) activeIndex.set(view.activeIndex);
+                        }}
                         onClick={() => pick(item)}
                       >
                         <UIArcIcon
@@ -355,7 +476,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
                           accessHidden
                           style={() => ({ fg: selected() ? t().foreground : t().textMuted })}
                         />
-                        <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+                        <Row style={{ direction: "horizontal", align: "baseline", gap: 8, grow: 1, minW: 0 }}>
                           <Text style={labelStyle}>{item.label}</Text>
                           <Show when={() => Boolean(item.description)}>
                             <Text style={descriptionStyle}>{item.description || ""}</Text>
@@ -368,7 +489,7 @@ export function UIArcCommandPalette(props: UIArcCommandPaletteProps = {}): unkno
                             </Text>
                           </Row>
                         </Show>
-                      </ButtonBase>
+                      </Row>
                     );
                   }}
                 </For>

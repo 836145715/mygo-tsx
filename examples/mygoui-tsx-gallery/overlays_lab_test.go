@@ -476,15 +476,19 @@ func TestOverlayComponentLabPages(t *testing.T) {
 		if err := tt.Click("Actions"); err != nil {
 			t.Fatal(err)
 		}
+		// Reference opens menus with focus on the menu panel; the first
+		// ArrowDown moves to the first enabled item (Duplicate).
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
-			return ok && tt.Focused("Duplicate")
+			menu, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
+			return ok && menu.Focused
 		}, "dropdown open/focus")
 		if info, ok := tt.AccessByRole(ui.RoleMenuItem, "Archive"); !ok || !info.Disabled {
 			t.Fatalf("Archive should be disabled: %+v ok=%v", info, ok)
 		}
 		tt.Key(0, ui.KeyDown)
-		waitGallery(t, tt, ins, func() bool { return tt.Focused("Rename") }, "dropdown down")
+		waitGallery(t, tt, ins, func() bool { return tt.Focused("Duplicate") }, "dropdown down")
+		tt.Key(0, ui.KeyDown)
+		waitGallery(t, tt, ins, func() bool { return tt.Focused("Rename") }, "dropdown down rename")
 		tt.Key(0, ui.KeyEnter)
 		waitGallery(t, tt, ins, func() bool {
 			_, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
@@ -519,12 +523,16 @@ func TestOverlayComponentLabPages(t *testing.T) {
 		if err := tt.Click("More save options"); err != nil {
 			t.Fatal(err)
 		}
+		// Reference opens split-button menus with focus on the menu panel;
+		// ArrowDown moves through the enabled items from the first one.
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleMenu, "More save options")
-			return ok && tt.Focused("Save as draft")
+			menu, ok := tt.AccessByRole(ui.RoleMenu, "More save options")
+			return ok && menu.Focused
 		}, "split button menu open")
 		tt.Key(0, ui.KeyDown)
-		waitGallery(t, tt, ins, func() bool { return tt.Focused("Save a copy") }, "split button down")
+		waitGallery(t, tt, ins, func() bool { return tt.Focused("Save as draft") }, "split button down")
+		tt.Key(0, ui.KeyDown)
+		waitGallery(t, tt, ins, func() bool { return tt.Focused("Save a copy") }, "split button down copy")
 		tt.Key(0, ui.KeyEnter)
 		waitGallery(t, tt, ins, func() bool {
 			_, ok := tt.AccessByRole(ui.RoleMenu, "More save options")

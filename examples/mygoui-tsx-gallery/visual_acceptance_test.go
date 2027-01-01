@@ -9204,7 +9204,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "menu", theme, state)})
 	}
 	openMenu := func(ins *mygotsx.Instance, tt *ui.Tester, what string) {
-		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), what)
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status"), what)
 		deepOvrWaitName(t, tt, ins, "Published", what)
 		settleAccept(tt)
 	}
@@ -9212,7 +9212,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu default")
 		settleAccept(tt)
-		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status")
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status")
 		if tr.Expanded {
 			t.Errorf("menu default trigger expanded: %+v", tr)
 		}
@@ -9223,7 +9223,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu hover")
 		settleAccept(tt)
-		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status").Bounds.Center())
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status").Bounds.Center())
 		settleAccept(tt)
 		add(tt, "hover")
 		h.close(ins, tt)
@@ -9232,7 +9232,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu pressed")
 		settleAccept(tt)
-		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), "menu trigger")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status"), "menu trigger")
 		settleAccept(tt)
 		add(tt, "pressed")
 		h.close(ins, tt)
@@ -9243,7 +9243,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		settleAccept(tt)
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"); !tr.Focused {
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status"); !tr.Focused {
 			t.Errorf("menu Tab focus failed: %+v", tr)
 		}
 		settleAccept(tt)
@@ -9255,7 +9255,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open")
 		settleAccept(tt)
 		openMenu(ins, tt, "menu open")
-		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"); !tr.Expanded {
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status"); !tr.Expanded {
 			t.Errorf("menu open trigger not expanded: %+v", tr)
 		}
 		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Set status")
@@ -9286,8 +9286,10 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 		settleAccept(tt)
-		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "In review"); !item.Focused {
-			t.Errorf("menu keyboard down did not focus In review: %+v", item)
+		// Reference opens the menu with focus on the menu panel; the first
+		// ArrowDown moves focus to the first item (Draft), not the second.
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Draft"); !item.Focused {
+			t.Errorf("menu keyboard down did not focus Draft: %+v", item)
 		}
 		add(tt, "open-keyboard-down")
 		h.close(ins, tt)
@@ -9313,7 +9315,7 @@ func (h *acceptHarness) deepMenu(theme string, dark bool) []deepCapture {
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Draft") }, "menu open motion")
 		settleAccept(tt)
 		runAcceptMotion(tt, "open", func() {
-			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Set status"), "menu open motion trigger")
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton}, "Set status"), "menu open motion trigger")
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("menu open motion still animating")
@@ -9348,7 +9350,7 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 		return ins, tt
 	}
 	openMenu := func(ins *mygotsx.Instance, tt *ui.Tester, name, item, what string) {
-		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, name), what)
+		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, name), what)
 		deepOvrWaitName(t, tt, ins, item, what)
 		settleAccept(tt)
 	}
@@ -9358,7 +9360,7 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 		if bar.Role != ui.RoleMenuBar {
 			t.Errorf("menubar default role = %+v", bar)
 		}
-		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit")
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit")
 		if tr.Expanded {
 			t.Errorf("menubar default Edit expanded: %+v", tr)
 		}
@@ -9371,14 +9373,14 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 	}
 	{
 		ins, tt := mountBar("menubar hover")
-		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit").Bounds.Center())
+		tt.MoveTo(deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit").Bounds.Center())
 		settleAccept(tt)
 		add(tt, "hover")
 		h.close(ins, tt)
 	}
 	{
 		ins, tt := mountBar("menubar pressed")
-		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"), "menubar Edit")
+		deepDatesPress(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit"), "menubar Edit")
 		settleAccept(tt)
 		add(tt, "pressed")
 		h.close(ins, tt)
@@ -9387,7 +9389,7 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 		ins, tt := mountBar("menubar focus")
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
-		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"); !tr.Focused {
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit"); !tr.Focused {
 			t.Errorf("menubar Tab focus failed: %+v", tr)
 		}
 		settleAccept(tt)
@@ -9397,7 +9399,7 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 	{
 		ins, tt := mountBar("menubar open edit")
 		openMenu(ins, tt, "Edit", "Restore title", "menubar open edit")
-		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"); !tr.Expanded {
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit"); !tr.Expanded {
 			t.Errorf("menubar open edit not expanded: %+v", tr)
 		}
 		if menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Edit"); menu.Role != ui.RoleMenu {
@@ -9441,7 +9443,7 @@ func (h *acceptHarness) deepMenubar(theme string, dark bool) []deepCapture {
 	{
 		ins, tt := mountBar("menubar open motion")
 		runAcceptMotion(tt, "open", func() {
-			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Edit"), "menubar open motion Edit")
+			deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Edit"), "menubar open motion Edit")
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("menubar open motion still animating")
@@ -9546,8 +9548,10 @@ func (h *acceptHarness) deepDropdownMenu(theme string, dark bool) []deepCapture 
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 		settleAccept(tt)
-		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemRadio, ui.RoleMenuItem}, "Compact"); !item.Focused {
-			t.Errorf("dropdown keyboard down did not focus Compact: %+v", item)
+		// Reference opens the dropdown menu with focus on the menu panel; the
+		// first ArrowDown moves focus to the first item (Show line numbers).
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItemCheckBox, ui.RoleMenuItem}, "Show line numbers"); !item.Focused {
+			t.Errorf("dropdown keyboard down did not focus Show line numbers: %+v", item)
 		}
 		add(tt, "open-keyboard-down")
 		h.close(ins, tt)
@@ -9598,14 +9602,65 @@ func (h *acceptHarness) deepDropdownMenu(theme string, dark bool) []deepCapture 
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown submenu")
 		settleAccept(tt)
 		openDD(ins, tt, "dropdown submenu open")
-		// The reference demo opens the "Export as" submenu here. Our dropdown
-		// cannot mount an ArcMenuEntry.submenu yet (it crashes at render), so the
-		// fixture keeps the row and captures its hover state; the baseline
-		// comparison reports the missing submenu panel.
+		// Hovering Export as opens its nested submenu panel.
 		tt.MoveTo(deepOvrAccessByName(t, tt, "Export as").Bounds.Center())
 		tt.Frame()
 		settleAccept(tt)
+		deepOvrAccessByName(t, tt, "SVG vector")
 		add(tt, "open-submenu")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown submenu hover item")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown submenu hover item open")
+		tt.MoveTo(deepOvrAccessByName(t, tt, "Export as").Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		tt.MoveTo(deepOvrAccessByName(t, tt, "PNG (2x Retina)").Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		if item := deepOvrAccessByName(t, tt, "PNG (2x Retina)"); !item.Focused {
+			t.Errorf("dropdown submenu hover item did not focus PNG: %+v", item)
+		}
+		add(tt, "open-submenu-hover-item")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown submenu keyboard")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown submenu keyboard open")
+		for i := 0; i < 5; i++ {
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+		}
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		deepOvrWaitName(t, tt, ins, "SVG vector", "dropdown submenu keyboard visible")
+		settleAccept(tt)
+		if item := deepOvrAccessByName(t, tt, "PNG (2x Retina)"); !item.Focused {
+			t.Errorf("dropdown submenu keyboard did not focus PNG: %+v", item)
+		}
+		add(tt, "open-submenu-keyboard-right")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "View options") }, "dropdown submenu selected")
+		settleAccept(tt)
+		openDD(ins, tt, "dropdown submenu selected open")
+		tt.MoveTo(deepOvrAccessByName(t, tt, "Export as").Bounds.Center())
+		tt.Frame()
+		settleAccept(tt)
+		deepOvrAccessByName(t, tt, "SVG vector")
+		deepClickInfo(t, tt, deepOvrAccessByName(t, tt, "PNG (2x Retina)"), "dropdown submenu select PNG")
+		settleAccept(tt)
+		if deepOvrHasName(tt, "SVG vector") {
+			t.Errorf("dropdown submenu selection did not close menu")
+		}
+		add(tt, "open-submenu-selected")
 		h.close(ins, tt)
 	}
 	{
@@ -9695,10 +9750,13 @@ func (h *acceptHarness) deepContextMenu(theme string, dark bool) []deepCapture {
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Brief.pdf") }, "context open")
 		settleAccept(tt)
 		rightClickTarget(ins, tt, "Brief.pdf", "context open")
-		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf"); !tr.Expanded {
-			t.Errorf("context open target not expanded: %+v", tr)
+		// Reference ContextMenuBase (MyGo) names the menu from the target's
+		// context-menu association but does not set aria-expanded on the
+		// target button; keep the trigger unexpanded and the menu unnamed.
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Brief.pdf"); tr.Expanded {
+			t.Errorf("context open target should not be expanded: %+v", tr)
 		}
-		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "Brief.pdf")
+		menu := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenu}, "")
 		if menu.Role != ui.RoleMenu {
 			t.Errorf("context open menu role = %+v", menu)
 		}
@@ -9726,8 +9784,10 @@ func (h *acceptHarness) deepContextMenu(theme string, dark bool) []deepCapture {
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 		settleAccept(tt)
-		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Restore original"); !item.Focused {
-			t.Errorf("context keyboard down did not focus Restore original: %+v", item)
+		// Reference context menu opens focused on the menu panel; the first
+		// ArrowDown moves focus to the first item (Duplicate).
+		if item := deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Duplicate"); !item.Focused {
+			t.Errorf("context keyboard down did not focus Duplicate: %+v", item)
 		}
 		add(tt, "open-keyboard-down")
 		h.close(ins, tt)
@@ -9740,7 +9800,7 @@ func (h *acceptHarness) deepContextMenu(theme string, dark bool) []deepCapture {
 		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleMenuItem}, "Duplicate"), "context Duplicate")
 		deepOvrWaitName(t, tt, ins, "Brief copy.pdf", "context duplicate name")
 		settleAccept(tt)
-		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleMenu}, "Brief.pdf"); ok {
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleMenu}, ""); ok {
 			t.Errorf("context selected menu still open")
 		}
 		add(tt, "selected-duplicate")
@@ -9791,8 +9851,10 @@ func (h *acceptHarness) deepSplitButton(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Deploy") && deepOvrHasName(tt, "Export") }, "split default")
 		settleAccept(tt)
-		if grp := deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Deploy"); grp.Role != ui.RoleGroup {
-			t.Errorf("split default group role = %+v", grp)
+		// Reference SplitButton wraps its segments in an unnamed RoleGroup,
+		// which MyGo leaves out of the access tree; assert the named parts.
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGroup}, "Deploy"); ok {
+			t.Errorf("split group should be unnamed in the access tree")
 		}
 		arrow := deepOvrAccessNthNameX(t, tt, "More options", 0)
 		if arrow.Role != ui.RoleMenuButton {

@@ -93,6 +93,10 @@ type NodeRecord struct {
 	// (focusNode / setChangedNode / scrollTo / scrollBy). Cleared when the
 	// node is disposed.
 	element ui.Element
+	// overlayPanel is the native layer panel element built for an Overlay
+	// (the element carrying role/label/style/motion), focused when the
+	// Overlay handle is focused. UI-thread owned; cleared on disposal.
+	overlayPanel ui.Element
 	// scrollState is the MyGo ScrollState bound to a ScrollView (observability,
 	// edge fades and relative scrollBy). UI-thread owned.
 	scrollState *ui.ScrollState

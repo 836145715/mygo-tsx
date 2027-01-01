@@ -453,6 +453,7 @@ func (a *Adapter) overlayPanel(rec *NodeRecord, panel ui.Element, anchor ui.Elem
 	if overlayTriggerMode(rec) == "hover" {
 		a.bindOverlayHover(rec, panel, true)
 	}
+	rec.overlayPanel = panel
 	return panel
 }
 

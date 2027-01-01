@@ -5,11 +5,12 @@ import type { ContextActionItem } from "../headless/commands/index";
 import type { CommandItemStyle } from "../headless/commands/model";
 import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle, normalizeSize } from "../shared/style";
-import { MotionTokens, TypeScale, mixOklab } from "../theme";
+import { MotionTokens, TypeScale, mix, mixOklab } from "../theme";
 import type { ButtonVariant } from "./button";
 import type { LooseSize } from "../types";
 import { ArcChevron } from "./overlay-parts";
 import { ArcMenuOverlay, type ArcMenuEntry } from "./menu-panel";
+import { arcMenuSpringMotion } from "./overlay-styles";
 import { arcMenuRowFace } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
@@ -84,55 +85,75 @@ export function UIArcSplitButton(props: UIArcSplitButtonProps): unknown {
       borderColor: primary ? t().foreground : t().border,
       bg: primary ? t().foreground : t().surface,
       fg: primary ? t().background : t().foreground,
-      overflow: "clip",
       animate: reduce()
         ? { duration: -1, colors: true, pose: true, shadow: true }
         : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
     }),
     props.style
   );
-  const segmentStyle = (): StyleSpec => ({
-    direction: "horizontal",
-    align: "center",
-    justify: "center",
-    shrink: 0,
-    gap: 8,
-    minH: height - 2,
-    py: 0,
-    borderWidth: 0,
-    radius: 17,
-    bg: "#00000000",
-    fg: primary ? t().background : t().foreground,
-    fontSize: TypeScale.sm,
-    fontWeight: TypeScale.labelWeight,
-    cursor: "pointer",
-    hover: {
-      bg: primary ? mixOklab(t().foreground, t().background, 0.08) : t().surfaceMuted,
-      fg: primary ? t().background : t().foreground,
-    },
-    pressed: {
-      bg: primary ? mixOklab(t().foreground, t().background, 0.14) : t().surfaceMuted,
-      fg: primary ? t().background : t().foreground,
-      scale: reduce() ? 1 : 0.97,
-    },
-    disabled: primary
-      ? { opacity: 0.52, cursor: "default" }
-      : { opacity: 1, bg: t().surfaceMuted, fg: t().textMuted, cursor: "default" },
-    animate: reduce()
-      ? { duration: -1, colors: true, pose: true }
-      : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
-  });
+  // Reference split segments: sRGB primary hover/press mixes, no press scale,
+  // explicit concentric lead/trail corners instead of clipping the group (the
+  // focus ring must stay visible outside the capsule).
+  const segmentBase = (radius: [number, number, number, number], active: boolean, arrow: boolean): StyleSpec => {
+    const tk = t();
+    const red = reduce();
+    if (primary) {
+      return {
+        direction: "horizontal",
+        align: "center",
+        justify: "center",
+        shrink: 0,
+        gap: 8,
+        minH: height - 2,
+        py: 0,
+        borderWidth: 0,
+        radius,
+        bg: active ? mix(tk.foreground, tk.background, 0.08) : tk.foreground,
+        fg: tk.background,
+        fontSize: TypeScale.sm,
+        fontWeight: TypeScale.labelWeight,
+        cursor: "pointer",
+        hover: { bg: mix(tk.foreground, tk.background, 0.08) },
+        pressed: { bg: mix(tk.foreground, tk.background, 0.14) },
+        disabled: { opacity: 0.52, cursor: "default" },
+        animate: red
+          ? { duration: -1, colors: true, pose: true }
+          : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
+      };
+    }
+    const ink = arrow && !active ? tk.textSecondary : tk.foreground;
+    return {
+      direction: "horizontal",
+      align: "center",
+      justify: "center",
+      shrink: 0,
+      gap: 8,
+      minH: height - 2,
+      py: 0,
+      borderWidth: 0,
+      radius,
+      bg: active ? tk.surfaceMuted : tk.surface,
+      fg: active ? tk.foreground : ink,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.labelWeight,
+      cursor: "pointer",
+      hover: { bg: tk.surfaceMuted, fg: tk.foreground },
+      pressed: { bg: tk.surfaceMuted, fg: tk.foreground },
+      disabled: { opacity: 1, bg: tk.surfaceMuted, fg: tk.textMuted, cursor: "default" },
+      animate: red
+        ? { duration: -1, colors: true, pose: true }
+        : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
+    };
+  };
   const primaryStyle = mergeStyle(
-    () => ({ ...segmentStyle(), px: padX }),
+    () => ({ ...segmentBase([17, 0, 0, 17], false, false), px: padX }),
     props.primaryStyle
   );
   const arrowStyle = mergeStyle(
-    (): StyleSpec => ({
-      ...segmentStyle(),
+    () => ({
+      ...segmentBase([0, 17, 17, 0], isOpen(), true),
       w: arrowW,
       px: 0,
-      bg: isOpen() ? (primary ? mixOklab(t().foreground, t().background, 0.08) : t().surfaceMuted) : "#00000000",
-      fg: primary ? t().background : isOpen() ? t().foreground : t().textSecondary,
     }),
     props.triggerStyle
   );
@@ -147,18 +168,30 @@ export function UIArcSplitButton(props: UIArcSplitButtonProps): unknown {
       })}
     />
   );
+  let arrowPointerPressed = false;
   const arrowTrigger = (
     <ButtonBase
       ref={(handle: NodeHandle | null) => {
         arrowRef.current = handle;
       }}
       label={menuLabel}
-      role="button"
+      role="menubutton"
       accessExpanded={isOpen}
       disabled={props.disabled}
       style={arrowStyle}
+      onPointer={(event: EventPayload) => {
+        if (disabled()) return;
+        if (event.kind === "press" && Number(event.button) === 0) {
+          arrowPointerPressed = true;
+          ctrl.sync(!isOpen());
+        }
+      }}
       onClick={() => {
         if (disabled()) return;
+        if (arrowPointerPressed) {
+          arrowPointerPressed = false;
+          return;
+        }
         ctrl.sync(!isOpen());
       }}
     >
@@ -191,7 +224,7 @@ export function UIArcSplitButton(props: UIArcSplitButtonProps): unknown {
   };
   return (
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
-      <Row role="group" label={mainLabel} style={groupStyle}>
+      <Row role="group" style={groupStyle}>
         <ButtonBase
           label={mainLabel}
           role="button"
@@ -220,15 +253,16 @@ export function UIArcSplitButton(props: UIArcSplitButtonProps): unknown {
         items={items}
         onPick={pick}
         placement="bottom"
-        align="end"
-        offset={6}
+        align="start"
+        offset={4}
         panelStyle={props.menuStyle}
         itemStyle={itemStyle}
         separatorStyle={props.separatorStyle}
         shortcutStyle={props.shortcutStyle}
         descriptionStyle={props.descriptionStyle}
+        motion={arcMenuSpringMotion(reduce())}
         disabled={props.disabled}
-        minWidth={180}
+        minWidth={160}
       />
     </Column>
   );

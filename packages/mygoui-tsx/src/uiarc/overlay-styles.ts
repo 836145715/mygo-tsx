@@ -100,9 +100,52 @@ export function arcPopupMotion(reduce: boolean, overrides?: Partial<OverlayMotio
   };
 }
 
-/** Menu popup motion (reference exit scale .985). */
+/** Menu popup motion: reference drawn-menu popup timed 160ms EaseOut in
+ *  (scale .98, y -5, opacity 0) / EaseIn out (scale .99, y -3). */
 export function arcMenuMotion(reduce: boolean): OverlayMotionSpec {
+  if (reduce) return instantMotion();
+  return {
+    duration: 160,
+    easing: "easeOut",
+    exitDuration: 160,
+    exitEasing: "easeIn",
+    scale: 0.98,
+    y: -5,
+    x: 0,
+    opacity: 0,
+    exitScale: 0.99,
+    exitY: -3,
+    exitX: 0,
+    exitOpacity: 0,
+    flip: true,
+  };
+}
+
+/** Dropdown/Split menu motion: reference PopoverMenuButton popupMotion
+ *  (Smooth spring in, 160ms exit, enter .97/-5, exit .985/-3). */
+export function arcMenuSpringMotion(reduce: boolean): OverlayMotionSpec {
   return arcPopupMotion(reduce, { exitScale: 0.985 });
+}
+
+/** Context menu motion: reference headless FadeMotion, timed opacity-only
+ *  160ms EaseOut in / 120ms EaseIn out with no pose transform. */
+export function arcMenuFadeMotion(reduce: boolean): OverlayMotionSpec {
+  if (reduce) return instantMotion();
+  return {
+    duration: 160,
+    easing: "easeOut",
+    exitDuration: 120,
+    exitEasing: "easeIn",
+    scale: 1,
+    x: 0,
+    y: 0,
+    opacity: 0,
+    exitScale: 1,
+    exitX: 0,
+    exitY: 0,
+    exitOpacity: 0,
+    flip: false,
+  };
 }
 
 /** Picker popup motion: Snappy spring, exit 120ms. */
@@ -430,7 +473,7 @@ export function arcMenuPanelFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
 
 /** Menu row face: minH34 px11 gap10 radius13. */
 export function arcMenuRowFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
-  return arcOptionFace(t, {
+  const row = arcOptionFace(t, {
     minH: OverlayGeometry.menuRowMinH,
     py: 0,
     px: OverlayGeometry.menuRowPadX,
@@ -438,6 +481,14 @@ export function arcMenuRowFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
     radius: OverlayGeometry.menuRowRadius,
     ...(overrides || {}),
   });
+  // Reference menu rows highlight only the focused/active row (picker
+  // Hover/Focused colors), never a checked row by itself, and hide the
+  // native focus ring so the highlight wash is the only focus cue. MyGo
+  // resolves Checked after Focused, so the Checked slot must be absent
+  // rather than transparent for checked+keyboard-focused rows to light up.
+  delete row.checked;
+  row.focusRing = false;
+  return row;
 }
 
 /** Menu separator: 1px BorderSubtle, vertical margin 4. */

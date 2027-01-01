@@ -114,6 +114,22 @@ func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
 			panel = panel.Role(role)
 		}
 	}
+	if propBoolAny(rec.props["focusable"]) {
+		panel = panel.Focusable()
+	}
+	if _, ok := rec.events[nativeEventKeydown]; ok {
+		panel = panel.OnKey(func(k ui.KeyEvent) bool {
+			res := a.dispatchEventResult(rec, nativeEventKeydown, map[string]any{
+				"type":   "keydown",
+				"target": rec.ID,
+				"key":    keyNameOf(k.Key),
+				"mods":   modsList(k.Mods),
+				"repeat": k.Repeat,
+			})
+			consumed, _ := res.(bool)
+			return consumed
+		})
+	}
 	return panel
 }
 
