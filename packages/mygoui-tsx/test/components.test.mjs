@@ -174,6 +174,23 @@ function latestProp(node, key) {
   return node.props[key];
 }
 
+function styleOf(node) {
+  const id = latestProp(node, "style");
+  const tables = ops.filter((o) => o.op === "registerStyles");
+  for (let i = tables.length - 1; i >= 0; i--) {
+    const entry = tables[i].styles[id];
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
+function fireNodeEvent(node, event, payload = {}) {
+  const ev = eventFor(node, event);
+  assert.ok(ev, `missing ${event} listener on ${node.type}`);
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: event, target: node.id, ...payload }));
+  __flushForTests();
+}
+
 // Wave 2 command model: explicit nested scopes, grouping, filtering and recent.
 {
   const scope = createCommandScope();
@@ -2046,6 +2063,172 @@ function latestProp(node, key) {
   assert.equal(created("Overlay") !== undefined, true, "tooltip uses Overlay");
   assert.equal(created("Overlay").props.role, "tooltip");
   assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Save"));
+}
+
+// Wave 9B overlays: reference trigger ARIA/anchor semantics, unnamed popup
+// panels, hidden hover-card content, body exit and tooltip pointer following.
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcPopover({
+      anchor: "Editor options",
+      open,
+      bodyStyle: { gap: 7 },
+      children: Text({ text: "Wrap lines" }),
+    })
+  );
+  const overlay = created("Overlay");
+  assert.equal(overlay.props.label, undefined, "popover without title has no panel label");
+  assert.equal(overlay.props.role, undefined, "popover panel has no forced dialog role");
+  const wrapper = created("Box", (o) => o.props.role === "none");
+  assert.ok(wrapper, "popover wrapper removes the extra accessibility group node");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Editor options");
+  assert.ok(trigger);
+  clickNode(trigger);
+  assert.equal(open.get(), true, "popover trigger opens");
+  const bodyStyles = ops
+    .filter((o) => o.op === "registerStyles")
+    .flatMap((o) => Object.values(o.styles));
+  const body = bodyStyles.find((s) => s && s.gap === 7);
+  assert.ok(
+    body && body.exit && body.exit.opacity === 0 && body.animate && body.animate.exitDuration === 1,
+    "popover body opts into immediate child retirement during panel exit"
+  );
+}
+{
+  reset();
+  const open = signal(false);
+  function CustomTrigger(props) {
+    return jsx(UIArcButton, { label: "Custom trigger", text: "Custom trigger", ...props });
+  }
+  __mountComponent(() =>
+    UIArcPopover({
+      trigger: jsx(CustomTrigger, {}),
+      open,
+      title: "Details",
+      children: Text({ text: "Body" }),
+    })
+  );
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Custom trigger");
+  assert.ok(trigger, "custom popover trigger rendered");
+  assert.equal(
+    resolved(latestProp(trigger, "accessExpanded")),
+    false,
+    "custom component trigger mirrors expanded state until opened"
+  );
+  const wrapper = created("Box", (o) => o.props.role === "none" && eventFor(o, "click"));
+  assert.ok(wrapper);
+  clickNode(wrapper);
+  assert.equal(open.get(), true, "custom popover trigger toggles through its wrapper");
+  assert.equal(resolved(latestProp(trigger, "accessExpanded")), true, "custom trigger expanded updates");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcPopconfirm({
+      triggerLabel: "Revoke token",
+      title: "Revoke token?",
+      message: "Cannot be undone.",
+      confirmLabel: "Revoke",
+      cancelLabel: "Cancel",
+      destructive: true,
+      open,
+    })
+  );
+  const overlay = created("Overlay");
+  assert.equal(overlay.props.role, undefined, "popconfirm panel is an unnamed popup");
+  assert.equal(overlay.props.label, undefined, "popconfirm panel does not label itself");
+  assert.ok(created("Text", (o) => o.props.role === "heading"), "popconfirm title is a heading");
+  assert.equal(created("Dialog"), undefined, "popconfirm does not use a dialog host");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Revoke token");
+  assert.ok(trigger);
+  clickNode(trigger);
+  assert.equal(open.get(), true, "popconfirm trigger opens");
+  const cancel = created("ButtonBase", (o) => resolved(o.props.label) === "Cancel");
+  const confirm = created("ButtonBase", (o) => resolved(o.props.label) === "Revoke");
+  assert.ok(cancel && confirm, "popconfirm actions rendered");
+  clickNode(cancel);
+  assert.equal(open.get(), false, "Cancel closes popconfirm");
+  clickNode(confirm);
+  assert.equal(open.get(), false, "Confirm closes popconfirm");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcPreviewCard({
+      triggerLabel: "Hover for profile card",
+      delay: -1,
+      closeDelay: -1,
+      open,
+      children: Text({ text: "Profile summary" }),
+    })
+  );
+  const overlay = created("Overlay");
+  assert.equal(overlay.props.role, "none", "hover card panel hides from accessibility");
+  assert.equal(overlay.props.label, undefined, "hover card panel is unnamed");
+  assert.equal(overlay.props.align, "center");
+  assert.equal(overlay.props.offset, 0, "hover card sits flush under its trigger");
+  const body = created("Column", (o) => o.props.accessHidden === true);
+  assert.ok(body, "hover card content is accessibility-hidden");
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Hover for profile card");
+  assert.ok(trigger);
+  assert.ok(eventFor(trigger, "focuschange"), "hover card wires trigger focus changes");
+  assert.equal(open.get(), false);
+  fireNodeEvent(trigger, "focuschange", { value: true });
+  assert.equal(open.get(), true, "focus opens hover card");
+  fireNodeEvent(trigger, "focuschange", { value: false });
+  assert.equal(open.get(), false, "focus loss closes hover card");
+}
+{
+  reset();
+  const open = signal(false);
+  __mountComponent(() =>
+    UIArcTooltip({
+      text: "Tracks cursor position",
+      trigger: jsx(UIArcButton, { label: "Follow pointer", text: "Follow pointer", variant: "ghost" }),
+      followsPointer: true,
+      hoverDelay: -1,
+      open,
+      onOpenChange: (next) => open.set(next),
+    })
+  );
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Follow pointer");
+  assert.ok(trigger);
+  assert.equal(
+    resolved(latestProp(trigger, "description")),
+    "Tracks cursor position",
+    "tooltip description is forwarded onto the trigger"
+  );
+  assert.ok(eventFor(trigger, "focuschange"), "tooltip listens to trigger focus");
+  const wrapper = created("Box", (o) => o.props.role === "none" && eventFor(o, "pointermove"));
+  assert.ok(wrapper, "follow-pointer tooltip tracks pointer moves on its wrapper");
+  const childIds = ops
+    .filter((o) => o.op === "insertChild" && o.parent === wrapper.id)
+    .map((o) => o.child);
+  const pointerAnchor = ops.find(
+    (o) => o.op === "createNode" && childIds.includes(o.id) && o.type === "Box"
+  );
+  assert.ok(pointerAnchor, "follow-pointer tooltip creates its zero-size pointer anchor");
+  fireNodeEvent(wrapper, "pointermove", {
+    type: "pointer",
+    kind: "move",
+    x: 16,
+    y: 12,
+    windowX: 40,
+    windowY: 36,
+  });
+  const anchorStyle = styleOf(pointerAnchor);
+  assert.equal(anchorStyle.left, 16, "pointer anchor tracks local x");
+  assert.equal(anchorStyle.top, 12, "pointer anchor tracks local y");
+  assert.equal(anchorStyle.w, 0, "pointer anchor collapses to a point");
+  assert.equal(anchorStyle.h, 0, "pointer anchor collapses to a point");
+  fireNodeEvent(trigger, "focuschange", { value: true });
+  assert.equal(open.get(), true, "focus opens tooltip");
+  clickNode(trigger);
+  assert.equal(open.get(), false, "click hides tooltip");
 }
 {
   reset();

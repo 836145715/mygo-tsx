@@ -4,9 +4,10 @@ import { useOpenControl } from "../headless/hooks";
 import type { HeadlessPopoverProps } from "../headless/overlays/index";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { triggerDescriptor, withTriggerProps } from "../shared/trigger";
 import { TypeScale } from "../theme";
 import { UIArcButton } from "./button";
-import { arcPopoverFace, arcPopupMotion } from "./overlay-styles";
+import { arcPopupBodyExit, arcPopoverFace, arcPopupMotion } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcPopoverProps extends HeadlessPopoverProps {
@@ -21,6 +22,7 @@ export interface UIArcPopoverProps extends HeadlessPopoverProps {
 export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const triggerRef = createRef<NodeHandle>();
+  const wrapperRef = createRef<NodeHandle>();
   const ctrl = useOpenControl({
     open: props.open,
     defaultOpen: props.defaultOpen,
@@ -57,18 +59,36 @@ export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
     props.titleStyle
   );
   const bodyStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 8,
-    }),
+    (): StyleSpec => {
+      // Reference popup content is laid out directly by the panel, so the
+      // panel's own gap (style override or the 8 DIP default) separates rows.
+      const gap = panelStyle().gap;
+      return {
+        w: "fill",
+        minW: 0,
+        gap: typeof gap === "number" ? gap : 8,
+        ...arcPopupBodyExit(),
+      };
+    },
     props.bodyStyle
   );
-  const trigger =
-    props.trigger !== undefined ? (
-      props.trigger
-    ) : (
+  const customTrigger = props.trigger !== undefined;
+  const triggerDesc = triggerDescriptor(props.trigger);
+  const useTriggerAnchor =
+    !customTrigger ||
+    triggerDesc?.kind === "host" ||
+    triggerDesc?.component === UIArcButton;
+  const captureTrigger = (handle: NodeHandle | null) => {
+    triggerRef.current = handle;
+  };
+  const trigger = customTrigger
+    ? withTriggerProps(props.trigger, {
+        ref: captureTrigger,
+        ...(useTriggerAnchor ? {} : { accessExpanded: () => ctrl.read() }),
+      })
+    : (
       <UIArcButton
+        ref={captureTrigger}
         label={anchorLabel}
         text={anchorLabel}
         variant="secondary"
@@ -81,10 +101,15 @@ export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       <Box
         ref={(handle: NodeHandle | null) => {
-          triggerRef.current = handle;
+          wrapperRef.current = handle;
         }}
-        style={{ w: "fit", h: "fit", shrink: 0 }}
-        onClick={props.trigger !== undefined ? () => ctrl.sync(!ctrl.read()) : undefined}
+        role="none"
+        style={{ w: "fit", h: "fit", shrink: 0, position: "relative" }}
+        onClick={
+          customTrigger && triggerDesc?.props?.onClick === undefined
+            ? () => ctrl.sync(!ctrl.read())
+            : undefined
+        }
       >
         {trigger}
       </Box>
@@ -92,11 +117,11 @@ export function UIArcPopover(props: UIArcPopoverProps = {}): unknown {
         open={ctrl.read}
         onChange={(e: EventPayload) => ctrl.sync(Boolean(e.value))}
         triggerMode="manual"
-        anchor={triggerRef}
+        anchor={useTriggerAnchor ? triggerRef : wrapperRef}
         placement={props.placement || "bottom"}
         align={props.align || "start"}
         offset={props.offset === undefined ? 6 : props.offset}
-        label={panelLabel}
+        label={props.title !== undefined ? panelLabel : undefined}
         role={props.role}
         disabled={props.disabled}
         motion={arcPopupMotion(reduce())}

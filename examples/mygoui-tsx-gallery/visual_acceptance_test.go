@@ -331,6 +331,11 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 		case "hover-card":
 			return deepOvrHasName(tt, "Hover for profile card")
 		case "tooltip":
+			// The reference TooltipWith FollowsPointer mode uses a different
+			// trigger label; the default mode keeps "Hover me".
+			if fmt.Sprint(props["selected"]) == "follow" {
+				return deepOvrHasName(tt, "Follow pointer")
+			}
 			return deepOvrHasName(tt, "Hover me")
 		case "menu":
 			return deepOvrHasName(tt, "Draft")
@@ -8163,6 +8168,12 @@ func deepOvrRunMotionDelayed(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance,
 	if visible != nil && !visible() {
 		t.Errorf("%s did not become visible before motion frames; texts=%q", prefix, tt.Texts())
 	}
+	// Reference captureMotionAfter advances through the delayed native timer
+	// plus its wait/frame overhead (five frames after entry starts). JS timers
+	// fire on the wall clock, so match that post-visibility frame count here.
+	for i := 0; i < 6; i++ {
+		tt.Frame()
+	}
 	add(visualaccept.MotionState(prefix, visualaccept.MotionTicks[0].Label))
 	for i := 1; i < len(visualaccept.MotionTicks); i++ {
 		visualaccept.Step(tt, visualaccept.MotionTicks[i].After-visualaccept.MotionTicks[i-1].After)
@@ -8785,7 +8796,26 @@ func (h *acceptHarness) deepPopover(theme string, dark bool) []deepCapture {
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Open Popover") }, "popover toggle switch")
 		settleAccept(tt)
 		openPop(ins, tt, "popover toggle switch")
-		deepClickInfo(t, tt, deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting"), "popover Rate limiting")
+		swInfo := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting")
+		center := swInfo.Bounds.Center()
+		// The click crosses into the JS session asynchronously and its style
+		// update (track/thumb colors) lands after the native checked state; wait
+		// for the visual off transition before settling so the captured frame
+		// matches the synchronous reference's settled switch. Sample inside the
+		// track's trailing thumb/background area (row leading 42x24 track).
+		pxX, pxY := int(swInfo.Bounds.X+32), int(center.Y)
+		tt.MoveTo(center)
+		tt.Frame()
+		beforeR, beforeG, beforeB, _ := tt.Image().RGBAAt(pxX, pxY).RGBA()
+		tt.ClickAt(center)
+		deepWait(t, tt, ins, func() bool {
+			sw, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting")
+			if !ok || sw.Checked {
+				return false
+			}
+			r, g, b, _ := tt.Image().RGBAAt(pxX, pxY).RGBA()
+			return r != beforeR || g != beforeG || b != beforeB
+		}, "popover Rate limiting off")
 		settleAccept(tt)
 		if sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Rate limiting"); sw.Checked {
 			t.Errorf("popover toggle switch should be off: %+v", sw)
@@ -8889,10 +8919,13 @@ func (h *acceptHarness) deepPopconfirm(theme string, dark bool) []deepCapture {
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Revoke token") }, "popconfirm open")
 		settleAccept(tt)
 		openPC(ins, tt, "popconfirm open")
-		dlg := deepA11y(t, tt, []ui.AccessRole{ui.RoleDialog}, "Revoke token?")
-		if dlg.Role != ui.RoleDialog {
-			t.Errorf("popconfirm open role = %+v", dlg)
+		// Reference Popconfirm uses headless.Popover: the unnamed panel role is
+		// Popup and the title is a child heading, not a named Dialog node.
+		panel := deepA11y(t, tt, []ui.AccessRole{ui.RolePopup}, "")
+		if panel.Role != ui.RolePopup {
+			t.Errorf("popconfirm open panel role = %+v", panel)
 		}
+		deepA11y(t, tt, []ui.AccessRole{ui.RoleHeading}, "Revoke token?")
 		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Cancel")
 		deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Revoke")
 		add(tt, "open")
@@ -9028,6 +9061,9 @@ func (h *acceptHarness) deepHoverCard(theme string, dark bool) []deepCapture {
 		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover for profile card"); !tr.Focused {
 			t.Errorf("hover-card Tab focus failed: %+v", tr)
 		}
+		// Reference PreviewCard opens on keyboard focus after its default
+		// hover/focus delay; wait for the async headless timer to open the card.
+		deepOvrWaitName(t, tt, ins, name, "hover-card focus open")
 		settleAccept(tt)
 		add(tt, "focus-visible")
 		h.close(ins, tt)
@@ -9036,9 +9072,10 @@ func (h *acceptHarness) deepHoverCard(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(extra("selected", "open"))
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, name) }, "hover-card open")
 		settleAccept(tt)
-		grp := deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Hover for profile card")
-		if grp.Role != ui.RoleGroup {
-			t.Errorf("hover-card open role = %+v", grp)
+		// Reference PreviewCard is supplementary: its panel and content are
+		// hidden from assistive technology while the trigger stays exposed.
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGroup}, "Hover for profile card"); ok {
+			t.Errorf("hover-card panel should be hidden from accessibility")
 		}
 		for _, txt := range []string{
 			"Nathaniel Cole",
@@ -9140,6 +9177,9 @@ func (h *acceptHarness) deepTooltip(theme string, dark bool) []deepCapture {
 		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Hover me"); !tr.Focused {
 			t.Errorf("tooltip Tab focus failed: %+v", tr)
 		}
+		// Reference Tooltip shows immediately on keyboard focus; wait for the
+		// async focus event to reach the JS overlay state before capturing.
+		deepOvrWaitName(t, tt, ins, hint, "tooltip focus open")
 		settleAccept(tt)
 		add(tt, "focus-visible")
 		h.close(ins, tt)
@@ -9191,6 +9231,114 @@ func (h *acceptHarness) deepTooltip(theme string, dark bool) []deepCapture {
 		if tt.Animating() {
 			t.Errorf("tooltip close motion still animating")
 		}
+		h.close(ins, tt)
+	}
+	out = append(out, h.deepTooltipFollow(theme, dark)...)
+	return out
+}
+
+// deepTooltipFollow covers the reference TooltipWith FollowsPointer second
+// mode (ghost "Follow pointer" trigger with pointer-tracking placement).
+func (h *acceptHarness) deepTooltipFollow(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tooltip", "dark": dark, "selected": "follow"}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tooltip", theme, state)})
+	}
+	hint := "Tracks cursor position"
+	triggerName := "Follow pointer"
+	hoverTrigger := func(tt *ui.Tester) ui.AccessInfo {
+		tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, triggerName)
+		tt.MoveTo(tr.Bounds.Center())
+		return tr
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTooltip}, hint); ok || deepHasText(tt, hint) {
+			t.Errorf("tooltip follow default should be hidden")
+		}
+		add(tt, "follow-default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow hover")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		tt.Frame()
+		add(tt, "follow-hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow open")
+		settleAccept(tt)
+		tr := hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip follow open visible")
+		settleAccept(tt)
+		tip := deepA11y(t, tt, []ui.AccessRole{ui.RoleTooltip}, hint)
+		if tip.Role != ui.RoleTooltip {
+			t.Errorf("tooltip follow open role = %+v", tip)
+		}
+		if tip.Bounds.Y >= tr.Bounds.Y {
+			t.Errorf("tooltip follow pointer should track above pointer: tip=%+v trigger=%+v", tip.Bounds, tr.Bounds)
+		}
+		add(tt, "follow-open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow moved")
+		settleAccept(tt)
+		tr := hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip follow moved open")
+		settleAccept(tt)
+		before := deepA11y(t, tt, []ui.AccessRole{ui.RoleTooltip}, hint)
+		// Move within the trigger to a point clear of the open tip panel so the
+		// trigger still owns pointer hover (reference FollowsPointer tracks the
+		// pointer across the anchor).
+		tt.MoveTo(ui.Point{X: tr.Bounds.X + 100, Y: tr.Bounds.Y + 36})
+		deepWait(t, tt, ins, func() bool {
+			tip, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTooltip}, hint)
+			return ok && tip.Bounds.Y != before.Bounds.Y
+		}, "tooltip follow moved pointer")
+		settleAccept(tt)
+		add(tt, "follow-moved")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if tr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, triggerName); !tr.Focused {
+			t.Errorf("tooltip follow Tab focus failed: %+v", tr)
+		}
+		deepOvrWaitName(t, tt, ins, hint, "tooltip follow focus open")
+		settleAccept(tt)
+		add(tt, "follow-focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, triggerName) }, "tooltip follow closed")
+		settleAccept(tt)
+		hoverTrigger(tt)
+		deepOvrWaitName(t, tt, ins, hint, "tooltip follow closed open")
+		settleAccept(tt)
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		deepOvrWaitNoName(t, tt, ins, hint, "tooltip follow closed hide")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTooltip}, hint); ok {
+			t.Errorf("tooltip follow closed still visible")
+		}
+		add(tt, "follow-closed")
 		h.close(ins, tt)
 	}
 	return out
@@ -10656,7 +10804,7 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			},
 			"tooltip": {
 				{"default", "hover"}, {"default", "focus-visible"}, {"default", "open"},
-				{"hover", "open"},
+				{"hover", "open"}, {"follow-default", "follow-open"},
 			},
 			"menu": {
 				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},

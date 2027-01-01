@@ -89,7 +89,7 @@ export function uiarcIndicatorMotion(reduceMotion = false): AnimationSpec {
 }
 
 /** Shared UIArc row affordance for checkbox/switch/radio option rows (arc checkRow). */
-export function uiarcOptionRow(_t: Tokens, reduceMotion = false, overrides?: StyleSpec): StyleSpec {
+export function uiarcOptionRow(_t: Tokens, _reduceMotion = false, overrides?: StyleSpec): StyleSpec {
   return withOverrides(
     {
       direction: "horizontal",
@@ -97,11 +97,7 @@ export function uiarcOptionRow(_t: Tokens, reduceMotion = false, overrides?: Sty
       gap: 9,
       minH: 28,
       radius: 6,
-      w: "fit",
-      alignSelf: "start",
       shrink: 0,
-      cursor: "pointer",
-      animate: uiarcMotion(reduceMotion),
     },
     overrides
   );
