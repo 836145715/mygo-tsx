@@ -1,12 +1,14 @@
-import { Box, Column, For, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
+import { Box, Column, For, Row, ScrollView, Show, Text, createRef, signal } from "@mygo-tsx/core";
 import type {
   EventPayload,
+  NodeHandle,
   Reactive,
+  RefObject,
   ScrollFadeSpec,
   ScrollbarStyleSpec,
   StyleSpec,
 } from "@mygo-tsx/core";
-import { readReactive, strOf } from "../../shared/reactive";
+import { isSignalLike, readReactive, strOf } from "../../shared/reactive";
 import { createVirtualScroll } from "../../shared/scroll-window";
 import { asArray, clampNumber, itemText, keyText, resolveStyle } from "./utils";
 
@@ -31,12 +33,16 @@ export interface VirtualListProps {
   renderItem?: (
     item: any,
     index: number,
-    state: { offset: () => number; totalHeight: () => number }
+    state: { offset: () => number; totalHeight: () => number; selected: () => boolean }
   ) => unknown;
   style?: StyleSpec | (() => StyleSpec);
   viewportStyle?: StyleSpec | (() => StyleSpec);
   contentStyle?: StyleSpec | (() => StyleSpec);
-  rowStyle?: (item: any, index: number) => StyleSpec | (() => StyleSpec);
+  rowStyle?: (
+    item: any,
+    index: number,
+    state?: { selected: () => boolean }
+  ) => StyleSpec | (() => StyleSpec);
   itemStyle?: StyleSpec | (() => StyleSpec);
   keepScrollbars?: Reactive<boolean>;
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
@@ -46,6 +52,11 @@ export interface VirtualListProps {
   rowLabel?: (item: any, index: number) => string;
   /** Row activation callback. */
   onRowClick?: (item: any, index: number) => void;
+  /** Selected row identity (item value/key), controlled or uncontrolled. */
+  selected?: Reactive<any>;
+  defaultSelected?: any;
+  /** Selection change callback receiving the selected item and index. */
+  onSelectionChange?: (item: any, index: number) => void;
   /** Draw subtle 1px row dividers (default false). */
   showDividers?: boolean;
   /** Divider color token/hex used when showDividers is true. */
@@ -68,6 +79,22 @@ interface VirtualLayout {
   total: number;
 }
 
+/** Stable identity used to compare a row against the selected value. */
+function selectionKeyOf(
+  item: any,
+  index: number,
+  getKey?: (item: any, index: number) => string | number
+): string {
+  if (getKey) return String(getKey(item, index));
+  if (item && typeof item === "object") {
+    const obj = item as Record<string, unknown>;
+    if (obj.id !== undefined && obj.id !== null) return String(obj.id);
+    if (obj.key !== undefined && obj.key !== null) return String(obj.key);
+  }
+  if (item !== undefined && item !== null) return String(item);
+  return String(index);
+}
+
 /**
  * Windowed vertical list backed by native ScrollView metrics. The window
  * follows the native scroll offset/viewport (wheel, thumb drag, keyboard,
@@ -82,10 +109,27 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     onScrollOffsetChange: props.onScrollOffsetChange,
     followEnd: props.followEnd,
   });
+  const localSelected = signal<any>(props.defaultSelected);
+  const rootRef = createRef();
+  const refsVersion = signal(0);
   const items = () => asArray<any>(readReactive<any[]>(props.items, []));
+  const disabled = () => Boolean(readReactive(props.disabled, false));
   const viewportHeight = () => Math.max(1, Number(props.viewportHeight ?? 240) || 240);
-  const measuredViewport = () => Math.max(1, viewportHeight());
+  const measuredViewport = () => Math.max(1, scroll.viewportHeight(viewportHeight()));
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
+  const contentPadding = (): { top: number; bottom: number } => {
+    const st = resolveStyle(props.contentStyle) as Record<string, unknown>;
+    const n = (v: unknown) => {
+      const x = Number(v);
+      return Number.isFinite(x) ? x : 0;
+    };
+    const all = n(st.p);
+    const py = st.py !== undefined ? n(st.py) : all;
+    return {
+      top: st.pt !== undefined ? n(st.pt) : py,
+      bottom: st.pb !== undefined ? n(st.pb) : py,
+    };
+  };
   const rowHeightOf = (item: any, index: number): number => {
     const raw = typeof props.itemHeight === "function" ? props.itemHeight(item, index) : props.itemHeight;
     return Math.max(1, Number(raw ?? 32) || 32);
@@ -102,19 +146,49 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     }
     return { list, heights, offsets, total: offsets[list.length] };
   };
+  const selectedValue = (): any =>
+    props.selected !== undefined ? readReactive<any>(props.selected) : localSelected.get();
+  const selectedKey = (): string | null => {
+    const value = selectedValue();
+    if (value === undefined || value === null) return null;
+    if (value && typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      if (obj.id !== undefined && obj.id !== null) return String(obj.id);
+      if (obj.key !== undefined && obj.key !== null) return String(obj.key);
+    }
+    return String(value);
+  };
+  const isSelected = (item: any, index: number): boolean => {
+    const key = selectedKey();
+    return key !== null && key === selectionKeyOf(item, index, props.getKey);
+  };
+  const selectedIndex = (): number => {
+    const key = selectedKey();
+    if (key === null) return -1;
+    const list = items();
+    for (let i = 0; i < list.length; i++) {
+      if (selectionKeyOf(list[i], i, props.getKey) === key) return i;
+    }
+    return -1;
+  };
+  const contentTotal = (lay: VirtualLayout): number => {
+    const pad = contentPadding();
+    return pad.top + lay.total + pad.bottom;
+  };
   const maxOffset = (lay: VirtualLayout = layout()): number =>
-    Math.max(0, lay.total - measuredViewport());
+    Math.max(0, contentTotal(lay) - measuredViewport());
   const effectiveOffset = (lay: VirtualLayout = layout()): number =>
     clampNumber(scroll.offset(), 0, maxOffset(lay));
   const visibleRange = (): { lay: VirtualLayout; start: number; end: number } => {
     const lay = layout();
     if (lay.list.length === 0) return { lay, start: 0, end: 0 };
+    const pad = contentPadding().top;
     const offset = effectiveOffset(lay);
     const vh = measuredViewport();
     let start = 0;
-    while (start < lay.list.length && lay.offsets[start + 1] <= offset) start++;
+    while (start < lay.list.length && pad + lay.offsets[start + 1] <= offset) start++;
     let end = start;
-    while (end < lay.list.length && lay.offsets[end] < offset + vh) end++;
+    while (end < lay.list.length && pad + lay.offsets[end] < offset + vh) end++;
     const os = overscan();
     start = clampNumber(start - os, 0, lay.list.length);
     end = clampNumber(end + os, start, lay.list.length);
@@ -148,16 +222,77 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     if (lay.list.length === 0) return 0;
     return Math.max(0, lay.total - lay.offsets[end]);
   };
-  const scrollBy = (delta: number) => {
-    const lay = layout();
-    const cur = effectiveOffset(lay);
-    const next = clampNumber(cur + delta, 0, maxOffset(lay));
-    if (next !== cur) scroll.setOffset(next);
-  };
   const scrollTo = (next: number) => {
     const lay = layout();
     const clamped = clampNumber(next, 0, maxOffset(lay));
     if (clamped !== effectiveOffset(lay)) scroll.setOffset(clamped);
+  };
+  const scrollBy = (delta: number) => {
+    const lay = layout();
+    const cur = effectiveOffset(lay);
+    scrollTo(cur + delta);
+  };
+  const ensureRowVisible = (index: number) => {
+    const lay = layout();
+    if (index < 0 || index >= lay.list.length) return;
+    const pad = contentPadding().top;
+    const top = pad + lay.offsets[index];
+    const bottom = pad + lay.offsets[index + 1];
+    const offset = effectiveOffset(lay);
+    const vh = measuredViewport();
+    if (top < offset) scroll.setOffset(top);
+    else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
+  };
+  const refs = new Map<string, RefObject<NodeHandle>>();
+  const refFor = (key: string): RefObject<NodeHandle> => {
+    let r = refs.get(key);
+    if (!r) {
+      r = createRef<NodeHandle>();
+      refs.set(key, r);
+    }
+    return r;
+  };
+  const rowRefCallback = (key: string) => (handle: NodeHandle | null) => {
+    const ref = refFor(key);
+    if (ref.current !== handle) {
+      ref.current = handle;
+      refsVersion.set(refsVersion.get() + 1);
+    }
+  };
+  const focusRoot = () => {
+    const handle = rootRef.current;
+    if (handle) handle.focus({ preventScroll: true });
+  };
+  const activeDescendant = (): NodeHandle | null => {
+    refsVersion.get();
+    const key = selectedKey();
+    if (key === null) return null;
+    for (const entry of visibleEntries()) {
+      if (selectionKeyOf(entry.item, entry.index, props.getKey) === key) {
+        return refFor(entry.key).current;
+      }
+    }
+    return null;
+  };
+  const writeSelection = (item: any, index: number) => {
+    if (props.selected === undefined) {
+      localSelected.set(item);
+    } else if (!props.onSelectionChange && isSignalLike(props.selected)) {
+      (props.selected as { set: (value: any) => void }).set(item);
+    }
+    if (props.onSelectionChange) props.onSelectionChange(item, index);
+  };
+  const selectRow = (item: any, index: number) => {
+    if (disabled()) return;
+    if (!isSelected(item, index)) writeSelection(item, index);
+  };
+  const selectByIndex = (index: number) => {
+    const lay = layout();
+    if (index < 0 || index >= lay.list.length) return;
+    const item = lay.list[index];
+    selectRow(item, index);
+    ensureRowVisible(index);
+    focusRoot();
   };
   const onKeyDown = (e: EventPayload): boolean | void => {
     const key = String(e.key || "");
@@ -167,13 +302,14 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
     const cur = effectiveOffset(lay);
     let first = 0;
     while (first < lay.list.length && lay.offsets[first + 1] <= cur) first++;
-    const step = lay.heights[first] ?? 32;
+    const selIdx = selectedIndex();
+    const anchor = selIdx >= 0 ? selIdx : first;
     switch (key) {
       case "down":
-        scrollBy(step);
+        if (lay.list.length > 0) selectByIndex(clampNumber(anchor + 1, 0, lay.list.length - 1));
         return true;
       case "up":
-        scrollBy(-step);
+        if (lay.list.length > 0) selectByIndex(clampNumber(anchor - 1, 0, lay.list.length - 1));
         return true;
       case "pagedown":
         scrollBy(vh);
@@ -183,10 +319,21 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
         return true;
       case "home":
         scrollTo(0);
+        if (lay.list.length > 0) selectByIndex(0);
         return true;
       case "end":
         scrollTo(maxOffset(lay));
+        if (lay.list.length > 0) selectByIndex(lay.list.length - 1);
         return true;
+      case "enter":
+      case "space": {
+        const entry = visibleEntries().find((x) => x.index === anchor);
+        if (entry) {
+          selectRow(entry.item, entry.index);
+          if (props.onRowClick) props.onRowClick(entry.item, entry.index);
+        }
+        return true;
+      }
       default:
         return false;
     }
@@ -196,12 +343,15 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
   const state = {
     offset: () => effectiveOffset(),
     totalHeight: () => layout().total,
+    selected: () => selectedKey() !== null,
   };
   return (
     <Column
+      ref={rootRef}
       role="list"
       label={props.label ?? "Virtual list"}
       focusable
+      activeDescendant={activeDescendant}
       onKeyDown={onKeyDown}
       style={props.style}
       disabled={props.disabled}
@@ -216,8 +366,9 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
       <Show when={() => items().length > 0}>
         <ScrollView
           {...scroll.scrollProps()}
+          role="none"
           label={label}
-          keepScrollbars={props.keepScrollbars === undefined ? true : props.keepScrollbars}
+          keepScrollbars={props.keepScrollbars === undefined ? false : props.keepScrollbars}
           scrollbar={props.scrollbar}
           fadeEdges={props.fadeEdges}
           style={() => ({
@@ -235,7 +386,29 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
                 <Row
                   role={props.rowRole}
                   label={props.rowLabel ? () => props.rowLabel!(entry.item, entry.index) : undefined}
-                  onClick={props.onRowClick ? () => props.onRowClick!(entry.item, entry.index) : undefined}
+                  ref={rowRefCallback(entry.key)}
+                  focusable
+                  tabStop={false}
+                  accessSelected={() => isSelected(entry.item, entry.index)}
+                  onFocusChange={(e: EventPayload) => {
+                    if (e.value === true) {
+                      selectRow(entry.item, entry.index);
+                      focusRoot();
+                    }
+                  }}
+                  onPress={(e: EventPayload) => {
+                    if (e.value === true) {
+                      selectRow(entry.item, entry.index);
+                      focusRoot();
+                    }
+                  }}
+                  onClick={() => {
+                    if (disabled()) return;
+                    selectRow(entry.item, entry.index);
+                    focusRoot();
+                    if (props.onRowClick) props.onRowClick(entry.item, entry.index);
+                  }}
+                  onKeyDown={(e: EventPayload) => onKeyDown(e)}
                   style={() => ({
                     position: "relative",
                     direction: "horizontal",
@@ -243,13 +416,19 @@ export function HeadlessVirtualList(props: VirtualListProps): unknown {
                     w: "fill",
                     minW: 0,
                     shrink: 0,
+                    focusRing: false,
                     h: rowHeightOf(entry.item, entry.index),
                     minH: rowHeightOf(entry.item, entry.index),
-                    ...resolveStyle(props.rowStyle?.(entry.item, entry.index)),
+                    ...resolveStyle(props.rowStyle?.(entry.item, entry.index, {
+                      selected: () => isSelected(entry.item, entry.index),
+                    })),
                   })}
                 >
                   {props.renderItem ? (
-                    props.renderItem(entry.item, entry.index, state)
+                    props.renderItem(entry.item, entry.index, {
+                      ...state,
+                      selected: () => isSelected(entry.item, entry.index),
+                    })
                   ) : (
                     <Text style={props.itemStyle}>{itemText(entry.item, entry.index)}</Text>
                   )}

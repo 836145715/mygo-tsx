@@ -7,7 +7,7 @@ import {
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcInputMotion, uiarcTheme } from "./styles";
 
 export interface UIArcTreeViewProps extends HeadlessTreeViewProps {}
 
@@ -20,12 +20,10 @@ export function UIArcTreeView(props: UIArcTreeViewProps): unknown {
       minW: 0,
       alignSelf: "start",
       p: 6,
-      gap: 2,
       radius: 16,
       borderWidth: 1,
       borderColor: t().border,
       bg: t().surface,
-      animate: uiarcMotion(reduce()),
     }),
     props.style
   );
@@ -85,7 +83,7 @@ export function UIArcTreeView(props: UIArcTreeViewProps): unknown {
           fontSize: TypeScale.sm,
           cursor: "pointer",
           hover: { bg: tk.surfaceMuted },
-          animate: uiarcMotion(reduce()),
+          animate: uiarcInputMotion(reduce()),
         };
       },
       upstream
@@ -110,9 +108,9 @@ export function UIArcTreeView(props: UIArcTreeViewProps): unknown {
     <HeadlessTreeView
       {...props}
       rowHeight={props.rowHeight === undefined ? 36 : props.rowHeight}
-      fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 16 } : props.fadeEdges}
+      fadeEdges={props.fadeEdges}
       indentSize={props.indentSize === undefined ? 18 : props.indentSize}
-      basePadding={props.basePadding === undefined ? 10 : props.basePadding}
+      basePadding={props.basePadding === undefined ? 0 : props.basePadding}
       rowGap={props.rowGap === undefined ? 6 : props.rowGap}
       showGuides={props.showGuides === undefined ? true : props.showGuides}
       guideOffset={props.guideOffset === undefined ? 17 : props.guideOffset}
@@ -120,7 +118,7 @@ export function UIArcTreeView(props: UIArcTreeViewProps): unknown {
       guideStyle={
         props.guideStyle ||
         ((): StyleSpec => ({
-          bg: reduce() ? t().border : t().border,
+          bg: t().border,
         }))
       }
       style={style}

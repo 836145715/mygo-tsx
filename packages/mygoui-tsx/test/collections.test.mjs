@@ -133,6 +133,55 @@ function dispatch(cbId, payload) {
   assert.ok(afterCells.some((c) => c.props.label === "tile-10"), "grid page down window");
 }
 
+{
+  reset();
+  const selected = signal(2);
+  const changes = [];
+  __mountComponent(() =>
+    HeadlessVirtualList({
+      items: [1, 2, 3, 4],
+      itemHeight: 40,
+      viewportHeight: 160,
+      contentStyle: { p: 6 },
+      viewportStyle: { borderWidth: 1 },
+      selected,
+      onSelectionChange: (item) => {
+        changes.push(item);
+        selected.set(item);
+      },
+      rowRole: "listitem",
+      rowLabel: (item) => "Row " + item,
+      label: "Queue",
+    })
+  );
+  const root = created("Column", (o) => o.props.role === "list" && o.props.label === "Queue");
+  assert.ok(root, "virtual list selection root missing");
+  assert.equal(root.props.focusable, true);
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Queue");
+  assert.ok(sv, "virtual list selection ScrollView missing");
+  assert.equal(sv.props.role, "none", "scroll viewport stays out of the accessibility tree");
+  const rows = allCreated("Row", (o) => o.props.role === "listitem");
+  assert.ok(rows.length >= 3, "virtual list rows mounted");
+  for (const row of rows) {
+    assert.equal(row.props.focusable, true, "virtual rows are ARIA focusable");
+    assert.equal(row.props.tabStop, false, "virtual rows are not individual tab stops");
+  }
+  const row1 = created("Row", (o) => o.props.role === "listitem" && o.props.label === "Row 1");
+  const row2 = created("Row", (o) => o.props.role === "listitem" && o.props.label === "Row 2");
+  assert.ok(row1 && row2, "virtual list named rows missing");
+  assert.equal(resolved(row2.props.accessSelected), true, "controlled selected row exposes aria-selected");
+  const press = eventFor(row1, "press");
+  assert.ok(press, "virtual row press handler missing");
+  dispatch(press.cbId, { type: "press", value: true, target: row1.id });
+  assert.equal(selected.get(), 1, "press selects the row");
+  assert.ok(changes.includes(1), "onSelectionChange fires on press");
+  assert.ok(focusCalls.some((c) => c.id === root.id), "row press keeps real focus on the list root");
+  const rootKey = eventFor(root, "keydown");
+  assert.ok(rootKey, "virtual list root keydown missing");
+  dispatch(rootKey.cbId, { type: "keydown", target: root.id, key: "down", mods: [], repeat: false });
+  assert.equal(selected.get(), 2, "keyboard Down moves selection to the next row");
+}
+
 // Tree view: expand/collapse, selection, keyboard navigation and focus.
 {
   reset();
@@ -150,13 +199,22 @@ function dispatch(cbId, payload) {
       label: "Tree",
     })
   );
+  const treeRoot = created("Column", (o) => o.props.role === "tree" && o.props.label === "Tree");
+  assert.ok(treeRoot, "tree root missing");
+  assert.equal(treeRoot.props.focusable, true, "tree root takes focus");
+  const treeScroll = created("ScrollView", (o) => resolved(o.props.label) === "Tree");
+  assert.ok(treeScroll, "tree ScrollView missing");
+  assert.equal(treeScroll.props.role, "none", "tree scroll viewport stays out of the accessibility tree");
   assert.ok(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "src"));
   assert.ok(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "app.tsx"));
   assert.equal(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "README.md"), undefined);
+  assert.equal(allCreated("ButtonBase").length, 0, "tree rows expose no indicator buttons");
   const expandDocs = allCreated("ButtonBase", (o) => typeof o.props.label === "function" || o.props.label === "Expand docs");
   // Button labels are reactive getters; check content/role to find docs toggle via click ops later.
   const row = created("Box", (o) => o.props.role === "treeitem" && o.props.label === "src");
   assert.ok(row, "tree src row missing");
+  assert.equal(row.props.focusable, true, "tree item exposes ARIA focusable");
+  assert.equal(row.props.tabStop, false, "tree items are not individual tab stops");
   assert.equal(row.props.accessSelected, true);
   const rowEvent = eventFor(row, "click");
   assert.ok(rowEvent, "tree row click missing");
@@ -165,9 +223,14 @@ function dispatch(cbId, payload) {
   // Find the app row and its parent src for keyboard down -> app.tsx focus.
   const appRow = created("Box", (o) => o.props.role === "treeitem" && o.props.label === "app.tsx");
   assert.ok(appRow, "tree app row missing");
+  const appPress = eventFor(appRow, "press");
+  assert.ok(appPress, "tree row press missing");
+  dispatch(appPress.cbId, { type: "press", value: true, target: appRow.id });
+  assert.equal(selected.get(), "app", "press selects the tree row");
   const keyEvent = eventFor(row, "keydown");
   assert.ok(keyEvent, "tree row keydown missing");
   dispatch(keyEvent.cbId, { type: "keydown", target: row.id, key: "down", mods: [], repeat: false });
+  assert.equal(selected.get(), "app", "keyboard Down selects the next tree row");
   // Focus moved imperatively to app row.
   const focusOp = ops.find((o) => o.op === "focusNode" || (o.op === "invoke" && false));
   // The bridge stub records focusNode as separate exported call; check via ops? core emits focusNode op.
@@ -531,7 +594,7 @@ function dispatch(cbId, payload) {
       label: "Big tree",
     })
   );
-  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big tree scroll");
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big tree");
   assert.ok(sv, "tree ScrollView");
   assert.ok(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "node-0"));
   assert.equal(created("Box", (o) => o.props.role === "treeitem" && o.props.label === "node-20"), undefined);

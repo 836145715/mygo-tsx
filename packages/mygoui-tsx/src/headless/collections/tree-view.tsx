@@ -1,5 +1,12 @@
-import { Box, ButtonBase, Column, For, Row, ScrollView, Text, createRef } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, RefObject, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column, For, ScrollView, Text, createRef, signal } from "@mygo-tsx/core";
+import type {
+  EventPayload,
+  NodeHandle,
+  Reactive,
+  RefObject,
+  ScrollFadeSpec,
+  StyleSpec,
+} from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../hooks";
 import { readReactive, strOf } from "../../shared/reactive";
 import { createVirtualScroll } from "../../shared/scroll-window";
@@ -33,6 +40,7 @@ export interface HeadlessTreeViewProps {
   renderNode?: (node: TreeNode, state: TreeViewState) => unknown;
   renderIndicator?: (state: TreeViewState, hasChildren: () => boolean) => unknown;
   style?: StyleSpec | (() => StyleSpec);
+  viewportStyle?: StyleSpec | (() => StyleSpec);
   rowStyle?: (node: TreeNode, state: TreeViewState) => StyleSpec | (() => StyleSpec);
   contentStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);
@@ -41,7 +49,7 @@ export interface HeadlessTreeViewProps {
   indentSize?: number;
   /** Leading padding before the first depth level (default 4). */
   basePadding?: number;
-  /** Gap between indicator and label cell (default 2). */
+  /** Gap between prefix and label cell (default 2). */
   rowGap?: number;
   /** Draw 1px ancestor guide lines for nested rows. */
   showGuides?: boolean;
@@ -116,7 +124,10 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     defaultValue: props.defaultSelected ?? "",
     onChange: props.onSelectionChange,
   });
+  const rootRef = createRef();
+  const refsVersion = signal(0);
   const items = () => asArray<TreeNode>(readReactive<TreeNode[]>(props.items, []));
+  const disabled = () => Boolean(readReactive(props.disabled, false));
   const rowHeight = () => Math.max(1, Number(props.rowHeight ?? 30) || 30);
   const styleHeight = (): number => {
     const st = resolveStyle(props.style);
@@ -130,7 +141,7 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     const h = styleHeight();
     return h > 12 ? Math.max(1, h - 12) : 240;
   };
-  const measuredViewport = () => Math.max(1, viewportHeight());
+  const measuredViewport = () => Math.max(1, scroll.viewportHeight(viewportHeight()));
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const expandedIds = () => asStringArray(expandedCtrl.read());
   const selectedId = () => selectedCtrl.read();
@@ -190,18 +201,31 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     if (top < offset) scroll.setOffset(top);
     else if (bottom > offset + vh) scroll.setOffset(bottom - vh);
   };
-  const refs = new Map<string, RefObject>();
-  const refFor = (id: string): RefObject => {
+  const refs = new Map<string, RefObject<NodeHandle>>();
+  const refFor = (id: string): RefObject<NodeHandle> => {
     let r = refs.get(id);
     if (!r) {
-      r = createRef();
+      r = createRef<NodeHandle>();
       refs.set(id, r);
     }
     return r;
   };
-  const focusNode = (id: string) => {
-    const handle = refFor(id).current;
+  const rowRefCallback = (id: string) => (handle: NodeHandle | null) => {
+    const ref = refFor(id);
+    if (ref.current !== handle) {
+      ref.current = handle;
+      refsVersion.set(refsVersion.get() + 1);
+    }
+  };
+  const focusRoot = () => {
+    const handle = rootRef.current;
     if (handle) handle.focus({ preventScroll: true });
+  };
+  const activeDescendant = (): NodeHandle | null => {
+    refsVersion.get();
+    const id = selectedId();
+    if (!id) return null;
+    return refFor(id).current;
   };
   const toggle = (id: string) => {
     const cur = expandedIds();
@@ -211,9 +235,15 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     if (node.disabled) return;
     selectedCtrl.sync(node.id);
   };
-  const onRowKeyDown = (e: EventPayload, node: TreeNode) => {
+  const focusAndSelect = (node: TreeNode) => {
+    if (node.disabled) return;
+    select(node);
+    focusRoot();
+  };
+  const onRowKeyDown = (e: EventPayload, node: TreeNode): boolean | void => {
     const key = String(e.key || "");
     if (!key) return false;
+    if (disabled() || node.disabled) return false;
     const list = visible();
     const index = list.findIndex((entry) => entry.node.id === node.id);
     if (index < 0) return false;
@@ -222,14 +252,16 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
       while (i >= 0 && i < list.length && list[i].node.disabled) i += dir;
       if (i >= 0 && i < list.length) {
         ensureRowVisible(i);
-        focusNode(list[i].node.id);
+        focusAndSelect(list[i].node);
       }
     };
     switch (key) {
       case "down":
+        select(node);
         move(index, 1);
         return true;
       case "up":
+        select(node);
         move(index, -1);
         return true;
       case "home":
@@ -239,7 +271,7 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
         move(list.length, -1);
         return true;
       case "right": {
-        if (node.disabled) return true;
+        select(node);
         const entry = list[index];
         if (entry.hasChildren && !isExpanded(node.id)) {
           toggle(node.id);
@@ -247,13 +279,13 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
           const next = list[index + 1];
           if (next && next.parentId === node.id && !next.node.disabled) {
             ensureRowVisible(index + 1);
-            focusNode(next.node.id);
+            focusAndSelect(next.node);
           }
         }
         return true;
       }
       case "left": {
-        if (node.disabled) return true;
+        select(node);
         if (isExpanded(node.id)) {
           toggle(node.id);
         } else {
@@ -261,7 +293,7 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
           if (parentId) {
             const pidx = list.findIndex((entry) => entry.node.id === parentId);
             ensureRowVisible(pidx);
-            focusNode(parentId);
+            focusAndSelect(list[pidx].node);
           }
         }
         return true;
@@ -269,15 +301,39 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
       case "enter":
       case "space":
         select(node);
+        focusRoot();
         return true;
       default:
         return false;
     }
   };
+  const onRootKeyDown = (e: EventPayload): boolean | void => {
+    const key = String(e.key || "");
+    if (!key) return false;
+    if (disabled()) return false;
+    const list = visible();
+    if (list.length === 0) return false;
+    const cur = selectedId();
+    let idx = list.findIndex((entry) => entry.node.id === cur);
+    if (idx < 0) idx = 0;
+    const target = list[idx].node;
+    if (key === "down" || key === "up" || key === "home" || key === "end") {
+      const nextIdx =
+        key === "home" ? 0 : key === "end" ? list.length - 1 : clampNumber(idx + (key === "down" ? 1 : -1), 0, list.length - 1);
+      ensureRowVisible(nextIdx);
+      focusAndSelect(list[nextIdx].node);
+      return true;
+    }
+    return onRowKeyDown(e, target);
+  };
   return (
     <Column
+      ref={rootRef}
       role="tree"
       label={props.label}
+      focusable
+      activeDescendant={activeDescendant}
+      onKeyDown={onRootKeyDown}
       style={props.style}
       disabled={props.disabled}
       hidden={props.hidden}
@@ -285,17 +341,21 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
     >
       <ScrollView
         {...scroll.scrollProps()}
-        label={() => (strOf(props.label) || "Tree") + " scroll"}
+        role="none"
+        label={() => strOf(props.label) || "Tree"}
         keepScrollbars={false}
         fadeEdges={props.fadeEdges}
-        style={() => ({
-          w: "fill",
-          minW: 0,
-          h: viewportHeight(),
-          minH: 0,
-          overflow: "scroll",
-          shrink: 0,
-        })}
+        style={() => {
+          const fixed = styleHeight() > 0;
+          return {
+            w: "fill",
+            minW: 0,
+            minH: 0,
+            overflow: "scroll",
+            ...(fixed ? { h: "fill", grow: 1 } : { h: viewportHeight(), shrink: 0 }),
+            ...resolveStyle(props.viewportStyle),
+          };
+        }}
       >
         <Column style={{ w: "fill", minW: 0, gap: 0 }}>
           <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
@@ -309,80 +369,110 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
                 toggle: () => toggle(node.id),
                 select: () => select(node),
               };
+              const indent = props.indentSize === undefined ? 14 : props.indentSize;
+              const leadingWidth =
+                (props.basePadding === undefined ? 4 : props.basePadding) + entry.depth * indent;
+              const rh = rowHeight();
               return (
-                <Row
+                <Box
                   style={() => ({
-                    position: "relative",
-                    direction: "horizontal",
-                    align: "center",
                     w: "fill",
                     minW: 0,
-                    gap: props.rowGap === undefined ? 2 : props.rowGap,
-                    pl:
-                      (props.basePadding === undefined ? 4 : props.basePadding) +
-                      entry.depth * (props.indentSize === undefined ? 14 : props.indentSize),
-                    ...resolveStyle(props.contentStyle),
+                    h: rh,
+                    minH: rh,
+                    shrink: 0,
+                    animate: { spring: "smooth", position: true },
                   })}
                 >
-                  {props.showGuides
-                    ? Array.from({ length: entry.depth }).map((_, level) => (
-                        <Box
-                          key={"guide-" + level}
-                          style={() => ({
-                            position: "absolute",
-                            left:
-                              (props.guideOffset === undefined ? 17 : props.guideOffset) +
-                              level * (props.indentSize === undefined ? 14 : props.indentSize),
-                            top: 0,
-                            w: 1,
-                            minW: 1,
-                            h: props.guideHeight === undefined ? "fill" : props.guideHeight,
-                            shrink: 0,
-                            bg: "#00000000",
-                            ...resolveStyle(props.guideStyle),
-                          })}
-                        />
-                      ))
-                    : null}
-                  {entry.hasChildren ? (
-                    <ButtonBase
-                      label={() => (isExpanded(node.id) ? "Collapse " : "Expand ") + (strOf(node.label) || node.id)}
-                      disabled={node.disabled}
-                      style={props.indicatorStyle}
-                      onClick={() => {
-                        if (!node.disabled) toggle(node.id);
-                      }}
-                    >
-                      {props.renderIndicator ? (
-                        props.renderIndicator(state, () => entry.hasChildren)
-                      ) : (
-                        <Text style={props.indicatorStyle}>{() => (isExpanded(node.id) ? "?" : "?")}</Text>
-                      )}
-                    </ButtonBase>
-                  ) : (
-                    <Box style={props.indicatorStyle} />
-                  )}
                   <Box
                     role="treeitem"
                     label={node.label}
-                    focusable={!node.disabled}
-                    ref={refFor(node.id)}
+                    focusable
+                    tabStop={false}
+                    ref={rowRefCallback(node.id)}
                     accessExpanded={entry.hasChildren ? () => isExpanded(node.id) : undefined}
                     accessSelected={() => selectedId() === node.id}
-                    onClick={() => select(node)}
+                    onFocusChange={(e: EventPayload) => {
+                      if (e.value === true) focusAndSelect(node);
+                    }}
+                    onPress={(e: EventPayload) => {
+                      if (e.value === true) focusAndSelect(node);
+                    }}
+                    onClick={() => focusAndSelect(node)}
                     onKeyDown={(e: EventPayload) => onRowKeyDown(e, node)}
                     style={() => ({
+                      position: "relative",
                       direction: "horizontal",
                       align: "center",
-                      gap: 4,
                       w: "fill",
                       minW: 0,
-                      minH: rowHeight(),
-                      h: rowHeight(),
+                      h: rh,
+                      minH: rh,
                       shrink: 0,
+                      focusRing: false,
+                      gap: props.rowGap === undefined ? 2 : props.rowGap,
+                      ...resolveStyle(props.contentStyle),
                       ...resolveStyle(props.rowStyle?.(node, state)),
                     })}
                   >
+                    {props.showGuides
+                      ? Array.from({ length: entry.depth }).map((_, level) => (
+                          <Box
+                            key={"guide-" + level}
+                            role="none"
+                            style={() => ({
+                              position: "absolute",
+                              left:
+                                (props.guideOffset === undefined ? 17 : props.guideOffset) +
+                                level * indent,
+                              top: 0,
+                              w: 1,
+                              minW: 1,
+                              h: props.guideHeight === undefined ? "fill" : props.guideHeight,
+                              shrink: 0,
+                              bg: "#00000000",
+                              ...resolveStyle(props.guideStyle),
+                            })}
+                          />
+                        ))
+                      : null}
+                    <Box
+                      role="none"
+                      style={() => ({
+                        direction: "horizontal",
+                        align: "center",
+                        shrink: 0,
+                        gap: 0,
+                      })}
+                    >
+                      {leadingWidth > 0 ? (
+                        <Box
+                          role="none"
+                          style={() => ({
+                            w: leadingWidth,
+                            minW: leadingWidth,
+                            shrink: 0,
+                          })}
+                        />
+                      ) : null}
+                      {entry.hasChildren ? (
+                        <Box
+                          role="none"
+                          onClick={() => {
+                            if (!node.disabled) toggle(node.id);
+                          }}
+                          style={props.indicatorStyle}
+                        >
+                          {props.renderIndicator ? (
+                            props.renderIndicator(state, () => entry.hasChildren)
+                          ) : (
+                            <Text style={props.indicatorStyle}>{() => (isExpanded(node.id) ? "▾" : "▸")}</Text>
+                          )}
+                        </Box>
+                      ) : (
+                        <Box role="none" style={props.indicatorStyle} />
+                      )}
+                    </Box>
                     {props.renderNode ? (
                       props.renderNode(node, state)
                     ) : (
@@ -398,7 +488,7 @@ export function HeadlessTreeView(props: HeadlessTreeViewProps): unknown {
                       </Text>
                     )}
                   </Box>
-                </Row>
+                </Box>
               );
             }}
           </For>
