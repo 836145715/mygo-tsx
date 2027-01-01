@@ -477,8 +477,19 @@ func (a *Adapter) buildOverlayLayer(rec *NodeRecord, anchor ui.Element) {
 	open := rec.open()
 	modal := overlayPropBool(rec, "modal") || overlayPropBool(rec, "focusTrap")
 	if modal {
+		dismissOutside := true
+		if raw, ok := rec.props["dismissOnOutside"]; ok {
+			dismissOutside = propBoolAny(raw)
+		}
 		ui.DialogBase(open, func(backdrop, panel ui.Element) {
 			backdrop = a.overlayBackdrop(rec, backdrop, true)
+			if !dismissOutside {
+				// Like the reference AlertDialog, a backdrop press is absorbed by
+				// the backdrop itself: the modal layer does not dismiss on outside
+				// presses, and the full-window backdrop stays exposed to assistive
+				// technology as a named-less group.
+				backdrop = backdrop.OnPointer(func(ui.PointerEvent) {})
+			}
 			panel = a.overlayPanel(rec, panel, anchor, true)
 			a.buildOverlayPanelChildren(rec)
 		})

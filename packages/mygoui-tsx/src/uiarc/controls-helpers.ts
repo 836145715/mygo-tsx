@@ -174,8 +174,6 @@ export function checkRowStyle(): StyleSpec {
     gap: 9,
     minH: 28,
     radius: 6,
-    w: "fit",
-    alignSelf: "start",
   };
 }
 

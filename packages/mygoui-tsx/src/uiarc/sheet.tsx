@@ -6,7 +6,13 @@ import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { UIArcButton } from "./button";
 import { ArcModalContent } from "./modal-shell";
-import { arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import {
+  arcModalFace,
+  arcModalMotionStyle,
+  arcScrimColor,
+  arcScrimMotionStyle,
+  useOverlayCompact,
+} from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcSheetProps extends HeadlessBottomSheetProps {
@@ -17,6 +23,7 @@ export interface UIArcSheetProps extends HeadlessBottomSheetProps {
 /** UIArc sheet: reference maxW576 top-rounded modal surface with grabber and structured anatomy. */
 export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const compact = useOverlayCompact();
   const triggerRef = createRef<NodeHandle>();
   const ctrl = useOpenControl({
     open: props.open,
@@ -24,6 +31,10 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
     onChange: props.onOpenChange,
   });
   const side: BottomSheetSide = props.side || "bottom";
+  const structured =
+    props.title !== undefined ||
+    props.description !== undefined ||
+    (props as any).actions !== undefined;
   const showClose = props.showClose === undefined ? true : props.showClose;
   const closeLabel = () => {
     const s = strOf(props.closeLabel || "");
@@ -32,9 +43,7 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
   const panelStyle = mergeStyle(
     (): StyleSpec => {
       const tk = t();
-      // Uniform r24 is applied because the style schema has no per-corner
-      // radius; the reference bottom sheet uses top-only r24 with no bottom
-      // border, which is expressed via per-side border widths below.
+      const c = compact();
       const borders =
         side === "bottom"
           ? { borderTopWidth: 1, borderRightWidth: 1, borderBottomWidth: 0, borderLeftWidth: 1 }
@@ -43,29 +52,51 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
             : side === "right"
               ? { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 1 }
               : { borderTopWidth: 0, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 1 };
+      // Bottom sheet uses top-only r24 corners; other dock sides keep an inner
+      // edge radius (reference sheetFace is bottom-docked).
+      const radius: [number, number, number, number] | number =
+        side === "bottom" ? [24, 24, 0, 0] : 22;
+      const slide: [number, number] =
+        side === "bottom" ? [0, 100] : side === "left" ? [-100, 0] : [100, 0];
+      const exitPose =
+        side === "bottom"
+          ? { y: 24, opacity: 0 }
+          : { translatePercent: slide, opacity: 0 };
       return arcModalFace(tk, {
         borderWidth: 0,
         borderColor: tk.border,
         ...borders,
-        p: 0,
-        gap: 0,
+        ...arcModalMotionStyle(reduce(), {
+          duration: 240,
+          enter: { translatePercent: slide, opacity: 0 },
+          exit: exitPose,
+        }),
+        ...(structured
+          ? { p: 0, gap: 0, overflow: "clip" }
+          : side === "bottom"
+            ? c
+              ? { pt: 12, pr: 12, pb: 16, pl: 12, gap: 12, overflow: "scroll" }
+              : { pt: 0, pr: 20, pb: 20, pl: 20, gap: 12, overflow: "scroll" }
+            : c
+              ? { pt: 12, pr: 12, pb: 16, pl: 12, gap: 12, overflow: "scroll" }
+              : { p: 20, gap: 12, overflow: "scroll" }),
         w: side === "bottom" ? "fill" : 360,
         maxW: side === "bottom" ? 576 : "fill",
         h: side === "bottom" ? "fit" : "fill",
         minH: 0,
         maxH: "fill",
-        radius: side === "bottom" ? 24 : 22,
-        overflow: "clip",
+        radius,
       });
     },
     props.style
   );
   const backdropStyle = mergeStyle(
     (): StyleSpec => ({
-      align: side === "bottom" ? "stretch" : side === "right" ? "end" : "start",
+      align: side === "bottom" ? "center" : side === "right" ? "end" : "start",
       justify: side === "bottom" ? "end" : "center",
       p: side === "bottom" ? 0 : 16,
       bg: arcScrimColor(t()),
+      ...arcScrimMotionStyle(reduce()),
     }),
     props.backdropStyle
   );
@@ -84,17 +115,6 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
         onClick={() => ctrl.sync(true)}
       />
     ) : undefined;
-  const motion =
-    side === "bottom"
-      ? arcModalMotion(reduce(), { scale: 1, y: 32, exitScale: 1, exitY: 24 })
-      : arcModalMotion(reduce(), {
-          scale: 1,
-          y: 0,
-          x: side === "left" ? -360 : 360,
-          exitScale: 1,
-          exitY: 0,
-          exitX: side === "left" ? -360 : 360,
-        });
   return (
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       {trigger !== undefined ? (
@@ -119,9 +139,11 @@ export function UIArcSheet(props: UIArcSheetProps = {}): unknown {
           if (props.title !== undefined) return strOf(props.title);
           return "Sheet";
         }}
+        description={
+          props.description !== undefined ? () => strOf(props.description) : undefined
+        }
         disabled={props.disabled}
         backdropStyle={backdropStyle}
-        motion={motion}
         style={panelStyle}
       >
         <ArcModalContent

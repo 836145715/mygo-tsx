@@ -6,7 +6,13 @@ import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { UIArcButton } from "./button";
 import { ArcModalContent } from "./modal-shell";
-import { arcModalFace, arcModalMotion, arcScrimColor } from "./overlay-styles";
+import {
+  arcModalFace,
+  arcModalMotionStyle,
+  arcScrimColor,
+  arcScrimMotionStyle,
+  useOverlayCompact,
+} from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcDrawerProps extends HeadlessDrawerProps {
@@ -17,6 +23,7 @@ export interface UIArcDrawerProps extends HeadlessDrawerProps {
 /** UIArc drawer: reference edge panel (360 / maxH420 r22) with structured modal anatomy. */
 export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const compact = useOverlayCompact();
   const triggerRef = createRef<NodeHandle>();
   const ctrl = useOpenControl({
     open: props.open,
@@ -24,6 +31,10 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
     onChange: props.onOpenChange,
   });
   const side: DrawerSide = props.side || "right";
+  const structured =
+    props.title !== undefined ||
+    props.description !== undefined ||
+    props.actions !== undefined;
   const showClose = props.showClose === undefined ? true : props.showClose;
   const closeLabel = () => {
     const s = strOf(props.closeLabel || "");
@@ -33,9 +44,7 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
   const panelStyle = mergeStyle(
     (): StyleSpec => {
       const tk = t();
-      // Schema supports per-side border widths but only a uniform radius; the
-      // reference's per-corner radius (22 on the inner edge only) is a noted
-      // style-schema limitation, so the panel keeps r22 on all corners.
+      const c = compact();
       const borders =
         side === "right"
           ? { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 1 }
@@ -44,19 +53,43 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
             : side === "top"
               ? { borderTopWidth: 0, borderRightWidth: 0, borderBottomWidth: 1, borderLeftWidth: 0 }
               : { borderTopWidth: 1, borderRightWidth: 0, borderBottomWidth: 0, borderLeftWidth: 0 };
+      // Reference drawerFace rounds only the inner edge (22).
+      const radius: [number, number, number, number] =
+        side === "right"
+          ? [22, 0, 0, 22]
+          : side === "left"
+            ? [0, 22, 22, 0]
+            : side === "top"
+              ? [0, 0, 22, 22]
+              : [22, 22, 0, 0];
+      const slide: [number, number] =
+        side === "right"
+          ? [100, 0]
+          : side === "left"
+            ? [-100, 0]
+            : side === "top"
+              ? [0, -100]
+              : [0, 100];
       return arcModalFace(tk, {
         borderWidth: 0,
         borderColor: tk.border,
         ...borders,
-        p: 0,
-        gap: 0,
+        ...arcModalMotionStyle(reduce(), {
+          duration: 240,
+          enter: { translatePercent: slide, opacity: 0 },
+          exit: { translatePercent: slide, opacity: 0 },
+        }),
+        ...(structured
+          ? { p: 0, gap: 0, overflow: "clip" }
+          : c
+            ? { pt: 12, pr: 12, pb: 16, pl: 12, gap: 12, overflow: "scroll" }
+            : { p: 20, gap: 12, overflow: "scroll" }),
         w: horizontal ? 360 : "fill",
         maxW: "fill",
         h: horizontal ? "fill" : "fit",
         minH: 0,
         maxH: horizontal ? "fill" : 420,
-        radius: 22,
-        overflow: "clip",
+        radius,
       });
     },
     props.style
@@ -65,8 +98,9 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
     (): StyleSpec => ({
       align: horizontal ? (side === "right" ? "end" : "start") : "stretch",
       justify: side === "bottom" ? "end" : side === "top" ? "start" : "center",
-      p: horizontal ? 16 : 0,
+      p: 0,
       bg: arcScrimColor(t()),
+      ...arcScrimMotionStyle(reduce()),
     }),
     props.backdropStyle
   );
@@ -85,21 +119,6 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
         onClick={() => ctrl.sync(true)}
       />
     ) : undefined;
-  const motion = horizontal
-    ? arcModalMotion(reduce(), {
-        scale: 1,
-        y: 0,
-        x: side === "left" ? -360 : 360,
-        exitScale: 1,
-        exitY: 0,
-        exitX: side === "left" ? -360 : 360,
-      })
-    : arcModalMotion(reduce(), {
-        scale: 1,
-        y: side === "top" ? -420 : 420,
-        exitScale: 1,
-        exitY: side === "top" ? -420 : 420,
-      });
   return (
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       {trigger !== undefined ? (
@@ -124,8 +143,10 @@ export function UIArcDrawer(props: UIArcDrawerProps = {}): unknown {
           if (props.title !== undefined) return strOf(props.title);
           return "Drawer";
         }}
+        description={
+          props.description !== undefined ? () => strOf(props.description) : undefined
+        }
         backdropStyle={backdropStyle}
-        motion={motion}
         style={panelStyle}
       >
         <ArcModalContent

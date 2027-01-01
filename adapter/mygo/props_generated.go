@@ -1605,6 +1605,7 @@ var allowedProps = map[string]map[string]bool{
 		"describedBy":       true,
 		"description":       true,
 		"disabled":          true,
+		"dismissOnOutside":  true,
 		"dragOffset":        true,
 		"draggable":         true,
 		"edgeMargin":        true,

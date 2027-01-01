@@ -452,6 +452,49 @@ func TestOverlayBackdropAndModalFocusTrap(t *testing.T) {
 	}
 }
 
+func TestOverlayModalDescriptionAndBlockedOutsideDismiss(t *testing.T) {
+	f := newOverlayFixture(t, map[string]any{
+		"open":             true,
+		"modal":            true,
+		"role":             "alertdialog",
+		"label":            "Alert title",
+		"description":      "Alert description text",
+		"dismissOnOutside": false,
+	}, nil, nil)
+	dlg, ok := f.tt.AccessByRole(ui.RoleAlertDialog, "Alert title")
+	if !ok {
+		t.Fatalf("alertdialog missing; access=%+v", f.tt.AccessAll())
+	}
+	if dlg.Description != "Alert description text" {
+		t.Fatalf("dialog description=%q, want %q", dlg.Description, "Alert description text")
+	}
+	// The blocked modal backdrop is an accessible full-window group and
+	// absorbs outside presses instead of dismissing the dialog.
+	var backdrop bool
+	for _, a := range f.tt.AccessAll() {
+		if a.Role == ui.RoleGroup && a.Name == "" && a.Bounds.W == 400 && a.Bounds.H == 320 {
+			backdrop = true
+		}
+	}
+	if !backdrop {
+		t.Fatalf("blocked modal backdrop group missing; access=%+v", f.tt.AccessAll())
+	}
+	f.tt.ClickAt(ui.Point{X: 390, Y: 310})
+	for i := 0; i < 4; i++ {
+		f.tt.Frame()
+	}
+	if !f.tt.HasExactText("panel-text") {
+		t.Fatal("outside click dismissed modal despite dismissOnOutside=false")
+	}
+	f.tt.Key(0, ui.KeyEscape)
+	for i := 0; i < 5 && f.tt.HasExactText("panel-text"); i++ {
+		f.tt.Frame()
+	}
+	if f.tt.HasExactText("panel-text") {
+		t.Fatal("Escape did not dismiss modal with blocked outside press")
+	}
+}
+
 func TestOverlayPendingAnchorNodeHandleReference(t *testing.T) {
 	a := NewAdapter(Options{DevMode: true})
 	a.SetRoot(1)

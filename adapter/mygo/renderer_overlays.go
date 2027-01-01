@@ -105,6 +105,10 @@ func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
 	} else {
 		panel = panel.Label(rec.label().Peek())
 	}
+	if _, ok := rec.props["description"]; ok {
+		sig := a.propSignal(rec, "description")
+		panel = panel.Description(func() string { return propStringAny(sig.Get()) })
+	}
 	if raw, ok := rec.props["role"]; ok {
 		if role, ok := parseAccessRole(propStringAny(raw)); ok {
 			panel = panel.Role(role)

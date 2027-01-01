@@ -1763,6 +1763,11 @@ export interface OverlayProps extends Omit<OverlayBehaviorProps, "ref"> {
   defaultOpen?: boolean;
   /** Convenience boolean change callback (in addition to onChange event). */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Dismiss a modal overlay on outside presses (default true). When false the
+   * backdrop absorbs outside presses without dismissing the layer.
+   */
+  dismissOnOutside?: boolean;
   /** Imperative handle: NodeHandle plus open/close/toggle/isOpen. */
   ref?: Ref<OverlayHandle> | Ref;
   children?: unknown;

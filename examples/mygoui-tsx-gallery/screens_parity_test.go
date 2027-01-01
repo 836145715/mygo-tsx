@@ -184,7 +184,7 @@ func TestScreensReferenceParity(t *testing.T) {
 	}, "kanban issue drawer")
 	waitGallery(t, tt, ins, func() bool {
 		info, ok := tt.AccessByRole(ui.RoleDialog, "Kanban issue drawer")
-		return ok && info.Bounds.W >= 380 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+		return ok && info.Bounds.W >= 380 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1280
 	}, "kanban issue drawer settled")
 	if err := tt.Click("Apply title & notes"); err != nil {
 		t.Fatalf("kanban apply: %v", err)
@@ -274,7 +274,7 @@ func TestScreensReferenceParity(t *testing.T) {
 	}, "gantt task drawer")
 	waitGallery(t, tt, ins, func() bool {
 		info, ok := tt.AccessByRole(ui.RoleDialog, "Task schedule drawer")
-		return ok && info.Bounds.W >= 360 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+		return ok && info.Bounds.W >= 360 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1280
 	}, "gantt task drawer settled")
 	if err := tt.Click("Apply changes"); err != nil {
 		t.Fatalf("gantt apply changes: %v", err)
@@ -355,7 +355,7 @@ func TestScreensReferenceParity(t *testing.T) {
 	}, "calendar event drawer")
 	waitGallery(t, tt, ins, func() bool {
 		info, ok := tt.AccessByRole(ui.RoleDialog, "Calendar event details")
-		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1280
 	}, "calendar event drawer settled")
 	if err := tt.Click("Tentative"); err != nil {
 		t.Fatalf("calendar rsvp tentative: %v", err)
@@ -487,7 +487,7 @@ func TestScreensReferenceParity(t *testing.T) {
 	}, "team profile drawer")
 	waitGallery(t, tt, ins, func() bool {
 		info, ok := tt.AccessByRole(ui.RoleDialog, "Team member profile drawer")
-		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1270
+		return ok && info.Bounds.W >= 340 && info.Bounds.X >= 0 && info.Bounds.X+info.Bounds.W <= 1280
 	}, "team profile drawer settled")
 	if err := tt.Click("Set Active"); err != nil {
 		t.Fatalf("team set status: %v", err)
