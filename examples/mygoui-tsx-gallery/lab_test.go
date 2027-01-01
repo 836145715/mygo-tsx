@@ -361,7 +361,7 @@ func TestComponentLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleComboBox, "Country"); !ok {
 			t.Fatalf("autocomplete role missing; access=%v", tt.AccessAll())
 		}
-		focusRole(t, tt, ins, ui.RoleComboBox, "Country")
+		clickAccess(t, tt, ins, ui.RoleButton, "Toggle options")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Argentina") }, "autocomplete opened")
 		if err := tt.Click("Argentina"); err != nil {
 			t.Fatal(err)
