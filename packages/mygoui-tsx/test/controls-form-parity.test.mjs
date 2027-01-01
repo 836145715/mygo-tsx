@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import {
   signal,
+  jsx,
+  Text,
   __mountComponent,
   __dispatchEvent,
   __flushForTests,
 } from "@mygo-tsx/core";
+import { useFieldContext } from "../src/shared/field-context.ts";
 import {
   ops,
   errors,
@@ -966,6 +969,41 @@ function clickNode(node) {
   const fieldError = created("Text", (o) => o.props.text === "Too short");
   assert.ok(fieldError);
   assert.equal(fieldError.props.role, undefined, "field error is plain reference text, not role=alert");
+
+  // Custom field children receive label/description/error/invalid through
+  // FieldContext so controls can wire MyGo Field semantics onto their own
+  // native editors (name, description, invalid state and danger styling).
+  reset();
+  const probeValue = signal("ab");
+  const probeState = NewField(probeValue, (v) => (v.length < 4 ? "Too short" : ""));
+  let probeContext = null;
+  function FieldProbe() {
+    const ctx = useFieldContext();
+    probeContext = ctx;
+    return Text({ text: () => [ctx.label(), ctx.description(), ctx.error(), ctx.invalid() ? "1" : "0"].join("|") });
+  }
+  __mountComponent(() =>
+    UIArcField({ label: "Name", description: "Helper", state: probeState, children: jsx(FieldProbe, {}) })
+  );
+  assert.ok(probeContext, "custom child reads FieldContext");
+  assert.equal(probeContext.label(), "Name");
+  assert.equal(probeContext.description(), "Helper");
+  assert.equal(probeContext.error(), "");
+  assert.equal(probeContext.invalid(), false);
+  const probeText = allCreated("Text").find((o) => String(o.props.text).startsWith("Name|Helper|"));
+  assert.ok(probeText, "custom child renders FieldContext values");
+  assert.equal(propOf(probeText, "text"), "Name|Helper||0");
+  probeState.touch();
+  __flushForTests();
+  assert.equal(probeContext.error(), "Too short");
+  assert.equal(probeContext.invalid(), true);
+  assert.equal(propOf(probeText, "text"), "Name|Helper|Too short|1");
+  probeValue.set("river");
+  __flushForTests();
+  assert.equal(probeContext.error(), "");
+  assert.equal(probeContext.invalid(), false);
+  assert.equal(propOf(probeText, "text"), "Name|Helper||0");
+
   fieldState.reset();
   __flushForTests();
   assert.equal(name.get(), "ab");
