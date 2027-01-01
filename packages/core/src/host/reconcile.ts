@@ -40,6 +40,7 @@ import {
 import {
   prepareHostProps,
   bindHostProps,
+  bindDeferredHostProps,
   prepareTextValue,
   bindTextNode,
 } from "./props";
@@ -473,6 +474,9 @@ function tryReuseHost(old: HostNode, norm: any): Entry | null {
     } finally {
       setCurrentOwner(prevOwner);
     }
+  }
+  if (prep.deferredProps !== null) {
+    bindDeferredHostProps(old, prep.deferredProps);
   }
   return old;
 }

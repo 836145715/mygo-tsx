@@ -28,6 +28,7 @@ type bridgeSyncContract interface {
 	bridgeStoreDiagnostic(args []any) (any, error)
 	hostFocusNode(args []any) (any, error)
 	hostSetChangedNode(args []any) (any, error)
+	hostSetActiveDescendantNode(args []any) (any, error)
 	hostNodeBounds(args []any) (any, error)
 	hostScrollIntoView(args []any) (any, error)
 	hostScrollTo(args []any) (any, error)
@@ -86,6 +87,7 @@ var bridgeContractSyncMethods = []string{
 	"storeDiagnostic",
 	"focusNode",
 	"setChangedNode",
+	"setActiveDescendantNode",
 	"nodeBounds",
 	"scrollIntoView",
 	"scrollTo",

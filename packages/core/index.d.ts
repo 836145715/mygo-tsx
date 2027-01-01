@@ -436,6 +436,12 @@ export interface NodeHandle {
   /** Run the element's native change handler (native ui.Element.SetChanged). */
   setChanged(): void;
   /**
+   * Set this element's aria-activedescendant to target (native
+   * ui.Element.ActiveDescendant); null/undefined or 0 clears it. The target is
+   * a NodeHandle, RefObject, numeric node id or array of those.
+   */
+  setActiveDescendant(target?: NodeReference | null): void;
+  /**
    * Bounds of the element in window DIPs from the last laid-out frame, or null
    * before the first measurement frame. The first call starts measuring the
    * node on subsequent frames (native ui.Element.Bounds).

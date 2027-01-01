@@ -159,6 +159,7 @@ var nativeAriaCases = []nativeAriaCase{
 	{prop: "accessHidden", validJSON: "true", invalidJSON: "\"yes\""},
 	{prop: "labelledBy", validJSON: "\"label-id\"", invalidJSON: "{}"},
 	{prop: "describedBy", validJSON: "\"hint-id\"", invalidJSON: "true"},
+	{prop: "activeDescendant", validJSON: "{\"id\":2}", invalidJSON: "{}"},
 	{prop: "description", validJSON: "\"Helpful hint\"", invalidJSON: "123"},
 	{prop: "error", validJSON: "\"Invalid email\"", invalidJSON: "123"},
 	{prop: "invalid", validJSON: "true", invalidJSON: "\"yes\""},
@@ -193,14 +194,15 @@ func TestNativeAriaPropsSchemaSamples(t *testing.T) {
 
 func TestNativeAriaGeneratedTables(t *testing.T) {
 	wantKinds := map[string]ariaPropKind{
-		"labelledBy":  ariaKindNodeRefSingle,
-		"describedBy": ariaKindNodeRefList,
-		"description": ariaKindString,
-		"error":       ariaKindString,
-		"invalid":     ariaKindBool,
-		"range":       ariaKindRange,
-		"valueText":   ariaKindString,
-		"step":        ariaKindPositiveNumber,
+		"labelledBy":       ariaKindNodeRefSingle,
+		"describedBy":      ariaKindNodeRefList,
+		"activeDescendant": ariaKindNodeRefSingle,
+		"description":      ariaKindString,
+		"error":            ariaKindString,
+		"invalid":          ariaKindBool,
+		"range":            ariaKindRange,
+		"valueText":        ariaKindString,
+		"step":             ariaKindPositiveNumber,
 	}
 	if !reflect.DeepEqual(ariaPropKinds, wantKinds) {
 		t.Fatalf("ariaPropKinds = %v, want %v", ariaPropKinds, wantKinds)

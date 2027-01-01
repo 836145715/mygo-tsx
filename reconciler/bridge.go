@@ -33,6 +33,7 @@ func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 		"storeDiagnostic":          s.bridgeStoreDiagnostic,
 		"focusNode":                s.hostFocusNode,
 		"setChangedNode":           s.hostSetChangedNode,
+		"setActiveDescendantNode":  s.hostSetActiveDescendantNode,
 		"nodeBounds":               s.hostNodeBounds,
 		"scrollIntoView":           s.hostScrollIntoView,
 		"scrollTo":                 s.hostScrollTo,

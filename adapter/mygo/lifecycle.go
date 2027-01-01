@@ -178,6 +178,7 @@ func (a *Adapter) removeRecord(id uint32) {
 	for _, ch := range append([]uint32(nil), rec.children().Peek()...) {
 		a.removeRecord(ch)
 	}
+	a.clearActiveDescendantsTarget(id)
 	delete(a.nodes, id)
 	a.disposeRecord(rec)
 }

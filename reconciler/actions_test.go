@@ -17,6 +17,7 @@ type fakeNodeActions struct {
 	setChange    []uint32
 	bounds       []uint32
 	scroll       []scrollCall
+	setActive    []activeDescendantCall
 	scrollTo     []scrollToCall
 	scrollBy     []scrollByCall
 	metrics      map[string]any
@@ -65,6 +66,10 @@ type scrollCall struct {
 	animation        map[string]any
 }
 
+type activeDescendantCall struct {
+	nodeID, targetID uint32
+}
+
 func (a *fakeNodeActions) FocusNode(nodeID uint32, preventScroll, focusVisible, noRing bool) {
 	a.mu.Lock()
 	a.focus = append(a.focus, focusCall{nodeID, preventScroll, focusVisible, noRing})
@@ -74,6 +79,12 @@ func (a *fakeNodeActions) FocusNode(nodeID uint32, preventScroll, focusVisible, 
 func (a *fakeNodeActions) SetChangedNode(nodeID uint32) {
 	a.mu.Lock()
 	a.setChange = append(a.setChange, nodeID)
+	a.mu.Unlock()
+}
+
+func (a *fakeNodeActions) SetActiveDescendantNode(nodeID, targetID uint32) {
+	a.mu.Lock()
+	a.setActive = append(a.setActive, activeDescendantCall{nodeID, targetID})
 	a.mu.Unlock()
 }
 
@@ -171,7 +182,7 @@ func (a *fakeNodeActions) snapshotScroll() ([]uint32, []scrollCall) {
 }
 
 const actionSessionModule = `
-import { createNode, addEvent, batchCommit, focusNode, setChangedNode, nodeBounds, scrollIntoView } from "__mygo_bridge";
+import { createNode, addEvent, batchCommit, focusNode, setChangedNode, setActiveDescendantNode, nodeBounds, scrollIntoView } from "__mygo_bridge";
 
 export function __mygo_mount() {
   const root = createNode("Box", {});
@@ -188,6 +199,7 @@ export function __mygo_dispatch(cbId, payloadJson) {
 
 export function callFocus() { focusNode(1, { preventScroll: true, focusVisible: true, noRing: false }); }
 export function callSetChanged() { setChangedNode(1); }
+export function callSetActiveDescendant() { setActiveDescendantNode(1, 2); setActiveDescendantNode(1, 0); }
 export function callBounds() { return nodeBounds(1); }
 export function callBoundsMissing() { return nodeBounds(2); }
 export function callScroll() {
@@ -243,12 +255,21 @@ func TestSessionDispatchEventResultAndNodeActions(t *testing.T) {
 	if _, err := sess.Script().Call(context.Background(), "callSetChanged"); err != nil {
 		t.Fatalf("callSetChanged: %v", err)
 	}
+	if _, err := sess.Script().Call(context.Background(), "callSetActiveDescendant"); err != nil {
+		t.Fatalf("callSetActiveDescendant: %v", err)
+	}
 	focus, changed := actions.snapshot()
 	if len(focus) != 1 || focus[0] != (focusCall{1, true, true, false}) {
 		t.Fatalf("focus actions = %+v", focus)
 	}
 	if len(changed) != 1 || changed[0] != 1 {
 		t.Fatalf("setChanged actions = %+v", changed)
+	}
+	actions.mu.Lock()
+	activeCalls := append([]activeDescendantCall(nil), actions.setActive...)
+	actions.mu.Unlock()
+	if len(activeCalls) != 2 || activeCalls[0] != (activeDescendantCall{1, 2}) || activeCalls[1] != (activeDescendantCall{1, 0}) {
+		t.Fatalf("setActiveDescendant actions = %+v", activeCalls)
 	}
 	boundsRes, err := sess.Script().Call(context.Background(), "callBounds")
 	if err != nil {

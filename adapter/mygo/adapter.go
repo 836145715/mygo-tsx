@@ -80,8 +80,9 @@ type Adapter struct {
 	styleCacheFlag  map[string]styleFlags
 	styleLoops      map[uint32]*keyframeSpec
 	styleCacheLoops map[string]*keyframeSpec
-	// pendingRelations defers LabelledBy/DescribedBy associations whose
-	// target node has not been built yet; keyed by target node ID.
+	// pendingRelations defers LabelledBy/DescribedBy/ActiveDescendant
+	// associations whose target node has not been built yet; keyed by target
+	// node ID.
 	pendingRelations map[uint32][]pendingRelation
 	// auxStyleSeq allocates IDs for dynamic non-style props (anchorStyle,
 	// backdropStyle) that core sends as raw style specs rather than interned
@@ -162,7 +163,7 @@ type adapterBounds struct {
 
 type pendingRelation struct {
 	sourceID uint32
-	kind     string // "labelledBy" or "describedBy"
+	kind     string // "labelledBy", "describedBy" or "activeDescendant"
 }
 
 // NewAdapter creates an empty adapter. Render(ui) must be called in a MyGo

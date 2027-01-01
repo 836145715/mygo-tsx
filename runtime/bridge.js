@@ -100,6 +100,10 @@ export function setChangedNode(id) {
   host.setChangedNode(Number(id));
 }
 
+export function setActiveDescendantNode(id, targetId) {
+  host.setActiveDescendantNode(Number(id), Number(targetId));
+}
+
 export function nodeBounds(id) {
   return host.nodeBounds(Number(id));
 }

@@ -59,6 +59,13 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.accessHide().Set(false)
 	case "description", "error", "valueText", "invalid", "labelledBy", "describedBy":
 		a.propSignal(rec, key).Set(nil)
+	case "activeDescendant":
+		a.propSignal(rec, key).Set(nil)
+		a.clearPendingActiveDescendant(rec.ID)
+		rec.activeDescendantID = 0
+		if rec.element.Valid() {
+			rec.element.ActiveDescendant(ui.Element{})
+		}
 	case "range":
 		a.propSignal(rec, key).Set(nil)
 		rec.lastRangeMin, rec.lastRangeMax, rec.lastRangeSet = 0, 0, false

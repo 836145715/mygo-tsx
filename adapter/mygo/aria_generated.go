@@ -16,14 +16,15 @@ const (
 )
 
 var ariaPropKinds = map[string]ariaPropKind{
-	"labelledBy":  ariaKindNodeRefSingle,
-	"describedBy": ariaKindNodeRefList,
-	"description": ariaKindString,
-	"error":       ariaKindString,
-	"invalid":     ariaKindBool,
-	"range":       ariaKindRange,
-	"valueText":   ariaKindString,
-	"step":        ariaKindPositiveNumber,
+	"labelledBy":       ariaKindNodeRefSingle,
+	"describedBy":      ariaKindNodeRefList,
+	"activeDescendant": ariaKindNodeRefSingle,
+	"description":      ariaKindString,
+	"error":            ariaKindString,
+	"invalid":          ariaKindBool,
+	"range":            ariaKindRange,
+	"valueText":        ariaKindString,
+	"step":             ariaKindPositiveNumber,
 }
 
 // ariaStateValueKind validates the value shape for ariaStateProps.

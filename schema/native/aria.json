@@ -595,6 +595,21 @@
       "invalid": true
     },
     {
+      "name": "activeDescendant",
+      "ts": "Reactive<NodeReference | null>",
+      "doc": "Element holding assistive-technology focus while this element keeps\nkeyboard focus (aria-activedescendant; MyGo Element.ActiveDescendant).\nPass a single NodeReference; null/undefined clears it.",
+      "kind": "elementMethod",
+      "handler": "applyAriaProp",
+      "encoder": "semanticNodeRefSingle",
+      "binding": "applyAriaBindings/applyRelationRef/flushRelations -> Element.ActiveDescendant(target)",
+      "mygoAPI": "Element.ActiveDescendant(child Element)",
+      "validation": "nodeRefSingle",
+      "valid": {
+        "id": 2
+      },
+      "invalid": {}
+    },
+    {
       "name": "description",
       "ts": "Reactive<string>",
       "doc": "Accessible help text lines (MyGo Element.Description; reactive).",

@@ -571,6 +571,25 @@
       "description": "Runs the node's native change handler."
     },
     {
+      "name": "setActiveDescendantNode",
+      "goHandler": "hostSetActiveDescendantNode",
+      "async": false,
+      "category": "nodeAction",
+      "optionalHost": "NodeActions",
+      "params": [
+        {
+          "name": "id",
+          "type": "number"
+        },
+        {
+          "name": "targetId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Sets aria-activedescendant on a node to targetId (0 clears it)."
+    },
+    {
       "name": "nodeBounds",
       "goHandler": "hostNodeBounds",
       "async": false,

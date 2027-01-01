@@ -249,6 +249,11 @@ export function setChangedNode(id) {
   setChangedCalls.push(id);
 }
 
+export function setActiveDescendantNode(id, targetId) {
+  ops.push({ op: "setActiveDescendantNode", args: [id, targetId] });
+}
+
+
 export function nodeBounds(id) {
   boundsCalls.push(id);
   return JSON.stringify(nextBounds);

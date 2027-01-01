@@ -35,6 +35,12 @@ export interface AriaProps {
    * A string maps to MyGo Element.Description text (aria-describedby text).
    */
   describedBy?: Reactive<NodeReference | string>;
+  /**
+   * Element holding assistive-technology focus while this element keeps
+   * keyboard focus (aria-activedescendant; MyGo Element.ActiveDescendant).
+   * Pass a single NodeReference; null/undefined clears it.
+   */
+  activeDescendant?: Reactive<NodeReference | null>;
   /** Accessible help text lines (MyGo Element.Description; reactive). */
   description?: Reactive<string>;
   /** Error text; marks the element invalid and announces changes (MyGo Element.Error). */

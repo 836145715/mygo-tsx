@@ -30,6 +30,8 @@ import {
 import {
   prepareHostProps,
   bindHostProps,
+  bindDeferredHostProps,
+  schedulePostMount,
   prepareTextValue,
   bindTextNode,
 } from "./props";
@@ -225,6 +227,10 @@ export function mountHostEntry(desc: any, _parentHost: HostNode, parentOwner: Ow
     } finally {
       setCurrentOwner(prevOwner);
     }
+  }
+  if (prep.deferredProps !== null) {
+    const deferred = prep.deferredProps;
+    schedulePostMount(() => bindDeferredHostProps(node, deferred));
   }
   node.sealCreate();
   return node;

@@ -147,6 +147,11 @@ type NodeRecord struct {
 	lastRangeMax float64
 	lastRangeSet bool
 
+	// activeDescendantID is the node ID currently desired as this element's
+	// aria-activedescendant (0 for none). Kept on the record so target
+	// unmount and relation-queue flushes can clear or apply it.
+	activeDescendantID uint32
+
 	// Overlay runtime state (UI thread only): trigger click toggling,
 	// pending anchor rebuild signal, nested child overlays and hover timers.
 	overlayToggleID   uint32

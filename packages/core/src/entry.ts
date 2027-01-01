@@ -8,6 +8,7 @@ import {
   flushDirtyEffectsForTests,
 } from "./reactive";
 import { flushOps, getCallback } from "./bridge-ops";
+import { flushPostMount } from "./host/props";
 import { HostNode, type Entry } from "./host/entries";
 import { mountDescriptor } from "./host/mount";
 
@@ -35,6 +36,7 @@ export function __mountComponent(app: any, props?: any): number {
     return 0;
   } finally {
     setCurrentOwner(prevOwner);
+    flushPostMount();
     flushOps();
   }
 }

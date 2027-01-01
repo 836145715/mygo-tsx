@@ -7,6 +7,7 @@
 import {
   focusNode as bridgeFocusNode,
   setChangedNode as bridgeSetChangedNode,
+  setActiveDescendantNode as bridgeSetActiveDescendantNode,
   nodeBounds as bridgeNodeBounds,
   scrollIntoView as bridgeScrollIntoView,
   scrollTo as bridgeScrollTo,
@@ -25,6 +26,7 @@ import {
   type ScrollMetrics,
   type ScrollToOptions,
 } from "./scroll";
+import type { NodeReference } from "../index";
 
 export interface FocusOptions {
   /** Leave surrounding scroll containers where they are (MyGo FocusOptions.PreventScroll). */
@@ -102,6 +104,12 @@ export interface NodeHandle {
   /** Run the element's native change handler (native ui.Element.SetChanged). */
   setChanged(): void;
   /**
+   * Set this element's aria-activedescendant to target (native
+   * ui.Element.ActiveDescendant); null/undefined or 0 clears it. The target is
+   * a NodeHandle, RefObject, numeric node id or array of those.
+   */
+  setActiveDescendant(target?: NodeReference | null): void;
+  /**
    * Bounds of the element in window DIPs from the last laid-out frame, or null
    * before the first measurement frame. The first call starts measuring the
    * node on subsequent frames (native ui.Element.Bounds).
@@ -142,6 +150,26 @@ export function ref<T = NodeHandle>(): RefObject<T> {
   return { current: null };
 }
 
+function nodeReferenceID(value: any): number {
+  if (value === null || value === undefined) return 0;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.floor(value);
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const id = nodeReferenceID(item);
+      if (id !== 0) return id;
+    }
+    return 0;
+  }
+  if (typeof value === "object") {
+    if ("current" in value) return nodeReferenceID(value.current);
+    if ("id" in value) return nodeReferenceID(value.id);
+  }
+  return 0;
+}
+
 class NodeHandleImpl implements NodeHandle {
   readonly id: number;
 
@@ -160,6 +188,14 @@ class NodeHandleImpl implements NodeHandle {
   setChanged(): void {
     try {
       bridgeSetChangedNode(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+
+  setActiveDescendant(target?: NodeReference | null): void {
+    try {
+      bridgeSetActiveDescendantNode(this.id, nodeReferenceID(target));
     } catch (err) {
       reportError(err);
     }

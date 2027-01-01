@@ -37,10 +37,18 @@ const EMPTY_CONTROLLED: Array<[string, () => any]> = [];
 
 export type DynamicProp = [string, () => any, Set<SignalImpl<any>> | undefined];
 
+export type DeferredHostProp = [string, () => any];
+
 export interface PreparedHostProps {
   initial: Record<string, any>;
   dynamicProps: DynamicProp[] | null;
   dynamicNames: string[] | null;
+  /**
+   * Reactive props whose getter reads refs that only exist after mounting
+   * (currently activeDescendant). They are bound after the tree mounts so
+   * child/sibling node handles are available on the first evaluation.
+   */
+  deferredProps: DeferredHostProp[] | null;
   events: Array<[string, (payload: any) => void]> | null;
   dynamicStyle: (() => any) | null;
   dynamicAnim: Record<string, any> | null;
@@ -64,6 +72,7 @@ export interface PreparedTextValue {
 export function prepareHostProps(props: Record<string, any>): PreparedHostProps {
   const initial: Record<string, any> = {};
   let dynamicProps: DynamicProp[] | null = null;
+  let deferredProps: DeferredHostProp[] | null = null;
   let events: Array<[string, (payload: any) => void]> | null = null;
   let dynamicStyle: (() => any) | null = null;
   let dynamicAnim: Record<string, any> | null = null;
@@ -178,6 +187,13 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
       }
       continue;
     }
+    if (key === "activeDescendant" && typeof val === "function") {
+      // Defer until after the tree mounts so refs to options/descendants exist
+      // for the first evaluation; later signal changes flow reactively.
+      if (deferredProps === null) deferredProps = [];
+      deferredProps.push([key, val]);
+      continue;
+    }
     if (typeof val === "function") {
       let v: any;
       let deps: Set<SignalImpl<any>> | undefined = undefined;
@@ -217,6 +233,10 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     if (dynamicNames === null) dynamicNames = [];
     dynamicNames.push("style");
   }
+  if (deferredProps !== null) {
+    if (dynamicNames === null) dynamicNames = [];
+    for (const [key] of deferredProps) dynamicNames.push(key);
+  }
   let controlledGetters: Array<[string, () => any]> = EMPTY_CONTROLLED;
   if (dynamicProps !== null) {
     for (const [k, getter] of dynamicProps) {
@@ -232,10 +252,14 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     for (const [k] of dynamicProps) boundSet.add(k);
   }
   if (dynamicStyle) boundSet.add("style");
+  if (deferredProps !== null) {
+    for (const [key] of deferredProps) boundSet.add(key);
+  }
   return {
     initial,
     dynamicProps,
     dynamicNames,
+    deferredProps,
     events,
     dynamicStyle,
     dynamicAnim,
@@ -245,6 +269,51 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     controlledGetters,
     boundKeys: Array.from(boundSet),
   };
+}
+
+// Post-mount deferred prop queue: host nodes register ref-reading prop
+// bindings during mount and the root entry flushes them after the whole tree
+// (including siblings and Show branches) has attached its refs.
+let postMountQueue: Array<() => void> | null = null;
+
+export function schedulePostMount(fn: () => void): void {
+  if (postMountQueue === null) postMountQueue = [];
+  postMountQueue.push(fn);
+}
+
+export function flushPostMount(): void {
+  const queue = postMountQueue;
+  postMountQueue = null;
+  if (queue === null) return;
+  for (const fn of queue) {
+    try {
+      fn();
+    } catch (err) {
+      reportError(err);
+    }
+  }
+}
+
+/** Bind deferred ref-reading reactive props on node (creates owned effects). */
+export function bindDeferredHostProps(node: HostNode, deferred: DeferredHostProp[] | null): void {
+  if (deferred === null || deferred.length === 0) return;
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(node);
+  try {
+    for (const [key, getter] of deferred) {
+      const runProp = () => {
+        let v = getter();
+        if (v === undefined) v = null;
+        if (v === null && (!node.mirror || !Object.prototype.hasOwnProperty.call(node.mirror, key))) {
+          return;
+        }
+        node.setProp(key, v);
+      };
+      createOwnedEffect(node, runProp, true);
+    }
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
 }
 
 function resyncControlledProps(

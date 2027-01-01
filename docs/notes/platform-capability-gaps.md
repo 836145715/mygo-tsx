@@ -107,6 +107,7 @@
 | 焦点/按键/指针/按压/滚轮/捏合/长按/拖拽事件 | ✅ 第二批 | `onKeyUp/onPress/onPressOutside/onPressInside/onLongPress/onPinch/onWheel/onDragging/onDragEnd/onSettle`；`events.json` 生成类型与测试 |
 | 组件式 `Shortcut` 全局快捷键 | ✅ | 现有 `Shortcut` 组件；元素级 `onShortcut` 未单独封装（可用 `onKeyDown`） |
 | 节点级文件/数据拖入离开事件 | ✅ item 183 | `onFileDragOver`（`filedragover`，payload `{value:boolean}`）映射 MyGo `Element.OnFileDragHover`，被动 hover 不抢 drop；`onDataDragOver`（`datadragover`，payload `{value:boolean, offer:{formats,operations,suggested,files}}`）映射 `Element.OnDataDragOver` + 内置格式 `OnDataDrop` 目标；`frameSync` 同帧提交；事件移除/节点销毁清理 MyGo observer/drop target；`file_drag_runtime_test.go` / `adapter/mygo/file_drag_test.go`（`Tester.DragFiles/DragFilesOut/DragData/DragDataOut` + ARIA + 清理） | `host.onFileDrop` 仍是唯一文件 drop 路径且能力门禁不变；`offer.files` 仅 `EnableHostActions` 开启时非空；`onDataDragOver` 仅匹配内置格式（Text/HTML/URIList/FileList/PNG/Markdown），自定义格式待平台提供格式列表 prop |
+| 通用 `aria-activedescendant` 绑定 | ✅ item 189 | `activeDescendant` reactive prop（`Reactive<NodeReference \| null>`）由 `schema/native/aria.json` + `nativegen` 生成 TS/Go 表；adapter 维护 `activeDescendantID`、支持目标未构建队列 flush、目标卸载清理、reset/节点动作清除；core 将引用 ref 的 getter 延后到整树挂载后绑定并随高亮信号更新；`NodeHandle.setActiveDescendant(target?)` 经 bridge `setActiveDescendantNode` → MyGo `Element.ActiveDescendant(child)`；容器保持真实键盘 focus、选项无需 `focusable`，高亮选项 `AccessInfo.Focused=true`；测试 `TestAdapterActiveDescendantLifecycle`、`TestActiveDescendantRuntime`、reconciler actions、`core.test.mjs` | 仅接受单个目标节点引用（字符串/多目标拒绝）；目标滚动 reveal 仍由组件层按需 `scrollIntoView`；目标卸载后需由 reactive prop/action 指向新节点重新建立关系 |
 
 ## 2. 第二批新增能力与 API 用法
 
@@ -231,6 +232,27 @@ const over = signal(false);
 - 两者 `frameSync: true` 同帧提交状态（与离散 pointer/click 一致）；事件注册在 `adapter/mygo/file_drag.go`，节点销毁或 `OpRemoveEvent` 时清理 MyGo observer/drop target；`OpAddEvent` 到已构建节点会触发重建重新绑定。
 - `file-dropzone` 组件线消费方式：在可交互区域节点上接 `onFileDragOver={(e) => dragOver.set(Boolean(e.value))}`，用 `dragOver()` 切换 `zoneStyle` 的 `active` 视觉（边框/背景/动效用现有 Token + `animate`）；drop 仍走现有 `host.onFileDrop` + `host.pickFiles`。
 
+### 2.6.2 通用 `aria-activedescendant` 绑定
+
+```tsx
+const options = [createRef(), createRef()];
+<Box
+  role="listbox"
+  focusable
+  activeDescendant={() => options[highlight.get()]?.current ?? null}
+>
+  <Box ref={options[0]} role="option" label="Alpha" />
+  <Box ref={options[1]} role="option" label="Beta" />
+</Box>
+// 或者命令式：
+listRef.current?.setActiveDescendant(options[1].current);
+listRef.current?.setActiveDescendant(null); // 清除
+```
+
+- `activeDescendant` 是 common ARIA prop（`Reactive<NodeReference | null>`）：接受 `NodeHandle`、`RefObject`、数字节点 ID 或 `null`；字符串/多目标在 DevMode 报渲染错误。getter 延后到整树挂载后首次求值（能读取子/兄弟/弹层内 ref），并订阅其中信号随高亮变化 reactive 更新。
+- Adapter 在目标尚未构建时入队，目标元素构建后经 `flushRelations` 挂到 MyGo `Element.ActiveDescendant(target)`；目标卸载或 prop reset/action 传 0/null 会清除关系并回收队列项。容器保持真实 focus，选项保持 `focusable=false`，无障碍树把 `AccessInfo.Focused=true` 交给高亮选项。
+- `NodeHandle.setActiveDescendant(target?)` 为命令式动作（bridge `setActiveDescendantNode` + `NodeActionHost.SetActiveDescendantNode`），适合在事件/Effect 中直接设置或清除；与 reactive prop 共用同一状态。目标滚动 reveal 不在平台层强制，组件层可按需调用 `scrollIntoView`。
+
 ### 2.7 样式新增
 
 ```tsx
@@ -263,11 +285,12 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 
 ## 3. 测试与验证结果
 
-- 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（126 props / 52 components / 34 events）、`bridgegen`（43 methods: 37 sync + 6 async）、`build-core`；`check-drift` 11/11。
+- 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（133 props / 53 components / 35 events / 20 ARIA props / 73 roles）、`bridgegen`（44 methods: 38 sync + 6 async）、`build-core`；`check-drift` 11/11。
 - 新增/扩展测试：
   - `platform_capabilities_test.go`：`TestStyleCornersGradientsAndFocusRing`、`TestKeyframeLoopsDeterministicAndReduceMotion`、`TestKeyframeCleanupAndValidation`、`TestStateTransitionsInterpolateAndRetarget`、`TestAdditionalStyleCapabilities`、`TestCapabilityEventsAndContentTransition`、`TestDraggableLongPressAndScrollSnap`、`TestKeyframeColorAndGradientLoops`、`TestMeasureTextAPI`、`TestInputSelectionAndEditingAPI`、`TestHighlightTextProp`、`TestPortalFocusScopeAndDismiss`。
   - `event_frame_sync_test.go`（item 175）：`TestFrameSyncClickAndPointerStateUpdateCommitsInSameFrame`（click→state→motion 首帧 t=0 与 pointer press/release 同帧状态更新）、`TestConfirmMorphArmMotionTiming`（ConfirmMorph arm-0/50/100ms 归一化进度对齐 mygoui v0.6.0 参考时序）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncFlushesMicrotasksAndOps`、`TestSessionDispatchEventSyncReportsCallbackErrors`；`adapter/mygo/event_delivery_test.go`：`TestEventFrameSyncDeliveryRouting`、`TestEventFrameSyncFallsBackToAsyncHook`。
   - `onetimecode_runtime_test.go`（item 181）：`TestOneTimeCodeInputRuntime`（原生单 RoleTextField/268x42 几何/键盘输入/Backspace/Enter submit/OnComplete/动态 groups+length/masked/invalid/disabled）、`TestUIArcOTPFieldUsesNativeOneTimeCodeInput`（Headless/UIArc OTP 消费原生节点、无 Digit-slot ARIA、error/masked）。
+  - `aria_activedescendant_runtime_test.go`（item 189）：`TestActiveDescendantRuntime`（reactive prop 初次挂载/高亮更新/选项卸载清理/目标重挂/目标卸载清理；键盘保持容器真实 focus + 选项不可聚焦 + 高亮选项 Focused + 命令式 setActiveDescendant）；`adapter/mygo/aria_activedescendant_test.go`：`TestAdapterActiveDescendantLifecycle`（队列 flush、reactive setProp、null reset、NodeActionHost action、目标卸载清理与 pending 回收）；`reconciler/actions_test.go` `callSetActiveDescendant` bridge 路由；`packages/core/test/core.test.mjs` deferred prop/action stub。
   - `adapter/mygo/style_effects_test.go`、`adapter/mygo/style_gradients.go`/`style_keyframes.go`/`style_specs.go`/`capabilities.go`/`measure.go`/`input_selection.go`/`portal.go`；生成表驱动样式/props 用例。
   - `packages/core/test/core.test.mjs`：keyframes shorthand、measureText（缓存/副本/参数）、input selection/editing stub 调用、虚拟化辅助、手势数学、Portal descriptor。
 - 最终门禁：`go run ./cmd/check-drift` 11/11、`go run ./cmd/verify fast` 12/12（含类型检查、drift 自测、core/mygoui tests、vet/gofmt、示例构建、Go 核心包）；未触发 CI。
