@@ -26,7 +26,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const value = signal(1280);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcAnimatedCounter value={value} min={0} max={2000} caption="Active users" trend="up" suffix=" users" />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton label="Increment" text="Increment" variant="secondary" size="small" onClick={() => value.update((v) => Math.min(2000, v + 120))} />

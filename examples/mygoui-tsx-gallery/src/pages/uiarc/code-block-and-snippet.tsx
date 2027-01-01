@@ -47,7 +47,7 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   void props;
   return (
-    <Column style={{ w: "fill", maxW: 560, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <UIArcSnippet command="go run ./cmd/gallery" prefix="$" notifyToast />
       <UIArcCodeBlock
         code={MAIN_GO}

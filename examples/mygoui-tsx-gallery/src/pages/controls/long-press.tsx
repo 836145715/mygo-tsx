@@ -32,7 +32,7 @@ export default defineControlPage({
   const status = signal("idle");
   const count = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessLongPress
         label="Hold to archive"
         description="Press and hold, or press Enter / Space"
@@ -47,6 +47,7 @@ export default defineControlPage({
         }}
         style={(): any => ({
           w: "fill",
+          maxW: 280,
           p: 16,
           gap: 4,
           radius: 14,

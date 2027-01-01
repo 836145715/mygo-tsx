@@ -35,7 +35,7 @@ export default defineControlPage({
   const { t, bodyStyle, stateStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessQuickPreview
         triggerLabel="Preview note"
         title="Release notes"
@@ -70,7 +70,7 @@ export default defineControlPage({
           p: 14,
           gap: 8,
           minW: 240,
-          maxW: 300,
+          maxW: 360,
           radius: 14,
           borderWidth: 1,
           borderColor: t().border,

@@ -45,7 +45,7 @@ export default defineControlPage({
     { id: "delete", label: "Delete", group: "Danger", shortcut: "Del", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessCommandMenu
         label="Actions"
         menuLabel="Command menu"

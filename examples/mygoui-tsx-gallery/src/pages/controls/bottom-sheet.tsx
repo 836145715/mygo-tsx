@@ -34,7 +34,7 @@ export default defineControlPage({
   const { t, bodyStyle, stateStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcButton label="Open bottom sheet" text="Open bottom sheet" variant="secondary" onClick={() => open.set(true)} />
       <HeadlessBottomSheet
         open={open}
@@ -46,7 +46,7 @@ export default defineControlPage({
           p: 20,
           gap: 10,
           w: "fill",
-          maxW: 520,
+          maxW: 420,
           radius: 18,
           borderWidth: 1,
           borderColor: t().border,

@@ -58,7 +58,7 @@ export default defineControlPage({
   const last = signal("(none)");
   const actionLabel = (action: string, id: string) => action + ":" + id;
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
       <HeadlessSwipeActions
         label="Inbox actions"
         items={ITEMS}

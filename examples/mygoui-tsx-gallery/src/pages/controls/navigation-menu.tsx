@@ -52,7 +52,7 @@ export default defineControlPage({
     },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcNavigationMenu
         label="Main"
         items={items}

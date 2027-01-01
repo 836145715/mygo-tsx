@@ -39,7 +39,7 @@ export default defineControlPage({
   const open = signal(false);
   const result = signal("none");
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcAlertDialog
         triggerLabel="Delete project"
         title="Delete project?"

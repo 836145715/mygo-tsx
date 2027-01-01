@@ -32,7 +32,7 @@ export default defineControlPage({
   const index = signal(0);
   const phrase = () => PHRASES[((index.get() % PHRASES.length) + PHRASES.length) % PHRASES.length];
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", gap: 12, align: "start" }}>
       <HeadlessTextMorph
         value={phrase}
         label="Morphing phrase"

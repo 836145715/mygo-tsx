@@ -39,7 +39,7 @@ export default defineControlPage({
   const replay = signal(0);
   let nextId = 5;
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessMotionGroup
         label="Release stages"
         items={items}

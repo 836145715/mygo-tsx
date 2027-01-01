@@ -50,7 +50,7 @@ export default defineControlPage({
   const expanded = signal<string[]>(["src"]);
   const selected = signal("src");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <HeadlessTreeView
         label="File tree"
         items={TREE}

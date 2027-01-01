@@ -50,7 +50,7 @@ export default defineControlPage({
   const loading = signal(false);
   const rows = signal(ROWS);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 540, gap: 8, align: "start" }}>
       <HeadlessDataGrid
         label="Team grid"
         columns={COLUMNS}

@@ -36,7 +36,7 @@ export default defineControlPage({
   const saved = signal(false);
   const text = () => (saved.get() ? "Remove from reading list" : "Add to reading list");
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcTooltip
         label={() => (saved.get() ? "Saved" : "Save")}
         text={text}

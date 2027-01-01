@@ -44,7 +44,7 @@ export default defineControlPage({
     { label: "Delete", value: "delete", description: "Remove permanently", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 400, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcButton label="Open action sheet" text="Open action sheet" variant="secondary" onClick={() => open.set(true)} />
       <HeadlessActionSheet
         open={open}
@@ -58,7 +58,7 @@ export default defineControlPage({
           p: 18,
           gap: 10,
           w: "fill",
-          maxW: 460,
+          maxW: 360,
           radius: 18,
           borderWidth: 1,
           borderColor: t().border,

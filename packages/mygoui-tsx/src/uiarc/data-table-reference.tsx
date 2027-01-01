@@ -11,6 +11,7 @@ import {
   Show,
   Text,
   createRef,
+  memo,
   onCleanup,
   signal,
 } from "@mygo-tsx/core";
@@ -360,7 +361,12 @@ export function ReferenceDataTable(props: ReferenceDataTableProps): unknown {
   const selectionMode = () => props.selectionMode ?? "none";
   const sortState = () => normalizeSort(sortCtrl.read());
   const selectedKeys = () => asStringArray(selectedCtrl.read());
-  const isSelected = (key: string) => selectedKeys().includes(key);
+  const selectedKeySet = memo(() => {
+    const set = new Set<string>();
+    for (const key of selectedKeys()) set.add(key);
+    return set;
+  });
+  const isSelected = (key: string) => selectedKeySet().has(key);
   const keyOf = (row: any, index: number) => keyText(row, index, props.rowKey);
 
   const rowCache = new Map<string, RowEntry>();
@@ -394,18 +400,22 @@ export function ReferenceDataTable(props: ReferenceDataTableProps): unknown {
     });
     return copy;
   };
-  const sortedEntries = (): RowEntry[] => sortEntries(rowEntries(), sortState());
-  const sortedIndexFor = (key: string): number => {
+  const unsortedEntries = memo(rowEntries);
+  const sortedEntries = memo(() => sortEntries(unsortedEntries(), sortState()));
+  const sortedIndexMap = memo(() => {
+    const map = new Map<string, number>();
     const entries = sortedEntries();
-    for (let i = 0; i < entries.length; i++) {
-      if (entries[i].key === key) return i;
-    }
-    return -1;
+    for (let i = 0; i < entries.length; i++) map.set(entries[i].key, i);
+    return map;
+  });
+  const sortedIndexFor = (key: string): number => {
+    const index = sortedIndexMap().get(key);
+    return index === undefined ? -1 : index;
   };
 
-  const totalHeight = (): number => sortedEntries().length * rowHeight();
-  const measuredViewport = (): number => Math.max(1, viewportHeight());
-  const maxOffset = (): number => Math.max(0, totalHeight() - measuredViewport());
+  const totalHeight = memo((): number => sortedEntries().length * rowHeight());
+  const measuredViewport = (): number => Math.max(1, scroll.viewportHeight(viewportHeight()));
+  const maxOffset = memo((): number => Math.max(0, totalHeight() - measuredViewport()));
   const visualOffset = (): number => clampNumber(sortAppliedOffset.get() + scroll.offset(), 0, maxOffset());
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
 
@@ -523,7 +533,7 @@ export function ReferenceDataTable(props: ReferenceDataTableProps): unknown {
     );
     const anchorKey = prevEntries[anchorIndex]?.key;
     const anchorOff = currentOffset - anchorIndex * rowHeight();
-    const nextEntries = sortEntries(rowEntries(), next);
+    const nextEntries = sortEntries(unsortedEntries(), next);
     let targetOffset = currentOffset;
     if (anchorKey !== undefined && nextEntries.length > 0) {
       const nextIndex = nextEntries.findIndex((e) => e.key === anchorKey);

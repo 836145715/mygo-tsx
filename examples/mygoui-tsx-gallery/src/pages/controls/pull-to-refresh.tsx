@@ -42,7 +42,7 @@ export default defineControlPage({
   };
   onCleanup(() => clearTimer());
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
       <HeadlessPullToRefresh
         label="Pull to refresh feed"
         pullLabel="Pull down to refresh"

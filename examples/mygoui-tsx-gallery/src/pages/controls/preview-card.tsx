@@ -34,7 +34,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcPreviewCard triggerLabel="Preview plan" open={open}>
         <Column style={{ w: "fill", gap: 4 }}>
           <Text style={{ fontWeight: 600, noWrap: true }}>Pro plan</Text>

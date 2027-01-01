@@ -33,7 +33,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const open = signal(false);
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcPopover
         anchor="Open popover"
         title="Quick tips"

@@ -30,7 +30,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const offset = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 8, align: "start" }}>
+    <Column style={{ w: "fill", gap: 8, align: "start" }}>
       <HeadlessVirtualList
         label="Virtual list"
         items={ITEMS}

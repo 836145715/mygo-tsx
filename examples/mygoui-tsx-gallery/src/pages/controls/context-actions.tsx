@@ -63,7 +63,7 @@ export default defineControlPage({
     disabled: { opacity: 0.45, cursor: "default" },
   });
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessContextActions
         targetLabel="Right-click the card"
         label="File actions"
