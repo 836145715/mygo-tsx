@@ -2,11 +2,17 @@ package mygo
 
 // eventFrameSyncEligible reports whether a native node event uses the
 // frame-synchronous delivery hook. schema/native/events.json marks discrete
-// pointer/click and native control change events frameSync so onChange/filter
-// and pointer state updates commit in the same frame; pointer moves, scroll
-// and drag stay async so high-frequency input does not block the UI thread
-// waiting for JS.
-func eventFrameSyncEligible(event string, payload map[string]any) bool {
+// pointer/click events frameSync so pointer state updates commit in the same
+// frame; native text-edit controls (Input/TextArea, OneTimeCodeInput,
+// ComboboxBase) also deliver "change" frame-synchronously so their JS
+// onChange/filter state commits before the next frame, while other control
+// change events (Switch, Slider, Select, Split, ...) stay async. Pointer
+// moves, scroll and drag stay async so high-frequency input does not block the
+// UI thread waiting for JS.
+func eventFrameSyncEligible(nodeType, event string, payload map[string]any) bool {
+	if event == nativeEventChange {
+		return isTextEditNodeType(nodeType)
+	}
 	if event == nativeEventPointer {
 		if kind, _ := payload["kind"].(string); kind == "move" {
 			return false
@@ -16,6 +22,16 @@ func eventFrameSyncEligible(event string, payload map[string]any) bool {
 		if nativeEventTable[i].Name == event {
 			return nativeEventTable[i].FrameSync
 		}
+	}
+	return false
+}
+
+// isTextEditNodeType reports whether a host node owns native text editing
+// where onChange drives controlled text/filter/popup state synchronously.
+func isTextEditNodeType(nodeType string) bool {
+	switch nodeType {
+	case "Input", "OneTimeCodeInput", "ComboboxBase":
+		return true
 	}
 	return false
 }
