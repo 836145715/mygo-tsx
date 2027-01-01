@@ -1,7 +1,9 @@
-import { ButtonBase, Column, For, Input, Show, Text } from "@mygo-tsx/core";
+import { Column, For, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../hooks";
+import { consumeKey } from "../commands/keyboard";
 import { readReactive } from "../../shared/reactive";
+import { matchSuggestionOptions } from "./suggest-match";
 
 export interface HeadlessComboboxProps {
   options: Reactive<string[]>;
@@ -32,9 +34,11 @@ function asList(raw: unknown): string[] {
 
 /**
  * Filtering combobox: an editable TextInput query (role=combobox) over a
- * listbox panel. Typing filters options and opens the panel; Enter (native
- * onSubmit) accepts the first match; clicking an option commits it and
- * mirrors its label into the query. Escape is not consumable yet (G25).
+ * listbox panel matching reference headless.StringCombobox. Focus alone stays
+ * closed; clicking or typing opens it. Toggle-style open shows the full list
+ * with the committed value highlighted (preferred), while active typing
+ * filters by prefix-first match. Enter commits the highlighted option and
+ * Escape/blur restore the committed value into the draft.
  */
 export function HeadlessCombobox(props: HeadlessComboboxProps): unknown {
   const selectedCtrl = useStringControl({
@@ -52,61 +56,129 @@ export function HeadlessCombobox(props: HeadlessComboboxProps): unknown {
     defaultOpen: props.defaultOpen,
     onChange: props.onOpenChange,
   });
-  const filtered = (): string[] => {
-    const all = asList(readReactive<string[]>(props.options, []));
-    const q = queryCtrl.read().trim().toLowerCase();
-    if (!q) return all;
-    return all.filter((opt) => opt.toLowerCase().includes(q));
+  const filtering = signal(false);
+  const activeIndex = signal(-1);
+  const disabled = () => props.disabled !== undefined && Boolean(readReactive(props.disabled));
+  const all = (): string[] => asList(readReactive<string[]>(props.options, []));
+  const visible = (): string[] => (filtering.get() ? matchSuggestionOptions(all(), queryCtrl.read()) : all());
+  const preferredIndex = (): number => {
+    const list = all();
+    if (list.length === 0) return -1;
+    const idx = list.indexOf(selectedCtrl.read());
+    return idx >= 0 ? idx : 0;
+  };
+  const openOptions = () => {
+    if (disabled()) return;
+    filtering.set(false);
+    activeIndex.set(preferredIndex());
+    openCtrl.sync(true);
+  };
+  const closeOptions = () => {
+    filtering.set(false);
+    activeIndex.set(-1);
+    queryCtrl.sync(selectedCtrl.read());
+    openCtrl.sync(false);
   };
   const commit = (opt: string) => {
     selectedCtrl.sync(opt);
     queryCtrl.sync(opt);
+    filtering.set(false);
+    activeIndex.set(-1);
     openCtrl.sync(false);
   };
+  const moveActive = (delta: number): boolean => {
+    const list = visible();
+    if (list.length === 0) return false;
+    const cur = activeIndex.get();
+    const next = cur < 0 ? (delta > 0 ? 0 : list.length - 1) : cur + delta;
+    if (next < 0 || next >= list.length) return false;
+    activeIndex.set(next);
+    return true;
+  };
+  const onKeyDown = (event: EventPayload): boolean | void => {
+    if (disabled()) return false;
+    const key = String((event as { key?: unknown }).key || "").toLowerCase();
+    const mods = Array.isArray((event as { mods?: unknown }).mods)
+      ? ((event as { mods?: unknown[] }).mods || []).map((m) => String(m).toLowerCase())
+      : [];
+    if (key === "escape") {
+      if (!openCtrl.read()) return false;
+      closeOptions();
+      return consumeKey(event);
+    }
+    if (key === "down" || key === "up") {
+      if (mods.length !== 0) return false;
+      if (!openCtrl.read()) openOptions();
+      else moveActive(key === "down" ? 1 : -1);
+      return consumeKey(event);
+    }
+    if ((key === "home" || key === "end") && openCtrl.read()) {
+      if (mods.length !== 0) return false;
+      const list = visible();
+      if (list.length > 0) activeIndex.set(key === "home" ? 0 : list.length - 1);
+      return consumeKey(event);
+    }
+    if (key === "enter" && openCtrl.read()) {
+      if (mods.length !== 0) return false;
+      const list = visible();
+      const idx = activeIndex.get();
+      if (idx >= 0 && idx < list.length) {
+        commit(list[idx]);
+        return consumeKey(event);
+      }
+      return false;
+    }
+    return false;
+  };
   return (
-    <Column
-      style={props.style}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Column style={props.style} hidden={props.hidden} key={props.key}>
       <Input
         label={props.label}
         role="combobox"
+        accessExpanded={() => openCtrl.read()}
         placeholder={props.placeholder}
         value={queryCtrl.read}
         disabled={props.disabled}
         style={props.inputStyle}
         onChange={(e: EventPayload) => {
+          if (disabled()) return;
           queryCtrl.sync(e.value === undefined ? "" : String(e.value));
+          filtering.set(true);
+          activeIndex.set(0);
           openCtrl.sync(true);
         }}
+        onClick={() => openOptions()}
         onFocusChange={(e: EventPayload) => {
-          if (e.value) openCtrl.sync(true);
+          if (e.value === false && openCtrl.read()) closeOptions();
         }}
+        onKeyDown={onKeyDown}
         onSubmit={() => {
-          const list = filtered();
-          if (list.length > 0) commit(list[0]);
+          const list = visible();
+          if (!openCtrl.read() || list.length === 0) return;
+          const idx = activeIndex.get();
+          commit(list[idx >= 0 && idx < list.length ? idx : 0]);
         }}
       />
-      <Show when={() => openCtrl.read() && filtered().length > 0}>
-        <Column role="listbox" label={props.label} style={props.listStyle}>
-          <For each={filtered} key={(opt) => opt}>
-            {(opt: string) => (
-              <ButtonBase
-                label={opt}
+      <Show when={() => openCtrl.read() && visible().length > 0}>
+        <Column role="listbox" style={props.listStyle}>
+          <For each={() => visible()} key={(opt) => opt}>
+            {(opt: string, index: number) => (
+              <Row
                 role="option"
-                checked={() => selectedCtrl.read() === opt}
+                label={opt}
+                keepFocus={true}
+                checked={() => openCtrl.read() && activeIndex.get() === index}
                 accessSelected={() => selectedCtrl.read() === opt}
                 style={props.optionStyle}
                 onClick={() => commit(opt)}
               >
                 <Text style={{ noWrap: true }}>{opt}</Text>
-              </ButtonBase>
+              </Row>
             )}
           </For>
         </Column>
       </Show>
-      <Show when={() => openCtrl.read() && filtered().length === 0}>
+      <Show when={() => openCtrl.read() && visible().length === 0}>
         <Text style={props.emptyStyle}>No options</Text>
       </Show>
     </Column>

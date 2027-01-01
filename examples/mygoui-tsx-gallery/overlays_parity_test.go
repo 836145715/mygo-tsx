@@ -120,7 +120,7 @@ func TestOverlayParityEvidence(t *testing.T) {
 		}, "combobox clear")
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Framework")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return !ok
 		}, "combobox Escape")
 		closeLabPage(t, ins, tt)
