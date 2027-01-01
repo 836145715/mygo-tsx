@@ -10,6 +10,23 @@ export function matchHighlightColor(t: Tokens): string {
   return alpha(t.accent, t.dark ? 0.24 : 0.18);
 }
 
+// Reference picker_strings.go matchSuggestions: case-insensitive prefix
+// matches precede other substring matches; empty queries preserve order and
+// excludeExact drops an option equal to the query (autocomplete typing).
+export function matchSuggestions(all: string[], query: string, excludeExact = false): string[] {
+  const q = query.trim().toLowerCase();
+  if (q === "") return all.slice();
+  const starts: string[] = [];
+  const contains: string[] = [];
+  for (const option of all) {
+    const lower = option.toLowerCase();
+    if (excludeExact && lower === q) continue;
+    if (lower.startsWith(q)) starts.push(option);
+    else if (lower.includes(q)) contains.push(option);
+  }
+  return starts.concat(contains);
+}
+
 export function matchHighlightRuns(text: string, query: string, t: Tokens): RichTextRun[] {
   const terms = query
     .trim()

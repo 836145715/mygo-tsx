@@ -102,6 +102,7 @@ import {
   UIArcSelect,
   UIArcCombobox,
   UIArcAutocomplete,
+  UIArcField,
   UIArcPopover,
   UIArcTooltip,
   UIArcDialog,
@@ -111,6 +112,7 @@ import {
   UIArcMenubar,
   UIArcPreviewCard,
 } from "../src/index.ts";
+import { matchSuggestions } from "../src/uiarc/match-highlight.ts";
 
 function reset() {
   __resetBridge();
@@ -1919,6 +1921,122 @@ function latestProp(node, key) {
   assert.ok(close);
   clickNode(close);
   assert.equal(open.get(), false);
+  assert.equal(errors.length, 0);
+}
+
+// Picker interaction parity: suggestion matching order, active descendant
+// highlight wiring, FieldContext label/error forwarding, tag remove/commit.
+{
+  assert.deepEqual(
+    matchSuggestions(["tail-logs", "scale-workers", "deploy-prod"], "s", false),
+    ["scale-workers", "tail-logs"],
+    "prefix matches rank before substring matches"
+  );
+  assert.deepEqual(
+    matchSuggestions(["Deploy", "deploy-prod", "redeploy"], "deploy", true),
+    ["deploy-prod", "redeploy"],
+    "free-text autocomplete excludes an exact match"
+  );
+
+  reset();
+  const autoValue = signal("deploy");
+  __mountComponent(() =>
+    UIArcAutocomplete({
+      label: "Action",
+      placeholder: "Type or pick an action...",
+      suggestions: ["deploy-prod", "deploy-staging", "rollback-release"],
+      value: autoValue,
+    })
+  );
+  const autoInput = created("Input", (o) => resolved(o.props.label) === "Action");
+  assert.ok(autoInput, "autocomplete editor");
+  assert.equal(autoInput.props.role, "combobox");
+  assert.equal(resolved(latestProp(autoInput, "accessExpanded")), false);
+  assert.ok(resolved(latestProp(autoInput, "activeDescendant")) == null);
+  const autoShell = created("Row", (o) => o.props.role === "group");
+  assert.ok(autoShell, "autocomplete group shell");
+  assert.equal(resolved(latestProp(autoShell, "accessExpanded")), false);
+  const prodRow = created("Row", (o) => o.props.role === "option" && o.props.label === "deploy-prod");
+  assert.ok(prodRow, "suggestion option row");
+  assert.equal(prodRow.props.keepFocus, true);
+  assert.equal(prodRow.props.focusable, undefined, "options are not tab stops");
+  const autoToggle = created("ButtonBase", (o) => resolved(o.props.label) === "Toggle options");
+  clickNode(autoToggle);
+  const autoOverlay = created("Overlay");
+  assert.equal(resolved(latestProp(autoOverlay, "open")), true, "toggle opens autocomplete popup");
+  assert.equal(resolved(latestProp(autoShell, "accessExpanded")), true);
+  const activeRef = resolved(latestProp(autoInput, "activeDescendant"));
+  assert.equal(activeRef && activeRef.id, prodRow.id, "editor points at highlighted option");
+  assert.equal(resolved(latestProp(prodRow, "accessSelected")), true, "highlighted option selected");
+  const autoChange = changeEvent(autoInput);
+  __dispatchEvent(autoChange.cbId, JSON.stringify({ type: "change", target: autoInput.id, value: "-p" }));
+  __flushForTests();
+  assert.equal(resolved(latestProp(autoInput, "activeDescendant"))?.id, prodRow.id);
+  const autoKey = eventFor(autoInput, "keydown");
+  __dispatchEvent(autoKey.cbId, JSON.stringify({ type: "keydown", target: autoInput.id, key: "enter", mods: [], repeat: false }));
+  __flushForTests();
+  assert.equal(autoValue.get(), "deploy-prod", "Enter commits highlighted suggestion on keydown");
+  assert.equal(resolved(latestProp(autoOverlay, "open")), false);
+  assert.equal(errors.length, 0);
+}
+
+{
+  reset();
+  const tags = signal(["Design", "Platform"]);
+  __mountComponent(() =>
+    UIArcField({
+      label: "Labels",
+      error: "Add at least one label.",
+      children: jsx(UIArcTagInput, {
+        label: "",
+        placeholder: "Add tag and press Enter",
+        suggestions: ["Design", "Platform", "Security", "Mobile"],
+        value: tags,
+      }),
+    })
+  );
+  const tagInput = created("Input", (o) => o.props.role === "combobox");
+  assert.ok(tagInput, "tag editor combobox");
+  assert.equal(resolved(latestProp(tagInput, "label")), "Labels", "FieldContext label fallback");
+  assert.equal(resolved(latestProp(tagInput, "error")), "Add at least one label.");
+  assert.equal(resolved(latestProp(tagInput, "invalid")), true, "FieldContext invalid forwards");
+  assert.ok(resolved(latestProp(tagInput, "activeDescendant")) == null);
+  const removeDesign = created("Box", (o) => o.props.role === "button" && resolved(o.props.label) === "Remove Design");
+  assert.ok(removeDesign, "tag remove button");
+  assert.equal(removeDesign.props.keepFocus, true);
+  assert.equal(removeDesign.props.focusable, undefined);
+  clickNode(removeDesign);
+  assert.deepEqual(tags.get(), ["Platform"], "tag remove updates value");
+  const removePlatform = latest("Box", (o) => o.props.role === "button" && resolved(o.props.label) === "Remove Platform");
+  assert.ok(removePlatform, "retained keyed tag remove button");
+  clickNode(removePlatform);
+  assert.deepEqual(tags.get(), [], "keyed remove uses current tag value after index shift");
+  tags.set(["Platform"]);
+  __flushForTests();
+  const securityRow = created("Row", (o) => o.props.role === "option" && o.props.label === "Security");
+  assert.ok(securityRow, "tag suggestion row");
+  assert.equal(securityRow.props.focusable, undefined);
+  const tagChange = changeEvent(tagInput);
+  __dispatchEvent(tagChange.cbId, JSON.stringify({ type: "change", target: tagInput.id, value: "S" }));
+  __flushForTests();
+  const tagOverlay = created("Overlay");
+  assert.equal(resolved(latestProp(tagOverlay, "open")), true, "typing opens tag suggestions");
+  assert.equal(resolved(latestProp(tagInput, "accessExpanded")), true);
+  assert.equal(resolved(latestProp(tagInput, "activeDescendant"))?.id, securityRow.id);
+  const tagKey = eventFor(tagInput, "keydown");
+  const committed = __dispatchEvent(
+    tagKey.cbId,
+    JSON.stringify({ type: "keydown", target: tagInput.id, key: "enter", mods: [], repeat: false })
+  );
+  __flushForTests();
+  assert.equal(committed, true, "Enter consumes keydown when committing a tag");
+  assert.deepEqual(tags.get(), ["Platform", "Security"], "Enter adds highlighted suggestion");
+  assert.equal(resolved(latestProp(tagOverlay, "open")), false);
+  __dispatchEvent(tagChange.cbId, JSON.stringify({ type: "change", target: tagInput.id, value: "Custom" }));
+  __flushForTests();
+  __dispatchEvent(tagKey.cbId, JSON.stringify({ type: "keydown", target: tagInput.id, key: "enter", mods: [], repeat: false }));
+  __flushForTests();
+  assert.deepEqual(tags.get(), ["Platform", "Security", "Custom"], "Enter adds free-form tag");
   assert.equal(errors.length, 0);
 }
 
