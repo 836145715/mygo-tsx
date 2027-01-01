@@ -60,6 +60,7 @@ func writeTestFile(t *testing.T, root, rel, text string) {
 const fixtureAdapterStubs = `package mygo
 
 func asLength(v any) (int, error) { return 0, nil }
+func asOffsetLength(v any) (int, error) { return 0, nil }
 func asFloat(v any) (float32, error) { return 0, nil }
 func asBool(v any) (bool, error) { return false, nil }
 func asString(v any) (string, error) { return "", nil }

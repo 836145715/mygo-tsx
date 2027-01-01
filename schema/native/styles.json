@@ -212,14 +212,14 @@
     {
       "key": "insetStart", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "InsetStart",
+      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "InsetStart",
       "description": "Logical start inset (left in LTR, right in RTL; MyGo s.InsetStart).",
       "tests": {"valid": [{"value": 8}, {"value": {"percent": 25}}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
     {
       "key": "insetEnd", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "InsetEnd",
+      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "InsetEnd",
       "description": "Logical end inset (right in LTR, left in RTL; MyGo s.InsetEnd).",
       "tests": {"valid": [{"value": 8}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
@@ -637,25 +637,25 @@
     {
       "key": "top", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Top",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "Top",
       "tests": {"valid": [{"value": 10}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
     {
       "key": "right", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Right",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "Right",
       "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
     {
       "key": "bottom", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Bottom",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "Bottom",
       "tests": {"valid": [{"value": "auto"}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
     {
       "key": "left", "category": "positioning", "scopes": ["style", "constant"],
       "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
-      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asLength", "goTarget": "Left",
+      "validation": "number or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "Left",
       "tests": {"valid": [{"value": -4}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
     },
     {

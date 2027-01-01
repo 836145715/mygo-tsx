@@ -82,6 +82,12 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		return s.Background(c), true, nil
 	case "borderTopColor":
 		return s.Attr{}, true, fmt.Errorf("%s: MyGo style supports only a single borderColor (per-side border colors are not supported)", key)
+	case "left":
+		ln, err := asOffsetLength(v)
+		if err != nil {
+			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
+		}
+		return s.Left(ln), true, nil
 	case "opacity":
 		n, err := asFloat(v)
 		if err != nil {

@@ -191,7 +191,25 @@ func alignmentAttr(key string, v any) (s.Attr, error) {
 	return s.Justify(alignment), nil
 }
 
+// asLength converts a style length into a MyGo sizing length (width, height,
+// min/max, basis, size). Numeric values mirror MyGo's s.Width(0)-style
+// conversion: s.Px clamps non-positive numbers to the explicit zero Length
+// (lengthZero) instead of Go's zero Length, which MyGo treats as "not set"
+// and drops from the attribute bundle. Without this, `minW: 0` never reaches
+// layout and flex items cannot shrink below their intrinsic minimum.
 func asLength(v any) (s.Length, error) {
+	return asLengthValue(v, false)
+}
+
+// asOffsetLength converts a style length for inset properties (top, right,
+// bottom, left, insetStart, insetEnd). Numeric values mirror MyGo's
+// s.Top(-4)-style conversion: s.Offset keeps negative offsets (relative to
+// the parent edge) while zero still becomes the explicit zero Length.
+func asOffsetLength(v any) (s.Length, error) {
+	return asLengthValue(v, true)
+}
+
+func asLengthValue(v any, offset bool) (s.Length, error) {
 	if str, ok := v.(string); ok {
 		switch str {
 		case "fill":
@@ -231,7 +249,10 @@ func asLength(v any) (s.Length, error) {
 	if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
 		return 0, fmt.Errorf("length must be finite, got %v", v)
 	}
-	return s.Length(f), nil
+	if offset {
+		return s.Offset(f), nil
+	}
+	return s.Px(f), nil
 }
 
 func asFontWeight(v any) (s.Weight, error) {

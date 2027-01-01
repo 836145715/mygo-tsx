@@ -201,7 +201,7 @@ func renderGeneratedKindCase(b *bytes.Buffer, p Property, kind string) {
 	}
 	switch kind {
 	case "length":
-		b.WriteString("\t\tln, err := asLength(v)\n")
+		fmt.Fprintf(b, "\t\tln, err := %s(v)\n", p.AdapterEncoder)
 		wrapErr()
 		fmt.Fprintf(b, "\t\treturn s.%s(ln), true, nil\n", p.GoTarget)
 	case "number":
