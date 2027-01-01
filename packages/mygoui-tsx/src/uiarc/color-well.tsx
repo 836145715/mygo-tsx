@@ -1,13 +1,27 @@
-import { Column, Overlay, Row, Show, Text } from "@mygo-tsx/core";
-import type { EventPayload, StyleSpec } from "@mygo-tsx/core";
+import { Column, Overlay, Row, Show, Text, createRef } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useValueControl } from "../headless/hooks";
 import type { HeadlessColorWellProps } from "../headless/pickers/index";
 import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { normalizeColor, withAlpha } from "../shared/color-utils";
-import { PICKER_POPUP_MOTION } from "../headless/pickers/date-picker";
 import { UIArcColorChip, UIArcColorPickerPanel } from "./color-picker-panel";
 import { uiarcSpring, uiarcTheme } from "./styles";
+
+/** Reference headless Popover PopupMotion enter + picker panel exit. */
+const COLOR_WELL_POPUP_MOTION: OverlayMotionSpec = {
+  duration: 160,
+  easing: "easeOut",
+  delay: 16,
+  scale: 0.98,
+  y: -5,
+  opacity: 0,
+  exitScale: 0.98,
+  exitY: -3,
+  exitOpacity: 0,
+  exitDuration: 200,
+  exitEasing: [0.012, 0.899, 0.023, 0.882],
+};
 
 export interface UIArcColorWellProps extends HeadlessColorWellProps {}
 
@@ -31,6 +45,7 @@ export function UIArcColorWell(props: UIArcColorWellProps = {}): unknown {
   });
   const display = (): string => (showAlpha() ? colorCtrl.read() : withAlpha(colorCtrl.read(), 1));
   const label = (): string => (props.label !== undefined ? strOf(props.label) : "");
+  const anchorRef = createRef<NodeHandle>();
 
   const triggerStyle = mergeStyle(
     (): StyleSpec => {
@@ -56,7 +71,6 @@ export function UIArcColorWell(props: UIArcColorWellProps = {}): unknown {
         cursor: "pointer",
         hover: { borderColor: tk.borderStrong, bg: tk.surfaceMuted },
         pressed: { borderColor: tk.borderStrong, bg: tk.surfaceMuted },
-        disabled: { opacity: 0.5, cursor: "default" },
         animate: red
           ? { duration: -1, colors: true, shadow: true }
           : { spring: uiarcSpring("snappy"), colors: true, shadow: true },
@@ -85,8 +99,17 @@ export function UIArcColorWell(props: UIArcColorWellProps = {}): unknown {
   const triggerKeyDown = (event: EventPayload): boolean => {
     if (boolOf(props.disabled)) return false;
     const key = String(event.key || "").toLowerCase();
-    if (key === "down" || key === "enter" || key === "space") {
+    if (key === "escape") {
+      if (!openCtrl.read()) return false;
+      openCtrl.sync(false);
+      return true;
+    }
+    if (key === "down") {
       openCtrl.sync(true);
+      return true;
+    }
+    if (key === "enter" || key === "space") {
+      openCtrl.sync(!openCtrl.read());
       return true;
     }
     return false;
@@ -102,6 +125,10 @@ export function UIArcColorWell(props: UIArcColorWellProps = {}): unknown {
       disabled={props.disabled}
       style={triggerStyle}
       onKeyDown={triggerKeyDown}
+      onClick={() => {
+        if (boolOf(props.disabled)) return;
+        openCtrl.sync(!openCtrl.read());
+      }}
     >
       {UIArcColorChip({ color: display, size: 30 })}
       <Column style={{ gap: 1, minW: 0, align: "start" }}>
@@ -132,33 +159,36 @@ export function UIArcColorWell(props: UIArcColorWellProps = {}): unknown {
   );
 
   return (
-    <Overlay
-      label={props.label !== undefined ? label() : "Color well"}
-      open={openCtrl.read}
-      onChange={(event: EventPayload) => openCtrl.sync(Boolean(event.value))}
-      placement="bottom"
-      align="start"
-      offset={6}
-      triggerMode="click"
-      motion={PICKER_POPUP_MOTION}
-      style={panelStyle}
-      disabled={props.disabled}
-      hidden={props.hidden}
-      key={props.key}
-      trigger={trigger}
-    >
-      <Show when={openCtrl.read}>
-        {UIArcColorPickerPanel({
-          value: colorCtrl.read,
-          onChange: (next: string) => colorCtrl.sync(next),
-          showAlpha: props.showAlpha,
-          swatches: props.swatches,
-          label: props.label !== undefined ? props.label : "Color picker",
-          disabled: props.disabled,
-          style: props.pickerStyle,
-          framed: false,
-        })}
-      </Show>
-    </Overlay>
+    <Column role="none" ref={anchorRef} style={{ w: "fit", minW: 0, gap: 0, align: "start", shrink: 0 }}>
+      {trigger}
+      <Overlay
+        open={openCtrl.read}
+        onChange={(event: EventPayload) => openCtrl.sync(Boolean(event.value))}
+        triggerMode="manual"
+        anchor={anchorRef}
+        placement="bottom"
+        align="start"
+        offset={6}
+        motion={COLOR_WELL_POPUP_MOTION}
+        style={panelStyle}
+        disabled={props.disabled}
+        hidden={props.hidden}
+        key={props.key}
+      >
+        <Show when={openCtrl.read}>
+          {UIArcColorPickerPanel({
+            value: colorCtrl.read,
+            onChange: (next: string) => colorCtrl.sync(next),
+            showAlpha: props.showAlpha,
+            swatches: props.swatches,
+            label: props.label !== undefined ? props.label : "Color picker",
+            disabled: props.disabled,
+            style: props.pickerStyle,
+            framed: false,
+            exitFade: true,
+          })}
+        </Show>
+      </Overlay>
+    </Column>
   );
 }
