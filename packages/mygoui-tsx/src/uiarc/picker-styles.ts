@@ -170,7 +170,6 @@ export function uiarcCalendarDayStyle(t: Tokens, reduce: boolean) {
       cursor: disabled ? "default" : "pointer",
       hover: { fg: disabled ? t.textMuted : endpoint ? t.control.glyph : t.foreground },
       pressed: { scale: reduce ? 1 : 0.93 },
-      disabled: { opacity: 0.45, cursor: "default" },
       animate: reduce
         ? { duration: -1, colors: true, pose: true }
         : { spring: uiarcSpring("snappy"), colors: true, pose: true },
@@ -297,8 +296,8 @@ export function uiarcMergeDayStyle(
 // ---------------------------------------------------------------------------
 // Date / range picker triggers and popovers
 
-export function uiarcDateTriggerStyle(t: Tokens, reduce: boolean): StyleSpec {
-  return {
+export function uiarcDateTriggerStyle(t: Tokens, reduce: boolean, open = false): StyleSpec {
+  const base: StyleSpec = {
     direction: "horizontal",
     align: "center",
     justify: "spaceBetween",
@@ -324,6 +323,8 @@ export function uiarcDateTriggerStyle(t: Tokens, reduce: boolean): StyleSpec {
     disabled: { opacity: 0.5, cursor: "default" },
     animate: pickerTriggerMotion(reduce),
   };
+  if (!open) return base;
+  return { ...base, bg: t.surfaceMuted, borderColor: t.borderStrong };
 }
 
 export function uiarcPickerPopupStyle(

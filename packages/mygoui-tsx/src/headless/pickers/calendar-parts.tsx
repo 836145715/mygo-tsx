@@ -9,6 +9,7 @@ import type {
   EventPayload,
   NodeHandle,
   Reactive,
+  Ref,
   RefObject,
   StyleSpec,
 } from "@mygo-tsx/core";
@@ -21,7 +22,7 @@ import {
   currentMonthKey,
   dateParts,
   daysInMonth,
-  formatDateLong,
+  formatDateLabel,
   isDateDisabled,
   isValidDateValue,
   makeDateValue,
@@ -351,12 +352,10 @@ export function useCalendarModel(
     const next = addMonthsToParts(cur, delta * n);
     monthCtrl.sync(monthKey(next.year, next.month));
     const target = firstEnabled(next.year, next.month);
-    const targetParts = dateParts(target);
     // Keep the cursor day when possible; fall back to the first enabled day.
     const preferred = makeDateValue(next.year, next.month, Math.min(next.day, daysInMonth(next.year, next.month)));
     const chosen = isDayDisabled(preferred) ? target : preferred;
     focused.set(chosen);
-    if (targetParts) queueFocus(chosen);
   };
 
   const nearestEnabled = (value: string, stepDirection: number): string => {
@@ -369,7 +368,7 @@ export function useCalendarModel(
     return value;
   };
 
-  const handleDayKeyDown = (value: string, event: EventPayload): boolean => {
+  const handleDayKeyDown = (_value: string, event: EventPayload): boolean => {
     if (boolOf(props.disabled)) return false;
     const key = String(event.key || "").toLowerCase();
     if (!key) return false;
@@ -382,29 +381,32 @@ export function useCalendarModel(
     if (key === "enter" || key === "space") {
       return true;
     }
+    // Navigation always steps from the calendar cursor, matching the reference
+    // grid key handler.
+    const current = focusedValue();
     let next = "";
     if (key === "left") {
-      next = nearestEnabled(addDays(value, -1), -1);
+      next = nearestEnabled(addDays(current, -1), -1);
     } else if (key === "right") {
-      next = nearestEnabled(addDays(value, 1), 1);
+      next = nearestEnabled(addDays(current, 1), 1);
     } else if (key === "up") {
-      next = nearestEnabled(addDays(value, -7), -7);
+      next = nearestEnabled(addDays(current, -7), -7);
     } else if (key === "down") {
-      next = nearestEnabled(addDays(value, 7), 7);
+      next = nearestEnabled(addDays(current, 7), 7);
     } else if (key === "home") {
-      const p = dateParts(value);
+      const p = dateParts(current);
       next = nearestEnabled(makeDateValue(p.year, p.month, 1), 1);
     } else if (key === "end") {
-      const p = dateParts(value);
+      const p = dateParts(current);
       next = nearestEnabled(makeDateValue(p.year, p.month, daysInMonth(p.year, p.month)), -1);
     } else if (key === "pageup") {
-      next = nearestEnabled(dateFromParts(addMonthsToParts(dateParts(value), shift ? -12 : -1)), -1);
+      next = nearestEnabled(dateFromParts(addMonthsToParts(dateParts(current), shift ? -12 : -1)), -1);
     } else if (key === "pagedown") {
-      next = nearestEnabled(dateFromParts(addMonthsToParts(dateParts(value), shift ? 12 : 1)), 1);
+      next = nearestEnabled(dateFromParts(addMonthsToParts(dateParts(current), shift ? 12 : 1)), 1);
     } else {
       return false;
     }
-    focusDate(next);
+    setCursor(next, true, false);
     return true;
   };
 
@@ -435,6 +437,8 @@ export interface CalendarViewProps {
   selection: CalendarSelection;
   onSelect: (value: string) => void;
   onHover?: (value: string) => void;
+  /** Root focus handle (used by popups to focus the calendar while open). */
+  rootRef?: Ref<NodeHandle>;
 }
 
 const CELL = 38;
@@ -445,7 +449,7 @@ const MONTH_GAP = 20;
 
 /** Renders the shared calendar shell (header, weekdays, month grids). */
 export function CalendarView(view: CalendarViewProps): unknown {
-  const { model, props, selection, onSelect, onHover } = view;
+  const { model, props, selection, onSelect, onHover, rootRef } = view;
   const label = () => (props.label !== undefined ? strOf(props.label) : model.title());
   const months = () => model.months();
   const rootWidth = (): number | "fit" => {
@@ -485,7 +489,6 @@ export function CalendarView(view: CalendarViewProps): unknown {
       fontWeight: 500,
       fontFeatures: "tnum",
       noWrap: true,
-      grow: 1,
       minW: 0,
     }),
     props.titleStyle
@@ -628,7 +631,6 @@ export function CalendarView(view: CalendarViewProps): unknown {
       align: "center",
       justify: "center",
       cursor: state.disabled() ? "default" : "pointer",
-      disabled: { opacity: 0.45, cursor: "default" },
     };
     const custom = resolveDayStyle(props.dayStyle, day, state);
     return custom ? { ...base, ...custom } : base;
@@ -655,15 +657,16 @@ export function CalendarView(view: CalendarViewProps): unknown {
   const handleCellKeyDown = (value: string, event: EventPayload): boolean => {
     const key = String(event.key || "").toLowerCase();
     if (key === "enter" || key === "space") {
-      activate(value);
+      const current = model.focused();
+      if (!model.isDayDisabled(current)) onSelect(current);
       return true;
     }
     const before = model.focused();
     const handled = model.handleDayKeyDown(value, event);
     if (handled && !props.browse && key !== "escape") {
       const after = model.focused();
-      if (after !== before && after !== value) {
-        if (!model.isDayDisabled(after)) onSelect(after);
+      if (after !== before && !model.isDayDisabled(after)) {
+        onSelect(after);
       }
     }
     return handled;
@@ -672,7 +675,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
   const dayCell = (day: CalendarDate, col: number, monthIndex: number) => {
     const state = dayStateFor(day, col);
     if ((state.hideOutside ? state.hideOutside() : false) && !day.inMonth) {
-      return <Box key={day.value + "-hidden-" + monthIndex} role="cell" accessHidden style={padCellStyle} />;
+      return <Box key={day.value + "-hidden-" + monthIndex} accessHidden style={padCellStyle} />;
     }
     const styleFor = () => baseDayStyle(day, state);
     const key = monthIndex + ":" + day.value;
@@ -691,11 +694,11 @@ export function CalendarView(view: CalendarViewProps): unknown {
         <Box key={key} style={slotStyle}>
           <Draw
             ref={model.refFor(day.value)}
-            role="cell"
-            label={formatDateLong(day.value)}
+            role="button"
+            label={formatDateLabel(day.value)}
             focusable
             disabled={state.disabled}
-            accessSelected={state.selected}
+            checked={state.selected}
             style={discStyle}
             layers={layers}
             motion={props.dayMotion}
@@ -728,11 +731,11 @@ export function CalendarView(view: CalendarViewProps): unknown {
       <Box
         key={key}
         ref={model.refFor(day.value)}
-        role="cell"
-        label={formatDateLong(day.value)}
+        role="button"
+        label={formatDateLabel(day.value)}
         focusable
         disabled={state.disabled}
-        accessSelected={state.selected}
+        checked={state.selected}
         style={styleFor}
         onPointerEnter={onHover ? () => onHover(day.value) : undefined}
         onClick={() => activate(day.value)}
@@ -761,7 +764,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
           )}
         </For>
       </Row>
-      <Column role="grid" label={label} style={gridStyle}>
+      <Column style={gridStyle}>
         <For
           each={() => model.weeksAt(monthIndex)}
           key={(week: CalendarDate[]) =>
@@ -785,12 +788,18 @@ export function CalendarView(view: CalendarViewProps): unknown {
     }
     const now = model.today();
     if (!model.isDayDisabled(now)) {
-      if (props.browse) {
-        model.focusDate(now);
-      } else {
-        model.focusDate(now);
-        onSelect(now);
-      }
+      model.setCursor(now, true, false);
+      if (!props.browse) onSelect(now);
+    }
+  };
+
+  const navMonth = (delta: number) => {
+    if (boolOf(props.disabled)) return;
+    const before = model.focused();
+    model.goMonth(delta);
+    const after = model.focused();
+    if (!props.browse && after !== before && !model.isDayDisabled(after)) {
+      onSelect(after);
     }
   };
 
@@ -799,17 +808,14 @@ export function CalendarView(view: CalendarViewProps): unknown {
     const key = String(event.key || "").toLowerCase();
     const current = model.focused();
     if (key === "enter" || key === "space") {
-      if (!model.isDayDisabled(current)) {
-        model.focusDate(current);
-        onSelect(current);
-      }
+      if (!model.isDayDisabled(current)) onSelect(current);
       return true;
     }
     const before = model.focused();
     const handled = model.handleDayKeyDown(current, event);
     if (handled && !props.browse && key !== "escape") {
       const after = model.focused();
-      if (after !== before && after !== current && !model.isDayDisabled(after)) {
+      if (after !== before && !model.isDayDisabled(after)) {
         onSelect(after);
       }
     }
@@ -818,6 +824,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
 
   return (
     <Column
+      ref={rootRef as any}
       role={props.role || "group"}
       label={label}
       focusable
@@ -839,9 +846,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
                 <ButtonBase
                   label="Previous month"
                   style={navButtonStyle}
-                  onClick={() => {
-                    if (!boolOf(props.disabled)) model.goMonth(-1);
-                  }}
+                  onClick={() => navMonth(-1)}
                 >
                   <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
                 </ButtonBase>
@@ -859,9 +864,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
                 <ButtonBase
                   label="Next month"
                   style={navButtonStyle}
-                  onClick={() => {
-                    if (!boolOf(props.disabled)) model.goMonth(1);
-                  }}
+                  onClick={() => navMonth(1)}
                 >
                   <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 15, h: 15, shrink: 0 }} />
                 </ButtonBase>
@@ -873,9 +876,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
             <ButtonBase
               label="Previous month"
               style={navButtonStyle}
-              onClick={() => {
-                if (!boolOf(props.disabled)) model.goMonth(-1);
-              }}
+              onClick={() => navMonth(-1)}
             >
               <Icon svg={CHEVRON_LEFT_SVG} accessHidden style={{ w: 19, h: 19, shrink: 0 }} />
             </ButtonBase>
@@ -894,9 +895,7 @@ export function CalendarView(view: CalendarViewProps): unknown {
             <ButtonBase
               label="Next month"
               style={navButtonStyle}
-              onClick={() => {
-                if (!boolOf(props.disabled)) model.goMonth(1);
-              }}
+              onClick={() => navMonth(1)}
             >
               <Icon svg={CHEVRON_RIGHT_SVG} accessHidden style={{ w: 19, h: 19, shrink: 0 }} />
             </ButtonBase>

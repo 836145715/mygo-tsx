@@ -253,6 +253,18 @@ export function formatDateLong(value?: string | null): string {
   );
 }
 
+export function formatDateLabel(value?: string | null): string {
+  const parts = parseYearMonthDay(value);
+  if (!parts) return "";
+  return MONTH_NAMES[parts.month] + " " + parts.day + ", " + parts.year;
+}
+
+export function formatDateUs(value?: string | null): string {
+  const parts = parseYearMonthDay(value);
+  if (!parts) return "";
+  return String(parts.month + 1) + "/" + String(parts.day) + "/" + String(parts.year);
+}
+
 export function formatDateShort(value?: string | null): string {
   const parts = parseYearMonthDay(value);
   if (!parts) return "";

@@ -18,7 +18,7 @@ export default defineControlPage({
   api: [
     { name: "value / defaultValue", type: "Reactive<string> / string", defaultValue: "uncontrolled", description: "Selected date; selecting a day commits and closes the popup." },
     { name: "open / defaultOpen / onOpenChange", type: "Reactive<boolean> / boolean / callback", defaultValue: "false", description: "Controlled or uncontrolled popup visibility." },
-    { name: "placeholder / format", type: "Reactive<string> / (value) => string", defaultValue: '"Select date" / "Mon D, YYYY"', description: "Trigger text while empty and display formatter." },
+    { name: "placeholder / format", type: "Reactive<string> / (value) => string", defaultValue: '"Pick a date" / "M/D/YYYY"', description: "Trigger text while empty and display formatter." },
     { name: "style / anchorStyle / calendarStyle", type: "StyleSpec", defaultValue: "—", description: "Popup panel, trigger and calendar root styles." },
   ],
   keyboard: [
@@ -26,7 +26,7 @@ export default defineControlPage({
     { keys: "Arrow keys / PageUp / PageDown / Enter", description: "Navigate and select a date inside the calendar." },
     { keys: "Escape", description: "Dismiss the popup; selecting a date also closes it." },
   ],
-  accessibility: "The popup uses the native PopoverBase layer; the calendar keeps grid/cell semantics and the trigger announces the formatted date or placeholder.",
+  accessibility: "The popup uses the native PopoverBase layer; the calendar exposes button day cells and the trigger announces the formatted date or placeholder.",
   related: ["Calendar", "Date range picker", "Date picker (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

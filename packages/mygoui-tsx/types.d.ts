@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, NodeHandle, OverlayMotionSpec, Reactive, RefObject, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -3705,6 +3705,16 @@ export interface PickerTriggerContext {
   label: () => string;
   onKeyDown: (event: EventPayload) => boolean;
   openPopup: () => void;
+  /** Trigger activation handler for manual-anchor overlays. */
+  onClick?: () => void;
+  /** Attach to the rendered trigger so close restores focus to it. */
+  triggerRef?: RefObject<NodeHandle>;
+  /** Resolved field invalid state. */
+  invalid?: () => boolean;
+  /** Resolved field error text. */
+  error?: () => string;
+  /** Resolved field description text. */
+  description?: () => string;
 }
 export const PICKER_POPUP_MOTION: OverlayMotionSpec;
 
@@ -3718,6 +3728,9 @@ export interface HeadlessDatePickerProps {
   placeholder?: Reactive<string>;
   label?: Reactive<string>;
   format?: (value: string) => string;
+  invalid?: Reactive<boolean>;
+  error?: Reactive<string>;
+  description?: Reactive<string>;
   placement?: "bottom" | "top" | "left" | "right";
   align?: "start" | "center" | "end";
   offset?: number;
