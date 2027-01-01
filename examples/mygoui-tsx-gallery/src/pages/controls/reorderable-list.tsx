@@ -11,7 +11,7 @@ const ITEMS = [
 ];
 
 export default defineControlPage({
-  summary: "Drag a chapter into place or move the selected chapter with the keyboard.",
+  summary: "Drag a chapter row into place or move the selected chapter with Alt+Arrow while keeping focus.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { HeadlessReorderableList } from "mygoui-tsx";',
@@ -30,7 +30,7 @@ export default defineControlPage({
     { keys: "Up or Down", description: "Select a chapter." },
     { keys: "Alt + Up or Down", description: "Move the selected chapter one position." },
   ],
-  accessibility: "Use RowLabel to announce each chapter. Keyboard moves retain focus on the list.",
+  accessibility: "Rows are focusable listitems named by their label. Keyboard moves retain focus on the selected row.",
   related: ["Reorderable list (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

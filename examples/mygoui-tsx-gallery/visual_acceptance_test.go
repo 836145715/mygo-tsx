@@ -7580,12 +7580,19 @@ func (h *acceptHarness) deepReorderableList(theme string, dark bool) []deepCaptu
 		add(tt, "selected")
 		h.close(ins, tt)
 	}
+	// Reference interaction alignment (authored against refTLReorderableList):
+	// the list rows are plain listitems without accessible drag-handle buttons;
+	// keyboard reorder focuses the list (Priority queue) and uses Alt+Up on the
+	// selected row, and pointer drag starts on a row/text with the reference
+	// harness coordinates (first row center to third row bottom + 4). The
+	// dragging capture waits for the async pointer-move delivery to activate the
+	// drag before capture, matching the reference native drag's immediate state.
 	{
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable keyboard-reorder")
 		settleAccept(tt)
-		deepTLFocus(t, tt, "Drag Review tokens")
-		tt.Key(0, ui.KeyUp)
+		deepTLFocus(t, tt, "Priority queue")
+		tt.Key(ui.Alt, ui.KeyUp)
 		deepWait(t, tt, ins, func() bool {
 			return deepHasText(tt, "order: Review tokens > Draft specification > Ship release; selected: Review tokens")
 		}, "reorderable keyboard reorder")
@@ -7597,14 +7604,19 @@ func (h *acceptHarness) deepReorderableList(theme string, dark bool) []deepCaptu
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable dragging")
 		settleAccept(tt)
-		handle := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Drag Draft specification")
-		start := handle.Bounds.Center()
-		target := ui.Point{X: start.X, Y: start.Y + 112}
+		first, _ := tt.Find("Draft specification")
+		third, _ := tt.Find("Ship release")
+		start := first.Center()
+		target := ui.Point{X: third.Center().X, Y: third.Y + third.H + 4}
 		tt.MoveTo(start)
 		tt.Frame()
 		tt.Press(start, 0)
 		tt.MoveTo(target)
 		tt.Frame()
+		deepWait(t, tt, ins, func() bool {
+			row, ok := tt.Find("Draft specification")
+			return ok && row.W > 358.1
+		}, "reorderable drag activation")
 		settleAccept(tt)
 		add(tt, "dragging")
 		tt.Release(target)
@@ -7615,17 +7627,12 @@ func (h *acceptHarness) deepReorderableList(theme string, dark bool) []deepCaptu
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable reorder motion")
 		settleAccept(tt)
-		handle := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Drag Draft specification")
-		start := handle.Bounds.Center()
-		target := ui.Point{X: start.X, Y: start.Y + 112}
+		first, _ := tt.Find("Draft specification")
+		third, _ := tt.Find("Ship release")
+		start := first.Center()
+		target := ui.Point{X: third.Center().X, Y: third.Y + third.H + 4}
 		runAcceptMotion(tt, "reorder", func() {
-			tt.MoveTo(start)
-			tt.Frame()
-			tt.Press(start, 0)
-			tt.MoveTo(target)
-			tt.Frame()
-			tt.Release(target)
-			tt.Frame()
+			tt.Drag(start, target)
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("reorderable reorder still animating at 1200ms")
@@ -7757,8 +7764,9 @@ func (h *acceptHarness) deepFilterToolbar(theme string, dark bool) []deepCapture
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar filtered")
 		settleAccept(tt)
-		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Filter services")
-		deepClickInfo(t, tt, field, "filter-toolbar search")
+		// Reference geometry overlaps the search center with Add filter; the
+		// reference harness focuses the Filter services field before typing.
+		deepTLFocus(t, tt, "Filter services")
 		tt.Type("api")
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=api filters=status") }, "filter-toolbar query")
 		settleAccept(tt)
@@ -7792,13 +7800,11 @@ func (h *acceptHarness) deepFilterToolbar(theme string, dark bool) []deepCapture
 		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Add filter")
 		center := btn.Bounds.Center()
 		runAcceptMotion(tt, "open", func() {
+			// Match reference captureMotion: click and capture immediately (the
+			// open state itself is verified separately above).
 			tt.MoveTo(center)
 			tt.Frame()
 			tt.ClickAt(center)
-			deepWait(t, tt, ins, func() bool {
-				_, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Region")
-				return ok
-			}, "filter-toolbar open motion")
 		}, func(state string) { add(tt, state) })
 		if tt.Animating() {
 			t.Errorf("filter-toolbar open still animating at 1200ms")

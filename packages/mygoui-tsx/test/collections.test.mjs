@@ -20,6 +20,7 @@ import {
   HeadlessReorderableList,
   HeadlessDataGrid,
   UIArcFilterableCollection,
+  UIArcFilterToolbar,
 } from "../src/index.ts";
 
 function reset() {
@@ -278,7 +279,8 @@ function dispatch(cbId, payload) {
   assert.deepEqual(selected.get(), []);
 }
 
-// Reorderable list: move buttons, handle keyboard and pointer drag emit new order.
+// Reorderable list: row selection, Alt+Arrow reorder and pointer drag without
+// accessible drag-handle buttons emit the reference MoveItems order.
 {
   reset();
   const items = [
@@ -287,47 +289,72 @@ function dispatch(cbId, payload) {
     { id: "c", label: "Gamma" },
   ];
   const order = signal(["a", "b", "c"]);
+  const selected = signal("b");
   const events = [];
+  const rowsCalls = [];
   __mountComponent(() =>
     HeadlessReorderableList({
       items,
       order,
+      selected,
       rowHeight: 40,
       label: "Steps",
       onReorder: (ids) => events.push(ids),
+      onReorderRows: (rows, to) => rowsCalls.push([rows, to]),
     })
   );
-  const moveBUp = created("ButtonBase", (o) => o.props.label === "Move Beta up");
-  assert.ok(moveBUp, "move button missing");
-  const click = eventFor(moveBUp, "click");
-  dispatch(click.cbId, { type: "click", target: moveBUp.id });
+  assert.equal(created("ButtonBase", (o) => o.props.label === "Move Beta up"), undefined);
+  assert.equal(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Beta"), undefined);
+  const root = created("ScrollView", (o) => resolved(o.props.label) === "Steps" && o.props.role === "list");
+  assert.ok(root, "list root missing");
+  const keyEvent = eventFor(root, "keydown");
+  assert.ok(keyEvent, "list keydown missing");
+  dispatch(keyEvent.cbId, { type: "keydown", target: root.id, key: "up", mods: ["alt"], repeat: false });
   assert.deepEqual(order.get(), ["b", "a", "c"]);
   assert.deepEqual(events[events.length - 1], ["b", "a", "c"]);
-
-  const dragHandle = allCreated("Box", (o) => o.props.role === "button" && o.props.label === "Drag Beta").pop();
-  assert.ok(dragHandle, "drag handle missing");
-  const keyEvent = eventFor(dragHandle, "keydown");
-  dispatch(keyEvent.cbId, { type: "keydown", target: dragHandle.id, key: "end", mods: [], repeat: false });
-  assert.deepEqual(order.get(), ["a", "c", "b"]);
+  assert.deepEqual(rowsCalls[0], [[1], 0]);
+  dispatch(keyEvent.cbId, { type: "keydown", target: root.id, key: "down", mods: [], repeat: false });
+  assert.equal(selected.get(), "a");
 
   reset();
   const order2 = signal(["a", "b", "c"]);
+  const selected2 = signal("a");
   __mountComponent(() =>
     HeadlessReorderableList({
       items,
       order: order2,
+      selected: selected2,
       rowHeight: 40,
       label: "Steps",
     })
   );
-  const handle = created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Alpha");
-  assert.ok(handle, "pointer drag handle missing");
-  const ptr = eventFor(handle, "pointer");
-  assert.ok(ptr, "drag handle pointer missing");
-  dispatch(ptr.cbId, { type: "pointer", kind: "press", button: 0, x: 5, y: 5, windowX: 10, windowY: 100, mods: [] });
-  dispatch(ptr.cbId, { type: "pointer", kind: "move", button: 0, x: 5, y: 5, windowX: 10, windowY: 185, mods: [] });
-  dispatch(ptr.cbId, { type: "pointer", kind: "release", button: 0, x: 5, y: 5, windowX: 10, windowY: 185, mods: [] });
+  const alphaRow = created("Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Alpha");
+  assert.ok(alphaRow, "row listitem missing");
+  const ptr = eventFor(alphaRow, "pointer");
+  assert.ok(ptr, "row pointer handler missing");
+  dispatch(ptr.cbId, { type: "pointer", kind: "press", button: 0, x: 5, y: 10, windowX: 10, windowY: 10, mods: [] });
+  dispatch(ptr.cbId, { type: "pointer", kind: "move", button: 0, x: 5, y: 100, windowX: 10, windowY: 100, mods: [] });
+  dispatch(ptr.cbId, { type: "pointer", kind: "release", button: 0, x: 5, y: 100, windowX: 10, windowY: 100, mods: [] });
   assert.deepEqual(order2.get(), ["b", "c", "a"]);
+
+  // Frame-synchronous release without a prior move event still completes a
+  // quick drag using the release coordinates.
+  reset();
+  const order3 = signal(["a", "b", "c"]);
+  __mountComponent(() =>
+    HeadlessReorderableList({
+      items,
+      order: order3,
+      defaultSelected: "a",
+      rowHeight: 40,
+      label: "Steps",
+    })
+  );
+  const alphaRow2 = created("Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Alpha");
+  const ptr2 = eventFor(alphaRow2, "pointer");
+  dispatch(ptr2.cbId, { type: "pointer", kind: "press", button: 0, x: 5, y: 10, windowX: 10, windowY: 10, mods: [] });
+  dispatch(ptr2.cbId, { type: "pointer", kind: "release", button: 0, x: 5, y: 100, windowX: 10, windowY: 100, mods: [] });
+  assert.deepEqual(order3.get(), ["b", "c", "a"]);
 }
 
 // Data grid: sorting asc/desc/none, checkbox selection, keyboard cell nav,
@@ -625,7 +652,7 @@ function dispatch(cbId, payload) {
       overscan: 0,
     })
   );
-  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Items scroll");
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Items");
   assert.ok(sv, "filterable ScrollView");
   assert.ok(created("Text", (o) => o.props.text === "Item 0"));
   assert.equal(created("Text", (o) => o.props.text === "Item 30"), undefined);
@@ -644,6 +671,100 @@ function dispatch(cbId, payload) {
   assert.equal(createdSince(mark, "Text", (o) => o.props.text === "Item 0"), undefined);
 }
 
+// FilterableCollection: search filtering, match highlight terms, selection and
+// keyboard navigation on the list itself.
+{
+  reset();
+  const items = ["TreeTable", "DataTable", "CommandPalette"];
+  const selected = signal("TreeTable");
+  const query = signal("Table");
+  __mountComponent(() =>
+    UIArcFilterableCollection({
+      items,
+      selected,
+      query,
+      listLabel: "Components",
+      search: { label: "Filter components", placeholder: "Filter list..." },
+      emptyLabel: "No matching component",
+    })
+  );
+  __flushForTests();
+  const sv = created("ScrollView", (o) => o.props.role === "list" && resolved(o.props.label) === "Components");
+  assert.ok(sv, "filterable list scroll view missing");
+  const rows = allCreated("Row", (o) => o.props.role === "listitem");
+  assert.deepEqual(
+    rows.map((r) => resolved(r.props.label)),
+    ["TreeTable", "DataTable"]
+  );
+  const highlight = resolved(rows[1].props.highlightText);
+  assert.deepEqual(highlight.terms, ["Table"]);
+  assert.ok(typeof highlight.color === "string" && highlight.color.length > 0);
+  dispatch(eventFor(sv, "keydown").cbId, {
+    type: "keydown",
+    target: sv.id,
+    key: "down",
+    mods: [],
+    repeat: false,
+  });
+  assert.equal(selected.get(), "DataTable");
+
+  reset();
+  __mountComponent(() =>
+    UIArcFilterableCollection({
+      items,
+      query: "zzz",
+      selected: "none",
+      listLabel: "Components",
+      emptyLabel: "No matching component",
+    })
+  );
+  __flushForTests();
+  assert.equal(allCreated("Row", (o) => o.props.role === "listitem").length, 0);
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "No matching component"));
+}
+
+// FilterToolbar: labelled group, chip removal, search clear and clear-all.
+{
+  reset();
+  const filters = signal([{ id: "status", label: "Status", value: "Active" }]);
+  const query = signal("");
+  __mountComponent(() =>
+    UIArcFilterToolbar({
+      label: "Service filters",
+      query,
+      filters,
+      emptyText: "No filters applied",
+      clearLabel: "Clear all",
+      resultCount: () => "1 filter(s) active",
+    })
+  );
+  __flushForTests();
+  assert.ok(created("Row", (o) => o.props.role === "group" && resolved(o.props.label) === "Service filters"));
+  const remove = created("ButtonBase", (o) => resolved(o.props.label) === "Remove Status");
+  assert.ok(remove, "chip remove button missing");
+  dispatch(eventFor(remove, "click").cbId, { type: "click", target: remove.id });
+  assert.deepEqual(filters.get(), []);
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "No filters applied"));
+
+  reset();
+  const filters2 = signal([{ id: "status", label: "Status", value: "Active" }]);
+  const query2 = signal("api");
+  __mountComponent(() =>
+    UIArcFilterToolbar({
+      label: "Service filters",
+      query: query2,
+      filters: filters2,
+      clearLabel: "Clear all",
+    })
+  );
+  __flushForTests();
+  const clear = created("ButtonBase", (o) => resolved(o.props.label) === "Clear all");
+  assert.ok(clear, "clear-all button missing");
+  dispatch(eventFor(clear, "click").cbId, { type: "click", target: clear.id });
+  assert.equal(query2.get(), "");
+  assert.deepEqual(filters2.get(), []);
+}
+
 // ReorderableList: windowed rows follow native offset.
 {
   reset();
@@ -657,10 +778,10 @@ function dispatch(cbId, payload) {
       label: "Reorder",
     })
   );
-  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Reorder scroll");
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Reorder");
   assert.ok(sv, "reorder ScrollView");
-  assert.ok(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 0"));
-  assert.equal(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 20"), undefined);
+  assert.ok(created("Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Item 0"));
+  assert.equal(created("Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Item 20"), undefined);
   const metrics = eventFor(sv, "scrollmetrics");
   const mark = dispatch(metrics.cbId, {
     type: "scrollmetrics",
@@ -672,8 +793,8 @@ function dispatch(cbId, payload) {
     edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
     scrolling: false,
   });
-  assert.ok(createdSince(mark, "Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 20"));
-  assert.equal(createdSince(mark, "Box", (o) => o.props.role === "button" && o.props.label === "Drag Item 0"), undefined);
+  assert.ok(createdSince(mark, "Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Item 20"));
+  assert.equal(createdSince(mark, "Row", (o) => o.props.role === "listitem" && resolved(o.props.label) === "Item 0"), undefined);
 }
 
 // BoxSelect: scrollable canvas windows positioned items by native offset.
