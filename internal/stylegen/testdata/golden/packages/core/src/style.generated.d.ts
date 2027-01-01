@@ -11,6 +11,7 @@ import type {
 
 export interface ConstantStyleSpec {
   w?: LengthValue;
+  left?: LengthValue;
   /** Element opacity. */
   opacity?: number;
   bg?: ColorToken;
@@ -20,6 +21,7 @@ export interface ConstantStyleSpec {
 
 export interface StyleSpec {
   w?: LengthValue | (() => LengthValue);
+  left?: LengthValue | (() => LengthValue);
   /** Element opacity. */
   opacity?: number | (() => number);
   bg?: ColorToken;

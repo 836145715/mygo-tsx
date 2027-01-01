@@ -20,6 +20,7 @@ var styleGeneratedValidCases = []struct {
 	specJSON string
 }{
 	{name: "property/w/valid/0", specJSON: "{\"w\":\"fill\"}"},
+	{name: "property/left/valid/0", specJSON: "{\"left\":-4}"},
 	{name: "property/opacity/valid/0", specJSON: "{\"opacity\":0.5}"},
 	{name: "property/bg/valid/0", specJSON: "{\"bg\":\"#ffffff\"}"},
 	{name: "property/shadow/valid/0", specJSON: "{\"shadow\":{\"y\":1}}"},
@@ -45,6 +46,7 @@ func TestGeneratedStyleValidCases(t *testing.T) {
 
 var styleGeneratedInvalidCases = []styleGeneratedSpecCase{
 	{name: "property/w/invalid/0", specJSON: "{\"w\":\"wat\"}", errorContains: "unknown length"},
+	{name: "property/left/invalid/0", specJSON: "{\"left\":\"middle\"}", errorContains: "unknown length"},
 	{name: "property/opacity/invalid/0", specJSON: "{\"opacity\":\"half\"}", errorContains: "expected number"},
 	{name: "property/bg/invalid/0", specJSON: "{\"bg\":\"nope\"}", errorContains: "unknown color token"},
 	{name: "property/shadow/invalid/0", specJSON: "{\"shadow\":{\"bogus\":1}}", errorContains: "unknown shadow property"},

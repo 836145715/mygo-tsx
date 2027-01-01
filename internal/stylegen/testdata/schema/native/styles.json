@@ -19,6 +19,12 @@
       "tests": {"valid": [{"value": "fill"}], "invalid": [{"value": "wat", "errorContains": "unknown length"}]}
     },
     {
+      "key": "left", "category": "positioning", "scopes": ["style", "constant"],
+      "valueKind": "length", "tsType": "LengthValue | (() => LengthValue)", "constantTsType": "LengthValue",
+      "validation": "number, percent object or fill|fit|auto|minContent|maxContent", "mode": "generated", "adapterEncoder": "asOffsetLength", "goTarget": "Left",
+      "tests": {"valid": [{"value": -4}], "invalid": [{"value": "middle", "errorContains": "unknown length"}]}
+    },
+    {
       "key": "opacity", "category": "visual", "scopes": ["style", "constant"],
       "valueKind": "number", "tsType": "number | (() => number)", "constantTsType": "number",
       "validation": "number", "mode": "generated", "adapterEncoder": "asFloat", "goTarget": "Opacity",

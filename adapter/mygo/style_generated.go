@@ -214,7 +214,7 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 	case "borderTopColor":
 		return s.Attr{}, true, fmt.Errorf("%s: MyGo style supports only a single borderColor (per-side border colors are not supported)", key)
 	case "bottom":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
@@ -328,13 +328,13 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		attr, err := encodeStyleHitSlop(key, v)
 		return attr, true, err
 	case "insetEnd":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
 		return s.InsetEnd(ln), true, nil
 	case "insetStart":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
@@ -356,7 +356,7 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		}
 		return s.Justify(a), true, nil
 	case "left":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
@@ -548,7 +548,7 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		attr, err := encodeStyleRadius(key, v)
 		return attr, true, err
 	case "right":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
@@ -662,7 +662,7 @@ func encodeStyleProperty(key string, v any) (s.Attr, bool, error) {
 		}
 		return s.TextColor(c), true, nil
 	case "top":
-		ln, err := asLength(v)
+		ln, err := asOffsetLength(v)
 		if err != nil {
 			return s.Attr{}, true, fmt.Errorf("%s: %w", key, err)
 		}
