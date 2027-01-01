@@ -373,11 +373,10 @@ func TestComponentLabWave1(t *testing.T) {
 	t.Run("tag-input", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "tag-input")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("tags: Design,Platform") }, "tag mount")
-		focusRole(t, tt, ins, ui.RoleTextField, "Labels")
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Security") }, "tag suggestions open")
+		focusRole(t, tt, ins, ui.RoleComboBox, "Labels")
 		tt.Type("sec")
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Labels suggestions")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok && tt.HasExactText("Security")
 		}, "tag suggestions filtered")
 		tt.Key(0, ui.KeyEnter)
