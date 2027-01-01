@@ -485,12 +485,11 @@ export default function AcceptStage(props: any = {}) {
       minWidth: 140,
       sortable: true,
       compare: (a: any, b: any) => a.name.localeCompare(b.name),
-      render: (node: any, depth: number) => (
+      render: (node: any, _depth: number) => (
         <Text
           style={(): any => ({
             fg: t().foreground,
             fontSize: 14,
-            fontWeight: depth === 0 ? 500 : 400,
             noWrap: true,
           })}
         >
@@ -1281,9 +1280,10 @@ export default function AcceptStage(props: any = {}) {
             onSelectionChange={(keys: string[]) => dataSelected.set(keys)}
             sort={dataSort}
             onSortChange={(next: any) => dataSort.set(next)}
+            // Reference uiarc.DataTable keeps the native 32px header and lets
+            // the body fill the remaining height of its 240px panel; match the
+            // reference harness options instead of overriding geometry.
             rowHeight={48}
-            headerHeight={40}
-            viewportHeight={200}
             showDividers
             emptyLabel="No matching records"
             style={{ h: 240 }}

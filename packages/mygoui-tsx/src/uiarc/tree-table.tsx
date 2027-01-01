@@ -10,10 +10,11 @@ import { asStringArray } from "../headless/collections/utils";
 import { readReactive, strOf } from "../shared/reactive";
 import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
-import { Radii, TypeScale, mixOklab } from "../theme";
+import { Radii, TypeScale, alpha, mixOklab } from "../theme";
 import { checkboxMark } from "./checkbox-parts";
+import { uiarcInputMotion } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface TreeTableColumn {
   id?: string;
@@ -95,6 +96,7 @@ interface TreeLine {
   depth: number;
   parentKey: string;
   hasParent: boolean;
+  lineIndex: number;
 }
 
 interface TreeTableModel {
@@ -183,13 +185,14 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     const h = st ? (st as any).h !== undefined ? (st as any).h : (st as any).height : undefined;
     return typeof h === "number" && Number.isFinite(h) && h > 0 ? h : 320;
   };
+  const border = () => (props.borderless ? 0 : 1);
   const viewportHeight = (): number => {
     if (props.viewportHeight !== undefined && Number(props.viewportHeight) > 0) {
       return Math.max(1, Number(props.viewportHeight));
     }
-    return Math.max(1, panelHeight() - headerHeight());
+    return Math.max(1, panelHeight() - 2 * border() - headerHeight() - 6);
   };
-  const measuredViewport = () => Math.max(1, viewportHeight());
+  const measuredViewport = () => Math.max(1, scroll.viewportHeight(viewportHeight()));
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
   const indent = 20;
   const chevron = 24;
@@ -219,6 +222,9 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
   const hoverKey = signal("");
   const lazyMap: Record<string, LazyEntry> = {};
   const lazyTick = signal(0);
+  // Retain row line objects across model rebuilds so existing rows keep their
+  // mounted nodes (and running chevron/row transitions) when branches toggle.
+  let linePool = new Map<string, TreeLine>();
 
   const readItems = (): TreeNode[] => {
     const raw = readReactive(props.items, [] as TreeNode[]);
@@ -309,32 +315,47 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     };
     visit(items, "", 0);
     const expanded = expandedIds();
+    const nextPool = new Map<string, TreeLine>();
+    const internLine = (
+      kind: TreeLine["kind"],
+      key: string,
+      item: TreeNode,
+      depth: number,
+      parentKey: string,
+      hasParent: boolean
+    ): TreeLine => {
+      const lineIndex = model.lines.length;
+      const pid = kind + "|" + key + "|" + depth + "|" + parentKey + "|" + hasParent;
+      const prev = linePool.get(pid);
+      const line =
+        prev && prev.item === item && prev.lineIndex === lineIndex
+          ? prev
+          : { kind, key, item, depth, parentKey, hasParent, lineIndex };
+      nextPool.set(pid, line);
+      return line;
+    };
     const pushRows = (list: TreeNode[], parentKey: string, depth: number) => {
       const sorted = sortSiblings(list);
       for (let i = 0; i < sorted.length; i++) {
         const node = sorted[i];
         const key = nodeKey(node, i);
         model.rowByKey[key] = model.lines.length;
-        model.lines.push({ kind: "row", key, item: node, depth, parentKey, hasParent: parentKey !== "" });
+        model.lines.push(internLine("row", key, node, depth, parentKey, parentKey !== ""));
         if (model.expandables[key] && expanded.includes(key)) {
           const kids = kidsOf(node, key);
           if (kids.length > 0) {
             pushRows(kids, key, depth + 1);
           } else {
             const phase = lazyMap[key]?.phase;
-            model.lines.push({
-              kind: phase === "failed" ? "error" : "loading",
-              key,
-              item: node,
-              depth: depth + 1,
-              parentKey: key,
-              hasParent: true,
-            });
+            model.lines.push(
+              internLine(phase === "failed" ? "error" : "loading", key, node, depth + 1, key, true)
+            );
           }
         }
       }
     };
     pushRows(items, "", 0);
+    linePool = nextPool;
     return model;
   };
 
@@ -536,6 +557,10 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
   const focusRow = (key: string) => {
     focusKey.set(key);
   };
+  const focusList = () => {
+    const h = scroll.scrollRef.current;
+    if (h && typeof h.focus === "function") h.focus({ preventScroll: true });
+  };
 
   const onRootKeyDown = (e: EventPayload): boolean | void => {
     const key = String(e.key || "");
@@ -546,6 +571,11 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     if (rows.length === 0) return false;
     const curKey = focusKey.get();
     let pos = rows.findIndex((r) => r.key === curKey);
+    const pageStep = (): number => {
+      const h = measuredViewport();
+      if (h > rowHeight()) return Math.max(1, Math.floor(h / rowHeight()));
+      return 8;
+    };
     const moveTo = (targetPos: number): boolean => {
       const clamped = Math.max(0, Math.min(rows.length - 1, targetPos));
       const key = rows[clamped].key;
@@ -561,9 +591,9 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
         case "up":
           return moveTo(pos < 0 ? rows.length - 1 : pos - 1);
         case "pagedown":
-          return moveTo(pos < 0 ? 0 : pos + 8);
+          return moveTo(pos < 0 ? 0 : pos + pageStep());
         case "pageup":
-          return moveTo(pos < 0 ? rows.length - 1 : pos - 8);
+          return moveTo(pos < 0 ? rows.length - 1 : pos - pageStep());
         case "home":
           return moveTo(0);
         case "end":
@@ -610,7 +640,7 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
           return false;
       }
     }
-    if (mods.length === 1 && mods[0] === "shift") {
+    if (mods.length === 1 && (mods[0] === "shift" || mods[0] === "alt")) {
       if (!currentLine) return false;
       if (key === "right") {
         if (!model.expandables[currentLine.key]) return false;
@@ -642,16 +672,20 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
   const columnStyle = (col: TreeTableColumn, index: number): StyleSpec => {
     const id = colId(col, index);
     const resize = widths.get()[id];
-    const rawW = resize && resize > 0 ? resize : col.width && col.width > 0 ? col.width : 0;
-    if (rawW > 0) {
-      return {
-        w: rawW,
-        minW: resize ? Math.max(16, col.minWidth ?? 16) : rawW,
-        maxW: col.maxWidth,
-        shrink: col.fixed || !resize ? 0 : 1,
-      };
+    const override = !col.fixed && resize && resize > 0 ? resize : 0;
+    let rawW = col.width && col.width > 0 ? col.width : 0;
+    if (override > 0) {
+      const minW = Math.max(16, col.minWidth ?? 16);
+      const maxW = col.maxWidth && col.maxWidth > 0 ? col.maxWidth : Infinity;
+      rawW = Math.max(minW, Math.min(maxW, override));
     }
-    return { grow: 1, minW: col.minWidth ?? 60, maxW: col.maxWidth };
+    if (rawW > 0) {
+      if (override > 0) {
+        return { w: rawW, minW: Math.max(16, col.minWidth ?? 16), maxW: col.maxWidth };
+      }
+      return { w: rawW, minW: rawW, maxW: col.maxWidth, shrink: 0 };
+    }
+    return { grow: 1, minW: col.minWidth && col.minWidth > 0 ? col.minWidth : 60, basis: { percent: 0 } };
   };
 
   const activeBranchKey = (model: TreeTableModel): string => {
@@ -679,16 +713,16 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
 
   const panelStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       h: 320,
       radius: Radii.panel,
       borderWidth: props.borderless ? 0 : 1,
       borderColor: t().border,
       bg: t().surface,
+      fg: t().foreground,
+      position: "relative",
       overflow: "clip",
       gap: 0,
-      animate: uiarcMotion(reduce()),
     }),
     props.style
   );
@@ -700,60 +734,53 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     if (keys.length > 0) return keys.length + " selected";
     return "No rows selected";
   };
+  const rowMotion = () => uiarcInputMotion(reduce());
+  const chevronMotion = () =>
+    reduce()
+      ? { duration: -1, pose: true, colors: true }
+      : { spring: uiarcSpring("snappy"), pose: true, colors: true };
 
   return (
     <Column
-      style={(): StyleSpec => ({
-        w: "fill",
-        minW: 0,
-        gap: 10,
-        align: "start",
-        animate: uiarcMotion(reduce()),
-      })}
+      style={(): StyleSpec => ({ gap: 10, minW: 0 })}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}
     >
-      <Column
-        role="grid"
-        label={label}
-        focusable
-        onKeyDown={onRootKeyDown}
-        style={panelStyle}
-      >
+      <Column label={label} style={panelStyle}>
         <Row
           role="row"
-          label="Header row"
           style={(): StyleSpec => ({
-            position: "relative",
             direction: "horizontal",
             align: "center",
-            w: "fill",
             minW: 0,
             h: headerHeight(),
             minH: headerHeight(),
             shrink: 0,
             bg: t().surface,
             borderWidth: 0,
+            borderBottomWidth: 1,
+            borderColor: t().border,
           })}
         >
           <Show when={() => props.selectable === true}>
             <ButtonBase
               role="columnheader"
               label="Select all rows"
+              group
               style={(): StyleSpec => ({
                 direction: "horizontal",
                 align: "center",
                 justify: "center",
                 w: checkCol,
                 minW: checkCol,
-                h: headerHeight(),
-                minH: headerHeight(),
-                pr: 6,
+                h: "fill",
+                pl: 6,
                 shrink: 0,
                 borderWidth: 0,
                 bg: "#00000000",
                 cursor: "pointer",
+                animate: rowMotion(),
               })}
               onClick={toggleAll}
             >
@@ -770,7 +797,6 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
               const id = () => colId(col, colIndex);
               const title = () => colTitle(col);
               const sortable = () => col.sortable === true;
-              const interactive = () => sortable();
               const sortDown = () => sortState().column === id() && Boolean(sortState().descending);
               const sortActive = () => sortState().column === id();
               let dragOn = false;
@@ -804,47 +830,105 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
               const toggleSort = () => {
                 if (sortable()) cycleSort(id());
               };
-              const headerCellContent = (
-                <>
-                  <Show when={() => colIndex === 0 && buildModel().expandableKeys.length > 0}>
-                    <ButtonBase
-                      role="button"
-                      label="Expand or collapse all"
-                      style={(): StyleSpec => ({
-                        w: 28,
-                        h: 28,
-                        minW: 28,
-                        minH: 28,
-                        p: 0,
-                        radius: 10,
-                        shrink: 0,
-                        align: "center",
-                        justify: "center",
-                        borderWidth: 0,
-                        bg: "#00000000",
-                        fg: t().textMuted,
-                        cursor: "pointer",
-                        hover: { bg: t().surfaceMuted, fg: t().foreground },
-                        pressed: { scale: reduce() ? 1 : 0.94 },
-                        animate: uiarcMotion(reduce()),
-                      })}
-                      onClick={toggleExpandAll}
+              const cellStyle = (): StyleSpec => ({
+                direction: "horizontal",
+                align: "center",
+                h: "fill",
+                gap: colIndex === 0 ? 2 : 0,
+                pl: colIndex === 0 ? 8 : 12,
+                pr: 12,
+                py: 0,
+                justify: col.align === "end" ? "end" : col.align === "center" ? "center" : "start",
+                borderWidth: 0,
+                bg: "#00000000",
+                ...columnStyle(col, colIndex),
+              });
+              const sortButtonStyle = (): StyleSpec => {
+                const tk = t();
+                return {
+                  direction: "horizontal",
+                  align: "center",
+                  h: 28,
+                  minH: 28,
+                  px: 8,
+                  mx: -8,
+                  gap: 4,
+                  radius: 10,
+                  borderWidth: 0,
+                  bg: "#00000000",
+                  fg: sortActive() ? tk.foreground : tk.textMuted,
+                  cursor: "pointer",
+                  hover: { bg: tk.surfaceMuted, fg: tk.foreground },
+                  animate: rowMotion(),
+                };
+              };
+              const glyph = (
+                <UIArcIcon
+                  name="ArrowUp"
+                  size={14}
+                  tone="foreground"
+                  style={(): StyleSpec => ({
+                    opacity: sortActive() ? 1 : 0,
+                    rotate: sortDown() ? 180 : 0,
+                    animate: chevronMotion(),
+                  })}
+                />
+              );
+              const expandAllIcon = (name: "ChevronsDownUp" | "ChevronsUpDown") => (
+                <UIArcIcon
+                  name={name}
+                  size={15}
+                  tone="muted"
+                  contentTransition={{ animation: { spring: uiarcSpring("snappy") } }}
+                />
+              );
+              return (
+                <Row role="columnheader" style={cellStyle}>
+                  {colIndex === 0 ? (
+                    <Show
+                      when={() => buildModel().expandableKeys.length > 0}
+                      fallback={<Box style={{ w: chevron, minW: chevron, mr: 4, shrink: 0 }} />}
                     >
-                      {(() => {
-                        const model = buildModel();
-                        const everyOpen =
-                          model.expandableKeys.length > 0 &&
-                          model.expandableKeys.every((k) => isExpanded(k));
-                        return (
-                          <UIArcIcon
-                            name={everyOpen ? "ChevronsDownUp" : "ChevronsUpDown"}
-                            size={15}
-                            tone="muted"
-                          />
-                        );
-                      })()}
-                    </ButtonBase>
-                  </Show>
+                      <ButtonBase
+                        role="button"
+                        label="Expand or collapse all"
+                        style={(): StyleSpec => {
+                          const tk = t();
+                          return {
+                            w: 28,
+                            h: 28,
+                            minW: 28,
+                            minH: 28,
+                            p: 0,
+                            radius: 10,
+                            align: "center",
+                            justify: "center",
+                            shrink: 0,
+                            borderWidth: 0,
+                            bg: "#00000000",
+                            cursor: "pointer",
+                            hover: { bg: tk.surfaceMuted },
+                            pressed: { scale: reduce() ? 1 : 0.94 },
+                            animate: rowMotion(),
+                          };
+                        }}
+                        onClick={toggleExpandAll}
+                      >
+                        <Show
+                          when={() => {
+                            const model = buildModel();
+                            return (
+                              model.expandableKeys.length > 0 &&
+                              model.expandableKeys.every((k) => isExpanded(k))
+                            );
+                          }}
+                          fallback={expandAllIcon("ChevronsUpDown")}
+                        >
+                          {expandAllIcon("ChevronsDownUp")}
+                        </Show>
+                      </ButtonBase>
+                    </Show>
+                  ) : null}
                   <Show
                     when={sortable}
                     fallback={
@@ -853,6 +937,7 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                           fg: t().textMuted,
                           fontSize: TypeScale.xs,
                           fontWeight: TypeScale.labelWeight,
+                          singleLine: true,
                           noWrap: true,
                         })}
                       >
@@ -860,87 +945,43 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                       </Text>
                     }
                   >
-                    <Row style={{ direction: "horizontal", align: "center", gap: 4, minW: 0 }}>
-                      <Show when={() => col.align === "end"}>
-                        <UIArcIcon
-                          name="ArrowUp"
-                          size={14}
-                          tone="foreground"
-                          style={(): StyleSpec => ({
-                            opacity: sortActive() ? 1 : 0,
-                            rotate: sortDown() ? 180 : 0,
-                            animate: reduce() ? { duration: 0 } : { spring: "snappy", pose: true, colors: true },
-                          })}
-                        />
-                      </Show>
+                    <ButtonBase
+                      role="button"
+                      label={title}
+                      style={sortButtonStyle}
+                      onClick={toggleSort}
+                      onKeyDown={(ev: EventPayload): boolean | void => {
+                        const k = String(ev.key || "");
+                        if (k === "enter" || k === "space") {
+                          toggleSort();
+                          return true;
+                        }
+                        return false;
+                      }}
+                    >
+                      {col.align === "end" ? glyph : null}
                       <Text
                         style={(): StyleSpec => ({
-                          fg: sortActive() ? t().foreground : t().textMuted,
                           fontSize: TypeScale.xs,
                           fontWeight: TypeScale.labelWeight,
+                          singleLine: true,
                           noWrap: true,
                         })}
                       >
                         {() => title()}
                       </Text>
-                      <Show when={() => col.align !== "end"}>
-                        <UIArcIcon
-                          name="ArrowUp"
-                          size={14}
-                          tone="foreground"
-                          style={(): StyleSpec => ({
-                            opacity: sortActive() ? 1 : 0,
-                            rotate: sortDown() ? 180 : 0,
-                            animate: reduce() ? { duration: 0 } : { spring: "snappy", pose: true, colors: true },
-                          })}
-                        />
-                      </Show>
-                    </Row>
+                      {col.align !== "end" ? glyph : null}
+                    </ButtonBase>
                   </Show>
-                </>
-              );
-              const cellCommon = (): StyleSpec => ({
-                position: "relative",
-                direction: "horizontal",
-                align: "center",
-                h: headerHeight(),
-                minH: headerHeight(),
-                shrink: 0,
-                gap: 4,
-                justify: col.align === "end" ? "end" : col.align === "center" ? "center" : "start",
-                ...(colIndex === 0 ? { pl: 10, pr: 12 } : { px: 12 }),
-                borderWidth: 0,
-                bg: "#00000000",
-                fg: t().foreground,
-                cursor: interactive() ? "pointer" : "default",
-                ...(interactive() ? { hover: { bg: t().surfaceMuted } } : {}),
-                ...columnStyle(col, colIndex),
-              });
-              return (
-                <Box
-                  role="columnheader"
-                  label={title}
-                  focusable={interactive()}
-                  onClick={interactive() ? toggleSort : undefined}
-                  onKeyDown={
-                    interactive()
-                      ? (ev: EventPayload): boolean | void => {
-                          const k = String(ev.key || "");
-                          if (k === "enter" || k === "space") {
-                            toggleSort();
-                            return true;
-                          }
-                          return false;
-                        }
-                      : undefined
-                  }
-                  style={cellCommon}
-                >
-                  {headerCellContent}
                   <Show when={() => col.fixed !== true}>
                     <Box
                       accessHidden
                       onPointer={onResizePointer}
+                      hidden={() => {
+                        if (col.width && col.width > 0) return false;
+                        const columns = readColumns();
+                        return columns.length > 0 && colIndex === columns.length - 1;
+                      }}
                       style={(): StyleSpec => ({
                         position: "absolute",
                         top: 0,
@@ -953,131 +994,55 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                       })}
                     />
                   </Show>
-                </Box>
+                </Row>
               );
             }}
           </For>
-          <Box
-            style={(): StyleSpec => ({
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              h: 1,
-              minH: 1,
-              bg: t().borderSubtle,
-            })}
-          />
         </Row>
 
         <Show
           when={() => buildModel().lines.length > 0}
           fallback={
-            <Box
-              role="status"
-              label={emptyLabel}
+            <Text
               style={(): StyleSpec => ({
-                w: "fill",
-                minW: 0,
-                p: 16,
-                align: "center",
-                justify: "center",
+                fg: t().foreground,
+                fontSize: TypeScale.sm,
               })}
             >
-              <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.sm, noWrap: true })}>
-                {() => emptyLabel()}
-              </Text>
-            </Box>
+              {() => emptyLabel()}
+            </Text>
           }
         >
           <ScrollView
             {...scroll.scrollProps()}
-            label={() => label() + " rows"}
-            keepScrollbars={false}
-            fadeEdges={props.fadeEdges}
+            role="treegrid"
+            focusable
+            onKeyDown={onRootKeyDown}
+            scrollbar={() => ({ thumb: alpha(t().foreground, t().dark ? 0.35 : 0.32) })}
             style={(): StyleSpec => ({
-              w: "fill",
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: headerHeight(),
+              bottom: 6,
               minW: 0,
-              grow: 1,
               minH: 0,
               overflow: "scroll",
             })}
           >
-            <Column style={{ w: "fill", minW: 0, gap: 0 }}>
-              <Box style={() => ({ w: "fill", h: topHeight(buildModel().lines), shrink: 0 })} />
+            <Column style={{ minW: 0, gap: 0 }}>
+              <Box style={() => ({ h: topHeight(buildModel().lines), shrink: 0 })} />
               <For
                 each={() => windowLines(buildModel().lines).lines}
                 key={(line: TreeLine) => line.kind + ":" + line.key + ":" + line.depth}
               >
-                {(line: TreeLine) => {
-                  if (line.kind === "loading" || line.kind === "error") {
-                    return (
-                      <Row
-                        role="row"
-                        style={(): StyleSpec => ({
-                          direction: "horizontal",
-                          align: "center",
-                          w: "fill",
-                          minW: 0,
-                          h: rowHeight(),
-                          minH: rowHeight(),
-                          shrink: 0,
-                          pl: line.depth * indent + chevron + 4,
-                          gap: 8,
-                        })}
-                      >
-                        {line.kind === "loading" ? (
-                          <>
-                            <UIArcIcon name="LoaderCircle" size={15} tone="muted" />
-                            <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.sm, noWrap: true })}>
-                              Loading…
-                            </Text>
-                          </>
-                        ) : (
-                          <>
-                            <Text style={(): StyleSpec => ({ fg: t().danger, fontSize: TypeScale.sm, noWrap: true })}>
-                              Couldn't load
-                            </Text>
-                            <ButtonBase
-                              role="button"
-                              label="Retry"
-                              style={(): StyleSpec => ({
-                                direction: "horizontal",
-                                align: "center",
-                                gap: 5,
-                                h: 26,
-                                minH: 26,
-                                px: 10,
-                                py: 0,
-                                radius: 9999,
-                                shrink: 0,
-                                borderWidth: 0,
-                                bg: t().surfaceMuted,
-                                fg: t().foreground,
-                                fontSize: TypeScale.xs,
-                                fontWeight: TypeScale.labelWeight,
-                                cursor: "pointer",
-                                hover: { bg: t().border },
-                              })}
-                              onClick={() => retryLoad(line.key, line.item)}
-                            >
-                              <UIArcIcon name="RotateCw" size={13} tone="muted" />
-                              <Text style={{ noWrap: true, fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight }}>
-                                Retry
-                              </Text>
-                            </ButtonBase>
-                          </>
-                        )}
-                      </Row>
-                    );
-                  }
-                  return <TreeRow line={line} />;
-                }}
+                {(line: TreeLine) => <TreeRow line={line} />}
               </For>
-              <Box style={() => ({ w: "fill", h: bottomHeight(buildModel().lines), shrink: 0 })} />
+              <Box style={() => ({ h: bottomHeight(buildModel().lines), shrink: 0 })} />
             </Column>
           </ScrollView>
         </Show>
+        <Box style={{ h: 6, minH: 6, shrink: 0 }} />
       </Column>
 
       <Show when={() => props.footer !== undefined || props.showFooter === true || props.summary !== undefined || props.onReset !== undefined}>
@@ -1086,11 +1051,10 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
         ) : (
           <Row
             style={(): StyleSpec => ({
-              w: "fill",
               minW: 0,
               direction: "horizontal",
               align: "center",
-              p: 2,
+              py: 2,
               px: 4,
               gap: 10,
               shrink: 0,
@@ -1101,38 +1065,40 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                 fg: selectedIds().length > 0 ? t().foreground : t().textMuted,
                 fontSize: TypeScale.sm,
                 fontFeatures: "tnum",
-                grow: 1,
-                minW: 0,
-                noWrap: true,
               })}
             >
               {() => summaryText()}
             </Text>
+            <Box style={{ grow: 1, w: "minContent" }} />
             <ButtonBase
               role="button"
               label="Clear"
               style={(): StyleSpec => ({
                 direction: "horizontal",
                 align: "center",
-                gap: 5,
-                h: 32,
+                justify: "center",
+                w: "fit",
+                h: "fit",
                 minH: 32,
                 px: 10,
                 py: 0,
+                gap: 8,
                 radius: 12,
-                borderWidth: 0,
+                borderWidth: 1,
+                borderColor: "#00000000",
                 bg: "#00000000",
                 fg: t().textSecondary,
-                fontSize: TypeScale.sm,
                 fontWeight: TypeScale.labelWeight,
+                shrink: 0,
                 cursor: "pointer",
                 hover: { bg: t().surfaceMuted, fg: t().foreground },
-                animate: uiarcMotion(reduce()),
+                pressed: { bg: t().surfaceMuted, fg: t().foreground, scale: reduce() ? 1 : 0.97 },
+                animate: reduce() ? { duration: -1, colors: true, pose: true, shadow: true } : { spring: uiarcSpring("snappy"), colors: true, pose: true, shadow: true },
               })}
               onClick={() => selectedCtrl.sync([])}
             >
-              <UIArcIcon name="X" size={14} tone="muted" />
-              <Text style={{ noWrap: true }}>Clear</Text>
+              <UIArcIcon name="X" size={14} />
+              <Text style={{ noWrap: true, singleLine: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>Clear</Text>
             </ButtonBase>
             <ButtonBase
               role="button"
@@ -1140,21 +1106,24 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
               style={(): StyleSpec => ({
                 direction: "horizontal",
                 align: "center",
-                gap: 5,
-                h: 32,
+                justify: "center",
+                w: "fit",
+                h: "fit",
                 minH: 32,
                 px: 12,
                 py: 0,
+                gap: 8,
                 radius: 12,
                 borderWidth: 1,
                 borderColor: t().border,
                 bg: t().surface,
                 fg: t().foreground,
-                fontSize: TypeScale.sm,
                 fontWeight: TypeScale.labelWeight,
+                shrink: 0,
                 cursor: "pointer",
-                hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
-                animate: uiarcMotion(reduce()),
+                hover: { bg: t().surfaceMuted, borderColor: t().borderStrong, shadow: t().shadows.resting },
+                pressed: { bg: t().surfaceMuted, borderColor: t().borderStrong, scale: reduce() ? 1 : 0.97 },
+                animate: reduce() ? { duration: -1, colors: true, pose: true, shadow: true } : { spring: uiarcSpring("snappy"), colors: true, pose: true, shadow: true },
               })}
               onClick={() => {
                 if (props.onReset) {
@@ -1165,8 +1134,8 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                 sortCtrl.sync({ column: "", descending: false });
               }}
             >
-              <UIArcIcon name="RotateCcw" size={14} tone="muted" />
-              <Text style={{ noWrap: true }}>Reset</Text>
+              <UIArcIcon name="RotateCcw" size={14} />
+              <Text style={{ noWrap: true, singleLine: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>Reset</Text>
             </ButtonBase>
           </Row>
         )}
@@ -1178,6 +1147,7 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
     const line = propsRow.line;
     const item = line.item;
     const key = line.key;
+    const isRow = line.kind === "row";
     const ctx: TreeTableCellState = {
       depth: line.depth,
       expanded: () => isExpanded(key),
@@ -1185,20 +1155,25 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
       loading: () => lazyMap[key]?.phase === "loading",
       loadError: () => lazyMap[key]?.phase === "failed",
     };
-    const selectedNow = () => selectedIds().includes(key);
+    const selectedNow = () => props.selectable === true && selectedIds().includes(key);
     const mixedNow = () => isMixed(key, buildModel());
     const focusedNow = () => focusKey.get() === key;
     const rowStyle = (): StyleSpec => {
       const tk = t();
       const sel = selectedNow();
       const foc = focusedNow();
-      const bg = sel ? tk.accentSubtle : foc ? tk.surfaceMuted : tk.surface;
-      const hoverBg = sel ? mixOklab(tk.accentSubtle, tk.foreground, 0.04) : tk.surfaceMuted;
+      let bg = tk.surface;
+      let hoverBg = tk.surfaceMuted;
+      if (sel) {
+        bg = tk.accentSubtle;
+        hoverBg = mixOklab(tk.accentSubtle, tk.foreground, 0.04);
+      } else if (foc) {
+        bg = tk.surfaceMuted;
+      }
       return {
         position: "relative",
         direction: "horizontal",
         align: "center",
-        w: "fill",
         minW: 0,
         h: rowHeight(),
         minH: rowHeight(),
@@ -1206,23 +1181,68 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
         bg,
         fg: tk.foreground,
         hover: { bg: hoverBg },
-        animate: uiarcMotion(reduce()),
+        animate: rowMotion(),
       };
+    };
+    const rowClick = isRow
+      ? () => {
+          focusRow(key);
+          focusList();
+          if (buildModel().expandables[key]) toggleExpand(key);
+          else if (props.onActivate) props.onActivate(item);
+        }
+      : undefined;
+    const firstCellStyle = (col: TreeTableColumn, colIndex: number): StyleSpec => ({
+      position: "relative",
+      direction: "horizontal",
+      align: "center",
+      h: "fill",
+      shrink: 0,
+      pl: leadPad,
+      pr: 12,
+      gap: 4,
+      ...columnStyle(col, colIndex),
+    });
+    const otherCellStyle = (col: TreeTableColumn, colIndex: number, align: "start" | "center" | "end"): StyleSpec => ({
+      direction: "horizontal",
+      align: "center",
+      justify: align,
+      h: "fill",
+      shrink: 0,
+      px: 12,
+      fg: t().textSecondary,
+      fontFeatures: align === "end" ? "tnum" : undefined,
+      ...columnStyle(col, colIndex),
+    });
+    const alignOf = (col: TreeTableColumn): "start" | "center" | "end" =>
+      col.align === "end" ? "end" : col.align === "center" ? "center" : "start";
+    const cellText = (col: TreeTableColumn): string => {
+      const v = colValue(col, item);
+      return v === undefined || v === null ? "" : String(v);
     };
     return (
       <Row
         role="row"
-        label={() => rowLabelOf(item, key)}
-        accessSelected={selectedNow}
-        onPointerEnter={() => hoverKey.set(key)}
-        onPointerLeave={() => {
-          if (hoverKey.get() === key) hoverKey.set("");
-        }}
-        onClick={() => {
-          focusRow(key);
-          if (buildModel().expandables[key]) toggleExpand(key);
-          else if (props.onActivate) props.onActivate(item);
-        }}
+        label={isRow && props.rowLabel ? rowLabelOf(item, key) : undefined}
+        tabStop={false}
+        onPointerEnter={isRow ? () => hoverKey.set(key) : undefined}
+        onPointerLeave={
+          isRow
+            ? () => {
+                if (hoverKey.get() === key) hoverKey.set("");
+              }
+            : undefined
+        }
+        onPointer={
+          isRow
+            ? (ev: EventPayload) => {
+                // The list container owns keyboard focus, as the reference
+                // List does; pressing a row focuses the list, not the row.
+                if (String(ev.kind || "") === "press") focusList();
+              }
+            : undefined
+        }
+        onClick={rowClick}
         style={rowStyle}
       >
         <Show when={() => props.selectable === true}>
@@ -1231,64 +1251,47 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
             style={(): StyleSpec => ({
               w: checkCol,
               minW: checkCol,
-              h: rowHeight(),
-              minH: rowHeight(),
+              h: "fill",
               align: "center",
               justify: "center",
-              pr: 6,
+              pl: 6,
               shrink: 0,
             })}
           >
-            <ButtonBase
-              role="button"
-              label={"Select " + rowLabelOf(item, key)}
-              style={(): StyleSpec => ({
-                w: 32,
-                h: 32,
-                minW: 32,
-                minH: 32,
-                p: 0,
-                align: "center",
-                justify: "center",
-                shrink: 0,
-                borderWidth: 0,
-                bg: "#00000000",
-                cursor: "pointer",
-              })}
-              onClick={() => {
-                focusRow(key);
-                toggleSelect(key);
-              }}
-            >
-              {checkboxMark(t, reduce, () => selectedNow() || mixedNow(), mixedNow)}
-            </ButtonBase>
+            {isRow ? (
+              <ButtonBase
+                role="button"
+                label={props.rowLabel ? "Select " + rowLabelOf(item, key) : "Select row"}
+                group
+                style={(): StyleSpec => ({
+                  w: 32,
+                  h: 32,
+                  minW: 32,
+                  minH: 32,
+                  p: 0,
+                  align: "center",
+                  justify: "center",
+                  shrink: 0,
+                  borderWidth: 0,
+                  bg: "#00000000",
+                  cursor: "pointer",
+                })}
+                onClick={() => {
+                  focusRow(key);
+                  toggleSelect(key);
+                }}
+              >
+                {checkboxMark(t, reduce, () => selectedNow() || mixedNow(), mixedNow)}
+              </ButtonBase>
+            ) : null}
           </Row>
         </Show>
         <For each={() => readColumns()} key={(col: TreeTableColumn, i: number) => colId(col, i) + ":" + colTitle(col)}>
           {(col: TreeTableColumn, colIndex: number) => {
-            const align = () => (col.align === "end" ? "end" : col.align === "center" ? "center" : "start");
-            const cellText = () => {
-              const v = colValue(col, item);
-              return v === undefined || v === null ? "" : String(v);
-            };
             if (colIndex === 0) {
               return (
-                <Row
-                  role="cell"
-                  style={(): StyleSpec => ({
-                    position: "relative",
-                    direction: "horizontal",
-                    align: "center",
-                    h: rowHeight(),
-                    minH: rowHeight(),
-                    shrink: 0,
-                    pl: leadPad,
-                    pr: 12,
-                    gap: 4,
-                    ...columnStyle(col, colIndex),
-                  })}
-                >
-                  {line.depth > 0
+                <Row role="cell" style={firstCellStyle(col, colIndex)}>
+                  {isRow && line.depth > 0
                     ? Array.from({ length: line.depth }).map((_, level) => {
                         const model = buildModel();
                         const branch = activeBranchKey(model);
@@ -1301,9 +1304,9 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                               position: "absolute",
                               left: leadPad + chevron / 2 + level * indent,
                               top: 0,
+                              bottom: 0,
                               w: 1,
                               minW: 1,
-                              h: rowHeight(),
                               shrink: 0,
                               bg: strong ? t().borderStrong : t().border,
                             })}
@@ -1311,116 +1314,173 @@ export function UIArcTreeTable(props: UIArcTreeTableProps): unknown {
                         );
                       })
                     : null}
-                  <Box style={{ direction: "horizontal", align: "center", shrink: 0, gap: 0 }}>
-                    {line.depth > 0 ? <Box style={{ w: line.depth * indent, minW: line.depth * indent, shrink: 0 }} /> : null}
-                    <Show
-                      when={() => Boolean(buildModel().expandables[key])}
-                      fallback={<Box style={{ w: chevron, minW: chevron, h: chevron, minH: chevron, shrink: 0 }} />}
+                  {line.kind === "loading" ? (
+                    <Row
+                      style={(): StyleSpec => ({
+                        direction: "horizontal",
+                        align: "center",
+                        gap: 8,
+                        pl: line.depth * indent + chevron + 4,
+                        shrink: 0,
+                      })}
                     >
+                      <UIArcIcon name="LoaderCircle" size={15} tone="muted" />
+                      <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.sm, noWrap: true })}>
+                        Loading…
+                      </Text>
+                    </Row>
+                  ) : line.kind === "error" ? (
+                    <Row
+                      style={(): StyleSpec => ({
+                        direction: "horizontal",
+                        align: "center",
+                        gap: 8,
+                        pl: line.depth * indent + chevron + 4,
+                        shrink: 0,
+                      })}
+                    >
+                      <Text style={(): StyleSpec => ({ fg: t().danger, fontSize: TypeScale.sm, noWrap: true })}>
+                        Couldn't load
+                      </Text>
                       <ButtonBase
                         role="button"
-                        label="Toggle expand"
-                        style={(): StyleSpec => ({
-                          w: chevron,
-                          h: chevron,
-                          minW: chevron,
-                          minH: chevron,
-                          p: 0,
-                          radius: 8,
-                          align: "center",
-                          justify: "center",
-                          shrink: 0,
-                          borderWidth: 0,
-                          bg: "#00000000",
-                          fg: t().textMuted,
-                          cursor: "pointer",
-                          hover: { bg: t().surfaceMuted },
-                          animate: uiarcMotion(reduce()),
-                        })}
-                        onClick={() => {
-                          focusRow(key);
-                          toggleExpand(key);
+                        label="Retry"
+                        style={(): StyleSpec => {
+                          const tk = t();
+                          return {
+                            direction: "horizontal",
+                            align: "center",
+                            gap: 5,
+                            h: 26,
+                            minH: 26,
+                            px: 10,
+                            py: 0,
+                            radius: Radii.pill,
+                            shrink: 0,
+                            borderWidth: 0,
+                            bg: tk.surfaceMuted,
+                            fg: tk.foreground,
+                            fontSize: TypeScale.xs,
+                            fontWeight: TypeScale.labelWeight,
+                            cursor: "pointer",
+                            hover: { bg: tk.border },
+                          };
                         }}
+                        onClick={() => retryLoad(line.key, line.item)}
                       >
-                        <UIArcIcon
-                          name="ChevronRight"
-                          size={15}
-                          tone="muted"
-                          style={(): StyleSpec => ({
-                            rotate: isExpanded(key) ? 90 : 0,
-                            animate: reduce() ? { duration: 0 } : { spring: "snappy", pose: true, colors: true },
-                          })}
-                        />
+                        <UIArcIcon name="RotateCw" size={13} />
+                        <Text style={{ noWrap: true, fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight }}>
+                          Retry
+                        </Text>
                       </ButtonBase>
-                    </Show>
-                  </Box>
-                  <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0, overflow: "clip" }}>
+                    </Row>
+                  ) : (
+                    <>
+                      <Box style={{ direction: "horizontal", align: "center", shrink: 0, gap: 0 }}>
+                        {line.depth > 0 ? (
+                          <Box style={{ w: line.depth * indent, minW: line.depth * indent, shrink: 0 }} />
+                        ) : null}
+                        <Show
+                          when={() => Boolean(buildModel().expandables[key])}
+                          fallback={<Box style={{ w: chevron, minW: chevron, h: chevron, minH: chevron, shrink: 0 }} />}
+                        >
+                          <ButtonBase
+                            role="button"
+                            label="Toggle expand"
+                            style={(): StyleSpec => ({
+                              w: chevron,
+                              h: chevron,
+                              minW: chevron,
+                              minH: chevron,
+                              p: 0,
+                              radius: 8,
+                              align: "center",
+                              justify: "center",
+                              shrink: 0,
+                              borderWidth: 0,
+                              bg: "#00000000",
+                              cursor: "pointer",
+                              hover: { bg: t().surfaceMuted },
+                              animate: rowMotion(),
+                            })}
+                            onClick={() => {
+                              focusRow(key);
+                              toggleExpand(key);
+                            }}
+                          >
+                            <UIArcIcon
+                              name="ChevronRight"
+                              size={15}
+                              tone="muted"
+                              style={(): StyleSpec => ({
+                                rotate: isExpanded(key) ? 90 : 0,
+                                animate: chevronMotion(),
+                              })}
+                            />
+                          </ButtonBase>
+                        </Show>
+                      </Box>
+                      <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0, overflow: "clip" }}>
+                        {col.render ? (
+                          col.render(item, line.depth, ctx)
+                        ) : (
+                          <Text
+                            style={(): StyleSpec => ({
+                              fg: t().foreground,
+                              fontSize: TypeScale.sm,
+                              fontWeight: line.depth === 0 ? TypeScale.labelWeight : TypeScale.bodyWeight,
+                              noWrap: true,
+                            })}
+                          >
+                            {() => cellText(col)}
+                          </Text>
+                        )}
+                      </Row>
+                    </>
+                  )}
+                </Row>
+              );
+            }
+            const align = alignOf(col);
+            return (
+              <Row role="cell" style={otherCellStyle(col, colIndex, align)}>
+                {isRow ? (
+                  <Row style={{ direction: "horizontal", align: "center", justify: align, gap: 4, grow: 1, minW: 0, overflow: "clip" }}>
                     {col.render ? (
                       col.render(item, line.depth, ctx)
                     ) : (
                       <Text
                         style={(): StyleSpec => ({
-                          fg: t().foreground,
+                          fg: t().textSecondary,
                           fontSize: TypeScale.sm,
-                          fontWeight: line.depth === 0 ? TypeScale.labelWeight : TypeScale.bodyWeight,
+                          fontFeatures: align === "end" ? "tnum" : undefined,
                           noWrap: true,
                         })}
                       >
-                        {() => cellText()}
+                        {() => cellText(col)}
                       </Text>
                     )}
                   </Row>
-                </Row>
-              );
-            }
-            return (
-              <Row
-                role="cell"
-                style={(): StyleSpec => ({
-                  direction: "horizontal",
-                  align: "center",
-                  justify: align(),
-                  h: rowHeight(),
-                  minH: rowHeight(),
-                  shrink: 0,
-                  px: 12,
-                  fg: t().textSecondary,
-                  fontFeatures: align() === "end" ? "tnum" : undefined,
-                  ...columnStyle(col, colIndex),
-                })}
-              >
-                <Row style={{ direction: "horizontal", align: "center", justify: align(), gap: 4, grow: 1, minW: 0, overflow: "clip" }}>
-                  {col.render ? (
-                    col.render(item, line.depth, ctx)
-                  ) : (
-                    <Text
-                      style={(): StyleSpec => ({
-                        fg: t().textSecondary,
-                        fontSize: TypeScale.sm,
-                        fontFeatures: align() === "end" ? "tnum" : undefined,
-                        noWrap: true,
-                      })}
-                    >
-                      {() => cellText()}
-                    </Text>
-                  )}
-                </Row>
+                ) : null}
               </Row>
             );
           }}
         </For>
-        <Box
-          style={(): StyleSpec => ({
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            h: 1,
-            minH: 1,
-            bg: t().borderSubtle,
-          })}
-        />
+        {line.lineIndex > 0 ? (
+          <Box
+            style={(): StyleSpec => ({
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              h: 1,
+              minH: 1,
+              bg: t().borderSubtle,
+            })}
+          />
+        ) : null}
       </Row>
     );
   }
 }
+

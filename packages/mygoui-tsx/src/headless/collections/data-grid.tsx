@@ -17,6 +17,7 @@ export interface DataGridColumn {
   accessor?: (row: any) => unknown;
   render?: (value: unknown, row: any, rowIndex: number) => unknown;
   width?: number;
+  minWidth?: number;
   align?: "start" | "center" | "end";
   sortable?: boolean;
 }

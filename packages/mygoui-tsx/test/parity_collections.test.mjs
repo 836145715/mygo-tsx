@@ -9,6 +9,7 @@ import {
 import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
 import {
   HeadlessBoxSelect,
+  UIArcDataTable,
   UIArcTreeTable,
   UIArcReorderableList,
   UIArcScrollArea,
@@ -213,7 +214,7 @@ function dispatch(node, event, payload) {
     })
   );
   __flushForTests();
-  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Big tree rows");
+  const sv = created("ScrollView", (o) => resolved(o.props.role) === "treegrid");
   assert.ok(sv, "tree table ScrollView");
   assert.ok(created("Text", (o) => resolved(o.props.text) === "Root 0"));
   assert.equal(created("Text", (o) => resolved(o.props.text) === "Root 20"), undefined);
@@ -233,6 +234,57 @@ function dispatch(node, event, payload) {
   assert.ok(createdSince(mark, "Text", (o) => resolved(o.props.text) === "Root 10"));
   assert.equal(createdSince(mark, "Text", (o) => resolved(o.props.text) === "Root 0"), undefined);
   assert.ok(created("Text", (o) => resolved(o.props.text) === "No rows selected"), "footer remains rendered");
+}
+
+// DataTable: reference role table, sortable header cycling, row selection and
+// the legacy HeadlessDataGrid path for composite custom-styled tables.
+{
+  reset();
+  const sort = signal(null);
+  const selected = signal([]);
+  const rows = [
+    { id: "b", name: "Ben", team: "Ops" },
+    { id: "a", name: "Ada", team: "Design" },
+  ];
+  __mountComponent(() =>
+    UIArcDataTable({
+      label: "Records",
+      rows,
+      columns: [
+        { id: "Name", header: "Name", key: "name" },
+        { id: "Team", header: "Team", key: "team", sortable: false },
+      ],
+      rowKey: (r) => r.id,
+      sort,
+      onSortChange: (next) => sort.set(next),
+      selected,
+      onSelectionChange: (keys) => selected.set(keys),
+      selectionMode: "single",
+    })
+  );
+  __flushForTests();
+  assert.ok(created("Column", (o) => o.props.role === "table" && o.props.label === "Records"), "data table role");
+  const headerName = created("ButtonBase", (o) => o.props.role === "columnheader" && o.props.label === "Name");
+  assert.ok(headerName, "sortable data table header");
+  dispatch(headerName, "click", { type: "click", target: headerName.id });
+  assert.deepEqual(sort.get(), { column: "Name", direction: "asc" });
+  const rowA = created("Row", (o) => o.props.role === "row" && resolved(o.props.label) === "a");
+  assert.ok(rowA, "data table row");
+  dispatch(rowA, "click", { type: "click", target: rowA.id });
+  assert.deepEqual(selected.get(), ["a"]);
+
+  reset();
+  __mountComponent(() =>
+    UIArcDataTable({
+      label: "Legacy records",
+      rows,
+      columns: [{ id: "Name", header: "Name", key: "name" }],
+      rowKey: (r) => r.id,
+      selectionMode: "checkbox",
+    })
+  );
+  __flushForTests();
+  assert.ok(created("Column", (o) => o.props.role === "grid" && o.props.label === "Legacy records"), "legacy grid path");
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

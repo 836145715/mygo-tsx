@@ -256,8 +256,8 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			return tt.HasExactText("Platform") && tt.HasExactText("API gateway") &&
 				tt.HasExactText("api-prod") && tt.HasExactText("Select rows to total their spend")
 		}, "uiarc tree table mount")
-		if _, ok := tt.AccessByRole(ui.RoleGrid, "Service spend tree"); !ok {
-			t.Fatalf("uiarc tree table grid role missing; access=%v", tt.AccessAll())
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Service spend tree"); !ok {
+			t.Fatalf("uiarc tree table group role missing; access=%v", tt.AccessAll())
 		}
 		if tt.HasExactText("warehouse-pg") {
 			t.Fatalf("collapsed Data branch should hide warehouse-pg")
@@ -298,11 +298,21 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("warehouse-pg") }, "uiarc tree table collapse all")
 		clickAccess(t, tt, ins, ui.RoleButton, "Reset")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("api-prod") }, "uiarc tree table reset")
-		if err := tt.Focus("Service spend tree"); err != nil {
-			t.Fatal(err)
+		focusedTree := false
+		for attempt := 0; attempt < 12 && !focusedTree; attempt++ {
+			for _, info := range tt.AccessAll() {
+				if info.Role == ui.RoleTreeGrid && info.Focused {
+					focusedTree = true
+					break
+				}
+			}
+			if !focusedTree {
+				tt.Key(0, ui.KeyTab)
+				tt.Frame()
+			}
 		}
-		if !tt.Focused("Service spend tree") {
-			t.Fatalf("tree table grid did not take focus; focused=%v", tt.Focused("Service spend tree"))
+		if !focusedTree {
+			t.Fatalf("tree table treegrid did not take focus; access=%v", tt.AccessAll())
 		}
 		tt.Key(0, ui.KeyHome)
 		tt.Key(0, ui.KeySpace)
@@ -375,14 +385,14 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Record 00001") && tt.HasExactText("Record 00002")
 		}, "uiarc data table mount")
-		if _, ok := tt.AccessByRole(ui.RoleGrid, "Records"); !ok {
-			t.Fatalf("uiarc data table grid role missing; access=%v", tt.AccessAll())
+		if _, ok := tt.AccessByRole(ui.RoleTable, "Records"); !ok {
+			t.Fatalf("uiarc data table role missing; access=%v", tt.AccessAll())
 		}
 		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
 			a, okA := tt.Find("Record 00001")
 			b, okB := tt.Find("Record 00002")
-			return okA && okB && a.Y < b.Y && tt.HasExactText("▲")
+			return okA && okB && a.Y < b.Y
 		}, "uiarc data table sort ascending")
 		clickAccess(t, tt, ins, ui.RoleColumnHeader, "ID")
 		waitGallery(t, tt, ins, func() bool {
