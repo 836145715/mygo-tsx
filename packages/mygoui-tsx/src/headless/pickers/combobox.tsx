@@ -1,5 +1,5 @@
-import { Column, For, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Column, For, Input, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../hooks";
 import { consumeKey } from "../commands/keyboard";
 import { readReactive } from "../../shared/reactive";
@@ -58,9 +58,26 @@ export function HeadlessCombobox(props: HeadlessComboboxProps): unknown {
   });
   const filtering = signal(false);
   const activeIndex = signal(-1);
+  const optionRefs = new Map<string, RefObject<NodeHandle>>();
+  const optionRefsVersion = signal(0);
+  const optionRefFor = (opt: string): RefObject<NodeHandle> => {
+    let ref = optionRefs.get(opt);
+    if (!ref) {
+      ref = createRef<NodeHandle>();
+      optionRefs.set(opt, ref);
+    }
+    return ref;
+  };
   const disabled = () => props.disabled !== undefined && Boolean(readReactive(props.disabled));
   const all = (): string[] => asList(readReactive<string[]>(props.options, []));
   const visible = (): string[] => (filtering.get() ? matchSuggestionOptions(all(), queryCtrl.read()) : all());
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const list = visible();
+    const idx = activeIndex.get();
+    if (idx < 0 || idx >= list.length) return null;
+    return optionRefs.get(list[idx])?.current ?? null;
+  };
   const preferredIndex = (): number => {
     const list = all();
     if (list.length === 0) return -1;
@@ -136,6 +153,7 @@ export function HeadlessCombobox(props: HeadlessComboboxProps): unknown {
         label={props.label}
         role="combobox"
         accessExpanded={() => openCtrl.read()}
+        activeDescendant={activeDescendant}
         placeholder={props.placeholder}
         value={queryCtrl.read}
         disabled={props.disabled}
@@ -164,6 +182,13 @@ export function HeadlessCombobox(props: HeadlessComboboxProps): unknown {
           <For each={() => visible()} key={(opt) => opt}>
             {(opt: string, index: number) => (
               <Row
+                ref={(handle: NodeHandle | null) => {
+                  const ref = optionRefFor(opt);
+                  if (ref.current !== handle) {
+                    ref.current = handle;
+                    optionRefsVersion.set(optionRefsVersion.get() + 1);
+                  }
+                }}
                 role="option"
                 label={opt}
                 keepFocus={true}

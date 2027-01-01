@@ -3,7 +3,7 @@
 // measured Overlay suggestion panel.
 
 import { ButtonBase, Column, For, Input, Overlay, RichText, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, OverlayMotionSpec, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, OverlayMotionSpec, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../headless/hooks";
 import { consumeKey } from "../headless/commands/keyboard";
 import { matchSuggestionOptions } from "../headless/pickers/suggest-match";
@@ -100,10 +100,19 @@ export function ArcCombo(props: ArcComboProps): unknown {
   });
   const inputRef = createRef<NodeHandle>();
   const shellRef = createRef<NodeHandle>();
-  const optionRefs = new Map<number, NodeHandle>();
+  const optionRefs = new Map<string, RefObject<NodeHandle>>();
+  const optionRefsVersion = signal(0);
   const activeIndex = signal(-1);
   const filtering = signal(false);
   let ignoreFocusOpen = false;
+  const optionRefFor = (opt: string): RefObject<NodeHandle> => {
+    let ref = optionRefs.get(opt);
+    if (!ref) {
+      ref = createRef<NodeHandle>();
+      optionRefs.set(opt, ref);
+    }
+    return ref;
+  };
 
   const all = (): string[] => asList(readReactive<string[]>(props.items, []));
   const draft = () => (props.freeText ? valueCtrl.read() : queryCtrl.read());
@@ -258,6 +267,13 @@ export function ArcCombo(props: ArcComboProps): unknown {
   const toggleStyle = mergeStyle(() => arcShellIconFace(t(), reduce(), 24), undefined);
   const highlightQuery = () =>
     props.freeText ? draft() : filtering.get() ? draft() : "";
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const list = visibleOptions();
+    const idx = activeIndex.get();
+    if (idx < 0 || idx >= list.length) return null;
+    return optionRefs.get(list[idx])?.current ?? null;
+  };
 
   const editor = (
     <Input
@@ -267,6 +283,7 @@ export function ArcCombo(props: ArcComboProps): unknown {
       label={label}
       role="combobox"
       accessExpanded={isOpen}
+      activeDescendant={activeDescendant}
       placeholder={placeholder}
       value={draft}
       disabled={props.disabled}
@@ -412,8 +429,11 @@ export function ArcCombo(props: ArcComboProps): unknown {
             {(opt: string, index: number) => (
               <Row
                 ref={(handle: NodeHandle | null) => {
-                  if (handle) optionRefs.set(index, handle);
-                  else optionRefs.delete(index);
+                  const ref = optionRefFor(opt);
+                  if (ref.current !== handle) {
+                    ref.current = handle;
+                    optionRefsVersion.set(optionRefsVersion.get() + 1);
+                  }
                 }}
                 label={opt}
                 role="option"

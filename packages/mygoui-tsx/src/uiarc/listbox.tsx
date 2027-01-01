@@ -1,5 +1,5 @@
-import { Column, For, Row, Show, Text } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, StyleSpec } from "@mygo-tsx/core";
+import { Column, For, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, RefObject, StyleSpec } from "@mygo-tsx/core";
 import type { HeadlessListboxProps } from "../headless/pickers/index";
 import { useListboxModel } from "../headless/pickers/listbox-model";
 import { mergeStyle } from "../shared/style";
@@ -16,6 +16,23 @@ export function UIArcListbox(props: UIArcListboxProps): unknown {
   const model = useListboxModel(props);
   const orientation = model.orientation();
   let listHandle: NodeHandle | null = null;
+  const optionRefs = new Map<string, RefObject<NodeHandle>>();
+  const optionRefsVersion = signal(0);
+  const optionRefFor = (opt: string): RefObject<NodeHandle> => {
+    let ref = optionRefs.get(opt);
+    if (!ref) {
+      ref = createRef<NodeHandle>();
+      optionRefs.set(opt, ref);
+    }
+    return ref;
+  };
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const opts = model.options();
+    const idx = model.activeIndex.get();
+    if (idx < 0 || idx >= opts.length) return null;
+    return optionRefs.get(opts[idx])?.current ?? null;
+  };
   const activate = (opt: string) => {
     listHandle?.focus({ preventScroll: true });
     model.choose(opt);
@@ -39,6 +56,7 @@ export function UIArcListbox(props: UIArcListboxProps): unknown {
       orientation={orientation}
       focusable={true}
       group={true}
+      activeDescendant={activeDescendant}
       style={style}
       hidden={props.hidden}
       key={props.key}
@@ -60,6 +78,13 @@ export function UIArcListbox(props: UIArcListboxProps): unknown {
           );
           return (
             <Row
+              ref={(handle: NodeHandle | null) => {
+                const ref = optionRefFor(opt);
+                if (ref.current !== handle) {
+                  ref.current = handle;
+                  optionRefsVersion.set(optionRefsVersion.get() + 1);
+                }
+              }}
               role="option"
               label={opt}
               accessSelected={() => model.isSelected(opt)}

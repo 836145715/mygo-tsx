@@ -1,5 +1,5 @@
-import { Column, For, Row, Text } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Column, For, Row, Text, createRef, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
 import { useListboxModel } from "./listbox-model";
 
 export interface HeadlessListboxProps {
@@ -30,12 +30,30 @@ export interface HeadlessListboxProps {
 export function HeadlessListbox(props: HeadlessListboxProps): unknown {
   const model = useListboxModel(props);
   const orientation = model.orientation();
+  const optionRefs = new Map<string, RefObject<NodeHandle>>();
+  const optionRefsVersion = signal(0);
+  const optionRefFor = (opt: string): RefObject<NodeHandle> => {
+    let ref = optionRefs.get(opt);
+    if (!ref) {
+      ref = createRef<NodeHandle>();
+      optionRefs.set(opt, ref);
+    }
+    return ref;
+  };
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const opts = model.options();
+    const idx = model.activeIndex.get();
+    if (idx < 0 || idx >= opts.length) return null;
+    return optionRefs.get(opts[idx])?.current ?? null;
+  };
   return (
     <Column
       role="listbox"
       label={props.label}
       orientation={orientation}
       focusable={true}
+      activeDescendant={activeDescendant}
       style={props.style}
       hidden={props.hidden}
       key={props.key}
@@ -45,6 +63,13 @@ export function HeadlessListbox(props: HeadlessListboxProps): unknown {
       <For each={() => model.options()} key={(opt) => opt}>
         {(opt: string) => (
           <Row
+            ref={(handle: NodeHandle | null) => {
+              const ref = optionRefFor(opt);
+              if (ref.current !== handle) {
+                ref.current = handle;
+                optionRefsVersion.set(optionRefsVersion.get() + 1);
+              }
+            }}
             role="option"
             label={opt}
             accessSelected={() => model.isSelected(opt)}
