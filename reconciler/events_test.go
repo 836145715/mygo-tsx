@@ -116,6 +116,57 @@ func TestSessionDispatchEventSyncFlushesMicrotasksAndOps(t *testing.T) {
 
 // TestSessionDispatchEventSyncReportsCallbackErrors checks a throwing handler
 // is surfaced through OnError/Session.Err without dropping the delivery path.
+// TestSessionDispatchEventSyncChangeTimeoutBounded verifies the frame-sync
+// native change delivery is bounded by the Session ExecTimeout so a runaway
+// onChange cannot block the UI thread forever.
+func TestSessionDispatchEventSyncChangeTimeoutBounded(t *testing.T) {
+	compiler := runtime.NewCompiler()
+	mod, err := compiler.Compile(context.Background(), "events-sync-change-timeout.js", []byte(`
+import { createNode, addEvent, batchCommit } from "__mygo_bridge";
+export function __mygo_mount() {
+  const root = createNode("Box", {});
+  addEvent(root, "change", 3);
+  batchCommit();
+  return root;
+}
+export function __mygo_dispatch(cbId) {
+  if (cbId === 3) { while (true) {} }
+}
+`), nil)
+	if err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	disp := &fakeDispatcher{}
+	app := &fakeApplier{}
+	sess, err := reconciler.NewSession(context.Background(), reconciler.Options{
+		Compiler:    compiler,
+		Module:      mod,
+		Dispatcher:  disp,
+		Applier:     app,
+		ExecTimeout: 80 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	defer sess.Close()
+	rootID, err := sess.Mount(context.Background())
+	if err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	disp.Drain()
+	start := time.Now()
+	sess.DispatchEventSync(rootID, "change", map[string]any{"type": "change", "target": rootID, "value": "x", "nativeSeq": 1})
+	elapsed := time.Since(start)
+	if elapsed > 2*time.Second {
+		t.Fatalf("DispatchEventSync(change) blocked for %s, want bounded by ExecTimeout", elapsed)
+	}
+	sessErr := sess.Err()
+	var te *protocol.TimeoutError
+	if !errors.As(sessErr, &te) {
+		t.Fatalf("Session.Err = %T (%v), want *TimeoutError", sessErr, sessErr)
+	}
+}
+
 func TestSessionDispatchEventSyncReportsCallbackErrors(t *testing.T) {
 	compiler := runtime.NewCompiler()
 	mod, err := compiler.Compile(context.Background(), "events-sync-error.js", []byte(`

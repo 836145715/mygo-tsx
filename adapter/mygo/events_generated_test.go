@@ -30,7 +30,7 @@ type nativeEventCase struct {
 
 var nativeEventCases = []nativeEventCase{
 	{name: "click", prop: "onClick", transport: "addEvent", payloadType: "BaseEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"click\"}", frameSync: true},
-	{name: "change", prop: "onChange", transport: "addEvent", payloadType: "ChangeEvent", consumption: "controlledResync", payloadJSON: "{\"nativeSeq\":1,\"target\":1,\"type\":\"change\",\"value\":42}"},
+	{name: "change", prop: "onChange", transport: "addEvent", payloadType: "ChangeEvent", consumption: "controlledResync", payloadJSON: "{\"nativeSeq\":1,\"target\":1,\"type\":\"change\",\"value\":42}", frameSync: true},
 	{name: "submit", prop: "onSubmit", transport: "addEvent", payloadType: "SubmitEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"submit\",\"value\":\"text\"}"},
 	{name: "complete", prop: "onComplete", transport: "addEvent", payloadType: "CompleteEvent", consumption: "async", payloadJSON: "{\"target\":1,\"type\":\"complete\",\"value\":\"123456\"}", frameSync: true},
 	{name: "keydown", prop: "onKeyDown", transport: "addEvent", payloadType: "KeydownEvent", consumption: "syncResult", payloadJSON: "{\"key\":\"a\",\"mods\":[\"shift\"],\"repeat\":false,\"target\":1,\"type\":\"keydown\"}", sync: true},
