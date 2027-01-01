@@ -28,11 +28,11 @@ func TestOverlayParityEvidence(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "select ArrowDown open")
 		settle(tt)
-		list, _ := tt.AccessByRole(ui.RoleList, "Email digest")
+		list, _ := tt.AccessByRole(ui.RoleList, "")
 		if list.Bounds.W < trigger.W-1 || list.Bounds.W > trigger.W+1 {
 			t.Fatalf("select matchWidth list=%+v trigger=%+v", list.Bounds, trigger)
 		}
@@ -42,12 +42,12 @@ func TestOverlayParityEvidence(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return !ok && tt.Focused("Email digest")
 		}, "select Escape closes and restores focus")
 		tt.Key(0, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "select reopen for typeahead")
 		tt.Key(0, ui.KeyM)
@@ -66,7 +66,7 @@ func TestOverlayParityEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Media")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "multi-select open")
 		if err := tt.Click("Videos"); err != nil {
@@ -89,7 +89,7 @@ func TestOverlayParityEvidence(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selected: (none)") }, "multi-select clear")
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Media")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return !ok
 		}, "multi-select Escape")
 		closeLabPage(t, ins, tt)

@@ -1301,7 +1301,7 @@ function latestProp(node, key) {
       label: "Media",
     })
   );
-  const trigger = created("ButtonBase", (o) => o.props.role === "combobox");
+  const trigger = created("ButtonBase", (o) => o.props.role === "popupbutton");
   assert.ok(trigger);
   clickNode(trigger);
   const photos = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
@@ -1316,6 +1316,35 @@ function latestProp(node, key) {
   const photos3 = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
   clickNode(photos3);
   assert.deepEqual(value.get(), ["Videos"]);
+}
+
+{
+  // MultiSelect: reference toggle keeps values in option order, and the
+  // popup-button trigger exposes placeholder through its accessible value.
+  reset();
+  const value = signal([]);
+  __mountComponent(() =>
+    HeadlessMultiSelect({
+      options: ["Photos", "Videos", "Documents"],
+      value,
+      label: "Media",
+      placeholder: "Pick media",
+    })
+  );
+  const trigger = created("ButtonBase", (o) => o.props.role === "popupbutton");
+  assert.ok(trigger);
+  assert.equal(resolved(trigger.props.valueText), "Pick media");
+  clickNode(trigger);
+  const videos = created("ButtonBase", (o) => resolved(o.props.label) === "Videos");
+  const photos = created("ButtonBase", (o) => resolved(o.props.label) === "Photos");
+  assert.ok(videos && photos);
+  clickNode(videos);
+  clickNode(created("ButtonBase", (o) => resolved(o.props.label) === "Photos"));
+  assert.deepEqual(value.get(), ["Photos", "Videos"]);
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === trigger.id && o.key === "valueText" && o.value === "Photos, Videos"),
+    "multi-select trigger value follows current selection"
+  );
 }
 
 {
@@ -1566,7 +1595,7 @@ function latestProp(node, key) {
   __mountComponent(() => UIArcShortcutRecorder({ label: "Shortcut" }));
   assert.ok(created("Box", (o) => o.props.role === "button"));
   __mountComponent(() => UIArcMultiSelect({ options: ["A"], value: signal([]), label: "Media" }));
-  assert.ok(created("ButtonBase", (o) => o.props.role === "combobox"));
+  assert.ok(created("ButtonBase", (o) => o.props.role === "popupbutton"));
   __mountComponent(() => UIArcTagInput({ label: "Tags" }));
   assert.ok(created("Input", (o) => resolved(o.props.label) === "Tags"));
   __mountComponent(() => UIArcFileDropzone({ label: "Files", defaultFiles: ["a.txt"] }));
@@ -1758,18 +1787,23 @@ function latestProp(node, key) {
   assert.equal(created("PopoverBase"), undefined, "select must not use PopoverBase");
   const overlay = created("Overlay");
   assert.ok(overlay, "select uses generic Overlay host");
-  assert.equal(overlay.props.role, "listbox");
+  assert.equal(overlay.props.role, "none");
   assert.equal(overlay.props.matchWidth, true);
   assert.equal(overlay.props.offset, 6);
   assert.ok(overlay.props.anchor && typeof overlay.props.anchor === "object", "overlay anchors to trigger ref");
-  const trigger = created("ButtonBase", (o) => o.props.role === "combobox");
+  const trigger = created("ButtonBase", (o) => o.props.role === "popupbutton");
   assert.ok(trigger, "select trigger");
+  assert.equal(resolved(trigger.props.valueText), "Weekly");
   clickNode(trigger);
   assert.equal(open.get(), true, "select trigger opens controlled state");
   assert.ok(
     ops.some((o) => o.op === "setProp" && o.id === overlay.id && o.key === "open" && o.value === true),
     "Overlay open prop follows trigger state"
   );
+  const listbox = created("Column", (o) => o.props.role === "listbox");
+  assert.ok(listbox, "listbox role on focusable panel container");
+  assert.equal(listbox.props.focusable, true);
+  assert.equal(listbox.props.label, undefined, "reference listbox is unnamed");
   assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Weekly"), "option row");
 }
 {
@@ -1924,3 +1958,4 @@ function latestProp(node, key) {
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
 console.log("mygoui-tsx component tests passed");
+

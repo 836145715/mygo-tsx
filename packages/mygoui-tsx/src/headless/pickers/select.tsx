@@ -22,6 +22,8 @@ export interface HeadlessSelectProps {
   listStyle?: StyleSpec | (() => StyleSpec);
   optionStyle?: StyleSpec | (() => StyleSpec);
   disabled?: Reactive<boolean>;
+  invalid?: Reactive<boolean>;
+  error?: Reactive<string>;
   hidden?: Reactive<boolean>;
   key?: string | number;
   onChange?: (value: string) => void;
@@ -34,7 +36,8 @@ function asOptions(raw: unknown): string[] {
 }
 
 /**
- * Button-triggered single-select list. The trigger is a combobox with
+ * Button-triggered single-select list. The trigger is a popup button whose
+ * accessible value shows the chosen option (or placeholder), with
  * aria-expanded, the panel is a listbox and each option reports selected.
  * Enter/Space on the trigger or an option, and click, all work; Escape cannot
  * be consumed from JS (G25) so an explicit selection or trigger click closes.
@@ -63,6 +66,7 @@ export function HeadlessSelect(props: HeadlessSelectProps): unknown {
     open: () => openCtrl.read(),
     placeholder,
   };
+  const summary = () => current() || placeholder();
   return (
     <Column
       style={props.style}
@@ -70,8 +74,9 @@ export function HeadlessSelect(props: HeadlessSelectProps): unknown {
       key={props.key}
     >
       <ButtonBase
-        label={() => label() || current() || placeholder()}
-        role="combobox"
+        label={() => label() || summary()}
+        valueText={summary}
+        role="popupbutton"
         accessExpanded={openCtrl.read}
         disabled={props.disabled}
         style={props.triggerStyle}
@@ -87,7 +92,7 @@ export function HeadlessSelect(props: HeadlessSelectProps): unknown {
         )}
       </ButtonBase>
       <Show when={() => openCtrl.read() && options().length > 0}>
-        <Column role="listbox" label={props.label} style={props.listStyle}>
+        <Column role="listbox" style={props.listStyle}>
           <For each={() => options()} key={(opt) => opt}>
             {(opt: string) => (
               <ButtonBase

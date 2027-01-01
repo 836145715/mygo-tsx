@@ -4485,8 +4485,11 @@ func (h *acceptHarness) deepMultiSelect(theme string, dark bool) []deepCapture {
 		if info.Disabled || !info.Focusable || info.Expanded || info.Value != "Nathan, Olivia" {
 			t.Errorf("multi default ARIA = %+v", info)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); !ok {
-			t.Errorf("multi default missing Clear selection")
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+			t.Errorf("multi default popupbutton children should be presentational; Clear selection must not be a separate accessible button")
+		}
+		if !tt.HasExactText("Clear selection") {
+			t.Errorf("multi default missing visible Clear selection text")
 		}
 		add(tt, "default")
 		h.close(ins, tt)
@@ -4499,7 +4502,7 @@ func (h *acceptHarness) deepMultiSelect(theme string, dark bool) []deepCapture {
 		if info.Value != "Choose reviewers..." {
 			t.Errorf("multi empty Value = %q, want placeholder", info.Value)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+		if tt.HasExactText("Clear selection") {
 			t.Errorf("multi empty should hide Clear selection")
 		}
 		add(tt, "empty")

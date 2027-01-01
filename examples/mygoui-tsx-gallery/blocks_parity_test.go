@@ -501,7 +501,7 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 			tt.HasText("Invitation sent to casey@acme.dev") && tt.HasExactText("5 members")
 	}, "invite sent and added")
 
-	roleBefore, okBefore := tt.AccessByRole(ui.RoleComboBox, "Role for Sora Takahashi")
+	roleBefore, okBefore := tt.AccessByRole(ui.RolePopUpButton, "Role for Sora Takahashi")
 	if !okBefore {
 		t.Fatalf("role select missing before open")
 	}
@@ -509,7 +509,7 @@ func TestBlocksParityWorkspaceDevChrome(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool {
 		return textCount(tt, "Owner") >= 2
 	}, "inline role select open")
-	roleAfter, okAfter := tt.AccessByRole(ui.RoleComboBox, "Role for Sora Takahashi")
+	roleAfter, okAfter := tt.AccessByRole(ui.RolePopUpButton, "Role for Sora Takahashi")
 	if !okAfter || roleAfter.Bounds.Y != roleBefore.Bounds.Y || roleAfter.Bounds.H > roleBefore.Bounds.H+1 {
 		t.Fatalf("inline role select should popover without expanding the row: before=%+v after=%+v", roleBefore.Bounds, roleAfter.Bounds)
 	}

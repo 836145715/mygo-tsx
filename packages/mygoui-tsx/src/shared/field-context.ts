@@ -6,6 +6,8 @@ import { createContext, useContext } from "@mygo-tsx/core";
 export interface FieldContextValue {
   invalid: () => boolean;
   touch: () => void;
+  /** Visible validation message of the enclosing field, when any. */
+  error?: () => string;
 }
 
 export const FieldContext = createContext<FieldContextValue>({

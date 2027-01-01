@@ -256,21 +256,21 @@ func TestComponentLabPages(t *testing.T) {
 	t.Run("select", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "select")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Weekly") }, "select mount")
-		if _, ok := tt.AccessByRole(ui.RoleComboBox, "Email digest"); !ok {
-			t.Fatalf("select combobox missing; access=%v", tt.AccessAll())
+		if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Email digest"); !ok {
+			t.Fatalf("select popup button missing; access=%v", tt.AccessAll())
 		}
 		if err := tt.Click("Email digest"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "select opened")
 		if err := tt.Click("Daily"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("select: Daily") }, "select chosen")
-		if _, ok := tt.AccessByRole(ui.RoleList, "Email digest"); ok {
+		if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
 			t.Fatalf("select listbox should close after choice")
 		}
 		if err := tt.Click("Reset digest"); err != nil {
@@ -282,7 +282,7 @@ func TestComponentLabPages(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEnter)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Email digest")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "select keyboard opened")
 		if err := tt.Click("Never"); err != nil {

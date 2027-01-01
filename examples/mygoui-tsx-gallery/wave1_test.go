@@ -356,9 +356,9 @@ func TestComponentLabWave1(t *testing.T) {
 	t.Run("multi-select", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "multi-select")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("selected: Photos") }, "multi-select mount")
-		clickAccess(t, tt, ins, ui.RoleComboBox, "Media")
+		clickAccess(t, tt, ins, ui.RolePopUpButton, "Media")
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleList, "Media")
+			_, ok := tt.AccessByRole(ui.RoleList, "")
 			return ok
 		}, "multi-select opened")
 		if err := tt.Click("Videos"); err != nil {

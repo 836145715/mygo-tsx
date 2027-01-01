@@ -27,7 +27,7 @@ export default defineControlPage({
     { keys: "ArrowUp / ArrowDown / Home / End", description: "Move focus between options; printable keys type-ahead." },
     { keys: "Escape", description: "Close the listbox and restore focus to the trigger." },
   ],
-  accessibility: "The trigger is a combobox with aria-expanded; the measured Overlay panel is a named listbox with option rows, check glyph and Escape/outside dismissal.",
+  accessibility: "The trigger is a popup button with aria-expanded and its accessible value shows the chosen option or placeholder; the measured Overlay panel is an unnamed listbox with option rows, check glyph and Escape/outside dismissal.",
   related: ["Listbox", "Combobox", "Select (UIArc)"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

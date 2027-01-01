@@ -67,7 +67,7 @@ export function HeadlessField(props: HeadlessFieldProps = {}): unknown {
   const touch = () => {
     if (props.onTouch) props.onTouch();
   };
-  const ctx = { invalid, touch };
+  const ctx = { invalid, touch, error: errorText };
   const control = () => {
     if (typeof props.control === "function") return props.control(ctrl);
     if (props.children !== undefined) return props.children;
