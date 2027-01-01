@@ -287,6 +287,96 @@ function dispatch(node, event, payload) {
   );
   __flushForTests();
   assert.ok(created("Column", (o) => o.props.role === "grid" && o.props.label === "Legacy records"), "legacy grid path");
+
+  // Standalone reference DataTable: native scroll metrics move the mounted
+  // window, render the visible row texts, and keep overlapping row items
+  // stable (no DOM/node churn for rows that stay in the window) even when the
+  // rows getter rebuilds row objects on each evaluation.
+  reset();
+  const names = signal(Array.from({ length: 200 }, (_, i) => "Row " + String(i)));
+  const scrollRows = () => names.get().map((name, idx) => ({ id: idx, name }));
+  __mountComponent(() =>
+    UIArcDataTable({
+      label: "Scroll records",
+      rows: scrollRows,
+      columns: [{ id: "Name", header: "Name", key: "name", sortable: false }],
+      rowKey: (r) => r.id,
+      rowHeight: 48,
+      viewportHeight: 120,
+      overscan: 2,
+    })
+  );
+  __flushForTests();
+  const scrollView = created("ScrollView");
+  assert.ok(scrollView, "data table scroll view");
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Row 0"), "initial row 0");
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Row 4"), "initial overscan row 4");
+  assert.equal(created("Text", (o) => resolved(o.props.text) === "Row 5"), undefined, "row 5 unmounted at top");
+  const createdSince = (mark, type, pred = () => true) =>
+    ops.slice(mark).find((o) => o.op === "createNode" && o.type === type && pred(o));
+  const scrollMark = ops.length;
+  dispatch(scrollView, "scrollmetrics", {
+    type: "scrollmetrics",
+    target: scrollView.id,
+    offset: { x: 0, y: 240 },
+    maxOffset: { x: 0, y: 9480 },
+    viewport: { width: 300, height: 120 },
+    content: { width: 300, height: 9600 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.equal(createdSince(scrollMark, "Text", (o) => resolved(o.props.text) === "Row 3"), undefined, "overlapping row 3 text reused");
+  assert.ok(createdSince(scrollMark, "Text", (o) => resolved(o.props.text) === "Row 9"), "window end row 9 rendered");
+  assert.ok(createdSince(scrollMark, "Text", (o) => resolved(o.props.text) === "Row 5"), "new row 5 rendered");
+  assert.equal(createdSince(scrollMark, "Text", (o) => resolved(o.props.text) === "Row 0"), undefined, "row 0 not recreated");
+  const createdRows = ops
+    .slice(scrollMark)
+    .filter((o) => o.op === "createNode" && o.type === "Row" && o.props.role === "row")
+    .map((o) => resolved(o.props.label));
+  assert.ok(createdRows.includes("5") && createdRows.includes("9"), "new rows created: " + JSON.stringify(createdRows));
+  assert.ok(!createdRows.includes("3") && !createdRows.includes("4"), "overlapping rows reused: " + JSON.stringify(createdRows));
+  const removedAfterFirst = ops
+    .slice(scrollMark)
+    .filter((o) => o.op === "removeChild")
+    .map((o) => o.child);
+  assert.ok(removedAfterFirst.length > 0, "previous window rows removed");
+  // A further scroll replaces the window again with the expected row texts.
+  const scrollMark2 = ops.length;
+  dispatch(scrollView, "scrollmetrics", {
+    type: "scrollmetrics",
+    target: scrollView.id,
+    offset: { x: 0, y: 960 },
+    maxOffset: { x: 0, y: 9480 },
+    viewport: { width: 300, height: 120 },
+    content: { width: 300, height: 9600 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.ok(createdSince(scrollMark2, "Text", (o) => resolved(o.props.text) === "Row 18"), "offset 960 window start row 18");
+  assert.ok(createdSince(scrollMark2, "Text", (o) => resolved(o.props.text) === "Row 24"), "offset 960 window end row 24");
+  assert.equal(createdSince(scrollMark2, "Text", (o) => resolved(o.props.text) === "Row 15"), undefined, "old top row 15 not recreated");
+  // Viewport resize re-windows from native viewport metrics (shorter viewport).
+  const resizeMark = ops.length;
+  dispatch(scrollView, "scrollmetrics", {
+    type: "scrollmetrics",
+    target: scrollView.id,
+    offset: { x: 0, y: 960 },
+    maxOffset: { x: 0, y: 9540 },
+    viewport: { width: 300, height: 60 },
+    content: { width: 300, height: 9600 },
+    edges: { top: true, bottom: true, left: false, right: false, atStart: false, atEnd: false },
+    scrolling: false,
+  });
+  assert.equal(createdSince(resizeMark, "Text", (o) => resolved(o.props.text) === "Row 18"), undefined, "resized window keeps row 18");
+  assert.equal(createdSince(resizeMark, "Text", (o) => resolved(o.props.text) === "Row 23"), undefined, "resized window keeps row 23");
+  const row24 = ops
+    .slice(scrollMark2)
+    .find((o) => o.op === "createNode" && o.type === "Row" && resolved(o.props.label) === "24");
+  assert.ok(row24, "row 24 node created at offset 960");
+  assert.ok(
+    ops.slice(resizeMark).some((o) => o.op === "removeChild" && o.child === row24.id),
+    "resized window drops row 24 node"
+  );
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
