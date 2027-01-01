@@ -3,9 +3,15 @@ import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
   UIArcActionButton,
+  UIArcAutocomplete,
   UIArcButton,
   UIArcButtonGroup,
   UIArcCheckbox,
+  UIArcCombobox,
+  UIArcListbox,
+  UIArcMultiSelect,
+  UIArcSelect,
+  UIArcTagInput,
   UIArcCheckboxGroup,
   UIArcChipGroup,
   UIArcConfirmMorph,
@@ -61,9 +67,32 @@ const HEIGHTS: Record<string, number> = {
   "file-upload": 460,
   "inline-edit": 200,
   "otp-input": 200,
+  select: 320,
+  "multi-select": 360,
+  listbox: 260,
+  combobox: 340,
+  autocomplete: 340,
+  "tag-input": 360,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
+const REGIONS = [
+  "us-east-1 (N. Virginia)",
+  "us-west-2 (Oregon)",
+  "eu-west-1 (Ireland)",
+  "ap-northeast-1 (Tokyo)",
+  "ap-southeast-1 (Singapore)",
+];
+const PEOPLE = ["Nathan", "Daniel", "Olivia", "Marcus", "Chloe", "Ava"];
+const EXPORT_FORMATS = ["PNG", "JPEG", "WebP", "SVG"];
+const ACTION_SUGGESTIONS = [
+  "deploy-prod",
+  "deploy-staging",
+  "rollback-release",
+  "scale-workers",
+  "tail-logs",
+];
+const TAG_SUGGESTIONS = ["Design", "Platform", "Security", "Performance", "Mobile", "Web"];
 const CHIP_ORDER = ["Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"];
 const UPLOAD_ITEMS = [
   { name: "design-tokens.json", size: "24 KB", status: "done", progress: 100 },
@@ -185,6 +214,59 @@ export default function AcceptStage(props: any = {}) {
   const value = signal(initialValue);
   const text = signal(initialText);
   const selected = signal(initialSelected);
+  const region = signal(
+    pick === "empty" || pick === "error"
+      ? ""
+      : pick === "selected"
+      ? REGIONS[1]
+      : REGIONS[0]
+  );
+  const reviewers = signal<string[]>(
+    pick === "empty" || pick === "error"
+      ? []
+      : pick === "many"
+      ? [PEOPLE[0], PEOPLE[1], PEOPLE[2]]
+      : [PEOPLE[0], PEOPLE[2]]
+  );
+  const exportFormat = signal(pick === "selected" ? "WebP" : "PNG");
+  const ownerName =
+    pick === "empty" || pick === "error" ? "" : pick === "selected" ? PEOPLE[2] : PEOPLE[1];
+  const owner = signal(ownerName);
+  const ownerQuery = signal(ownerName);
+  const actionValue = signal(
+    pick === "empty" || pick === "error"
+      ? ""
+      : pick === "selected"
+      ? "rollback-release"
+      : "deploy"
+  );
+  const labels = signal<string[]>(
+    pick === "empty" || pick === "error"
+      ? []
+      : pick === "many"
+      ? ["Design", "Platform", "Security", "Performance"]
+      : ["Design", "Platform"]
+  );
+  const regionField = NewField(region, (v: string) =>
+    v.trim() === "" ? "Select a region." : ""
+  );
+  const reviewersField = NewField(reviewers, (v: string[]) =>
+    v.length === 0 ? "Choose at least one reviewer." : ""
+  );
+  const ownerField = NewField(owner, (v: string) => (v.trim() === "" ? "Owner is required." : ""));
+  const actionField = NewField(actionValue, (v: string) =>
+    v.trim() === "" ? "Enter an action." : ""
+  );
+  const labelsField = NewField(labels, (v: string[]) =>
+    v.length === 0 ? "Add at least one label." : ""
+  );
+  if (pick === "error") {
+    regionField.touch();
+    reviewersField.touch();
+    ownerField.touch();
+    actionField.touch();
+    labelsField.touch();
+  }
 
   const validateSlug = (v: string): string => {
     const s = v.trim();
@@ -626,6 +708,147 @@ export default function AcceptStage(props: any = {}) {
             />
             <Text>{() => "number: " + Math.round(value.get())}</Text>
           </>
+        ) : component === "select" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Region" state={regionField}>
+                <UIArcSelect
+                  label="Region"
+                  placeholder="Select region"
+                  options={REGIONS}
+                  value={region}
+                  disabled={disabled}
+                  triggerStyle={{ w: 240 }}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcSelect
+                label="Region"
+                placeholder="Select region"
+                options={REGIONS}
+                value={region}
+                disabled={disabled}
+                triggerStyle={{ w: 240 }}
+              />
+            )}
+            <Text>{() => "Active: " + region.get()}</Text>
+          </>
+        ) : component === "multi-select" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Reviewers" state={reviewersField}>
+                <UIArcMultiSelect
+                  label="Reviewers"
+                  placeholder="Choose reviewers..."
+                  options={PEOPLE}
+                  value={reviewers}
+                  disabled={disabled}
+                  triggerStyle={{ w: 320 }}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcMultiSelect
+                label="Reviewers"
+                placeholder="Choose reviewers..."
+                options={PEOPLE}
+                value={reviewers}
+                disabled={disabled}
+                triggerStyle={{ w: 320 }}
+              />
+            )}
+            <Text>
+              {() =>
+                reviewers.get().length === 0
+                  ? "No reviewers assigned"
+                  : "Assigned: " + reviewers.get().join(", ")
+              }
+            </Text>
+          </>
+        ) : component === "listbox" ? (
+          <UIArcListbox
+            label="Export format"
+            options={pick === "empty" ? [] : EXPORT_FORMATS}
+            value={exportFormat}
+            disabled={disabled}
+            style={{ w: "fill", maxW: 300 }}
+          />
+        ) : component === "combobox" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Owner" state={ownerField}>
+                <UIArcCombobox
+                  label="Owner"
+                  placeholder="Filter team member..."
+                  options={PEOPLE}
+                  value={owner}
+                  query={ownerQuery}
+                  disabled={disabled}
+                  style={{ w: 260 }}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcCombobox
+                label="Owner"
+                placeholder="Filter team member..."
+                options={PEOPLE}
+                value={owner}
+                query={ownerQuery}
+                disabled={disabled}
+                style={{ w: 260 }}
+              />
+            )}
+            <Text>{() => "owner: " + owner.get()}</Text>
+          </>
+        ) : component === "autocomplete" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Action" state={actionField}>
+                <UIArcAutocomplete
+                  label="Action"
+                  placeholder="Type or pick an action..."
+                  suggestions={ACTION_SUGGESTIONS}
+                  value={actionValue}
+                  disabled={disabled}
+                  style={{ w: 280 }}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcAutocomplete
+                label="Action"
+                placeholder="Type or pick an action..."
+                suggestions={ACTION_SUGGESTIONS}
+                value={actionValue}
+                disabled={disabled}
+                style={{ w: 280 }}
+              />
+            )}
+            <Text>{() => "action: " + actionValue.get()}</Text>
+          </>
+        ) : component === "tag-input" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Labels" state={labelsField}>
+                <UIArcTagInput
+                  label="Labels"
+                  placeholder="Add tag and press Enter"
+                  value={labels}
+                  suggestions={TAG_SUGGESTIONS}
+                  disabled={disabled}
+                  style={{ w: 320 }}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcTagInput
+                label="Labels"
+                placeholder="Add tag and press Enter"
+                value={labels}
+                suggestions={TAG_SUGGESTIONS}
+                disabled={disabled}
+                style={{ w: 320 }}
+              />
+            )}
+            <Text>{() => "tags: " + labels.get().join(", ")}</Text>
+          </>
         ) : component === "decimal-input" ? (
           <>
             <UIArcDecimalInput
@@ -646,9 +869,3 @@ export default function AcceptStage(props: any = {}) {
     </ThemeProvider>
   );
 }
-
-
-
-
-
-

@@ -191,6 +191,48 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 				}
 			}
 			return false
+		case "select":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "Active: ") {
+					return true
+				}
+			}
+			return false
+		case "multi-select":
+			for _, s := range tt.Texts() {
+				if s == "No reviewers assigned" || strings.HasPrefix(s, "Assigned: ") {
+					return true
+				}
+			}
+			return false
+		case "listbox":
+			for _, s := range tt.Texts() {
+				if s == "Export format" {
+					return true
+				}
+			}
+			return false
+		case "combobox":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "owner: ") {
+					return true
+				}
+			}
+			return false
+		case "autocomplete":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "action: ") {
+					return true
+				}
+			}
+			return false
+		case "tag-input":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "tags: ") {
+					return true
+				}
+			}
+			return false
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -217,6 +259,14 @@ func acceptStageHeight(component string) float32 {
 		return 460
 	case "inline-edit", "otp-input":
 		return 200
+	case "select":
+		return 320
+	case "multi-select", "tag-input":
+		return 360
+	case "listbox":
+		return 260
+	case "combobox", "autocomplete":
+		return 340
 	}
 	return 160
 }
@@ -4081,6 +4131,1436 @@ func (h *acceptHarness) deepShortcutRecorder(theme string, dark bool) []deepCapt
 	return out
 }
 
+// --- Wave 4 pickers (Select/MultiSelect/Listbox/Combobox/Autocomplete/TagInput) ---
+
+// deepA11y finds a control by the first role that matches, reporting a
+// non-fatal error when none does so the rest of the frame matrix still runs.
+func deepA11y(t *testing.T, tt *ui.Tester, roles []ui.AccessRole, name string) ui.AccessInfo {
+	t.Helper()
+	for _, role := range roles {
+		if info, ok := tt.AccessByRole(role, name); ok {
+			return info
+		}
+	}
+	t.Errorf("missing accessible control roles=%v name=%q; all=%+v", roles, name, tt.AccessAll())
+	return ui.AccessInfo{}
+}
+
+func deepTryA11y(tt *ui.Tester, roles []ui.AccessRole, name string) (ui.AccessInfo, bool) {
+	for _, role := range roles {
+		if info, ok := tt.AccessByRole(role, name); ok {
+			return info, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+func deepPickerPanel(tt *ui.Tester) (ui.AccessInfo, bool) {
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleList {
+			return a, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+func deepClickInfo(t *testing.T, tt *ui.Tester, info ui.AccessInfo, what string) bool {
+	t.Helper()
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Errorf("click %s: empty bounds", what)
+		return false
+	}
+	tt.MoveTo(info.Bounds.Center())
+	tt.Frame()
+	tt.ClickAt(info.Bounds.Center())
+	return true
+}
+
+func deepClickLabel(t *testing.T, tt *ui.Tester, name string) bool {
+	t.Helper()
+	if err := tt.Click(name); err != nil {
+		t.Errorf("click %q: %v (texts=%q)", name, err, tt.Texts())
+		return false
+	}
+	tt.Frame()
+	return true
+}
+
+// deepWait polls frames for an expected state without aborting the capture
+// matrix when a component differs from the reference behavior.
+func deepWait(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, cond func() bool, what string) bool {
+	t.Helper()
+	deadline := time.Now().Add(800 * time.Millisecond)
+	for {
+		tt.Frame()
+		if cond() {
+			return true
+		}
+		if ins != nil {
+			if err := ins.Err(); err != nil {
+				t.Errorf("waiting for %s: instance error: %v", what, err)
+				return false
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("timeout waiting for %s; texts=%q", what, tt.Texts())
+			return false
+		}
+		time.Sleep(3 * time.Millisecond)
+	}
+}
+
+func deepHasText(tt *ui.Tester, want string) bool {
+	return tt.HasExactText(want)
+}
+
+func deepTextPrefix(tt *ui.Tester, prefix string) bool {
+	for _, s := range tt.Texts() {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *acceptHarness) deepSelect(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "select", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "select", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "select", theme, state)})
+	}
+	// Reference Select trigger is RolePopUpButton (ui.SelectBase); our UIArcSelect
+	// currently exposes RoleComboBox. Accept both for interaction, while the
+	// reference baseline compare reports the role difference.
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RolePopUpButton, ui.RoleComboBox}, "Region")
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select default")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable || info.Expanded {
+			t.Errorf("select default ARIA = %+v", info)
+		}
+		if info.Value != "us-east-1 (N. Virginia)" {
+			t.Errorf("select default Value = %q, want current option", info.Value)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select hover")
+		settleAccept(tt)
+		info := trigger(tt)
+		tt.MoveTo(info.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select pressed")
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("select Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select disabled")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("select disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-west-2 (Oregon)") }, "select selected")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "us-west-2 (Oregon)" {
+			t.Errorf("select selected Value = %q", info.Value)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: ") }, "select empty")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Select region" {
+			t.Errorf("select empty Value = %q, want placeholder", info.Value)
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: ") }, "select error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Select a region.") {
+			t.Errorf("select error missing field error text: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select open")
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		tt.Release(center)
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "select open panel")
+		settleAccept(tt)
+		if after := trigger(tt); !after.Expanded {
+			t.Errorf("select open trigger not expanded: %+v", after)
+		}
+		if sel, ok := tt.AccessByRole(ui.RoleListItem, "us-east-1 (N. Virginia)"); !ok || !sel.Selected {
+			t.Errorf("select open selected option = %+v ok=%v", sel, ok)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select typeahead")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "select typeahead open")
+		tt.Key(0, ui.KeyE)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "eu-west-1 (Ireland)")
+			return ok && opt.Focused
+		}, "select typeahead focus eu-west")
+		settleAccept(tt)
+		opt, ok := tt.AccessByRole(ui.RoleListItem, "eu-west-1 (Ireland)")
+		if !ok || !opt.Selected || !opt.Focused {
+			t.Errorf("select typeahead option = %+v ok=%v", opt, ok)
+		}
+		add(tt, "typeahead")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select keyboard-enter")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "select enter open")
+		tt.Key(0, ui.KeyE)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: eu-west-1 (Ireland)") }, "select enter value")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Expanded {
+			t.Errorf("select enter should close panel: %+v", info)
+		}
+		if info.Value != "eu-west-1 (Ireland)" {
+			t.Errorf("select enter Value = %q", info.Value)
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("select enter panel still present")
+		}
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select open motion")
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+			tt.Release(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("select open still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); !ok {
+			t.Errorf("select open motion panel missing at end")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active: us-east-1 (N. Virginia)") }, "select select motion")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "select motion open")
+		tt.Key(0, ui.KeyE)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "eu-west-1 (Ireland)")
+			return ok && opt.Focused
+		}, "select motion eu-west")
+		settleAccept(tt)
+		runAcceptMotion(tt, "select", func() {
+			tt.Key(0, ui.KeyEnter)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("select select motion still animating at 1200ms")
+		}
+		if !deepHasText(tt, "Active: eu-west-1 (Ireland)") {
+			t.Errorf("select select motion final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepMultiSelect(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "multi-select", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "multi-select", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "multi-select", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RolePopUpButton, ui.RoleComboBox}, "Reviewers")
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi default")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable || info.Expanded || info.Value != "Nathan, Olivia" {
+			t.Errorf("multi default ARIA = %+v", info)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); !ok {
+			t.Errorf("multi default missing Clear selection")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No reviewers assigned") }, "multi empty")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Value != "Choose reviewers..." {
+			t.Errorf("multi empty Value = %q, want placeholder", info.Value)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear selection"); ok {
+			t.Errorf("multi empty should hide Clear selection")
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "many"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Daniel, Olivia") }, "multi many")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Nathan, Daniel, Olivia" {
+			t.Errorf("multi many Value = %q", info.Value)
+		}
+		if !deepHasText(tt, "+1") {
+			t.Errorf("multi many missing +1 overflow pill; texts=%q", tt.Texts())
+		}
+		add(tt, "many")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi hover")
+		settleAccept(tt)
+		tt.MoveTo(trigger(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi pressed")
+		settleAccept(tt)
+		info := trigger(tt)
+		center := info.Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("multi Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi disabled")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("multi disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No reviewers assigned") }, "multi error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Choose at least one reviewer.") {
+			t.Errorf("multi error missing field error text: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi open")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		tt.Release(center)
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "multi open panel")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Expanded {
+			t.Errorf("multi open trigger not expanded: %+v", info)
+		}
+		for _, name := range []string{"Nathan", "Daniel", "Olivia", "Marcus", "Chloe", "Ava"} {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, name); !ok {
+				t.Errorf("multi open missing option %q", name)
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi keyboard-toggle")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "multi down open")
+		tt.Key(0, ui.KeyDown)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "Daniel")
+			return ok && opt.Focused
+		}, "multi down focus Daniel")
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "Daniel")
+			return ok && opt.Selected
+		}, "multi keyboard toggle")
+		settleAccept(tt)
+		if opt, ok := tt.AccessByRole(ui.RoleListItem, "Daniel"); !ok || !opt.Selected {
+			t.Errorf("multi keyboard toggle option Daniel = %+v ok=%v", opt, ok)
+		}
+		if !deepHasText(tt, "Assigned: Nathan, Daniel, Olivia") {
+			t.Errorf("multi keyboard-toggle value order texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-toggle")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi removed")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Remove Olivia")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan") }, "multi removed text")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Nathan" {
+			t.Errorf("multi removed Value = %q", info.Value)
+		}
+		if deepHasText(tt, "Remove Olivia") {
+			t.Errorf("multi removed still shows Olivia chip")
+		}
+		add(tt, "removed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi cleared")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Clear selection")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No reviewers assigned") }, "multi cleared text")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Choose reviewers..." {
+			t.Errorf("multi cleared Value = %q", info.Value)
+		}
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi open motion")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+			tt.Release(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("multi open still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); !ok {
+			t.Errorf("multi open motion panel missing at end")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Assigned: Nathan, Olivia") }, "multi toggle motion")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		tt.Release(center)
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "multi toggle open")
+		settleAccept(tt)
+		opt, ok := tt.AccessByRole(ui.RoleListItem, "Daniel")
+		var optCenter ui.Point
+		if ok {
+			optCenter = opt.Bounds.Center()
+		} else {
+			t.Errorf("multi toggle missing Daniel option")
+		}
+		runAcceptMotion(tt, "toggle", func() {
+			if ok {
+				tt.MoveTo(optCenter)
+				tt.Frame()
+				tt.ClickAt(optCenter)
+			}
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("multi toggle still animating at 1200ms")
+		}
+		if !deepHasText(tt, "Assigned: Nathan, Daniel, Olivia") {
+			t.Errorf("multi toggle final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepListbox(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "listbox", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "listbox", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "listbox", theme, state)})
+	}
+	list := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleList}, "Export format")
+	}
+	option := func(tt *ui.Tester, name string) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, name)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox default")
+		settleAccept(tt)
+		if info := list(tt); !info.Focusable || info.Role != ui.RoleList {
+			t.Errorf("listbox default ARIA = %+v", info)
+		}
+		if opt := option(tt, "PNG"); !opt.Selected || opt.Focusable {
+			t.Errorf("listbox default PNG = %+v", opt)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox hover")
+		settleAccept(tt)
+		tt.MoveTo(option(tt, "JPEG").Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox pressed")
+		settleAccept(tt)
+		center := option(tt, "JPEG").Bounds.Center()
+		tt.MoveTo(center)
+		tt.Frame()
+		tt.Press(center, 0)
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("listbox Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox disabled")
+		settleAccept(tt)
+		if opt := option(tt, "JPEG"); !opt.Disabled {
+			t.Errorf("listbox disabled option JPEG = %+v", opt)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox selected")
+		settleAccept(tt)
+		if opt := option(tt, "WebP"); !opt.Selected {
+			t.Errorf("listbox selected WebP = %+v", opt)
+		}
+		if opt := option(tt, "PNG"); opt.Selected {
+			t.Errorf("listbox selected PNG still selected = %+v", opt)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox empty")
+		settleAccept(tt)
+		if info := list(tt); info.Bounds.H <= 0 {
+			t.Errorf("listbox empty container collapsed: %+v", info)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleListItem, "PNG"); ok {
+			t.Errorf("listbox empty still has PNG option")
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox keyboard-enter")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "JPEG")
+			return ok && opt.Focused
+		}, "listbox down focus JPEG")
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "JPEG")
+			return ok && opt.Selected
+		}, "listbox enter select JPEG")
+		settleAccept(tt)
+		if opt := option(tt, "JPEG"); !opt.Selected {
+			t.Errorf("listbox keyboard-enter JPEG = %+v", opt)
+		}
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox typeahead")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyS)
+		deepWait(t, tt, ins, func() bool {
+			opt, ok := tt.AccessByRole(ui.RoleListItem, "SVG")
+			return ok && opt.Focused
+		}, "listbox typeahead SVG")
+		settleAccept(tt)
+		if opt := option(tt, "SVG"); !opt.Focused {
+			t.Errorf("listbox typeahead SVG = %+v", opt)
+		}
+		add(tt, "keyboard-typeahead")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Export format") }, "listbox select motion")
+		settleAccept(tt)
+		jp := option(tt, "JPEG")
+		center := jp.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("listbox select still animating at 1200ms")
+		}
+		if opt := option(tt, "JPEG"); !opt.Selected {
+			t.Errorf("listbox select motion JPEG = %+v", opt)
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCombobox(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "combobox", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "combobox", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "combobox", theme, state)})
+	}
+	editor := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleComboBox, ui.RoleTextField}, "Owner")
+	}
+	shellHover := ui.Point{X: 29, Y: 46}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox default")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Disabled || !info.Focusable || info.Value != "Daniel" || info.Expanded {
+			t.Errorf("combobox default ARIA = %+v", info)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); !ok {
+			t.Errorf("combobox default missing Clear")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox hover")
+		settleAccept(tt)
+		tt.MoveTo(shellHover)
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := editor(tt); !info.Focused {
+			t.Errorf("combobox Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		if info := editor(tt); info.Expanded {
+			t.Errorf("combobox Tab focus opens panel; reference stays closed: %+v", info)
+		}
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox disabled")
+		settleAccept(tt)
+		if info := editor(tt); !info.Disabled {
+			t.Errorf("combobox disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: ") }, "combobox empty")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "" {
+			t.Errorf("combobox empty Value = %q", info.Value)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); ok {
+			t.Errorf("combobox empty should hide Clear")
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Olivia") }, "combobox selected")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "Olivia" {
+			t.Errorf("combobox selected Value = %q", info.Value)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: ") }, "combobox error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Owner is required.") {
+			t.Errorf("combobox error missing field error text: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox open")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Toggle options")
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "combobox open panel")
+		settleAccept(tt)
+		for _, name := range []string{"Nathan", "Daniel", "Olivia", "Marcus", "Chloe", "Ava"} {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, name); !ok {
+				t.Errorf("combobox open missing option %q", name)
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox filtered")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("ol")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "ol" {
+				return false
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "Olivia"); ok {
+				return true
+			}
+			return tt.HasExactText("No matches")
+		}, "combobox typed ol")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "ol" {
+			t.Errorf("combobox filtered Value = %q", info.Value)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleListItem, "Olivia"); !ok {
+			t.Errorf("combobox filtered missing Olivia option; texts=%q", tt.Texts())
+		}
+		if !deepHasText(tt, "owner: Daniel") {
+			t.Errorf("combobox filtered changed committed value; texts=%q", tt.Texts())
+		}
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox enter")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("ol")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "ol" {
+				return false
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "Olivia"); ok {
+				return true
+			}
+			return tt.HasExactText("No matches")
+		}, "combobox enter typed ol")
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Olivia") }, "combobox enter value")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Value != "Olivia" || info.Expanded {
+			t.Errorf("combobox keyboard-enter ARIA = %+v", info)
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("combobox keyboard-enter panel still present")
+		}
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox open motion")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Toggle options")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("combobox open still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); !ok {
+			t.Errorf("combobox open motion panel missing at end")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "owner: Daniel") }, "combobox close motion")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Toggle options")
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "combobox close open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("combobox close still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("combobox close panel still present; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepAutocomplete(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "autocomplete", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "autocomplete", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "autocomplete", theme, state)})
+	}
+	editor := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleComboBox, ui.RoleTextField}, "Action")
+	}
+	shellHover := ui.Point{X: 29, Y: 46}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete default")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Disabled || !info.Focusable || info.Value != "deploy" || info.Expanded {
+			t.Errorf("autocomplete default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: ") }, "autocomplete empty")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "" {
+			t.Errorf("autocomplete empty Value = %q", info.Value)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Clear"); ok {
+			t.Errorf("autocomplete empty should hide Clear")
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: rollback-release") }, "autocomplete selected")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "rollback-release" {
+			t.Errorf("autocomplete selected Value = %q", info.Value)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete hover")
+		settleAccept(tt)
+		tt.MoveTo(shellHover)
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := editor(tt); !info.Focused {
+			t.Errorf("autocomplete Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		if info := editor(tt); info.Expanded {
+			t.Errorf("autocomplete Tab focus opens panel; reference stays closed: %+v", info)
+		}
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete disabled")
+		settleAccept(tt)
+		if info := editor(tt); !info.Disabled {
+			t.Errorf("autocomplete disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: ") }, "autocomplete error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Enter an action.") {
+			t.Errorf("autocomplete error missing field error text: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: ") }, "autocomplete open")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Toggle options")
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "autocomplete open panel")
+		settleAccept(tt)
+		for _, name := range []string{"deploy-prod", "deploy-staging", "rollback-release", "scale-workers", "tail-logs"} {
+			if _, ok := tt.AccessByRole(ui.RoleListItem, name); !ok {
+				t.Errorf("autocomplete open missing option %q", name)
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete filtered")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("-p")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "-p" {
+				return false
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "deploy-prod"); ok {
+				return true
+			}
+			return tt.HasExactText("No matches")
+		}, "autocomplete typed -p")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "-p" {
+			t.Errorf("autocomplete filtered Value = %q", info.Value)
+		}
+		if opt, ok := tt.AccessByRole(ui.RoleListItem, "deploy-prod"); !ok || !opt.Selected {
+			t.Errorf("autocomplete filtered deploy-prod = %+v ok=%v", opt, ok)
+		}
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy") }, "autocomplete enter")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Type("-p")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "-p" {
+				return false
+			}
+			if _, ok := tt.AccessByRole(ui.RoleListItem, "deploy-prod"); ok {
+				return true
+			}
+			return tt.HasExactText("No matches")
+		}, "autocomplete enter typed -p")
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: deploy-prod") }, "autocomplete enter value")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Value != "deploy-prod" || info.Expanded {
+			t.Errorf("autocomplete keyboard-enter ARIA = %+v", info)
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("autocomplete keyboard-enter panel still present")
+		}
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: ") }, "autocomplete open motion")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Toggle options")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("autocomplete open still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); !ok {
+			t.Errorf("autocomplete open motion panel missing at end")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "action: ") }, "autocomplete close motion")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Toggle options")
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepPickerPanel(tt)
+			return ok
+		}, "autocomplete close open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("autocomplete close still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("autocomplete close panel still present; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTagInput(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tag-input", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "tag-input", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tag-input", theme, state)})
+	}
+	editor := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleComboBox, ui.RoleTextField}, "Labels")
+	}
+	shellHover := ui.Point{X: 324, Y: 45}
+	focusEditor := func(tt *ui.Tester) ui.Point {
+		center := editor(tt).Bounds.Center()
+		if center.X != 0 || center.Y != 0 {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			tt.Frame()
+		}
+		return center
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag default")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Disabled || !info.Focusable || info.Role != ui.RoleComboBox || info.Value != "" {
+			t.Errorf("tag-input default editor ARIA = %+v (reference RoleComboBox with suggestions)", info)
+		}
+		for _, name := range []string{"Remove Design", "Remove Platform"} {
+			if btn, ok := tt.AccessByRole(ui.RoleButton, name); !ok || btn.Focusable {
+				t.Errorf("tag-input remove %q = %+v ok=%v (reference KeepFocus non-tabbable)", name, btn, ok)
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: ") }, "tag empty")
+		settleAccept(tt)
+		if info := editor(tt); info.Value != "" {
+			t.Errorf("tag-input empty editor = %+v", info)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Design"); ok {
+			t.Errorf("tag-input empty still shows Remove Design")
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "many"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform, Security, Performance") }, "tag many")
+		settleAccept(tt)
+		add(tt, "many")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag hover")
+		settleAccept(tt)
+		tt.MoveTo(shellHover)
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := editor(tt); !info.Focused {
+			t.Errorf("tag-input Tab focus did not reach editor: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag disabled")
+		settleAccept(tt)
+		if info := editor(tt); !info.Disabled {
+			t.Errorf("tag-input disabled editor = %+v", info)
+		}
+		if btn, ok := tt.AccessByRole(ui.RoleButton, "Remove Design"); !ok || !btn.Disabled {
+			t.Errorf("tag-input disabled remove = %+v ok=%v", btn, ok)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: ") }, "tag error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Add at least one label.") {
+			t.Errorf("tag-input error missing field error text: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag suggestions")
+		settleAccept(tt)
+		focusEditor(tt)
+		tt.Type("S")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "S" {
+				return false
+			}
+			_, ok := tt.AccessByRole(ui.RoleListItem, "Security")
+			return ok
+		}, "tag typed S")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Value != "S" || !info.Expanded {
+			t.Errorf("tag-input suggestions editor = %+v", info)
+		}
+		if opt, ok := tt.AccessByRole(ui.RoleListItem, "Security"); !ok || !opt.Focused {
+			t.Errorf("tag-input suggestions Security = %+v ok=%v", opt, ok)
+		}
+		add(tt, "suggestions")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag keyboard-add")
+		settleAccept(tt)
+		focusEditor(tt)
+		tt.Type("S")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "S" {
+				return false
+			}
+			_, ok := tt.AccessByRole(ui.RoleListItem, "Security")
+			return ok
+		}, "tag add typed S")
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform, Security") }, "tag add Security")
+		settleAccept(tt)
+		info := editor(tt)
+		if info.Value != "" || info.Expanded {
+			t.Errorf("tag-input keyboard-add editor = %+v", info)
+		}
+		if _, ok := deepPickerPanel(tt); ok {
+			t.Errorf("tag-input keyboard-add panel still present")
+		}
+		add(tt, "keyboard-add")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag backspace")
+		settleAccept(tt)
+		focusEditor(tt)
+		tt.Key(0, ui.KeyBackspace)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design") }, "tag backspace removed Platform")
+		settleAccept(tt)
+		if !deepHasText(tt, "tags: Design") {
+			t.Errorf("tag-input keyboard-backspace texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-backspace")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag removed")
+		settleAccept(tt)
+		deepClickLabel(t, tt, "Remove Design")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Platform") }, "tag removed Design")
+		settleAccept(tt)
+		if !deepHasText(tt, "tags: Platform") {
+			t.Errorf("tag-input removed texts = %q", tt.Texts())
+		}
+		add(tt, "removed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag open motion")
+		settleAccept(tt)
+		center := editor(tt).Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			if center.X != 0 || center.Y != 0 {
+				tt.MoveTo(center)
+				tt.Frame()
+				tt.ClickAt(center)
+				tt.Frame()
+			}
+			tt.Type("S")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tag-input open still animating at 1200ms")
+		}
+		if _, ok := deepPickerPanel(tt); !ok {
+			t.Errorf("tag-input open motion panel missing at end")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag add motion")
+		settleAccept(tt)
+		focusEditor(tt)
+		tt.Type("S")
+		deepWait(t, tt, ins, func() bool {
+			if editor(tt).Value != "S" {
+				return false
+			}
+			_, ok := tt.AccessByRole(ui.RoleListItem, "Security")
+			return ok
+		}, "tag add motion typed S")
+		settleAccept(tt)
+		runAcceptMotion(tt, "add", func() {
+			tt.Key(0, ui.KeyEnter)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tag-input add still animating at 1200ms")
+		}
+		if !deepHasText(tt, "tags: Design, Platform, Security") {
+			t.Errorf("tag-input add motion final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "tags: Design, Platform") }, "tag remove motion")
+		settleAccept(tt)
+		rm := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Remove Design")
+		center := rm.Bounds.Center()
+		runAcceptMotion(tt, "remove", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tag-input remove still animating at 1200ms")
+		}
+		if !deepHasText(tt, "tags: Platform") {
+			t.Errorf("tag-input remove motion final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -4088,6 +5568,7 @@ var deepSupportedComponents = []string{
 	"chip-group", "tabs", "link", "button-group", "action-button", "confirm-morph",
 	"scrub-input", "rating", "form-and-field", "bound-form", "file-dropzone",
 	"file-upload", "inline-edit", "otp-input", "shortcut-recorder",
+	"select", "multi-select", "listbox", "combobox", "autocomplete", "tag-input",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -4194,6 +5675,18 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepOTPInput(theme, dark)
 			case "shortcut-recorder":
 				themeCaptures = h.deepShortcutRecorder(theme, dark)
+			case "select":
+				themeCaptures = h.deepSelect(theme, dark)
+			case "multi-select":
+				themeCaptures = h.deepMultiSelect(theme, dark)
+			case "listbox":
+				themeCaptures = h.deepListbox(theme, dark)
+			case "combobox":
+				themeCaptures = h.deepCombobox(theme, dark)
+			case "autocomplete":
+				themeCaptures = h.deepAutocomplete(theme, dark)
+			case "tag-input":
+				themeCaptures = h.deepTagInput(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -4370,6 +5863,43 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "empty"}, {"default", "hover"}, {"default", "focus-visible"},
 				{"default", "recording"}, {"default", "disabled"}, {"empty", "recording"},
 			},
+			"select": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "empty"},
+				{"default", "error"}, {"default", "open"}, {"open", "typeahead"},
+				{"typeahead", "keyboard-enter"},
+			},
+			"multi-select": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "empty"}, {"default", "many"},
+				{"default", "error"}, {"default", "open"}, {"open", "keyboard-toggle"},
+				{"default", "removed"}, {"default", "cleared"}, {"keyboard-toggle", "many"},
+			},
+			"listbox": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "selected"}, {"default", "empty"}, {"default", "keyboard-enter"},
+				{"default", "keyboard-typeahead"}, {"selected", "keyboard-enter"},
+				{"keyboard-enter", "keyboard-typeahead"},
+			},
+			"combobox": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "empty"}, {"default", "selected"}, {"default", "error"},
+				{"default", "open"}, {"default", "filtered"}, {"default", "keyboard-enter"},
+				{"filtered", "keyboard-enter"}, {"open", "keyboard-enter"},
+			},
+			"autocomplete": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "empty"}, {"default", "selected"}, {"default", "error"},
+				{"default", "open"}, {"default", "filtered"}, {"default", "keyboard-enter"},
+				{"filtered", "keyboard-enter"}, {"open", "keyboard-enter"},
+			},
+			"tag-input": {
+				{"default", "hover"}, {"default", "focus-visible"}, {"default", "disabled"},
+				{"default", "empty"}, {"default", "many"}, {"default", "error"},
+				{"default", "suggestions"}, {"default", "keyboard-add"},
+				{"default", "keyboard-backspace"}, {"default", "removed"},
+				{"keyboard-backspace", "removed"}, {"suggestions", "keyboard-add"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
@@ -4407,6 +5937,12 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"inline-edit":       {{prefix: "edit", animate: false}},
 			"otp-input":         {{prefix: "focus", animate: false}},
 			"shortcut-recorder": {{prefix: "record", animate: false}},
+			"select":            {{prefix: "open", animate: true}, {prefix: "select", animate: true}},
+			"multi-select":      {{prefix: "open", animate: true}, {prefix: "toggle", animate: true}},
+			"listbox":           {{prefix: "select", animate: true}},
+			"combobox":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"autocomplete":      {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tag-input":         {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
