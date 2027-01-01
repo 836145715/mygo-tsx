@@ -13,12 +13,19 @@ import {
   UIArcCombobox,
   UIArcDatePicker,
   UIArcDateRangePicker,
+  UIArcDataTable,
+  UIArcFilterToolbar,
+  UIArcFilterableCollection,
   UIArcListbox,
   UIArcMultiSelect,
   UIArcRangeCalendar,
+  UIArcReorderableList,
   UIArcSelect,
   UIArcTagInput,
   UIArcTimePicker,
+  UIArcTreeTable,
+  UIArcTreeView,
+  UIArcVirtualList,
   UIArcCheckboxGroup,
   UIArcChipGroup,
   UIArcConfirmMorph,
@@ -87,6 +94,13 @@ const HEIGHTS: Record<string, number> = {
   "time-picker": 180,
   "color-picker": 500,
   "color-well": 520,
+  "tree-table": 480,
+  "data-table": 340,
+  "virtual-list": 340,
+  "tree-view": 280,
+  "reorderable-list": 360,
+  "filter-toolbar": 320,
+  "filterable-collection": 320,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -141,6 +155,130 @@ const UPLOAD_ITEMS = [
   { name: "design-tokens.json", size: "24 KB", status: "done", progress: 100 },
   { name: "bundle-darwin-arm64.tar.gz", size: "8.0 MB", status: "uploading", progress: 62 },
   { name: "oversized-video.mov", size: "90 MB", status: "error", error: "Exceeds 50 MB limit.", progress: 0 },
+];
+
+const SPEND_TREE: any[] = [
+  {
+    id: "platform",
+    name: "Platform",
+    owner: "Nathan",
+    resources: 48,
+    monthly: 4450,
+    children: [
+      {
+        id: "api-gateway",
+        name: "API gateway",
+        owner: "Daniel",
+        resources: 16,
+        monthly: 2150,
+        children: [
+          { id: "api-prod", name: "api-prod", owner: "Daniel", resources: 12, monthly: 1840 },
+          { id: "api-staging", name: "api-staging", owner: "Daniel", resources: 4, monthly: 310 },
+        ],
+      },
+      { id: "auth", name: "Auth service", owner: "Olivia", resources: 8, monthly: 1180 },
+      { id: "runners", name: "Build runners", owner: "Marcus", resources: 24, monthly: 1120 },
+    ],
+  },
+  {
+    id: "data",
+    name: "Data",
+    owner: "Chloe",
+    resources: 21,
+    monthly: 4150,
+    children: [
+      { id: "warehouse", name: "warehouse-pg", owner: "Chloe", resources: 21, monthly: 4150 },
+    ],
+  },
+];
+
+const DATA_TABLE_ROWS = [
+  { id: 1, name: "Zoe", team: "Design" },
+  { id: 2, name: "Ann", team: "Platform" },
+  { id: 3, name: "Amy", team: "Security" },
+  { id: 4, name: "Mia", team: "Design" },
+  { id: 5, name: "Leo", team: "Platform" },
+  { id: 6, name: "Ivy", team: "Security" },
+];
+
+const DATA_TABLE_COLUMNS: any[] = [
+  {
+    id: "Name",
+    header: "Name",
+    key: "name",
+    sortable: true,
+    minWidth: 120,
+    render: (value: unknown) => <Text style={{ noWrap: true, fontSize: 14 }}>{String(value ?? "")}</Text>,
+  },
+  {
+    id: "Team",
+    header: "Team",
+    key: "team",
+    width: 90,
+    sortable: false,
+    render: (value: unknown) => <Text style={{ noWrap: true, fontSize: 14 }}>{String(value ?? "")}</Text>,
+  },
+  {
+    id: "ID",
+    header: "ID",
+    key: "id",
+    width: 70,
+    align: "end",
+    sortable: true,
+    render: (value: unknown) => (
+      <Text style={{ noWrap: true, fontSize: 14, fontFeatures: "tnum" }}>{String(value ?? "")}</Text>
+    ),
+  },
+];
+
+const VIRTUAL_LIST_ITEMS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+const TREE_VIEW_ITEMS: any[] = [
+  {
+    id: "src",
+    label: "src",
+    children: [
+      {
+        id: "components",
+        label: "components",
+        children: [{ id: "table.go", label: "table.go" }],
+      },
+      { id: "main.go", label: "main.go" },
+    ],
+  },
+];
+
+const REORDERABLE_ITEMS: any[] = [
+  { id: "Draft specification", label: "Draft specification" },
+  { id: "Review tokens", label: "Review tokens" },
+  { id: "Ship release", label: "Ship release" },
+];
+
+const FILTER_TOOLBAR_FIELDS = [
+  {
+    id: "status",
+    label: "Status",
+    options: [
+      { value: "Active", hint: "8" },
+      { value: "Paused", hint: "4" },
+      { value: "Archived" },
+    ],
+  },
+  {
+    id: "region",
+    label: "Region",
+    options: [{ value: "us-east-1" }, { value: "eu-west-1" }],
+  },
+];
+
+const FILTERABLE_ITEMS = [
+  "TreeTable",
+  "DataTable",
+  "FilterToolbar",
+  "CommandPalette",
+  "ToastStack",
+  "ScrollArea",
+  "TitleBar",
 ];
 
 export default function AcceptStage(props: any = {}) {
@@ -314,6 +452,83 @@ export default function AcceptStage(props: any = {}) {
   const brandColor = signal(pick === "selected" ? "#7747ff" : "#3b82f6");
   const statusColor = signal(pick === "selected" ? "#7747ff" : "#10b981");
   const highlightColor = signal("#7747ff");
+  const treeExpanded = signal<string[]>(["platform", "api-gateway"]);
+  const treeSelected = signal<string[]>(pick === "selected" ? ["api-prod"] : []);
+  const treeSort = signal<any>({ column: "", descending: false });
+  const dataSort = signal<any>(null);
+  const dataSelected = signal<string[]>(pick === "selected" ? ["1"] : []);
+  const dataRows = () =>
+    pick === "empty"
+      ? []
+      : pick === "filtered"
+      ? DATA_TABLE_ROWS.filter((row) => row.name.startsWith("A"))
+      : DATA_TABLE_ROWS;
+  const virtualSelected = signal<number>(pick === "selected" ? 3 : 1);
+  const virtualOffset = signal<number>(0);
+  const virtualRowLabel = (idx: number) => "Deployment #" + String(idx).padStart(5, "0");
+  const treeViewExpanded = signal<string[]>(pick === "collapsed" ? ["src"] : ["src", "components"]);
+  const treeViewSelected = signal<string>(pick === "selected" ? "components" : "src");
+  const reorderOrder = signal<string[]>(REORDERABLE_ITEMS.map((item) => String(item.id)));
+  const reorderSelected = signal<string>(pick === "selected" ? "Ship release" : "Review tokens");
+  const filterQuery = signal<string>("");
+  const filterChips = signal<any[]>(
+    pick === "empty" ? [] : [{ id: "status", label: "Status", value: "Active" }]
+  );
+  const filterableQuery = signal<string>(
+    pick === "empty" ? "zzz" : pick === "filtered" ? "Table" : ""
+  );
+  const filterableSelected = signal<string>(pick === "selected" ? "DataTable" : "TreeTable");
+  const treeTableColumns: any[] = [
+    {
+      id: "name",
+      title: "Name",
+      minWidth: 140,
+      sortable: true,
+      compare: (a: any, b: any) => a.name.localeCompare(b.name),
+      render: (node: any, depth: number) => (
+        <Text
+          style={(): any => ({
+            fg: t().foreground,
+            fontSize: 14,
+            fontWeight: depth === 0 ? 500 : 400,
+            noWrap: true,
+          })}
+        >
+          {node.name}
+        </Text>
+      ),
+    },
+    {
+      id: "owner",
+      title: "Owner",
+      width: 90,
+      render: (node: any) => (
+        <Text style={(): any => ({ fg: t().textSecondary, fontSize: 14, noWrap: true })}>
+          {node.owner}
+        </Text>
+      ),
+    },
+    {
+      id: "monthly",
+      title: "Monthly",
+      width: 90,
+      align: "end",
+      sortable: true,
+      compare: (a: any, b: any) => a.monthly - b.monthly,
+      render: (node: any) => (
+        <Text
+          style={(): any => ({
+            fg: t().textSecondary,
+            fontSize: 14,
+            fontFeatures: "tnum",
+            noWrap: true,
+          })}
+        >
+          {"$" + node.monthly}
+        </Text>
+      ),
+    },
+  ];
   const regionField = NewField(region, (v: string) =>
     v.trim() === "" ? "Select a region." : ""
   );
@@ -1033,6 +1248,160 @@ export default function AcceptStage(props: any = {}) {
             </Row>
             <Text>
               {() => "color-well: " + statusColor.get() + " / " + highlightColor.get()}
+            </Text>
+          </>
+        ) : component === "tree-table" ? (
+          <UIArcTreeTable
+            label="Service spend"
+            items={() => (pick === "empty" ? [] : SPEND_TREE)}
+            columns={treeTableColumns}
+            selectable
+            expanded={treeExpanded}
+            selected={treeSelected}
+            sort={treeSort}
+            showFooter
+            rowLabel={(node: any) => node.name}
+            summary={(keys: string[]) =>
+              keys.length === 0
+                ? "Select rows to total their spend"
+                : keys.length + " selected"
+            }
+            emptyLabel="No services"
+            style={{ h: 360 }}
+            disabled={disabled}
+          />
+        ) : component === "data-table" ? (
+          <UIArcDataTable
+            label="Records"
+            columns={DATA_TABLE_COLUMNS}
+            rows={dataRows}
+            rowKey={(row: any) => row.id}
+            selectionMode="single"
+            selected={dataSelected}
+            onSelectionChange={(keys: string[]) => dataSelected.set(keys)}
+            sort={dataSort}
+            onSortChange={(next: any) => dataSort.set(next)}
+            rowHeight={48}
+            headerHeight={40}
+            viewportHeight={200}
+            showDividers
+            emptyLabel="No matching records"
+            style={{ h: 240 }}
+            disabled={disabled}
+          />
+        ) : component === "virtual-list" ? (
+          <>
+            <UIArcVirtualList
+              label="Virtual rows"
+              items={VIRTUAL_LIST_ITEMS}
+              itemHeight={40}
+              viewportHeight={240}
+              overscan={2}
+              scrollOffset={virtualOffset}
+              onScrollOffsetChange={(v: number) => virtualOffset.set(v)}
+              rowLabel={(idx: number) => virtualRowLabel(idx)}
+              onRowClick={(idx: number) => virtualSelected.set(idx)}
+              rowStyle={(idx: number) => (): any => ({
+                bg: virtualSelected.get() === idx ? t().surfaceMuted : "#00000000",
+                hover: { bg: t().surfaceMuted },
+              })}
+              renderItem={(idx: number) => (
+                <Text
+                  style={(): any => ({
+                    fg: t().foreground,
+                    fontSize: 14,
+                    fontFeatures: "tnum",
+                    noWrap: true,
+                  })}
+                >
+                  {virtualRowLabel(idx)}
+                </Text>
+              )}
+              showDividers
+              style={{ w: "fill" }}
+              disabled={disabled}
+            />
+            <Text>{() => "selected: " + virtualRowLabel(virtualSelected.get())}</Text>
+          </>
+        ) : component === "tree-view" ? (
+          <UIArcTreeView
+            label="Repository tree"
+            items={TREE_VIEW_ITEMS}
+            expanded={treeViewExpanded}
+            selected={treeViewSelected}
+            onSelectionChange={(id: string) => treeViewSelected.set(id)}
+            style={{ w: "fill", h: 180 }}
+            disabled={disabled}
+          />
+        ) : component === "reorderable-list" ? (
+          <>
+            <UIArcReorderableList
+              label="Priority queue"
+              items={REORDERABLE_ITEMS}
+              order={reorderOrder}
+              selected={reorderSelected}
+              onSelectedChange={(id: string) => reorderSelected.set(id)}
+              showPosition
+              style={{ w: "fill", h: 248 }}
+              disabled={disabled}
+            />
+            <Text>
+              {() =>
+                "order: " +
+                reorderOrder.get().join(" > ") +
+                "; selected: " +
+                reorderSelected.get()
+              }
+            </Text>
+          </>
+        ) : component === "filter-toolbar" ? (
+          <>
+            <UIArcFilterToolbar
+              label="Service filters"
+              query={filterQuery}
+              filters={filterChips}
+              fields={FILTER_TOOLBAR_FIELDS}
+              search={{ label: "Filter services", placeholder: "Filter services" }}
+              resultCount={() => filterChips.get().length + " filter(s) active"}
+              emptyText="No filters applied"
+              style={{ w: "fill" }}
+              disabled={disabled}
+            />
+            <Text>
+              {() =>
+                "filter-toolbar: q=" +
+                (filterQuery.get() || "-") +
+                " filters=" +
+                (filterChips.get().length
+                  ? filterChips
+                      .get()
+                      .map((f: any) => f.id)
+                      .join(",")
+                  : "none")
+              }
+            </Text>
+          </>
+        ) : component === "filterable-collection" ? (
+          <>
+            <UIArcFilterableCollection
+              items={FILTERABLE_ITEMS}
+              selected={filterableSelected}
+              onSelectionChange={(key: string) => filterableSelected.set(key)}
+              query={filterableQuery}
+              search={{ label: "Search components", placeholder: "Filter list..." }}
+              listLabel="Components"
+              listHeight={160}
+              emptyLabel="No matching component"
+              style={{ w: "fill" }}
+              disabled={disabled}
+            />
+            <Text>
+              {() =>
+                "filterable: q=" +
+                (filterableQuery.get() || "-") +
+                " selected=" +
+                (filterableSelected.get() || "none")
+              }
             </Text>
           </>
         ) : component === "decimal-input" ? (
