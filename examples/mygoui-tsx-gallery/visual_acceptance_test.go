@@ -282,6 +282,40 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 				}
 			}
 			return false
+		case "tree-table":
+			return deepHasText(tt, "Service spend")
+		case "data-table":
+			return deepHasText(tt, "Records")
+		case "virtual-list":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "selected: ") {
+					return true
+				}
+			}
+			return false
+		case "tree-view":
+			return deepHasText(tt, "Repository tree")
+		case "reorderable-list":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "order: ") {
+					return true
+				}
+			}
+			return false
+		case "filter-toolbar":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "filter-toolbar: ") {
+					return true
+				}
+			}
+			return false
+		case "filterable-collection":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "filterable: ") {
+					return true
+				}
+			}
+			return false
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -328,6 +362,20 @@ func acceptStageHeight(component string) float32 {
 		return 500
 	case "color-well":
 		return 520
+	case "tree-table":
+		return 480
+	case "data-table":
+		return 340
+	case "virtual-list":
+		return 340
+	case "tree-view":
+		return 280
+	case "reorderable-list":
+		return 360
+	case "filter-toolbar":
+		return 320
+	case "filterable-collection":
+		return 320
 	}
 	return 160
 }
@@ -6871,6 +6919,1045 @@ func (h *acceptHarness) deepColorWell(theme string, dark bool) []deepCapture {
 	return out
 }
 
+// --- Wave 4 UIArc Tables & Lists deep fixtures ---
+
+func deepTLFocus(t *testing.T, tt *ui.Tester, name string) bool {
+	t.Helper()
+	if err := tt.Focus(name); err != nil {
+		t.Errorf("focus %q failed: %v", name, err)
+		return false
+	}
+	tt.Frame()
+	return true
+}
+
+func deepTLPoint(tt *ui.Tester, role ui.AccessRole, name string) (ui.Point, bool) {
+	if info, ok := deepTryA11y(tt, []ui.AccessRole{role}, name); ok && info.Bounds.W > 0 && info.Bounds.H > 0 {
+		return info.Bounds.Center(), true
+	}
+	return ui.Point{}, false
+}
+
+func deepTLStatus(tt *ui.Tester, want string, prefix bool) bool {
+	for _, s := range tt.Texts() {
+		if (prefix && strings.HasPrefix(s, want)) || (!prefix && s == want) {
+			return true
+		}
+	}
+	return false
+}
+
+func deepTLRowOrderTop(tt *ui.Tester, top string, other string) bool {
+	a, okA := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, top)
+	b, okB := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, other)
+	return okA && okB && a.Bounds.W > 0 && b.Bounds.W > 0 && a.Bounds.Y < b.Bounds.Y
+}
+
+func (h *acceptHarness) deepTreeTable(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tree-table", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "tree-table", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tree-table", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table default")
+		settleAccept(tt)
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGrid, ui.RoleTreeGrid}, "Service spend"); !ok || info.Bounds.W <= 0 {
+			t.Errorf("tree-table default root = %+v ok=%v", info, ok)
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "Platform"); !ok {
+			t.Errorf("tree-table default missing Platform row")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table hover")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "Auth service")
+		tt.MoveTo(row.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table pressed")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "Auth service")
+		deepDatesPress(t, tt, row, "tree-table row")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("tree-table Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table selected")
+		settleAccept(tt)
+		if row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "api-prod"); !ok || (!row.Selected && !row.Checked) {
+			t.Errorf("tree-table selected row api-prod = %+v ok=%v", row, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No services") }, "tree-table empty")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table sorted")
+		settleAccept(tt)
+		hdr := deepA11y(t, tt, []ui.AccessRole{ui.RoleColumnHeader}, "Monthly")
+		deepClickInfo(t, tt, hdr, "tree-table Monthly header")
+		deepWait(t, tt, ins, func() bool { return deepTLRowOrderTop(tt, "Data", "Platform") }, "tree-table sort")
+		settleAccept(tt)
+		add(tt, "sorted")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table keyboard-select")
+		settleAccept(tt)
+		deepTLFocus(t, tt, "Service spend")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		tt.Key(0, ui.KeySpace)
+		deepWait(t, tt, ins, func() bool { return deepTLStatus(tt, "6 selected", false) }, "tree-table keyboard select")
+		settleAccept(tt)
+		add(tt, "keyboard-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table select motion")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Select api-prod")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tree-table select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table expand motion")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "Data")
+		center := row.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "warehouse-pg") }, "tree-table expand")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tree-table expand still animating at 1200ms")
+		}
+		if !deepHasText(tt, "warehouse-pg") {
+			t.Errorf("tree-table expand missing child: %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDataTable(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "data-table", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "data-table", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "data-table", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "2"); !ok {
+			t.Errorf("data-table default missing row 2")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table hover")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "2")
+		tt.MoveTo(row.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table pressed")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "2")
+		deepDatesPress(t, tt, row, "data-table row")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("data-table Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table selected")
+		settleAccept(tt)
+		row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "1")
+		selected := ok && (row.Selected || row.Checked)
+		if !selected {
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleCell && a.Selected {
+					selected = true
+					break
+				}
+			}
+		}
+		if !selected {
+			t.Errorf("data-table selected row/cell = %+v ok=%v", row, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table sorted")
+		settleAccept(tt)
+		hdr := deepA11y(t, tt, []ui.AccessRole{ui.RoleColumnHeader}, "Name")
+		deepClickInfo(t, tt, hdr, "data-table Name header")
+		deepWait(t, tt, ins, func() bool { return deepTLRowOrderTop(tt, "3", "2") }, "data-table sort")
+		settleAccept(tt)
+		add(tt, "sorted")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table keyboard-nav")
+		settleAccept(tt)
+		cell := deepA11y(t, tt, []ui.AccessRole{ui.RoleCell}, "Name: Zoe")
+		deepClickInfo(t, tt, cell, "data-table cell Zoe")
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("data-table keyboard nav focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "keyboard-nav")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "filtered"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table filtered")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "2"); !ok {
+			t.Errorf("data-table filtered missing row 2")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "1"); ok {
+			t.Errorf("data-table filtered still has row 1")
+		}
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No matching records") }, "data-table empty")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table select motion")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "2")
+		center := row.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("data-table select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table sort motion")
+		settleAccept(tt)
+		hdr := deepA11y(t, tt, []ui.AccessRole{ui.RoleColumnHeader}, "Name")
+		center := hdr.Bounds.Center()
+		runAcceptMotion(tt, "sort", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("data-table sort still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepVirtualList(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "virtual-list", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "virtual-list", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "virtual-list", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list default")
+		settleAccept(tt)
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleList}, "Virtual rows"); !ok || info.Bounds.W <= 0 {
+			t.Errorf("virtual-list default root = %+v ok=%v", info, ok)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list hover")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "Deployment #00002")
+		tt.MoveTo(row.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list pressed")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "Deployment #00002")
+		deepDatesPress(t, tt, row, "virtual-list row")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("virtual-list Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00003") }, "virtual-list selected")
+		settleAccept(tt)
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list scrolled")
+		settleAccept(tt)
+		list := deepA11y(t, tt, []ui.AccessRole{ui.RoleList}, "Virtual rows")
+		tt.Scroll(list.Bounds.Center(), 0, 120)
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "scrolled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list keyboard-down")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "keyboard-down")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "selected: Deployment #00001") }, "virtual-list select motion")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "Deployment #00002")
+		center := row.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("virtual-list select still animating at 1200ms")
+		}
+		if !deepHasText(tt, "selected: Deployment #00002") {
+			t.Errorf("virtual-list select status = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTreeView(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "tree-view", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "tree-view", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "tree-view", theme, state)})
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view default")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTree}, "Repository tree"); !ok {
+			t.Errorf("tree-view default root missing")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view hover")
+		settleAccept(tt)
+		item := deepA11y(t, tt, []ui.AccessRole{ui.RoleTreeItem}, "main.go")
+		tt.MoveTo(item.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view pressed")
+		settleAccept(tt)
+		item := deepA11y(t, tt, []ui.AccessRole{ui.RoleTreeItem}, "main.go")
+		deepDatesPress(t, tt, item, "tree-view item")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("tree-view Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view selected")
+		settleAccept(tt)
+		if row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTreeItem}, "components"); !ok || !row.Selected {
+			t.Errorf("tree-view selected components = %+v ok=%v", row, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "collapsed"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view collapsed")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTreeItem}, "table.go"); ok {
+			t.Errorf("tree-view collapsed still shows table.go")
+		}
+		add(tt, "collapsed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view keyboard-collapse")
+		settleAccept(tt)
+		deepTLFocus(t, tt, "src")
+		tt.Key(0, ui.KeyLeft)
+		deepWait(t, tt, ins, func() bool {
+			_, table := deepTryA11y(tt, []ui.AccessRole{ui.RoleTreeItem}, "table.go")
+			_, comps := deepTryA11y(tt, []ui.AccessRole{ui.RoleTreeItem}, "components")
+			return !table && !comps
+		}, "tree-view keyboard collapse")
+		settleAccept(tt)
+		add(tt, "keyboard-collapse")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "collapsed"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view expand motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "expand", func() {
+			deepTLFocus(t, tt, "components")
+			tt.Key(0, ui.KeyRight)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "table.go") }, "tree-view expand")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tree-view expand still animating at 1200ms")
+		}
+		if !deepHasText(tt, "table.go") {
+			t.Errorf("tree-view expand missing table.go: %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Repository tree") }, "tree-view select motion")
+		settleAccept(tt)
+		item := deepA11y(t, tt, []ui.AccessRole{ui.RoleTreeItem}, "main.go")
+		center := item.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("tree-view select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepReorderableList(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "reorderable-list", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "reorderable-list", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "reorderable-list", theme, state)})
+	}
+	const defaultStatus = "order: Draft specification > Review tokens > Ship release; selected: Review tokens"
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable hover")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "Ship release")
+		tt.MoveTo(row.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable pressed")
+		settleAccept(tt)
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "Ship release")
+		deepDatesPress(t, tt, row, "reorderable row")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepHasFocus(tt) {
+			t.Errorf("reorderable Tab focus failed: %+v", tt.AccessAll())
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool {
+			return deepHasText(tt, "order: Draft specification > Review tokens > Ship release; selected: Ship release")
+		}, "reorderable selected")
+		settleAccept(tt)
+		if row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleListItem}, "Ship release"); !ok || (!row.Checked && !row.Selected) {
+			t.Errorf("reorderable selected row = %+v ok=%v", row, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable keyboard-reorder")
+		settleAccept(tt)
+		deepTLFocus(t, tt, "Drag Review tokens")
+		tt.Key(0, ui.KeyUp)
+		deepWait(t, tt, ins, func() bool {
+			return deepHasText(tt, "order: Review tokens > Draft specification > Ship release; selected: Review tokens")
+		}, "reorderable keyboard reorder")
+		settleAccept(tt)
+		add(tt, "keyboard-reorder")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable dragging")
+		settleAccept(tt)
+		handle := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Drag Draft specification")
+		start := handle.Bounds.Center()
+		target := ui.Point{X: start.X, Y: start.Y + 112}
+		tt.MoveTo(start)
+		tt.Frame()
+		tt.Press(start, 0)
+		tt.MoveTo(target)
+		tt.Frame()
+		settleAccept(tt)
+		add(tt, "dragging")
+		tt.Release(target)
+		tt.Frame()
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "reorderable reorder motion")
+		settleAccept(tt)
+		handle := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Drag Draft specification")
+		start := handle.Bounds.Center()
+		target := ui.Point{X: start.X, Y: start.Y + 112}
+		runAcceptMotion(tt, "reorder", func() {
+			tt.MoveTo(start)
+			tt.Frame()
+			tt.Press(start, 0)
+			tt.MoveTo(target)
+			tt.Frame()
+			tt.Release(target)
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("reorderable reorder still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepFilterToolbar(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "filter-toolbar", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "filter-toolbar", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "filter-toolbar", theme, state)})
+	}
+	const defaultStatus = "filter-toolbar: q=- filters=status"
+	openMenu := func(tt *ui.Tester) ui.AccessInfo {
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Add filter")
+		deepClickInfo(t, tt, btn, "filter-toolbar Add filter")
+		return btn
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar default")
+		settleAccept(tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar hover")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Add filter")
+		tt.MoveTo(btn.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar pressed")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Add filter")
+		deepDatesPress(t, tt, btn, "filter-toolbar Add filter")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if field, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTextField}, "Filter services"); !ok || !field.Focused {
+			t.Errorf("filter-toolbar Tab focus = %+v ok=%v", field, ok)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar open")
+		settleAccept(tt)
+		openMenu(tt)
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Region")
+			return ok
+		}, "filter-toolbar open fields")
+		settleAccept(tt)
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar field-open")
+		settleAccept(tt)
+		openMenu(tt)
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Region")
+		deepClickInfo(t, tt, field, "filter-toolbar Region")
+		deepWait(t, tt, ins, func() bool {
+			_, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "us-east-1")
+			return ok
+		}, "filter-toolbar region options")
+		settleAccept(tt)
+		add(tt, "field-open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar added")
+		settleAccept(tt)
+		openMenu(tt)
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Region")
+		deepClickInfo(t, tt, field, "filter-toolbar Region")
+		opt := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "eu-west-1")
+		deepClickInfo(t, tt, opt, "filter-toolbar eu-west-1")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=- filters=status,region") }, "filter-toolbar added")
+		settleAccept(tt)
+		add(tt, "added")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar removed")
+		settleAccept(tt)
+		rm := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Remove Status")
+		deepClickInfo(t, tt, rm, "filter-toolbar Remove Status")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=- filters=none") }, "filter-toolbar removed")
+		settleAccept(tt)
+		add(tt, "removed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar filtered")
+		settleAccept(tt)
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Filter services")
+		deepClickInfo(t, tt, field, "filter-toolbar search")
+		tt.Type("api")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=api filters=status") }, "filter-toolbar query")
+		settleAccept(tt)
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar cleared")
+		settleAccept(tt)
+		clr := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Clear all")
+		deepClickInfo(t, tt, clr, "filter-toolbar Clear all")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=- filters=none") }, "filter-toolbar cleared")
+		settleAccept(tt)
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool {
+			return deepHasText(tt, "No filters applied") && deepHasText(tt, "filter-toolbar: q=- filters=none")
+		}, "filter-toolbar empty")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar open motion")
+		settleAccept(tt)
+		btn := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Add filter")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool {
+				_, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Region")
+				return ok
+			}, "filter-toolbar open motion")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("filter-toolbar open still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filter-toolbar remove motion")
+		settleAccept(tt)
+		rm := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Remove Status")
+		center := rm.Bounds.Center()
+		runAcceptMotion(tt, "remove", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("filter-toolbar remove still animating at 1200ms")
+		}
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filter-toolbar: q=- filters=none") }, "filter-toolbar remove motion final")
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepFilterableCollection(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "filterable-collection", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "filterable-collection", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "filterable-collection", theme, state)})
+	}
+	const defaultStatus = "filterable: q=- selected=TreeTable"
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable default")
+		settleAccept(tt)
+		if field, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTextField}, "Search components"); !ok || field.Bounds.W <= 0 {
+			t.Errorf("filterable default search = %+v ok=%v", field, ok)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable hover")
+		settleAccept(tt)
+		opt := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "DataTable")
+		tt.MoveTo(opt.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable pressed")
+		settleAccept(tt)
+		opt := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "DataTable")
+		deepDatesPress(t, tt, opt, "filterable option")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if field, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTextField}, "Search components"); !ok || !field.Focused {
+			t.Errorf("filterable Tab focus = %+v ok=%v", field, ok)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable disabled")
+		settleAccept(tt)
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filterable: q=- selected=DataTable") }, "filterable selected")
+		settleAccept(tt)
+		if row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleListItem}, "DataTable"); !ok || !row.Selected {
+			t.Errorf("filterable selected DataTable row = %+v ok=%v", row, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "filtered"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filterable: q=Table selected=TreeTable") }, "filterable filtered")
+		settleAccept(tt)
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleListItem}, "DataTable"); !ok {
+			t.Errorf("filterable filtered missing DataTable")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleListItem}, "CommandPalette"); ok {
+			t.Errorf("filterable filtered still shows CommandPalette")
+		}
+		add(tt, "filtered")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool {
+			return deepHasText(tt, "No matching component") && deepHasText(tt, "filterable: q=zzz selected=TreeTable")
+		}, "filterable empty")
+		settleAccept(tt)
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable filter motion")
+		settleAccept(tt)
+		field := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField}, "Search components")
+		center := field.Bounds.Center()
+		runAcceptMotion(tt, "filter", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			tt.Type("Table")
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filterable: q=Table selected=TreeTable") }, "filterable filter motion")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("filterable filter still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, defaultStatus) }, "filterable select motion")
+		settleAccept(tt)
+		opt := deepA11y(t, tt, []ui.AccessRole{ui.RoleListItem}, "DataTable")
+		center := opt.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "filterable: q=- selected=DataTable") }, "filterable select motion")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("filterable select still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -6880,6 +7967,7 @@ var deepSupportedComponents = []string{
 	"file-upload", "inline-edit", "otp-input", "shortcut-recorder",
 	"select", "multi-select", "listbox", "combobox", "autocomplete", "tag-input",
 	"calendar", "range-calendar", "date-picker", "date-range-picker", "time-picker", "color-picker", "color-well",
+	"tree-table", "data-table", "virtual-list", "tree-view", "reorderable-list", "filter-toolbar", "filterable-collection",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -7012,6 +8100,20 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepColorPicker(theme, dark)
 			case "color-well":
 				themeCaptures = h.deepColorWell(theme, dark)
+			case "tree-table":
+				themeCaptures = h.deepTreeTable(theme, dark)
+			case "data-table":
+				themeCaptures = h.deepDataTable(theme, dark)
+			case "virtual-list":
+				themeCaptures = h.deepVirtualList(theme, dark)
+			case "tree-view":
+				themeCaptures = h.deepTreeView(theme, dark)
+			case "reorderable-list":
+				themeCaptures = h.deepReorderableList(theme, dark)
+			case "filter-toolbar":
+				themeCaptures = h.deepFilterToolbar(theme, dark)
+			case "filterable-collection":
+				themeCaptures = h.deepFilterableCollection(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -7263,56 +8365,99 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "disabled"}, {"default", "selected"}, {"default", "open"},
 				{"open", "open-swatch"}, {"default", "closed"},
 			},
+			"tree-table": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "empty"},
+				{"default", "sorted"}, {"default", "keyboard-select"},
+			},
+			"data-table": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "sorted"},
+				{"default", "filtered"}, {"default", "empty"}, {"default", "keyboard-nav"},
+			},
+			"virtual-list": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "scrolled"},
+				{"default", "keyboard-down"},
+			},
+			"tree-view": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "collapsed"},
+				{"default", "keyboard-collapse"},
+			},
+			"reorderable-list": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "keyboard-reorder"},
+				{"default", "dragging"},
+			},
+			"filter-toolbar": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "open"}, {"default", "field-open"},
+				{"default", "added"}, {"default", "removed"}, {"default", "filtered"},
+				{"default", "cleared"}, {"default", "empty"},
+			},
+			"filterable-collection": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "filtered"},
+				{"default", "empty"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
 			animate bool
 		}{
-			"switch":            {{prefix: "toggle", animate: true}},
-			"slider":            {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
-			"button":            {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"checkbox":          {{prefix: "toggle", animate: true}},
-			"toggle":            {{prefix: "toggle", animate: true}},
-			"radiogroup":        {{prefix: "select", animate: true}},
-			"text-input":        {{prefix: "focus", animate: true}},
-			"search-input":      {{prefix: "focus", animate: true}},
-			"password-input":    {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
-			"text-area":         {{prefix: "focus", animate: true}},
-			"number-input":      {{prefix: "focus", animate: true}},
-			"decimal-input":     {{prefix: "focus", animate: true}},
-			"copy-button":       {{prefix: "copy", animate: true}},
-			"checkbox-group":    {{prefix: "toggle", animate: true}},
-			"radio-cards":       {{prefix: "select", animate: true}},
-			"segmented-control": {{prefix: "select", animate: true}},
-			"toggle-group":      {{prefix: "toggle", animate: true}},
-			"chip-group":        {{prefix: "toggle", animate: true}},
-			"tabs":              {{prefix: "select", animate: true}},
-			"link":              {{prefix: "hover", animate: false}},
-			"button-group":      {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"action-button":     {{prefix: "press", animate: true}},
-			"confirm-morph":     {{prefix: "arm", animate: true}},
-			"scrub-input":       {{prefix: "drag", animate: false}, {prefix: "step", animate: false}},
-			"rating":            {{prefix: "hover", animate: true}, {prefix: "select", animate: true}},
-			"form-and-field":    {{prefix: "focus", animate: true}},
-			"bound-form":        {{prefix: "focus", animate: true}},
-			"file-dropzone":     {{prefix: "drag-enter", animate: false}},
-			"file-upload":       {{prefix: "press", animate: true}},
-			"inline-edit":       {{prefix: "edit", animate: false}},
-			"otp-input":         {{prefix: "focus", animate: false}},
-			"shortcut-recorder": {{prefix: "record", animate: false}},
-			"select":            {{prefix: "open", animate: true}, {prefix: "select", animate: true}},
-			"multi-select":      {{prefix: "open", animate: true}, {prefix: "toggle", animate: true}},
-			"listbox":           {{prefix: "select", animate: true}},
-			"combobox":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"autocomplete":      {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"tag-input":         {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
-			"calendar":          {{prefix: "select", animate: true}},
-			"range-calendar":    {{prefix: "select", animate: true}},
-			"date-picker":       {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"date-range-picker": {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"time-picker":       {{prefix: "focus", animate: true}},
-			"color-picker":      {{prefix: "select", animate: true}},
-			"color-well":        {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"switch":                {{prefix: "toggle", animate: true}},
+			"slider":                {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"button":                {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"checkbox":              {{prefix: "toggle", animate: true}},
+			"toggle":                {{prefix: "toggle", animate: true}},
+			"radiogroup":            {{prefix: "select", animate: true}},
+			"text-input":            {{prefix: "focus", animate: true}},
+			"search-input":          {{prefix: "focus", animate: true}},
+			"password-input":        {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
+			"text-area":             {{prefix: "focus", animate: true}},
+			"number-input":          {{prefix: "focus", animate: true}},
+			"decimal-input":         {{prefix: "focus", animate: true}},
+			"copy-button":           {{prefix: "copy", animate: true}},
+			"checkbox-group":        {{prefix: "toggle", animate: true}},
+			"radio-cards":           {{prefix: "select", animate: true}},
+			"segmented-control":     {{prefix: "select", animate: true}},
+			"toggle-group":          {{prefix: "toggle", animate: true}},
+			"chip-group":            {{prefix: "toggle", animate: true}},
+			"tabs":                  {{prefix: "select", animate: true}},
+			"link":                  {{prefix: "hover", animate: false}},
+			"button-group":          {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"action-button":         {{prefix: "press", animate: true}},
+			"confirm-morph":         {{prefix: "arm", animate: true}},
+			"scrub-input":           {{prefix: "drag", animate: false}, {prefix: "step", animate: false}},
+			"rating":                {{prefix: "hover", animate: true}, {prefix: "select", animate: true}},
+			"form-and-field":        {{prefix: "focus", animate: true}},
+			"bound-form":            {{prefix: "focus", animate: true}},
+			"file-dropzone":         {{prefix: "drag-enter", animate: false}},
+			"file-upload":           {{prefix: "press", animate: true}},
+			"inline-edit":           {{prefix: "edit", animate: false}},
+			"otp-input":             {{prefix: "focus", animate: false}},
+			"shortcut-recorder":     {{prefix: "record", animate: false}},
+			"select":                {{prefix: "open", animate: true}, {prefix: "select", animate: true}},
+			"multi-select":          {{prefix: "open", animate: true}, {prefix: "toggle", animate: true}},
+			"listbox":               {{prefix: "select", animate: true}},
+			"combobox":              {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"autocomplete":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tag-input":             {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
+			"calendar":              {{prefix: "select", animate: true}},
+			"range-calendar":        {{prefix: "select", animate: true}},
+			"date-picker":           {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"date-range-picker":     {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"time-picker":           {{prefix: "focus", animate: true}},
+			"color-picker":          {{prefix: "select", animate: true}},
+			"color-well":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tree-table":            {{prefix: "select", animate: true}, {prefix: "expand", animate: true}},
+			"data-table":            {{prefix: "select", animate: true}, {prefix: "sort", animate: true}},
+			"virtual-list":          {{prefix: "select", animate: true}},
+			"tree-view":             {{prefix: "expand", animate: true}, {prefix: "select", animate: true}},
+			"reorderable-list":      {{prefix: "reorder", animate: true}},
+			"filter-toolbar":        {{prefix: "open", animate: true}, {prefix: "remove", animate: true}},
+			"filterable-collection": {{prefix: "filter", animate: true}, {prefix: "select", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
