@@ -6969,8 +6969,13 @@ func (h *acceptHarness) deepTreeTable(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table default")
 		settleAccept(tt)
-		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGrid, ui.RoleTreeGrid}, "Service spend"); !ok || info.Bounds.W <= 0 {
-			t.Errorf("tree-table default root = %+v ok=%v", info, ok)
+		// Reference tree-table exposes the named panel as a generic role and
+		// the focusable body list as an unnamed RoleTreeGrid.
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGroup}, "Service spend"); !ok || info.Bounds.W <= 0 {
+			t.Errorf("tree-table default panel = %+v ok=%v", info, ok)
+		}
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTreeGrid}, ""); !ok || info.Bounds.W <= 0 || !info.Focusable {
+			t.Errorf("tree-table default treegrid = %+v ok=%v", info, ok)
 		}
 		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "Platform"); !ok {
 			t.Errorf("tree-table default missing Platform row")
@@ -7022,9 +7027,12 @@ func (h *acceptHarness) deepTreeTable(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(extra("selected", "selected"))
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table selected")
 		settleAccept(tt)
-		if row, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "api-prod"); !ok || (!row.Selected && !row.Checked) {
-			t.Errorf("tree-table selected row api-prod = %+v ok=%v", row, ok)
+		// Reference selection is visual (row wash plus tri-state check marks)
+		// and exposes no row-level aria-selected; the footer summary carries it.
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRow}, "api-prod"); !ok {
+			t.Errorf("tree-table selected missing row api-prod")
 		}
+		deepWait(t, tt, ins, func() bool { return deepTLStatus(tt, "1 selected", false) }, "tree-table selected summary")
 		add(tt, "selected")
 		h.close(ins, tt)
 	}
@@ -7050,8 +7058,14 @@ func (h *acceptHarness) deepTreeTable(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Service spend") }, "tree-table keyboard-select")
 		settleAccept(tt)
-		deepTLFocus(t, tt, "Service spend")
-		tt.Key(0, ui.KeyDown)
+		// Mirror the reference harness: press the unnamed treegrid body near
+		// the first row, then Home and Space on the focused list.
+		grid := deepA11y(t, tt, []ui.AccessRole{ui.RoleTreeGrid}, "")
+		p := ui.Point{X: grid.Bounds.X + 80, Y: grid.Bounds.Y + 20}
+		tt.MoveTo(p)
+		tt.Frame()
+		tt.ClickAt(p)
+		tt.Key(0, ui.KeyHome)
 		tt.Frame()
 		tt.Key(0, ui.KeySpace)
 		deepWait(t, tt, ins, func() bool { return deepTLStatus(tt, "6 selected", false) }, "tree-table keyboard select")
@@ -7195,8 +7209,13 @@ func (h *acceptHarness) deepDataTable(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(base)
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Records") }, "data-table keyboard-nav")
 		settleAccept(tt)
-		cell := deepA11y(t, tt, []ui.AccessRole{ui.RoleCell}, "Name: Zoe")
-		deepClickInfo(t, tt, cell, "data-table cell Zoe")
+		// Reference native table cells are unnamed and non-focusable; click the
+		// row body near its first cell and step the active row with KeyDown.
+		row := deepA11y(t, tt, []ui.AccessRole{ui.RoleRow}, "1")
+		p := ui.Point{X: row.Bounds.X + 60, Y: row.Bounds.Center().Y}
+		tt.MoveTo(p)
+		tt.Frame()
+		tt.ClickAt(p)
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 		if !deepHasFocus(tt) {
