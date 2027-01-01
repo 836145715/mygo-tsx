@@ -101,6 +101,7 @@ import {
   UIArcFlyout,
   UIArcSelect,
   UIArcCombobox,
+  UIArcListbox,
   UIArcAutocomplete,
   UIArcField,
   UIArcPopover,
@@ -1849,8 +1850,47 @@ function latestProp(node, key) {
     })
   );
   assert.ok(created("Overlay"), "combobox uses Overlay");
-  assert.ok(created("Input", (o) => resolved(o.props.label) === "Airport"));
-  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Toggle options"));
+  const editor = created("Input", (o) => resolved(o.props.label) === "Airport");
+  assert.ok(editor);
+  assert.equal(resolved(editor.props.role), "combobox");
+  assert.equal(resolved(editor.props.invalid), false, "field context invalid wired to editor");
+  const shell = created("Row", (o) => o.props.group === true && eventFor(o, "click"));
+  assert.ok(shell, "combobox shell is a clickable focus group");
+  const overlay = created("Overlay");
+  assert.equal(overlay.props.label, undefined, "combobox panel listbox is unnamed");
+  const toggle = created("ButtonBase", (o) => resolved(o.props.label) === "Toggle options");
+  assert.ok(toggle);
+  assert.equal(resolved(toggle.props.keepFocus), true, "toggle keeps focus in editor");
+  assert.equal(resolved(toggle.props.accessExpanded), false, "toggle exposes expanded state");
+  clickNode(toggle);
+  assert.equal(open.get(), true, "toggle opens combobox");
+  const option = created("Row", (o) => o.props.role === "option" && resolved(o.props.label) === "LHR");
+  assert.ok(option, "combobox options render as rows");
+  assert.equal(option.props.focusable, undefined, "combobox option rows are not focusable");
+  assert.equal(resolved(option.props.keepFocus), true, "combobox options keep focus in editor");
+}
+{
+  reset();
+  const value = signal("PNG");
+  __mountComponent(() =>
+    UIArcListbox({
+      label: "Export format",
+      options: ["PNG", "JPEG", "WebP", "SVG"],
+      value,
+    })
+  );
+  const list = created("Column", (o) => o.props.role === "listbox");
+  assert.ok(list, "listbox container");
+  assert.equal(resolved(list.props.focusable), true, "listbox container is the focusable control");
+  assert.equal(list.props.focusGroup, undefined, "listbox options do not use a focus group");
+  assert.equal(list.props.group, true, "listbox container lends focus state to active row");
+  const png = created("Row", (o) => o.props.role === "option" && resolved(o.props.label) === "PNG");
+  assert.ok(png, "listbox option rows");
+  assert.equal(png.props.focusable, undefined, "listbox option rows are not focusable");
+  assert.equal(resolved(png.props.accessSelected), true);
+  fireKey(list, "down");
+  fireKey(list, "enter");
+  assert.equal(value.get(), "JPEG", "Down + Enter chooses the next listbox option");
 }
 {
   reset();

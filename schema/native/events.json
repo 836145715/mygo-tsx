@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Single source for native event names, JS handler prop mapping, payload shapes and sync/async/callback consumption between @mygo-tsx/core, adapter/mygo and reconciler/Session. Node events are bindings registered through OpAddEvent (event key is the lowercased on* prop suffix in core host/props.ts); host events are bridge subscription callbacks. frameSync marks discrete pointer/click events delivered synchronously via Session.DispatchEventSync so state updates commit before the next frame (pointer move stays async).",
+  "description": "Single source for native event names, JS handler prop mapping, payload shapes and sync/async/callback consumption between @mygo-tsx/core, adapter/mygo and reconciler/Session. Node events are bindings registered through OpAddEvent (event key is the lowercased on* prop suffix in core host/props.ts); host events are bridge subscription callbacks. frameSync marks discrete pointer/click and native control change events delivered synchronously via Session.DispatchEventSync so state updates commit before the next frame (pointer move, scroll and drag stay async).",
   "events": [
     {
       "name": "click",
@@ -22,11 +22,12 @@
       "transport": "addEvent",
       "payloadType": "ChangeEvent",
       "consumption": "controlledResync",
+      "frameSync": true,
       "binding": "watchNative/watchBoolChange/watchIndexChange/watchOpenChange, TextInput/TextArea OnChange, Input dispatch",
       "handwritten": "renderer.go watchNative; renderer_basic.go buildInputNode; core host/props.ts resyncControlledProps",
       "inCommonProps": false,
       "ts": "(event: EventPayload) => void",
-      "description": "Native control value/state edit; payload carries value and nativeSeq revision; core host/props.ts resyncs controlled props with a revision-aware writeback.",
+      "description": "Native control value/state edit (text edits, selection, toggles, sliders, split size); payload carries value and nativeSeq revision. Delivered frame-synchronously so JS onChange/filter state updates commit before the next frame; core host/props.ts resyncs controlled props with a revision-aware writeback.",
       "payloadSample": { "type": "change", "target": 1, "value": 42, "nativeSeq": 1 }
     },
     {

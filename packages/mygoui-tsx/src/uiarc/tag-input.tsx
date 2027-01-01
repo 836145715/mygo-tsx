@@ -48,13 +48,17 @@ export function UIArcTagInput(props: UIArcTagInputProps = {}): unknown {
   const shellRef = createRef<NodeHandle>();
   const optionRefs = new Map<string, RefObject<NodeHandle>>();
   const optionRefCallbacks = new Map<string, (handle: NodeHandle | null) => void>();
+  const optionRefsVersion = signal(0);
   const optionRefFor = (opt: string): ((handle: NodeHandle | null) => void) => {
     let cb = optionRefCallbacks.get(opt);
     if (!cb) {
       const obj = createRef<NodeHandle>();
       optionRefs.set(opt, obj);
       cb = (handle: NodeHandle | null) => {
-        obj.current = handle;
+        if (obj.current !== handle) {
+          obj.current = handle;
+          optionRefsVersion.set(optionRefsVersion.get() + 1);
+        }
       };
       optionRefCallbacks.set(opt, cb);
     }
@@ -313,6 +317,7 @@ export function UIArcTagInput(props: UIArcTagInputProps = {}): unknown {
           role={hasSuggestions ? "combobox" : "textbox"}
           accessExpanded={popupOpen}
           activeDescendant={() => {
+            optionRefsVersion.get();
             const active = activeValue.get();
             return active === null ? null : optionRefs.get(active)?.current ?? null;
           }}

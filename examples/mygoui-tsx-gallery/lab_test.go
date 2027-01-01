@@ -305,17 +305,16 @@ func TestComponentLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("listbox: Large") }, "listbox click")
-		if err := tt.Focus("Small"); err != nil {
+		if err := tt.Focus("Size"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyHome)
 		tt.Key(0, ui.KeySpace)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("listbox: Small") }, "listbox Space")
-		tt.Key(0, ui.KeyDown)
-		if !tt.Focused("Medium") {
-			t.Fatalf("listbox Down did not move focus to Medium; texts=%q", tt.Texts())
-		}
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("listbox: Small") }, "listbox Home Space")
+		tt.Key(0, ui.KeyEnd)
+		tt.Key(0, ui.KeyUp)
 		tt.Key(0, ui.KeyEnter)
-		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("listbox: Medium") }, "listbox Enter")
+		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("listbox: Medium") }, "listbox End Up Enter")
 		closeLabPage(t, ins, tt)
 	})
 

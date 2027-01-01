@@ -14,6 +14,8 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 		"press":        12,
 		"pointerstate": 13,
 		"change":       14,
+		"scroll":       15,
+		"dragging":     16,
 	}
 	var syncEvents, asyncEvents []string
 	a.onEventFrameSync = func(_ uint32, event string, _ map[string]any) {
@@ -23,17 +25,18 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 		asyncEvents = append(asyncEvents, event)
 	}
 
-	for _, event := range []string{"click", "pointer", "pointerenter", "pointerleave", "press"} {
+	for _, event := range []string{"click", "pointer", "pointerenter", "pointerleave", "press", "change"} {
 		a.dispatchEvent(rec, event, map[string]any{"type": event})
 	}
-	// Pointer moves keep the high-frequency async path, as do pointermove and
-	// non-frameSync events.
+	// Pointer moves, scroll and drag keep the high-frequency async path, as do
+	// pointermove and non-frameSync events.
 	a.dispatchEvent(rec, "pointer", map[string]any{"type": "pointer", "kind": "move"})
 	a.dispatchEvent(rec, "pointermove", map[string]any{"type": "pointer", "kind": "move"})
-	a.dispatchEvent(rec, "change", map[string]any{"type": "change"})
+	a.dispatchEvent(rec, "scroll", map[string]any{"type": "scroll"})
+	a.dispatchEvent(rec, "dragging", map[string]any{"type": "dragging"})
 	a.dispatchEvent(rec, "pointerstate", map[string]any{"type": "pointerstate"})
 
-	wantSync := []string{"click", "pointer", "pointerenter", "pointerleave", "press"}
+	wantSync := []string{"click", "pointer", "pointerenter", "pointerleave", "press", "change"}
 	if len(syncEvents) != len(wantSync) {
 		t.Fatalf("frameSync events = %v, want %v", syncEvents, wantSync)
 	}
@@ -42,7 +45,7 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 			t.Fatalf("frameSync events = %v, want %v", syncEvents, wantSync)
 		}
 	}
-	wantAsync := []string{"pointer", "pointermove", "change", "pointerstate"}
+	wantAsync := []string{"pointer", "pointermove", "scroll", "dragging", "pointerstate"}
 	if len(asyncEvents) != len(wantAsync) {
 		t.Fatalf("async events = %v, want %v", asyncEvents, wantAsync)
 	}
