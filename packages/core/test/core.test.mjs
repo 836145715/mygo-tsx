@@ -1383,6 +1383,75 @@ function reset() {
   assert.deepEqual(events, ["pointer", "pointerenter", "pointerleave", "pointermove"]);
 }
 
+// Reactive aria-activedescendant prop defers until option refs attach, flows
+// on highlight changes and clears on null; NodeHandle action mirrors it.
+{
+  reset();
+  const highlight = signal(0);
+  const listRef = createRef();
+  const optionRefs = [createRef(), createRef()];
+  function App() {
+    return Column({
+      children: [
+        Box({
+          ref: listRef,
+          role: "listbox",
+          label: "Options",
+          focusable: true,
+          activeDescendant: () => optionRefs[highlight.get()]?.current ?? null,
+        }),
+        Box({ ref: optionRefs[0], role: "option", label: "One" }),
+        Box({ ref: optionRefs[1], role: "option", label: "Two" }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const list = creates.find((o) => o.props.label === "Options");
+  const one = creates.find((o) => o.props.label === "One");
+  const two = creates.find((o) => o.props.label === "Two");
+  assert.ok(list && one && two);
+  assert.equal(list.props.activeDescendant, undefined, "deferred prop not sent in createNode");
+  assert.ok(list.dynamic.includes("activeDescendant"), "deferred prop marked dynamic");
+  let activeSets = ops.filter(
+    (o) => o.op === "setProp" && o.id === list.id && o.key === "activeDescendant"
+  );
+  assert.equal(activeSets.length, 1, "initial deferred activeDescendant write");
+  assert.equal(activeSets[0].value.id, one.id);
+
+  ops.length = 0;
+  highlight.set(1);
+  __flushForTests();
+  activeSets = ops.filter(
+    (o) => o.op === "setProp" && o.id === list.id && o.key === "activeDescendant"
+  );
+  assert.equal(activeSets.length, 1, "highlight change updates activeDescendant");
+  assert.equal(activeSets[0].value.id, two.id);
+
+  ops.length = 0;
+  highlight.set(-1);
+  __flushForTests();
+  activeSets = ops.filter(
+    (o) => o.op === "setProp" && o.id === list.id && o.key === "activeDescendant"
+  );
+  assert.equal(activeSets.length, 1, "null activeDescendant clears");
+  assert.equal(activeSets[0].value, null);
+
+  ops.length = 0;
+  listRef.current.setActiveDescendant(optionRefs[1].current);
+  listRef.current.setActiveDescendant(optionRefs[0]);
+  listRef.current.setActiveDescendant(null);
+  const actionOps = ops.filter((o) => o.op === "setActiveDescendantNode");
+  assert.deepEqual(
+    actionOps.map((o) => o.args),
+    [
+      [list.id, two.id],
+      [list.id, one.id],
+      [list.id, 0],
+    ]
+  );
+}
+
 // Generic style expansion, motion presets/spring objects, ARIA props and
 // bounds/scrollIntoView node-handle queries.
 {

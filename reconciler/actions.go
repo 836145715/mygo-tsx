@@ -60,6 +60,28 @@ func (s *Session) hostSetChangedNode(args []any) (any, error) {
 	return nil, nil
 }
 
+// hostSetActiveDescendantNode backs NodeHandle.setActiveDescendant(target):
+// args[0] is the container node id and args[1] the active descendant target id
+// (0 clears it).
+func (s *Session) hostSetActiveDescendantNode(args []any) (any, error) {
+	if s.closed.Load() {
+		s.dropped.Add(1)
+		return nil, nil
+	}
+	id, err := argUint32(args, 0)
+	if err != nil {
+		return nil, err
+	}
+	targetID, err := argUint32(args, 1)
+	if err != nil {
+		return nil, err
+	}
+	if s.opts.NodeActions != nil {
+		s.opts.NodeActions.SetActiveDescendantNode(id, targetID)
+	}
+	return nil, nil
+}
+
 // hostNodeBounds backs NodeHandle.bounds(): returns the cached last-frame
 // bounds as JSON {x, y, width, height, valid} for the JS handle to parse.
 func (s *Session) hostNodeBounds(args []any) (any, error) {

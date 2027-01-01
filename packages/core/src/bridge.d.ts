@@ -368,6 +368,9 @@ declare module "__mygo_bridge" {
   /** Runs the node's native change handler. */
   export function setChangedNode(id: number): void;
 
+  /** Sets aria-activedescendant on a node to targetId (0 clears it). */
+  export function setActiveDescendantNode(id: number, targetId: number): void;
+
   /** Returns JSON `{x, y, width, height, valid}` as a string (parsed by core ref.ts). */
   export function nodeBounds(id: number): string;
 

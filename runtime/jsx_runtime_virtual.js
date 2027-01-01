@@ -395,6 +395,7 @@ import {
 import {
   focusNode as bridgeFocusNode,
   setChangedNode as bridgeSetChangedNode,
+  setActiveDescendantNode as bridgeSetActiveDescendantNode,
   nodeBounds as bridgeNodeBounds,
   scrollIntoView as bridgeScrollIntoView,
   scrollTo as bridgeScrollTo,

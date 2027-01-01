@@ -73,6 +73,19 @@ func (a *Adapter) applyAriaProp(rec *NodeRecord, key string, value any, fail fun
 		}
 		return true, nil
 	case ariaKindNodeRefSingle:
+		if key == "activeDescendant" {
+			id, err := decodeActiveDescendantRef(value)
+			if err != nil {
+				return true, fail(err.Error())
+			}
+			a.propSignal(rec, key).Set(value)
+			if rec.built {
+				a.applyActiveDescendantID(rec, id)
+			} else {
+				rec.activeDescendantID = id
+			}
+			return true, nil
+		}
 		if _, ok := value.(string); !ok {
 			ids, err := decodeNodeRefList(value)
 			if err != nil {
@@ -256,6 +269,15 @@ func (a *Adapter) applyAriaBindings(rec *NodeRecord, el ui.Element) ui.Element {
 			}
 		}
 	}
+	if rec.activeDescendantID != 0 {
+		if target, ok := a.resolveElement(rec.activeDescendantID); ok {
+			el = el.ActiveDescendant(target)
+		} else if a.nodes[rec.activeDescendantID] != nil {
+			a.queueActiveDescendant(rec.activeDescendantID, rec.ID)
+		} else {
+			rec.activeDescendantID = 0
+		}
+	}
 	return el
 }
 
@@ -325,16 +347,130 @@ func (a *Adapter) flushRelations() {
 				kept = append(kept, pr)
 				continue
 			}
-			if pr.kind == "labelledBy" {
+			switch pr.kind {
+			case "labelledBy":
 				source.element.LabelledBy(target)
-			} else {
+			case "describedBy":
 				source.element.DescribedBy(target)
+			case "activeDescendant":
+				if source.activeDescendantID == targetID {
+					source.element.ActiveDescendant(target)
+				}
 			}
 		}
 		if len(kept) == 0 {
 			delete(a.pendingRelations, targetID)
 		} else if len(kept) != len(list) {
 			a.pendingRelations[targetID] = kept
+		}
+	}
+}
+
+func decodeActiveDescendantRef(v any) (uint32, error) {
+	if _, isStr := v.(string); isStr {
+		return 0, fmt.Errorf("activeDescendant expects a node reference, got string")
+	}
+	ids, err := decodeNodeRefList(v)
+	if err != nil {
+		return 0, fmt.Errorf("activeDescendant: %w", err)
+	}
+	if len(ids) != 1 {
+		return 0, fmt.Errorf("activeDescendant expects a single node reference")
+	}
+	return ids[0], nil
+}
+
+// applyActiveDescendantID applies the desired aria-activedescendant target to
+// a built element. A target that is not built yet is queued so flushRelations
+// applies it once the target element exists; an unmounted or unknown target
+// clears the active descendant.
+func (a *Adapter) applyActiveDescendantID(rec *NodeRecord, targetID uint32) {
+	if rec == nil || rec.disposed {
+		return
+	}
+	a.clearPendingActiveDescendant(rec.ID)
+	rec.activeDescendantID = targetID
+	if targetID == 0 {
+		if rec.element.Valid() {
+			rec.element.ActiveDescendant(ui.Element{})
+		}
+		return
+	}
+	if target, ok := a.resolveElement(targetID); ok {
+		if rec.element.Valid() {
+			rec.element.ActiveDescendant(target)
+		}
+		return
+	}
+	if rec.element.Valid() {
+		rec.element.ActiveDescendant(ui.Element{})
+	}
+	a.queueActiveDescendant(targetID, rec.ID)
+}
+
+func (a *Adapter) queueActiveDescendant(targetID, sourceID uint32) {
+	if targetID == 0 || sourceID == 0 {
+		return
+	}
+	a.clearPendingActiveDescendant(sourceID)
+	if a.pendingRelations == nil {
+		a.pendingRelations = make(map[uint32][]pendingRelation)
+	}
+	a.pendingRelations[targetID] = append(a.pendingRelations[targetID], pendingRelation{sourceID: sourceID, kind: "activeDescendant"})
+}
+
+func (a *Adapter) clearPendingActiveDescendant(sourceID uint32) {
+	if len(a.pendingRelations) == 0 {
+		return
+	}
+	for targetID, list := range a.pendingRelations {
+		kept := list[:0]
+		for _, pr := range list {
+			if pr.kind == "activeDescendant" && pr.sourceID == sourceID {
+				continue
+			}
+			kept = append(kept, pr)
+		}
+		if len(kept) == 0 {
+			delete(a.pendingRelations, targetID)
+		} else if len(kept) != len(list) {
+			a.pendingRelations[targetID] = kept
+		}
+	}
+}
+
+// clearActiveDescendantsTarget clears variant relations when targetID leaves
+// the tree and drops queued relations that name it as target or source.
+func (a *Adapter) clearActiveDescendantsTarget(targetID uint32) {
+	if targetID == 0 {
+		return
+	}
+	for _, rec := range a.nodes {
+		if rec == nil || rec.ID == targetID {
+			continue
+		}
+		if rec.activeDescendantID == targetID {
+			rec.activeDescendantID = 0
+			if rec.element.Valid() {
+				rec.element.ActiveDescendant(ui.Element{})
+			}
+		}
+	}
+	if len(a.pendingRelations) == 0 {
+		return
+	}
+	for tid, list := range a.pendingRelations {
+		kept := list[:0]
+		for _, pr := range list {
+			if tid == targetID || pr.sourceID == targetID {
+				continue
+			}
+			kept = append(kept, pr)
+		}
+		if len(kept) == 0 {
+			delete(a.pendingRelations, tid)
+		} else if len(kept) != len(list) {
+			a.pendingRelations[tid] = kept
 		}
 	}
 }

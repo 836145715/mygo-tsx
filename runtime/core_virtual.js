@@ -2074,6 +2074,7 @@ var host2 = {
 import {
   focusNode as bridgeFocusNode,
   setChangedNode as bridgeSetChangedNode,
+  setActiveDescendantNode as bridgeSetActiveDescendantNode,
   nodeBounds as bridgeNodeBounds,
   scrollIntoView as bridgeScrollIntoView,
   scrollTo as bridgeScrollTo,
@@ -2124,6 +2125,25 @@ function createRef() {
 function ref() {
   return { current: null };
 }
+function nodeReferenceID(value) {
+  if (value === null || value === void 0) return 0;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.floor(value);
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const id = nodeReferenceID(item);
+      if (id !== 0) return id;
+    }
+    return 0;
+  }
+  if (typeof value === "object") {
+    if ("current" in value) return nodeReferenceID(value.current);
+    if ("id" in value) return nodeReferenceID(value.id);
+  }
+  return 0;
+}
 var NodeHandleImpl = class {
   id;
   constructor(id) {
@@ -2139,6 +2159,13 @@ var NodeHandleImpl = class {
   setChanged() {
     try {
       bridgeSetChangedNode(this.id);
+    } catch (err) {
+      reportError(err);
+    }
+  }
+  setActiveDescendant(target) {
+    try {
+      bridgeSetActiveDescendantNode(this.id, nodeReferenceID(target));
     } catch (err) {
       reportError(err);
     }
@@ -3045,6 +3072,7 @@ var EMPTY_CONTROLLED = [];
 function prepareHostProps(props) {
   const initial = {};
   let dynamicProps = null;
+  let deferredProps = null;
   let events = null;
   let dynamicStyle = null;
   let dynamicAnim = null;
@@ -3144,6 +3172,11 @@ function prepareHostProps(props) {
       }
       continue;
     }
+    if (key === "activeDescendant" && typeof val === "function") {
+      if (deferredProps === null) deferredProps = [];
+      deferredProps.push([key, val]);
+      continue;
+    }
     if (typeof val === "function") {
       let v;
       let deps = void 0;
@@ -3182,6 +3215,10 @@ function prepareHostProps(props) {
     if (dynamicNames === null) dynamicNames = [];
     dynamicNames.push("style");
   }
+  if (deferredProps !== null) {
+    if (dynamicNames === null) dynamicNames = [];
+    for (const [key] of deferredProps) dynamicNames.push(key);
+  }
   let controlledGetters = EMPTY_CONTROLLED;
   if (dynamicProps !== null) {
     for (const [k, getter] of dynamicProps) {
@@ -3197,10 +3234,14 @@ function prepareHostProps(props) {
     for (const [k] of dynamicProps) boundSet.add(k);
   }
   if (dynamicStyle) boundSet.add("style");
+  if (deferredProps !== null) {
+    for (const [key] of deferredProps) boundSet.add(key);
+  }
   return {
     initial,
     dynamicProps,
     dynamicNames,
+    deferredProps,
     events,
     dynamicStyle,
     dynamicAnim,
@@ -3210,6 +3251,43 @@ function prepareHostProps(props) {
     controlledGetters,
     boundKeys: Array.from(boundSet)
   };
+}
+var postMountQueue = null;
+function schedulePostMount(fn) {
+  if (postMountQueue === null) postMountQueue = [];
+  postMountQueue.push(fn);
+}
+function flushPostMount() {
+  const queue = postMountQueue;
+  postMountQueue = null;
+  if (queue === null) return;
+  for (const fn of queue) {
+    try {
+      fn();
+    } catch (err) {
+      reportError(err);
+    }
+  }
+}
+function bindDeferredHostProps(node, deferred) {
+  if (deferred === null || deferred.length === 0) return;
+  const prevOwner = getCurrentOwner();
+  setCurrentOwner(node);
+  try {
+    for (const [key, getter] of deferred) {
+      const runProp = () => {
+        let v = getter();
+        if (v === void 0) v = null;
+        if (v === null && (!node.mirror || !Object.prototype.hasOwnProperty.call(node.mirror, key))) {
+          return;
+        }
+        node.setProp(key, v);
+      };
+      createOwnedEffect(node, runProp, true);
+    }
+  } finally {
+    setCurrentOwner(prevOwner);
+  }
 }
 function resyncControlledProps(node, controlledGetters, payload) {
   if (controlledGetters.length === 0) return;
@@ -3806,6 +3884,9 @@ function tryReuseHost(old, norm) {
       setCurrentOwner(prevOwner);
     }
   }
+  if (prep.deferredProps !== null) {
+    bindDeferredHostProps(old, prep.deferredProps);
+  }
   return old;
 }
 function tryReuseText(old, norm) {
@@ -4382,6 +4463,10 @@ function mountHostEntry(desc, _parentHost, parentOwner) {
       setCurrentOwner(prevOwner);
     }
   }
+  if (prep.deferredProps !== null) {
+    const deferred = prep.deferredProps;
+    schedulePostMount(() => bindDeferredHostProps(node, deferred));
+  }
   node.sealCreate();
   return node;
 }
@@ -4721,6 +4806,7 @@ function __mountComponent(app, props) {
     return 0;
   } finally {
     setCurrentOwner(prevOwner);
+    flushPostMount();
     flushOps();
   }
 }

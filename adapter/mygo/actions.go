@@ -36,6 +36,20 @@ func (a *Adapter) SetChangedNode(id uint32) {
 	})
 }
 
+// SetActiveDescendantNode implements reconciler.NodeActionHost: schedules
+// MyGo Element.ActiveDescendant on the container node. targetID 0 clears it;
+// a missing/unmounted target clears it too and a target not yet built is
+// queued through the relation flush.
+func (a *Adapter) SetActiveDescendantNode(id, targetID uint32) {
+	a.Post(func() {
+		rec := a.nodes[id]
+		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() || !rec.element.Valid() {
+			return
+		}
+		a.applyActiveDescendantID(rec, targetID)
+	})
+}
+
 // ScrollIntoViewNode implements reconciler.NodeActionHost: validates the
 // alignment/animation on the calling goroutine and schedules MyGo's native
 // Element.ScrollIntoView on the UI thread.

@@ -18,6 +18,7 @@
     "accessHidden",
     "labelledBy",
     "describedBy",
+    "activeDescendant",
     "description",
     "error",
     "invalid",

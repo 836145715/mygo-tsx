@@ -72,6 +72,10 @@ type Options struct {
 type NodeActionHost interface {
 	FocusNode(nodeID uint32, preventScroll, focusVisible, noRing bool)
 	SetChangedNode(nodeID uint32)
+	// SetActiveDescendantNode sets aria-activedescendant of nodeID to targetID
+	// (0 clears it); targetID must be a rendered node or the relation is queued
+	// until it mounts.
+	SetActiveDescendantNode(nodeID, targetID uint32)
 	// BoundsNode returns the last frame's cached bounds for nodeID in window
 	// DIPs. The first query marks the node for measurement.
 	BoundsNode(nodeID uint32) (x, y, width, height float64, ok bool)
