@@ -86,11 +86,9 @@ func TestComponentLabWave1(t *testing.T) {
 	t.Run("shortcut-recorder", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "shortcut-recorder")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("shortcut: (none)") }, "shortcut mount")
-		clickAccess(t, tt, ins, ui.RoleButton, "Record shortcut")
+		clickAccess(t, tt, ins, ui.RoleButton, "Shortcut")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Press keys") }, "shortcut armed")
-		if err := tt.Focus("Press keys"); err != nil {
-			t.Fatal(err)
-		}
+		focusRole(t, tt, ins, ui.RoleButton, "Shortcut")
 		tt.Key(ui.Ctrl|ui.Shift, ui.KeyP)
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("shortcut: Ctrl+Shift+P") }, "shortcut captured")
 		if err := tt.Click("Clear shortcut"); err != nil {
@@ -333,7 +331,7 @@ func TestComponentLabWave1(t *testing.T) {
 				tt.HasExactText("Supports PNG, SVG, Go, and JSON files") &&
 				tt.HasExactText("No files selected yet")
 		}, "dropzone mount")
-		if _, ok := tt.Find("Browse files"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Drop files or click to browse"); !ok {
 			t.Fatalf("dropzone browse action missing; access=%v", tt.AccessAll())
 		}
 		closeLabPage(t, ins, tt)
