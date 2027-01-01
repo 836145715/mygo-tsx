@@ -265,19 +265,20 @@ export function HeadlessSwipeActions(props: HeadlessSwipeActionsProps): unknown 
                   </ButtonBase>
                 )}
               </Row>
-              <Row
-                style={(): StyleSpec => ({
-                  position: "absolute",
-                  top: 0,
-                  right: 0,
-                  h: "fill",
-                  w: width(),
-                  direction: "horizontal",
-                  align: "center",
-                  justify: "end",
-                  ...resolveStyleSpec(props.actionsStyle),
-                })}
-              >
+              <Show when={() => offsetFor(item) > 0}>
+                <Row
+                  style={(): StyleSpec => ({
+                    position: "absolute",
+                    top: 0,
+                    right: 0,
+                    h: "fill",
+                    w: width(),
+                    direction: "horizontal",
+                    align: "center",
+                    justify: "end",
+                    ...resolveStyleSpec(props.actionsStyle),
+                  })}
+                >
                 <For each={acts} key={(action: SwipeActionDef) => action.id}>
                   {(action: SwipeActionDef) => (
                     <ButtonBase
@@ -300,8 +301,9 @@ export function HeadlessSwipeActions(props: HeadlessSwipeActionsProps): unknown 
                       <Text style={{ noWrap: true }}>{action.label}</Text>
                     </ButtonBase>
                   )}
-                </For>
-              </Row>
+                  </For>
+                </Row>
+              </Show>
             </Row>
           );
         }}
