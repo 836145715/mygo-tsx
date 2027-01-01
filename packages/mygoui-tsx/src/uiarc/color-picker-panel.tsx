@@ -3,19 +3,18 @@
 // swatches. Shared by UIArcColorPicker and UIArcColorWell; not re-exported.
 
 import {
-  Box,
-  ButtonBase,
   Column,
   Draw,
   For,
   Input,
   Row,
   Text,
+  createRef,
   effect,
   onCleanup,
   signal,
 } from "@mygo-tsx/core";
-import type { DrawLayer, EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { DrawLayer, EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../headless/hooks";
 import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
@@ -27,7 +26,8 @@ import {
   withAlpha,
 } from "../shared/color-utils";
 import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
-import { alpha, TypeScale, type Tokens } from "../theme";
+import { alpha, oklch, TypeScale, type Tokens } from "../theme";
+import { UIArcColorSwatchButton } from "./color-picker-swatch";
 import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcColorSwatch {
@@ -64,6 +64,8 @@ export interface UIArcColorPickerPanelProps {
   style?: StyleSpec | (() => StyleSpec);
   /** Framed standalone panel (284/p14/r26) vs unframed popup content (264). */
   framed?: boolean;
+  /** Fade out immediately as a popup child so only the layer surface exits. */
+  exitFade?: boolean;
 }
 
 function clamp01(n: number): number {
@@ -75,7 +77,9 @@ function rimColor(t: Tokens): string {
 }
 
 function checkerColors(t: Tokens): { a: string; b: string } {
-  return t.dark ? { a: "#3b3b3b", b: "#5d5d5d" } : { a: "#ffffff", b: "#d8d8dc" };
+  return t.dark
+    ? { a: oklch(0.3, 0, 0), b: oklch(0.42, 0, 0) }
+    : { a: "#ffffff", b: "#d8d8dc" };
 }
 
 function opaqueColor(hex: string): string {
@@ -172,26 +176,36 @@ function CircularThumbLayers(
   minDim: number,
   fill: string
 ): DrawLayer[] {
-  const r = radiusPx / Math.max(minDim, 1);
+  const px = Math.max(minDim, 1);
+  const r = radiusPx / px;
+  // Reference paintCircularThumb: shadow + fill disc, white border inside the
+  // disc edge (width 2.5), then the 1px rim on the 0.5px-expanded circle.
   return [
-    {
-      shape: "circle",
-      cx,
-      cy,
-      r: r + 0.5 / Math.max(minDim, 1),
-      fill: null,
-      stroke: "#00000024",
-      strokeWidth: 1,
-    },
     {
       shape: "circle",
       cx,
       cy,
       r,
       fill,
+      shadow: { x: 0, y: 2, blur: 6, spread: 0, color: "#00000047" },
+    },
+    {
+      shape: "circle",
+      cx,
+      cy,
+      r: r - 1.25 / px,
+      fill: null,
       stroke: "#ffffff",
       strokeWidth: 2.5,
-      shadow: { x: 0, y: 2, blur: 6, spread: 0, color: "#00000047" },
+    },
+    {
+      shape: "circle",
+      cx,
+      cy,
+      r,
+      fill: null,
+      stroke: "#00000024",
+      strokeWidth: 1,
     },
   ];
 }
@@ -211,14 +225,18 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
   });
   const color = () => parseHex(valueCtrl.read()) || parseHex("#7747ff")!;
   const hue = signal(color().h);
+  let lastChosenHex: string | null = null;
   effect(() => {
-    const c = color();
-    if (c.s > 0.0001 && c.v > 0.0001) hue.set(c.h);
+    const raw = valueCtrl.read();
+    const chosen = lastChosenHex;
+    lastChosenHex = null;
+    if (chosen !== null && raw.toLowerCase() === chosen.toLowerCase()) return;
+    const c = parseHex(raw) || parseHex("#7747ff")!;
+    hue.set(c.h);
   });
   const hsv = (): { h: number; s: number; v: number; a: number } => {
     const c = color();
-    const h = c.s > 0.0001 && c.v > 0.0001 ? c.h : hue.get();
-    return { h, s: c.s, v: c.v, a: c.a };
+    return { h: hue.get(), s: c.s, v: c.v, a: c.a };
   };
   const displayHex = (): string => {
     const c = color();
@@ -234,7 +252,9 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
     const h = ((next.h % 360) + 360) % 360;
     hue.set(h);
     const hex = hsvToHex(h, s, v, showAlpha() ? a : 1);
-    valueCtrl.sync(showAlpha() ? hex : withAlpha(hex, 1));
+    const nextValue = showAlpha() ? hex : withAlpha(hex, 1);
+    lastChosenHex = nextValue;
+    valueCtrl.sync(nextValue);
     hexDraft.set(null);
   };
   const setHex = (raw: string): void => {
@@ -252,6 +272,7 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
   const sv = useNodeWidth(fallbackWidth);
   const hueW = useNodeWidth(fallbackWidth);
   const opW = useNodeWidth(fallbackWidth);
+  const hexInputRef = createRef<NodeHandle>();
 
   const svWidth = () => sv.width() || fallbackWidth;
   const svHeight = 156;
@@ -518,6 +539,17 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
           shadow: tk.shadows.resting,
           shrink: 0,
           alignSelf: "start",
+          ...(props.exitFade
+            ? {
+                exit: { opacity: 0 },
+                animate: {
+                  duration: 1,
+                  easing: "linear",
+                  exitDuration: 1,
+                  exitEasing: "linear",
+                } as StyleSpec["animate"],
+              }
+            : {}),
         };
       }
       return {
@@ -525,6 +557,17 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
         gap: 12,
         shrink: 0,
         alignSelf: "start",
+        ...(props.exitFade
+          ? {
+              exit: { opacity: 0 },
+              animate: {
+                duration: 1,
+                easing: "linear",
+                exitDuration: 1,
+                exitEasing: "linear",
+              } as StyleSpec["animate"],
+            }
+          : {}),
       };
     },
     props.style
@@ -546,7 +589,6 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
     radius: 16,
     shrink: 0,
     cursor: "crosshair",
-    disabled: { opacity: 0.5, cursor: "default" },
   });
   const sliderStyle = (): StyleSpec => ({
     h: 20,
@@ -555,7 +597,6 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
     w: "fill",
     shrink: 0,
     cursor: "pointer",
-    disabled: { opacity: 0.5, cursor: "default" },
   });
   const hexShellStyle = (): StyleSpec => {
     const tk = t();
@@ -616,7 +657,6 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
       cursor: "pointer",
       hover: { borderColor: selected() ? tk.foreground : tk.borderStrong },
       pressed: { scale: reduce() ? 1 : 0.92 },
-      disabled: { opacity: 0.5, cursor: "default" },
       animate: choiceMotion(),
     };
   };
@@ -635,14 +675,12 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
         role="slider"
         label="Saturation"
         focusable
-        disabled={props.disabled}
         range={() => ({
           min: 0,
           max: 100,
           now: Math.round(hsv().s * 100),
         })}
         step={1}
-        valueText={() => Math.round(hsv().s * 100) + "%"}
         style={areaStyle}
         layers={areaLayers}
         onPointer={areaPointer}
@@ -654,10 +692,8 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
         role="slider"
         label="Hue"
         focusable
-        disabled={props.disabled}
         range={() => ({ min: 0, max: 360, now: hsv().h })}
         step={3.6}
-        valueText={() => String(Math.round(hsv().h)) + "°"}
         style={sliderStyle}
         layers={hueLayers}
         onPointer={huePointer}
@@ -670,10 +706,8 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
           role="slider"
           label="Opacity"
           focusable
-          disabled={props.disabled}
           range={() => ({ min: 0, max: 1, now: hsv().a })}
           step={0.01}
-          valueText={() => Math.round(hsv().a * 100) + "%"}
           style={sliderStyle}
           layers={opacityLayers}
           onPointer={opacityPointer}
@@ -681,7 +715,14 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
           onKeyDown={opacityKey}
         />
       ) : null}
-      <Row style={hexShellStyle}>
+      <Row
+        role="group"
+        style={hexShellStyle}
+        onClick={() => {
+          if (boolOf(props.disabled)) return;
+          hexInputRef.current?.focus();
+        }}
+      >
         {UIArcColorChip({ color: displayHex, size: 24 })}
         <Text
           style={(): StyleSpec => ({
@@ -695,9 +736,9 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
           HEX
         </Text>
         <Input
+          ref={hexInputRef}
           label="Hex"
           value={() => (hexDraft.get() === null ? displayHex() : String(hexDraft.get()))}
-          disabled={props.disabled}
           style={hexInputStyle}
           onChange={(event: EventPayload) => {
             const raw = event.value === undefined || event.value === null ? "" : String(event.value);
@@ -727,33 +768,19 @@ export function UIArcColorPickerPanel(props: UIArcColorPickerPanelProps): unknow
             }}
           >
             {row.map((sw) => (
-              <ButtonBase
+              <UIArcColorSwatchButton
                 key={sw.name}
-                label={sw.name}
-                accessSelected={() => displayHex().slice(0, 7).toLowerCase() === opaqueColor(sw.color).toLowerCase()}
-                disabled={props.disabled}
+                name={sw.name}
+                color={sw.color}
+                selected={() => displayHex().slice(0, 7).toLowerCase() === opaqueColor(sw.color).toLowerCase()}
                 style={() => swatchStyle(sw)}
-                onClick={() => {
+                onSelect={() => {
                   if (boolOf(props.disabled)) return;
                   hue.set(parseHex(sw.color)?.h ?? hue.get());
                   valueCtrl.sync(withAlpha(sw.color, 1));
                   hexDraft.set(null);
                 }}
-              >
-                <Box
-                  style={(): StyleSpec => ({
-                    w: 20,
-                    h: 20,
-                    minW: 20,
-                    minH: 20,
-                    radius: 9999,
-                    bg: sw.color,
-                    borderWidth: 1,
-                    borderColor: rimColor(t()),
-                    shrink: 0,
-                  })}
-                />
-              </ButtonBase>
+              />
             ))}
           </Row>
         )}
