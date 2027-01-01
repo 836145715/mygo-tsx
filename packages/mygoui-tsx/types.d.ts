@@ -6881,14 +6881,14 @@ export interface ReorderableListProps {
   rowStyle?: (
     item: ReorderableItem,
     index: number,
-    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
+    state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean; ghost?: () => boolean }
   ) => StyleSpec | (() => StyleSpec);
   handleStyle?:
     | StyleSpec
     | (() => StyleSpec)
     | ((
         item: ReorderableItem,
-        state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean }
+        state: { dragging: () => boolean; dropTarget: () => boolean; selected: () => boolean; ghost?: () => boolean }
       ) => StyleSpec | (() => StyleSpec));
   buttonStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
@@ -6899,6 +6899,12 @@ export interface ReorderableListProps {
   renderHandle?: (item: ReorderableItem, state: { dragging: () => boolean }) => unknown;
   renderMoveUp?: (item: ReorderableItem, disabled: () => boolean) => unknown;
   renderMoveDown?: (item: ReorderableItem, disabled: () => boolean) => unknown;
+  /** Position glide transition for rows that move after a reorder. */
+  moveAnimation?: StyleSpec["animate"];
+  /** Drop line/dot accent color. */
+  dropIndicatorColor?: string;
+  /** List focus ring overlay style (border color/radius around the list). */
+  focusRingStyle?: StyleSpec | (() => StyleSpec);
 }
 
 export interface DataGridSort {

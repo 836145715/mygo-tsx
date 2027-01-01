@@ -1,15 +1,18 @@
-// UIArc filterable collection: search input paired with a bordered list and
-// automatic query match highlighting, single selection and keyboard navigation.
+// UIArc filterable collection: search input paired with a bordered scrollable
+// list and automatic query match highlighting, single selection and keyboard
+// navigation. Mirrors the mygoui v0.6.0 blocks.FilterableCollection surface.
 
-import { Box, Column, For, Input, Row, ScrollView, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, Column, For, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, ScrollFadeSpec, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../headless/hooks";
 import { readReactive, strOf } from "../shared/reactive";
 import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { UIArcIcon } from "./icons";
-import { uiarcInputFace, uiarcMotion, uiarcTheme } from "./styles";
+import { MotionTokens } from "../theme";
+import { UIArcEmptyState } from "./empty-state";
+import { matchHighlightColor } from "./match-highlight";
+import { UIArcSearchInput } from "./search-input";
+import { uiarcTheme } from "./styles";
 
 export type FilterCollectionItem =
   | string
@@ -23,6 +26,7 @@ export type FilterCollectionItem =
 export interface FilterCollectionSearch {
   label?: string;
   placeholder?: string;
+  style?: StyleSpec | (() => StyleSpec);
 }
 
 export interface UIArcFilterableCollectionProps {
@@ -78,35 +82,9 @@ function keyOf(item: FilterCollectionItem, index: number): string {
   return String(index);
 }
 
-interface Segment {
-  text: string;
-  match: boolean;
-}
-
-function splitMatch(name: string, query: string): Segment[] {
-  const needle = query.trim();
-  if (needle === "") return [{ text: name, match: false }];
-  const lower = name.toLowerCase();
-  const q = needle.toLowerCase();
-  const out: Segment[] = [];
-  let from = 0;
-  while (from <= name.length) {
-    const at = lower.indexOf(q, from);
-    if (at < 0) {
-      if (from < name.length) out.push({ text: name.slice(from), match: false });
-      break;
-    }
-    if (at > from) out.push({ text: name.slice(from, at), match: false });
-    out.push({ text: name.slice(at, at + q.length), match: true });
-    from = at + q.length;
-  }
-  if (out.length === 0) out.push({ text: name, match: false });
-  return out;
-}
-
 /** Ready-made searchable collection list with match highlighting and selection. */
 export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const queryCtrl = useStringControl({
     value: props.query,
     defaultValue: props.defaultQuery ?? "",
@@ -117,7 +95,6 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
     defaultValue: props.defaultSelected ?? "",
     onChange: props.onSelectionChange,
   });
-  const hoverKey = signal("");
   const scroll = createVirtualScroll({
     scrollOffset: props.scrollOffset,
     defaultScrollOffset: props.defaultScrollOffset,
@@ -129,6 +106,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
   const viewportHeight = () => Math.max(1, listHeight() - 12);
   const measuredViewport = () => Math.max(1, viewportHeight());
   const overscan = () => Math.max(0, Math.floor(Number(props.overscan ?? 2) || 0));
+  const disabled = () => Boolean(readReactive(props.disabled, false));
 
   const allEntries = (): CollectionEntry[] => {
     const raw = readReactive<FilterCollectionItem[]>(props.items, []);
@@ -176,7 +154,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
   };
   const selectedKey = () => selectedCtrl.read();
   const selectEntry = (entry: CollectionEntry) => {
-    if (Boolean(readReactive(props.disabled, false))) return;
+    if (disabled()) return;
     if (selectedKey() !== entry.key) selectedCtrl.sync(entry.key);
   };
   const listLabel = () => (props.listLabel !== undefined ? strOf(props.listLabel) : "Items");
@@ -195,6 +173,7 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
     props.emptyLabel !== undefined ? strOf(props.emptyLabel) : "No matching component";
 
   const onListKeyDown = (e: EventPayload): boolean | void => {
+    if (disabled()) return false;
     const key = String(e.key || "");
     if (!key) return false;
     const entries = filtered();
@@ -229,189 +208,134 @@ export function UIArcFilterableCollection(props: UIArcFilterableCollectionProps)
 
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
+      grow: 1,
+      minH: 0,
       gap: 8,
-      align: "start",
-      animate: uiarcMotion(reduce()),
     }),
     props.style
   );
-  const searchBoxStyle = (): StyleSpec => ({
-    position: "relative",
-    w: "fill",
-    minW: 0,
-    h: 36,
-    minH: 36,
-    shrink: 0,
-  });
-  const inputStyle = mergeStyle(
+  const searchStyle = mergeStyle(
     (): StyleSpec => ({
-      ...uiarcInputFace(t(), reduce(), {
-        w: "fill",
-        minW: 0,
-        h: 36,
-        minH: 36,
-        pl: 32,
-        pr: 10,
-      }),
-      ...(props.searchStyle
-        ? typeof props.searchStyle === "function"
-          ? props.searchStyle()
-          : props.searchStyle
+      ...(props.search?.style
+        ? typeof props.search.style === "function"
+          ? props.search.style()
+          : props.search.style
         : {}),
     }),
-    undefined
+    props.searchStyle
   );
-  const paneStyle = mergeStyle(
+  const listStyle = mergeStyle(
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
       h: listHeight(),
-      minH: 80,
+      minH: 0,
       shrink: 0,
-      overflow: "clip",
+      p: 6,
+      radius: 16,
+      borderWidth: 1,
+      borderColor: t().border,
+      bg: t().surface,
+      fg: t().foreground,
+      overflow: "scroll",
     }),
     props.listStyle
   );
+  const rowMotion: StyleSpec["animate"] = {
+    duration: 400,
+    easing: MotionTokens.ease.standard,
+    colors: true,
+  };
+  const queryText = () => queryCtrl.read().trim();
+  const rowTextStyle = (): StyleSpec => ({ singleLine: true });
 
   return (
-    <Column style={rootStyle} disabled={props.disabled} hidden={props.hidden} key={props.key}>
-      <Box style={searchBoxStyle}>
-        <UIArcIcon
-          name="Search"
-          size={14}
-          tone="muted"
-          style={(): StyleSpec => ({ position: "absolute", left: 10, top: 11, shrink: 0 })}
-        />
-        <Input
-          label={searchLabel}
-          placeholder={placeholder}
-          value={queryCtrl.read}
-          disabled={props.disabled}
-          style={inputStyle}
-          onChange={(e: EventPayload) => queryCtrl.sync(e.value === undefined ? "" : String(e.value))}
-        />
-      </Box>
+    <Column style={rootStyle} hidden={props.hidden} key={props.key}>
+      <UIArcSearchInput
+        label={searchLabel}
+        placeholder={placeholder}
+        value={queryCtrl.read}
+        clearLabel="Clear"
+        clearable
+        search
+        style={searchStyle}
+        onChange={(value: string) => queryCtrl.sync(value ?? "")}
+      />
       <Show
         when={() => filtered().length > 0}
-        fallback={
-          <Box
-            role="status"
-            label={emptyLabel}
-            style={(): StyleSpec => ({
-              w: "fill",
-              minW: 0,
-              p: 16,
-              align: "center",
-              justify: "center",
-              radius: 16,
-              borderWidth: 1,
-              borderColor: t().border,
-              bg: t().surface,
-              shrink: 0,
-            })}
-          >
-            <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.sm, noWrap: true })}>
-              {() => emptyLabel()}
-            </Text>
-          </Box>
-        }
+        fallback={<UIArcEmptyState label={emptyLabel} title={emptyLabel} />}
       >
-        <Column
-          role="listbox"
+        <ScrollView
+          {...scroll.scrollProps()}
+          role="list"
           label={listLabel}
           focusable
+          disabled={props.disabled}
           onKeyDown={onListKeyDown}
-          style={paneStyle}
+          keepScrollbars={false}
+          scrollbar={() => ({ thumb: t().dark ? "#ffffff59" : "#00000052" })}
+          fadeEdges={props.fadeEdges}
+          style={listStyle}
         >
-          <ScrollView
-            {...scroll.scrollProps()}
-            label={() => listLabel() + " scroll"}
-            keepScrollbars={false}
-            fadeEdges={props.fadeEdges === undefined ? { edges: "vertical", size: 18 } : props.fadeEdges}
-            style={(): StyleSpec => ({
-              w: "fill",
-              minW: 0,
-              h: "fill",
-              minH: 0,
-              overflow: "scroll",
-            })}
-          >
-            <Column style={{ w: "fill", minW: 0, p: 6, gap: 0 }}>
-            <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
-            <For each={() => visibleWindow().rows} key={(entry: CollectionEntry) => entry.key + "@" + entry.index}>
-              {(entry: CollectionEntry) => {
-                const isSelected = () => selectedKey() === entry.key;
-                const isHover = () => hoverKey.get() === entry.key;
-                const segments = () => splitMatch(entry.name, queryCtrl.read());
-                return (
-                  <Row
-                    role="option"
-                    label={entry.name}
-                    accessSelected={isSelected}
-                    onClick={() => selectEntry(entry)}
-                    onPointerEnter={() => hoverKey.set(entry.key)}
-                    onPointerLeave={() => {
-                      if (hoverKey.get() === entry.key) hoverKey.set("");
-                    }}
-                    style={(): StyleSpec => ({
-                      direction: "horizontal",
-                      align: "center",
-                      gap: 8,
-                      w: "fill",
-                      minW: 0,
-                      h: 40,
-                      minH: 40,
-                      px: 10,
-                      radius: 6,
-                      borderWidth: 0,
-                      bg: isSelected() || isHover() ? t().surfaceMuted : "#00000000",
-                      fg: t().foreground,
-                      cursor: "pointer",
-                      shrink: 0,
-                      animate: uiarcMotion(reduce()),
-                      ...(props.itemStyle
-                        ? typeof props.itemStyle(entry.item, entry.index) === "function"
-                          ? (props.itemStyle(entry.item, entry.index) as () => StyleSpec)()
-                          : (props.itemStyle(entry.item, entry.index) as StyleSpec)
-                        : {}),
-                    })}
-                  >
-                    {props.renderItem ? (
-                      props.renderItem(entry.item, entry.key, entry.index)
-                    ) : (
-                      <Row style={{ direction: "horizontal", align: "center", gap: 0, minW: 0, grow: 1 }}>
-                        <For
-                          each={segments}
-                          key={(seg: Segment, i: number) => i + ":" + seg.text + ":" + (seg.match ? "m" : "n")}
-                        >
-                          {(seg: Segment) => (
-                            <Text
-                              style={(): StyleSpec => ({
-                                fg: seg.match ? t().foreground : t().foreground,
-                                bg: seg.match ? t().accentSubtle : "#00000000",
-                                fontSize: TypeScale.sm,
-                                fontWeight: seg.match ? TypeScale.labelWeight : TypeScale.bodyWeight,
-                                noWrap: true,
-                                radius: seg.match ? 3 : 0,
-                                px: seg.match ? 1 : 0,
-                              })}
-                            >
-                              {seg.text}
-                            </Text>
-                          )}
-                        </For>
-                      </Row>
-                    )}
-                  </Row>
-                );
-              }}
-            </For>
-            <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
-            </Column>
-          </ScrollView>
-        </Column>
+          <Show when={() => topHeight() > 0}>
+            <Box style={() => ({ w: "fill", minW: 0, h: topHeight(), minH: 0, shrink: 0 })} />
+          </Show>
+          <For each={() => visibleWindow().rows} key={(entry: CollectionEntry) => entry.key}>
+            {(entry: CollectionEntry) => {
+              const isSelected = () => selectedKey() === entry.key;
+              return (
+                <Row
+                  role="listitem"
+                  label={entry.name}
+                  focusable
+                  accessSelected={isSelected}
+                  highlightText={() => ({
+                    terms: queryText() === "" ? [] : [queryText()],
+                    color: matchHighlightColor(t()),
+                  })}
+                  onPointer={(e: EventPayload) => {
+                    const kind = String(e.kind || "");
+                    const button = e.button === undefined ? 0 : Number(e.button);
+                    if (kind === "press" && button === 0) selectEntry(entry);
+                  }}
+                  onClick={() => selectEntry(entry)}
+                  style={(): StyleSpec => ({
+                    direction: "horizontal",
+                    align: "center",
+                    gap: 8,
+                    w: "fill",
+                    minW: 0,
+                    h: rowHeight(),
+                    minH: rowHeight(),
+                    shrink: 0,
+                    px: 10,
+                    py: 0,
+                    radius: 6,
+                    borderWidth: 0,
+                    bg: isSelected() ? t().surfaceMuted : "#00000000",
+                    fg: t().foreground,
+                    hover: { bg: t().surfaceMuted },
+                    animate: rowMotion,
+                    ...(props.itemStyle
+                      ? typeof props.itemStyle(entry.item, entry.index) === "function"
+                        ? (props.itemStyle(entry.item, entry.index) as () => StyleSpec)()
+                        : (props.itemStyle(entry.item, entry.index) as StyleSpec)
+                      : {}),
+                  })}
+                >
+                  {props.renderItem ? (
+                    props.renderItem(entry.item, entry.key, entry.index)
+                  ) : (
+                    <Text style={rowTextStyle}>{entry.name}</Text>
+                  )}
+                </Row>
+              );
+            }}
+          </For>
+          <Show when={() => bottomHeight() > 0}>
+            <Box style={() => ({ w: "fill", minW: 0, h: bottomHeight(), minH: 0, shrink: 0 })} />
+          </Show>
+        </ScrollView>
       </Show>
     </Column>
   );

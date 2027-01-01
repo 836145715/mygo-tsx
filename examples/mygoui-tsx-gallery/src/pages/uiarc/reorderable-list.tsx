@@ -11,31 +11,33 @@ const ITEMS = [
 ];
 
 export default defineControlPage({
-  summary: "Drag-handle and Alt+Up/Down keyboard-reorderable list with neighbor displacement animations.",
+  summary: "Drag-row and Alt+Up/Down keyboard-reorderable list with drag copy, drop line and neighbor displacement animations.",
   code: [
     'import { signal } from "@mygo-tsx/core";',
     'import { UIArcReorderableList } from "mygoui-tsx";',
     "",
-    'const items = signal(["Audit tokens", "Unify titlebar chrome", "Build 3-column stage"]);',
+    'const items = [{ id: "audit", label: "Audit tokens" }, { id: "titlebar", label: "Unify titlebar chrome" }, { id: "stage", label: "Build 3-column stage" }];',
+    'const order = signal(items.map((item) => item.id));',
     "",
     "<UIArcReorderableList",
     "  items={items}",
+    "  order={order}",
     '  label="Milestone checklist"',
     "  showPosition",
-    "  onReorder={(ids) => items.set(ids)}",
+    "  onReorder={(ids) => order.set(ids)}",
     "/>",
   ].join("\n"),
   api: [
     { name: "items / order", type: "Reactive<ReorderableItem[]> / Reactive<string[]>", defaultValue: "item order", description: "Ordered rows with id, label and optional description." },
-    { name: "onReorder / onReorderRows", type: "(ids, items) => void / (rows, to) => void", defaultValue: "—", description: "Reports reordered ids or reference-style moved row indices and insertion index." },
+    { name: "onReorder / onReorderRows", type: "(ids, items) => void / (rows, to) => void", defaultValue: "—", description: "Reports reordered ids or reference-style moved row indices and insertion gap before removal." },
     { name: "showPosition / rowHeight", type: "boolean / number", defaultValue: "false / 56", description: "1-based tabular-nums position badge and fixed row height." },
-    { name: "borderless / showDividers", type: "boolean", defaultValue: "false / true", description: "Outer border and subtle 1px row dividers." },
+    { name: "showDividers / dividerColor", type: "boolean / color", defaultValue: "true / borderSubtle", description: "Subtle 1px row dividers between rows." },
   ],
   keyboard: [
-    { keys: "Alt+↑ / Alt+↓", description: "Move focused row up or down." },
-    { keys: "Home / End", description: "Move focused row to first or last position." },
+    { keys: "↑ / ↓ / Home / End", description: "Select the previous, next, first or last row." },
+    { keys: "Alt+↑ / Alt+↓", description: "Move the selected row up or down one position." },
   ],
-  accessibility: "Role=list/listitem rows with a labelled 36px drag handle button; elevation and handle color indicate active drag.",
+  accessibility: "Role=list/listitem rows with a visual 36px drag handle; elevation and handle color indicate active drag, and Alt+Arrow keeps selection and focus on the moved row.",
   related: ["Virtual List", "Tree View", "Toolbar"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

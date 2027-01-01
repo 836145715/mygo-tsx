@@ -1,17 +1,19 @@
 // UIArc filter toolbar: bordered card with search shell, active filter chips,
 // Add-filter field/value popover, result count, trailing slot and clear all.
+// Mirrors the mygoui v0.6.0 uiarc.FilterToolbar surface.
 
 import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, OverlayMotionSpec, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl, useValueControl } from "../headless/hooks";
 import { consumeKey } from "../headless/commands/keyboard";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale } from "../theme";
 import { UIArcIcon, type UIArcIconName } from "./icons";
-import { arcOptionFace, arcPickerMotion, arcPickerPanelFace } from "./overlay-styles";
+import { arcOptionFace, arcPickerPanelFace } from "./overlay-styles";
+import { ArcCheckGlyph } from "./overlay-parts";
 import { UIArcSearchInput } from "./search-input";
-import { uiarcInputFace, uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface FilterOption {
   value: string;
@@ -64,6 +66,38 @@ export interface UIArcFilterToolbarProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+}
+
+// Reference headless.PopupMotion: 160ms EaseOut enter, 110ms EaseIn exit,
+// scale .98 / y -5 entering and scale .99 / y -3 leaving, flip aware.
+function filterPopupMotion(reduce: boolean): OverlayMotionSpec {
+  if (reduce) {
+    return {
+      duration: 1,
+      scale: 1,
+      y: 0,
+      x: 0,
+      opacity: 0,
+      exitDuration: 1,
+      exitScale: 1,
+      exitY: 0,
+      exitX: 0,
+      exitOpacity: 0,
+    };
+  }
+  return {
+    duration: 160,
+    easing: "easeOut",
+    exitDuration: 110,
+    exitEasing: "easeIn",
+    scale: 0.98,
+    y: -5,
+    opacity: 0,
+    exitScale: 0.99,
+    exitY: -3,
+    exitOpacity: 0,
+    flip: true,
+  };
 }
 
 function asChipArray(raw: unknown): FilterChip[] {
@@ -162,7 +196,8 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     }
     return false;
   };
-  const hasAnyActive = () => chips().length > 0 || queryCtrl.read() !== "";
+  const hasAnyActive = () =>
+    chips().length > 0 || (hasQuerySearch() && queryCtrl.read() !== "");
   const emptyText = (): string => {
     if (props.emptyText !== undefined) return strOf(props.emptyText);
     if (props.query === undefined) return "No filters applied";
@@ -180,8 +215,6 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
 
   const style = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
       direction: "horizontal",
       wrap: true,
       align: "start",
@@ -190,10 +223,11 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
       p: 10,
       px: 14,
       radius: 26,
+      minW: 0,
       borderWidth: props.borderless ? 0 : 1,
       borderColor: t().border,
       bg: t().surface,
-      animate: uiarcMotion(reduce()),
+      fg: t().foreground,
     }),
     props.style
   );
@@ -216,12 +250,14 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
   });
   const searchStyle = mergeStyle(
     (): StyleSpec => ({
-      ...uiarcInputFace(t(), reduce(), {
-        w: 200,
-        minW: 150,
-        h: 36,
-        minH: 36,
-      }),
+      // filterSearchOverrides from reference filtertoolbar.go: min/height 36,
+      // minW 150, w 200. The search shell shrinks to its min width beside the
+      // action group (reference MyGo flex layout clamps it to 150px).
+      minH: 36,
+      h: 36,
+      minW: 150,
+      w: 200,
+      shrink: 1,
       ...(props.search?.style
         ? typeof props.search.style === "function"
           ? props.search.style()
@@ -235,7 +271,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     align: "center",
     justify: "center",
     w: "fit",
-    h: 36,
+    h: "fit",
     minH: 36,
     px: 12,
     py: 0,
@@ -259,10 +295,36 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
   const panelStyle = (): StyleSpec =>
     arcPickerPanelFace(t(), {
       w: 248,
-      minW: 248,
       maxH: 300,
     });
-  const optionStyle = (): StyleSpec => arcOptionFace(t());
+  const optionStyle = (): StyleSpec => arcOptionFace(t(), { shrink: 0 });
+  const chipStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    shrink: 0,
+    minH: 36,
+    pt: 0,
+    pb: 0,
+    pl: 12,
+    pr: 6,
+    gap: 6,
+    radius: 9999,
+    borderWidth: 1,
+    borderColor: t().border,
+    bg: t().surfaceMuted,
+    enter: { opacity: 0, scale: 0.9 },
+    exit: { opacity: 0, scale: 0.9 },
+    animate: reduce()
+      ? { duration: -1, pose: true, opacity: true, position: true, colors: true }
+      : {
+          spring: { ...MotionTokens.spring.snappy },
+          pose: true,
+          opacity: true,
+          position: true,
+          colors: true,
+          exitDuration: 400,
+        },
+  });
   const iconButton = (): StyleSpec => ({
     direction: "horizontal",
     align: "center",
@@ -272,15 +334,204 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
     minW: 22,
     minH: 22,
     p: 0,
+    gap: 8,
+    shrink: 0,
     radius: 9999,
     borderWidth: 0,
     bg: "#00000000",
     fg: t().textMuted,
+    fontWeight: TypeScale.labelWeight,
+    cursor: "default",
+    hover: { bg: t().surfaceMuted, fg: t().foreground },
+    pressed: { bg: t().surfaceMuted, fg: t().foreground, scale: reduce() ? 1 : 0.94 },
+    animate: reduce()
+      ? { duration: -1, colors: true, pose: true, shadow: true }
+      : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
+  });
+  const backStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "center",
+    w: 26,
+    h: 26,
+    minW: 26,
+    minH: 26,
+    p: 0,
+    shrink: 0,
+    radius: 9999,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t().textMuted,
+    cursor: "default",
+    hover: { bg: t().surfaceMuted, fg: t().foreground },
+    pressed: { bg: t().surfaceMuted, fg: t().foreground },
+  });
+  const clearStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    justify: "center",
+    alignSelf: "center",
+    w: "fit",
+    h: "fit",
+    minH: 36,
+    px: 10,
+    py: 0,
+    gap: 8,
+    shrink: 0,
+    radius: 18,
+    borderWidth: 1,
+    borderColor: "#00000000",
+    bg: "#00000000",
+    fg: t().textSecondary,
+    fontSize: TypeScale.sm,
+    fontWeight: TypeScale.labelWeight,
     cursor: "pointer",
     hover: { bg: t().surfaceMuted, fg: t().foreground },
-    pressed: { bg: t().surfacePressed, scale: reduce() ? 1 : 0.94 },
-    animate: uiarcMotion(reduce()),
+    pressed: { bg: t().surfaceMuted, fg: t().foreground },
+    disabled: { opacity: 1, fg: t().textMuted },
+    animate: reduce()
+      ? { duration: -1, colors: true, pose: true, shadow: true }
+      : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
   });
+
+  const fieldList = () => (
+    <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+      <Show
+        when={() => activeFieldId.get() === ""}
+        fallback={
+          <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+            <Row
+              style={{
+                direction: "horizontal",
+                align: "center",
+                gap: 4,
+                h: 30,
+                minH: 30,
+                px: 6,
+                shrink: 0,
+              }}
+            >
+              <ButtonBase
+                role="button"
+                label="Back to fields"
+                style={backStyle}
+                onKeyDown={onPopoverKeyDown}
+                onClick={() => activeFieldId.set("")}
+              >
+                <UIArcIcon name="ChevronLeft" size={15} tone="muted" />
+              </ButtonBase>
+              <Text
+                style={(): StyleSpec => ({
+                  fg: t().foreground,
+                  fontSize: TypeScale.sm,
+                  fontWeight: TypeScale.labelWeight,
+                  singleLine: true,
+                })}
+              >
+                {() => {
+                  const id = activeFieldId.get();
+                  const found = fields().find((f) => f.id === id);
+                  return found ? found.label : "";
+                }}
+              </Text>
+            </Row>
+            <For each={() => fields().filter((f) => f.id === activeFieldId.get())} key={(f: FilterField) => f.id}>
+              {(field: FilterField) => (
+                <For each={() => field.options} key={(o: FilterOption) => o.value}>
+                  {(opt: FilterOption) => {
+                    const text = () => (opt.label !== undefined && opt.label !== "" ? opt.label : opt.value);
+                    return (
+                      <ButtonBase
+                        role="button"
+                        label={text}
+                        style={optionStyle}
+                        onKeyDown={onPopoverKeyDown}
+                        onClick={() => {
+                          addChip({ id: field.id, label: field.label, value: text() });
+                          closePopover();
+                        }}
+                      >
+                        <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+                          <Show when={() => opt.icon !== undefined}>
+                            <UIArcIcon name={opt.icon || "Info"} size={15} tone="secondary" />
+                          </Show>
+                          <Text style={{ singleLine: true, grow: 1, minW: 0 }}>{() => text()}</Text>
+                        </Row>
+                        <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>
+                          <Show when={() => opt.hint !== undefined && opt.hint !== ""}>
+                            <Text
+                              style={(): StyleSpec => ({
+                                fg: t().textMuted,
+                                fontSize: TypeScale.xs,
+                                fontFeatures: "tnum",
+                                noWrap: true,
+                              })}
+                            >
+                              {opt.hint || ""}
+                            </Text>
+                          </Show>
+                          <Box style={{ w: 14, h: 14, minW: 14, minH: 14, align: "center", justify: "center" }}>
+                            <Show when={() => currentVal(field.id) === text()}>
+                              <ArcCheckGlyph reduce={reduce()} />
+                            </Show>
+                          </Box>
+                        </Row>
+                      </ButtonBase>
+                    );
+                  }}
+                </For>
+              )}
+            </For>
+          </Column>
+        }
+      >
+        <Column style={{ gap: 2, w: "fill", minW: 0 }}>
+          <Row style={{ direction: "horizontal", align: "center", h: 30, minH: 30, px: 10, shrink: 0 }}>
+            <Text
+              style={(): StyleSpec => ({
+                fg: t().foreground,
+                fontSize: TypeScale.sm,
+                fontWeight: TypeScale.labelWeight,
+                noWrap: true,
+              })}
+            >
+              {() => addLabel()}
+            </Text>
+          </Row>
+          <For each={fields} key={(f: FilterField) => f.id}>
+            {(field: FilterField) => (
+              <ButtonBase
+                role="button"
+                label={field.label}
+                style={optionStyle}
+                onKeyDown={onPopoverKeyDown}
+                onClick={() => activeFieldId.set(field.id)}
+              >
+                <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
+                  <Show when={() => field.icon !== undefined}>
+                    <UIArcIcon name={field.icon || "Info"} size={15} tone="secondary" />
+                  </Show>
+                  <Text style={{ singleLine: true, grow: 1, minW: 0 }}>{field.label}</Text>
+                </Row>
+                <Row style={{ direction: "horizontal", align: "center", gap: 4, shrink: 0 }}>
+                  <Text
+                    style={(): StyleSpec => ({
+                      fg: t().textMuted,
+                      fontSize: TypeScale.xs,
+                      singleLine: true,
+                    })}
+                  >
+                    {() => currentVal(field.id)}
+                  </Text>
+                  <UIArcIcon name="ChevronRight" size={14} tone="muted" />
+                </Row>
+              </ButtonBase>
+            )}
+          </For>
+        </Column>
+      </Show>
+    </Column>
+  );
 
   return (
     <Row
@@ -297,7 +548,6 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
             label={searchLabel}
             placeholder={placeholder}
             value={queryCtrl.read}
-            disabled={props.disabled}
             clearLabel="Clear"
             clearable
             search
@@ -308,35 +558,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
 
         <For each={chips} key={(chip: FilterChip) => chip.id}>
           {(chip: FilterChip) => (
-            <Row
-              style={(): StyleSpec => ({
-                direction: "horizontal",
-                align: "center",
-                gap: 6,
-                w: "fit",
-                h: 36,
-                minH: 36,
-                pl: 12,
-                pr: 6,
-                radius: 9999,
-                borderWidth: 1,
-                borderColor: t().border,
-                bg: t().surfaceMuted,
-                shrink: 0,
-                enter: { opacity: 0, scale: 0.9 },
-                exit: { opacity: 0, scale: 0.9 },
-                animate: reduce()
-                  ? { duration: -1, colors: true, pose: true, opacity: true }
-                  : {
-                      spring: { ...MotionTokens.spring.snappy },
-                      colors: true,
-                      pose: true,
-                      opacity: true,
-                      position: true,
-                      exitDuration: MotionTokens.duration.instant,
-                    },
-              })}
-            >
+            <Row style={chipStyle}>
               <Text
                 style={(): StyleSpec => ({
                   fg: t().textSecondary,
@@ -347,7 +569,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                 {chip.label}
               </Text>
               <Show when={() => chip.value !== ""}>
-                <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs, noWrap: true })}>
+                <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs })}>
                   ·
                 </Text>
                 <Text
@@ -367,7 +589,7 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
                 style={iconButton}
                 onClick={() => removeChip(chip.id)}
               >
-                <UIArcIcon name="X" size={13} tone="muted" />
+                <UIArcIcon name="X" size={13} tone="inherit" accessHidden />
               </ButtonBase>
             </Row>
           )}
@@ -378,7 +600,6 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
             style={(): StyleSpec => ({
               fg: t().textMuted,
               fontSize: TypeScale.sm,
-              noWrap: true,
             })}
           >
             {() => emptyText()}
@@ -395,7 +616,6 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
               }}
               label={() => addLabel()}
               role="button"
-              disabled={props.disabled}
               style={triggerStyle}
               onKeyDown={(event: EventPayload) => {
                 if (String(event.key || "").toLowerCase() === "escape" && open.get()) {
@@ -431,160 +651,10 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
               placement="bottom"
               align="start"
               offset={6}
-              label={() => addLabel()}
-              motion={arcPickerMotion(reduce())}
+              motion={filterPopupMotion(reduce())}
               style={panelStyle}
             >
-            <Column style={{ gap: 2, w: "fill", minW: 0 }}>
-              <Show
-                when={() => activeFieldId.get() === ""}
-                fallback={
-                  <Column style={{ gap: 2, w: "fill", minW: 0 }}>
-                    <Row
-                      style={{
-                        direction: "horizontal",
-                        align: "center",
-                        gap: 4,
-                        h: 30,
-                        minH: 30,
-                        px: 6,
-                        shrink: 0,
-                      }}
-                    >
-                      <ButtonBase
-                        role="button"
-                        label="Back to fields"
-                        style={(): StyleSpec => ({
-                          w: 26,
-                          h: 26,
-                          minW: 26,
-                          minH: 26,
-                          radius: 9999,
-                          align: "center",
-                          justify: "center",
-                          shrink: 0,
-                          borderWidth: 0,
-                          bg: "#00000000",
-                          fg: t().textMuted,
-                          cursor: "pointer",
-                          hover: { bg: t().surfaceMuted, fg: t().foreground },
-                        })}
-                        onKeyDown={onPopoverKeyDown}
-                        onClick={() => activeFieldId.set("")}
-                      >
-                        <UIArcIcon name="ChevronLeft" size={15} tone="muted" />
-                      </ButtonBase>
-                      <Text
-                        style={(): StyleSpec => ({
-                          fg: t().foreground,
-                          fontSize: TypeScale.sm,
-                          fontWeight: TypeScale.labelWeight,
-                          noWrap: true,
-                        })}
-                      >
-                        {() => {
-                          const id = activeFieldId.get();
-                          const found = fields().find((f) => f.id === id);
-                          return found ? found.label : "";
-                        }}
-                      </Text>
-                    </Row>
-                    <For each={() => fields().filter((f) => f.id === activeFieldId.get())} key={(f: FilterField) => f.id}>
-                      {(field: FilterField) => (
-                        <For each={() => field.options} key={(o: FilterOption) => o.value}>
-                          {(opt: FilterOption) => {
-                            const text = () => (opt.label !== undefined && opt.label !== "" ? opt.label : opt.value);
-                            return (
-                              <ButtonBase
-                                role="button"
-                                label={text}
-                                style={optionStyle}
-                                onKeyDown={onPopoverKeyDown}
-                                onClick={() => {
-                                  addChip({ id: field.id, label: field.label, value: text() });
-                                  closePopover();
-                                }}
-                              >
-                                <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
-                                  <Show when={() => opt.icon !== undefined}>
-                                    <UIArcIcon name={opt.icon || "Info"} size={15} tone="muted" />
-                                  </Show>
-                                  <Text style={{ noWrap: true, grow: 1, minW: 0 }}>{() => text()}</Text>
-                                </Row>
-                                <Row style={{ direction: "horizontal", align: "center", gap: 6, shrink: 0 }}>
-                                  <Show when={() => opt.hint !== undefined && opt.hint !== ""}>
-                                    <Text
-                                      style={(): StyleSpec => ({
-                                        fg: t().textMuted,
-                                        fontSize: TypeScale.xs,
-                                        fontFeatures: "tnum",
-                                        noWrap: true,
-                                      })}
-                                    >
-                                      {opt.hint || ""}
-                                    </Text>
-                                  </Show>
-                                  <Box style={{ w: 14, minW: 14, h: 14, minH: 14, align: "center", justify: "center" }}>
-                                    <Show when={() => currentVal(field.id) === text()}>
-                                      <UIArcIcon name="Check" size={14} tone="foreground" />
-                                    </Show>
-                                  </Box>
-                                </Row>
-                              </ButtonBase>
-                            );
-                          }}
-                        </For>
-                      )}
-                    </For>
-                  </Column>
-                }
-              >
-                <Column style={{ gap: 2, w: "fill", minW: 0 }}>
-                  <Row style={{ direction: "horizontal", align: "center", h: 30, minH: 30, px: 10, shrink: 0 }}>
-                    <Text
-                      style={(): StyleSpec => ({
-                        fg: t().foreground,
-                        fontSize: TypeScale.sm,
-                        fontWeight: TypeScale.labelWeight,
-                        noWrap: true,
-                      })}
-                    >
-                      {() => addLabel()}
-                    </Text>
-                  </Row>
-                  <For each={fields} key={(f: FilterField) => f.id}>
-                    {(field: FilterField) => (
-                      <ButtonBase
-                        role="button"
-                        label={field.label}
-                        style={optionStyle}
-                        onKeyDown={onPopoverKeyDown}
-                        onClick={() => activeFieldId.set(field.id)}
-                      >
-                        <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
-                          <Show when={() => field.icon !== undefined}>
-                            <UIArcIcon name={field.icon || "Info"} size={15} tone="muted" />
-                          </Show>
-                          <Text style={{ noWrap: true, grow: 1, minW: 0 }}>{field.label}</Text>
-                        </Row>
-                        <Row style={{ direction: "horizontal", align: "center", gap: 4, shrink: 0 }}>
-                          <Text
-                            style={(): StyleSpec => ({
-                              fg: t().textMuted,
-                              fontSize: TypeScale.xs,
-                              noWrap: true,
-                            })}
-                          >
-                            {() => currentVal(field.id)}
-                          </Text>
-                          <UIArcIcon name="ChevronRight" size={14} tone="muted" />
-                        </Row>
-                      </ButtonBase>
-                    )}
-                  </For>
-                </Column>
-              </Show>
-            </Column>
+              {fieldList()}
             </Overlay>
           </Column>
         </Show>
@@ -608,28 +678,10 @@ export function UIArcFilterToolbar(props: UIArcFilterToolbarProps): unknown {
           <ButtonBase
             role="button"
             label={props.clearLabel !== undefined ? strOf(props.clearLabel) : "Clear all"}
-            style={(): StyleSpec => ({
-              direction: "horizontal",
-              align: "center",
-              gap: 5,
-              w: "fit",
-              h: 36,
-              minH: 36,
-              px: 10,
-              py: 0,
-              radius: 18,
-              borderWidth: 0,
-              bg: "#00000000",
-              fg: t().textSecondary,
-              fontSize: TypeScale.sm,
-              fontWeight: TypeScale.labelWeight,
-              cursor: "pointer",
-              hover: { bg: t().surfaceMuted, fg: t().foreground },
-              animate: uiarcMotion(reduce()),
-            })}
+            style={clearStyle}
             onClick={clearAll}
           >
-            <UIArcIcon name="X" size={14} tone="muted" />
+            <UIArcIcon name="X" size={14} tone="inherit" />
             <Text style={{ noWrap: true }}>
               {() => (props.clearLabel !== undefined ? strOf(props.clearLabel) : "Clear all")}
             </Text>

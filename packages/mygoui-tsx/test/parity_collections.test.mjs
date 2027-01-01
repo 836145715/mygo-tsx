@@ -137,6 +137,7 @@ function dispatch(node, event, payload) {
       label: "Steps",
       items,
       order,
+      defaultSelected: "a",
       showPosition: true,
       onReorderRows: (rows, to) => rowsCalls.push([rows, to]),
     })
@@ -144,11 +145,12 @@ function dispatch(node, event, payload) {
   __flushForTests();
   assert.ok(created("Text", (o) => resolved(o.props.text) === "01"));
   assert.ok(created("Text", (o) => resolved(o.props.text) === "03"));
-  const handle = created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Alpha");
-  assert.ok(handle, "drag handle");
-  dispatch(handle, "keydown", { type: "keydown", target: handle.id, key: "down", mods: ["alt"], repeat: false });
+  assert.equal(created("Box", (o) => o.props.role === "button" && o.props.label === "Drag Alpha"), undefined);
+  const root = created("ScrollView", (o) => resolved(o.props.label) === "Steps" && o.props.role === "list");
+  assert.ok(root, "list root");
+  dispatch(root, "keydown", { type: "keydown", target: root.id, key: "down", mods: ["alt"], repeat: false });
   assert.deepEqual(order.get(), ["b", "a", "c"]);
-  assert.deepEqual(rowsCalls[0], [[0], 1]);
+  assert.deepEqual(rowsCalls[0], [[0], 2]);
 }
 
 // Scroll area: native reachable fadeEdges, hideScrollbars and edge metrics forwarding.

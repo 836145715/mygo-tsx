@@ -125,26 +125,36 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleList, "Book order"); !ok {
 			t.Fatalf("reorderable list role missing; access=%v", tt.AccessAll())
 		}
-		before, _ := tt.Find("Drag Credits")
-		if err := tt.Focus("Drag Credits"); err != nil {
+		if _, ok := tt.Find("Drag Cover"); ok {
+			t.Fatalf("reorderable list still exposes an accessible drag handle")
+		}
+		coverBefore, _ := tt.Find("Cover")
+		if err := tt.Focus("Book order"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyHome)
+		tt.Key(ui.Alt, ui.KeyUp)
 		waitGallery(t, tt, ins, func() bool {
-			after, ok := tt.Find("Drag Credits")
-			return ok && after.Y < before.Y-60
-		}, "reorderable keyboard home")
-		coverBefore, _ := tt.Find("Drag Cover")
-		handle, ok := tt.Find("Drag Cover")
-		if !ok {
-			t.Fatalf("drag handle missing")
-		}
+			intro, okIntro := tt.Find("Introduction")
+			cover, okCover := tt.Find("Cover")
+			return okIntro && okCover && intro.Y < cover.Y
+		}, "reorderable keyboard reorder")
+		waitGallery(t, tt, ins, func() bool {
+			intro, okIntro := tt.Find("Introduction")
+			cover, okCover := tt.Find("Cover")
+			if !okIntro || !okCover {
+				return false
+			}
+			dy := cover.Y - (intro.Y + 40)
+			return dy > -0.5 && dy < 0.5
+		}, "reorderable keyboard reorder settled")
+		coverNow, _ := tt.Find("Cover")
+		credits, _ := tt.Find("Credits")
 		tt.Drag(
-			ui.Point{X: handle.Center().X, Y: handle.Center().Y},
-			ui.Point{X: handle.Center().X, Y: handle.Center().Y + 104},
+			ui.Point{X: coverNow.Center().X, Y: coverNow.Center().Y},
+			ui.Point{X: credits.Center().X, Y: credits.Y + credits.H + 4},
 		)
 		waitGallery(t, tt, ins, func() bool {
-			after, ok := tt.Find("Drag Cover")
+			after, ok := tt.Find("Cover")
 			return ok && after.Y > coverBefore.Y+40
 		}, "reorderable pointer drag")
 		closeLabPage(t, ins, tt)
@@ -374,20 +384,33 @@ func TestGalleryCollectionLabPages(t *testing.T) {
 			return tt.HasExactText("uiarc-reorder: audit,titlebar,stage,retina") &&
 				tt.HasExactText("Audit tokens") && tt.HasExactText("01") && tt.HasExactText("04")
 		}, "uiarc reorder mount")
-		if err := tt.Focus("Drag Unify titlebar chrome"); err != nil {
-			t.Fatal(err)
+		if _, ok := tt.AccessByRole(ui.RoleList, "Milestone checklist"); !ok {
+			t.Fatalf("uiarc reorder list role missing; access=%v", tt.AccessAll())
 		}
-		tt.Key(0, ui.KeyEnd)
+		if _, ok := tt.Find("Drag Unify titlebar chrome"); ok {
+			t.Fatalf("uiarc reorder exposes an accessible drag handle")
+		}
+		titlebar, _ := tt.Find("Unify titlebar chrome")
+		tt.ClickAt(titlebar.Center())
+		tt.Key(ui.Alt, ui.KeyDown)
+		tt.Key(ui.Alt, ui.KeyDown)
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("uiarc-reorder: audit,stage,retina,titlebar")
-		}, "uiarc reorder keyboard end")
-		handle, ok := tt.Find("Drag Audit tokens")
-		if !ok {
-			t.Fatalf("uiarc reorder handle missing")
-		}
+		}, "uiarc reorder keyboard move")
+		waitGallery(t, tt, ins, func() bool {
+			audit, okAudit := tt.Find("Audit tokens")
+			stage, okStage := tt.Find("Build 3-column stage")
+			if !okAudit || !okStage {
+				return false
+			}
+			dy := stage.Y - (audit.Y + 56)
+			return dy > -0.5 && dy < 0.5
+		}, "uiarc reorder keyboard settled")
+		audit, _ := tt.Find("Audit tokens")
+		stage, _ := tt.Find("Build 3-column stage")
 		tt.Drag(
-			ui.Point{X: handle.Center().X, Y: handle.Center().Y},
-			ui.Point{X: handle.Center().X, Y: handle.Center().Y + 56},
+			ui.Point{X: audit.Center().X, Y: audit.Center().Y},
+			ui.Point{X: stage.Center().X, Y: stage.Y + stage.H + 4},
 		)
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("uiarc-reorder: stage,audit,retina,titlebar")
