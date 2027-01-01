@@ -11,6 +11,7 @@ import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { ArcChevron } from "./overlay-parts";
 import { ArcMenuOverlay, arcTriggerButtonStyle, type ArcMenuEntry } from "./menu-panel";
+import { arcMenuSpringMotion } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcDropdownMenuProps extends Omit<HeadlessContextActionsProps, "targetLabel"> {
@@ -43,8 +44,11 @@ export function UIArcDropdownMenu(props: UIArcDropdownMenuProps): unknown {
     toggle: () => ctrl.sync(!isOpen()),
     openNow: () => ctrl.sync(true),
   };
+  // Reference DropdownMenu trigger: Secondary Medium button (44px, px16)
+  // opening on pointer press; release click is consumed by the popup.
+  let pointerPressed = false;
   const targetStyle = mergeStyle(
-    (): StyleSpec => arcTriggerButtonStyle(t(), reduce(), "secondary", isOpen(), { gap: 6 }),
+    (): StyleSpec => arcTriggerButtonStyle(t(), reduce(), "secondary", false, { gap: 8, minH: 44, px: 16 }),
     props.targetStyle
   );
   const trigger = (
@@ -53,7 +57,7 @@ export function UIArcDropdownMenu(props: UIArcDropdownMenuProps): unknown {
         triggerRef.current = handle;
       }}
       label={triggerLabel}
-      role="button"
+      role="menubutton"
       accessExpanded={isOpen}
       disabled={props.disabled}
       style={targetStyle}
@@ -68,13 +72,24 @@ export function UIArcDropdownMenu(props: UIArcDropdownMenuProps): unknown {
       }}
       onClick={() => {
         if (boolOf(props.disabled)) return;
+        if (pointerPressed) {
+          pointerPressed = false;
+          return;
+        }
         if (props.openOn === "context") return;
         ctrl.sync(!isOpen());
       }}
       onPointer={(e: EventPayload) => {
         if (boolOf(props.disabled)) return;
         if (props.openOn === "click") return;
-        if (Number(e.button) === 1 && e.kind === "press") ctrl.sync(true);
+        if (Number(e.button) === 1 && e.kind === "press") {
+          ctrl.sync(true);
+          return;
+        }
+        if (Number(e.button) === 0 && e.kind === "press" && props.openOn !== "context") {
+          pointerPressed = true;
+          ctrl.sync(!isOpen());
+        }
       }}
     >
       {props.renderTarget ? (
@@ -112,14 +127,15 @@ export function UIArcDropdownMenu(props: UIArcDropdownMenuProps): unknown {
         onPick={pick}
         placement="bottom"
         align="start"
-        offset={6}
+        offset={4}
         panelStyle={props.menuStyle}
         itemStyle={props.itemStyle}
         separatorStyle={props.separatorStyle}
         shortcutStyle={props.shortcutStyle}
         descriptionStyle={props.descriptionStyle}
+        motion={arcMenuSpringMotion(reduce())}
         disabled={props.disabled}
-        minWidth={180}
+        minWidth={160}
       />
     </Column>
   );

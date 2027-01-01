@@ -452,6 +452,38 @@ func TestOverlayBackdropAndModalFocusTrap(t *testing.T) {
 	}
 }
 
+func TestOverlayPanelFocusableRoleAndFocusTarget(t *testing.T) {
+	a := NewAdapter(Options{DevMode: true})
+	a.SetRoot(1)
+	applyOps(t, a,
+		createNodeOp(1, "Column", map[string]any{}),
+		createNodeOp(2, "Overlay", map[string]any{
+			"open": true, "triggerMode": "manual", "role": "menu",
+			"label": "Actions", "focusable": true,
+		}),
+		createNodeOp(3, "Text", map[string]any{"text": "panel-body"}),
+		insertChildOp(1, 2),
+		insertChildOp(2, 3),
+	)
+	tt := ui.NewTester(func() { a.Render() }, 320, 240)
+	tt.Frame()
+	tt.Frame()
+	menu, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
+	if !ok {
+		t.Fatalf("menu panel missing; access=%v", tt.AccessAll())
+	}
+	if !menu.Focusable || menu.Focused {
+		t.Fatalf("menu panel initial state = %+v", menu)
+	}
+	// Focusing the Overlay host node targets the visible layer panel.
+	a.FocusNode(2, false, false, false)
+	tt.Frame()
+	menu, ok = tt.AccessByRole(ui.RoleMenu, "Actions")
+	if !ok || !menu.Focused {
+		t.Fatalf("overlay focus did not target panel: %+v ok=%v", menu, ok)
+	}
+}
+
 func TestOverlayPendingAnchorNodeHandleReference(t *testing.T) {
 	a := NewAdapter(Options{DevMode: true})
 	a.SetRoot(1)

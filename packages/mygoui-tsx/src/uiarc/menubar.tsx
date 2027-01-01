@@ -1,5 +1,5 @@
 import { ButtonBase, Column, Row, Text, createRef } from "@mygo-tsx/core";
-import type { MenuItemDef, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, MenuItemDef, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useStringControl } from "../headless/hooks";
 import type { HeadlessMenubarProps, MenubarMenu, MenuItemStyle } from "../headless/overlays/index";
 import { readReactive } from "../shared/reactive";
@@ -56,7 +56,7 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     return r;
   };
   const rootStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 0, align: "start" }),
+    (): StyleSpec => ({ w: "fit", minW: 0, gap: 0, align: "start" }),
     props.style
   );
   const listStyle = mergeStyle(
@@ -72,8 +72,8 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     (): StyleSpec => ({
       fg: t().foreground,
       fontSize: TypeScale.sm,
-      fontWeight: TypeScale.labelWeight,
       noWrap: true,
+      maxLines: 1,
     }),
     props.labelStyle
   );
@@ -82,15 +82,10 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
     const value = item.value === undefined ? item.label : item.value;
     if (props.onSelect) props.onSelect(menu, value, item);
     openCtrl.sync("");
+    refFor(menuId(menu)).current?.focus({ preventScroll: true });
   };
   return (
-    <Column
-      role="group"
-      label={props.label}
-      style={rootStyle}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Column style={rootStyle} hidden={props.hidden} key={props.key}>
       <Row
         role="menubar"
         label={props.label}
@@ -102,6 +97,9 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
           const id = menuId(menu);
           const open = () => openId() === id;
           const ref = refFor(id);
+          // Reference menubar triggers (RoleMenuItem inside RoleMenuBar) open
+          // on pointer press; the following release click is consumed.
+          let pointerPressed = false;
           return (
             <ButtonBase
               key={id}
@@ -109,7 +107,7 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
                 ref.current = handle;
               }}
               label={menu.label}
-              role="menubutton"
+              role="menuitem"
               accessExpanded={open}
               disabled={props.disabled}
               style={() => {
@@ -117,7 +115,17 @@ export function UIArcMenubar(props: UIArcMenubarProps): unknown {
                 const custom = typeof props.triggerStyle === "function" ? props.triggerStyle() : props.triggerStyle;
                 return custom ? { ...base, ...custom } : base;
               }}
+              onPointer={(event: EventPayload) => {
+                if (event.kind === "press" && Number(event.button) === 0) {
+                  pointerPressed = true;
+                  openCtrl.sync(open() ? "" : id);
+                }
+              }}
               onClick={() => {
+                if (pointerPressed) {
+                  pointerPressed = false;
+                  return;
+                }
                 openCtrl.sync(open() ? "" : id);
               }}
             >

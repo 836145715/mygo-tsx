@@ -156,3 +156,53 @@ func TestAdapterActiveDescendantLifecycle(t *testing.T) {
 		t.Fatalf("pending relations not cleaned after unmount: %#v", a.pendingRelations)
 	}
 }
+
+// TestAdapterActiveDescendantImperativeBeforePanelBuild covers setting the
+// active descendant while an overlay's panel children are still unbuilt (the
+// container and target elements are created on the first open frame, as a
+// command palette over an initially closed Overlay).
+func TestAdapterActiveDescendantImperativeBeforePanelBuild(t *testing.T) {
+	a := NewAdapter(Options{DevMode: true})
+	a.SetRoot(1)
+	applyOps(t, a,
+		createNodeOp(1, "Column", map[string]any{}),
+		createNodeOp(2, "Overlay", map[string]any{
+			"open": false, "triggerMode": "manual", "role": "menu", "label": "Palette",
+		}),
+		createNodeOp(3, "Input", map[string]any{
+			"role": "combobox", "label": "Search", "focusable": true, "value": "",
+		}),
+		createNodeOp(4, "Row", map[string]any{"role": "option", "label": "Alpha"}),
+		createNodeOp(5, "Row", map[string]any{"role": "option", "label": "Beta"}),
+		insertChildOp(1, 2),
+		insertChildOp(2, 3),
+		insertChildOp(2, 4),
+		insertChildOp(2, 5),
+	)
+	tt := ui.NewTester(func() { a.Render() }, 320, 240)
+	tt.Frame()
+	// Panel children are deferred while the overlay is closed.
+	a.SetActiveDescendantNode(3, 5)
+	tt.Frame()
+	applyOps(t, a, protocol.Op{Op: protocol.OpSetProp, ID: 2, Key: "open", Value: true})
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Focus("Search"); err != nil {
+		t.Fatalf("focus combobox: %v", err)
+	}
+	tt.Frame()
+	beta, ok := tt.AccessByRole(ui.RoleListItem, "Beta")
+	if !ok {
+		t.Fatalf("Beta option missing; access=%v", tt.AccessAll())
+	}
+	if !beta.Focused || beta.Focusable {
+		t.Fatalf("Beta active descendant = %+v (want Focused=true Focusable=false)", beta)
+	}
+	search, ok := tt.AccessByRole(ui.RoleComboBox, "Search")
+	if !ok {
+		t.Fatalf("Search combobox missing; access=%v", tt.AccessAll())
+	}
+	if search.Focused {
+		t.Fatalf("combobox should hand AT focus to active descendant: %+v", search)
+	}
+}

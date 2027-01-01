@@ -2,9 +2,8 @@ import { ButtonBase, Column, Row, Text, createRef } from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../headless/hooks";
 import type { HeadlessMenuProps } from "../headless/overlays/index";
-import { readReactive, strOf } from "../shared/reactive";
+import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
 import { ArcChevron } from "./overlay-parts";
 import { ArcMenuOverlay, arcTriggerButtonStyle, type ArcMenuEntry } from "./menu-panel";
 
@@ -35,8 +34,11 @@ export function UIArcMenu(props: UIArcMenuProps): unknown {
   };
   const items = (): ArcMenuEntry[] => asItems(readReactive<ArcMenuEntry[]>(props.items, []));
   const isOpen = () => ctrl.read();
+  // Reference Menu trigger: Secondary Medium button (44px, px16) whose popup
+  // opens as the pointer goes down; the release click is taken by the popup.
+  let pointerPressed = false;
   const triggerStyle = mergeStyle(
-    (): StyleSpec => arcTriggerButtonStyle(t(), reduce(), "secondary", isOpen(), { gap: 8 }),
+    (): StyleSpec => arcTriggerButtonStyle(t(), reduce(), "secondary", false, { gap: 8, minH: 44, px: 16 }),
     props.style
   );
   const trigger = (
@@ -45,7 +47,7 @@ export function UIArcMenu(props: UIArcMenuProps): unknown {
         triggerRef.current = handle;
       }}
       label={anchor}
-      role="button"
+      role="menubutton"
       accessExpanded={isOpen}
       disabled={props.disabled}
       style={triggerStyle}
@@ -58,12 +60,23 @@ export function UIArcMenu(props: UIArcMenuProps): unknown {
         }
         return false;
       }}
+      onPointer={(event: EventPayload) => {
+        if (boolOf(props.disabled)) return;
+        if (event.kind === "press" && Number(event.button) === 0) {
+          pointerPressed = true;
+          ctrl.sync(!isOpen());
+        }
+      }}
       onClick={() => {
+        if (pointerPressed) {
+          pointerPressed = false;
+          return;
+        }
         ctrl.sync(!isOpen());
       }}
     >
       <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill", justify: "center" }}>
-        <Text style={{ noWrap: true, fontSize: TypeScale.sm }}>{anchor}</Text>
+        <Text style={{ noWrap: true, maxLines: 1 }}>{anchor}</Text>
         <ArcChevron open={isOpen} reduce={reduce()} />
       </Row>
     </ButtonBase>

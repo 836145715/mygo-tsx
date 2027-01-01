@@ -13,10 +13,17 @@ import (
 func (a *Adapter) FocusNode(id uint32, preventScroll, focusVisible, noRing bool) {
 	a.Post(func() {
 		rec := a.nodes[id]
-		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() || !rec.element.Valid() {
+		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() {
 			return
 		}
-		rec.element.Focus(ui.FocusOptions{
+		target := rec.element
+		if rec.overlayPanel.Valid() {
+			target = rec.overlayPanel
+		}
+		if !target.Valid() {
+			return
+		}
+		target.Focus(ui.FocusOptions{
 			PreventScroll: preventScroll,
 			FocusVisible:  focusVisible,
 			NoRing:        noRing,
@@ -43,9 +50,13 @@ func (a *Adapter) SetChangedNode(id uint32) {
 func (a *Adapter) SetActiveDescendantNode(id, targetID uint32) {
 	a.Post(func() {
 		rec := a.nodes[id]
-		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() || !rec.element.Valid() {
+		if rec == nil || rec.disposed || rec.Gen != a.gen.Load() {
 			return
 		}
+		// The container element may not be built yet (an overlay's body is
+		// built on its first open frame); applyActiveDescendantID stores the
+		// desired target and queues it for when the container and target
+		// elements exist.
 		a.applyActiveDescendantID(rec, targetID)
 	})
 }

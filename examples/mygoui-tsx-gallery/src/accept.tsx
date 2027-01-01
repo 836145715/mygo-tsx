@@ -1736,7 +1736,10 @@ export default function AcceptStage(props: any = {}) {
             <Text role="status">{() => menuStatus.get()}</Text>
           </Row>
         ) : component === "menubar" ? (
-          <Column style={{ w: "fill", maxW: 300, gap: 12 }}>
+          // Match the reference menubar fixture: the column shrinks to the
+          // menubar row width (maxW 300) so the document title field takes
+          // that same stretched width instead of filling the whole stage.
+          <Column style={{ maxW: 300, gap: 12 }}>
             <UIArcMenubar
               label="Document"
               menus={() => [
@@ -1763,7 +1766,6 @@ export default function AcceptStage(props: any = {}) {
                 else if (value === "Uppercase") menubarTitle.update((s: string) => s.toUpperCase());
                 else if (value === "Lowercase") menubarTitle.update((s: string) => s.toLowerCase());
               }}
-              style={{ w: "fill" }}
             />
             <UIArcInput label="Document title" placeholder="Untitled" value={menubarTitle} />
           </Column>
@@ -1799,6 +1801,10 @@ export default function AcceptStage(props: any = {}) {
               {
                 label: "Export as",
                 value: "export-as",
+                submenu: [
+                  { label: "PNG (2x Retina)", value: "png" },
+                  { label: "SVG vector", value: "svg" },
+                ],
               },
             ]}
             onSelect={(value: string) => {

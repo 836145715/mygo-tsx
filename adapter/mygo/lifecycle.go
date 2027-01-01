@@ -198,6 +198,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	rec.shaderElem = ui.Element{}
 	a.disposeDraw(rec)
 	rec.element = ui.Element{}
+	rec.overlayPanel = ui.Element{}
 	rec.scrollState = nil
 	a.clearScrollMetrics(rec.ID)
 	if rec.shaderTracked {

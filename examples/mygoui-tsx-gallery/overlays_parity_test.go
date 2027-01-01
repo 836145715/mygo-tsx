@@ -221,9 +221,10 @@ func TestOverlayParityEvidence(t *testing.T) {
 		if err := tt.Click("Actions"); err != nil {
 			t.Fatal(err)
 		}
+		// Reference opens the menu with focus on the panel itself.
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
-			return ok && tt.Focused("Duplicate")
+			menu, ok := tt.AccessByRole(ui.RoleMenu, "Actions")
+			return ok && menu.Focused
 		}, "dropdown open/focus")
 		settle(tt)
 		row, ok := tt.AccessByRole(ui.RoleMenuItem, "Duplicate")
