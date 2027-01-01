@@ -3,14 +3,13 @@
 // measured Overlay suggestion panel.
 
 import { ButtonBase, Column, For, Input, Overlay, RichText, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, OverlayMotionSpec, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, RefObject, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../headless/hooks";
 import { consumeKey } from "../headless/commands/keyboard";
-import { matchSuggestionOptions } from "../headless/pickers/suggest-match";
 import { boolOf, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { useFieldContext } from "../shared/field-context";
-import { MotionTokens, TypeScale } from "../theme";
+import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
 import { ArcCheckGlyph, ArcChevron } from "./overlay-parts";
 import {
@@ -19,38 +18,9 @@ import {
   arcShellFace,
   arcShellIconFace,
 } from "./overlay-styles";
-import { matchHighlightRuns } from "./match-highlight";
+import { arcSuggestionMotion } from "./suggestion-motion";
+import { matchHighlightRuns, matchSuggestions } from "./match-highlight";
 import { uiarcTheme } from "./styles";
-
-function comboMotion(reduce: boolean): OverlayMotionSpec {
-  if (reduce) {
-    return {
-      duration: 1,
-      scale: 1,
-      y: 0,
-      x: 0,
-      opacity: 0,
-      exitDuration: 1,
-      exitScale: 1,
-      exitY: 0,
-      exitX: 0,
-      exitOpacity: 0,
-    };
-  }
-  // Reference headless.PopupMotion: 160ms EaseOut enter, 110ms EaseIn exit.
-  return {
-    duration: 160,
-    easing: "easeOut",
-    exitDuration: MotionTokens.duration.instant,
-    exitEasing: MotionTokens.ease.standard,
-    scale: 0.98,
-    y: -5,
-    opacity: 0,
-    exitScale: 0.99,
-    exitY: -3,
-    exitOpacity: 0,
-  };
-}
 
 export interface ArcComboProps {
   freeText: boolean;
@@ -102,9 +72,6 @@ export function ArcCombo(props: ArcComboProps): unknown {
   const shellRef = createRef<NodeHandle>();
   const optionRefs = new Map<string, RefObject<NodeHandle>>();
   const optionRefsVersion = signal(0);
-  const activeIndex = signal(-1);
-  const filtering = signal(false);
-  let ignoreFocusOpen = false;
   const optionRefFor = (opt: string): RefObject<NodeHandle> => {
     let ref = optionRefs.get(opt);
     if (!ref) {
@@ -113,92 +80,113 @@ export function ArcCombo(props: ArcComboProps): unknown {
     }
     return ref;
   };
+  const filtering = signal(false);
+  const activeValue = signal<string | null>(null);
 
   const all = (): string[] => asList(readReactive<string[]>(props.items, []));
   const draft = () => (props.freeText ? valueCtrl.read() : queryCtrl.read());
   const isOpen = () => openCtrl.read();
-  const label = () => strOf(props.label) || field.label();
-  const placeholder = () => strOf(props.placeholder || (props.freeText ? "Type to search" : "Search"));
+  const disabled = () => boolOf(props.disabled);
   const invalid = () => field.invalid();
   const fieldError = () => field.error();
-  const visibleOptions = (): string[] => {
+  const label = () => strOf(props.label) || field.label();
+  const placeholder = () => strOf(props.placeholder || (props.freeText ? "Type to search" : "Search"));
+  const visibleList = (): string[] => {
     const list = all();
-    if (props.freeText) {
-      const q = draft().trim().toLowerCase();
-      if (!q) return list;
-      return list.filter((opt) => opt.toLowerCase().includes(q));
-    }
     if (!filtering.get()) return list;
-    return matchSuggestionOptions(list, draft());
+    return matchSuggestions(list, draft(), props.freeText);
   };
-  const preferredIndex = (): number => {
-    const list = all();
-    if (list.length === 0) return -1;
-    const idx = list.indexOf(valueCtrl.read());
-    return idx >= 0 ? idx : 0;
+  const popupOpen = (): boolean => isOpen() && !disabled() && visibleList().length > 0;
+  const preferredIndex = (list: string[]): number => {
+    if (filtering.get()) return -1;
+    const preferred = props.freeText ? draft() : valueCtrl.read();
+    if (preferred === "") return -1;
+    return list.indexOf(preferred);
   };
-  const setOpenState = (next: boolean, restore = true) => {
-    if (next) {
-      if (boolOf(props.disabled)) return;
-      if (!props.freeText) {
-        filtering.set(false);
-        activeIndex.set(preferredIndex());
-      }
-      openCtrl.sync(true);
-      return;
-    }
-    if (!props.freeText) {
-      filtering.set(false);
-      activeIndex.set(-1);
-      if (restore) queryCtrl.sync(valueCtrl.read());
-    }
+  const openIdle = (preferPreferred: boolean) => {
+    filtering.set(false);
+    const list = visibleList();
+    const preferred = preferPreferred ? preferredIndex(list) : -1;
+    activeValue.set(list.length === 0 ? null : list[preferred >= 0 ? preferred : 0]);
+    openCtrl.sync(true);
+  };
+  const closePopup = (restoreDraft = true) => {
+    filtering.set(false);
+    activeValue.set(null);
+    if (restoreDraft && !props.freeText) queryCtrl.sync(valueCtrl.read());
     openCtrl.sync(false);
   };
   const commit = (opt: string) => {
     valueCtrl.sync(opt);
-    if (!props.freeText) {
-      queryCtrl.sync(opt);
-      filtering.set(false);
-      activeIndex.set(-1);
-    }
-    ignoreFocusOpen = true;
+    if (!props.freeText) queryCtrl.sync(opt);
+    filtering.set(false);
+    activeValue.set(null);
     openCtrl.sync(false);
   };
   const setDraft = (text: string) => {
     if (props.freeText) valueCtrl.sync(text);
     else queryCtrl.sync(text);
   };
-  const setActiveIndex = (index: number) => {
-    const list = visibleOptions();
-    if (list.length === 0) return;
-    const idx = Math.max(0, Math.min(list.length - 1, index));
-    activeIndex.set(idx);
+  const activeDescendant = (): NodeHandle | null => {
+    optionRefsVersion.get();
+    const active = activeValue.get();
+    if (active === null) return null;
+    return optionRefs.get(active)?.current ?? null;
   };
   const onKeyDown = (event: EventPayload): boolean | void => {
     const key = String((event as { key?: unknown }).key || "").toLowerCase();
-    if (key === "escape") {
-      consumeKey(event);
-      if (isOpen()) {
-        ignoreFocusOpen = true;
-        setOpenState(false, true);
+    if (key === "enter") {
+      const list = visibleList();
+      const active = activeValue.get();
+      if (popupOpen() && active !== null && list.indexOf(active) >= 0) {
+        consumeKey(event);
+        commit(active);
+        return true;
       }
+      return false;
+    }
+    if (key === "escape") {
+      if (!isOpen()) return false;
+      consumeKey(event);
+      closePopup();
       return true;
     }
     if (key === "down" || key === "up") {
       consumeKey(event);
-      const wasOpen = isOpen();
-      if (!wasOpen) {
-        setOpenState(true);
-        return true;
+      if (disabled()) return true;
+      if (!isOpen()) {
+        filtering.set(false);
+        const list = visibleList();
+        if (list.length > 0) {
+          const preferred = key === "down" ? preferredIndex(list) : -1;
+          activeValue.set(list[preferred >= 0 ? preferred : key === "down" ? 0 : list.length - 1]);
+        } else {
+          activeValue.set(null);
+        }
+        openCtrl.sync(true);
+      } else {
+        const list = visibleList();
+        if (list.length > 0) {
+          const current = activeValue.get();
+          const idx = current === null ? -1 : list.indexOf(current);
+          if (idx < 0) activeValue.set(key === "down" ? list[0] : list[list.length - 1]);
+          else {
+            const next = Math.min(list.length - 1, Math.max(0, idx + (key === "down" ? 1 : -1)));
+            activeValue.set(list[next]);
+          }
+        }
       }
-      const cur = activeIndex.get();
-      setActiveIndex(cur < 0 ? (key === "down" ? 0 : visibleOptions().length - 1) : cur + (key === "down" ? 1 : -1));
       return true;
     }
     if (isOpen() && (key === "home" || key === "end")) {
       consumeKey(event);
-      setActiveIndex(key === "home" ? 0 : visibleOptions().length - 1);
+      const list = visibleList();
+      if (list.length > 0) activeValue.set(key === "home" ? list[0] : list[list.length - 1]);
       return true;
+    }
+    if (key === "tab") {
+      if (isOpen()) closePopup();
+      return false;
     }
     return false;
   };
@@ -209,7 +197,7 @@ export function ArcCombo(props: ArcComboProps): unknown {
   );
   const shellStyle = mergeStyle(
     (): StyleSpec => {
-      const base = arcShellFace(t(), isOpen(), {
+      const base = arcShellFace(t(), isOpen() && !invalid(), {
         w: "fill",
         pl: 12,
         pr: 10,
@@ -252,7 +240,10 @@ export function ArcCombo(props: ArcComboProps): unknown {
     props.inputStyle
   );
   const panelStyle = mergeStyle((): StyleSpec => arcPickerPanelFace(t()), props.listStyle);
-  const optionStyle = mergeStyle((): StyleSpec => arcOptionFace(t()), props.optionStyle);
+  const optionStyle = mergeStyle(
+    (): StyleSpec => arcOptionFace(t(), { checked: { bg: t().surfaceMuted } }),
+    props.optionStyle
+  );
   const emptyStyle = mergeStyle(
     (): StyleSpec => ({
       fg: t().textMuted,
@@ -265,15 +256,7 @@ export function ArcCombo(props: ArcComboProps): unknown {
   );
   const clearStyle = mergeStyle(() => arcShellIconFace(t(), reduce(), 22), undefined);
   const toggleStyle = mergeStyle(() => arcShellIconFace(t(), reduce(), 24), undefined);
-  const highlightQuery = () =>
-    props.freeText ? draft() : filtering.get() ? draft() : "";
-  const activeDescendant = (): NodeHandle | null => {
-    optionRefsVersion.get();
-    const list = visibleOptions();
-    const idx = activeIndex.get();
-    if (idx < 0 || idx >= list.length) return null;
-    return optionRefs.get(list[idx])?.current ?? null;
-  };
+  const highlightQuery = () => (props.freeText ? draft() : filtering.get() ? draft() : "");
 
   const editor = (
     <Input
@@ -282,52 +265,41 @@ export function ArcCombo(props: ArcComboProps): unknown {
       }}
       label={label}
       role="combobox"
-      accessExpanded={isOpen}
+      accessExpanded={popupOpen}
       activeDescendant={activeDescendant}
+      description={field.description}
+      error={fieldError}
+      invalid={invalid}
       placeholder={placeholder}
       value={draft}
       disabled={props.disabled}
-      invalid={invalid}
-      error={fieldError}
-      description={field.description}
       style={editorStyle}
       onClick={() => {
-        if (boolOf(props.disabled)) return;
-        if (props.freeText) return;
-        filtering.set(false);
-        activeIndex.set(preferredIndex());
-        openCtrl.sync(true);
-        inputRef.current?.selectAll?.();
+        if (disabled()) return;
+        openIdle(true);
+        if (!props.freeText) inputRef.current?.selectAll?.();
       }}
       onChange={(e: EventPayload) => {
-        if (boolOf(props.disabled)) return;
-        setDraft(e.value === undefined ? "" : String(e.value));
-        if (!props.freeText) filtering.set(true);
-        activeIndex.set(0);
+        if (disabled()) return;
+        const text = e.value === undefined ? "" : String(e.value);
+        setDraft(text);
+        filtering.set(true);
+        const list = visibleList();
+        activeValue.set(list.length > 0 ? list[0] : null);
         openCtrl.sync(true);
       }}
       onFocusChange={(e: EventPayload) => {
-        if (e.value) {
-          if (ignoreFocusOpen) {
-            ignoreFocusOpen = false;
-            return;
-          }
-          if (props.freeText && !boolOf(props.disabled)) openCtrl.sync(true);
-          return;
+        if (!e.value) {
+          closePopup();
+          field.touch();
         }
-        if (!props.freeText && isOpen()) setOpenState(false, true);
       }}
       onSubmit={() => {
-        const list = visibleOptions();
-        if (list.length === 0) return;
-        if (props.freeText) {
-          const idx = activeIndex.get();
-          commit(list[idx >= 0 && idx < list.length ? idx : 0]);
-          return;
+        const list = visibleList();
+        const active = activeValue.get();
+        if (popupOpen() && active !== null && list.indexOf(active) >= 0) {
+          commit(active);
         }
-        if (!isOpen()) return;
-        const idx = activeIndex.get();
-        commit(list[idx >= 0 && idx < list.length ? idx : 0]);
       }}
       onKeyDown={onKeyDown}
     />
@@ -339,10 +311,11 @@ export function ArcCombo(props: ArcComboProps): unknown {
         shellRef.current = handle;
       }}
       group
-      accessExpanded={isOpen}
+      role="group"
+      accessExpanded={popupOpen}
       style={shellStyle}
       onClick={() => {
-        inputRef.current?.focus({ preventScroll: true });
+        if (!disabled()) inputRef.current?.focus({ preventScroll: true });
       }}
     >
       <UIArcIcon
@@ -362,18 +335,14 @@ export function ArcCombo(props: ArcComboProps): unknown {
           keepFocus={true}
           style={clearStyle}
           onClick={() => {
+            if (disabled()) return;
             inputRef.current?.focus({ preventScroll: true });
-            if (props.freeText) {
-              setDraft("");
-              activeIndex.set(0);
-              ignoreFocusOpen = false;
-              return;
-            }
             valueCtrl.sync("");
-            queryCtrl.sync("");
+            if (!props.freeText) queryCtrl.sync("");
             filtering.set(false);
-            activeIndex.set(preferredIndex());
-            openCtrl.sync(true);
+            const list = all();
+            activeValue.set(list.length > 0 ? list[0] : null);
+            openCtrl.sync(list.length > 0);
           }}
         >
           <UIArcIcon name="X" size={13} tone="muted" accessHidden />
@@ -382,12 +351,13 @@ export function ArcCombo(props: ArcComboProps): unknown {
       <ButtonBase
         label="Toggle options"
         keepFocus={true}
-        accessExpanded={isOpen}
+        accessExpanded={popupOpen}
         style={toggleStyle}
         onClick={() => {
-          if (boolOf(props.disabled)) return;
+          if (disabled()) return;
           inputRef.current?.focus({ preventScroll: true });
-          setOpenState(!isOpen(), true);
+          if (isOpen()) closePopup();
+          else openIdle(true);
         }}
       >
         <ArcChevron open={isOpen} reduce={reduce()} />
@@ -403,12 +373,7 @@ export function ArcCombo(props: ArcComboProps): unknown {
         onChange={(e: EventPayload) => {
           const next = Boolean(e.value);
           if (!next) {
-            if (!props.freeText) {
-              setOpenState(false, true);
-            } else {
-              ignoreFocusOpen = true;
-              openCtrl.sync(false);
-            }
+            closePopup();
             return;
           }
           openCtrl.sync(true);
@@ -421,12 +386,12 @@ export function ArcCombo(props: ArcComboProps): unknown {
         matchWidth
         role="listbox"
         disabled={props.disabled}
-        motion={comboMotion(reduce())}
+        motion={arcSuggestionMotion(reduce())}
         style={panelStyle}
       >
-        <Show when={() => visibleOptions().length > 0}>
-          <For each={() => visibleOptions()} key={(opt: string) => opt}>
-            {(opt: string, index: number) => (
+        <Show when={() => visibleList().length > 0}>
+          <For each={() => visibleList()} key={(opt: string) => opt}>
+            {(opt: string) => (
               <Row
                 ref={(handle: NodeHandle | null) => {
                   const ref = optionRefFor(opt);
@@ -435,16 +400,16 @@ export function ArcCombo(props: ArcComboProps): unknown {
                     optionRefsVersion.set(optionRefsVersion.get() + 1);
                   }
                 }}
-                label={opt}
                 role="option"
+                label={opt}
                 keepFocus={true}
-                checked={() => isOpen() && activeIndex.get() === index}
-                accessSelected={() => valueCtrl.read() === opt}
+                checked={() => activeValue.get() === opt}
+                accessSelected={() => (props.freeText ? activeValue.get() === opt : valueCtrl.read() === opt)}
                 style={optionStyle}
-                onClick={() => {
-                  inputRef.current?.focus({ preventScroll: true });
-                  commit(opt);
+                onPointerEnter={() => {
+                  if (!disabled() && popupOpen()) activeValue.set(opt);
                 }}
+                onClick={() => commit(opt)}
               >
                 <RichText
                   runs={() => matchHighlightRuns(opt, highlightQuery(), t())}
@@ -464,7 +429,7 @@ export function ArcCombo(props: ArcComboProps): unknown {
             )}
           </For>
         </Show>
-        <Show when={() => visibleOptions().length === 0}>
+        <Show when={() => visibleList().length === 0}>
           <Text style={emptyStyle}>No matches</Text>
         </Show>
       </Overlay>

@@ -123,8 +123,10 @@ export default function App() {
 
 // TestNativeChangeFrameSyncTagInputOpenAtZero verifies the Wave 6C tag-input
 // open-0ms path through the real UIArcTagInput: after Escape closes the
-// suggestion popup, Tester.Type must filter and reopen the popup in the same
-// frame while the input keeps focus and reports its native ARIA value.
+// suggestion popup (and its exit motion settles), Tester.Type must filter and
+// reopen the popup in that same frame. The editor keeps keyboard focus while
+// ActiveDescendant reports access focus on the highlighted option, and the
+// editor's native ARIA value reflects the draft.
 func TestNativeChangeFrameSyncTagInputOpenAtZero(t *testing.T) {
 	eng := mygotsx.NewEngine(mygotsx.EngineOptions{ExecTimeout: 2 * time.Second, DevMode: true})
 	tsx := `
@@ -153,69 +155,63 @@ export default function App() {
 	defer closeAndDone(t, ins, tt)
 
 	waitCond(t, tt, ins, func() bool { return tt.HasExactText("tags:") }, "tag-input mount")
-	field, ok := tt.AccessByRole(ui.RoleTextField, "Labels")
+	field, ok := tt.AccessByRole(ui.RoleComboBox, "Labels")
 	if !ok {
 		t.Fatalf("tag-input field missing; access=%+v", tt.AccessAll())
 	}
 	inputFocused := func() bool {
-		info, ok := tt.AccessByRole(ui.RoleTextField, "Labels")
+		info, ok := tt.AccessByRole(ui.RoleComboBox, "Labels")
 		return ok && info.Focused
 	}
-	// The outer group also carries the object label "Labels", so focus the
-	// input directly by its bounds.
 	tt.ClickAt(field.Bounds.Center())
 	if !inputFocused() {
-		t.Fatalf("click did not focus tag-input; access=%+v", tt.AccessAll())
-	}
-	// Focus may open the suggestion overlay asynchronously; wait for it, then
-	// close with Escape so the next Type starts from a closed popup.
-	waitCond(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleListItem, "Design")
-		return ok
-	}, "tag-input suggestions open on focus")
-	tt.Key(0, ui.KeyEscape)
-	waitCond(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleListItem, "Design")
-		return !ok
-	}, "tag-input popup closed with Escape")
-	if !inputFocused() {
-		t.Fatal("Escape moved focus off tag-input")
+		t.Fatal("click did not focus tag-input")
 	}
 
-	// open-0ms: Type filters the suggestions and reopens the popup in the same
-	// frame, with native ARIA reflecting the draft and focus staying on input.
+	// open-0ms: Type filters the suggestions and opens the popup in the same
+	// frame, with native ARIA reflecting the draft and keyboard focus staying
+	// in the editor while ActiveDescendant exposes focus on the option.
 	tt.Type("Des")
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Design"); !ok {
-		t.Fatalf("Design suggestion not open in Type frame; access=%+v", tt.AccessAll())
+	active, ok := tt.AccessByRole(ui.RoleListItem, "Design")
+	if !ok || !active.Focused {
+		t.Fatalf("Design suggestion not active in Type frame; access=%+v", tt.AccessAll())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleListItem, "Platform"); ok {
 		t.Fatalf("unfiltered Platform suggestion still shown; access=%+v", tt.AccessAll())
 	}
-	info, ok := tt.AccessByRole(ui.RoleTextField, "Labels")
+	info, ok := tt.AccessByRole(ui.RoleComboBox, "Labels")
 	if !ok || info.Value != "Des" {
 		t.Fatalf("tag-input ARIA value = %+v ok=%v, want Des", info, ok)
 	}
-	if !inputFocused() {
-		t.Fatal("typing moved focus off tag-input")
-	}
 
-	// Continue typing: a narrowed filter updates in that Type frame too.
-	tt.Type("i")
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Design"); !ok {
-		t.Fatalf("Design suggestion disappeared after refined Type; access=%+v", tt.AccessAll())
-	}
-	if info, _ := tt.AccessByRole(ui.RoleTextField, "Labels"); info.Value != "Desi" {
-		t.Fatalf("refined tag-input ARIA value = %+v, want Desi", info)
+	// Escape closes the popup while keeping focus; the next Type reopens and
+	// filters it in that same Type frame.
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Design"); ok {
+		t.Fatalf("Escape did not close tag-input popup; access=%+v", tt.AccessAll())
 	}
 	if !inputFocused() {
-		t.Fatal("refined typing moved focus off tag-input")
+		t.Fatal("Escape moved focus off tag-input")
+	}
+	// Let the popup's exit motion finish; the following Type must still open
+	// and filter the next popup in that same Type frame.
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	tt.Type("i")
+	active, ok = tt.AccessByRole(ui.RoleListItem, "Design")
+	if !ok || !active.Focused {
+		t.Fatalf("Design suggestion did not reopen after Escape in Type frame; access=%+v", tt.AccessAll())
+	}
+	if info, _ := tt.AccessByRole(ui.RoleComboBox, "Labels"); info.Value != "Desi" {
+		t.Fatalf("refined tag-input ARIA value = %+v, want Desi", info)
 	}
 	// Backspace narrows back to "Des" and keeps the popup/filter in frame.
 	tt.Key(0, ui.KeyBackspace)
-	if info, _ := tt.AccessByRole(ui.RoleTextField, "Labels"); info.Value != "Des" {
+	if info, _ := tt.AccessByRole(ui.RoleComboBox, "Labels"); info.Value != "Des" {
 		t.Fatalf("tag-input ARIA value after Backspace = %+v, want Des", info)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Design"); !ok {
+	active, ok = tt.AccessByRole(ui.RoleListItem, "Design")
+	if !ok || !active.Focused {
 		t.Fatalf("Design suggestion missing after Backspace; access=%+v", tt.AccessAll())
 	}
 }
