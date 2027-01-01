@@ -1,5 +1,5 @@
 import { ButtonBase, Show, Text } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, Ref, StyleSpec } from "@mygo-tsx/core";
 import { tokenStyle } from "../appearance";
 import { ariaProps } from "../shared/aria";
 import { boolOf, propText } from "../shared/reactive";
@@ -20,6 +20,8 @@ import {
 export type { ButtonVariant } from "./controls-helpers";
 
 export interface UIArcButtonProps extends ComponentBaseProps {
+  /** Forwarded to the native ButtonBase host (used as overlay anchor). */
+  ref?: Ref;
   text?: string | number | (() => string | number);
   /** Rich children or plain text. Pass `label` for icon-only/rich children. */
   children?: unknown;
@@ -137,6 +139,7 @@ export function UIArcButton(props: UIArcButtonProps = {}): unknown {
 
   return (
     <ButtonBase
+      ref={props.ref}
       {...ariaProps(props as Record<string, unknown>)}
       style={style}
       label={label}

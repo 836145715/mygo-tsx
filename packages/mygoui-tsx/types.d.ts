@@ -4764,8 +4764,12 @@ export interface UIArcPopoverProps extends HeadlessPopoverProps {
   titleStyle?: StyleSpec | (() => StyleSpec);
   trigger?: unknown;
 }
-export interface UIArcPreviewCardProps extends HeadlessPreviewCardProps {
+export interface UIArcPreviewCardProps extends Omit<HeadlessPreviewCardProps, "triggerLabel"> {
+  /** Built-in trigger caption; optional when a custom trigger is supplied. */
+  triggerLabel?: Reactive<string>;
+  /** Hover/focus-open delay in ms (reference PreviewCard default 600). */
   delay?: number;
+  /** Hover/focus-close delay in ms (reference PreviewCard default 300). */
   closeDelay?: number;
   trigger?: unknown;
 }
@@ -4775,6 +4779,8 @@ export interface UIArcTooltipProps extends HeadlessTooltipProps {
   hoverDelay?: number;
   leaveDelay?: number;
   onTriggerClick?: () => void;
+  /** Follow the pointer over the anchor (reference TooltipOptions.FollowsPointer). */
+  followsPointer?: boolean;
 }
 export interface UIArcToastProps extends HeadlessToastProps {
   triggerLabel?: Reactive<string>;
@@ -4854,6 +4860,10 @@ export interface UIArcPopconfirmProps
   confirmLabel?: Reactive<string>;
   cancelLabel?: Reactive<string>;
   destructive?: boolean;
+  /** Busy state: disables actions and user dismissal while the owner can still close via open. */
+  loading?: Reactive<boolean>;
+  /** Arbitrary trigger element; defaults to a danger/secondary button. */
+  trigger?: unknown;
   onConfirm?: () => void;
   onCancel?: () => void;
   bodyStyle?: StyleSpec | (() => StyleSpec);

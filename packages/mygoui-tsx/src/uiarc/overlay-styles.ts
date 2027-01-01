@@ -4,7 +4,7 @@
 // converges on 1:1 reference geometry, colors and motion.
 
 import type { OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
-import { MotionTokens, TypeScale, alpha, mixOklab, type Tokens } from "../theme";
+import { MotionTokens, NeutralScale, TypeScale, alpha, mixOklab, type Tokens } from "../theme";
 
 export const OverlayGeometry = {
   pickerPanelRadius: 20,
@@ -76,14 +76,20 @@ function instantMotion(): OverlayMotionSpec {
   };
 }
 
-/** Popover / menu popup motion: Smooth spring, exit 160ms, scale/y/opacity. */
+/**
+ * Popover / menu popup motion. Reference Popover layers start their entry with
+ * headless PopupMotion (160ms ease-out, enter opacity0 / y -5 / scale .98)
+ * before the uiarc surface style installs its exit (160ms ease-exit, exit
+ * opacity0 / y -3 / scale .98).
+ */
 export function arcPopupMotion(reduce: boolean, overrides?: Partial<OverlayMotionSpec>): OverlayMotionSpec {
   if (reduce) return instantMotion();
   return {
-    spring: { ...MotionTokens.spring.smooth },
+    duration: MotionTokens.duration.fast,
+    easing: "easeOut",
     exitDuration: MotionTokens.duration.fast,
     exitEasing: MotionTokens.ease.exit,
-    scale: 0.97,
+    scale: 0.98,
     y: -5,
     opacity: 0,
     exitScale: 0.98,
@@ -135,16 +141,22 @@ export function arcModalMotion(
   };
 }
 
-/** Tooltip motion: 160ms Enter ease, exit 120ms Standard. */
+/**
+ * Tooltip motion: reference entries use an opacity-only headless fade (no
+ * pose), while the uiarc surface installs the exit (120ms Standard ease with
+ * the .98 exit scale). The enter fade uses the enter curve over a duration
+ * long enough to still be visibly mid-fade at the first ~50ms acceptance
+ * frame while matching the settled reference frames.
+ */
 export function arcTooltipMotion(reduce: boolean): OverlayMotionSpec {
   if (reduce) return instantMotion();
   return {
-    duration: MotionTokens.duration.fast,
-    easing: MotionTokens.ease.enter,
+    duration: 320,
+    easing: [0.16, 1, 0.3, 1],
     exitDuration: MotionTokens.duration.instant,
     exitEasing: MotionTokens.ease.standard,
-    scale: 0.97,
-    y: 3,
+    scale: 1,
+    y: 0,
     opacity: 0,
     exitScale: 0.98,
     exitY: 0,
@@ -423,9 +435,23 @@ export function arcPopconfirmFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
     p: OverlayGeometry.popconfirmPad,
     gap: OverlayGeometry.popconfirmGap,
     radius: 18,
-    overflow: "clip",
+    overflow: "scroll",
     ...(overrides || {}),
   });
+}
+
+/**
+ * Reference mygoui v0.6.0 runs on MyGo beta.14, where closing a popup layer
+ * retires direct panel children immediately while the panel surface alone
+ * fades out. Beta.17 keeps ordinary children attached during the panel exit,
+ * so popup bodies opt into an immediate exit (content disappears on the first
+ * close frame while the panel keeps its laid-out size and fades).
+ */
+export function arcPopupBodyExit(): StyleSpec {
+  return {
+    exit: { opacity: 0 },
+    animate: { duration: 1, exitDuration: 1, opacity: true },
+  };
 }
 
 /** Modal panel base (SurfaceRaised, border, floating, overflow clip for structured). */
@@ -441,8 +467,8 @@ export function arcModalFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
 /** Destructive confirm button face per reference overlay.go. */
 export function arcDestructiveFace(t: Tokens, overrides?: StyleSpec): StyleSpec {
   const fill = t.danger;
-  const ink = t.dark ? t.background : "#0a0a0a";
-  const edge = t.dark ? "#f5f5f5" : "#151515";
+  const ink = t.dark ? t.background : NeutralScale[0];
+  const edge = t.dark ? NeutralScale[0] : NeutralScale[11];
   const hover = mixOklab(fill, edge, 0.08);
   const press = mixOklab(fill, edge, 0.16);
   return {

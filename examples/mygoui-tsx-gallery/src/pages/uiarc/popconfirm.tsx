@@ -28,7 +28,7 @@ export default defineControlPage({
     { keys: "Escape", description: "Dismiss the popconfirm without confirming." },
     { keys: "Tab", description: "Reach Confirm and Cancel inside the w280 r18 panel." },
   ],
-  accessibility: "The Overlay popconfirm uses role=dialog named by its title with w280 p14 r18 geometry, semantic icon, offset 6, autofocus on the safe action, loading guard and token destructive ink.",
+  accessibility: "The Overlay popconfirm uses an unnamed role=popup panel with a heading title, w280 p14 r18 geometry, semantic icon, offset 6, autofocus on the safe action, loading guard and token destructive ink.",
   related: ["Alert Dialog", "Popover", "Split Button"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

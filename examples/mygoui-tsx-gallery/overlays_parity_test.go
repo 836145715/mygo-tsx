@@ -177,12 +177,13 @@ func TestOverlayParityEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return ok && tt.Focused("Cancel")
+			_, popup := tt.AccessByRole(ui.RolePopup, "")
+			_, heading := tt.AccessByRole(ui.RoleHeading, "Delete draft?")
+			return popup && heading && tt.Focused("Cancel")
 		}, "popconfirm destructive focuses Cancel")
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
+			_, ok := tt.AccessByRole(ui.RolePopup, "")
 			return !ok
 		}, "popconfirm Escape")
 		closeLabPage(t, ins, tt)

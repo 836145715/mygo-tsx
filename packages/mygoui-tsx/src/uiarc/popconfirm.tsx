@@ -4,10 +4,17 @@ import { useOpenControl } from "../headless/hooks";
 import type { HeadlessPopoverProps } from "../headless/overlays/index";
 import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
+import { triggerDescriptor, withTriggerProps } from "../shared/trigger";
 import { MotionTokens, TypeScale } from "../theme";
 import { UIArcButton } from "./button";
 import { UIArcIcon } from "./icons";
-import { arcButtonFace, arcDestructiveFace, arcPopconfirmFace, arcPopupMotion } from "./overlay-styles";
+import {
+  arcButtonFace,
+  arcDestructiveFace,
+  arcPopconfirmFace,
+  arcPopupBodyExit,
+  arcPopupMotion,
+} from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcPopconfirmProps
@@ -39,6 +46,7 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
     onChange: props.onOpenChange,
   });
   const triggerRef = createRef<NodeHandle>();
+  const wrapperRef = createRef<NodeHandle>();
   const confirmRef = createRef<NodeHandle>();
   const cancelRef = createRef<NodeHandle>();
   let wasOpen = false;
@@ -49,7 +57,7 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
       wasOpen = true;
       Promise.resolve().then(() => {
         const target = props.destructive ? cancelRef.current : confirmRef.current;
-        target?.focus({ preventScroll: true, focusVisible: true });
+        target?.focus({ preventScroll: true });
       });
     } else if (!open) {
       wasOpen = false;
@@ -94,7 +102,6 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
       fg: t().textSecondary,
       fontSize: TypeScale.xs,
       fontWeight: TypeScale.bodyWeight,
-      lineHeight: 1.4,
       noWrap: false,
     }),
     props.messageStyle
@@ -106,6 +113,7 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
       justify: "end",
       gap: 8,
       w: "fill",
+      ...arcPopupBodyExit(),
     }),
     props.actionsStyle
   );
@@ -180,16 +188,23 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
     }),
     props.anchorStyle
   );
-  const panelLabel = () => {
-    if (props.title !== undefined) return strOf(props.title);
-    if (props.message !== undefined) return strOf(props.message);
-    return strOf(props.triggerLabel);
+  const customTrigger = props.trigger !== undefined;
+  const triggerDesc = triggerDescriptor(props.trigger);
+  const useTriggerAnchor =
+    !customTrigger ||
+    triggerDesc?.kind === "host" ||
+    triggerDesc?.component === UIArcButton;
+  const captureTrigger = (handle: NodeHandle | null) => {
+    triggerRef.current = handle;
   };
-  const trigger =
-    props.trigger !== undefined ? (
-      props.trigger
-    ) : (
+  const trigger = customTrigger
+    ? withTriggerProps(props.trigger, {
+        ref: captureTrigger,
+        ...(useTriggerAnchor ? {} : { accessExpanded: () => ctrl.read() }),
+      })
+    : (
       <UIArcButton
+        ref={captureTrigger}
         label={props.triggerLabel}
         text={() => strOf(props.triggerLabel)}
         variant={props.destructive ? "danger" : "secondary"}
@@ -202,10 +217,15 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
     <Column style={{ w: "fit", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       <Box
         ref={(handle: NodeHandle | null) => {
-          triggerRef.current = handle;
+          wrapperRef.current = handle;
         }}
-        style={{ w: "fit", h: "fit", shrink: 0 }}
-        onClick={props.trigger !== undefined ? () => ctrl.sync(!ctrl.read()) : undefined}
+        role="none"
+        style={{ w: "fit", h: "fit", shrink: 0, position: "relative" }}
+        onClick={
+          customTrigger && triggerDesc?.props?.onClick === undefined
+            ? () => ctrl.sync(!ctrl.read())
+            : undefined
+        }
       >
         {trigger}
       </Box>
@@ -217,63 +237,69 @@ export function UIArcPopconfirm(props: UIArcPopconfirmProps): unknown {
           ctrl.sync(next);
         }}
         triggerMode="manual"
-        anchor={triggerRef}
+        anchor={useTriggerAnchor ? triggerRef : wrapperRef}
         placement={props.placement || "bottom"}
         align={props.align || "start"}
         offset={props.offset === undefined ? 6 : props.offset}
-        label={panelLabel}
-        role="dialog"
         disabled={props.disabled}
         motion={arcPopupMotion(reduce())}
         style={panelStyle}
       >
-      <Row style={{ direction: "horizontal", w: "fill", align: "start", gap: 10 }}>
-        <UIArcIcon
-          name={props.destructive ? "TriangleAlert" : "CircleHelp"}
-          size={17}
-          tone={props.destructive ? "danger" : "secondary"}
-          accessHidden
-          style={() => ({ mt: 1, shrink: 0, fg: props.destructive ? t().danger : t().textSecondary })}
-        />
-        <Column style={mergeStyle((): StyleSpec => ({ grow: 1, minW: 0, gap: 2 }), props.bodyStyle)}>
-          {props.title !== undefined ? (
-            <Text role="heading" style={titleStyle}>
-              {() => strOf(props.title)}
+        <Row
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            w: "fill",
+            align: "start",
+            gap: 10,
+            ...arcPopupBodyExit(),
+          })}
+        >
+          <UIArcIcon
+            name={props.destructive ? "TriangleAlert" : "CircleHelp"}
+            size={17}
+            tone={props.destructive ? "danger" : "secondary"}
+            accessHidden
+            style={() => ({ mt: 1, shrink: 0, fg: props.destructive ? t().danger : t().textSecondary })}
+          />
+          <Column style={mergeStyle((): StyleSpec => ({ grow: 1, minW: 0, gap: 2 }), props.bodyStyle)}>
+            {props.title !== undefined ? (
+              <Text role="heading" style={titleStyle}>
+                {() => strOf(props.title)}
+              </Text>
+            ) : null}
+            {props.message !== undefined ? (
+              <Text style={messageStyle}>{() => strOf(props.message)}</Text>
+            ) : null}
+          </Column>
+        </Row>
+        <Row style={actionsStyle}>
+          <ButtonBase
+            ref={(handle: NodeHandle | null) => {
+              cancelRef.current = handle;
+            }}
+            label={cancelLabel}
+            style={cancelStyle}
+            disabled={isLoading}
+            onClick={cancel}
+          >
+            <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+              {cancelLabel}
             </Text>
-          ) : null}
-          {props.message !== undefined ? (
-            <Text style={messageStyle}>{() => strOf(props.message)}</Text>
-          ) : null}
-        </Column>
-      </Row>
-      <Row style={actionsStyle}>
-        <ButtonBase
-          ref={(handle: NodeHandle | null) => {
-            cancelRef.current = handle;
-          }}
-          label={cancelLabel}
-          style={cancelStyle}
-          disabled={isLoading}
-          onClick={cancel}
-        >
-          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
-            {cancelLabel}
-          </Text>
-        </ButtonBase>
-        <ButtonBase
-          ref={(handle: NodeHandle | null) => {
-            confirmRef.current = handle;
-          }}
-          label={confirmLabel}
-          style={confirmStyle}
-          disabled={isLoading}
-          onClick={confirm}
-        >
-          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
-            {confirmLabel}
-          </Text>
-        </ButtonBase>
-      </Row>
+          </ButtonBase>
+          <ButtonBase
+            ref={(handle: NodeHandle | null) => {
+              confirmRef.current = handle;
+            }}
+            label={confirmLabel}
+            style={confirmStyle}
+            disabled={isLoading}
+            onClick={confirm}
+          >
+            <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+              {confirmLabel}
+            </Text>
+          </ButtonBase>
+        </Row>
       </Overlay>
     </Column>
   );

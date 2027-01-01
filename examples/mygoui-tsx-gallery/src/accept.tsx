@@ -639,19 +639,6 @@ export default function AcceptStage(props: any = {}) {
   // Some UIArc input props omit `invalid` from their declared props type even
   // though the headless wrappers forward generic ARIA props at runtime.
   const invalidProp: any = invalid ? { invalid: true } : {};
-  // Popconfirm runtime props `trigger`/`loading` exist in the component source
-  // but are not yet mirrored in the handwritten types.d.ts declaration.
-  const popconfirmWire: any = {
-    trigger: (
-      <UIArcButton
-        label="Revoke token"
-        text="Revoke token"
-        variant="danger"
-        onClick={() => popconfirmOpen.set(!popconfirmOpen.get())}
-      />
-    ),
-    loading: popconfirmLoading,
-  };
   const radioItems = [
     { value: "alpha", label: "Alpha" },
     { value: "beta", label: "Beta" },
@@ -1657,7 +1644,15 @@ export default function AcceptStage(props: any = {}) {
           </UIArcPopover>
         ) : component === "popconfirm" ? (
           <UIArcPopconfirm
-            {...popconfirmWire}
+            trigger={
+              <UIArcButton
+                label="Revoke token"
+                text="Revoke token"
+                variant="danger"
+                onClick={() => popconfirmOpen.set(!popconfirmOpen.get())}
+              />
+            }
+            loading={popconfirmLoading}
             triggerLabel="Revoke token"
             open={popconfirmOpen}
             onOpenChange={(next: boolean) => popconfirmOpen.set(next)}
@@ -1681,8 +1676,6 @@ export default function AcceptStage(props: any = {}) {
             }
             open={hoverOpen}
             onOpenChange={(next: boolean) => hoverOpen.set(next)}
-            delay={-1}
-            closeDelay={-1}
           >
             <Column style={{ w: "fill", gap: 12, minW: 0 }}>
               <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true, minW: 0 }}>
@@ -1716,12 +1709,22 @@ export default function AcceptStage(props: any = {}) {
             </Column>
           </UIArcPreviewCard>
         ) : component === "tooltip" ? (
-          <UIArcTooltip
-            trigger={
-              <UIArcButton label="Hover me" text="Hover me" variant="secondary" />
-            }
-            text="Instant keyboard & pointer tooltip"
-          />
+          pick === "follow" ? (
+            <UIArcTooltip
+              trigger={
+                <UIArcButton label="Follow pointer" text="Follow pointer" variant="ghost" />
+              }
+              text="Tracks cursor position"
+              followsPointer
+            />
+          ) : (
+            <UIArcTooltip
+              trigger={
+                <UIArcButton label="Hover me" text="Hover me" variant="secondary" />
+              }
+              text="Instant keyboard & pointer tooltip"
+            />
+          )
         ) : component === "menu" ? (
           <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true, minW: 0 }}>
             <UIArcMenu

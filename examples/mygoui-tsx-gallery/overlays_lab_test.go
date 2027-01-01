@@ -425,45 +425,46 @@ func TestOverlayComponentLabPages(t *testing.T) {
 	t.Run("uiarc-popconfirm", func(t *testing.T) {
 		ins, tt := openLabPage(t, uiPath, "uiarc/popconfirm")
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("popconfirm: none") }, "popconfirm mount")
+		// Reference Popconfirm is an unnamed role=popup bubble whose title is a
+		// heading (not a named role=dialog).
+		popconfirmOpen := func() bool {
+			_, popup := tt.AccessByRole(ui.RolePopup, "")
+			_, heading := tt.AccessByRole(ui.RoleHeading, "Delete draft?")
+			return popup && heading
+		}
 		if err := tt.Click("Delete draft"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return ok && tt.HasExactText("This cannot be undone.")
+			return popconfirmOpen() && tt.HasExactText("This cannot be undone.")
 		}, "popconfirm open")
 		if err := tt.Click("Cancel"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return !ok && tt.HasExactText("popconfirm: cancelled")
+			return !popconfirmOpen() && tt.HasExactText("popconfirm: cancelled")
 		}, "popconfirm cancel")
 		if err := tt.Click("Delete draft"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return ok
+			return popconfirmOpen()
 		}, "popconfirm reopen confirm")
 		if err := tt.Click("Delete"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return !ok && tt.HasExactText("popconfirm: confirmed")
+			return !popconfirmOpen() && tt.HasExactText("popconfirm: confirmed")
 		}, "popconfirm confirm")
 		if err := tt.Click("Delete draft"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return ok
+			return popconfirmOpen()
 		}, "popconfirm reopen escape")
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Delete draft?")
-			return !ok
+			return !popconfirmOpen()
 		}, "popconfirm escape")
 		closeLabPage(t, ins, tt)
 	})
