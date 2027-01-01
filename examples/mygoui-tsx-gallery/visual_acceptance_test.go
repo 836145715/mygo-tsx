@@ -233,6 +233,55 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 				}
 			}
 			return false
+		case "calendar":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "Selected: ") {
+					return true
+				}
+			}
+			return false
+		case "range-calendar":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "Range: ") {
+					return true
+				}
+			}
+			return false
+		case "date-picker":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "Committed: ") {
+					return true
+				}
+			}
+			return false
+		case "date-range-picker":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "range: ") {
+					return true
+				}
+			}
+			return false
+		case "time-picker":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "clock: ") {
+					return true
+				}
+			}
+			return false
+		case "color-picker":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "color-picker: ") {
+					return true
+				}
+			}
+			return false
+		case "color-well":
+			for _, s := range tt.Texts() {
+				if strings.HasPrefix(s, "color-well: ") {
+					return true
+				}
+			}
+			return false
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -267,6 +316,18 @@ func acceptStageHeight(component string) float32 {
 		return 260
 	case "combobox", "autocomplete":
 		return 340
+	case "calendar", "range-calendar":
+		return 440
+	case "date-picker":
+		return 520
+	case "date-range-picker":
+		return 840
+	case "time-picker":
+		return 180
+	case "color-picker":
+		return 500
+	case "color-well":
+		return 520
 	}
 	return 160
 }
@@ -5561,6 +5622,1252 @@ func (h *acceptHarness) deepTagInput(theme string, dark bool) []deepCapture {
 	return out
 }
 
+// --- Wave 4 UIArc Dates & Color deep fixtures ---
+
+func deepDatesDay(tt *ui.Tester, name string) (ui.AccessInfo, bool) {
+	for _, a := range tt.AccessAll() {
+		if a.Bounds.W <= 0 || a.Bounds.H <= 0 {
+			continue
+		}
+		if a.Role != ui.RoleButton && a.Role != ui.RoleCell && a.Role != ui.RoleOption && a.Role != ui.RoleListItem {
+			continue
+		}
+		if a.Name == name || strings.HasSuffix(a.Name, name) {
+			return a, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+func deepDatesRequireDay(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	if info, ok := deepDatesDay(tt, name); ok {
+		return info
+	}
+	t.Errorf("missing calendar day %q; all=%+v", name, tt.AccessAll())
+	return ui.AccessInfo{}
+}
+
+func deepDatesPress(t *testing.T, tt *ui.Tester, info ui.AccessInfo, what string) {
+	t.Helper()
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Errorf("press %s: empty bounds", what)
+		return
+	}
+	center := info.Bounds.Center()
+	tt.MoveTo(center)
+	tt.Frame()
+	tt.Press(center, 0)
+}
+
+func deepDatesOpenTrigger(t *testing.T, tt *ui.Tester, ins *mygotsx.Instance, info ui.AccessInfo, wait func() bool, what string) {
+	t.Helper()
+	if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+		t.Errorf("open %s: empty bounds", what)
+		return
+	}
+	center := info.Bounds.Center()
+	tt.MoveTo(center)
+	tt.Frame()
+	tt.Press(center, 0)
+	tt.Release(center)
+	deepWait(t, tt, ins, wait, what)
+}
+
+func (h *acceptHarness) deepCalendar(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "calendar", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "calendar", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "calendar", theme, state)})
+	}
+	root := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleTable, ui.RoleGroup}, "Release calendar")
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar default")
+		settleAccept(tt)
+		info := root(tt)
+		if !info.Focusable || info.Disabled {
+			t.Errorf("calendar default ARIA = %+v", info)
+		}
+		if day, ok := deepDatesDay(tt, "May 14, 2026"); !ok || !day.Checked {
+			t.Errorf("calendar default selected day = %+v ok=%v", day, ok)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar hover")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 15, 2026")
+		tt.MoveTo(day.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar pressed")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 15, 2026")
+		deepDatesPress(t, tt, day, "calendar day")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := root(tt); !info.Focused {
+			t.Errorf("calendar Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar disabled")
+		settleAccept(tt)
+		if info := root(tt); !info.Disabled {
+			t.Errorf("calendar disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Selected: Wed, May 20, 2026") }, "calendar selected")
+		settleAccept(tt)
+		if day, ok := deepDatesDay(tt, "May 20, 2026"); !ok || !day.Checked {
+			t.Errorf("calendar selected day = %+v ok=%v", day, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar month-next")
+		settleAccept(tt)
+		next := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Next month")
+		deepClickInfo(t, tt, next, "calendar Next month")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Selected: Sun, Jun 14, 2026") }, "calendar next month select")
+		settleAccept(tt)
+		add(tt, "month-next")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar keyboard-next")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Selected: Fri, May 15, 2026") }, "calendar keyboard next")
+		settleAccept(tt)
+		add(tt, "keyboard-next")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepTextPrefix(tt, "Selected: ") }, "calendar select motion")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 15, 2026")
+		center := day.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("calendar select still animating at 1200ms")
+		}
+		if !deepHasText(tt, "Selected: Fri, May 15, 2026") {
+			t.Errorf("calendar select final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepRangeCalendar(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "range-calendar", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "range-calendar", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "range-calendar", theme, state)})
+	}
+	root := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup, ui.RoleTable}, "Sprint window")
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range default")
+		settleAccept(tt)
+		info := root(tt)
+		if !info.Focusable || info.Disabled {
+			t.Errorf("range-calendar default ARIA = %+v", info)
+		}
+		for _, name := range []string{"May 14, 2026", "May 20, 2026"} {
+			if day, ok := deepDatesDay(tt, name); !ok || !day.Checked {
+				t.Errorf("range-calendar default endpoint %s = %+v ok=%v", name, day, ok)
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range hover")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 17, 2026")
+		tt.MoveTo(day.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range pressed")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 17, 2026")
+		deepDatesPress(t, tt, day, "range day")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := root(tt); !info.Focused {
+			t.Errorf("range-calendar Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range disabled")
+		settleAccept(tt)
+		if info := root(tt); !info.Disabled {
+			t.Errorf("range-calendar disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 10 \u2013 May 16, 2026") }, "range selected")
+		settleAccept(tt)
+		if day, ok := deepDatesDay(tt, "May 10, 2026"); !ok || !day.Checked {
+			t.Errorf("range-calendar selected day = %+v ok=%v", day, ok)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range preview")
+		settleAccept(tt)
+		day22 := deepDatesRequireDay(t, tt, "May 22, 2026")
+		deepClickInfo(t, tt, day22, "range day22")
+		tt.Frame()
+		day26 := deepDatesRequireDay(t, tt, "May 26, 2026")
+		tt.MoveTo(day26.Bounds.Center())
+		deepWait(t, tt, ins, func() bool {
+			d, ok := deepDatesDay(tt, "May 26, 2026")
+			return ok && (d.Checked || d.Selected)
+		}, "range preview 22..26")
+		settleAccept(tt)
+		if day, ok := deepDatesDay(tt, "May 26, 2026"); !ok || !day.Checked {
+			t.Errorf("range-calendar preview endpoint = %+v ok=%v", day, ok)
+		}
+		add(tt, "range-preview")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range select")
+		settleAccept(tt)
+		day22 := deepDatesRequireDay(t, tt, "May 22, 2026")
+		deepClickInfo(t, tt, day22, "range select 22")
+		tt.Frame()
+		day26 := deepDatesRequireDay(t, tt, "May 26, 2026")
+		deepClickInfo(t, tt, day26, "range select 26")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 22 \u2013 May 26, 2026") }, "range select 22..26")
+		settleAccept(tt)
+		if !deepHasText(tt, "Range: May 22 \u2013 May 26, 2026") {
+			t.Errorf("range-calendar select texts = %q", tt.Texts())
+		}
+		add(tt, "range-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range keyboard")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 15 \u2013 May 16, 2026") }, "range keyboard select")
+		settleAccept(tt)
+		if !deepHasText(tt, "Range: May 15 \u2013 May 16, 2026") {
+			t.Errorf("range-calendar keyboard texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Range: May 14 \u2013 May 20, 2026") }, "range select motion")
+		settleAccept(tt)
+		day22 := deepDatesRequireDay(t, tt, "May 22, 2026")
+		deepClickInfo(t, tt, day22, "range motion 22")
+		tt.Frame()
+		day26 := deepDatesRequireDay(t, tt, "May 26, 2026")
+		center := day26.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("range-calendar select still animating at 1200ms")
+		}
+		if !deepHasText(tt, "Range: May 22 \u2013 May 26, 2026") {
+			t.Errorf("range-calendar select motion texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDatePicker(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "date-picker", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "date-picker", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "date-picker", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RolePopUpButton, ui.RoleComboBox}, "Target date")
+	}
+	openWait := func(tt *ui.Tester) bool { return tt.HasExactText("May 2026") }
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker default")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable || info.Expanded || info.Value != "5/14/2026" {
+			t.Errorf("date-picker default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker hover")
+		settleAccept(tt)
+		tt.MoveTo(trigger(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, trigger(tt), "date-picker trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("date-picker Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker disabled")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("date-picker disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: (none)") }, "date-picker empty")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Pick a date" {
+			t.Errorf("date-picker empty Value = %q", info.Value)
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: (none)") }, "date-picker error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Choose a date.") {
+			t.Errorf("date-picker error missing field message: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-20") }, "date-picker selected")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "5/20/2026" {
+			t.Errorf("date-picker selected Value = %q", info.Value)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker open")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-picker open")
+		settleAccept(tt)
+		info := trigger(tt)
+		if !info.Expanded {
+			t.Errorf("date-picker open trigger ARIA = %+v", info)
+		}
+		if cal := deepA11y(t, tt, []ui.AccessRole{ui.RoleTable, ui.RoleGroup}, "May 2026"); !cal.Focusable && cal.Bounds.W <= 0 {
+			t.Errorf("date-picker open calendar = %+v", cal)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker select-day")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-picker select open")
+		settleAccept(tt)
+		day := deepDatesRequireDay(t, tt, "May 15, 2026")
+		deepClickInfo(t, tt, day, "date-picker day15")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-15") }, "date-picker select day15")
+		settleAccept(tt)
+		if info := trigger(tt); info.Expanded || info.Value != "5/15/2026" {
+			t.Errorf("date-picker select-day trigger = %+v", info)
+		}
+		add(tt, "select-day")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker keyboard-open")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return openWait(tt) }, "date-picker keyboard open")
+		settleAccept(tt)
+		add(tt, "keyboard-open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker keyboard-enter")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return openWait(tt) }, "date-picker enter open")
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-15") }, "date-picker keyboard enter")
+		settleAccept(tt)
+		add(tt, "keyboard-enter")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker cleared")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-picker clear open")
+		settleAccept(tt)
+		clear := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Clear")
+		deepClickInfo(t, tt, clear, "date-picker Clear")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: (none)") }, "date-picker cleared")
+		settleAccept(tt)
+		if info := trigger(tt); info.Expanded || info.Value != "Pick a date" {
+			t.Errorf("date-picker cleared trigger = %+v", info)
+		}
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker open motion")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+			tt.Release(center)
+			deepWait(t, tt, ins, func() bool { return openWait(tt) }, "date-picker open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("date-picker open still animating at 1200ms")
+		}
+		if !openWait(tt) {
+			t.Errorf("date-picker open motion calendar missing; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Committed: 2026-05-14") }, "date-picker close motion")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-picker close open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("date-picker close still animating at 1200ms")
+		}
+		if openWait(tt) {
+			t.Errorf("date-picker close panel still open; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDateRangePicker(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "date-range-picker", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "date-range-picker", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "date-range-picker", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RolePopUpButton, ui.RoleComboBox}, "Reporting window")
+	}
+	openWait := func(tt *ui.Tester) bool { return tt.HasExactText("Last 7 days") }
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range default")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable || info.Expanded || info.Value != "5/14/2026\u2009\u2013\u20095/28/2026" {
+			t.Errorf("date-range-picker default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range hover")
+		settleAccept(tt)
+		tt.MoveTo(trigger(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, trigger(tt), "date-range trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("date-range-picker Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range disabled")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("date-range-picker disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "empty"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: (none)..(none)") }, "date-range empty")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "Choose dates" {
+			t.Errorf("date-range-picker empty Value = %q", info.Value)
+		}
+		add(tt, "empty")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: (none)..(none)") }, "date-range error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Choose a date range.") {
+			t.Errorf("date-range-picker error missing field message: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-10..2026-05-16") }, "date-range selected")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "5/10/2026\u2009\u2013\u20095/16/2026" {
+			t.Errorf("date-range-picker selected Value = %q", info.Value)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range open")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-range open")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Expanded {
+			t.Errorf("date-range-picker open trigger ARIA = %+v", info)
+		}
+		for _, name := range []string{"Last 7 days", "Last 30 days", "This month"} {
+			if _, ok := tt.AccessByRole(ui.RoleButton, name); !ok {
+				t.Errorf("date-range-picker open missing preset %q", name)
+			}
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range preview")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-range preview open")
+		settleAccept(tt)
+		day18 := deepDatesRequireDay(t, tt, "May 18, 2026")
+		deepClickInfo(t, tt, day18, "date-range day18")
+		tt.Frame()
+		day22 := deepDatesRequireDay(t, tt, "May 22, 2026")
+		tt.MoveTo(day22.Bounds.Center())
+		deepWait(t, tt, ins, func() bool {
+			d, ok := deepDatesDay(tt, "May 22, 2026")
+			return ok && (d.Checked || d.Selected)
+		}, "date-range preview 18..22")
+		settleAccept(tt)
+		if day, ok := deepDatesDay(tt, "May 22, 2026"); !ok || !day.Checked {
+			t.Errorf("date-range-picker preview endpoint = %+v ok=%v", day, ok)
+		}
+		add(tt, "preview")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range select")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-range select open")
+		settleAccept(tt)
+		day18 := deepDatesRequireDay(t, tt, "May 18, 2026")
+		deepClickInfo(t, tt, day18, "date-range select 18")
+		tt.Frame()
+		day22 := deepDatesRequireDay(t, tt, "May 22, 2026")
+		deepClickInfo(t, tt, day22, "date-range select 22")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-18..2026-05-22") }, "date-range select 18..22")
+		settleAccept(tt)
+		if !deepHasText(tt, "range: 2026-05-18..2026-05-22") {
+			t.Errorf("date-range-picker select texts = %q", tt.Texts())
+		}
+		add(tt, "range-select")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range keyboard-open")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		deepWait(t, tt, ins, func() bool { return openWait(tt) }, "date-range keyboard open")
+		settleAccept(tt)
+		add(tt, "keyboard-open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range cleared")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-range clear open")
+		settleAccept(tt)
+		clear := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Clear")
+		deepClickInfo(t, tt, clear, "date-range Clear")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: (none)..(none)") }, "date-range cleared")
+		settleAccept(tt)
+		if info := trigger(tt); info.Expanded || info.Value != "Choose dates" {
+			t.Errorf("date-range-picker cleared trigger = %+v", info)
+		}
+		add(tt, "cleared")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range open motion")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+			tt.Release(center)
+			deepWait(t, tt, ins, func() bool { return openWait(tt) }, "date-range open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("date-range open still animating at 1200ms")
+		}
+		if !openWait(tt) {
+			t.Errorf("date-range open motion panel missing; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "range: 2026-05-14..2026-05-28") }, "date-range close motion")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "date-range close open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("date-range close still animating at 1200ms")
+		}
+		if openWait(tt) {
+			t.Errorf("date-range close panel still open; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTimePicker(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "time-picker", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "time-picker", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "time-picker", theme, state)})
+	}
+	root := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Publish time")
+	}
+	hours := func(tt *ui.Tester) ui.AccessInfo {
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleStepper, ui.RoleSlider}, "Publish time hours"); ok {
+			return info
+		}
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleGroup, ui.RoleButton}, "Hours"); ok {
+			return info
+		}
+		t.Errorf("missing time-picker hours segment; all=%+v", tt.AccessAll())
+		return ui.AccessInfo{}
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker default")
+		settleAccept(tt)
+		seg := hours(tt)
+		if seg.Role != ui.RoleStepper || seg.Name != "Publish time hours" || !seg.Focusable || seg.Disabled {
+			t.Errorf("time-picker default hours ARIA = %+v", seg)
+		}
+		if !deepHasText(tt, "AM") {
+			t.Errorf("time-picker default missing AM period; texts=%q", tt.Texts())
+		}
+		_ = root
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker hover")
+		settleAccept(tt)
+		tt.MoveTo(root(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, hours(tt), "time-picker hours")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if seg := hours(tt); !seg.Focused {
+			t.Errorf("time-picker Tab focus failed: %+v", seg)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker disabled")
+		settleAccept(tt)
+		if seg := hours(tt); !seg.Disabled {
+			t.Errorf("time-picker disabled hours = %+v", seg)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker step")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyUp)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 11:30") }, "time-picker keyboard step")
+		settleAccept(tt)
+		if !deepHasText(tt, "clock: 11:30") {
+			t.Errorf("time-picker keyboard-step texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-step")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker period")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		tt.Key(0, ui.KeyUp)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 22:30") }, "time-picker keyboard period")
+		settleAccept(tt)
+		if !deepHasText(tt, "clock: 22:30") {
+			t.Errorf("time-picker keyboard-period texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-period")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker type")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.Key9)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 09:30") }, "time-picker keyboard type")
+		settleAccept(tt)
+		if !deepHasText(tt, "clock: 09:30") {
+			t.Errorf("time-picker keyboard-type texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-type")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "error"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker error")
+		settleAccept(tt)
+		if !deepHasText(tt, "Time is unavailable.") {
+			t.Errorf("time-picker error missing field message: %q", tt.Texts())
+		}
+		add(tt, "error")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "clock: 10:30") }, "time-picker focus motion")
+		settleAccept(tt)
+		runAcceptMotion(tt, "focus", func() {
+			tt.Key(0, ui.KeyTab)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("time-picker focus still animating at 1200ms")
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepColorPicker(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "color-picker", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "color-picker", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "color-picker", theme, state)})
+	}
+	root := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Brand accent")
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker default")
+		settleAccept(tt)
+		if info := root(tt); info.Disabled || info.Focusable {
+			t.Errorf("color-picker default root ARIA = %+v", info)
+		}
+		sat := deepA11y(t, tt, []ui.AccessRole{ui.RoleSlider}, "Saturation")
+		if sat.Role != ui.RoleSlider || sat.Min != 0 || sat.Max != 100 || sat.Step != 1 {
+			t.Errorf("color-picker default Saturation = %+v", sat)
+		}
+		for _, name := range []string{"Hue", "Opacity"} {
+			if info := deepA11y(t, tt, []ui.AccessRole{ui.RoleSlider}, name); info.Role != ui.RoleSlider {
+				t.Errorf("color-picker default slider %s = %+v", name, info)
+			}
+		}
+		if hex := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField, ui.RoleComboBox}, "Hex"); hex.Value != "#3b82f6" {
+			t.Errorf("color-picker default Hex = %+v", hex)
+		}
+		if blue := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Blue"); !blue.Checked || blue.Description != "Blue" {
+			t.Errorf("color-picker default Blue swatch = %+v", blue)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker hover")
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Violet")
+		tt.MoveTo(sw.Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker pressed")
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Blue")
+		deepDatesPress(t, tt, sw, "color-picker Blue swatch")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if sat := deepA11y(t, tt, []ui.AccessRole{ui.RoleSlider}, "Saturation"); !sat.Focused {
+			t.Errorf("color-picker Tab focus failed: %+v", sat)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker disabled")
+		settleAccept(tt)
+		if info := root(tt); !info.Disabled {
+			t.Errorf("color-picker disabled root = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #7747ff") }, "color-picker selected")
+		settleAccept(tt)
+		if violet := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Violet"); !violet.Checked {
+			t.Errorf("color-picker selected Violet swatch = %+v", violet)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker hex-focus")
+		settleAccept(tt)
+		hex := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField, ui.RoleComboBox}, "Hex")
+		deepClickInfo(t, tt, hex, "color-picker Hex")
+		settleAccept(tt)
+		if after := deepA11y(t, tt, []ui.AccessRole{ui.RoleTextField, ui.RoleComboBox}, "Hex"); !after.Focused {
+			t.Errorf("color-picker hex focus failed: %+v", after)
+		}
+		add(tt, "hex-focus")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker keyboard-step")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3980f6") }, "color-picker keyboard step")
+		settleAccept(tt)
+		if !deepHasText(tt, "color-picker: #3980f6") {
+			t.Errorf("color-picker keyboard-step texts = %q", tt.Texts())
+		}
+		add(tt, "keyboard-step")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-picker: #3b82f6") }, "color-picker select motion")
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Violet")
+		center := sw.Bounds.Center()
+		runAcceptMotion(tt, "select", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("color-picker select still animating at 1200ms")
+		}
+		if !deepHasText(tt, "color-picker: #7747ff") {
+			t.Errorf("color-picker select final texts = %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepColorWell(theme string, dark bool) []deepCapture {
+	t := h.t
+	base := map[string]any{"component": "color-well", "dark": dark}
+	extra := func(k string, v any) map[string]any {
+		m := map[string]any{"component": "color-well", "dark": dark}
+		m[k] = v
+		return m
+	}
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, "color-well", theme, state)})
+	}
+	trigger := func(tt *ui.Tester) ui.AccessInfo {
+		return deepA11y(t, tt, []ui.AccessRole{ui.RoleColorWell, ui.RoleComboBox}, "Status tint")
+	}
+	openWait := func(tt *ui.Tester) bool { return tt.HasExactText("Saturation") }
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well default")
+		settleAccept(tt)
+		info := trigger(tt)
+		if info.Disabled || !info.Focusable || info.Expanded || info.Value != "#10b981" {
+			t.Errorf("color-well default ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well hover")
+		settleAccept(tt)
+		tt.MoveTo(trigger(tt).Bounds.Center())
+		settleAccept(tt)
+		add(tt, "hover")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well pressed")
+		settleAccept(tt)
+		deepDatesPress(t, tt, trigger(tt), "color-well trigger")
+		settleAccept(tt)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well focus")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := trigger(tt); !info.Focused {
+			t.Errorf("color-well Tab focus failed: %+v", info)
+		}
+		settleAccept(tt)
+		add(tt, "focus-visible")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("disabled", true))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well disabled")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Disabled {
+			t.Errorf("color-well disabled ARIA = %+v", info)
+		}
+		add(tt, "disabled")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(extra("selected", "selected"))
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #7747ff / #7747ff") }, "color-well selected")
+		settleAccept(tt)
+		if info := trigger(tt); info.Value != "#7747ff" {
+			t.Errorf("color-well selected ARIA = %+v", info)
+		}
+		add(tt, "selected")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well open")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "color-well open")
+		settleAccept(tt)
+		if info := trigger(tt); !info.Expanded {
+			t.Errorf("color-well open trigger ARIA = %+v", info)
+		}
+		if picker := deepA11y(t, tt, []ui.AccessRole{ui.RoleGroup}, "Status tint"); picker.Bounds.W <= 0 {
+			t.Errorf("color-well open picker = %+v", picker)
+		}
+		add(tt, "open")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well open-swatch")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "color-well swatch open")
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Violet")
+		deepClickInfo(t, tt, sw, "color-well Violet swatch")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #7747ff / #7747ff") }, "color-well swatch select")
+		settleAccept(tt)
+		if violet := deepA11y(t, tt, []ui.AccessRole{ui.RoleButton}, "Violet"); !violet.Checked {
+			t.Errorf("color-well open-swatch Violet = %+v", violet)
+		}
+		add(tt, "open-swatch")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well closed")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "color-well escape open")
+		settleAccept(tt)
+		tt.Key(0, ui.KeyEscape)
+		deepWait(t, tt, ins, func() bool { return !openWait(tt) }, "color-well closed")
+		settleAccept(tt)
+		if info := trigger(tt); info.Expanded {
+			t.Errorf("color-well closed trigger still expanded: %+v", info)
+		}
+		add(tt, "closed")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well open motion")
+		settleAccept(tt)
+		center := trigger(tt).Bounds.Center()
+		runAcceptMotion(tt, "open", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+			tt.Release(center)
+			deepWait(t, tt, ins, func() bool { return openWait(tt) }, "color-well open motion trigger")
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("color-well open still animating at 1200ms")
+		}
+		if !openWait(tt) {
+			t.Errorf("color-well open motion picker missing; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(base)
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "color-well: #10b981 / #7747ff") }, "color-well close motion")
+		settleAccept(tt)
+		deepDatesOpenTrigger(t, tt, ins, trigger(tt), func() bool { return openWait(tt) }, "color-well close open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+		}, func(state string) { add(tt, state) })
+		if tt.Animating() {
+			t.Errorf("color-well close still animating at 1200ms")
+		}
+		if openWait(tt) {
+			t.Errorf("color-well close picker still open; texts=%q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -5569,6 +6876,7 @@ var deepSupportedComponents = []string{
 	"scrub-input", "rating", "form-and-field", "bound-form", "file-dropzone",
 	"file-upload", "inline-edit", "otp-input", "shortcut-recorder",
 	"select", "multi-select", "listbox", "combobox", "autocomplete", "tag-input",
+	"calendar", "range-calendar", "date-picker", "date-range-picker", "time-picker", "color-picker", "color-well",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -5687,6 +6995,20 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepAutocomplete(theme, dark)
 			case "tag-input":
 				themeCaptures = h.deepTagInput(theme, dark)
+			case "calendar":
+				themeCaptures = h.deepCalendar(theme, dark)
+			case "range-calendar":
+				themeCaptures = h.deepRangeCalendar(theme, dark)
+			case "date-picker":
+				themeCaptures = h.deepDatePicker(theme, dark)
+			case "date-range-picker":
+				themeCaptures = h.deepDateRangePicker(theme, dark)
+			case "time-picker":
+				themeCaptures = h.deepTimePicker(theme, dark)
+			case "color-picker":
+				themeCaptures = h.deepColorPicker(theme, dark)
+			case "color-well":
+				themeCaptures = h.deepColorWell(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -5900,6 +7222,44 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "keyboard-backspace"}, {"default", "removed"},
 				{"keyboard-backspace", "removed"}, {"suggestions", "keyboard-add"},
 			},
+			"calendar": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "month-next"},
+				{"default", "keyboard-next"}, {"keyboard-next", "month-next"},
+			},
+			"range-calendar": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "range-preview"},
+				{"range-preview", "range-select"}, {"default", "keyboard-select"},
+			},
+			"date-picker": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "empty"}, {"default", "error"},
+				{"default", "selected"}, {"default", "open"}, {"open", "select-day"},
+				{"open", "keyboard-open"}, {"default", "cleared"},
+			},
+			"date-range-picker": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "empty"}, {"default", "error"},
+				{"default", "selected"}, {"default", "open"}, {"open", "preview"},
+				{"preview", "range-select"}, {"default", "cleared"}, {"open", "keyboard-open"},
+			},
+			"time-picker": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "keyboard-step"},
+				{"keyboard-step", "keyboard-period"}, {"keyboard-period", "keyboard-type"},
+				{"default", "error"},
+			},
+			"color-picker": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "hex-focus"},
+				{"default", "keyboard-step"},
+			},
+			"color-well": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "disabled"}, {"default", "selected"}, {"default", "open"},
+				{"open", "open-swatch"}, {"default", "closed"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
@@ -5943,6 +7303,13 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"combobox":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
 			"autocomplete":      {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
 			"tag-input":         {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
+			"calendar":          {{prefix: "select", animate: true}},
+			"range-calendar":    {{prefix: "select", animate: true}},
+			"date-picker":       {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"date-range-picker": {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"time-picker":       {{prefix: "focus", animate: true}},
+			"color-picker":      {{prefix: "select", animate: true}},
+			"color-well":        {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {

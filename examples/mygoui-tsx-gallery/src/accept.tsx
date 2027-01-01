@@ -1,4 +1,4 @@
-import { Column, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
@@ -6,12 +6,19 @@ import {
   UIArcAutocomplete,
   UIArcButton,
   UIArcButtonGroup,
+  UIArcCalendar,
   UIArcCheckbox,
+  UIArcColorPicker,
+  UIArcColorWell,
   UIArcCombobox,
+  UIArcDatePicker,
+  UIArcDateRangePicker,
   UIArcListbox,
   UIArcMultiSelect,
+  UIArcRangeCalendar,
   UIArcSelect,
   UIArcTagInput,
+  UIArcTimePicker,
   UIArcCheckboxGroup,
   UIArcChipGroup,
   UIArcConfirmMorph,
@@ -73,6 +80,13 @@ const HEIGHTS: Record<string, number> = {
   combobox: 340,
   autocomplete: 340,
   "tag-input": 360,
+  calendar: 440,
+  "range-calendar": 440,
+  "date-picker": 520,
+  "date-range-picker": 840,
+  "time-picker": 180,
+  "color-picker": 500,
+  "color-well": 520,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -93,6 +107,35 @@ const ACTION_SUGGESTIONS = [
   "tail-logs",
 ];
 const TAG_SUGGESTIONS = ["Design", "Platform", "Security", "Performance", "Mobile", "Web"];
+const CAL_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const CAL_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatAcceptDay(value: string): string {
+  const date = new Date(value + "T00:00:00Z");
+  return CAL_MONTHS[date.getUTCMonth()] + " " + date.getUTCDate();
+}
+
+function formatAcceptSelected(value: string): string {
+  if (!value) return "Selected: none";
+  const date = new Date(value + "T00:00:00Z");
+  return (
+    "Selected: " +
+    CAL_WEEKDAYS[date.getUTCDay()] +
+    ", " +
+    CAL_MONTHS[date.getUTCMonth()] +
+    " " +
+    date.getUTCDate() +
+    ", " +
+    date.getUTCFullYear()
+  );
+}
+
+function formatAcceptRange(start: string, end: string): string {
+  if (!start) return "Range: none";
+  if (!end) return "Range: " + formatAcceptDay(start) + " \u2013 \u2026";
+  const endDate = new Date(end + "T00:00:00Z");
+  return "Range: " + formatAcceptDay(start) + " \u2013 " + formatAcceptDay(end) + ", " + endDate.getUTCFullYear();
+}
 const CHIP_ORDER = ["Keyboard nav", "Virtual scroll", "Oklab tokens", "Native flyout"];
 const UPLOAD_ITEMS = [
   { name: "design-tokens.json", size: "24 KB", status: "done", progress: 100 },
@@ -247,6 +290,30 @@ export default function AcceptStage(props: any = {}) {
       ? ["Design", "Platform", "Security", "Performance"]
       : ["Design", "Platform"]
   );
+  const calendarDate = signal(pick === "selected" ? "2026-05-20" : "2026-05-14");
+  const calendarRange = signal(
+    pick === "selected"
+      ? { start: "2026-05-10", end: "2026-05-16" }
+      : { start: "2026-05-14", end: "2026-05-20" }
+  );
+  const datePickerValue = signal(
+    pick === "empty" || pick === "error"
+      ? ""
+      : pick === "selected"
+      ? "2026-05-20"
+      : "2026-05-14"
+  );
+  const dateRangePickerValue = signal(
+    pick === "empty" || pick === "error"
+      ? { start: "", end: "" }
+      : pick === "selected"
+      ? { start: "2026-05-10", end: "2026-05-16" }
+      : { start: "2026-05-14", end: "2026-05-28" }
+  );
+  const timePickerValue = signal(pick === "selected" ? "11:45" : "10:30");
+  const brandColor = signal(pick === "selected" ? "#7747ff" : "#3b82f6");
+  const statusColor = signal(pick === "selected" ? "#7747ff" : "#10b981");
+  const highlightColor = signal("#7747ff");
   const regionField = NewField(region, (v: string) =>
     v.trim() === "" ? "Select a region." : ""
   );
@@ -260,12 +327,24 @@ export default function AcceptStage(props: any = {}) {
   const labelsField = NewField(labels, (v: string[]) =>
     v.length === 0 ? "Add at least one label." : ""
   );
+  const pickerErrorCheck = signal("");
+  const calendarDateField = NewField(pickerErrorCheck, () =>
+    datePickerValue.get() === "" ? "Choose a date." : ""
+  );
+  const dateRangeField = NewField(pickerErrorCheck, () => {
+    const r = dateRangePickerValue.get();
+    return !r.start && !r.end ? "Choose a date range." : "";
+  });
+  const timeField = NewField(pickerErrorCheck, () => "Time is unavailable.");
   if (pick === "error") {
     regionField.touch();
     reviewersField.touch();
     ownerField.touch();
     actionField.touch();
     labelsField.touch();
+    calendarDateField.touch();
+    dateRangeField.touch();
+    timeField.touch();
   }
 
   const validateSlug = (v: string): string => {
@@ -848,6 +927,113 @@ export default function AcceptStage(props: any = {}) {
               />
             )}
             <Text>{() => "tags: " + labels.get().join(", ")}</Text>
+          </>
+        ) : component === "calendar" ? (
+          <>
+            <UIArcCalendar
+              value={calendarDate}
+              defaultMonth="2026-05"
+              label="Release calendar"
+              disabled={disabled}
+            />
+            <Text>{() => formatAcceptSelected(calendarDate.get())}</Text>
+          </>
+        ) : component === "range-calendar" ? (
+          <>
+            <UIArcRangeCalendar
+              value={calendarRange}
+              defaultMonth="2026-05"
+              label="Sprint window"
+              disabled={disabled}
+            />
+            <Text>
+              {() => formatAcceptRange(calendarRange.get().start, calendarRange.get().end)}
+            </Text>
+          </>
+        ) : component === "date-picker" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Target date" state={calendarDateField}>
+                <UIArcDatePicker
+                  value={datePickerValue}
+                  defaultMonth="2026-05"
+                  label="Target date"
+                  disabled={disabled}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcDatePicker
+                value={datePickerValue}
+                defaultMonth="2026-05"
+                label="Target date"
+                disabled={disabled}
+              />
+            )}
+            <Text>{() => "Committed: " + (datePickerValue.get() || "(none)")}</Text>
+          </>
+        ) : component === "date-range-picker" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Reporting window" state={dateRangeField}>
+                <UIArcDateRangePicker
+                  value={dateRangePickerValue}
+                  defaultMonth="2026-05"
+                  label="Reporting window"
+                  disabled={disabled}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcDateRangePicker
+                value={dateRangePickerValue}
+                defaultMonth="2026-05"
+                label="Reporting window"
+                disabled={disabled}
+              />
+            )}
+            <Text>
+              {() => {
+                const r = dateRangePickerValue.get();
+                return "range: " + (r.start || "(none)") + ".." + (r.end || "(none)");
+              }}
+            </Text>
+          </>
+        ) : component === "time-picker" ? (
+          <>
+            {pick === "error" ? (
+              <UIArcField label="Publish time" state={timeField}>
+                <UIArcTimePicker
+                  value={timePickerValue}
+                  format="12h"
+                  showSeconds={false}
+                  label="Publish time"
+                  disabled={disabled}
+                />
+              </UIArcField>
+            ) : (
+              <UIArcTimePicker
+                value={timePickerValue}
+                format="12h"
+                showSeconds={false}
+                label="Publish time"
+                disabled={disabled}
+              />
+            )}
+            <Text>{() => "clock: " + timePickerValue.get()}</Text>
+          </>
+        ) : component === "color-picker" ? (
+          <>
+            <UIArcColorPicker value={brandColor} label="Brand accent" disabled={disabled} />
+            <Text>{() => "color-picker: " + brandColor.get()}</Text>
+          </>
+        ) : component === "color-well" ? (
+          <>
+            <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
+              <UIArcColorWell value={statusColor} label="Status tint" disabled={disabled} />
+              <UIArcColorWell value={highlightColor} label="Highlight" />
+            </Row>
+            <Text>
+              {() => "color-well: " + statusColor.get() + " / " + highlightColor.get()}
+            </Text>
           </>
         ) : component === "decimal-input" ? (
           <>
