@@ -41,7 +41,14 @@ export default defineControlPage({
     { value: "warranty", title: "Warranty", content: "Every device includes a two-year limited warranty." },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column
+      style={() => ({
+        w: "fill",
+        ...(props.section === "uiarc" ? {} : { maxW: 320 }),
+        gap: 10,
+        align: "start",
+      })}
+    >
       <UIArcAccordion
         label="Order details"
         items={items}

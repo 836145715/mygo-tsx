@@ -54,7 +54,7 @@ export default defineControlPage({
     ]);
   };
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 520, gap: 10, align: "start" }}>
       <HeadlessTaskCenter
         tasks={tasks}
         title="Background tasks"

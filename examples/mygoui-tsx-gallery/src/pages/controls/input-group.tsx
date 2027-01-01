@@ -36,7 +36,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const repo = signal("acme/widgets");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 300, gap: 10, align: "start" }}>
       <HeadlessInputGroup
         label="Repository"
         value={repo}

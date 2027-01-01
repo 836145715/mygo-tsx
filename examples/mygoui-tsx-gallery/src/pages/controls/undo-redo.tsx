@@ -33,7 +33,7 @@ export default defineControlPage({
   const applied = signal(0);
   const drafts = ["First draft", "Revised draft", "Final draft"];
   return (
-    <Column style={{ w: "fill", maxW: 460, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcInput
         label="Document text"
         placeholder="Type to edit history"

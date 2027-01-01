@@ -25,7 +25,7 @@ export default defineControlPage({
   const { app } = props;
   const { bodyStyle } = previewContext(app);
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 320, gap: 12, align: "start" }}>
       <Text style={bodyStyle}>Above the rule</Text>
       <UIArcSeparator label="sep-h" />
       <Text style={bodyStyle}>Between rules</Text>

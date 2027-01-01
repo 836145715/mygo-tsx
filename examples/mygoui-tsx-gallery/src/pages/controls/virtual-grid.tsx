@@ -186,7 +186,7 @@ export default defineControlPage({
   };
   return (
     <Column style={{ w: "fill", gap: 0, align: "start" }}>
-      <Row style={{ w: "fill", maxW: 730, h: 236, minH: 236, direction: "horizontal", align: "stretch", gap: 0 }}>
+      <Row style={{ w: "fill", h: 236, minH: 236, direction: "horizontal", align: "stretch", gap: 0 }}>
         <Column style={{ w: 150, minW: 150, shrink: 0, h: "fill", p: 6, gap: 0 }}>
           <UIArcTreeView
             label="Folders"

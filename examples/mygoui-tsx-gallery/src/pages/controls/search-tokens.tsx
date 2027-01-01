@@ -35,7 +35,7 @@ export default defineControlPage({
   const tokens = signal(["docs", "api"]);
   const query = signal("");
   return (
-    <Column style={{ w: "fill", maxW: 380, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 410, gap: 10, align: "start" }}>
       <HeadlessSearchTokens
         label="Search tokens"
         tokens={tokens}

@@ -37,7 +37,7 @@ export default defineControlPage({
   const project = signal("Northwind");
   const draft = signal("Northwind");
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
         <Text style={{ noWrap: true, singleLine: true, maxW: 228, fontWeight: 500 }}>{project}</Text>
         <UIArcButton

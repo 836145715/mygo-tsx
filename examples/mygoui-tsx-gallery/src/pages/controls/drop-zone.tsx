@@ -38,7 +38,7 @@ export default defineControlPage({
   const accepted = signal(0);
   const rejectedCount = signal(0);
   return (
-    <Column style={{ w: "fill", maxW: 440, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
       <HeadlessDropZone
         label="Project assets"
         description="Drop files here or browse (.pdf, .png)"

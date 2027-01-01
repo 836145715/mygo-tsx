@@ -51,7 +51,14 @@ export default defineControlPage({
     },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column
+      style={() => ({
+        w: "fill",
+        ...(props.section === "uiarc" ? { maxW: 300 } : {}),
+        gap: 10,
+        align: "start",
+      })}
+    >
       <UIArcMenubar
         label="Application"
         menus={menus}

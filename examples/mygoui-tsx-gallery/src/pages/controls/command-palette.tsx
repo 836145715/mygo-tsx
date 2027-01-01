@@ -50,7 +50,7 @@ export default defineControlPage({
     { id: "delete-file", label: "Delete file", group: "Danger", shortcut: "Del", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessCommandPalette
         triggerLabel="Open command palette"
         title="Command palette"

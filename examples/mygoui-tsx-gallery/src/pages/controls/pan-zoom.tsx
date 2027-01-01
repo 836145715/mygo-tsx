@@ -36,7 +36,7 @@ export default defineControlPage({
   const { t, stateStyle } = previewContext(app);
   const view = signal<PanZoomView>({ zoom: 1, x: 0, y: 0 });
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", maxW: 320, gap: 10, align: "start" }}>
       <HeadlessPanZoom
         label="Pan and zoom"
         viewportLabel="Canvas viewport"

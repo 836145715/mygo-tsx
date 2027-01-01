@@ -33,7 +33,7 @@ export default defineControlPage({
   const { stateStyle } = previewContext(app);
   const status = signal<"loading" | "loaded" | "error">("loading");
   return (
-    <Column style={{ w: "fill", maxW: 360, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
         <UIArcAvatar name="Ada Lovelace" src={PHOTO} status={status} size="medium" />
         <UIArcAvatar name="Linus Torvalds" size="small" />

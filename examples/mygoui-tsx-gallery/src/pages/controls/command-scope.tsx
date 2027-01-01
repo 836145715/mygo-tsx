@@ -45,7 +45,7 @@ export default defineControlPage({
     { id: "file-delete", label: "Delete file", group: "Workspace / Files", shortcut: "Del", danger: true },
   ];
   return (
-    <Column style={{ w: "fill", maxW: 420, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <HeadlessCommandScope
         scope={scope}
         id="workspace"

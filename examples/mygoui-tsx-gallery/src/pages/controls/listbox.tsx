@@ -32,7 +32,14 @@ export default defineControlPage({
   const size = signal("Medium");
   const options = ["Small", "Medium", "Large"];
   return (
-    <Column style={{ w: "fill", maxW: 260, gap: 10, align: "start" }}>
+    <Column
+      style={() => ({
+        w: "fill",
+        maxW: props.section === "uiarc" ? 300 : 320,
+        gap: 10,
+        align: "start",
+      })}
+    >
       <UIArcListbox label="Size" options={options} value={size} />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton

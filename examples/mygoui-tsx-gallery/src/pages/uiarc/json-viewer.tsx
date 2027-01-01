@@ -40,7 +40,7 @@ export default defineControlPage({
 }, (props: ControlPreviewProps): unknown => {
   void props;
   return (
-    <Column style={{ w: "fill", maxW: 540, gap: 10, align: "start" }}>
+    <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcJsonViewer
         data={PAYLOAD}
         rootName="cluster"
