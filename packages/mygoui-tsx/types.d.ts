@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, OverlayMotionSpec, Reactive, RefObject, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -3706,6 +3706,13 @@ export interface PickerTriggerContext {
   onKeyDown: (event: EventPayload) => boolean;
   openPopup: () => void;
 }
+
+export interface DateRangePickerTriggerContext extends PickerTriggerContext {
+  /** Toggle the popup (reference Popup Trigger click). */
+  toggle: () => void;
+  /** Anchor ref attached to the trigger button. */
+  triggerRef: RefObject;
+}
 export const PICKER_POPUP_MOTION: OverlayMotionSpec;
 
 export interface HeadlessDatePickerProps {
@@ -3785,9 +3792,11 @@ export interface HeadlessDateRangePickerProps {
   footerDaysStyle?: StyleSpec | (() => StyleSpec);
   presetStyle?: StyleSpec | (() => StyleSpec);
   presetRailStyle?: StyleSpec | (() => StyleSpec);
+  subheadingStyle?: CalendarStyle;
+  rangeBandStyle?: (day: CalendarDate, state: CalendarDayState) => StyleSpec;
   showFooter?: boolean;
   showPresets?: boolean;
-  triggerRender?: (ctx: PickerTriggerContext) => unknown;
+  triggerRender?: (ctx: DateRangePickerTriggerContext) => unknown;
   panelLabel?: string;
   months?: Reactive<number>;
   defaultMonths?: number;
@@ -3795,6 +3804,7 @@ export interface HeadlessDateRangePickerProps {
   dayLayers?: (day: CalendarDate, state: CalendarDayState, interaction: CalendarDayInteraction) => DrawLayer[];
   dayMotion?: AnimationSpec;
   browse?: boolean;
+  showHeader?: boolean;
   showToday?: boolean;
   role?: string;
   headerLayout?: "uiarc" | "centered";

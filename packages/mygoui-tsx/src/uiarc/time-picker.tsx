@@ -1,14 +1,16 @@
 import { HeadlessTimePicker, type HeadlessTimePickerProps } from "../headless/pickers/index";
+import { useFieldContext } from "../shared/field-context";
 import { mergeStyle } from "../shared/style";
 import { uiarcTimePickerSkin } from "./picker-styles";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcTimePickerProps extends HeadlessTimePickerProps {}
 
-/** UIArc time picker: token surface with segmented spinner-style columns. */
+/** UIArc time picker: MyGo TimeInput shell with BorderStrong rest border and Foreground focus. */
 export function UIArcTimePicker(props: UIArcTimePickerProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
-  const skin = uiarcTimePickerSkin(t, reduce);
+  const field = useFieldContext();
+  const skin = uiarcTimePickerSkin(t, reduce, field.invalid());
   return (
     <HeadlessTimePicker
       {...props}

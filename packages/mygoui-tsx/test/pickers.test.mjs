@@ -309,17 +309,38 @@ function dispatchClick(node) {
   dispatchChange(pop, true);
   __flushForTests();
   assert.equal(open.get(), true);
-  const day10 = created("Box", (o) => o.props.label === formatDateLong("2026-12-10"));
-  const day12 = created("Box", (o) => o.props.label === formatDateLong("2026-12-12"));
-  assert.ok(day10 && day12);
-  dispatchKey(day10, "enter");
+  const day10 = created("ButtonBase", (o) => o.props.label === "December 10, 2026");
+  const day12 = created("ButtonBase", (o) => o.props.label === "December 12, 2026");
+  assert.ok(day10 && day12, "range day buttons use full month labels");
+  dispatchClick(day10);
   __flushForTests();
-  assert.deepEqual(range.get(), { start: "2026-12-10", end: "" });
+  assert.deepEqual(range.get(), { start: "", end: "" }, "first click only starts a preview");
   assert.equal(open.get(), true, "picker stays open while the range is pending");
-  dispatchKey(day12, "enter");
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === day10.id && o.key === "checked" && o.value === true),
+    "pending preview checks the anchor day"
+  );
+  const calRoot = created("Column", (o) => o.props.role === "group");
+  assert.ok(calRoot, "range calendar root group");
+  assert.equal(dispatchKey(calRoot, "escape"), true);
+  __flushForTests();
+  assert.equal(open.get(), true, "Escape cancels the pending anchor before dismissing");
+  dispatchClick(day10);
+  dispatchClick(day12);
   __flushForTests();
   assert.deepEqual(range.get(), { start: "2026-12-10", end: "2026-12-12" });
   assert.equal(open.get(), false, "picker closes when the range completes");
+  dispatchChange(pop, true);
+  __flushForTests();
+  const clears = ops.filter(
+    (o) => o.op === "createNode" && o.type === "ButtonBase" && o.props.label === "Clear"
+  );
+  const clear = clears[clears.length - 1];
+  assert.ok(clear, "Clear footer action rendered");
+  dispatchClick(clear);
+  __flushForTests();
+  assert.deepEqual(range.get(), { start: "", end: "" }, "Clear resets the range");
+  assert.equal(open.get(), false, "Clear closes the picker");
 }
 
 // ---------------------------------------------------------------------------
@@ -342,11 +363,11 @@ function dispatchClick(node) {
   }
   __mountComponent(App);
   assert.equal(errors.length, 0);
-  const hours = created("Box", (o) => o.props.label === "Hours");
-  const minutes = created("Box", (o) => o.props.label === "Minutes");
-  const seconds = created("Box", (o) => o.props.label === "Seconds");
-  const period = created("Box", (o) => o.props.label === "Period");
-  assert.ok(hours && minutes && seconds && period, "time segments mounted");
+  const hours = created("Box", (o) => o.props.label === "hours" && o.props.role === "stepper");
+  const minutes = created("Box", (o) => o.props.label === "minutes" && o.props.role === "stepper");
+  const seconds = created("Box", (o) => o.props.label === "seconds" && o.props.role === "stepper");
+  const period = created("Box", (o) => o.props.label === "AM/PM" && o.props.role === "stepper");
+  assert.ok(hours && minutes && seconds && period, "time segments mounted as steppers");
   dispatchKey(hours, "up");
   __flushForTests();
   assert.equal(value.get(), "10:30:00");
@@ -364,6 +385,12 @@ function dispatchClick(node) {
   dispatchKey(period, "enter");
   __flushForTests();
   assert.equal(value.get(), "12:31:00");
+  dispatchKey(period, "a");
+  __flushForTests();
+  assert.equal(value.get(), "00:31:00", "typing A selects the AM half");
+  dispatchKey(hours, "9");
+  __flushForTests();
+  assert.equal(value.get(), "09:31:00", "typing a digit sets the hours segment");
   assert.equal(dispatchKey(hours, "escape"), true);
   assert.equal(escaped, 1);
 }
