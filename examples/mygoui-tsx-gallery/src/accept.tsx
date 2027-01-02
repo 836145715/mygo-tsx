@@ -2,6 +2,7 @@ import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeScope,
+  UIArcAccordion,
   UIArcActionButton,
   UIArcAlert,
   UIArcAlertDialog,
@@ -11,14 +12,23 @@ import {
   UIArcBadge,
   UIArcBadgeAnchor,
   UIArcBanner,
+  UIArcBreadcrumb,
   UIArcButton,
   UIArcCallout,
   UIArcCard,
   UIArcCodeBlock,
+  UIArcCollapsible,
+  UIArcDiffViewer,
+  UIArcDocumentTabs,
   UIArcEmptyState,
+  UIArcJsonViewer,
   UIArcKbd,
   UIArcLoadingOverlay,
+  UIArcLogViewer,
+  UIArcMarkdownView,
   UIArcMeter,
+  UIArcNavigationMenu,
+  UIArcPagination,
   UIArcProgressCircle,
   UIArcProgressWith,
   UIArcResult,
@@ -91,6 +101,7 @@ import {
   UIArcShortcutRecorder,
   UIArcSlider,
   UIArcSplitButton,
+  UIArcSteps,
   UIArcSwitch,
   UIArcTabs,
   UIArcTextArea,
@@ -173,6 +184,17 @@ const HEIGHTS: Record<string, number> = {
   "empty-state-and-result": 560,
   "code-block-and-snippet": 620,
   timeline: 360,
+  breadcrumb: 160,
+  pagination: 160,
+  "navigation-menu": 320,
+  accordion: 360,
+  collapsible: 320,
+  steps: 320,
+  "document-tabs": 200,
+  "json-viewer": 480,
+  "markdown-view": 560,
+  "diff-viewer": 420,
+  "log-viewer": 420,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -436,6 +458,244 @@ const ACCEPT_EXPANDABLE_ITEM: any[] = [
     content: <Text>Canary metrics: 0 errors.</Text>,
   },
 ];
+
+const ACCEPT_BC_FULL = ["Components", "Tables & Lists", "Tree table", "Settings"];
+const ACCEPT_NAV_ITEMS: any[] = [
+  {
+    value: "Mail",
+    label: "Mail",
+    links: [
+      { value: "Inbox", label: "Inbox" },
+      { value: "Sent", label: "Sent" },
+      { value: "Drafts", label: "Drafts" },
+    ],
+  },
+  { value: "Contacts", label: "Contacts" },
+];
+const ACCEPT_ACCORDION_ITEMS: any[] = [
+  {
+    value: "neutral",
+    title: "What makes Neutral the default accent?",
+    description:
+      "Neutral uses high-contrast monochrome Foreground/Background controls so data, status tones, and icons remain effortless to scan.",
+  },
+  {
+    value: "motion",
+    title: "Are animations disabled when Reduce motion is on?",
+    description:
+      "Yes. Appearance.ReduceMotion and OS preferences synchronize immediately across every spring transition.",
+  },
+  {
+    value: "slots",
+    title: "Can I customize individual slots without forking?",
+    description:
+      "Every major control accepts kit.Override with Leading, Trailing, Content, and Style hooks.",
+  },
+];
+const ACCEPT_STEP_ITEMS: any[] = [
+  { id: "plan", title: "Workspace", description: "Name and region" },
+  { id: "auth", title: "Access keys", description: "Token scopes" },
+  { id: "ship", title: "Deploy", description: "Verify rollout" },
+];
+const ACCEPT_STEP_ERROR_ITEMS: any[] = [
+  { id: "clone", title: "Clone repository", description: "Fetched 124 objects" },
+  { id: "compile", title: "Compile binary", error: "Missing CGO toolchain" },
+  { id: "publish", title: "Publish artifact", description: "Pending build" },
+];
+const ACCEPT_DOC_TABS: any[] = [
+  { id: "readme", title: "README.md", icon: "FileText", pinned: true },
+  { id: "actions", title: "actions.go", icon: "FileCode2", dirty: true },
+  { id: "tokens", title: "tokens.go", icon: "Palette" },
+  { id: "gallery", title: "gallery.go", icon: "Layers" },
+];
+const ACCEPT_JSON_DATA: any = {
+  service: "edge-gateway",
+  version: "2.4.0",
+  healthy: true,
+  replicas: [
+    { region: "iad", latencyMs: 14.2, ready: true },
+    { region: "fra", latencyMs: 28.6, ready: true },
+  ],
+  limits: {
+    maxConnections: 4096,
+    tlsFallback: null,
+  },
+};
+const ACCEPT_DIFF_OLD = [
+  "package config",
+  "",
+  "type Server struct {",
+  "\tHost string",
+  "\tPort int",
+  "\tTLS  bool",
+  "}",
+  "",
+  "func DefaultServer() Server {",
+  "\treturn Server{Host: \"127.0.0.1\", Port: 8080}",
+  "}",
+].join("\n");
+const ACCEPT_DIFF_NEW = [
+  "package config",
+  "",
+  "import \"time\"",
+  "",
+  "type Server struct {",
+  "\tHost    string",
+  "\tPort    int",
+  "\tTimeout time.Duration",
+  "\tTLS     bool",
+  "}",
+  "",
+  "func DefaultServer() Server {",
+  "\treturn Server{",
+  "\t\tHost:    \"0.0.0.0\",",
+  "\t\tPort:    8443,",
+  "\t\tTimeout: 15 * time.Second,",
+  "\t\tTLS:     true,",
+  "\t}",
+  "}",
+].join("\n");
+const ACCEPT_DIFF_FOLD_OLD = [
+  "line1",
+  "line2",
+  "line3",
+  "line4",
+  "line5",
+  "line6",
+  "line7",
+  "line8",
+  "line9",
+  "line10",
+  "old value",
+  "line12",
+  "line13",
+  "line14",
+  "line15",
+].join("\n");
+const ACCEPT_DIFF_FOLD_NEW = [
+  "line1",
+  "line2",
+  "line3",
+  "line4",
+  "line5",
+  "line6",
+  "line7",
+  "line8",
+  "line9",
+  "line10",
+  "new value",
+  "line12",
+  "line13",
+  "line14",
+  "line15",
+].join("\n");
+const ACCEPT_MD_PREVIEW = [
+  "# Architecture Overview",
+  "",
+  "Built on **MyGo beta.13** native layout with *Oklab* color mixing and `TypeScale` metrics.",
+  "",
+  "> [!TIP]",
+  "> Theme tokens adapt automatically between Light and Dark modes.",
+  "",
+  "| Module | Role | Status |",
+  "| --- | --- | --- |",
+  "| Tokens | Oklab light & dark palette | Ready |",
+  "| DiffViewer | Virtualized side-by-side diff | Ready |",
+  "",
+  "```go",
+  "kit.MarkdownView(doc, kit.MarkdownOptions{})",
+  "```",
+].join("\n");
+const ACCEPT_MD_HEADINGS = [
+  "# Heading 1",
+  "",
+  "## Heading 2",
+  "",
+  "### Heading 3",
+  "",
+  "#### Heading 4",
+  "",
+  "##### Heading 5",
+  "",
+  "###### Heading 6",
+].join("\n");
+const ACCEPT_MD_INLINE = [
+  "Plain text with **bold**, *italic*, `inline code`, ~~strike~~, <u>underline</u>, ==highlight== and [link](https://example.dev).",
+  "",
+  "Autolink https://example.dev and final sentence.",
+].join("\n");
+const ACCEPT_MD_LISTS = [
+  "1. Parse **CommonMark** with *GitHub* extensions.",
+  "2. Render inline `RichText` runs and nested lists.",
+  "   - Nested bullet with [inline link](https://example.dev)",
+  "   - ==highlighted== and ~~struck~~ text",
+  "",
+  "- First item",
+  "- Second item",
+  "  - Nested item",
+].join("\n");
+const ACCEPT_MD_TASKS = [
+  "- [x] Ship highlighted code fences",
+  "- [ ] Add theme screenshots",
+  "- [ ] Verify task toggling",
+].join("\n");
+const ACCEPT_MD_TABLE = [
+  "| Module | Role | Status |",
+  "| :--- | :---: | ---: |",
+  "| Tokens | Oklab light & dark palette | Ready |",
+  "| DiffViewer | Virtualized side-by-side diff | Ready |",
+  "| MarkdownView | Native parser and renderer | Ready |",
+].join("\n");
+const ACCEPT_MD_ALERTS = [
+  "> [!NOTE]",
+  "> Useful context for the release.",
+  "",
+  "> [!TIP]",
+  "> Theme tokens adapt automatically.",
+  "",
+  "> [!IMPORTANT]",
+  "> Requires Go 1.27.3.",
+  "",
+  "> [!WARNING]",
+  "> Legacy flags are deprecated.",
+  "",
+  "> [!CAUTION]",
+  "> Do not commit secrets.",
+].join("\n");
+const ACCEPT_MD_QUOTE_CODE = [
+  "> A quote with **emphasis**.",
+  ">",
+  "> Second paragraph of the quote.",
+  "",
+  "```go",
+  "func greet(name string) {",
+  "\tfmt.Println(\"hello\", name)",
+  "}",
+  "```",
+].join("\n");
+const ACCEPT_MD_LONG_CODE = [
+  "```go",
+  "const longLine = \"The quick brown fox jumps over the lazy dog and keeps running across the viewport edge.\"",
+  "func main() {",
+  "\tprintln(longLine)",
+  "}",
+  "```",
+].join("\n");
+const ACCEPT_LOG_INITIAL: any[] = [
+  { id: "1", timestamp: "14:20:01.012", level: 0, message: "loading Oklab theme tokens (Neutral)" },
+  { id: "2", timestamp: "14:20:01.148", level: 1, message: "edge-gateway listening on 0.0.0.0:8443" },
+  { id: "3", timestamp: "14:20:02.410", level: 2, message: "slow upstream response from iad-02 (412ms)" },
+  { id: "4", timestamp: "14:20:03.005", level: 3, message: "tls handshake timeout for 203.0.113.42" },
+  { id: "5", timestamp: "14:20:03.620", level: 1, message: "reconnected pool iad-02 (latency 18ms)" },
+];
+const ACCEPT_LOG_MANY: any[] = ACCEPT_LOG_INITIAL.concat(
+  [6, 7, 8, 9, 10, 11, 12].map((seq: number) => ({
+    id: "live-" + String(seq),
+    timestamp: "14:20:" + String(3 + seq).padStart(2, "0") + ".100",
+    level: 1,
+    message: "processed batch #" + String(seq) + " in 12ms",
+  }))
+);
 
 export default function AcceptStage(props: any = {}) {
   const component = String(props.component || "switch");
@@ -837,6 +1097,89 @@ export default function AcceptStage(props: any = {}) {
 
   const orderValues = (list: string[], order: string[]): string =>
     order.filter((v) => list.includes(v)).join(",");
+
+  const bcPath = signal<string[]>(ACCEPT_BC_FULL.slice());
+  const page = signal<number>(1);
+  const navActive = signal<string>("");
+  const navOpen = signal<string>("");
+  const navPage = signal<string>("Inbox");
+  const accordionOpen = signal<string[]>(
+    pick === "all-closed" || pick === "keyboard-enter" ? [] : ["neutral"]
+  );
+  const collapsibleOpen = signal<boolean>(
+    !(pick === "collapsed" || pick === "keyboard-enter")
+  );
+  const stepCurrent = signal<number>(
+    pick === "step0" ? 0 : pick === "complete" ? 3 : 1
+  );
+  const docTabs = signal<any[]>(ACCEPT_DOC_TABS.map((tab: any) => ({ ...tab })));
+  const docValue = signal<string>("actions");
+  let docSeq = 3;
+  const jsonQuery = signal<string>("");
+  const logEntries = signal<any[]>(
+    (pick === "many" ? ACCEPT_LOG_MANY : ACCEPT_LOG_INITIAL).map((entry: any) => ({ ...entry }))
+  );
+  const logFollow = signal<boolean>(true);
+  const logLevel = signal<number>(-1);
+  const logQuery = signal<string>("");
+  let logSeq = pick === "many" ? 12 : 5;
+
+  const addDocTab = () => {
+    docSeq += 1;
+    const id = "untitled-" + String(docSeq);
+    const next = docTabs.get().concat([
+      { id, title: "untitled-" + String(docSeq) + ".go", icon: "FileCode2", dirty: true },
+    ]);
+    docTabs.set(next);
+    docValue.set(id);
+  };
+  const closeDocTab = (id: string) => {
+    const list = docTabs.get();
+    const index = list.findIndex((tab: any) => tab.id === id);
+    if (index < 0) return;
+    const remaining = list.filter((tab: any) => tab.id !== id);
+    docTabs.set(remaining);
+    if (docValue.get() === id) {
+      const fallback = remaining[Math.min(index, remaining.length - 1)];
+      docValue.set(fallback ? fallback.id : "");
+    }
+  };
+  const stepBack = () => stepCurrent.set(Math.max(0, stepCurrent.get() - 1));
+  const stepNext = () =>
+    stepCurrent.set(Math.min(ACCEPT_STEP_ITEMS.length, stepCurrent.get() + 1));
+  const appendLog = () => {
+    logSeq += 1;
+    const stamp = "14:20:" + String(3 + logSeq).padStart(2, "0") + ".100";
+    logEntries.set(
+      logEntries.get().concat([
+        {
+          id: "live-" + String(logSeq),
+          timestamp: stamp,
+          level: 1,
+          message: "processed batch #" + String(logSeq) + " in 12ms",
+        },
+      ])
+    );
+  };
+  const markdownSource =
+    pick === "headings"
+      ? ACCEPT_MD_HEADINGS
+      : pick === "inline"
+      ? ACCEPT_MD_INLINE
+      : pick === "lists"
+      ? ACCEPT_MD_LISTS
+      : pick === "tasks" || pick === "tasks-toggled"
+      ? ACCEPT_MD_TASKS
+      : pick === "table"
+      ? ACCEPT_MD_TABLE
+      : pick === "alerts"
+      ? ACCEPT_MD_ALERTS
+      : pick === "quote-code"
+      ? ACCEPT_MD_QUOTE_CODE
+      : pick === "long-code-wrap" || pick === "long-code-nowrap"
+      ? ACCEPT_MD_LONG_CODE
+      : ACCEPT_MD_PREVIEW;
+  const diffFold = pick === "fold-doc" || pick === "fold-collapsed" || pick === "fold-expanded";
 
   return (
     <ThemeScope dark={dark} accent="Neutral">
@@ -2805,6 +3148,254 @@ export default function AcceptStage(props: any = {}) {
                 (pick === "" || pick === "default"),
             } as any)}
           />
+        ) : component === "breadcrumb" ? (
+          <Column style={{ w: "fill", gap: 12, align: "start", minW: 0 }}>
+            <UIArcBreadcrumb
+              label="Navigation path"
+              items={() => bcPath.get().map((label: string) => ({ label }))}
+              onNavigate={
+                pick === "static"
+                  ? undefined
+                  : (_item: any, index: number) => bcPath.set(ACCEPT_BC_FULL.slice(0, index + 1))
+              }
+            />
+            <Row style={{ direction: "horizontal", align: "center", gap: 10, wrap: true }}>
+              <UIArcButton
+                label="Restore full path"
+                text="Restore full path"
+                variant="secondary"
+                size="small"
+                onClick={() => bcPath.set(ACCEPT_BC_FULL.slice())}
+              />
+            </Row>
+          </Column>
+        ) : component === "pagination" ? (
+          pick === "compact" || pick === "compact-next" ? (
+            <UIArcPagination label="Compact pagination" totalPages={10} page={page} compact />
+          ) : (
+            <>
+              <UIArcPagination label="Pagination" totalPages={12} page={page} />
+              <Text
+                style={(): any => ({
+                  fg: t().textSecondary,
+                  fontSize: 12,
+                  fontFeatures: "tnum",
+                  noWrap: true,
+                })}
+              >
+                {() => {
+                  const p = page.get();
+                  const start = (p - 1) * 20 + 1;
+                  const end = Math.min(p * 20, 240);
+                  return (
+                    "Showing items " +
+                    String(start) +
+                    "–" +
+                    String(end) +
+                    " of 240 (page " +
+                    String(p) +
+                    " of 12)"
+                  );
+                }}
+              </Text>
+            </>
+          )
+        ) : component === "navigation-menu" ? (
+          <Column style={{ w: "fill", gap: 14, align: "start", minW: 0 }}>
+            <UIArcNavigationMenu
+              label="Workspace"
+              items={ACCEPT_NAV_ITEMS}
+              active={navActive}
+              openValue={navOpen}
+              onChange={(value: string) => {
+                if (value && value !== "Mail") navPage.set(value);
+              }}
+              style={{ w: "fill" }}
+            />
+            <Text
+              role="status"
+              style={() => ({
+                fg: t().foreground,
+                fontSize: 14,
+                fontWeight: 600,
+                noWrap: true,
+              })}
+            >
+              {() => navPage.get()}
+            </Text>
+          </Column>
+        ) : component === "accordion" ? (
+          <UIArcAccordion
+            items={ACCEPT_ACCORDION_ITEMS}
+            open={accordionOpen}
+            multiple
+            disabled={pick === "disabled"}
+            onChange={(next: string[]) => accordionOpen.set(next)}
+            style={{ w: "fill" }}
+          />
+        ) : component === "collapsible" ? (
+          <UIArcCollapsible
+            label="Environment diagnostics"
+            open={collapsibleOpen}
+            disabled={pick === "disabled"}
+            onOpenChange={(next: boolean) => collapsibleOpen.set(next)}
+            style={{ w: "fill" }}
+          >
+            <UIArcSurface padding={16} style={{ w: "fill", gap: 12 }}>
+              <Row
+                style={{
+                  direction: "horizontal",
+                  align: "center",
+                  justify: "spaceBetween",
+                  gap: 12,
+                  w: "fill",
+                }}
+              >
+                <Text style={() => ({ fg: t().textMuted, fontSize: 14 })}>Runtime</Text>
+                <Text
+                  style={() => ({
+                    fg: t().foreground,
+                    fontSize: 14,
+                    fontWeight: 500,
+                    fontFeatures: "tnum",
+                    noWrap: true,
+                  })}
+                >
+                  windows / amd64
+                </Text>
+              </Row>
+              <UIArcSeparator />
+              <Row
+                style={{
+                  direction: "horizontal",
+                  align: "center",
+                  justify: "spaceBetween",
+                  gap: 12,
+                  w: "fill",
+                }}
+              >
+                <Text style={() => ({ fg: t().textMuted, fontSize: 14 })}>UI kit</Text>
+                <Text
+                  style={() => ({
+                    fg: t().foreground,
+                    fontSize: 14,
+                    fontWeight: 500,
+                    fontFeatures: "tnum",
+                    noWrap: true,
+                  })}
+                >
+                  mygoui v0.5.0
+                </Text>
+              </Row>
+            </UIArcSurface>
+          </UIArcCollapsible>
+        ) : component === "steps" ? (
+          pick === "vertical-error" ? (
+            <UIArcSteps
+              label="Build pipeline"
+              orientation="vertical"
+              steps={ACCEPT_STEP_ERROR_ITEMS}
+              current={1}
+              clickable={false}
+            />
+          ) : (
+            <>
+              <UIArcSteps
+                label="Setup progress"
+                steps={ACCEPT_STEP_ITEMS}
+                current={stepCurrent}
+                onChange={(next: number) => stepCurrent.set(next)}
+                style={{ w: "fill" }}
+              />
+              <Row style={{ direction: "horizontal", align: "center", gap: 10, wrap: true }}>
+                <UIArcButton
+                  label="Back"
+                  text="Back"
+                  variant="secondary"
+                  size="small"
+                  disabled={() => stepCurrent.get() <= 0}
+                  onClick={stepBack}
+                />
+                <UIArcButton
+                  label="Next step"
+                  text="Next step"
+                  variant="primary"
+                  size="small"
+                  disabled={() => stepCurrent.get() >= ACCEPT_STEP_ITEMS.length}
+                  onClick={stepNext}
+                />
+              </Row>
+            </>
+          )
+        ) : component === "document-tabs" ? (
+          <Column style={{ w: "fill", gap: 12, align: "start", minW: 0 }}>
+            <UIArcDocumentTabs
+              label="Editor tabs"
+              tabs={docTabs}
+              value={docValue}
+              maxVisible={6}
+              addable
+              closeLabel="Close tab"
+              onClose={closeDocTab}
+              onAdd={addDocTab}
+              onChange={(id: string) => docValue.set(id)}
+              style={{ w: "fill" }}
+            />
+            <Text style={() => ({ fg: t().textSecondary, fontSize: 12 })}>
+              {() => {
+                const list = docTabs.get();
+                const active = list.find((tab: any) => tab.id === docValue.get());
+                return active ? "Active document: " + active.title : "No active document";
+              }}
+            </Text>
+          </Column>
+        ) : component === "json-viewer" ? (
+          <UIArcJsonViewer
+            data={pick === "invalid" ? undefined : ACCEPT_JSON_DATA}
+            json={pick === "invalid" ? "{\"broken\": " : undefined}
+            rootName="cluster"
+            defaultExpandDepth={2}
+            collapsed={pick === "collapsed"}
+            maxHeight={300}
+            label="Cluster status JSON"
+            query={jsonQuery}
+          />
+        ) : component === "markdown-view" ? (
+          <UIArcSurface padding={20} radius={26} style={{ w: "fill" }}>
+            <UIArcMarkdownView
+              source={markdownSource}
+              wrapCode={pick !== "long-code-nowrap"}
+            />
+          </UIArcSurface>
+        ) : component === "diff-viewer" ? (
+          <UIArcDiffViewer
+            oldText={diffFold ? ACCEPT_DIFF_FOLD_OLD : ACCEPT_DIFF_OLD}
+            newText={diffFold ? ACCEPT_DIFF_FOLD_NEW : ACCEPT_DIFF_NEW}
+            filename={diffFold ? "config.go" : "server.go"}
+            layout={pick === "unified" ? "unified" : "split"}
+            maxHeight={280}
+            label={diffFold ? "Fold diff" : "Config diff"}
+          />
+        ) : component === "log-viewer" ? (
+          <>
+            <UIArcLogViewer
+              entries={logEntries}
+              label="Runtime logs"
+              maxHeight={240}
+              follow={logFollow}
+              levelFilter={logLevel}
+              query={logQuery}
+            />
+            <Row style={{ direction: "horizontal", align: "center", gap: 10, wrap: true }}>
+              <UIArcButton
+                label="Append info line"
+                text="Append info line"
+                variant="secondary"
+                size="small"
+                onClick={appendLog}
+              />
+            </Row>
+          </>
         ) : component === "decimal-input" ? (
           <>
             <UIArcDecimalInput

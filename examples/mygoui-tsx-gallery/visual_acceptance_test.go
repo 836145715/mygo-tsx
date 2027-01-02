@@ -354,6 +354,30 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			"progress-circle-and-spinner", "skeleton-and-loading", "empty-state-and-result",
 			"code-block-and-snippet", "timeline":
 			return len(tt.AccessAll()) > 1
+		case "breadcrumb":
+			_, ok := tt.AccessByRole(ui.RoleNavigation, "Navigation path")
+			return ok
+		case "pagination":
+			return deepHasText(tt, "Showing items 1–20 of 240 (page 1 of 12)") || deepHasText(tt, "1 / 10")
+		case "navigation-menu":
+			_, ok := tt.AccessByRole(ui.RoleNavigation, "Workspace")
+			return ok
+		case "accordion":
+			return deepHasText(tt, "What makes Neutral the default accent?")
+		case "collapsible":
+			return deepHasText(tt, "Environment diagnostics")
+		case "steps":
+			return deepHasText(tt, "Setup progress") || deepHasText(tt, "Build pipeline")
+		case "document-tabs":
+			return deepHasText(tt, "Active document: actions.go") || deepHasText(tt, "Editor tabs")
+		case "json-viewer":
+			return deepOvrHasName(tt, "Cluster status JSON") || deepHasText(tt, "Invalid JSON")
+		case "markdown-view":
+			return deepOvrHasName(tt, "Markdown view")
+		case "diff-viewer":
+			return deepOvrHasName(tt, "Config diff") || deepOvrHasName(tt, "Fold diff")
+		case "log-viewer":
+			return deepOvrHasName(tt, "Runtime logs")
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -456,6 +480,22 @@ func acceptStageHeight(component string) float32 {
 		return 620
 	case "timeline":
 		return 360
+	case "breadcrumb", "pagination":
+		return 160
+	case "navigation-menu":
+		return 320
+	case "accordion":
+		return 360
+	case "collapsible", "steps":
+		return 320
+	case "document-tabs":
+		return 200
+	case "json-viewer":
+		return 480
+	case "markdown-view":
+		return 560
+	case "diff-viewer", "log-viewer":
+		return 420
 	}
 	return 160
 }
@@ -11748,6 +11788,1404 @@ func (h *acceptHarness) deepTimeline(theme string, dark bool) []deepCapture {
 	return out
 }
 
+// --- Wave 11 UIArc Navigation + Developer deep fixtures ---
+
+func deepNavDevAccess(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	if info, ok := deepOvrTryAccessByName(tt, name); ok {
+		return info
+	}
+	t.Errorf("missing access name %q; all=%+v", name, tt.AccessAll())
+	return ui.AccessInfo{}
+}
+
+func deepNavDevCollectRole(tt *ui.Tester, role ui.AccessRole) []ui.AccessInfo {
+	var out []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == role && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			out = append(out, a)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Bounds.Y == out[j].Bounds.Y {
+			return out[i].Bounds.X < out[j].Bounds.X
+		}
+		return out[i].Bounds.Y < out[j].Bounds.Y
+	})
+	return out
+}
+
+func deepNavDevHasRole(tt *ui.Tester, role ui.AccessRole) bool {
+	return len(deepNavDevCollectRole(tt, role)) > 0
+}
+
+func deepNavDevHasTextSubstr(tt *ui.Tester, sub string) bool {
+	for _, s := range tt.Texts() {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
+
+func deepNavDevHasFocused(tt *ui.Tester) bool {
+	for _, a := range tt.AccessAll() {
+		if a.Focused {
+			return true
+		}
+	}
+	return false
+}
+
+func deepNavDevCenter(t *testing.T, tt *ui.Tester, text, what string) ui.Point {
+	t.Helper()
+	r, ok := tt.Find(text)
+	if !ok {
+		t.Errorf("missing %s %q; texts=%q", what, text, tt.Texts())
+		return ui.Point{}
+	}
+	return r.Center()
+}
+
+func deepNavDevHoverText(t *testing.T, tt *ui.Tester, text, what string) {
+	t.Helper()
+	if err := tt.Hover(text); err != nil {
+		t.Errorf("hover %s %q: %v", what, text, err)
+	}
+}
+
+func (h *acceptHarness) deepBreadcrumb(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "breadcrumb"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		nav, ok := tt.AccessByRole(ui.RoleNavigation, "Navigation path")
+		if !ok || nav.Bounds.W <= 0 {
+			t.Errorf("breadcrumb default missing navigation landmark; all=%+v", tt.AccessAll())
+		}
+		for _, name := range []string{"Components", "Tables & Lists", "Tree table"} {
+			if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleLink, ui.RoleButton}, name); !ok {
+				t.Errorf("breadcrumb default missing ancestor %q; all=%+v", name, tt.AccessAll())
+			}
+		}
+		if !deepHasText(tt, "Settings") || !deepHasText(tt, "Components") {
+			t.Errorf("breadcrumb default texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "Tables & Lists")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "Tree table")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		info := deepNavDevAccess(t, tt, "Components")
+		if !info.Focused {
+			t.Errorf("breadcrumb Tab focus failed: %+v", info)
+		}
+	})
+	run("", "truncated", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Tables & Lists")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Tree table") }, "breadcrumb truncated")
+	})
+	run("", "root-only", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Components")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Tables & Lists") }, "breadcrumb root only")
+	})
+	run("", "restored", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Tree table")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Settings") }, "breadcrumb truncated for restore")
+		deepOvrClickName(t, tt, "Restore full path")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Settings") }, "breadcrumb restored")
+	})
+	run("static", "static", nil)
+	run("", "keyboard-enter", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Tables & Lists") }, "breadcrumb keyboard enter")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, "Tables & Lists")
+		runAcceptMotion(tt, "hover", func() { tt.MoveTo(info.Bounds.Center()) }, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepPagination(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "pagination"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	sel := func(tt *ui.Tester, name string) ui.AccessInfo {
+		info := deepNavDevAccess(t, tt, name)
+		return info
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok {
+			t.Errorf("pagination default missing navigation landmark; all=%+v", tt.AccessAll())
+		}
+		prev := deepDispButtonByName(t, tt, "Previous page")
+		if !prev.Disabled {
+			t.Errorf("pagination page1 previous should be disabled: %+v", prev)
+		}
+		next := deepDispButtonByName(t, tt, "Next page")
+		if next.Disabled {
+			t.Errorf("pagination page1 next should be enabled: %+v", next)
+		}
+		p1 := deepDispButtonByName(t, tt, "Page 1")
+		if !p1.Selected && !p1.Checked {
+			t.Errorf("pagination page1 should be selected: %+v", p1)
+		}
+		if !deepHasText(tt, "Showing items 1–20 of 240 (page 1 of 12)") {
+			t.Errorf("pagination default readout = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "Page 3")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "Page 3")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("pagination Tab did not focus any control; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "selected-page3", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Page 3")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Showing items 41–60 of 240 (page 3 of 12)") }, "pagination page 3")
+		p3 := sel(tt, "Page 3")
+		if !p3.Selected && !p3.Checked {
+			t.Errorf("pagination page3 should be selected: %+v", p3)
+		}
+	})
+	run("", "next-page", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Next page")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Showing items 21–40 of 240 (page 2 of 12)") }, "pagination next page")
+	})
+	run("", "last-page", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Page 12")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Showing items 221–240 of 240 (page 12 of 12)") }, "pagination last page")
+		next := deepDispButtonByName(t, tt, "Next page")
+		if !next.Disabled {
+			t.Errorf("pagination last page next should be disabled: %+v", next)
+		}
+	})
+	run("", "keyboard-page2", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		if err := tt.Focus("Page 2"); err != nil {
+			t.Errorf("pagination focus Page 2: %v", err)
+		}
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Showing items 21–40 of 240 (page 2 of 12)") }, "pagination keyboard page 2")
+	})
+	run("compact", "compact", nil)
+	run("compact-next", "compact-next", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		if !deepHasText(tt, "1 / 10") {
+			t.Errorf("pagination compact initial summary = %q", tt.Texts())
+		}
+		deepOvrClickName(t, tt, "Next page")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "2 / 10") }, "pagination compact next")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, "Page 3")
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		if !deepHasText(tt, "Showing items 41–60 of 240 (page 3 of 12)") {
+			t.Errorf("pagination select motion did not reach page 3: %q", tt.Texts())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepNavigationMenu(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "navigation-menu"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleNavigation, "Workspace"); !ok {
+			t.Errorf("navigation-menu default missing Workspace landmark; all=%+v", tt.AccessAll())
+		}
+		mail, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleMenuButton, ui.RoleButton}, "Mail")
+		if !ok {
+			t.Errorf("navigation-menu default missing Mail trigger; all=%+v", tt.AccessAll())
+		} else if mail.Expanded {
+			t.Errorf("navigation-menu default Mail should be closed: %+v", mail)
+		}
+		if !deepHasText(tt, "Inbox") {
+			t.Errorf("navigation-menu default status texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover-open", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "Mail")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, "Mail")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+		add(tt, "pressed")
+		h.close(ins, tt)
+	}
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("navigation-menu Tab did not focus a trigger; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "open", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Mail")
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") && deepOvrHasName(tt, "Drafts") }, "navigation-menu open panel")
+		mail := deepNavDevAccess(t, tt, "Mail")
+		if !mail.Expanded {
+			t.Errorf("navigation-menu open Mail expanded = false: %+v", mail)
+		}
+	})
+	run("", "open-hover-item", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Mail")
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") }, "navigation-menu open for hover")
+		info := deepNavDevAccess(t, tt, "Sent")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "open-keyboard-down", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		settleAccept(tt)
+		mail := deepNavDevAccess(t, tt, "Mail")
+		if !mail.Expanded {
+			t.Errorf("navigation-menu keyboard Down did not open Mail: %+v", mail)
+		}
+	})
+	run("", "selected-sent", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Mail")
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") }, "navigation-menu open for select")
+		deepOvrClickName(t, tt, "Sent")
+		deepWait(t, tt, ins, func() bool { return !deepOvrHasName(tt, "Drafts") && deepHasText(tt, "Sent") }, "navigation-menu selected sent")
+	})
+	run("", "contact", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Contacts")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Contacts") }, "navigation-menu contact")
+	})
+	run("", "closed-after-escape", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Mail")
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") }, "navigation-menu open for escape")
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		settleAccept(tt)
+		if deepOvrHasName(tt, "Drafts") {
+			t.Errorf("navigation-menu Escape did not dismiss the panel")
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, "Mail")
+		runAcceptMotion(tt, "open", func() {
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		deepOvrClickName(t, tt, "Mail")
+		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") }, "navigation-menu close motion open")
+		settleAccept(tt)
+		runAcceptMotion(tt, "close", func() {
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepAccordion(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "accordion"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	firstTitle := "What makes Neutral the default accent?"
+	secondTitle := "Are animations disabled when Reduce motion is on?"
+	firstNote := "Neutral uses high-contrast monochrome Foreground/Background controls so data, status tones, and icons remain effortless to scan."
+	secondNote := "Yes. Appearance.ReduceMotion and OS preferences synchronize immediately across every spring transition."
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		first := deepNavDevAccess(t, tt, firstTitle)
+		second := deepNavDevAccess(t, tt, secondTitle)
+		if !first.Expanded || second.Expanded {
+			t.Errorf("accordion default expanded states first=%v second=%v", first.Expanded, second.Expanded)
+		}
+		if !deepHasText(tt, firstNote) || deepHasText(tt, secondNote) {
+			t.Errorf("accordion default panel texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("all-closed", "all-closed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		first := deepNavDevAccess(t, tt, firstTitle)
+		if first.Expanded || deepHasText(tt, firstNote) {
+			t.Errorf("accordion all-closed should hide panels: first=%+v", first)
+		}
+	})
+	run("", "open-second", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, secondTitle)
+		deepClickInfo(t, tt, info, "accordion second header")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, secondNote) }, "accordion second open")
+		first := deepNavDevAccess(t, tt, firstTitle)
+		second := deepNavDevAccess(t, tt, secondTitle)
+		if !first.Expanded || !second.Expanded {
+			t.Errorf("accordion multiple open states first=%v second=%v", first.Expanded, second.Expanded)
+		}
+	})
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, secondTitle)
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, secondTitle)
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("accordion Tab did not focus a header; all=%+v", tt.AccessAll())
+		}
+	})
+	run("keyboard-enter", "keyboard-enter", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, firstNote) }, "accordion keyboard enter")
+		first := deepNavDevAccess(t, tt, firstTitle)
+		if !first.Expanded {
+			t.Errorf("accordion keyboard enter did not expand first: %+v", first)
+		}
+	})
+	run("", "keyboard-down", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		second := deepNavDevAccess(t, tt, secondTitle)
+		if !second.Focused {
+			t.Errorf("accordion ArrowDown did not move focus to second header: %+v", second)
+		}
+	})
+	run("disabled", "disabled", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		first := deepNavDevAccess(t, tt, firstTitle)
+		if !first.Disabled {
+			t.Errorf("accordion disabled header ARIA = %+v", first)
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "all-closed"))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, firstTitle)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, firstTitle)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "collapse", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCollapsible(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "collapsible"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	trigger := "Environment diagnostics"
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, trigger)
+		if !info.Expanded {
+			t.Errorf("collapsible default trigger should be expanded: %+v", info)
+		}
+		for _, want := range []string{"Runtime", "windows / amd64", "UI kit", "mygoui v0.5.0"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("collapsible default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("collapsed", "collapsed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, trigger)
+		if info.Expanded || deepHasText(tt, "windows / amd64") {
+			t.Errorf("collapsible collapsed should hide content: %+v", info)
+		}
+	})
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, trigger)
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, trigger)
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		info := deepNavDevAccess(t, tt, trigger)
+		if !info.Focused {
+			t.Errorf("collapsible Tab focus failed: %+v", info)
+		}
+	})
+	run("keyboard-enter", "keyboard-enter", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "windows / amd64") }, "collapsible keyboard enter")
+		info := deepNavDevAccess(t, tt, trigger)
+		if !info.Expanded {
+			t.Errorf("collapsible keyboard Enter did not expand: %+v", info)
+		}
+	})
+	run("", "keyboard-space", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "windows / amd64") }, "collapsible keyboard space")
+		info := deepNavDevAccess(t, tt, trigger)
+		if info.Expanded {
+			t.Errorf("collapsible keyboard Space did not collapse: %+v", info)
+		}
+	})
+	run("disabled", "disabled", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, trigger)
+		if !info.Disabled {
+			t.Errorf("collapsible disabled trigger ARIA = %+v", info)
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "collapsed"))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, trigger)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, trigger)
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "collapse", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSteps(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "steps"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	stepSel := func(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+		t.Helper()
+		info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton, ui.RoleListItem}, name)
+		if !ok {
+			t.Errorf("missing step %q; all=%+v", name, tt.AccessAll())
+		}
+		return info
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleList, "Setup progress"); !ok {
+			t.Errorf("steps default missing Setup progress list; all=%+v", tt.AccessAll())
+		}
+		for _, want := range []string{"Workspace", "Name and region", "Access keys", "Token scopes", "Deploy", "Verify rollout"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("steps default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		current := stepSel(t, tt, "Access keys")
+		if !current.Selected && !current.Checked {
+			t.Errorf("steps default current Access keys should be selected: %+v", current)
+		}
+		back := deepDispButtonByName(t, tt, "Back")
+		next := deepDispButtonByName(t, tt, "Next step")
+		if back.Disabled || next.Disabled {
+			t.Errorf("steps default buttons back=%+v next=%+v", back, next)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("step0", "step0", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		back := deepDispButtonByName(t, tt, "Back")
+		if !back.Disabled {
+			t.Errorf("steps step0 Back should be disabled: %+v", back)
+		}
+		current := stepSel(t, tt, "Workspace")
+		if !current.Selected && !current.Checked {
+			t.Errorf("steps step0 Workspace should be selected: %+v", current)
+		}
+	})
+	run("complete", "complete", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		next := deepDispButtonByName(t, tt, "Next step")
+		if !next.Disabled {
+			t.Errorf("steps complete Next step should be disabled: %+v", next)
+		}
+	})
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := stepSel(t, tt, "Workspace")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := stepSel(t, tt, "Workspace")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("steps Tab did not focus a step; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "keyboard-select", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepDispButtonByName(t, tt, "Back").Disabled }, "steps keyboard select")
+		current := stepSel(t, tt, "Workspace")
+		if !current.Selected && !current.Checked {
+			t.Errorf("steps keyboard select did not move to Workspace: %+v", current)
+		}
+	})
+	run("", "next-step", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Next step")
+		deepWait(t, tt, ins, func() bool {
+			info := stepSel(t, tt, "Deploy")
+			return info.Selected || info.Checked
+		}, "steps next step")
+	})
+	run("vertical-error", "vertical-error", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		if _, ok := tt.AccessByRole(ui.RoleList, "Build pipeline"); !ok {
+			t.Errorf("steps vertical missing Build pipeline list; all=%+v", tt.AccessAll())
+		}
+		for _, want := range []string{"Clone repository", "Fetched 124 objects", "Compile binary", "Missing CGO toolchain", "Publish artifact", "Pending build"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("steps vertical missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepDispButtonByName(t, tt, "Next step")
+		runAcceptMotion(tt, "step", func() {
+			tt.MoveTo(info.Bounds.Center())
+			tt.Frame()
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDocumentTabs(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "document-tabs"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	tabSel := func(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+		t.Helper()
+		info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTab, ui.RoleButton}, name)
+		if !ok {
+			t.Errorf("missing document tab %q; all=%+v", name, tt.AccessAll())
+		}
+		return info
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"README.md", "actions.go", "tokens.go", "gallery.go"} {
+			if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTab}, want); !ok {
+				t.Errorf("document-tabs default missing tab %q; all=%+v", want, tt.AccessAll())
+			}
+		}
+		active := tabSel(t, tt, "actions.go")
+		if !active.Selected && !active.Checked {
+			t.Errorf("document-tabs default actions.go should be active: %+v", active)
+		}
+		if !deepHasText(tt, "Active document: actions.go") {
+			t.Errorf("document-tabs default readout = %q", tt.Texts())
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Close tab README.md"); ok {
+			t.Errorf("document-tabs pinned README.md should not expose a close button")
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Close tab actions.go"); !ok {
+			t.Errorf("document-tabs missing Close tab actions.go; all=%+v", tt.AccessAll())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "tokens.go")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepNavDevAccess(t, tt, "gallery.go")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("document-tabs Tab did not focus; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "selected-tokens", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "tokens.go")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active document: tokens.go") }, "document-tabs select tokens")
+		active := tabSel(t, tt, "tokens.go")
+		if !active.Selected && !active.Checked {
+			t.Errorf("document-tabs tokens.go should be active: %+v", active)
+		}
+	})
+	run("", "closed-tokens", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Close tab tokens.go")
+		deepWait(t, tt, ins, func() bool { return !deepOvrHasName(tt, "tokens.go") }, "document-tabs close tokens")
+		if !deepHasText(tt, "Active document: actions.go") {
+			t.Errorf("document-tabs after close readout = %q", tt.Texts())
+		}
+	})
+	run("", "closed-dirty", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepOvrClickName(t, tt, "Close tab actions.go")
+		settleAccept(tt)
+		if !deepOvrHasName(tt, "Close without saving?") {
+			t.Errorf("document-tabs dirty close did not prompt confirmation; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "keyboard-right", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		active := tabSel(t, tt, "tokens.go")
+		if !active.Selected && !active.Checked {
+			t.Errorf("document-tabs Right did not activate next tab: %+v", active)
+		}
+	})
+	run("", "added", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		if err := tt.Focus("New tab"); err != nil {
+			t.Errorf("document-tabs focus New tab: %v", err)
+		}
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active document: untitled-4.go") }, "document-tabs add tab")
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTab}, "untitled-4.go"); !ok {
+			t.Errorf("document-tabs missing added tab; all=%+v", tt.AccessAll())
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepNavDevAccess(t, tt, "tokens.go")
+		runAcceptMotion(tt, "select", func() {
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepJsonViewer(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "json-viewer"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	searchField := func(t *testing.T, tt *ui.Tester) ui.AccessInfo {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Search JSON")
+		if !ok {
+			t.Errorf("json-viewer missing Search JSON field; all=%+v", tt.AccessAll())
+		}
+		return info
+	}
+	searchType := func(t *testing.T, tt *ui.Tester, text string) {
+		t.Helper()
+		info := searchField(t, tt)
+		deepClickInfo(t, tt, info, "json-viewer Search JSON")
+		tt.Type(text)
+		tt.Frame()
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if info, ok := tt.AccessByRole(ui.RoleGroup, "Cluster status JSON"); !ok || info.Bounds.W <= 0 {
+			t.Errorf("json-viewer default missing labeled group; all=%+v", tt.AccessAll())
+		}
+		for _, want := range []string{"cluster", "service", "\"edge-gateway\"", "version", "\"2.4.0\"", "healthy", "true", "replicas", "limits", "maxConnections", "4096", "tlsFallback", "null"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("json-viewer default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		searchField(t, tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("collapsed", "collapsed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		if deepHasText(tt, "\"edge-gateway\"") {
+			t.Errorf("json-viewer collapsed should hide children; texts=%q", tt.Texts())
+		}
+		if !deepHasText(tt, "cluster") {
+			t.Errorf("json-viewer collapsed missing root; texts=%q", tt.Texts())
+		}
+	})
+	run("invalid", "invalid", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		if !deepHasText(tt, "Invalid JSON") {
+			t.Errorf("json-viewer invalid missing Invalid JSON error; texts=%q", tt.Texts())
+		}
+	})
+	run("", "selected-service", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		deepClickLabel(t, tt, "service")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "cluster.service") }, "json-viewer selected service")
+	})
+	run("", "hover-version", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		deepNavDevHoverText(t, tt, "version", "json-viewer row")
+	})
+	run("", "focus-search", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("json-viewer Tab did not focus; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "search-match", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		searchType(t, tt, "latency")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "1/2") }, "json-viewer search match")
+		if !deepHasText(tt, "Ms") {
+			t.Errorf("json-viewer search missing highlighted latencyMs key; texts=%q", tt.Texts())
+		}
+	})
+	run("", "search-next", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		searchType(t, tt, "latency")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "1/2") }, "json-viewer search next prepare")
+		deepOvrClickName(t, tt, "Next match")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "cluster.replicas[1].latencyMs") }, "json-viewer search next")
+	})
+	run("", "search-empty", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		searchType(t, tt, "zzz")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "0/0") }, "json-viewer search empty")
+	})
+	run("", "cleared", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		searchType(t, tt, "latency")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "1/2") }, "json-viewer search prepare clear")
+		deepOvrClickName(t, tt, "Clear")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "1/2") && deepHasText(tt, "\"edge-gateway\"") }, "json-viewer search cleared")
+	})
+	run("", "keyboard-down", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		if err := tt.Focus("JSON tree"); err != nil {
+			t.Errorf("json-viewer focus tree: %v", err)
+		}
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "cluster.healthy") }, "json-viewer keyboard down")
+	})
+	run("", "keyboard-enter", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		if err := tt.Focus("JSON tree"); err != nil {
+			t.Errorf("json-viewer focus tree for enter: %v", err)
+		}
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "maxConnections") }, "json-viewer keyboard collapse limits")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		runAcceptMotion(tt, "toggle", func() {
+			deepClickLabel(t, tt, "replicas")
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepMarkdownView(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "markdown-view"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"Architecture Overview", "Oklab light & dark palette", "Virtualized side-by-side diff", "kit.MarkdownView(doc, kit.MarkdownOptions{})"} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		if !deepNavDevHasTextSubstr(tt, "Theme tokens adapt automatically between Light and Dark modes.") {
+			t.Errorf("markdown-view default missing alert body; texts=%q", tt.Texts())
+		}
+		if !deepNavDevHasRole(tt, ui.RoleHeading) {
+			t.Errorf("markdown-view default missing heading roles; all=%+v", tt.AccessAll())
+		}
+		if !deepNavDevHasRole(tt, ui.RoleTable) {
+			t.Errorf("markdown-view default missing table role; all=%+v", tt.AccessAll())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("headings", "headings", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		for _, want := range []string{"Heading 1", "Heading 2", "Heading 3", "Heading 4", "Heading 5", "Heading 6"} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view headings missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	run("inline", "inline", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		if !deepNavDevHasTextSubstr(tt, "Plain text with") || !deepNavDevHasTextSubstr(tt, "Autolink") {
+			t.Errorf("markdown-view inline texts = %q", tt.Texts())
+		}
+	})
+	run("lists", "lists", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		for _, want := range []string{"Parse", "Render inline", "Nested bullet with", "First item", "Nested item"} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view lists missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	run("tasks", "tasks", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		boxes := deepNavDevCollectRole(tt, ui.RoleCheckBox)
+		if len(boxes) < 3 {
+			t.Errorf("markdown-view tasks expected 3 checkboxes, got %d; all=%+v", len(boxes), tt.AccessAll())
+		} else if !boxes[0].Checked || boxes[1].Checked || boxes[2].Checked {
+			t.Errorf("markdown-view tasks checked states = %v,%v,%v", boxes[0].Checked, boxes[1].Checked, boxes[2].Checked)
+		}
+	})
+	run("tasks-toggled", "tasks-toggled", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		boxes := deepNavDevCollectRole(tt, ui.RoleCheckBox)
+		if len(boxes) < 1 {
+			t.Errorf("markdown-view tasks-toggled missing checkbox; all=%+v", tt.AccessAll())
+			return
+		}
+		deepClickInfo(t, tt, boxes[0], "markdown-view first task")
+		after := deepNavDevCollectRole(tt, ui.RoleCheckBox)
+		if len(after) < 1 || after[0].Checked {
+			t.Errorf("markdown-view first task did not uncheck: %+v", after)
+		}
+	})
+	run("table", "table", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		for _, want := range []string{"Tokens", "DiffViewer", "MarkdownView", "Native parser and renderer"} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view table missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	run("alerts", "alerts", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		for _, want := range []string{"Useful context for the release.", "Theme tokens adapt automatically.", "Requires Go 1.27.3.", "Legacy flags are deprecated.", "Do not commit secrets."} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view alerts missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	run("quote-code", "quote-code", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		for _, want := range []string{"A quote with", "Second paragraph of the quote.", "func greet(name string) {"} {
+			if !deepNavDevHasTextSubstr(tt, want) {
+				t.Errorf("markdown-view quote-code missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+	})
+	run("long-code-wrap", "long-code-wrap", nil)
+	run("long-code-nowrap", "long-code-nowrap", nil)
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "tasks"))
+		settleAccept(tt)
+		boxes := deepNavDevCollectRole(tt, ui.RoleCheckBox)
+		if len(boxes) > 0 {
+			center := boxes[0].Bounds.Center()
+			runAcceptMotion(tt, "task", func() {
+				tt.MoveTo(center)
+				tt.Frame()
+				tt.ClickAt(center)
+				tt.Frame()
+			}, func(state string) { add(tt, state) })
+		} else {
+			t.Errorf("markdown-view task motion missing checkbox; all=%+v", tt.AccessAll())
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepDiffViewer(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "diff-viewer"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	layoutSel := func(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+		t.Helper()
+		info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleRadio, ui.RoleTab, ui.RoleButton}, name)
+		if !ok {
+			t.Errorf("missing diff layout control %q; all=%+v", name, tt.AccessAll())
+		}
+		return info
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Config diff"); !ok {
+			t.Errorf("diff-viewer default missing Config diff group; all=%+v", tt.AccessAll())
+		}
+		for _, want := range []string{"server.go", "Split", "Unified"} {
+			if !deepOvrHasName(tt, want) {
+				t.Errorf("diff-viewer default missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+		split := layoutSel(t, tt, "Split")
+		if !split.Selected && !split.Checked {
+			t.Errorf("diff-viewer default Split should be active: %+v", split)
+		}
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Copy updated text"); !ok {
+			t.Errorf("diff-viewer default missing Copy updated text; all=%+v", tt.AccessAll())
+		}
+		if !deepHasText(tt, "+") || !deepNavDevHasTextSubstr(tt, "package config") {
+			t.Errorf("diff-viewer default missing diff content; texts=%q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "unified", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := layoutSel(t, tt, "Unified")
+		deepClickInfo(t, tt, info, "diff-viewer Unified")
+		deepWait(t, tt, ins, func() bool {
+			unified := layoutSel(t, tt, "Unified")
+			return unified.Selected || unified.Checked
+		}, "diff-viewer unified layout")
+	})
+	run("", "hover-copy", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Copy updated text")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed-copy", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Copy updated text")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "copied", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Copy updated text")
+		deepClickInfo(t, tt, info, "diff-viewer copy")
+		tt.Frame()
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("diff-viewer Tab did not focus; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "scrolled", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Scroll(ui.Point{X: 210, Y: 250}, 0, 180)
+		tt.Frame()
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "fold-doc"))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Fold diff"); !ok {
+			t.Errorf("diff-viewer fold missing Fold diff group; all=%+v", tt.AccessAll())
+		}
+		var fold *ui.AccessInfo
+		for _, a := range deepNavDevCollectRole(tt, ui.RoleButton) {
+			if strings.HasPrefix(a.Name, "Show ") && strings.Contains(a.Name, "unchanged line") {
+				copyInfo := a
+				fold = &copyInfo
+				break
+			}
+		}
+		if fold == nil {
+			t.Errorf("diff-viewer fold-doc missing fold button; texts=%q all=%+v", tt.Texts(), tt.AccessAll())
+			add(tt, "fold-collapsed")
+			h.close(ins, tt)
+			return out
+		}
+		if deepHasText(tt, "line4") {
+			t.Errorf("diff-viewer fold-collapsed unexpectedly shows line4; texts=%q", tt.Texts())
+		}
+		add(tt, "fold-collapsed")
+		deepClickInfo(t, tt, *fold, "diff-viewer fold expand")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "line4") }, "diff-viewer fold expanded")
+		settleAccept(tt)
+		add(tt, "fold-expanded")
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := layoutSel(t, tt, "Unified")
+		runAcceptMotion(tt, "layout", func() {
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepLogViewer(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "log-viewer"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	filterField := func(t *testing.T, tt *ui.Tester) ui.AccessInfo {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Filter logs")
+		if !ok {
+			t.Errorf("log-viewer missing Filter logs field; all=%+v", tt.AccessAll())
+		}
+		return info
+	}
+	typeIntoFilter := func(t *testing.T, tt *ui.Tester, text string) {
+		t.Helper()
+		info := filterField(t, tt)
+		deepClickInfo(t, tt, info, "log-viewer Filter logs")
+		tt.Type(text)
+		tt.Frame()
+	}
+	radio := func(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleRadio, name)
+		if !ok {
+			t.Errorf("log-viewer missing radio %q; all=%+v", name, tt.AccessAll())
+		}
+		return info
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Runtime logs"); !ok {
+			t.Errorf("log-viewer default missing Runtime logs group; all=%+v", tt.AccessAll())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleRadioGroup, "Log levels"); !ok {
+			t.Errorf("log-viewer default missing Log levels radiogroup; all=%+v", tt.AccessAll())
+		}
+		if all := radio(t, tt, "All"); !all.Selected && !all.Checked {
+			t.Errorf("log-viewer default All filter should be active: %+v", all)
+		}
+		follow := deepDispButtonByName(t, tt, "Follow")
+		if !follow.Checked {
+			t.Errorf("log-viewer default Follow should be on: %+v", follow)
+		}
+		for _, want := range []string{
+			"loading Oklab theme tokens (Neutral)",
+			"edge-gateway listening on 0.0.0.0:8443",
+			"slow upstream response from iad-02 (412ms)",
+			"tls handshake timeout for 203.0.113.42",
+			"reconnected pool iad-02 (latency 18ms)",
+		} {
+			if !deepHasText(tt, want) {
+				t.Errorf("log-viewer default missing %q; texts=%q", want, tt.Texts())
+			}
+		}
+		filterField(t, tt)
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover-filter-error", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := radio(t, tt, "Error")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed-filter-error", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := radio(t, tt, "Error")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if !deepNavDevHasFocused(tt) {
+			t.Errorf("log-viewer Tab did not focus; all=%+v", tt.AccessAll())
+		}
+	})
+	run("", "level-error", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := radio(t, tt, "Error")
+		deepClickInfo(t, tt, info, "log-viewer Error filter")
+		deepWait(t, tt, ins, func() bool {
+			return deepHasText(tt, "tls handshake timeout for 203.0.113.42") && !deepHasText(tt, "edge-gateway listening on 0.0.0.0:8443")
+		}, "log-viewer level error")
+		if errInfo := radio(t, tt, "Error"); !errInfo.Selected && !errInfo.Checked {
+			t.Errorf("log-viewer Error filter should be active: %+v", errInfo)
+		}
+	})
+	run("", "query-timeout", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		typeIntoFilter(t, tt, "timeout")
+		deepWait(t, tt, ins, func() bool {
+			return deepNavDevHasTextSubstr(tt, "tls handshake") && !deepHasText(tt, "loading Oklab theme tokens (Neutral)")
+		}, "log-viewer query timeout")
+		if !deepNavDevHasTextSubstr(tt, "tls handshake") {
+			t.Errorf("log-viewer query timeout missing error line; texts=%q", tt.Texts())
+		}
+	})
+	run("", "query-empty", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		typeIntoFilter(t, tt, "zzz")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No matching log entries") }, "log-viewer query empty")
+	})
+	run("", "follow-off", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Follow")
+		deepClickInfo(t, tt, info, "log-viewer Follow")
+		deepWait(t, tt, ins, func() bool { return !deepDispButtonByName(t, tt, "Follow").Checked }, "log-viewer follow off")
+	})
+	run("", "cleared", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Clear logs")
+		deepClickInfo(t, tt, info, "log-viewer Clear logs")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "No matching log entries") }, "log-viewer cleared")
+	})
+	run("", "appended", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Append info line")
+		deepClickInfo(t, tt, info, "log-viewer Append info line")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "processed batch #6 in 12ms") }, "log-viewer appended")
+		if !deepHasText(tt, "14:20:09.100") {
+			t.Errorf("log-viewer appended timestamp missing; texts=%q", tt.Texts())
+		}
+	})
+	run("many", "many", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		if !deepHasText(tt, "processed batch #12 in 12ms") {
+			t.Errorf("log-viewer many did not follow end; texts=%q", tt.Texts())
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "many"))
+		settleAccept(tt)
+		info := deepDispButtonByName(t, tt, "Append info line")
+		runAcceptMotion(tt, "append", func() {
+			tt.MoveTo(info.Bounds.Center())
+			tt.Frame()
+			tt.ClickAt(info.Bounds.Center())
+			tt.Frame()
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -11763,6 +13201,8 @@ var deepSupportedComponents = []string{
 	"card-and-surface", "badge", "badge-anchor", "tag", "avatar", "kbd", "status-dot", "alert", "callout",
 	"banner", "toast-stack", "separator", "progress-and-meter", "progress-circle-and-spinner",
 	"skeleton-and-loading", "empty-state-and-result", "code-block-and-snippet", "timeline",
+	"breadcrumb", "pagination", "navigation-menu", "accordion", "collapsible", "steps",
+	"document-tabs", "json-viewer", "markdown-view", "diff-viewer", "log-viewer",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -11973,6 +13413,28 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepCodeBlockAndSnippet(theme, dark)
 			case "timeline":
 				themeCaptures = h.deepTimeline(theme, dark)
+			case "breadcrumb":
+				themeCaptures = h.deepBreadcrumb(theme, dark)
+			case "pagination":
+				themeCaptures = h.deepPagination(theme, dark)
+			case "navigation-menu":
+				themeCaptures = h.deepNavigationMenu(theme, dark)
+			case "accordion":
+				themeCaptures = h.deepAccordion(theme, dark)
+			case "collapsible":
+				themeCaptures = h.deepCollapsible(theme, dark)
+			case "steps":
+				themeCaptures = h.deepSteps(theme, dark)
+			case "document-tabs":
+				themeCaptures = h.deepDocumentTabs(theme, dark)
+			case "json-viewer":
+				themeCaptures = h.deepJsonViewer(theme, dark)
+			case "markdown-view":
+				themeCaptures = h.deepMarkdownView(theme, dark)
+			case "diff-viewer":
+				themeCaptures = h.deepDiffViewer(theme, dark)
+			case "log-viewer":
+				themeCaptures = h.deepLogViewer(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -12423,6 +13885,64 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"expandable-collapsed", "expandable-expanded"}, {"expandable-collapsed", "expandable-hover"},
 				{"expandable-collapsed", "expandable-pressed"}, {"expandable-keyboard-enter", "expandable-expanded"},
 			},
+			"breadcrumb": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "truncated"}, {"default", "root-only"}, {"truncated", "restored"},
+				{"root-only", "static"},
+			},
+			"pagination": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "selected-page3"}, {"selected-page3", "next-page"}, {"default", "last-page"},
+				{"default", "keyboard-page2"}, {"default", "compact"}, {"compact", "compact-next"},
+			},
+			"navigation-menu": {
+				{"default", "hover-open"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-item"}, {"open", "open-keyboard-down"},
+				{"open", "selected-sent"}, {"default", "contact"},
+			},
+			"accordion": {
+				{"default", "all-closed"}, {"default", "open-second"}, {"default", "hover"},
+				{"default", "pressed"}, {"default", "focus-visible"}, {"all-closed", "keyboard-enter"},
+				{"default", "keyboard-down"}, {"default", "disabled"},
+			},
+			"collapsible": {
+				{"default", "collapsed"}, {"default", "hover"}, {"default", "pressed"},
+				{"default", "focus-visible"}, {"default", "keyboard-space"},
+				{"collapsed", "keyboard-enter"}, {"default", "disabled"},
+			},
+			"steps": {
+				{"default", "step0"}, {"default", "complete"}, {"default", "hover"},
+				{"default", "pressed"}, {"default", "focus-visible"}, {"default", "keyboard-select"},
+				{"default", "next-step"}, {"default", "vertical-error"},
+			},
+			"document-tabs": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "selected-tokens"}, {"default", "closed-tokens"}, {"default", "closed-dirty"},
+				{"default", "keyboard-right"}, {"default", "added"}, {"selected-tokens", "closed-tokens"},
+			},
+			"json-viewer": {
+				{"default", "collapsed"}, {"default", "invalid"}, {"default", "selected-service"},
+				{"default", "hover-version"}, {"default", "focus-search"}, {"default", "search-match"},
+				{"search-match", "search-next"}, {"search-match", "search-empty"}, {"search-match", "cleared"},
+				{"default", "keyboard-down"}, {"keyboard-down", "keyboard-enter"}, {"default", "keyboard-enter"},
+			},
+			"markdown-view": {
+				{"default", "headings"}, {"default", "inline"}, {"default", "lists"},
+				{"default", "tasks"}, {"tasks", "tasks-toggled"}, {"default", "table"},
+				{"default", "alerts"}, {"default", "quote-code"}, {"default", "long-code-wrap"},
+				{"long-code-wrap", "long-code-nowrap"},
+			},
+			"diff-viewer": {
+				{"default", "unified"}, {"default", "hover-copy"}, {"default", "pressed-copy"},
+				{"default", "copied"}, {"default", "focus-visible"}, {"default", "scrolled"},
+				{"fold-collapsed", "fold-expanded"},
+			},
+			"log-viewer": {
+				{"default", "hover-filter-error"}, {"default", "pressed-filter-error"},
+				{"default", "focus-visible"}, {"default", "level-error"}, {"default", "query-timeout"},
+				{"query-timeout", "query-empty"}, {"default", "follow-off"}, {"default", "cleared"},
+				{"default", "appended"}, {"default", "many"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix            string
@@ -12514,6 +14034,17 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			},
 			"code-block-and-snippet": {{prefix: "copy", animate: true}, {prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
 			"timeline":               {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"breadcrumb":             {{prefix: "hover", animate: true}},
+			"pagination":             {{prefix: "select", animate: true}},
+			"navigation-menu":        {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"accordion":              {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"collapsible":            {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"steps":                  {{prefix: "step", animate: true}},
+			"document-tabs":          {{prefix: "select", animate: true}},
+			"json-viewer":            {{prefix: "toggle", animate: true}},
+			"markdown-view":          {{prefix: "task", animate: false}},
+			"diff-viewer":            {{prefix: "layout", animate: true}},
+			"log-viewer":             {{prefix: "append", animate: true}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},
