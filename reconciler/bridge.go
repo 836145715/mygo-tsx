@@ -26,6 +26,8 @@ func (s *Session) bridgeHost() map[string]runtime.HostFunc {
 		"hmrValidateStyle":         s.bridgeValidateHMRStyle,
 		"windowSize":               s.hostWindowSize,
 		"subscribeWindowSize":      s.hostSubscribeWindowSize,
+		"subscribeAfterFrame":      s.hostSubscribeAfterFrame,
+		"unsubscribeAfterFrame":    s.hostUnsubscribeAfterFrame,
 		"storeSnapshot":            s.bridgeStoreSnapshot,
 		"storeContext":             s.bridgeStoreContext,
 		"storeSet":                 s.bridgeStoreSet,

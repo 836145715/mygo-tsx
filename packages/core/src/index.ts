@@ -35,6 +35,7 @@ export type { ThemeScopeValue } from "./theme-context";
 
 export { windowSize } from "./window";
 export type { WindowSize } from "./window";
+export { afterNextFrame } from "./frame";
 
 export type {
   ScrollByOptions,
