@@ -946,6 +946,8 @@ export interface ScrollbarStyleSpec {
 export interface ScrollViewProps extends CommonProps {
   /** Keep scroll bars visible at rest while content overflows (native KeepScrollbars). */
   keepScrollbars?: Reactive<boolean>;
+  /** Show or hide scroll bars entirely (native Scrollbars; false hides all bars/flashes). */
+  scrollbars?: Reactive<boolean>;
   /** Native scroll snapping ("mandatory"/"proximity"/"paged"); children mark points with snapAlign. */
   scrollSnap?: Reactive<"none" | "mandatory" | "proximity" | "paged">;
   /** Optional per-container scroll bar style override. */

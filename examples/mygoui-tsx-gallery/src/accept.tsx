@@ -3341,7 +3341,7 @@ export default function AcceptStage(props: any = {}) {
               onChange={(id: string) => docValue.set(id)}
               style={{ w: "fill" }}
             />
-            <Text style={() => ({ fg: t().textSecondary, fontSize: 12 })}>
+            <Text style={() => ({ fontSize: 12 })}>
               {() => {
                 const list = docTabs.get();
                 const active = list.find((tab: any) => tab.id === docValue.get());

@@ -357,6 +357,15 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 			}
 		}
 		return true, nil
+	case "tooltip":
+		s, ok := value.(string)
+		if !ok {
+			return true, fail(fmt.Sprintf("expected string, got %T", value))
+		}
+		if rec.built && rec.element.Valid() {
+			rec.element = rec.element.Tooltip(s)
+		}
+		return true, nil
 	case "keepFocus", "tabStop", "busy", "passThrough", "ignoreInput":
 		b, ok := value.(bool)
 		if !ok {
@@ -407,6 +416,9 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 func (a *Adapter) applyCommonCapabilities(rec *NodeRecord, el ui.Element) ui.Element {
 	if !el.Valid() {
 		return el
+	}
+	if raw, ok := rec.props["tooltip"]; ok {
+		el = el.Tooltip(propStringAny(raw))
 	}
 	if raw, ok := rec.props["keepFocus"]; ok && propBoolAny(raw) {
 		el = el.KeepFocus()

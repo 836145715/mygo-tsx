@@ -40,4 +40,6 @@ export interface CommonProps extends NativeEventProps, AriaProps {
   draggable?: boolean | DraggableSpec;
   dragOffset?: Reactive<{x: number; y: number}>;
   highlightText?: HighlightTextSpec | (() => HighlightTextSpec);
+  /** Native hover/focus tooltip text (MyGo Element.Tooltip); also describes the element to assistive technology when no Description is set. */
+  tooltip?: Reactive<string>;
 }

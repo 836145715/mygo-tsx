@@ -21,6 +21,8 @@ export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
   backdropStyle?: StyleSpec | (() => StyleSpec);
+  /** Visual/accessibility order of action buttons; default keeps Cancel left of Confirm. */
+  buttonOrder?: "cancel-confirm" | "confirm-cancel";
 }
 
 /** UIArc alert dialog: reference w420 r24 p22 decision modal with token destructive ink. */
@@ -198,38 +200,77 @@ export function UIArcAlertDialog(props: UIArcAlertDialogProps): unknown {
         <Text style={messageStyle}>{() => (props.message === undefined ? "" : strOf(props.message))}</Text>
       </Show>
       <Row style={actionsStyle}>
-        <ButtonBase
-          ref={(handle: NodeHandle | null) => {
-            cancelRef.current = handle;
-          }}
-          label={cancelLabel}
-          role="button"
-          style={cancelStyle}
-          onClick={() => {
-            if (props.onCancel) props.onCancel();
-            ctrl.sync(false);
-          }}
-        >
-          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
-            {cancelLabel}
-          </Text>
-        </ButtonBase>
-        <ButtonBase
-          ref={(handle: NodeHandle | null) => {
-            confirmRef.current = handle;
-          }}
-          label={confirmLabel}
-          role="button"
-          style={confirmStyle}
-          onClick={() => {
-            if (props.onConfirm) props.onConfirm();
-            ctrl.sync(false);
-          }}
-        >
-          <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
-            {confirmLabel}
-          </Text>
-        </ButtonBase>
+        {props.buttonOrder === "confirm-cancel" ? (
+          <>
+            <ButtonBase
+              ref={(handle: NodeHandle | null) => {
+                confirmRef.current = handle;
+              }}
+              label={confirmLabel}
+              role="button"
+              style={confirmStyle}
+              onClick={() => {
+                if (props.onConfirm) props.onConfirm();
+                ctrl.sync(false);
+              }}
+            >
+              <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+                {confirmLabel}
+              </Text>
+            </ButtonBase>
+            <ButtonBase
+              ref={(handle: NodeHandle | null) => {
+                cancelRef.current = handle;
+              }}
+              label={cancelLabel}
+              role="button"
+              style={cancelStyle}
+              onClick={() => {
+                if (props.onCancel) props.onCancel();
+                ctrl.sync(false);
+              }}
+            >
+              <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+                {cancelLabel}
+              </Text>
+            </ButtonBase>
+          </>
+        ) : (
+          <>
+            <ButtonBase
+              ref={(handle: NodeHandle | null) => {
+                cancelRef.current = handle;
+              }}
+              label={cancelLabel}
+              role="button"
+              style={cancelStyle}
+              onClick={() => {
+                if (props.onCancel) props.onCancel();
+                ctrl.sync(false);
+              }}
+            >
+              <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+                {cancelLabel}
+              </Text>
+            </ButtonBase>
+            <ButtonBase
+              ref={(handle: NodeHandle | null) => {
+                confirmRef.current = handle;
+              }}
+              label={confirmLabel}
+              role="button"
+              style={confirmStyle}
+              onClick={() => {
+                if (props.onConfirm) props.onConfirm();
+                ctrl.sync(false);
+              }}
+            >
+              <Text style={{ noWrap: true, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight }}>
+                {confirmLabel}
+              </Text>
+            </ButtonBase>
+          </>
+        )}
         </Row>
       </Overlay>
     </Column>

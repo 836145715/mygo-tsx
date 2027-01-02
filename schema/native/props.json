@@ -20,6 +20,7 @@
     "describedBy",
     "activeDescendant",
     "description",
+    "tooltip",
     "error",
     "invalid",
     "range",
@@ -63,7 +64,8 @@
     "ignoreInput",
     "draggable",
     "dragOffset",
-    "highlightText"
+    "highlightText",
+    "tooltip"
   ],
   "props": [
     {
@@ -206,6 +208,17 @@
       "mygoAPI": "Element.KeepScrollbars(bool)",
       "validation": "boolean",
       "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "scrollbars",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyScrollProp",
+      "binding": "buildScrollViewNode / applyScrollProp -> Element.Scrollbars(bool)",
+      "mygoAPI": "Element.Scrollbars(bool)",
+      "validation": "boolean",
+      "valid": false,
       "invalid": "yes"
     },
     {
@@ -1293,6 +1306,18 @@
       "invalid": "yes"
     },
     {
+      "name": "tooltip",
+      "ts": "Reactive<string>",
+      "doc": "Native hover/focus tooltip text (MyGo Element.Tooltip); also describes the element to assistive technology when no Description is set.",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.Tooltip(string)",
+      "mygoAPI": "Element.Tooltip(string)",
+      "validation": "string",
+      "valid": "Reopen closed tab",
+      "invalid": 123
+    },
+    {
       "name": "contentTransition",
       "ts": "boolean | ContentTransitionSpec",
       "kind": "customHandler",
@@ -1446,6 +1471,7 @@
       "name": "ScrollView",
       "extra": [
         "keepScrollbars",
+        "scrollbars",
         "scrollbar",
         "fadeEdges",
         "followEnd",
