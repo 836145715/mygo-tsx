@@ -91,6 +91,23 @@ func TestWave12BTextMotionRegression(t *testing.T) {
 		h.close(ins, tt)
 	})
 
+	t.Run("text-shimmer active toggles native loop", func(t *testing.T) {
+		h := newAcceptHarness(t)
+		ins, tt := h.mount(deepPickProps("text-shimmer", false, ""))
+		settleAccept(tt)
+		if !tt.Animating() {
+			t.Fatal("active text-shimmer should run the native ColorEffect phase loop")
+		}
+		w12ClickName(t, tt, "Shimmer active")
+		if !tt.HasText("Synthesizing execution plan...") {
+			t.Fatalf("inactive text-shimmer lost its label; texts=%q", tt.Texts())
+		}
+		waitGallery(t, tt, ins, func() bool { return !tt.Animating() }, "text-shimmer inactive")
+		w12ClickName(t, tt, "Shimmer active")
+		waitGallery(t, tt, ins, func() bool { return tt.Animating() }, "text-shimmer re-activated")
+		h.close(ins, tt)
+	})
+
 	t.Run("slot-text down direction rolls opposite", func(t *testing.T) {
 		h := newAcceptHarness(t)
 		ins, tt := h.mount(deepPickProps("slot-text", false, ""))

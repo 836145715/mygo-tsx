@@ -6123,6 +6123,8 @@ export function UIArcAnimatedCounter(props: UIArcAnimatedCounterProps): unknown;
 export interface UIArcTextShimmerProps {
   text?: string | number | (() => string | number);
   children?: unknown;
+  active?: Reactive<boolean>;
+  duration?: number;
   size?: number;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);

@@ -6,6 +6,7 @@ import {
   UIArcTextReveal,
   UIArcTextMorph,
   UIArcSlotText,
+  UIArcTextShimmer,
 } from "../src/index.ts";
 import { createAppearance, activateAppearance } from "../src/appearance.ts";
 
@@ -51,6 +52,18 @@ function styleMap() {
 
 function styleOf(node) {
   return styleMap().get(Number(node.props.style)) || {};
+}
+
+function latestStyleOf(node) {
+  let id = Number(node.props.style);
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "setProp" && o.id === node.id && o.key === "style") {
+      id = Number(o.value);
+      break;
+    }
+  }
+  return styleMap().get(id) || {};
 }
 
 // TextReveal: word/line structure and typography match reference uiarc.TextReveal;
@@ -285,6 +298,50 @@ function assertOkReducedMorph(s) {
     ops.slice(before).some((o) => o.op === "removeChild"),
     "reduced motion should replace the outgoing slot immediately"
   );
+  activateAppearance(createAppearance({}));
+}
+
+// TextShimmer: single Text root with native ColorEffect glyph shimmer,
+// reference Base(14)/LabelWeight(500) defaults, active removal, and
+// ReduceMotion secondary ink.
+{
+  reset();
+  const active = signal(true);
+  __mountComponent(() =>
+    UIArcTextShimmer({
+      text: "Synthesizing execution plan...",
+      active,
+      duration: 2200,
+    })
+  );
+  const text = created("Text", (o) => o.props.text === "Synthesizing execution plan...");
+  assert.ok(text, "TextShimmer root Text missing");
+  assert.equal(created("ShaderBox"), undefined, "TextShimmer must use ColorEffect, not ShaderBox");
+  const s = styleOf(text);
+  assert.equal(s.fontSize, 14);
+  assert.equal(s.fontWeight, 500);
+  assert.equal(s.noWrap, true);
+  assert.equal(s.colorEffect.kind, "shimmer");
+  assert.equal(s.colorEffect.duration, 2200);
+  assert.equal(s.colorEffect.repeat, "forever");
+  assert.equal(s.colorEffect.active, true);
+
+  active.set(false);
+  __flushForTests();
+  const off = latestStyleOf(text);
+  assert.equal(off.colorEffect.active, false);
+  assert.equal(off.fg, tk.foreground);
+  assert.equal(off.colorEffect.inactiveColor, tk.foreground);
+
+  reset();
+  activateAppearance(createAppearance({ reduceMotion: true }));
+  __mountComponent(() => UIArcTextShimmer({ text: "Shimmering text" }));
+  const reduced = latestStyleOf(created("Text"));
+  assert.ok(reduced.fg);
+  assert.equal(reduced.fg, reduced.colorEffect.reducedColor);
+  assert.ok(reduced.fg !== tk.foreground);
+  assert.equal(reduced.colorEffect.active, true);
+  assert.equal(reduced.colorEffect.duration, 1800);
   activateAppearance(createAppearance({}));
 }
 

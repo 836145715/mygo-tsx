@@ -503,10 +503,10 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
         </>
       ) : component === "text-shimmer" ? (
         <>
-          <UIArcSurface variant="surface" padding={18} style={{ w: "fill" }}>
+          <UIArcSurface variant="surface" padding={18}>
             <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-              <UIArcTextShimmer text="Synthesizing execution plan..." size={14} />
-              <UIArcTextShimmer text="Indexing 110 documentation pages..." size={12} />
+              <UIArcTextShimmer text="Synthesizing execution plan..." size={14} active={shimmerActive} />
+              <UIArcTextShimmer text="Indexing 110 documentation pages..." size={12} active={shimmerActive} duration={2200} />
             </Column>
           </UIArcSurface>
           <UIArcSwitch

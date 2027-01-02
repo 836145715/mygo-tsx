@@ -772,20 +772,28 @@ func (h *acceptHarness) deepAnimatedCounter(theme string, dark bool) []deepCaptu
 
 func (h *acceptHarness) deepTextShimmer(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "text-shimmer")
-	w.run("", "default", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		if !deepHasText(tt, "Synthesizing execution plan...") || !deepHasText(tt, "Indexing 110 documentation pages...") {
-			h.t.Errorf("text-shimmer default content missing; texts=%q", tt.Texts())
-		}
-		sw := w12RoleNameInfo(h.t, tt, ui.RoleSwitch, "Shimmer active")
-		if !sw.Checked {
-			h.t.Errorf("text-shimmer switch should start active: %+v", sw)
-		}
-	})
-	w.run("", "inactive", func(_ *mygotsx.Instance, tt *ui.Tester) {
+	// Reference refW12Run("default", nil) settles once. The continuous native
+	// phase loop is time-sensitive, so assertions here must not take the
+	// two-settle prep path used by interactive states.
+	ins, tt := h.mount(deepPickProps("text-shimmer", dark, ""))
+	settleAccept(tt)
+	if !deepHasText(tt, "Synthesizing execution plan...") || !deepHasText(tt, "Indexing 110 documentation pages...") {
+		h.t.Errorf("text-shimmer default content missing; texts=%q", tt.Texts())
+	}
+	sw := w12RoleNameInfo(h.t, tt, ui.RoleSwitch, "Shimmer active")
+	if !sw.Checked {
+		h.t.Errorf("text-shimmer switch should start active: %+v", sw)
+	}
+	w.add(tt, "default")
+	h.close(ins, tt)
+	w.run("", "inactive", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "Shimmer active")
 		if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Shimmer active"); !ok || sw.Checked {
 			h.t.Errorf("text-shimmer switch should be inactive: ok=%v %+v", ok, sw)
 		}
+		// The switch update crosses the JS bridge; wait for the removed
+		// ColorEffect loop before capturing the inactive frame.
+		waitGallery(h.t, tt, ins, func() bool { return !tt.Animating() }, "text-shimmer inactive loop removal")
 	})
 	w.run("", "hover-switch", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w12HoverName(h.t, tt, "Shimmer active")
@@ -800,7 +808,7 @@ func (h *acceptHarness) deepTextShimmer(theme string, dark bool) []deepCapture {
 			h.t.Errorf("text-shimmer Tab focus failed: ok=%v %+v", ok, sw)
 		}
 	})
-	w.run("", "keyboard-toggle", func(_ *mygotsx.Instance, tt *ui.Tester) {
+	w.run("", "keyboard-toggle", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		tt.Key(0, ui.KeySpace)
@@ -808,6 +816,7 @@ func (h *acceptHarness) deepTextShimmer(theme string, dark bool) []deepCapture {
 		if sw, ok := tt.AccessByRole(ui.RoleSwitch, "Shimmer active"); !ok || sw.Checked {
 			h.t.Errorf("text-shimmer Space toggle failed: ok=%v %+v", ok, sw)
 		}
+		waitGallery(h.t, tt, ins, func() bool { return !tt.Animating() }, "text-shimmer keyboard loop removal")
 	})
 	w.motion("", "shimmer", func(_ *mygotsx.Instance, tt *ui.Tester) {})
 	return w.out

@@ -1,13 +1,15 @@
-import { Column, Row, ShaderBox, Text } from "@mygo-tsx/core";
+import { Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { propText } from "../shared/reactive";
+import { propText, readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { NeutralScale, TypeScale } from "../theme";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcTextShimmerProps {
   text?: string | number | (() => string | number);
   children?: unknown;
+  active?: Reactive<boolean>;
+  duration?: number;
   size?: number;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
@@ -16,60 +18,46 @@ export interface UIArcTextShimmerProps {
 }
 
 /**
- * Shimmer-highlighted text rendered over a native ShaderBox shimmer sweep
- * (GPU/painter-side animation, reduced-motion aware) with a text overlay.
+ * AI thinking/loading status line matching mygoui uiarc.TextShimmer: the
+ * native text ColorEffect shader sweeps muted/foreground tones across the
+ * glyphs on a linear phase loop. Inactive text returns to foreground and
+ * ReduceMotion drops the effect to secondary ink without JS frame callbacks.
  */
 export function UIArcTextShimmer(props: UIArcTextShimmerProps = {}): unknown {
-  const { t } = uiarcTheme();
+  const { t, reduce } = uiarcTheme();
   const text = propText(props, "Shimmering text");
-  const size = props.size === undefined ? TypeScale.lg : props.size;
+  const isActive = () => Boolean(readReactive(props.active, true));
+  const duration = () => {
+    const d = Number(props.duration);
+    return Number.isFinite(d) && d > 0 ? d : 1800;
+  };
+  const size = props.size === undefined ? TypeScale.sm : props.size;
   const style = mergeStyle(
-    (): StyleSpec => ({
-      position: "relative",
-      w: "fit",
-      h: "fit",
-      shrink: 0,
-      radius: 8,
-      overflow: "clip",
-      px: 4,
-      py: 2,
-    }),
+    (): StyleSpec => {
+      const tokens = t();
+      const active = isActive();
+      return {
+        fg: !active ? tokens.foreground : reduce() ? tokens.textSecondary : NeutralScale[0],
+        fontSize: size,
+        fontWeight: TypeScale.labelWeight,
+        noWrap: true,
+        colorEffect: {
+          kind: "shimmer",
+          base: tokens.textMuted,
+          highlight: tokens.foreground,
+          duration: duration(),
+          repeat: "forever",
+          active,
+          inactiveColor: tokens.foreground,
+          reducedColor: tokens.textSecondary,
+        },
+      };
+    },
     props.style
   );
   return (
-    <Column label={props.label} style={style} hidden={props.hidden} key={props.key}>
-      <ShaderBox
-        preset="shimmer"
-        radius={8}
-        style={(): StyleSpec => ({
-          position: "absolute",
-          top: 0,
-          left: 0,
-          w: "fill",
-          h: "fill",
-          radius: 8,
-        })}
-        uniforms={(): any => ({
-          speed: 1.2,
-          amplitude: 0.35,
-          colorA: t().surfaceMuted,
-          colorB: t().border,
-          highlight: t().accent,
-        })}
-      />
-      <Row>
-        <Text
-          style={(): StyleSpec => ({
-            fg: t().foreground,
-            fontSize: size,
-            fontWeight: 600,
-            noWrap: true,
-            position: "relative",
-          })}
-        >
-          {() => text()}
-        </Text>
-      </Row>
-    </Column>
+    <Text label={props.label} style={style} hidden={props.hidden} key={props.key}>
+      {() => text()}
+    </Text>
   );
 }
