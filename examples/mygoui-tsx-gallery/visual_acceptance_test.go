@@ -12421,9 +12421,14 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			},
 		}
 		motions := map[string][]struct {
-			prefix  string
-			animate bool
+			prefix            string
+			animate           bool
+			allowAnimatingEnd bool
 		}{
+			// Reference Skeleton mounts ui.Keyframes(... Repeat:10) (uiarc/feedback.go),
+			// so its reference meta reports animating=true even at enter/exit end frames.
+			// Keep strict transition validation (animated/changed/intermediate) but let
+			// the skeleton pulse remain active; its loop gate still validates pulse change.
 			"switch":                      {{prefix: "toggle", animate: true}},
 			"slider":                      {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
 			"button":                      {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
@@ -12499,9 +12504,12 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"toast-stack":                 {{prefix: "enter", animate: true}, {prefix: "exit", animate: true}, {prefix: "expand", animate: true}},
 			"progress-and-meter":          {{prefix: "meter", animate: true}},
 			"progress-circle-and-spinner": {{prefix: "progress", animate: true}},
-			"skeleton-and-loading":        {{prefix: "enter", animate: true}, {prefix: "exit", animate: true}},
-			"code-block-and-snippet":      {{prefix: "copy", animate: true}, {prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
-			"timeline":                    {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"skeleton-and-loading": {
+				{prefix: "enter", animate: true, allowAnimatingEnd: true},
+				{prefix: "exit", animate: true, allowAnimatingEnd: true},
+			},
+			"code-block-and-snippet": {{prefix: "copy", animate: true}, {prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"timeline":               {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},
@@ -12525,7 +12533,8 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 					state := visualaccept.MotionState(m.prefix, tick.Label)
 					frames[state] = byState[theme+"/"+state]
 				}
-				g, res := visualaccept.MotionGate(component, theme, m.prefix, frames, m.animate)
+				g, res := visualaccept.MotionGate(component, theme, m.prefix, frames, m.animate,
+					visualaccept.MotionGateOptions{AllowAnimatingEnd: m.allowAnimatingEnd})
 				h.report.Motions = append(h.report.Motions, res)
 				h.report.Gates = append(h.report.Gates, g)
 				if !g.Pass {

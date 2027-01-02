@@ -64,10 +64,27 @@ func StateDistinctGate(name string, base, variant Snapshot) GateResult {
 	return GateResult{Name: name, Pass: pass, Detail: detail}
 }
 
+// MotionGateOptions adjusts MotionGate for documented reference cases.
+type MotionGateOptions struct {
+	// AllowAnimatingEnd skips only the end-frame settled assertion. Use it
+	// when the reference view itself keeps an independent continuous loop
+	// mounted (for example Skeleton's native Keyframes Repeat:10, whose
+	// reference meta reports Animating=true in every state) while the sampled
+	// transition still has to animate and change. Intermediate-frame and
+	// changed-vs-start validation remain enforced, and other components keep
+	// the strict default.
+	AllowAnimatingEnd bool
+}
+
 // MotionGate evaluates a complete motion frame sequence. When requireAnimated
 // is true at least one intermediate frame must differ from both the trigger
-// frame and the settled end frame; the end frame must also report !Animating.
-func MotionGate(component, theme, prefix string, frames map[string]Snapshot, requireAnimated bool) (GateResult, MotionResult) {
+// frame and the settled end frame; the end frame must also report !Animating
+// unless AllowAnimatingEnd is set for a reference continuous-loop case.
+func MotionGate(component, theme, prefix string, frames map[string]Snapshot, requireAnimated bool, opts ...MotionGateOptions) (GateResult, MotionResult) {
+	var optsValue MotionGateOptions
+	if len(opts) > 0 {
+		optsValue = opts[0]
+	}
 	res := MotionResult{Component: component, Theme: theme, Prefix: prefix}
 	var missing []string
 	for _, tick := range MotionTicks {
@@ -112,7 +129,7 @@ func MotionGate(component, theme, prefix string, frames map[string]Snapshot, req
 	if requireAnimated && !res.Changed {
 		res.Problems = append(res.Problems, "end frame equals trigger frame")
 	}
-	if !res.Settled {
+	if !res.Settled && !optsValue.AllowAnimatingEnd {
 		res.Problems = append(res.Problems, "end frame still reports Animating=true")
 	}
 	gate := GateResult{Name: gateName, Pass: len(res.Problems) == 0}

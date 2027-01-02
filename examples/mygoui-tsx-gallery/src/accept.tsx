@@ -1,7 +1,7 @@
 import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
-  ThemeProvider,
+  ThemeScope,
   UIArcActionButton,
   UIArcAlert,
   UIArcAlertDialog,
@@ -839,7 +839,7 @@ export default function AcceptStage(props: any = {}) {
     order.filter((v) => list.includes(v)).join(",");
 
   return (
-    <ThemeProvider appearance={app}>
+    <ThemeScope dark={dark} accent="Neutral">
       <Column
         label="accept-root"
         style={() => ({
@@ -2821,6 +2821,6 @@ export default function AcceptStage(props: any = {}) {
           </>
         ) : null}
       </Column>
-    </ThemeProvider>
+    </ThemeScope>
   );
 }
