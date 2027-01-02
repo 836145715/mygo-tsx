@@ -8,8 +8,9 @@ import { readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale, alpha, mix } from "../theme";
 import { UIArcBadge } from "./badge";
+import { uiarcControlMotion, uiarcInputMotion } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSidebarProps extends HeadlessSidebarProps {
   /** Default sidebar width in DIPs (reference 224). */
@@ -33,11 +34,6 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.collapsed !== undefined
       ? Boolean(readReactive(props.collapsed, false))
       : localCollapsed.get();
-  const inputMotion = (): StyleSpec["animate"] => uiarcMotion(reduce());
-  const chevronMotion = (): StyleSpec["animate"] =>
-    reduce()
-      ? { duration: -1, pose: true, colors: true }
-      : { spring: { ...MotionTokens.spring.snappy }, pose: true, colors: true };
   const style = mergeStyle(
     (): StyleSpec => {
       const tk = t();
@@ -64,12 +60,14 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
   );
   const bodyStyle = mergeStyle(
     (): StyleSpec => ({
+      direction: "vertical",
       w: "fill",
-      grow: 1,
       minW: 0,
+      grow: 1,
       minH: 0,
       p: 10,
       gap: 2,
+      align: "stretch",
     }),
     props.bodyStyle
   );
@@ -150,13 +148,13 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         px: 8,
         py: 5,
         radius: 8,
-        borderWidth: 0,
         shrink: 0,
+        borderWidth: 0,
         bg: "#00000000",
         cursor: "pointer",
         hover: { bg: tk.surfaceMuted },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: inputMotion(),
+        animate: uiarcInputMotion(reduce()),
       };
     },
     props.groupHeaderStyle
@@ -227,7 +225,9 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         cursor: "pointer",
         hover: { bg: tk.surfaceHover, fg: tk.foreground },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: inputMotion(),
+        // Selected row color/pose transition uses the shared Snappy spring so
+        // the 50/100/200ms acceptance frames carry the reference color change.
+        animate: uiarcControlMotion(reduce()),
       };
     },
     props.itemStyle
@@ -339,8 +339,11 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
             fg: t().textMuted,
             shrink: 0,
             rotate: open ? 90 : 0,
-            animate: chevronMotion(),
+            animate: reduce()
+              ? { duration: -1, pose: true, colors: true }
+              : { spring: { ...MotionTokens.spring.snappy }, pose: true, colors: true },
           })}
+          contentTransition={{ animation: { spring: { duration: 260, bounce: 0 } } }}
         />
       )}
       renderCollapseIcon={(isCollapsed: boolean) => (

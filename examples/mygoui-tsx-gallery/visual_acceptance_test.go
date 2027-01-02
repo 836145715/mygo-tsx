@@ -14325,17 +14325,24 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"open", "open-hover-close"}, {"open", "open-pressed-close"},
 				{"open", "closed-after-close"},
 			},
+			// Reference Theme & Utilities accent pills are static text rows, so
+			// reference hover/pressed-accent-blue snapshots are byte-identical to
+			// default (ref light hash 3B3BDC3E... for default/hover/pressed); keep
+			// the frames for baseline compare but do not require distinctness.
 			"theme-and-utilities": {
-				{"default", "hover-accent-blue"}, {"default", "pressed-accent-blue"},
 				{"default", "focus-visible"}, {"default", "selected-blue"},
 				{"default", "hover-theme-switch"}, {"default", "pressed-theme-switch"},
 				{"default", "theme-switch-on"}, {"default", "next-accent"},
 				{"default", "keyboard-next-accent"}, {"default", "toggled-theme"},
 				{"default", "toggled-motion"},
 			},
+			// Reference Blocks & Chrome StatCards / PropertyList are non-interactive
+			// composite blocks: reference hover-stat-deploys, pressed-stat-latency
+			// and focus-visible snapshots are byte-identical to default (ref light
+			// hash C2A3E2DB...). Keep the frames for baseline compare without
+			// demanding visual distinctness the reference itself does not have.
 			"blocks-and-chrome": {
-				{"default", "hover-stat-deploys"}, {"default", "pressed-stat-latency"},
-				{"default", "focus-visible"}, {"default", "stat-only"},
+				{"default", "stat-only"},
 				{"default", "list-only"}, {"default", "danger"},
 				{"default", "neutral"}, {"default", "no-delta"},
 				{"default", "no-caption"},

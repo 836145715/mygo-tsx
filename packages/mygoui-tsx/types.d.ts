@@ -7906,6 +7906,7 @@ export function UIArcThemeSwitch(props?: UIArcThemeSwitchProps): unknown;
 export interface UIArcAccentSwatchesProps {
   appearance?: Appearance;
   label?: Reactive<string>;
+  interactive?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   key?: string | number;
 }

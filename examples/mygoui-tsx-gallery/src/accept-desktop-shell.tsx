@@ -5,6 +5,7 @@ import {
   UIArcAccentSwatches,
   UIArcBadge,
   UIArcButton,
+  UIArcCard,
   UIArcFlyoutSurface,
   UIArcIcon,
   UIArcKeyValue,
@@ -24,6 +25,7 @@ import {
   createAppearance,
   themedTokens,
   useTokens,
+  type Appearance,
   type SidebarNavGroup,
   type SidebarNavItem,
 } from "mygoui-tsx";
@@ -75,35 +77,35 @@ function noteStyle(t: () => any): StyleSpec {
   return { fg: t().textMuted, fontSize: 12, lineHeight: 1.45, noWrap: false };
 }
 
+/** Mirrors refW13ThemeUtilities' Peek reads for displayed text while writes
+ * still update the shared appearance observed reactively by ThemeSwitch. */
+function frozenDisplayAppearance(app: Appearance): Appearance {
+  const wrap = (sig: any) => ({
+    get: () => sig.peek(),
+    peek: () => sig.peek(),
+    set: (v: any) => sig.set(v),
+    update: (fn: any) => sig.update(fn),
+  });
+  return {
+    dark: wrap(app.dark),
+    accent: wrap(app.accent),
+    reduceMotion: wrap(app.reduceMotion),
+    spacing: wrap(app.spacing),
+  };
+}
+
 function ScopedDarkCardW13(): unknown {
   const t = useTokens();
   return (
-    <Column
-      style={(): StyleSpec => ({
-        w: "fill",
-        minW: 0,
-        p: 20,
-        gap: 16,
-        radius: 26,
-        borderWidth: 1,
-        borderColor: t.border,
-        bg: t.surface,
-        fg: t.foreground,
-        shadow: t.shadows.resting,
-      })}
+    <UIArcCard
+      title="Scoped dark ThemeScope"
+      description="Subtree renders independently of the outer window theme."
+      style={{ w: "fill", minW: 0 }}
     >
-      <Column style={{ gap: 4, minW: 0 }}>
-        <Text style={(): StyleSpec => ({ fg: t.foreground, fontSize: 18, fontWeight: 500, noWrap: true })}>
-          Scoped dark ThemeScope
-        </Text>
-        <Text style={(): StyleSpec => ({ fg: t.textSecondary, fontSize: 12, lineHeight: 1.4, noWrap: false })}>
-          Subtree renders independently of the outer window theme.
-        </Text>
-      </Column>
       <Text style={(): StyleSpec => ({ fg: t.textSecondary, fontSize: 12, noWrap: true })}>
         Resolved: mygoui
       </Text>
-    </Column>
+    </UIArcCard>
   );
 }
 
@@ -170,6 +172,7 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
   const themeDarkApp = pick === "toggled-theme";
   const themeApp = createAppearance({ dark: dark || themeDarkApp, accent: themeAccent as any });
   if (pick === "toggled-motion") themeApp.reduceMotion.set(true);
+  const themeDisplayApp = frozenDisplayAppearance(themeApp);
 
   // --- blocks-and-chrome ---
   const statOnly = pick === "stat-only";
@@ -354,7 +357,9 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
           >
             <Column style={{ p: 20, gap: 8, w: "fill", minW: 0 }}>
               <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: true })}>
-                {() => "Active pane: " + scaffoldSelected.get()}
+                {/* Reference fixture reads selected.Peek(): the readout stays at
+                    its initial pick value while clicks/keyboard still update selection. */}
+                {() => "Active pane: " + scaffoldSelected.peek()}
               </Text>
               <Text style={noteStyle(t)}>
                 Click the toggle icon in the embedded header to collapse/expand the sidebar.
@@ -506,7 +511,9 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             </UIArcStatusBar>
           </Column>
           <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-            {() => "toolbar: " + tbStatus.get() + " / " + tbSaves.get() + " saves"}
+            {/* Reference fixture reads status.Peek()/saves.Peek(): the readout
+                stays at its initial values while button clicks still update signals. */}
+            {() => "toolbar: " + tbStatus.peek() + " / " + tbSaves.peek() + " saves"}
           </Text>
         </Column>
       ) : component === "flyout" ? (
@@ -541,7 +548,7 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
         </Column>
       ) : component === "theme-and-utilities" ? (
         <Column style={{ w: "fill", minW: 0, gap: 12, align: "start" }}>
-          <UIArcThemeUtilities appearance={themeApp} />
+          <UIArcThemeUtilities appearance={themeDisplayApp} />
           <Row style={{ direction: "horizontal", align: "center", gap: 8, minW: 0 }}>
             <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>Mode</Text>
             <UIArcThemeSwitch appearance={themeApp} />
