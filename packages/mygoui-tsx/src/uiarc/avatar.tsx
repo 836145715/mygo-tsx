@@ -100,7 +100,7 @@ function AvatarCore(props: AvatarCoreProps): unknown {
   });
   return (
     <Box
-      role="group"
+      role="image"
       label={name}
       style={style}
       disabled={props.disabled}

@@ -1,9 +1,8 @@
-import { Draw, For, Row, Show, Text, effect, onCleanup, signal } from "@mygo-tsx/core";
+import { Box, Draw, Row, Show, Text } from "@mygo-tsx/core";
 import type { DrawLayer, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
-import { alpha, type BadgeTone } from "../theme";
+import type { BadgeTone } from "../theme";
 import { badgeToneColor } from "./feedback-display";
 import { uiarcTheme } from "./styles";
 
@@ -26,9 +25,22 @@ export interface UIArcStatusDotProps {
 }
 
 const PULSE_MS = 2000;
-const BREATHE_MS = 800;
+const BREATHE_MS = 1600;
+// Reference StatusDot breathes with alpha .79 + .21*cos(2*pi*phase) over a
+// linear 1600ms loop; sampled stops keep the native keyframe track close.
+const BREATHE_FRAMES = [
+  { at: 0, value: 1 },
+  { at: 0.125, value: 0.9384924 },
+  { at: 0.25, value: 0.79 },
+  { at: 0.375, value: 0.6415076 },
+  { at: 0.5, value: 0.58 },
+  { at: 0.625, value: 0.6415076 },
+  { at: 0.75, value: 0.79 },
+  { at: 0.875, value: 0.9384924 },
+  { at: 1, value: 1 },
+];
 
-/** Row with semantic status dot drawn via Draw; pulse ring (2s easeOut) and breathe (.58..1, 1600ms) respect ReduceMotion. */
+/** Row with semantic status dot drawn via Draw; pulse ring (2s easeOut) and breathe (.58..1, 1600ms) run as native keyframe loops and rest under ReduceMotion. */
 export function UIArcStatusDot(props: UIArcStatusDotProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const tone: BadgeTone = props.tone || "neutral";
@@ -43,83 +55,7 @@ export function UIArcStatusDot(props: UIArcStatusDotProps = {}): unknown {
   const label = () => strOf(props.label);
   const pulseOn = () => props.pulse === true && !reduce();
   const breatheOn = () => props.breathe === true && !props.pulse && !reduce();
-  const cycle = signal(0);
-  let cycleId = 0;
-  const phase = signal(0);
-  const low = signal(false);
-  let loopTimer: TimerHandle = null;
-  let stepTimer: TimerHandle = null;
-  let breatheTimer: TimerHandle = null;
-  const stopPulse = () => {
-    if (loopTimer !== null) {
-      cancelTimer(loopTimer);
-      loopTimer = null;
-    }
-    if (stepTimer !== null) {
-      cancelTimer(stepTimer);
-      stepTimer = null;
-    }
-  };
-  const stopBreathe = () => {
-    if (breatheTimer !== null) {
-      cancelTimer(breatheTimer);
-      breatheTimer = null;
-    }
-    low.set(false);
-  };
-  const runPulse = () => {
-    if (!pulseOn()) {
-      stopPulse();
-      return;
-    }
-    cycleId += 1;
-    cycle.set(cycleId);
-    phase.set(0);
-    stepTimer = scheduleTimer(() => {
-      stepTimer = null;
-      phase.set(1);
-    }, 16);
-    loopTimer = scheduleTimer(() => {
-      loopTimer = null;
-      runPulse();
-    }, PULSE_MS);
-  };
-  const tickBreathe = () => {
-    if (!breatheOn()) {
-      breatheTimer = null;
-      low.set(false);
-      return;
-    }
-    low.set(!low.get());
-    breatheTimer = scheduleTimer(tickBreathe, BREATHE_MS);
-  };
-  effect(() => {
-    if (pulseOn()) {
-      if (loopTimer === null) runPulse();
-    } else {
-      stopPulse();
-    }
-    if (breatheOn()) {
-      if (breatheTimer === null) breatheTimer = scheduleTimer(tickBreathe, BREATHE_MS);
-    } else {
-      stopBreathe();
-    }
-  });
-  onCleanup(() => {
-    stopPulse();
-    stopBreathe();
-  });
 
-  const dotStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: size,
-      h: size,
-      minW: size,
-      minH: size,
-      shrink: 0,
-    }),
-    props.dotStyle
-  );
   const rowStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
@@ -130,56 +66,78 @@ export function UIArcStatusDot(props: UIArcStatusDotProps = {}): unknown {
     }),
     props.style
   );
-
-  const layersFor = (withPulse: boolean): DrawLayer[] => {
-    const tk = t();
-    const baseInk = badgeToneColor(tk, tone);
-    const out: DrawLayer[] = [];
-    if (withPulse) {
-      const grow = phase.get();
-      const ringSide = 1 + grow * 1.35;
-      out.push({
+  const wrapperStyle = (): StyleSpec => ({
+    position: "relative",
+    w: size,
+    h: size,
+    minW: size,
+    minH: size,
+    shrink: 0,
+  });
+  const ringStyle = (): StyleSpec => ({
+    position: "absolute",
+    left: 0,
+    top: 0,
+    w: size,
+    h: size,
+    radius: 9999,
+    bg: badgeToneColor(t(), tone),
+    shrink: 0,
+    keyframes: {
+      duration: PULSE_MS,
+      repeat: "forever",
+      easing: "easeOut",
+      opacity: [0.38, 0],
+      scale: [1, 2.35],
+    },
+  });
+  const dotStyle = mergeStyle(
+    (): StyleSpec => {
+      const style: StyleSpec = {
+        w: size,
+        h: size,
+        minW: size,
+        minH: size,
+        shrink: 0,
+      };
+      if (breatheOn()) {
+        style.keyframes = {
+          duration: BREATHE_MS,
+          repeat: "forever",
+          opacity: BREATHE_FRAMES,
+        };
+      }
+      return style;
+    },
+    props.dotStyle
+  );
+  const layers = (): DrawLayer[] => {
+    const ink = badgeToneColor(t(), tone);
+    return [
+      {
         shape: "circle",
         cx: 0.5,
         cy: 0.5,
-        r: ringSide / 2,
-        fill: alpha(baseInk, 0.38 * (1 - grow)),
-      });
-    }
-    const breathe = breatheOn() ? (low.get() ? 0.58 : 1) : 1;
-    out.push({
-      shape: "circle",
-      cx: 0.5,
-      cy: 0.5,
-      r: 0.5,
-      fill: alpha(baseInk, breathe),
-    });
-    return out;
+        r: 0.5,
+        fill: ink,
+      },
+    ];
   };
-
-  const dotNode = (keyId: number) => (
-    <Draw
-      key={keyId}
-      role="image"
-      label={label() === "" ? "Status" : undefined}
-      accessHidden={label() !== "" ? true : undefined}
-      style={dotStyle}
-      layers={() => layersFor(pulseOn())}
-      motion={(() => {
-        if (pulseOn()) return { duration: PULSE_MS, easing: "easeOut", colors: true };
-        if (breatheOn()) return { duration: BREATHE_MS, easing: "easeInOut", colors: true };
-        return reduce() ? undefined : { duration: 160, easing: [0.22, 1, 0.36, 1], colors: true };
-      }) as any}
-    />
-  );
 
   return (
     <Row style={rowStyle} hidden={props.hidden} key={props.key}>
-      <Show when={pulseOn} fallback={dotNode(0)}>
-        <For each={() => [{ id: cycle.get() }]} key={(item: { id: number }) => item.id}>
-          {(item: { id: number }) => dotNode(item.id)}
-        </For>
-      </Show>
+      <Box style={wrapperStyle}>
+        <Show when={pulseOn}>
+          <Box accessHidden style={ringStyle} />
+        </Show>
+        <Draw
+          role="image"
+          label={label() === "" ? "Status" : undefined}
+          accessHidden={label() !== "" ? true : undefined}
+          style={dotStyle}
+          layers={layers}
+        />
+      </Box>
       <Show when={() => label() !== ""}>
         <Text
           style={(): StyleSpec => ({
