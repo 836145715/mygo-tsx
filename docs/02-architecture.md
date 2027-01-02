@@ -147,7 +147,7 @@ NodeID/StyleID/CallbackID 为 uint32 单调递增不复用，关闭后失效；�
 - **ModuleFactory**：每 Session 生成宿主能力全局与虚拟模块（`func(HostSession) (map[string]HostFunc, error)`），`HostSession` 提供 `ID()`/`OnCleanup(fn)`，导出仅 JSON 兼容值。
 - **ServiceFactory**：`RegisterService` 每 Session 调用一次，反射导出方法并校验 JSON 形状签名（普通 `HostFunc`，首参 `context.Context` 为 `AsyncHostFunc`）；`Close`/`Dispose` 钩子不导出；不支持签名在 Load/Reload 报错；specifier 与 Module/Service 共用命名空间并拒绝冲突。规则见 [typed-bindings.md](./typed-bindings.md)。
 - **Stream**：`Engine.NewStream()` 私有高频通道，`ID()` 从 1 递增，`Push`/`PushString` 任意 goroutine 可调用，`Subscribe` 在调用者 goroutine 同步（Widget 侧经 UI 调度器），`Close` 丢弃订阅；注册表与流按 Engine 隔离。
-- **@mygo-tsx/core**：`jsx-runtime`（函数组件只执行一次，`on*` 稳定回调并卸载移除，函数值/`Signal` 识别为 getter，静态属性只发静态值、动态写入 `dynamic` 清单）；响应式原语 `signal`/`memo`/`effect`/`batch`/`onCleanup`；受控值经 `change`+revision 回写；`Show`/`For`/`Dynamic`；`windowSize()`、`widget("Name")`、`ThemeProvider`；批量缓冲经 `batchCommit(ops)` 整批提交。HMR 组件 proxy 经 `host/reconcile.ts` 复用同类型/同 key 节点与未变子树，旧 renderOwner dispose 清理；`store.ts` 提供 `createStore`/`StoreProvider`/`useStore`，`hmr/state.ts` 提供顶层 state cell，`hmr/kernel.ts` 处理依赖传播/`hot.accept|dispose|data`/事务回滚。
+- **@mygo-tsx/core**：`jsx-runtime`（函数组件只执行一次，`on*` 稳定回调并卸载移除，函数值/`Signal` 识别为 getter，静态属性只发静态值、动态写入 `dynamic` 清单）；响应式原语 `signal`/`memo`/`effect`/`batch`/`onCleanup`；受控值经 `change`+revision 回写；`Show`/`For`/`Dynamic`；`windowSize()`、`afterNextFrame(fn)`（一次性下一呈现帧回调，由原生 `ui.AfterFrame` 驱动、无 JS 帧循环，返回取消函数）、`widget("Name")`、`ThemeProvider`；批量缓冲经 `batchCommit(ops)` 整批提交。HMR 组件 proxy 经 `host/reconcile.ts` 复用同类型/同 key 节点与未变子树，旧 renderOwner dispose 清理；`store.ts` 提供 `createStore`/`StoreProvider`/`useStore`，`hmr/state.ts` 提供顶层 state cell，`hmr/kernel.ts` 处理依赖传播/`hot.accept|dispose|data`/事务回滚。
 
 ### 7.6 Go CLI `cmd/mygotsx` 与工具链
 
@@ -184,6 +184,7 @@ NodeID/StyleID/CallbackID 为 uint32 单调递增不复用，关闭后失效；�
 | `batchCommit(ops?)` | 将本轮缓冲操作一次性提交到 UI 线程（空参 flush 或显式 ops） |
 | `reportError(message, stack?)` | 内部错误上报 |
 | `windowSize` / `subscribeWindowSize` | 内部窗口尺寸查询与订阅，支撑 `windowSize()` 响应式信号 |
+| `subscribeAfterFrame(cbId)` / `unsubscribeAfterFrame(cbId)` | 一次性下一呈现帧回调订阅/取消，支撑 `afterNextFrame(fn)`；adapter 的 `ui.AfterFrame` 钩子在 layout/present 后经 `Session.DispatchAfterFrame` 同步派发（同 frameSync 时序，microtask/ops 提交在下一帧 motion tick/layout 前），触发后自动退订，Close/Reload 清理 |
 
 ### 8.3 指令格式
 

@@ -116,6 +116,7 @@ type Adapter struct {
 	onEvent          func(nodeID uint32, event string, payload map[string]any)
 	onEventFrameSync func(nodeID uint32, event string, payload map[string]any)
 	onEventResult    func(nodeID uint32, event string, payload map[string]any) any
+	onAfterFrame     func()
 	onReload         func()
 
 	cleanupCount atomic.Uint64
@@ -133,6 +134,9 @@ type Adapter struct {
 	bounds      map[uint32]adapterBounds
 	boundsWatch map[uint32]bool
 	boundsHook  bool
+	// afterFrameHook guards the permanent ui.AfterFrame hook for one-shot
+	// afterNextFrame callbacks.
+	afterFrameHook bool
 
 	// Scroll metrics cache for NodeHandle.getScrollMetrics(): written by the
 	// ScrollView Watch on the UI thread, read from the JS goroutine.

@@ -219,6 +219,8 @@ export function __resetHmrSourceMaps() {
 }
 export let windowSizeCalls = 0;
 export let windowSizeSubscriptions = [];
+export let afterFrameSubscriptions = [];
+export let afterFrameUnsubscribes = [];
 export let storeEntries = {};
 export let storeMode = { mode: "load", generation: 1 };
 export let storeDiagnosticsLog = [];
@@ -284,6 +286,8 @@ export function __resetBridge() {
   errors = [];
   windowSizeCalls = 0;
   windowSizeSubscriptions = [];
+  afterFrameSubscriptions = [];
+  afterFrameUnsubscribes = [];
   nextId = 1;
   focusCalls = [];
   setChangedCalls = [];
@@ -402,6 +406,12 @@ var stubMethodTemplates = map[string]string{
 }`,
 	"subscribeWindowSize": `export function subscribeWindowSize(cbId) {
   windowSizeSubscriptions.push(cbId);
+}`,
+	"subscribeAfterFrame": `export function subscribeAfterFrame(cbId) {
+  afterFrameSubscriptions.push(cbId);
+}`,
+	"unsubscribeAfterFrame": `export function unsubscribeAfterFrame(cbId) {
+  afterFrameUnsubscribes.push(cbId);
 }`,
 	"storeSnapshot": `export function storeSnapshot() {
   return JSON.stringify(storeEntries);

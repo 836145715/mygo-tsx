@@ -21,6 +21,8 @@ type bridgeSyncContract interface {
 	bridgeValidateHMRStyle(args []any) (any, error)
 	hostWindowSize(args []any) (any, error)
 	hostSubscribeWindowSize(args []any) (any, error)
+	hostSubscribeAfterFrame(args []any) (any, error)
+	hostUnsubscribeAfterFrame(args []any) (any, error)
 	bridgeStoreSnapshot(args []any) (any, error)
 	bridgeStoreContext(args []any) (any, error)
 	bridgeStoreSet(args []any) (any, error)
@@ -80,6 +82,8 @@ var bridgeContractSyncMethods = []string{
 	"hmrValidateStyle",
 	"windowSize",
 	"subscribeWindowSize",
+	"subscribeAfterFrame",
+	"unsubscribeAfterFrame",
 	"storeSnapshot",
 	"storeContext",
 	"storeSet",

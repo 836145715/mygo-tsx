@@ -146,6 +146,7 @@ func (a *Adapter) Render() Element {
 	ctx := ui.Current()
 	a.bindContext(ctx)
 	a.installBoundsHook()
+	a.installAfterFrameHook()
 	a.bindHostState(ctx)
 	root := ui.Box()
 	if a.opts.EnableHostActions {
