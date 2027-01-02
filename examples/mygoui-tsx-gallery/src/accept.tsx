@@ -2589,16 +2589,17 @@ export default function AcceptStage(props: any = {}) {
           <>
             <Show when={(pick === "" || pick === "default") || pick === "row-tight" || pick === "row-roomy" || pick === "thick"}>
               <Column style={{ w: "fill", maxW: 300, gap: pick === "row-tight" ? 4 : pick === "row-roomy" ? 20 : 12, align: "start" }}>
-                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                {/* Reference refDispSeparatorStage rows use Justify(SpaceBetween) without Width(Fill), so these rows keep intrinsic width inside the fill/max-300 column. */}
+                <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween" }}>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Subtotal</Text>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$24.00</Text>
                 </Row>
-                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween" }}>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Delivery</Text>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$4.00</Text>
                 </Row>
                 <UIArcSeparator style={pick === "thick" ? { h: 2 } : undefined} />
-                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween" }}>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Total</Text>
                   <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$28.00</Text>
                 </Row>
