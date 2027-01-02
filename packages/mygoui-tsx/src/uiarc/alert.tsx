@@ -71,7 +71,6 @@ export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
     (): StyleSpec => ({
       fg: t().textSecondary,
       fontSize: TypeScale.xs,
-      lineHeight: 1.4,
       noWrap: false,
     }),
     props.descriptionStyle
@@ -87,20 +86,20 @@ export function UIArcAlert(props: UIArcAlertProps = {}): unknown {
         key={props.key}
       >
         <Row
-          style={{
+          style={(): StyleSpec => ({
             direction: "horizontal",
             align: "start",
             gap: 12,
             grow: 1,
             basis: 280,
             minW: 0,
-          }}
+          })}
         >
           <UIArcIcon
             svg={() => noticeIconSvg(tone)}
             size={18}
             accessHidden
-            style={(): StyleSpec => ({ mt: 1, fg: noticeToneColor(t(), tone) })}
+            style={(): StyleSpec => ({ alignSelf: "start", mt: 1, fg: noticeToneColor(t(), tone) })}
           />
           <Column style={{ gap: 4, minW: 0, grow: 1 }}>
             <Show when={() => title() !== ""}>

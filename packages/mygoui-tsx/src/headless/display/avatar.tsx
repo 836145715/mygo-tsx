@@ -17,15 +17,22 @@ export interface HeadlessAvatarProps {
   key?: string | number;
 }
 
-/** Derive up to two uppercase initials from a display name. */
+/** Derive reference avatar initials: first and last word first letters (single word uses one letter). */
 export function avatarInitials(name: string): string {
-  const parts = name
-    .trim()
-    .split(/\s+/)
-    .filter((p) => p.length > 0);
-  if (parts.length === 0) return "";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  let first = "";
+  let last = "";
+  let inWord = false;
+  for (const ch of name) {
+    const letter = /[\p{L}\p{N}]/u.test(ch);
+    if (letter && !inWord) {
+      if (first === "") first = ch.toUpperCase();
+      else last = ch.toUpperCase();
+    }
+    inWord = letter;
+  }
+  if (first === "") return "";
+  if (last === "") return first;
+  return first + last;
 }
 
 /**
@@ -43,7 +50,7 @@ export function HeadlessAvatar(props: HeadlessAvatarProps): unknown {
   const showImage = () => src() !== "" && status() === "loaded";
   return (
     <Box
-      role="group"
+      role="image"
       label={name}
       style={props.style}
       disabled={props.disabled}
@@ -54,7 +61,7 @@ export function HeadlessAvatar(props: HeadlessAvatarProps): unknown {
         <Image src={src} fit="cover" style={props.imageStyle} />
       </Show>
       <Show when={() => !showImage()}>
-        <Text accessHidden style={props.initialsStyle}>
+        <Text style={props.initialsStyle}>
           {() => avatarInitials(name())}
         </Text>
       </Show>

@@ -30,6 +30,7 @@
     "tabStop",
     "busy",
     "passThrough",
+    "ignoreInput",
     "draggable",
     "dragOffset",
     "highlightText"
@@ -59,6 +60,7 @@
     "tabStop",
     "busy",
     "passThrough",
+    "ignoreInput",
     "draggable",
     "dragOffset",
     "highlightText"
@@ -1336,6 +1338,17 @@
       "handler": "applyCommonCapabilityProp",
       "binding": "applyCommon / applyProp -> Element.PassThrough(bool)",
       "mygoAPI": "Element.PassThrough(bool)",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "ignoreInput",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp",
+      "binding": "applyCommon / applyProp -> Element.IgnoreInput(bool)",
+      "mygoAPI": "Element.IgnoreInput(bool)",
       "validation": "boolean",
       "valid": true,
       "invalid": "yes"

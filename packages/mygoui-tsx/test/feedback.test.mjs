@@ -86,10 +86,21 @@ function clickButton(label) {
     { id: "b", title: "Beta", description: "Second toast", tone: "info" },
   ]);
   __mountComponent(() => UIArcToastStack({ items }));
-  assert.ok(created("ButtonBase", (o) => o.props.label === "Dismiss Alpha"));
-  clickButton("Dismiss Alpha");
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Dismiss"));
+  clickButton("Dismiss");
   assert.equal(items.get().length, 1);
   assert.equal(items.get()[0].id, "b");
+
+  reset();
+  let acted = 0;
+  const actionItems = signal([
+    { id: "undo", title: "Archived 3 branches", action: "Undo", onAction: () => acted++ },
+  ]);
+  __mountComponent(() => UIArcToastStack({ items: actionItems }));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Undo"));
+  clickButton("Undo");
+  assert.equal(acted, 1);
+  assert.equal(actionItems.get().length, 0);
 
   reset();
   let dismissed = "";

@@ -1,4 +1,16 @@
-import { Box, ButtonBase, Column, For, Row, Text, createRef, onCleanup, signal } from "@mygo-tsx/core";
+import {
+  Box,
+  ButtonBase,
+  Column,
+  For,
+  Row,
+  Shortcut,
+  Show,
+  Text,
+  createRef,
+  onCleanup,
+  signal,
+} from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../headless/hooks";
 import type { HeadlessToastStackProps, ToastStackItem } from "../headless/overlays/index";
@@ -27,6 +39,7 @@ const UIArcToastDeck = {
   width: 380,
   swipeFadeDistance: 280,
   hoverGrace: 80,
+  exitDuration: 120,
 } as const;
 
 export interface UIArcToastItem extends ToastStackItem {
@@ -84,25 +97,30 @@ function semanticColor(item: UIArcToastItem, t: Tokens): string {
     item.tone === "success" || item.tone === "warning" || item.tone === "danger" || item.tone === "info" || item.tone === "neutral"
       ? item.tone
       : "info";
+  if (item.tone === undefined) return t.textMuted;
   return toneColors(t, tone).mark;
 }
 
 function ToastCard(props: {
   item: UIArcToastItem;
-  dismiss: () => void;
   t: Tokens;
   reduce: boolean;
-  actionLabel?: string;
+  actionLabel: () => string;
   closeLabel: () => string;
+  dismiss: () => void;
   tucked: () => boolean;
-  depth?: number;
-  topPlacement?: boolean;
-  onFocusCount?: (delta: number) => void;
+  depth: () => number;
+  topPlacement: boolean;
+  registerAction?: (handle: NodeHandle | null) => void;
+  registerClose?: (handle: NodeHandle | null) => void;
+  onFocusAction?: (event: EventPayload) => void;
+  onFocusClose?: (event: EventPayload) => void;
+  onPointer?: (event: EventPayload) => void;
   onHoverIn?: () => void;
   onHoverOut?: () => void;
 }): unknown {
   const { item, t, reduce } = props;
-  const topPlacement = props.topPlacement === true;
+  const topPlacement = props.topPlacement;
   const cardRef = createRef<NodeHandle>();
   const dx = signal(0);
   const pressing = signal(false);
@@ -144,14 +162,12 @@ function ToastCard(props: {
       }
     }
   };
-  const action = item.action || props.actionLabel || "";
+  const actionText = () => item.action || props.actionLabel();
   const cardStyle = (): StyleSpec => {
     const isTucked = props.tucked();
     const base: StyleSpec = {
       direction: "horizontal",
       align: "start",
-      w: "fill",
-      minW: 0,
       pt: 12,
       pb: 12,
       pl: 14,
@@ -159,20 +175,17 @@ function ToastCard(props: {
       gap: 10,
       radius: 18,
       borderWidth: 1,
-      bg: isTucked ? t.surfaceMuted : t.surfaceRaised,
-      fg: t.foreground,
       borderColor: t.border,
-      shadow: isTucked ? t.shadows.raised : t.shadows.floating,
+      fg: t.foreground,
       overflow: "clip",
       x: dx.get(),
       opacity: opacity(),
-      enter: { opacity: 0, y: topPlacement ? -16 : 16 },
       animate: reduce
         ? { duration: -1, colors: true, pose: true, shadow: true, position: true }
         : { spring: { ...MotionTokens.spring.smooth }, colors: true, pose: true, shadow: true, position: true },
     };
     if (isTucked) {
-      const scale = Math.max(0.88, 1 - (props.depth ?? 1) * UIArcToastDeck.step);
+      const scale = Math.max(0.88, 1 - props.depth() * UIArcToastDeck.step);
       return {
         ...base,
         position: "absolute",
@@ -183,119 +196,39 @@ function ToastCard(props: {
         h: UIArcToastDeck.tuckedHeight,
         minH: UIArcToastDeck.tuckedHeight,
         scale,
+        origin: [0.5, topPlacement ? 1 : 0],
+        bg: t.surfaceMuted,
+        borderColor: t.border,
+        shadow: t.shadows.raised,
       };
     }
-    return base;
+    return {
+      ...base,
+      w: "fill",
+      minW: 0,
+      scale: 1,
+      bg: t.surfaceRaised,
+      borderColor: t.border,
+      shadow: t.shadows.floating,
+    };
   };
-  const inner = (
-    <>
-      <Row style={{ w: 20, h: 20, minW: 20, minH: 20, align: "center", justify: "center", shrink: 0 }}>
-        <UIArcIcon
-          name={semanticIcon(item)}
-          size={17}
-          accessHidden
-          style={() => ({ fg: semanticColor(item, t), shrink: 0 })}
-        />
-      </Row>
-      <Column style={{ grow: 1, minW: 0, gap: 2 }}>
-        {item.title ? (
-          <Text style={() => ({ fg: t.foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: false })}>
-            {item.title}
-          </Text>
-        ) : null}
-        {item.description ? (
-          <Text style={() => ({ fg: t.textSecondary, fontSize: TypeScale.sm, fontWeight: TypeScale.bodyWeight, noWrap: false })}>
-            {item.description}
-          </Text>
-        ) : null}
-      </Column>
-      {action ? (
-        <ButtonBase
-          label={action}
-          style={(): StyleSpec => ({
-            direction: "horizontal",
-            align: "center",
-            justify: "center",
-            w: "fit",
-            h: 28,
-            minH: 28,
-            px: 12,
-            py: 0,
-            my: -4,
-            radius: 9999,
-            borderWidth: 1,
-            borderColor: t.border,
-            bg: t.surface,
-            fg: t.foreground,
-            fontSize: TypeScale.xs,
-            fontWeight: TypeScale.labelWeight,
-            cursor: "pointer",
-            hover: { bg: t.surfaceMuted, borderColor: t.borderStrong },
-            pressed: { bg: t.surfaceMuted, borderColor: t.borderStrong, scale: reduce ? 1 : 0.97 },
-            animate: reduce
-              ? { duration: -1, colors: true, pose: true }
-              : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
-          })}
-          onFocusChange={(e: EventPayload) => props.onFocusCount?.(e.value ? 1 : -1)}
-          onClick={() => {
-            props.dismiss();
-            if (item.onAction) item.onAction();
-          }}
-        >
-          <Text style={{ noWrap: true }}>{action}</Text>
-        </ButtonBase>
-      ) : null}
-      <ButtonBase
-        label={props.closeLabel()}
-        style={(): StyleSpec => ({
-          direction: "horizontal",
-          align: "center",
-          justify: "center",
-          w: 28,
-          h: 28,
-          minW: 28,
-          minH: 28,
-          p: 0,
-          my: -4,
-          radius: 9999,
-          borderWidth: 1,
-          borderColor: "#00000000",
-          bg: "#00000000",
-          fg: t.textMuted,
-          cursor: "pointer",
-          hover: { bg: t.surfaceMuted, fg: t.foreground },
-          pressed: { bg: t.surfaceMuted, fg: t.foreground, scale: reduce ? 1 : 0.97 },
-          animate: reduce
-            ? { duration: -1, colors: true, pose: true }
-            : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true },
-        })}
-        onFocusChange={(e: EventPayload) => props.onFocusCount?.(e.value ? 1 : -1)}
-        onClick={props.dismiss}
-      >
-        <UIArcIcon name="X" size={14} tone="inherit" accessHidden />
-      </ButtonBase>
-    </>
-  );
-  const rowProps = {
-    ref: (handle: NodeHandle | null) => {
-      cardRef.current = handle;
-    },
-    role: "status",
-    label: item.title || item.description || "Toast",
-    onPointer,
-    onPointerEnter: props.onHoverIn,
-    onPointerLeave: props.onHoverOut,
-  };
-  // Tucked cards keep their content mounted (matching the reference deck's
-  // opacity transition) while only the peek strip of the card remains visible.
   return (
-    <Row {...rowProps} style={cardStyle}>
+    <Row
+      ref={(handle: NodeHandle | null) => {
+        cardRef.current = handle;
+      }}
+      onPointer={onPointer}
+      onPointerEnter={props.onHoverIn}
+      onPointerLeave={props.onHoverOut}
+      style={cardStyle}
+    >
       <Row
+        ignoreInput={() => props.tucked()}
         style={(): StyleSpec => ({
           direction: "horizontal",
           align: "start",
           gap: 10,
-          w: "fill",
+          grow: 1,
           minW: 0,
           opacity: props.tucked() ? 0 : 1,
           animate: reduce
@@ -303,13 +236,104 @@ function ToastCard(props: {
             : { duration: MotionTokens.duration.instant, easing: MotionTokens.ease.inOut, opacity: true },
         })}
       >
-        {inner}
+        <Row style={{ w: 20, h: 20, minW: 20, minH: 20, align: "center", justify: "center", shrink: 0 }}>
+          <UIArcIcon
+            name={semanticIcon(item)}
+            size={17}
+            accessHidden
+            style={() => ({ fg: semanticColor(item, t), shrink: 0 })}
+          />
+        </Row>
+        <Column style={{ grow: 1, minW: 0, gap: 2 }}>
+          {item.title ? (
+            <Text style={() => ({ fg: t.foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: false })}>
+              {item.title}
+            </Text>
+          ) : null}
+          {item.description ? (
+            <Text style={() => ({ fg: t.textSecondary, fontSize: TypeScale.sm, fontWeight: TypeScale.bodyWeight, noWrap: false })}>
+              {item.description}
+            </Text>
+          ) : null}
+        </Column>
+        <Show when={() => actionText() !== ""}>
+          <ButtonBase
+            ref={props.registerAction}
+            label={actionText}
+            style={(): StyleSpec => ({
+              direction: "horizontal",
+              align: "center",
+              justify: "center",
+              shrink: 0,
+              gap: 8,
+              h: 28,
+              minH: 28,
+              px: 12,
+              py: 0,
+              my: -4,
+              radius: 9999,
+              borderWidth: 1,
+              borderColor: t.border,
+              bg: t.surface,
+              fg: t.foreground,
+              fontSize: TypeScale.xs,
+              fontWeight: TypeScale.labelWeight,
+              cursor: "pointer",
+              hover: { bg: t.surfaceMuted, borderColor: t.borderStrong },
+              pressed: { bg: t.surfaceMuted, borderColor: t.borderStrong, scale: reduce ? 1 : 0.97 },
+              animate: reduce
+                ? { duration: -1, colors: true, pose: true, shadow: true }
+                : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
+            })}
+            onFocusChange={props.onFocusAction}
+            onClick={() => {
+              props.dismiss();
+              if (item.onAction) item.onAction();
+            }}
+          >
+            <Text style={{ noWrap: true }}>{actionText}</Text>
+          </ButtonBase>
+        </Show>
+        <ButtonBase
+          ref={props.registerClose}
+          label={props.closeLabel}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            justify: "center",
+            shrink: 0,
+            gap: 8,
+            w: 28,
+            h: 28,
+            minW: 28,
+            minH: 28,
+            p: 0,
+            my: -4,
+            radius: 9999,
+            borderWidth: 1,
+            borderColor: "#00000000",
+            bg: "#00000000",
+            fg: t.textMuted,
+            fontSize: TypeScale.xs,
+            fontWeight: TypeScale.labelWeight,
+            cursor: "pointer",
+            hover: { bg: t.surfaceMuted, fg: t.foreground },
+            pressed: { bg: t.surfaceMuted, fg: t.foreground, scale: reduce ? 1 : 0.97 },
+            animate: reduce
+              ? { duration: -1, colors: true, pose: true, shadow: true }
+              : { spring: { ...MotionTokens.spring.snappy }, colors: true, pose: true, shadow: true },
+          })}
+          onFocusChange={props.onFocusClose}
+          onClick={props.dismiss}
+        >
+          <UIArcIcon name="X" size={14} tone="inherit" accessHidden />
+        </ButtonBase>
       </Row>
     </Row>
   );
 }
 
-/** UIArc toast stack: reference raised deck cards with tucking, peek, hover expansion, actions and swipe dismiss. */
+/** UIArc toast stack: reference raised deck cards with tucking, peek, hover expansion, actions, F6/Escape dismissal and swipe close. */
 export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const ctrl = useValueControl<UIArcToastItem[]>({
@@ -319,89 +343,261 @@ export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
     normalize: asItems,
   });
   const hovered = signal(false);
-  const focused = signal(0);
   const expanded = signal(false);
+  const focusTick = signal(0);
+  const focusId = signal("");
+  const focusKeys = new Set<string>();
+  const controlRefs = new Map<string, { action: NodeHandle | null; close: NodeHandle | null }>();
   let graceTimer: TimerHandle = null;
   const clearGrace = () => {
     cancelTimer(graceTimer);
     graceTimer = null;
   };
-  const updateExpanded = (hold: boolean) => {
-    if (hold) {
-      clearGrace();
-      expanded.set(true);
-      return;
-    }
+  const focusWithin = () => {
+    focusTick.get();
+    return focusKeys.size > 0;
+  };
+  const hoverIn = () => {
+    hovered.set(true);
+    clearGrace();
+    expanded.set(true);
+  };
+  const hoverOut = () => {
+    hovered.set(false);
+    if (focusWithin()) return;
     if (expanded.get()) {
       clearGrace();
       graceTimer = scheduleTimer(() => {
         graceTimer = null;
-        if (!hovered.get() && focused.get() <= 0) expanded.set(false);
+        if (!hovered.get() && !focusWithin()) expanded.set(false);
       }, UIArcToastDeck.hoverGrace);
     }
   };
-  onCleanup(clearGrace);
   const items = () => asItems(ctrl.read());
-  const dismiss = (id: string) => {
-    ctrl.sync(items().filter((item) => item.id !== id));
-    if (props.onDismiss) props.onDismiss(id);
-  };
-  const label = () => strOf(props.label);
-  const closeLabel = (item: UIArcToastItem) => {
-    if (props.closeLabel !== undefined) return strOf(props.closeLabel);
-    return "Dismiss " + (item.title || item.id);
-  };
   const visibleCount = () => {
     const n = Number(props.visibleCount);
     return Number.isFinite(n) && n > 0 ? Math.min(3, Math.floor(n)) : 3;
   };
   const topPlacement = () => isTopPosition(props.position);
-  const deckItems = () => {
+  const ordered = () => {
     const list = items();
-    const out: Array<{ item: UIArcToastItem; depth: number }> = [];
-    for (let i = 0; i < list.length; i++) {
-      const depth = list.length - 1 - i;
-      if (depth < visibleCount()) out.push({ item: list[i], depth });
+    const vc = visibleCount();
+    const shown = list.slice(Math.max(0, list.length - vc));
+    return topPlacement() ? shown.slice().reverse() : shown;
+  };
+  const depthOf = (id: string) => {
+    const list = items();
+    const idx = list.findIndex((it) => it.id === id);
+    return idx < 0 ? 0 : list.length - 1 - idx;
+  };
+  const label = () => strOf(props.label);
+  const actionLabel = () => (props.actionLabel !== undefined ? strOf(props.actionLabel) : "");
+  const closeLabel = () => (props.closeLabel !== undefined ? strOf(props.closeLabel) : "Dismiss");
+
+  const focusTarget = (list: UIArcToastItem[]) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const item = list[i];
+      const refs = controlRefs.get(item.id);
+      if (!refs) continue;
+      const hasAction = Boolean(item.action || actionLabel());
+      const kind: "action" | "close" = hasAction && refs.action ? "action" : "close";
+      const target = hasAction ? refs.action || refs.close : refs.close;
+      if (target) return { item, kind, target };
     }
-    // Visual order: bottom placement puts the newest (depth 0) last; top
-    // placement puts the newest first so tipped cards tuck under it.
-    return out.sort((a, b) => (topPlacement() ? a.depth - b.depth : b.depth - a.depth));
+    return null;
   };
-  const onFocusDelta = (delta: number) => {
-    focused.update((n) => Math.max(0, n + delta));
-    updateExpanded(focused.get() > 0 || hovered.get());
+  const focusNewest = (list: UIArcToastItem[]) => {
+    const found = focusTarget(list);
+    if (!found) return;
+    // Reference ToastDeck focuses natively; FocusWithin expands the deck in
+    // the same frame, so commit the focus state synchronously with the focus
+    // request rather than waiting for onFocusChange delivery.
+    const key = found.item.id + ":" + found.kind;
+    if (!focusKeys.has(key)) {
+      focusKeys.add(key);
+      focusTick.update((n) => n + 1);
+    }
+    focusId.set(found.item.id);
+    clearGrace();
+    expanded.set(true);
+    found.target.focus({ preventScroll: true });
   };
-  const hoverIn = () => {
-    hovered.set(true);
-    updateExpanded(true);
+  const onF6 = () => {
+    if (focusWithin()) return;
+    focusNewest(items());
   };
-  const hoverOut = () => {
-    hovered.set(false);
-    updateExpanded(focused.get() > 0);
+
+  const clearItemFocus = (id: string) => {
+    let changed = false;
+    for (const key of Array.from(focusKeys)) {
+      if (key.startsWith(id + ":")) {
+        focusKeys.delete(key);
+        changed = true;
+      }
+    }
+    if (focusId.get() === id) {
+      focusId.set("");
+      changed = true;
+    }
+    if (changed) focusTick.update((n) => n + 1);
   };
+  const dismiss = (id: string) => {
+    const list = items();
+    const idx = list.findIndex((it) => it.id === id);
+    if (idx < 0) return;
+    const hadFocus =
+      focusId.get() === id || Array.from(focusKeys).some((k) => k.startsWith(id + ":"));
+    clearItemFocus(id);
+    const remaining = list.filter((it) => it.id !== id);
+    ctrl.sync(remaining);
+    if (props.onDismiss) props.onDismiss(id);
+    if (hadFocus) focusNewest(remaining);
+  };
+  const onFocusControl = (id: string, kind: "action" | "close") => (event: EventPayload) => {
+    const key = id + ":" + kind;
+    let changed = false;
+    if (event.value) {
+      if (!focusKeys.has(key)) {
+        focusKeys.add(key);
+        changed = true;
+      }
+      focusId.set(id);
+    } else if (focusKeys.delete(key)) {
+      changed = true;
+      if (focusId.get() === id && !Array.from(focusKeys).some((k) => k.startsWith(id + ":"))) {
+        focusId.set("");
+      }
+    }
+    if (changed) focusTick.update((n) => n + 1);
+    if (focusKeys.size > 0) {
+      clearGrace();
+      expanded.set(true);
+    } else if (!hovered.get()) {
+      expanded.set(false);
+    }
+  };
+  onCleanup(() => {
+    clearGrace();
+  });
+
   const style = mergeStyle(
-    (): StyleSpec => ({
-      direction: "vertical",
-      w: "fill",
-      minW: 0,
-      maxW: props.maxWidth || UIArcToastDeck.width,
-      gap: UIArcToastDeck.gap,
-    }),
+    (): StyleSpec => {
+      const top = topPlacement();
+      const placement: StyleSpec = {};
+      if (props.position === "bottom-left" || props.position === "top-left") {
+        placement.left = 16;
+      } else if (props.position === "bottom-center" || props.position === "top-center") {
+        placement.left = 0;
+        placement.right = 0;
+      } else {
+        placement.right = 16;
+      }
+      const listStyle =
+        typeof props.listStyle === "function" ? props.listStyle() : props.listStyle || {};
+      return {
+        direction: "vertical",
+        position: "absolute",
+        top: 16,
+        bottom: 16,
+        w: UIArcToastDeck.width,
+        maxW: { percent: 90 },
+        minW: 0,
+        gap: 0,
+        justify: top ? "start" : "end",
+        align: "stretch",
+        ...placement,
+        ...listStyle,
+      };
+    },
     props.style
   );
-  const listStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: expanded.get() ? UIArcToastDeck.gap : 0,
-      position: "relative",
-    }),
-    props.listStyle
-  );
+
+  const renderSlot = (item: UIArcToastItem) => {
+    const id = item.id;
+    const depth = () => depthOf(id);
+    const tucked = () => depth() > 0 && !expanded.get();
+    const labelText = () => item.title || item.description || "Toast";
+    const slotStyle = (): StyleSpec => {
+      const d = depth();
+      const top = topPlacement();
+      const vc = visibleCount();
+      const base: StyleSpec = {
+        w: "fill",
+        minW: 0,
+        shrink: 0,
+        position: "relative",
+        animate: reduce()
+          ? { duration: -1, opacity: true, position: true }
+          : {
+              spring: { ...MotionTokens.spring.smooth },
+              opacity: true,
+              position: true,
+              exitDuration: UIArcToastDeck.exitDuration,
+              exitEasing: "easeOut",
+            },
+        enter: { opacity: 0, y: top ? -16 : 16 },
+        exit: { opacity: 0 },
+      };
+      const z = Math.max(1, vc - d);
+      if (tucked()) {
+        return { ...base, zIndex: z, h: UIArcToastDeck.peek, minH: UIArcToastDeck.peek };
+      }
+      if (d === 0) return { ...base, zIndex: z };
+      return top
+        ? { ...base, zIndex: z, mt: UIArcToastDeck.gap }
+        : { ...base, zIndex: z, mb: UIArcToastDeck.gap };
+    };
+    const register = (kind: "action" | "close") => (handle: NodeHandle | null) => {
+      let refs = controlRefs.get(id);
+      if (!refs) {
+        refs = { action: null, close: null };
+        controlRefs.set(id, refs);
+      }
+      refs[kind] = handle;
+    };
+    return (
+      <Row
+        role="status"
+        label={labelText}
+        style={slotStyle}
+        onKeyDown={(event: EventPayload): boolean | void => {
+          const key = String(event.key || "").toLowerCase();
+          const mods = event.mods;
+          if (Array.isArray(mods) && mods.length > 0) return false;
+          if (typeof mods === "number" && mods !== 0) return false;
+          if (key === "escape") {
+            dismiss(id);
+            return true;
+          }
+          return false;
+        }}
+        onPointerEnter={hoverIn}
+        onPointerLeave={hoverOut}
+      >
+        <ToastCard
+          item={item}
+          t={t()}
+          reduce={reduce()}
+          actionLabel={actionLabel}
+          closeLabel={closeLabel}
+          dismiss={() => dismiss(id)}
+          tucked={tucked}
+          depth={depth}
+          topPlacement={topPlacement()}
+          registerAction={register("action")}
+          registerClose={register("close")}
+          onFocusAction={onFocusControl(id, "action")}
+          onFocusClose={onFocusControl(id, "close")}
+        />
+      </Row>
+    );
+  };
+
   return (
     <Box
-      role="region"
+      role={label() !== "" ? "region" : undefined}
       label={label}
+      passThrough
       style={style}
       disabled={props.disabled}
       hidden={props.hidden}
@@ -409,46 +605,14 @@ export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
       onPointerEnter={hoverIn}
       onPointerLeave={hoverOut}
     >
-      <Column style={listStyle}>
-        <For each={deckItems} key={(entry: { item: UIArcToastItem; depth: number }) => entry.item.id}>
-          {(entry: { item: UIArcToastItem; depth: number }) => {
-            const isTucked = () => entry.depth > 0 && !expanded.get();
-            return (
-              <Column
-                key={entry.item.id}
-                style={(): StyleSpec =>
-                  isTucked()
-                    ? {
-                        w: "fill",
-                        minW: 0,
-                        h: UIArcToastDeck.peek,
-                        minH: UIArcToastDeck.peek,
-                        shrink: 0,
-                        overflow: "clip",
-                        position: "relative",
-                      }
-                    : { w: "fill", minW: 0, shrink: 0, position: "relative" }
-                }
-              >
-                <ToastCard
-                  item={entry.item}
-                  dismiss={() => dismiss(entry.item.id)}
-                  t={t()}
-                  reduce={reduce()}
-                  actionLabel={props.actionLabel !== undefined ? strOf(props.actionLabel) : undefined}
-                  closeLabel={() => closeLabel(entry.item)}
-                  tucked={isTucked}
-                  depth={entry.depth}
-                  topPlacement={topPlacement()}
-                  onFocusCount={onFocusDelta}
-                  onHoverIn={hoverIn}
-                  onHoverOut={hoverOut}
-                />
-              </Column>
-            );
-          }}
-        </For>
-      </Column>
+      <Shortcut
+        keyName="F6"
+        onTrigger={onF6}
+        style={{ position: "absolute", w: 0, h: 0 }}
+      />
+      <For each={ordered} key={(item: UIArcToastItem) => item.id}>
+        {(item: UIArcToastItem) => renderSlot(item)}
+      </For>
     </Box>
   );
 }

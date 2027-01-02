@@ -816,9 +816,9 @@ func TestComponentLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("avatar: AL / loading") && tt.HasExactText("AL")
 		}, "avatar mount")
-		info, ok := tt.AccessByRole(ui.RoleGroup, "Ada Lovelace")
+		info, ok := tt.AccessByRole(ui.RoleImage, "Ada Lovelace")
 		if !ok {
-			t.Fatalf("avatar group missing; access=%v", tt.AccessAll())
+			t.Fatalf("avatar image missing; access=%v", tt.AccessAll())
 		}
 		before := galleryPixel(tt, int(info.Bounds.Center().X), int(info.Bounds.Center().Y))
 		if err := tt.Click("Load photo"); err != nil {

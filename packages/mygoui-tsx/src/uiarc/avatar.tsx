@@ -100,7 +100,7 @@ function AvatarCore(props: AvatarCoreProps): unknown {
   });
   return (
     <Box
-      role="group"
+      role="image"
       label={name}
       style={style}
       disabled={props.disabled}
@@ -111,7 +111,7 @@ function AvatarCore(props: AvatarCoreProps): unknown {
         <Show
           when={showImage}
           fallback={
-            <Text accessHidden style={initialsStyle}>
+            <Text style={initialsStyle}>
               {() => avatarInitials(name())}
             </Text>
           }
@@ -159,8 +159,7 @@ export function UIArcAvatarGroup(props: UIArcAvatarGroupProps): unknown {
   const visible = () => items().slice(0, maxVisible);
   const overflow = () => Math.max(0, items().length - maxVisible);
   const ringStyle = (): StyleSpec => ({
-    position: "relative",
-    left: -6,
+    ml: -6,
     radius: 9999,
     shrink: 0,
     borderWidth: 2,
@@ -177,10 +176,14 @@ export function UIArcAvatarGroup(props: UIArcAvatarGroupProps): unknown {
     }),
     props.style
   );
+  const groupLabel = () => {
+    const raw = strOf(props.label);
+    return raw === "" ? "Team members" : raw;
+  };
   return (
     <Row
       role="group"
-      label={props.label || (() => "Team members")}
+      label={groupLabel}
       style={rootStyle}
       hidden={props.hidden}
       key={props.key}
@@ -203,12 +206,13 @@ export function UIArcAvatarGroup(props: UIArcAvatarGroupProps): unknown {
           label={() => overflow() + " more"}
           style={(): StyleSpec => ({
             ...ringStyle(),
+            direction: "horizontal",
+            align: "center",
+            justify: "center",
             w: m.dim,
             h: m.dim,
             minW: m.dim,
             minH: m.dim,
-            align: "center",
-            justify: "center",
             bg: t().surfaceMuted,
             fg: t().textSecondary,
             fontSize: m.fontSize,

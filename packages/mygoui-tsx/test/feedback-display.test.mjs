@@ -120,10 +120,13 @@ function clickNode(node) {
   const desc = created("Text", (o) => o.props.text === "All good");
   assert.ok(desc);
   assert.equal(styleOf(desc).fontSize, 12);
+  assert.equal(styleOf(desc).lineHeight, undefined);
   assert.equal(styleOf(desc).fg, tk.textSecondary);
   const icon = created("Icon");
   assert.ok(icon);
   assert.equal(styleOf(icon).w, 18);
+  assert.equal(styleOf(icon).alignSelf, "start");
+  assert.equal(styleOf(icon).mt, 1);
   assert.equal(styleOf(icon).fg, tk.success);
   const dismiss = created("ButtonBase", (o) => o.props.label === "Dismiss");
   assert.ok(dismiss);
@@ -147,9 +150,14 @@ function clickNode(node) {
   assert.equal(s.bg, mixOklab(tk.surface, tk.info, 0.06));
   assert.equal(s.borderColor, mixOklab(tk.surface, tk.info, 0.22));
   assert.equal(s.fg, tk.foreground);
+  const desc = created("Text", (o) => o.props.text === "Inline note.");
+  assert.ok(desc);
+  assert.equal(styleOf(desc).lineHeight, undefined);
   const icon = created("Icon");
   assert.equal(styleOf(icon).fg, tk.info);
   assert.equal(styleOf(icon).w, 18);
+  assert.equal(styleOf(icon).alignSelf, "start");
+  assert.equal(styleOf(icon).mt, 1);
   assert.equal(
     allCreated("Box").some((b) => styleOf(b).w === 3),
     false,
@@ -157,39 +165,35 @@ function clickNode(node) {
   );
 }
 
-// Banner: radius0 p10/16, SurfaceMuted + bottom border; Inverted has no divider.
+// Banner: intrinsic-width Row r0 p10/16 gap12 wrap with bottom rule; Inverted clears it.
 {
   reset();
   __mountComponent(() => UIArcBanner({ tone: "warning", title: "Read only", dismissible: true }));
-  const root = created("Column", (o) => o.props.role === "status");
+  const root = created("Row", (o) => o.props.role === "status");
   assert.ok(root);
   const s = styleOf(root);
+  assert.equal(s.direction, "horizontal");
+  assert.equal(s.align, "center");
+  assert.equal(s.gap, 12);
+  assert.equal(s.px, 16);
+  assert.equal(s.py, 10);
+  assert.equal(s.wrap, true);
+  assert.equal(s.w, undefined, "banner keeps its natural width");
   assert.equal(s.radius, 0);
   assert.equal(s.borderWidth, 0);
+  assert.equal(s.borderBottomWidth, 1);
+  assert.equal(s.borderColor, tk.border);
   assert.equal(s.bg, tk.surfaceMuted);
-  const content = allCreated("Row").find((r) => {
-    const rs = styleOf(r);
-    return rs.px === 16 && rs.py === 10 && rs.gap === 12;
-  });
-  assert.ok(content, "banner content row p10/16");
-  const divider = allCreated("Box").find((b) => {
-    const bs = styleOf(b);
-    return bs.h === 1 && bs.bg === tk.border;
-  });
-  assert.ok(divider, "banner bottom border divider");
 
   reset();
   __mountComponent(() => UIArcBanner({ tone: "info", inverted: true, title: "Maintenance" }));
-  const inv = created("Column", (o) => o.props.role === "status");
+  const inv = created("Row", (o) => o.props.role === "status");
   assert.ok(inv);
   const is = styleOf(inv);
   assert.equal(is.bg, tk.foreground);
   assert.equal(is.fg, tk.background);
-  assert.equal(
-    allCreated("Box").some((b) => styleOf(b).h === 1 && styleOf(b).bg === tk.border),
-    false,
-    "inverted banner has no bottom border"
-  );
+  assert.equal(is.borderBottomWidth, 0, "inverted banner clears the bottom rule");
+  assert.equal(is.borderColor, tk.border);
 }
 
 // EmptyState: no outer card, p28 gap14, 48 r16 SurfaceMuted icon box, Inbox default.
@@ -457,7 +461,7 @@ function clickNode(node) {
     __mountComponent(() =>
       UIArcAvatar({ name: "Ada Lovelace", size, presence: "online" })
     );
-    const root = created("Box", (o) => o.props.role === "group" && o.props.label === "Ada Lovelace");
+    const root = created("Box", (o) => o.props.role === "image" && o.props.label === "Ada Lovelace");
     assert.ok(root, "avatar root " + size);
     const s = styleOf(root);
     assert.equal(s.w, dim);
@@ -470,6 +474,7 @@ function clickNode(node) {
     assert.equal(styleOf(inner).borderWidth, 1);
     const initials = created("Text", (o) => o.props.text === "AL");
     assert.ok(initials);
+    assert.equal(initials.props.accessHidden, undefined, "initials are exposed to accessibility");
     assert.equal(styleOf(initials).fontSize, font);
     assert.equal(styleOf(initials).fontWeight, 500);
     assert.equal(styleOf(initials).fg, tk.foreground);
@@ -484,6 +489,22 @@ function clickNode(node) {
     assert.equal(ds.bg, tk.success);
     assert.equal(ds.borderColor, tk.surface);
   }
+}
+
+// Avatar initials follow reference first/last-word rule (single word uses one letter).
+{
+  reset();
+  __mountComponent(() => UIArcAvatar({ name: "Nathan" }));
+  assert.ok(created("Text", (o) => o.props.text === "N"));
+  assert.equal(created("Text", (o) => o.props.text === "NA"), undefined);
+
+  reset();
+  __mountComponent(() => UIArcAvatar({ name: "  émilie du Châtelet " }));
+  assert.ok(created("Text", (o) => o.props.text === "ÉC"));
+
+  reset();
+  __mountComponent(() => UIArcAvatar({ name: "  42" }));
+  assert.ok(created("Text", (o) => o.props.text === "4"));
 }
 
 // AvatarGroup: overlap ring, max overflow +N chip with label "N more".
@@ -506,9 +527,9 @@ function clickNode(node) {
   assert.ok(root);
   assert.equal(root.props.label, "Maintainers");
   assert.equal(styleOf(root).pl, 6);
-  const avatarRoots = allCreated("Box", (o) => o.props.role === "group");
+  const avatarRoots = allCreated("Box", (o) => o.props.role === "image");
   assert.equal(avatarRoots.length, 3);
-  const wrapper = allCreated("Box").find((b) => styleOf(b).left === -6);
+  const wrapper = allCreated("Box").find((b) => styleOf(b).ml === -6);
   assert.ok(wrapper);
   const ws = styleOf(wrapper);
   assert.equal(ws.borderWidth, 2);
@@ -518,6 +539,14 @@ function clickNode(node) {
   assert.ok(more);
   assert.equal(styleOf(more).w, 36);
   assert.ok(created("Text", (o) => o.props.text === "+2"));
+
+  reset();
+  __mountComponent(() =>
+    UIArcAvatarGroup({ items: [{ name: "Nathan" }, { name: "Daniel" }] })
+  );
+  const defaultGroup = created("Row", (o) => o.props.role === "group");
+  assert.ok(defaultGroup);
+  assert.equal(defaultGroup.props.label, "Team members");
 }
 
 // BadgeAnchor: dot 10/-4/2px Surface, count 18 pill with contrast ink, placements/hideZero.
