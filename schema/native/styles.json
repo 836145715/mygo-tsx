@@ -608,6 +608,30 @@
       }
     },
     {
+      "key": "colorEffect", "category": "motion", "scopes": ["style"],
+      "valueKind": "colorEffectSpec", "tsType": "ColorEffectSpec",
+      "validation": "whitelisted ColorEffect glyph effect { kind: \"shimmer\", base?, highlight?, duration?, repeat?, phase?, active?, inactiveColor?, reducedColor? }; top-level only", "mode": "motion",
+      "adapterEncoder": "parseColorEffectSpec",
+      "description": "Built-in whitelisted ColorEffect glyph sweep (Element.Effect + ui/shader ColorEffect) with a native linear phase loop; kind \"shimmer\" mirrors the reference text shimmer without custom shader trust.",
+      "tests": {
+        "valid": [
+          {"value": {"kind": "shimmer"}},
+          {"value": {"kind": "shimmer", "base": "#ff0000", "highlight": "#00ff00", "duration": 2200, "repeat": "forever", "phase": 0.5, "active": true}},
+          {"value": {"kind": "shimmer", "base": "textMuted", "highlight": "text", "duration": 500, "repeat": 2, "active": false, "inactiveColor": "fg", "reducedColor": "muted"}}
+        ],
+        "invalid": [
+          {"value": {"kind": "kage"}, "errorContains": "unknown colorEffect kind"},
+          {"value": {"kind": "shimmer", "shader": "package main"}, "errorContains": "unknown colorEffect option"},
+          {"value": {"kind": "shimmer", "duration": 0}, "errorContains": "duration must be a positive"},
+          {"value": {"kind": "shimmer", "phase": 1.5}, "errorContains": "phase expects a number within 0 and 1"},
+          {"value": {"kind": "shimmer", "repeat": "always"}, "errorContains": "repeat expects"},
+          {"value": {"kind": "shimmer", "base": "not-a-color"}, "errorContains": "unknown color token"},
+          {"value": {"kind": "shimmer", "active": "yes"}, "errorContains": "active: expected boolean"},
+          {"value": "shimmer", "errorContains": "colorEffect expects an object"}
+        ]
+      }
+    },
+    {
       "key": "overflow", "category": "layout", "scopes": ["style", "constant"],
       "valueKind": "overflow", "tsType": "OverflowValue", "constantTsType": "OverflowValue",
       "validation": "visible|clip|scroll|scrollX|scroll-x|scrollBoth|scroll-both|clipX|clip-x|clipY|clip-y", "mode": "custom",

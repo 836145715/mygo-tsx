@@ -708,6 +708,7 @@ var coreDeclarationOnlyTypes = []string{
 	"CanvasProps",
 	"CheckboxBaseProps",
 	"CheckboxProps",
+	"ColorEffectSpec",
 	"ColorKeyframeStopSpec",
 	"ColorKeyframeTrackSpec",
 	"ColorToken",

@@ -53,9 +53,10 @@ var styleMetaKeys = map[string]bool{
 
 // styleMotionKeys lists transition/match keys from the style schema.
 var styleMotionKeys = map[string]bool{
-	"animate":   true,
-	"keyframes": true,
-	"matchId":   true,
+	"animate":     true,
+	"colorEffect": true,
+	"keyframes":   true,
+	"matchId":     true,
 }
 
 // styleMotionKind maps a motion key to its schema valueKind.
@@ -63,6 +64,8 @@ func styleMotionKind(key string) string {
 	switch key {
 	case "keyframes":
 		return "keyframeSpec"
+	case "colorEffect":
+		return "colorEffectSpec"
 	case "animate":
 		return "animationSpec"
 	case "matchId":

@@ -2033,6 +2033,58 @@ function reset() {
   assert.deepEqual(lastOffer, { formats: ["text/plain"], operations: ["copy"], suggested: "copy", files: [] });
 }
 
+// colorEffect shorthand merges into the style bundle like keyframes; dynamic
+// active/style getters intern a new style with or without the effect intent
+// and never install JS frame callbacks.
+{
+  reset();
+  const active = signal(true);
+  function App() {
+    return Column({
+      children: [
+        Box({
+          label: "color-effected",
+          colorEffect: { kind: "shimmer", base: "#ff0000", highlight: "#00ff00", duration: 900 },
+          style: { w: 60, h: 60 },
+        }),
+        Box({
+          label: "dynamic-color-effect",
+          style: () => ({ w: 44, colorEffect: active.get() ? { kind: "shimmer", duration: 600 } : undefined }),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const stylesRegistered = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  const shorthand = creates.find((o) => o.props.label === "color-effected");
+  assert.ok(shorthand);
+  assert.equal(shorthand.props.colorEffect, undefined);
+  const shorthandStyle = stylesRegistered.find((s) => s.w === 60 && s.colorEffect);
+  assert.ok(shorthandStyle, "colorEffect shorthand merge missing from style spec");
+  assert.equal(shorthandStyle.colorEffect.kind, "shimmer");
+  assert.equal(shorthandStyle.colorEffect.base, "#ff0000");
+  assert.equal(shorthandStyle.colorEffect.highlight, "#00ff00");
+  assert.equal(shorthandStyle.colorEffect.duration, 900);
+
+  const dyn = creates.find((o) => o.props.label === "dynamic-color-effect");
+  assert.ok(dyn);
+  const dynStyleId = dyn.props.style;
+  const dynStyle = stylesRegistered.find((s) => s.w === 44 && s.colorEffect);
+  assert.ok(dynStyle && dynStyle.colorEffect.kind === "shimmer");
+  ops.length = 0;
+  active.set(false);
+  __flushForTests();
+  const setProp = ops.find((o) => o.op === "setProp" && o.key === "style" && o.id === dyn.id);
+  assert.ok(setProp && setProp.value !== dynStyleId, "colorEffect active toggle did not set a new style handle");
+  const newStyleReg = ops.find((o) => o.op === "registerStyles");
+  assert.ok(newStyleReg);
+  const newStyle = Object.values(newStyleReg.styles)[0];
+  assert.equal(newStyle.w, 44);
+  assert.equal(newStyle.colorEffect, undefined);
+  assert.equal(ops.some((o) => o.op === "addEvent" && o.event === "frame"), false);
+}
+
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so
 // their mounted tree cannot observe/interfere with base reactive assertions.
 runHmrTests();

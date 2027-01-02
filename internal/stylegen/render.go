@@ -17,6 +17,7 @@ var styleHelperTypes = []string{
 	"AlignValue",
 	"AnimationSpec",
 	"AttachSpec",
+	"ColorEffectSpec",
 	"ColorToken",
 	"CornersValue",
 	"EdgesSpec",

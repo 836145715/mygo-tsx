@@ -807,6 +807,34 @@ export interface ContentTransitionSpec {
   animation?: AnimationSpec;
 }
 
+/**
+ * Whitelisted native ColorEffect glyph effect (MyGo Element.Effect +
+ * ui/shader ColorEffect). kind "shimmer" sweeps base/highlight colors across
+ * glyphs with a native linear phase loop (no JS frame callbacks, no custom
+ * Kage trust required). Without motion the effect is removed and the static
+ * inactiveColor/reducedColor fallback applies.
+ */
+export interface ColorEffectSpec {
+  /** Whitelisted built-in effect; only "shimmer" is supported. */
+  kind: "shimmer";
+  /** Base glyph color token or hex (token defaults to the active theme's TextMuted). */
+  base?: ColorToken;
+  /** Highlight sweep color token or hex (token defaults to the active theme's Text). */
+  highlight?: ColorToken;
+  /** Phase loop duration in milliseconds (positive, default 1800). */
+  duration?: number;
+  /** Repeat count after the first play; "forever" (default) loops until unmounted. */
+  repeat?: number | "forever";
+  /** Phase offset 0..1 added to the native loop progress (default 0). */
+  phase?: number;
+  /** false removes the effect and restores the static inactiveColor fallback (default true). */
+  active?: boolean;
+  /** Static text color while active is false (default "fg", the theme foreground). */
+  inactiveColor?: ColorToken;
+  /** Static text color while ReduceMotion is requested (default "muted"). */
+  reducedColor?: ColorToken;
+}
+
 /** Native draggable element configuration (MyGo Element.Draggable). */
 export interface DraggableSpec {
   /** Drag axis: "both" (default), "horizontal"/"x" or "vertical"/"y". */
