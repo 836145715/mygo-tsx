@@ -54,6 +54,7 @@
     "animate",
     "matchId",
     "keyframes",
+    "colorEffect",
     "key",
     "children",
     "contentTransition",
@@ -165,6 +166,17 @@
       "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
       "binding": "merged into style bundle by core before interning",
       "mygoAPI": "adapter parseKeyframeSpec -> ui.Keyframes + LiveOpacity/LivePose",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "colorEffect",
+      "ts": "ColorEffectSpec",
+      "doc": "Shorthand for style.colorEffect (built-in whitelisted ColorEffect glyph sweep with a native phase loop; merged into the style bundle).",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "adapter parseColorEffectSpec -> Element.Effect + built-in text shimmer ColorEffect + ui.Keyframes phase loop",
       "validation": "hostBinding",
       "go": false
     },

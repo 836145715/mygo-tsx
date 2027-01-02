@@ -6,6 +6,7 @@ import type {
   AlignValue,
   AnimationSpec,
   AttachSpec,
+  ColorEffectSpec,
   ColorToken,
   CornersValue,
   EdgesSpec,
@@ -304,6 +305,8 @@ export interface StyleSpec {
   focusRing?: FocusRingSpec;
   /** Declarative keyframe loop animated natively via ui.Keyframes + LiveOpacity/LivePose (set repeat: "forever" for continuous loops). */
   keyframes?: KeyframeSpec;
+  /** Built-in whitelisted ColorEffect glyph sweep (Element.Effect + ui/shader ColorEffect) with a native linear phase loop; kind "shimmer" mirrors the reference text shimmer without custom shader trust. */
+  colorEffect?: ColorEffectSpec;
   overflow?: OverflowValue;
   noWrap?: boolean;
   /** Italic text (mapped to MyGo s.Italic). */

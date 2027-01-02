@@ -32,7 +32,7 @@ import {
 } from "../bridge-ops";
 import { CONTROLLED_KEYS, HostNode } from "./entries";
 
-const ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId", "keyframes"];
+const ANIM_PROP_KEYS = ["enter", "exit", "animate", "matchId", "keyframes", "colorEffect"];
 const EMPTY_CONTROLLED: Array<[string, () => any]> = [];
 
 export type DynamicProp = [string, () => any, Set<SignalImpl<any>> | undefined];
@@ -97,7 +97,7 @@ export function prepareHostProps(props: Record<string, any>): PreparedHostProps 
     if (key === "children") continue;
     // Refs are host-tree bindings (mount/dispose), never serialized props.
     if (key === "ref") continue;
-    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId" || key === "keyframes") continue;
+    if (key === "enter" || key === "exit" || key === "animate" || key === "matchId" || key === "keyframes" || key === "colorEffect") continue;
     let val = props[key];
     if (
       key !== "style" &&

@@ -142,7 +142,7 @@ var (
 		"animationSpec": true, "matchId": true, "rejected": true,
 		"corners": true, "gradientSpec": true, "focusRing": true, "keyframeSpec": true,
 		"sizeSpec": true, "insetSpec": true, "edgesSpec": true, "pointSpec": true, "attachSpec": true,
-		"styleSpec": true,
+		"colorEffectSpec": true, "styleSpec": true,
 	}
 	allowedScopes = map[string]bool{"style": true, "constant": true}
 )

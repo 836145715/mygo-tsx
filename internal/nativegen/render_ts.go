@@ -81,7 +81,7 @@ func RenderPropsTS(b *Bundle) ([]byte, error) {
 	out.WriteString("// Base CommonProps fields; event/ARIA members come from NativeEventProps and\n")
 	out.WriteString("// AriaProps. Component-specific prop interfaces stay hand-written in\n")
 	out.WriteString("// packages/core/index.d.ts.\n")
-	out.WriteString("import type { AnimationSpec, ConstantStyleSpec, ContentTransitionSpec, DraggableSpec, HighlightTextSpec, KeyframeSpec, Reactive, Ref, StyleSpec } from \"../index\";\n")
+	out.WriteString("import type { AnimationSpec, ColorEffectSpec, ConstantStyleSpec, ContentTransitionSpec, DraggableSpec, HighlightTextSpec, KeyframeSpec, Reactive, Ref, StyleSpec } from \"../index\";\n")
 	out.WriteString("import type { AriaProps } from \"./aria.generated\";\n")
 	out.WriteString("import type { NativeEventProps } from \"./events.generated\";\n\n")
 	out.WriteString("export interface CommonProps extends NativeEventProps, AriaProps {\n")
