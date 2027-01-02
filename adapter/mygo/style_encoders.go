@@ -173,6 +173,8 @@ func encodeStyleDirection(key string, v any) (s.Attr, error) {
 		return s.Direction(s.Horizontal), nil
 	case "vertical", "column":
 		return s.Direction(s.Vertical), nil
+	case "stacked":
+		return s.Direction(s.Stacked), nil
 	default:
 		return s.Attr{}, fmt.Errorf("%s: unknown value %q", key, str)
 	}

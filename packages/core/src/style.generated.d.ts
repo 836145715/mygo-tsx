@@ -175,7 +175,7 @@ export interface ConstantStyleSpec {
   borderColorToken?: ColorToken;
   /** Placeholder text color for native inputs. */
   placeholderColor?: ColorToken;
-  direction?: "horizontal" | "vertical" | "row" | "column";
+  direction?: "horizontal" | "vertical" | "row" | "column" | "stacked";
   align?: AlignValue;
   justify?: AlignValue;
 }
@@ -341,7 +341,7 @@ export interface StyleSpec {
   borderColorToken?: ColorToken;
   /** Placeholder text color for native inputs. */
   placeholderColor?: ColorToken;
-  direction?: "horizontal" | "vertical" | "row" | "column";
+  direction?: "horizontal" | "vertical" | "row" | "column" | "stacked";
   align?: AlignValue;
   justify?: AlignValue;
   /** Declarative transition intent (mapped to ui.Animate(&ui.Transition{...})); interpolation runs natively, never in JS rAF. */
