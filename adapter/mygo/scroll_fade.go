@@ -306,26 +306,37 @@ func scrollFadeLayers(d scrollFadeDepths, m adapterScrollMetrics) []ui.Mask {
 }
 
 func scrollFadeStops(lead, trail, span float32) []ui.GradientStop {
+	// Match the reference ScrollFade profile: smoothstep(0..1) over the fade
+	// depth (9 sampled stops) instead of a linear ramp.
 	black := s.RGB(0, 0, 0)
-	clear := s.Transparent
-	stops := make([]ui.GradientStop, 0, 4)
+	smooth := func(q float32) float32 { return q * q * (3 - 2*q) }
+	stops := make([]ui.GradientStop, 0, 18)
+	leadFrac, trailFrac := float32(0), float32(0)
 	if lead > 0 && span > 0 {
-		at := lead / span
-		if at > 1 {
-			at = 1
+		leadFrac = lead / span
+		if leadFrac > 1 {
+			leadFrac = 1
 		}
-		stops = append(stops, ui.GradientStop{Color: clear, At: 0}, ui.GradientStop{Color: black, At: at})
+		for i := 0; i <= 8; i++ {
+			q := float32(i) / 8
+			stops = append(stops, ui.GradientStop{Color: black.Alpha(smooth(q)), At: q * leadFrac})
+		}
 	} else {
 		stops = append(stops, ui.GradientStop{Color: black, At: 0})
 	}
 	if trail > 0 && span > 0 {
-		at := 1 - trail/span
-		if at < 0 {
-			at = 0
+		trailFrac = trail / span
+		if trailFrac > 1 {
+			trailFrac = 1
 		}
-		stops = append(stops, ui.GradientStop{Color: black, At: at}, ui.GradientStop{Color: clear, At: 1})
+		for i := 8; i >= 0; i-- {
+			q := float32(i) / 8
+			stops = append(stops, ui.GradientStop{Color: black.Alpha(smooth(q)), At: 1 - q*trailFrac})
+		}
 	} else {
 		stops = append(stops, ui.GradientStop{Color: black, At: 1})
 	}
+	_ = leadFrac
+	_ = trailFrac
 	return stops
 }

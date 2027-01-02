@@ -95,6 +95,11 @@ export function UIArcProgressCircle(props: UIArcProgressCircleProps): unknown {
     }
     return out;
   };
+  const range = () => {
+    const v = value();
+    const safe = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+    return { min: 0, max: 1, now: safe };
+  };
   const label = () => strOf(props.label);
   const style = mergeStyle(
     (): StyleSpec => ({
@@ -116,6 +121,7 @@ export function UIArcProgressCircle(props: UIArcProgressCircleProps): unknown {
       orientation="horizontal"
       style={style}
       layers={layers}
+      range={range}
       motion={
         reduce()
           ? undefined

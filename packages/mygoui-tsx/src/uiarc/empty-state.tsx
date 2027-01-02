@@ -25,13 +25,13 @@ export function UIArcEmptyState(props: UIArcEmptyStateProps = {}): unknown {
   const description = () => strOf(props.description);
   const style = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       shrink: 0,
       align: "center",
       justify: "center",
       p: 28,
       gap: 14,
+      textAlign: "center",
     }),
     props.style
   );
@@ -65,7 +65,7 @@ export function UIArcEmptyState(props: UIArcEmptyStateProps = {}): unknown {
           <UIArcIcon svg={FEEDBACK_DISPLAY_ICONS.Inbox} size={20} tone="secondary" accessHidden />
         )}
       </Box>
-      <Column style={{ gap: 4, minW: 0, maxW: 288, align: "center" }}>
+      <Column style={{ gap: 4, minW: 0, maxW: 288 }}>
         <Text
           style={(): StyleSpec => ({
             fg: t().foreground,
@@ -81,7 +81,6 @@ export function UIArcEmptyState(props: UIArcEmptyStateProps = {}): unknown {
             style={(): StyleSpec => ({
               fg: t().textSecondary,
               fontSize: TypeScale.sm,
-              lineHeight: 1.4,
               noWrap: false,
             })}
           >

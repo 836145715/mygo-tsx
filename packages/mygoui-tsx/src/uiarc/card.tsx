@@ -49,7 +49,6 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
       }
       return {
         direction: "vertical",
-        w: "fill",
         minW: 0,
         p: 20,
         gap: 16,
@@ -74,17 +73,14 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
   );
   const headerStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       direction: "vertical",
-      align: "start",
       gap: 4,
     }),
     props.headerStyle
   );
   const headingStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       direction: "horizontal",
       align: "center",
@@ -97,7 +93,7 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
       <Show when={() => title() !== "" || description() !== "" || props.header !== undefined}>
         <Column style={headerStyle}>
           <Show when={() => title() !== "" || props.header !== undefined}>
-            <Row style={headingStyle}>
+            <Row role="group" label={props.label || props.title} style={headingStyle}>
               <Show when={() => title() !== ""}>
                 <Text
                   style={(): StyleSpec => ({
@@ -169,8 +165,6 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
   }
   return (
     <Column
-      role="group"
-      label={props.label || props.title}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}

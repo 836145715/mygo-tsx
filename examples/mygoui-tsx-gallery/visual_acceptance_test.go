@@ -11389,6 +11389,13 @@ func (h *acceptHarness) deepSkeletonAndLoading(theme string, dark bool) []deepCa
 			tt.MoveTo(center)
 			tt.Frame()
 			tt.ClickAt(center)
+			// Reference Go switch state flips synchronously in the click; our
+			// non-text change event is async, so wait until the loading overlay
+			// mounts before sampling the motion frames.
+			deepWait(t, tt, ins, func() bool {
+				_, ok := tt.AccessByRole(ui.RoleStatus, "Syncing records")
+				return ok
+			}, "loading overlay enter mounted")
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)
 	}
@@ -11401,6 +11408,12 @@ func (h *acceptHarness) deepSkeletonAndLoading(theme string, dark bool) []deepCa
 			tt.MoveTo(center)
 			tt.Frame()
 			tt.ClickAt(center)
+			// Same async switch change as enter: wait until the JS loading signal
+			// clears (content no longer IgnoreInput and overlay leaves access), matching
+			// the reference synchronous click before sampling the exit fade.
+			deepWait(t, tt, ins, func() bool {
+				return len(tt.AccessAll()) == 4
+			}, "loading overlay exit started")
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)
 	}
@@ -11549,7 +11562,12 @@ func (h *acceptHarness) deepCodeBlockAndSnippet(theme string, dark bool) []deepC
 	run("snippet-copied", "snippet-copied", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		btn := deepDispButtonByName(t, tt, "Copy command")
 		deepClickInfo(t, tt, btn, "snippet Copy command")
-		deepWait(t, tt, ins, func() bool { return tt.Clipboard() == "go run ./cmd/gallery" }, "snippet copied clipboard")
+		// The reference CopyButton applies its confirmation synchronously in the
+		// clipboard callback; our writeText Promise resolves in a microtask, so
+		// wait for the visible Copied confirmation before settling.
+		deepWait(t, tt, ins, func() bool {
+			return tt.Clipboard() == "go run ./cmd/gallery" && deepHasText(tt, "Copied")
+		}, "snippet copied clipboard")
 	})
 	run("code-only", "code-only", nil)
 	run("code-only", "code-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
@@ -12364,11 +12382,16 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "single"}, {"default", "row-tight"}, {"default", "row-roomy"},
 				{"short", "width-240"}, {"default", "thick"}, {"default", "vertical"},
 			},
+			// Reference UsageMeter compares WarnAt/DangerAt (75/90) against the
+			// 0..1 value fraction, so at 82/100 neither threshold nor tooltip text
+			// triggers and reference meter-warn-hover is byte-identical to
+			// meter-warn/default. Keep the hover frame and ARIA comparison but do
+			// not require a visual distinctness gate that the reference cannot meet.
 			"progress-and-meter": {
 				{"default", "progress-zero"}, {"progress-zero", "progress-half"}, {"progress-half", "progress-complete"},
 				{"default", "indeterminate"}, {"meter-zero", "meter-normal"}, {"meter-normal", "meter-warn"},
 				{"meter-warn", "meter-danger"}, {"meter-danger", "meter-over"}, {"default", "slider-hover"},
-				{"default", "slider-pressed"}, {"default", "slider-focus"}, {"meter-warn", "meter-warn-hover"},
+				{"default", "slider-pressed"}, {"default", "slider-focus"},
 			},
 			"progress-circle-and-spinner": {
 				{"default", "circles-only"}, {"default", "spinners-only"}, {"circle-zero", "circle-half"},

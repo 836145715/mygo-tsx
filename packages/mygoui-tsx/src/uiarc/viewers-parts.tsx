@@ -1,12 +1,11 @@
 // Internal shared pieces for UIArc content viewers (CodeBlock, Snippet,
 // JSONViewer, MarkdownView, DiffViewer, LogViewer). Not re-exported.
 
-import { ButtonBase, Input, Row, Show, Text, effect, host, onCleanup, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Input, Row, Show, Text, effect, host, onCleanup, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessCopyButton, type HeadlessCopyButtonState } from "../headless/controls/index";
 import { HeadlessToast } from "../headless/overlays/index";
 import { useStringControl, useValueControl } from "../headless/hooks";
-import { strOf } from "../shared/reactive";
 import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, Palette, TypeScale, alpha, type Tokens } from "../theme";
@@ -78,13 +77,14 @@ export function viewerInputMotion(reduceMotion: boolean): StyleSpec["animate"] {
 
 /** Reference Snappy spring (260ms, bounce 0) with pose/color/shadow channels. */
 export function viewerSnappyMotion(reduceMotion: boolean): StyleSpec["animate"] {
-  if (reduceMotion) return { duration: 0, colors: true, pose: true, opacity: true, shadow: true };
+  if (reduceMotion) return { duration: 0, colors: true, pose: true, opacity: true, shadow: true, width: true };
   return {
     spring: { ...MotionTokens.spring.snappy },
     colors: true,
     pose: true,
     opacity: true,
     shadow: true,
+    width: true,
   };
 }
 
@@ -310,7 +310,11 @@ export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
         const tk = t();
         const red = reduce();
         if (isIcon) {
-          return { ...viewerIconButtonStyle(tk, red, size, radius), fg: tk.textSecondary };
+          return {
+            ...viewerIconButtonStyle(tk, red, size, radius),
+            fg: tk.textSecondary,
+            pressed: { bg: tk.surfaceMuted, fg: tk.foreground, scale: red ? 1 : 0.95 },
+          };
         }
         return {
           direction: "horizontal",
@@ -333,7 +337,7 @@ export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
           cursor: "pointer",
           alignSelf: "center",
           hover: { bg: tk.surfaceMuted, borderColor: tk.borderStrong, shadow: tk.shadows.resting },
-          pressed: { bg: tk.surfaceMuted, borderColor: tk.borderStrong },
+          pressed: { bg: tk.surfaceMuted, borderColor: tk.borderStrong, scale: red ? 1 : 0.97 },
           animate: viewerSnappyMotion(red),
         };
       },
@@ -377,14 +381,14 @@ export function ViewerCopyButton(props: ViewerCopyButtonProps): unknown {
         key={props.key}
       />
       {props.notifyToast ? (
-        <HeadlessToast
-          open={toastOpen}
-          title="Copied"
-          description={() => (strOf(props.label) || "Copied") + " copied to clipboard"}
-          type="success"
-          timeout={2000}
-          onOpenChange={(open: boolean) => toastOpen.set(open)}
-        />
+        <Box passThrough style={{ position: "absolute", w: 0, h: 0, minW: 0, minH: 0 }}>
+          <HeadlessToast
+            open={toastOpen}
+            title="Copied"
+            type=""
+            onOpenChange={(open: boolean) => toastOpen.set(open)}
+          />
+        </Box>
       ) : null}
     </>
   );

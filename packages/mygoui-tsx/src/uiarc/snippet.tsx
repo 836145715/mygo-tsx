@@ -77,13 +77,13 @@ export function UIArcSnippet(props: UIArcSnippetProps = {}): unknown {
               fontSize: 13,
               shrink: 0,
               noWrap: true,
+              unselectable: true,
             })}
           >
             {() => prefix()}
           </Text>
         </Show>
         <RichText
-          label={copyLabel}
           runs={(): RichTextRun[] => [
             {
               key: "command",
@@ -91,16 +91,15 @@ export function UIArcSnippet(props: UIArcSnippetProps = {}): unknown {
               color: t().foreground,
               fontFamily: "monospace",
               fontSize: 13,
-              lineHeight: 1.4,
             },
           ]}
           style={(): StyleSpec => ({
             fg: t().foreground,
             fontFamily: "monospace",
             fontSize: 13,
-            noWrap: true,
-            grow: 1,
+            singleLine: true,
             minW: 0,
+            selectable: true,
           })}
         />
       </Row>

@@ -4825,7 +4825,18 @@ export interface UIArcAvatarGroupProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
-export interface UIArcMeterProps extends HeadlessMeterProps {}
+export interface UIArcMeterProps extends HeadlessMeterProps {
+  /** Optional unit rendered after the current/max reading (e.g. "GB"). */
+  unit?: Reactive<string>;
+  /** Overrides the reading text when set. */
+  valueLabel?: Reactive<string>;
+  /** Threshold display label used by the hover tooltip. */
+  nearLimitLabel?: Reactive<string>;
+  overLimitLabel?: Reactive<string>;
+  /** Fraction thresholds where the meter turns warning/danger (defaults .80/.95). */
+  warnAt?: number;
+  dangerAt?: number;
+}
 export interface UIArcProgressProps extends HeadlessProgressProps {
   showValue?: boolean;
 }
@@ -6059,18 +6070,23 @@ export interface UIArcSnippetProps {
 }
 export function UIArcSnippet(props?: UIArcSnippetProps): unknown;
 
+export interface TimelineEntry {
+  id?: string;
+  actor?: string;
+  title: string;
+  description?: string;
+  time?: string;
+  tone?: "neutral" | "info" | "success" | "warning" | "danger" | "accent";
+  icon?: UIArcIconName;
+  content?: unknown;
+  expandable?: boolean;
+  defaultExpanded?: boolean;
+  onClick?: () => void;
+}
 export interface UIArcTimelineProps {
-  items: Reactive<Array<{
-    id?: string;
-    actor?: string;
-    title: string;
-    description?: string;
-    time?: string;
-    tone?: FeedbackTone;
-    icon?: UIArcIconName;
-    content?: unknown;
-  }>>;
+  items: Reactive<TimelineEntry[]>;
   label?: Reactive<string>;
+  pending?: Reactive<boolean>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
