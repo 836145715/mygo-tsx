@@ -2083,6 +2083,8 @@ function reset() {
   assert.equal(newStyle.w, 44);
   assert.equal(newStyle.colorEffect, undefined);
   assert.equal(ops.some((o) => o.op === "addEvent" && o.event === "frame"), false);
+}
+
 // Declarative paint-time live motion props serialize as plain reactive host
 // props (no JS frame callbacks / rAF) and update their restart/retarget spec
 // when the getter's signals change.
