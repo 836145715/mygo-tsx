@@ -153,21 +153,6 @@ function clickAccessible(label) {
   clickNode(clickableByLabel(label));
 }
 
-function selectRadio(groupLabel, value) {
-  const group = created(
-    "RadioGroup",
-    (o) => resolved(o.props && o.props.label) === groupLabel
-  );
-  assert.ok(group, "radio group " + groupLabel + " not created");
-  const ev = eventFor(group, "change");
-  assert.ok(ev, "radio group " + groupLabel + " has no change event");
-  __dispatchEvent(
-    ev.cbId,
-    JSON.stringify({ type: "change", target: group.id, value })
-  );
-  __flushForTests();
-}
-
 function inputByLabel(label) {
   const input = ops.find(
     (o) => o.op === "createNode" && o.type === "Input" && resolved(o.props && o.props.label) === label
@@ -540,11 +525,11 @@ function clickNodeLabel(node, label) {
   assert.ok(created("Text", (o) => o.props.text === "main.go"));
   assert.ok(created("Text", (o) => o.props.text === "+2"));
   assert.ok(created("Text", (o) => o.props.text === "-1"));
-  selectRadio("Diff layout", "unified");
+  clickLabel("Unified");
   assert.equal(layout.get(), "unified");
   clickLabel("Copy updated text");
   assert.equal(copied, "a := 1\nb := 3\nc := 4\n");
-  selectRadio("Diff layout", "split");
+  clickLabel("Split");
   assert.equal(layout.get(), "split");
   assert.equal(errors.length, 0);
 
