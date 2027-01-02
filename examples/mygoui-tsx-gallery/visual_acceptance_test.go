@@ -386,6 +386,40 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			return deepOvrHasName(tt, "Config diff") || deepOvrHasName(tt, "Fold diff")
 		case "log-viewer":
 			return deepOvrHasName(tt, "Runtime logs")
+		case "chat-thread":
+			return deepHasText(tt, "Session linked to workspace main")
+		case "comment-thread":
+			return deepHasText(tt, "Component Review")
+		case "notification-center":
+			return deepOvrHasName(tt, "Notifications")
+		case "carousel":
+			return deepHasText(tt, "Oklab Tokens")
+		case "image-compare":
+			return deepHasText(tt, "Daylight Surface")
+		case "expandable-card":
+			return deepHasText(tt, "Edge Cluster Diagnostics")
+		case "animated-counter":
+			return deepHasText(tt, "Monthly recurring")
+		case "text-shimmer":
+			return deepHasText(tt, "Synthesizing execution plan...")
+		case "text-reveal":
+			return deepHasText(tt, "Crafted")
+		case "text-morph":
+			return len(tt.Texts()) > 1
+		case "slot-text":
+			return deepHasText(tt, "Workers")
+		case "line-chart":
+			return deepHasText(tt, "Gateway Throughput")
+		case "bar-chart":
+			return deepHasText(tt, "Focus Minutes")
+		case "donut-chart":
+			return deepHasText(tt, "Acquisition Channels")
+		case "sparkline":
+			return deepHasText(tt, "Requests / min")
+		case "gauge":
+			return deepHasText(tt, "Cluster Load")
+		case "activity-heatmap":
+			return deepHasText(tt, "Workspace Activity")
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -504,6 +538,40 @@ func acceptStageHeight(component string) float32 {
 		return 560
 	case "diff-viewer", "log-viewer":
 		return 420
+	case "chat-thread":
+		return 460
+	case "comment-thread":
+		return 480
+	case "notification-center":
+		return 560
+	case "carousel":
+		return 320
+	case "image-compare":
+		return 300
+	case "expandable-card":
+		return 320
+	case "animated-counter":
+		return 340
+	case "text-shimmer":
+		return 260
+	case "text-reveal":
+		return 320
+	case "text-morph":
+		return 300
+	case "slot-text":
+		return 220
+	case "line-chart":
+		return 420
+	case "bar-chart":
+		return 480
+	case "donut-chart":
+		return 560
+	case "sparkline":
+		return 420
+	case "gauge":
+		return 340
+	case "activity-heatmap":
+		return 380
 	}
 	return 160
 }
@@ -13283,6 +13351,10 @@ var deepSupportedComponents = []string{
 	"skeleton-and-loading", "empty-state-and-result", "code-block-and-snippet", "timeline",
 	"breadcrumb", "pagination", "navigation-menu", "accordion", "collapsible", "steps",
 	"document-tabs", "json-viewer", "markdown-view", "diff-viewer", "log-viewer",
+	"chat-thread", "comment-thread", "notification-center", "carousel", "image-compare",
+	"expandable-card", "animated-counter", "text-shimmer", "text-reveal", "text-morph",
+	"slot-text", "line-chart", "bar-chart", "donut-chart", "sparkline", "gauge",
+	"activity-heatmap",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -13515,6 +13587,40 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepDiffViewer(theme, dark)
 			case "log-viewer":
 				themeCaptures = h.deepLogViewer(theme, dark)
+			case "chat-thread":
+				themeCaptures = h.deepChatThread(theme, dark)
+			case "comment-thread":
+				themeCaptures = h.deepCommentThread(theme, dark)
+			case "notification-center":
+				themeCaptures = h.deepNotificationCenter(theme, dark)
+			case "carousel":
+				themeCaptures = h.deepCarousel(theme, dark)
+			case "image-compare":
+				themeCaptures = h.deepImageCompare(theme, dark)
+			case "expandable-card":
+				themeCaptures = h.deepExpandableCard(theme, dark)
+			case "animated-counter":
+				themeCaptures = h.deepAnimatedCounter(theme, dark)
+			case "text-shimmer":
+				themeCaptures = h.deepTextShimmer(theme, dark)
+			case "text-reveal":
+				themeCaptures = h.deepTextReveal(theme, dark)
+			case "text-morph":
+				themeCaptures = h.deepTextMorph(theme, dark)
+			case "slot-text":
+				themeCaptures = h.deepSlotText(theme, dark)
+			case "line-chart":
+				themeCaptures = h.deepLineChart(theme, dark)
+			case "bar-chart":
+				themeCaptures = h.deepBarChart(theme, dark)
+			case "donut-chart":
+				themeCaptures = h.deepDonutChart(theme, dark)
+			case "sparkline":
+				themeCaptures = h.deepSparkline(theme, dark)
+			case "gauge":
+				themeCaptures = h.deepGauge(theme, dark)
+			case "activity-heatmap":
+				themeCaptures = h.deepActivityHeatmap(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -14023,6 +14129,98 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"query-timeout", "query-empty"}, {"default", "follow-off"}, {"default", "cleared"},
 				{"default", "appended"}, {"default", "many"},
 			},
+			"chat-thread": {
+				{"default", "hover-switch"}, {"default", "pressed-switch"}, {"default", "typing"},
+				{"default", "focus-visible"}, {"default", "hover-copy"}, {"default", "pressed-copy"},
+				{"default", "typed"}, {"default", "sent"}, {"default", "keyboard-send"},
+			},
+			"comment-thread": {
+				{"default", "hover-react"}, {"default", "pressed-react"}, {"default", "react-toggled"},
+				{"default", "replies-collapsed"}, {"replies-collapsed", "replies-restored"},
+				{"default", "focus-visible"}, {"default", "typed-comment"}, {"default", "added-comment"},
+				{"default", "hover-reply-toggle"}, {"default", "pressed-reply-toggle"},
+			},
+			"notification-center": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"}, {"default", "focus-visible"},
+				{"default", "open"}, {"open", "open-hover-close"}, {"open", "open-unread"},
+				{"open", "open-mark-read"}, {"open", "open-mark-all"}, {"open", "open-empty"},
+				{"open", "open-clear-read"}, {"open", "open-dismiss"}, {"open", "open-added"},
+			},
+			"carousel": {
+				{"default", "hover-next"}, {"default", "pressed-next"}, {"default", "hover-dot2"},
+				{"default", "pressed-dot2"}, {"default", "focus-visible"}, {"default", "selected-slide2"},
+				{"selected-slide2", "selected-slide3"}, {"selected-slide3", "selected-last"},
+				{"default", "selected-last"},
+			},
+			"image-compare": {
+				{"default", "focus-visible"}, {"default", "dragging"}, {"default", "dragged"},
+				{"default", "keyboard-left"}, {"default", "keyboard-right"}, {"default", "keyboard-home"},
+				{"default", "keyboard-end"}, {"keyboard-home", "keyboard-end"},
+			},
+			"expandable-card": {
+				{"default", "collapsed"}, {"collapsed", "expanded"}, {"default", "closed"},
+				{"default", "hover-header"}, {"default", "pressed-header"}, {"default", "focus-visible"},
+				{"collapsed", "keyboard-enter"}, {"collapsed", "keyboard-space"},
+			},
+			"animated-counter": {
+				{"default", "zero"}, {"default", "hover-increment"}, {"default", "pressed-increment"},
+				{"default", "hover-reset"}, {"default", "focus-visible"}, {"default", "incremented"},
+				{"default", "keyboard-enter"},
+			},
+			"text-shimmer": {
+				{"default", "inactive"}, {"default", "hover-switch"}, {"default", "pressed-switch"},
+				{"default", "focus-visible"}, {"default", "keyboard-toggle"},
+			},
+			"text-reveal": {
+				{"default", "hover-replay"}, {"default", "pressed-replay"},
+				{"default", "focus-visible"}, {"default", "replayed"},
+			},
+			"text-morph": {
+				{"default", "hover-cycle"}, {"default", "pressed-cycle"}, {"default", "focus-visible"},
+				{"default", "next-1"}, {"next-1", "next-2"}, {"next-2", "next-3"},
+				{"default", "wrap"}, {"default", "keyboard-cycle"},
+			},
+			"slot-text": {
+				{"default", "hover-plus"}, {"default", "pressed-plus"}, {"default", "focus-visible"},
+				{"default", "incremented"}, {"default", "decremented"}, {"default", "status-next"},
+				{"status-next", "status-healthy"}, {"default", "keyboard-plus"},
+			},
+			"line-chart": {
+				{"default", "hover-legend-cache"}, {"default", "pressed-legend-cache"},
+				{"default", "legend-hidden-cache"}, {"default", "hover-point"},
+				{"default", "keyboard-home"}, {"keyboard-home", "keyboard-right"},
+				{"default", "keyboard-end"}, {"default", "empty"},
+			},
+			"bar-chart": {
+				{"default", "hover-point"}, {"default", "keyboard-nav"}, {"default", "stacked"},
+				{"stacked", "stacked-hover-legend-storage"},
+				{"stacked", "stacked-pressed-legend-storage"},
+				{"stacked", "stacked-legend-hidden-storage"},
+				{"stacked", "stacked-keyboard-home"}, {"default", "empty"},
+			},
+			"donut-chart": {
+				{"default", "hover-slice"}, {"default", "selected-slice"},
+				{"default", "hover-legend-social"}, {"default", "pressed-legend-social"},
+				{"default", "legend-hidden-social"}, {"default", "focus-visible"},
+				{"default", "empty"},
+			},
+			"sparkline": {
+				{"default", "hover-requests"}, {"default", "hover-error"},
+				{"default", "focus-requests"}, {"default", "keyboard-next"},
+				{"keyboard-next", "keyboard-next2"}, {"default", "keyboard-end"},
+				{"keyboard-end", "keyboard-escape"},
+			},
+			"gauge": {
+				{"default", "hover-38"}, {"default", "pressed-38"}, {"default", "focus-visible"},
+				{"default", "value-38"}, {"value-38", "value-76"}, {"value-76", "value-94"},
+				{"default", "keyboard-select"},
+			},
+			"activity-heatmap": {
+				{"default", "hover-cell"}, {"default", "hover-legend-level4"},
+				{"default", "pressed-legend-level4"}, {"default", "pinned-level4"},
+				{"default", "keyboard-right"}, {"default", "selected-cell"},
+				{"default", "keyboard-escape"}, {"default", "empty"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix            string
@@ -14125,12 +14323,29 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"markdown-view":          {{prefix: "task", animate: false}},
 			"diff-viewer":            {{prefix: "layout", animate: true}},
 			"log-viewer":             {{prefix: "append", animate: true}},
+			"chat-thread":            {{prefix: "typing", animate: true, allowAnimatingEnd: true}},
+			"comment-thread":         {{prefix: "collapse", animate: true}, {prefix: "expand", animate: true}},
+			"notification-center":    {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"carousel":               {{prefix: "slide", animate: true}, {prefix: "dot", animate: true}},
+			"image-compare":          {{prefix: "wipe", animate: false}},
+			"expandable-card":        {{prefix: "collapse", animate: true}, {prefix: "expand", animate: true}},
+			"animated-counter":       {{prefix: "count", animate: true}},
+			"text-reveal":            {{prefix: "reveal", animate: true}},
+			"text-morph":             {{prefix: "morph", animate: true}},
+			"slot-text":              {{prefix: "increment", animate: true}, {prefix: "status", animate: true}},
+			"line-chart":             {{prefix: "legend", animate: false}},
+			"bar-chart":              {{prefix: "stacked", animate: true}},
+			"donut-chart":            {{prefix: "legend", animate: false}},
+			"sparkline":              {{prefix: "scrub", animate: false}},
+			"gauge":                  {{prefix: "sweep", animate: true}},
+			"activity-heatmap":       {{prefix: "select", animate: false}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},
 			"progress-and-meter":          {"sweep"},
 			"progress-circle-and-spinner": {"spin"},
 			"skeleton-and-loading":        {"skeleton"},
+			"text-shimmer":                {"shimmer"},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
