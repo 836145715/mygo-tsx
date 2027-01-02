@@ -159,6 +159,9 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	if loop := a.styleLoops[styleID]; loop != nil {
 		el = a.applyKeyframes(el, loop)
 	}
+	if ce := a.styleColorEffects[styleID]; ce != nil {
+		el = a.applyColorEffect(el, ce)
+	}
 	if rec.dyn("disabled") {
 		rec.hasDisabledBinding = true
 		el = el.Disabled(func() bool { return rec.disabled().Get() })
@@ -424,6 +427,9 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	a.buildCount.Add(1)
 	rec.built = true
+	// Each build owns a fresh native numeric animation whose cleanup belongs
+	// to this element lifetime.
+	rec.numeric = nil
 	ui.OnCleanup(func() {
 		a.cleanupCount.Add(1)
 	})

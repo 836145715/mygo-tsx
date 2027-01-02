@@ -14,6 +14,16 @@ func (a *Adapter) Post(fn func()) {
 	if fn == nil {
 		return
 	}
+	// Ops raised synchronously by a native animated-value callback are applied
+	// inside the current frame's batch before layout, instead of waiting for
+	// the next frame.
+	a.framePostMu.Lock()
+	if a.framePostInline {
+		a.framePostQueue = append(a.framePostQueue, fn)
+		a.framePostMu.Unlock()
+		return
+	}
+	a.framePostMu.Unlock()
 	a.dispMu.Lock()
 	defer a.dispMu.Unlock()
 	if a.ctx == nil {
@@ -208,6 +218,12 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 	}
 	rec.shaderCompiled = nil
 	rec.dragSignal = nil
+	rec.liveOpacity = nil
+	rec.livePose = nil
+	if rec.numeric != nil {
+		rec.numeric.stop()
+		rec.numeric = nil
+	}
 	rec.oneTimeCode = nil
 	rec.inputSel = nil
 	rec.inputSetSel = nil
@@ -251,10 +267,16 @@ func (a *Adapter) Cleanup() {
 	a.styleCacheFlag = make(map[string]styleFlags)
 	a.styleLoops = make(map[uint32]*keyframeSpec)
 	a.styleCacheLoops = make(map[string]*keyframeSpec)
+	a.styleColorEffects = make(map[uint32]*colorEffectSpec)
+	a.styleCacheColorEffects = make(map[string]*colorEffectSpec)
 	a.pendingRelations = make(map[uint32][]pendingRelation)
 	a.resetBounds()
 	a.resetScrollMetrics()
 	a.resetInputSelection()
+	if a.animatedValuesLoop != nil {
+		a.animatedValuesLoop.Stop()
+	}
+	a.animatedValues = make(map[uint32]*animatedNumberBinding)
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {

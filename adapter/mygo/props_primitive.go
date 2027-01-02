@@ -16,6 +16,9 @@ func (a *Adapter) applyPrimitiveProp(rec *NodeRecord, key string, value any, rev
 			return true, fail(fmt.Sprintf("expected string, got %T", value))
 		}
 		rec.text().Set(str)
+		if rec.numeric != nil {
+			rec.numeric.setTarget(str)
+		}
 		return true, nil
 	case "label":
 		str, ok := value.(string)

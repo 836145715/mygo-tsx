@@ -72,16 +72,18 @@ type Adapter struct {
 	sessionToken any
 
 	// UI-thread state.
-	nodes            map[uint32]*NodeRecord
-	rawStyles        map[uint32]map[string]any
-	styles           map[uint32]s.Attr
-	stylePresets     map[uint32]s.Attr
-	styleCache       map[string]s.Attr
-	styleCachePreset map[string]s.Attr
-	styleFlags       map[uint32]styleFlags
-	styleCacheFlag   map[string]styleFlags
-	styleLoops       map[uint32]*keyframeSpec
-	styleCacheLoops  map[string]*keyframeSpec
+	nodes                  map[uint32]*NodeRecord
+	rawStyles              map[uint32]map[string]any
+	styles                 map[uint32]s.Attr
+	stylePresets           map[uint32]s.Attr
+	styleCache             map[string]s.Attr
+	styleCachePreset       map[string]s.Attr
+	styleFlags             map[uint32]styleFlags
+	styleCacheFlag         map[string]styleFlags
+	styleLoops             map[uint32]*keyframeSpec
+	styleCacheLoops        map[string]*keyframeSpec
+	styleColorEffects      map[uint32]*colorEffectSpec
+	styleCacheColorEffects map[string]*colorEffectSpec
 	// pendingRelations defers LabelledBy/DescribedBy/ActiveDescendant
 	// associations whose target node has not been built yet; keyed by target
 	// node ID.
@@ -161,6 +163,16 @@ type Adapter struct {
 	fileDropMu     sync.Mutex
 	fileDropNext   uint64
 	fileDropSubs   map[uint64]func([]string)
+
+	// Native-clocked animated numeric value bindings (see animated_value.go).
+	// The map and FrameLoop are UI-thread owned; frameInline* bridges synchronous
+	// JS callback ops into the current frame's reactive batch.
+	animatedValues            map[uint32]*animatedNumberBinding
+	animatedValuesLoop        *ui.FrameLoop
+	onAnimatedNumberFrameSync func(callbackID uint32, payload map[string]any) bool
+	framePostMu               sync.Mutex
+	framePostInline           bool
+	framePostQueue            []func()
 }
 
 type adapterBounds struct {
@@ -178,28 +190,31 @@ type pendingRelation struct {
 // queued and flushed by BindContext.
 func NewAdapter(opts Options) *Adapter {
 	return &Adapter{
-		opts:             opts,
-		nodes:            make(map[uint32]*NodeRecord),
-		rawStyles:        make(map[uint32]map[string]any),
-		styles:           make(map[uint32]s.Attr),
-		stylePresets:     make(map[uint32]s.Attr),
-		styleCache:       make(map[string]s.Attr),
-		styleCachePreset: make(map[string]s.Attr),
-		styleFlags:       make(map[uint32]styleFlags),
-		styleCacheFlag:   make(map[string]styleFlags),
-		styleLoops:       make(map[uint32]*keyframeSpec),
-		styleCacheLoops:  make(map[string]*keyframeSpec),
-		pendingRelations: make(map[uint32][]pendingRelation),
-		bounds:           make(map[uint32]adapterBounds),
-		boundsWatch:      make(map[uint32]bool),
-		scrollMetrics:    make(map[uint32]adapterScrollMetrics),
-		inputSel:         make(map[uint32]adapterInputSelection),
-		inputSelWatch:    make(map[uint32]bool),
-		auxStyleSeq:      1 << 24,
-		rootReady:        ui.NewSignal(false),
-		errorText:        ui.NewSignal(""),
-		errorDetail:      ui.NewSignal(""),
-		epoch:            ui.NewSignal[uint64](1),
+		opts:                   opts,
+		nodes:                  make(map[uint32]*NodeRecord),
+		rawStyles:              make(map[uint32]map[string]any),
+		styles:                 make(map[uint32]s.Attr),
+		stylePresets:           make(map[uint32]s.Attr),
+		styleCache:             make(map[string]s.Attr),
+		styleCachePreset:       make(map[string]s.Attr),
+		styleFlags:             make(map[uint32]styleFlags),
+		styleCacheFlag:         make(map[string]styleFlags),
+		styleLoops:             make(map[uint32]*keyframeSpec),
+		styleCacheLoops:        make(map[string]*keyframeSpec),
+		styleColorEffects:      make(map[uint32]*colorEffectSpec),
+		styleCacheColorEffects: make(map[string]*colorEffectSpec),
+		pendingRelations:       make(map[uint32][]pendingRelation),
+		bounds:                 make(map[uint32]adapterBounds),
+		animatedValues:         make(map[uint32]*animatedNumberBinding),
+		boundsWatch:            make(map[uint32]bool),
+		scrollMetrics:          make(map[uint32]adapterScrollMetrics),
+		inputSel:               make(map[uint32]adapterInputSelection),
+		inputSelWatch:          make(map[uint32]bool),
+		auxStyleSeq:            1 << 24,
+		rootReady:              ui.NewSignal(false),
+		errorText:              ui.NewSignal(""),
+		errorDetail:            ui.NewSignal(""),
+		epoch:                  ui.NewSignal[uint64](1),
 	}
 }
 
@@ -239,6 +254,14 @@ func (a *Adapter) SetOnEventFrameSync(fn func(nodeID uint32, event string, paylo
 // preferred for those events; SetOnEvent stays the async path for all others.
 func (a *Adapter) SetOnEventResult(fn func(nodeID uint32, event string, payload map[string]any) any) {
 	a.onEventResult = fn
+}
+
+// SetOnAnimatedNumberFrameSync wires frame-synchronous delivery of native
+// animated numeric values to a JS callback id. It returns whether the callback
+// was delivered; ops raised by the JS callback are applied inline on the UI
+// thread before the current frame lays out.
+func (a *Adapter) SetOnAnimatedNumberFrameSync(fn func(callbackID uint32, payload map[string]any) bool) {
+	a.onAnimatedNumberFrameSync = fn
 }
 
 // SetOnReload wires the error card's reload button.
@@ -328,6 +351,7 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 		a.styles[id] = attr
 		a.styleFlags[id] = a.styleCacheFlag[key]
 		a.styleLoops[id] = a.styleCacheLoops[key]
+		a.styleColorEffects[id] = a.styleCacheColorEffects[key]
 		if preset, ok := a.styleCachePreset[key]; ok {
 			a.stylePresets[id] = preset
 		} else {
@@ -342,9 +366,11 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	a.styleCache[key] = attr
 	a.styleCacheFlag[key] = info.flags
 	a.styleCacheLoops[key] = info.keyframes
+	a.styleCacheColorEffects[key] = info.colorEffect
 	a.styles[id] = attr
 	a.styleFlags[id] = info.flags
 	a.styleLoops[id] = info.keyframes
+	a.styleColorEffects[id] = info.colorEffect
 	if info.hasPreset {
 		a.styleCachePreset[key] = info.preset
 		a.stylePresets[id] = info.preset

@@ -23,7 +23,7 @@
 | `reduce-motion` | ✅ | `ThemeProvider motion/reduceMotion` + `host.window.preferences().reduceMotion`；数值循环默认静止，`nonMotion:true` 保持透明度/颜色类循环；`Tester.SetReduceMotion` | 具体组件静态回退由组件层消费 |
 | 确定性测试时钟 | ✅ | `Tester.Advance/Now/Animating/SetReduceMotion`；`advanceToElapsed` 精确对齐；`TestKeyframe*` / `TestPortal*` | `Tester.Frame` 末尾推进 16ms refresh（测试 helper 已处理） |
 | 循环生命周期清理 | ✅ | `ui.Keyframes` 随视图 owner 清理；卸载 `Show` 后 `Tester.Animating()` 归零；`keyframes` 指纹变化触发重建 | — |
-| 内容过渡（morph/numeric/fade） | ✅ 第二批 | `contentTransition` common prop：`true` 或 `{numeric?, morph?, animation?}` → `Element.ContentTransition`；用于 Text/RichText/Icon/Image；`TestCapabilityEventsAndContentTransition` 验证 numeric/morph 启动与 settle | `matchId` 可与 morph 配合（MyGo Transition.Match） |
+| 内容过渡（morph/numeric/fade） | ✅ 第二批 / item 223 | `contentTransition` common prop：`true` 或 `{numeric?, morph?, animation?, format?}`；非文本数值映射 `Element.ContentTransition`，Text/Button/Badge 的 `numeric: true` 在原生帧时钟插值数值文本并按 `format`（decimals/prefix/suffix/grouping/separators/locale）或目标文本推断格式输出（默认 400ms smooth spring；减弱动效吸附；卸载清理；ARIA 名称跟随中间文本）；`animatedNumber(target, { animation?, initial? })` 返回原生帧驱动 `Signal<number>`（桥 `createAnimatedNumber/setAnimatedNumberTarget/destroyAnimatedNumber`，值回调帧同帧同步更新 signal，可用于 Text/ARIA 与 Draw/样式阈值；默认 400ms smooth spring；减弱动效吸附；owner 卸载销毁；无 JS 帧循环）；`TestCapabilityEventsAndContentTransition`、`TestAnimatedNumericContentTransitionRuntime`、`TestAnimatedNumberValueRuntime`、`adapter/mygo/animated_number_test.go`、`adapter/mygo/animated_value_test.go`、`reconciler/animated_value_test.go`、`packages/core/test/core.test.mjs` | `matchId` 可与 morph 配合（MyGo Transition.Match）；非数值文本回退瞬时显示 |
 | stagger/分段辅助 | 🟡 | 用 `animate.delay` 或 `keyframes.delay` + `For` 索引实现；`UIArcTextReveal` 已验证 | 非阻塞，可选语法糖 |
 
 ### 1.2 样式效果
@@ -36,6 +36,7 @@
 | `clipInset`（clip-path inset） | ✅ 第二批 | `clipInset`: number / `[t,r,b,l]` / `{top?,right?,bottom?,left?,percent?,radius?}` → `s.ClipInset(s.Inset)`；支持 `percent:true`；`TestAdditionalStyleCapabilities` | 参考实现 image-compare wipe 已可用 |
 | 渐变背景/边框 | ✅ 第一批 | `bgGradient`/`borderGradient` linear/radial/conic、2–32 stop、Token/hex/`ld:`、`oklab`、angle/center/radius；像素断言 | 叠加在 `bg`/`borderColor` 上 |
 | 逐元素焦点环 | ✅ 第一批 | `focusRing: false \| true \| {color?, offset?}` → `Element.FocusRing/FocusRingColor/FocusRingOffset`；主题级 `palette.focusRingWidth/focusRingOffset` | 逐元素 `width` 见 §5（MyGo 仅主题级） |
+| ColorEffect 字形扫光（`colorEffect`，capability 224） | ✅ | style 键/顶层 shorthand `{ kind: "shimmer", base?, highlight?, duration?, repeat?, phase?, active?, inactiveColor?, reducedColor? }` → 内置白名单 text shimmer `ui/shader` ColorEffect（无需 `TrustCustomShaders`，拒绝自定义 Kage）+ 原生线性 phase 0..1 循环（默认 1800ms、forever）；Token/hex 随活动主题解析；`active:false` 移除效果回退静态前景，`ReduceMotion` 移除效果回退静态 `reducedColor`；卸载/关闭清理；schema `styles.json`/`props.json` + `stylegen`/`nativegen`；测试 `adapter/mygo/style_color_effect_test.go`（`TestParseColorEffectSpecDefaultsAndValidation`、`TestColorEffectShimmerLoopDeterministicAndReduceMotion`、`TestColorEffectFiniteRepeatSettlesAndInactiveToggles`、`TestColorEffectTokenColorsFollowTheme`、`TestColorEffectInactiveCleanupOnClose`）、`color_effect_runtime_test.go`、`packages/core/test/core.test.mjs` | shimmer 内置为唯一 kind；后续可按需扩展白名单 kind |
 | 百分比长度 | ✅ 第二批 | `LengthValue` 扩展 `{ percent: number }`（自适应 `w/h/minW/minH/maxW/maxH/top/right/bottom/left/insetStart/insetEnd/basis`）；`asLength` → `s.Percent`；`TestAdditionalStyleCapabilities` | 字符串 CSS 仍禁止 |
 | 零数值长度编码（item 201） | ✅ | 数值长度统一经 `s.Px`（sizing：`w/h/minW/minH/maxW/maxH/basis/size`，0/负值 → 显式 `lengthZero`）与 `s.Offset`（insets：`top/right/bottom/left/insetStart/insetEnd`，保留负偏移）转换，避免 Go 零值 `Length(0)` 被 MyGo `lenConst` 当“未设置”丢弃；schema 标注 inset `adapterEncoder: asOffsetLength` 并由 `stylegen` 生成；测试 `adapter/mygo/style_length_zero_test.go`（属性生成 + `minW:0` flex 收缩不换行/不重叠） | `{ percent: 0 }` 仍走 `s.Percent(0)`；显式 `auto` 保持未设置语义 |
 | `size` 简写 | ✅ 第二批 | `size`: 单长度（正方形）/\|[w,h]\|/{w?,h?} → `s.Size`；`TestAdditionalStyleCapabilities` | 与 Split 的 `size` prop 不冲突（style 键） |
@@ -84,6 +85,7 @@
 | 节点布局测量 | ✅ | `NodeHandle.bounds()`（上一帧窗口 DIP）；AfterFrame 缓存 | — |
 | 独立文本测量 API | ✅ 第二批 | `measureText(text, {style?, maxWidth?})` 同步原生 `ui.ShapeText`：返回 `{width,height,lineCount,truncated,lines:[{x,y,width,height,baseline,ascent,descent,start,end}]}`；JS 侧 256 条 LRU 缓存 + 深拷贝防污染；style 可传普通对象/getter/Signal；bridge `measureText` 新增；`TestMeasureTextAPI`、core.test.mjs | 支持换行/截断/字体/行盒；不依赖显示器 |
 | 文本匹配高亮 | ✅ 第二批 | `highlightText` prop；`TestHighlightTextProp` | — |
+| 文本着色效果 `colorEffect` | ✅ Wave 12A | Text common prop `{ kind?: "shimmer", active?, duration?, baseColor?, highlightColor? }`：`adapter/mygo/color_effect.go` 编译 ColorEffect Kage shader，经 `Element.Effect(ui.ShaderEffect)` + 原生 `ui.NewAnimated` 循环驱动 Phase；重建/停用停旧循环、卸载清理；`active:false` 可省略颜色以移除效果；`TestParseColorEffectValidation`、`TestColorEffectLifecycle`、`feedback.test.mjs` | 当前仅 `kind:"shimmer"`；`UIArcTextShimmer` 已迁移至此（reduce→静态 TextSecondary） |
 
 ### 1.6 输入选字/光标/编辑
 
@@ -178,10 +180,19 @@ inputRef.current?.insertText("!");         // 替换当前选区/在光标插入
 <Text contentTransition={{ numeric: true, animation: { duration: 220, easing: "easeOut" } }}>
   {() => String(count.get())}
 </Text>
+<Text contentTransition={{ numeric: true, format: { decimals: 0, prefix: "$", grouping: true } }}>
+  {() => "$" + formatMoney(count.get())}
+</Text>
 <Text contentTransition={{ morph: true }} matchId="title">{() => title.get()}</Text>
+
+// 原生帧驱动的数值信号：Text/ARIA/样式/Draw 阈值都能同步读取当前帧值
+const sweep = animatedNumber(() => ratio.get(), { animation: { spring: "smooth" } });
+<Text>{() => formatPercent(sweep.get())}</Text>
+<Box style={() => ({ bg: sweep.get() >= 0.75 ? "#dc2626" : "#16a34a" })} />
 ```
 
-- `contentTransition: true` 默认淡入淡出；`{numeric, morph, animation}` 映射 `ui.ContentTransition{Numeric, Morph, Animation}`；`matchId` 配合 morph 做共享字形迁移；减弱动效下 MyGo 仅淡入淡出。
+- `contentTransition: true` 默认淡入淡出；`{numeric, morph, animation}` 映射 `ui.ContentTransition{Numeric, Morph, Animation}`；Text/Button/Badge 的 `numeric: true` 对可解析数值文本在原生帧时钟插值（如 `$49,585 -> $51,420`、`17.9 ms -> 16.7 ms`），按目标文本自动推断或由 `format` 指定小数位/前后缀/千分位/分隔符/`locale`（默认 400ms smooth spring，减弱动效直接吸附，ARIA 文本随显示值逐帧更新）；`matchId` 配合 morph 做共享字形迁移；减弱动效下 MyGo 仅淡入淡出。
+- `animatedNumber(target, { animation?, initial? })` 返回 `Signal<number>`：目标变化经 `setAnimatedNumberTarget` 重定原生 `ui.OnFrame` 弹簧/曲线轨道，每帧变化的值回调到 JS 并同步更新 signal；回调产生的 props/style/Draw ops 在当前帧 layout/paint 前内联应用，因此 Text/ARIA 状态名与 Draw 阈值颜色帧一致；默认 400ms smooth spring（`nonMotion` 保留减弱动效下动画），减弱动效直接吸附，owner 卸载调用 `destroyAnimatedNumber` 停帧，无 JS rAF/timer/帧循环。
 
 ### 2.5 Portal / 自定义浮层焦点 scope
 
@@ -287,15 +298,16 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 
 ## 3. 测试与验证结果
 
-- 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（133 props / 53 components / 35 events / 20 ARIA props / 73 roles）、`bridgegen`（44 methods: 38 sync + 6 async）、`build-core`；`check-drift` 11/11。
+- 生成器同步：`stylegen`（124 StyleSpec keys / 115 properties）、`nativegen`（137 props / 54 components / 35 events / 20 ARIA props / 73 roles）、`bridgegen`（44 methods: 38 sync + 6 async）、`build-core`；`check-drift` 11/11。
 - 新增/扩展测试：
   - `platform_capabilities_test.go`：`TestStyleCornersGradientsAndFocusRing`、`TestKeyframeLoopsDeterministicAndReduceMotion`、`TestKeyframeCleanupAndValidation`、`TestStateTransitionsInterpolateAndRetarget`、`TestAdditionalStyleCapabilities`、`TestCapabilityEventsAndContentTransition`、`TestDraggableLongPressAndScrollSnap`、`TestKeyframeColorAndGradientLoops`、`TestMeasureTextAPI`、`TestInputSelectionAndEditingAPI`、`TestHighlightTextProp`、`TestPortalFocusScopeAndDismiss`。
   - `event_frame_sync_test.go`（item 175）：`TestFrameSyncClickAndPointerStateUpdateCommitsInSameFrame`（click→state→motion 首帧 t=0 与 pointer press/release 同帧状态更新）、`TestConfirmMorphArmMotionTiming`（ConfirmMorph arm-0/50/100ms 归一化进度对齐 mygoui v0.6.0 参考时序）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncFlushesMicrotasksAndOps`、`TestSessionDispatchEventSyncReportsCallbackErrors`；`adapter/mygo/event_delivery_test.go`：`TestEventFrameSyncDeliveryRouting`、`TestEventFrameSyncFallsBackToAsyncHook`。
   - `onetimecode_runtime_test.go`（item 181）：`TestOneTimeCodeInputRuntime`（原生单 RoleTextField/268x42 几何/键盘输入/Backspace/Enter submit/OnComplete/动态 groups+length/masked/invalid/disabled）、`TestUIArcOTPFieldUsesNativeOneTimeCodeInput`（Headless/UIArc OTP 消费原生节点、无 Digit-slot ARIA、error/masked）。
   - `native_change_frame_sync_test.go`（item 192/193）：`TestNativeChangeFrameSyncInputTiming`（`Tester.Type` 同帧 `onChange`/受控 value 回写/派生文本/Show/popup/ARIA value/t=0 动效，连续输入与 Backspace 帧内更新）；`TestNativeChangeFrameSyncTagInputOpenAtZero`（真实 `UIArcTagInput` Escape 关闭后 `Tester.Type` 同帧过滤并重开 suggestion popup、聚焦保持与 ARIA value）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncChangeTimeoutBounded`（文本编辑 change 同步投递受 ExecTimeout 约束）；`adapter/mygo/event_delivery_test.go`：`TestNativeChangeFrameSyncTextEditOnly`（仅 Input/OneTimeCodeInput/ComboboxBase 的 change 走 frameSync，Switch/Slider/Split/Select 等保持异步）与 `TestEventFrameSyncDeliveryRouting`；`examples/mygoui-tsx-gallery`：`TestSwitchThumbAnimationAndReducedMotion`、`TestOverlayComponentLabPages/floating-panel`、`TestWave3CFloatingPanelPageParity` 回归通过。
   - `aria_activedescendant_runtime_test.go`（item 189）：`TestActiveDescendantRuntime`（reactive prop 初次挂载/高亮更新/选项卸载清理/目标重挂/目标卸载清理；键盘保持容器真实 focus + 选项不可聚焦 + 高亮选项 Focused + 命令式 setActiveDescendant）；`adapter/mygo/aria_activedescendant_test.go`：`TestAdapterActiveDescendantLifecycle`（队列 flush、reactive setProp、null reset、NodeActionHost action、目标卸载清理与 pending 回收）；`reconciler/actions_test.go` `callSetActiveDescendant` bridge 路由；`packages/core/test/core.test.mjs` deferred prop/action stub。
-  - `adapter/mygo/style_effects_test.go`、`adapter/mygo/style_length_zero_test.go`（item 201：零数值长度属性生成与 `minW:0` flex shrink/no-overlap）、`adapter/mygo/style_gradients.go`/`style_keyframes.go`/`style_specs.go`/`capabilities.go`/`measure.go`/`input_selection.go`/`portal.go`；生成表驱动样式/props 用例。
-  - `packages/core/test/core.test.mjs`：keyframes shorthand、measureText（缓存/副本/参数）、input selection/editing stub 调用、虚拟化辅助、手势数学、Portal descriptor。
+  - `adapter/mygo/style_effects_test.go`、`adapter/mygo/style_color_effect_test.go`（capability 224：`parseColorEffectSpec` 默认/校验/白名单/指纹/嵌套拒绝、shimmer 效果应用/移除、相位推进/1800ms 回绕/有限次数 settle、减弱动效静态 `reducedColor` 与恢复、主题 Token 颜色、卸载与关闭清理）、`adapter/mygo/style_length_zero_test.go`（item 201：零数值长度属性生成与 `minW:0` flex shrink/no-overlap）、`adapter/mygo/style_gradients.go`/`style_keyframes.go`/`style_color_effect.go`/`style_specs.go`/`capabilities.go`/`measure.go`/`input_selection.go`/`portal.go`；生成表驱动样式/props 用例。
+  - `color_effect_runtime_test.go`（capability 224）：`TestColorEffectStyleRuntimeActiveReduceMotionAndThemeTokens`、`TestColorEffectShorthandUnmountCleanupAndInvalidKind`。
+  - `packages/core/test/core.test.mjs`：colorEffect shorthand 合并与动态 style 切换、keyframes shorthand、measureText（缓存/副本/参数）、input selection/editing stub 调用、虚拟化辅助、手势数学、Portal descriptor。
 - 最终门禁：`go run ./cmd/check-drift` 11/11、`go run ./cmd/verify fast` 12/12（含类型检查、drift 自测、core/mygoui tests、vet/gofmt、示例构建、Go 核心包）；未触发 CI。
 
 ## 4. 参考审查结论（mygoui v0.6.0）
@@ -304,7 +316,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 
 - **样式属性**：参考使用的 `s.*` 已全部覆盖；新增 `clipInset`、`fixedLineHeight`、`hitSlop`、逻辑边、`snapAlign*`、`origin`、`translatePercent`、`size`、`attach`。`s.Pad/Insets` 为辅助构造函数；`top/right/bottom/left` 组合已完成等价覆盖（`insets` 简写非必要）。
 - **元素方法**：参考用到的 `Draggable`、`OnPressOutside/Inside`、`OnLongPress`、`OnPinch`、`OnScroll`、`OnKeyUp`、`OnDragEnd/Settle`、`KeepFocus`、`TabStop`、`Busy`、`PassThrough`、`Modal`、`ContentTransition`、`HighlightText`、`ScrollSnap`、`OverlayShortcut`、`AttachTo` 能力已分别由 Draggable/事件/Portal/样式/控件覆盖；`ObserveInput`、富文本 `TextInputClient`、部分只读 reader（`InView`/`Truncated`/`HighlightText.Count`）未做通用暴露，列为按需项。
-- **绘制/图形**：参考的渐变/阴影/自定义 shader/绘制动画已有 `Draw/Canvas/Svg/ShaderBox` 与 keyframes 覆盖；参考 `ui.Effect` 的进度类逐帧重绘可由 `Draw.motion`/keyframes/渐变 keyframes 表达。
+- **绘制/图形**：参考的渐变/阴影/自定义 shader/绘制动画已有 `Draw/Canvas/Svg/ShaderBox` 与 keyframes 覆盖；参考 `ui.Effect` 的进度类逐帧重绘可由 `Draw.motion`/keyframes/渐变 keyframes 表达；字形 `ColorEffect` 扫光由 `colorEffect` 通用白名单能力覆盖。
 
 ## 5. 不可行 / 需设计决策项与后续待补
 
@@ -321,7 +333,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 | 富文本/自绘编辑器 `TextInputClient` | 未暴露 `Element.TextClient/TextInputClient` 供自绘编辑器接 IME | 组件线需要代码/富文本编辑器时补桥接 |
 | `highlightText.Count` reader / `InView` / `Truncated` | 只读状态 reader 未封装 | 按 FindBar/虚拟列表需要再补信号读取 |
 | Draggable `Shown` 逐帧反馈 | 逐帧回调到 JS 违反高频桥接红线 | 用原生移动 + `onDragEnd/onSettle`；需要 Shown 视觉效果时用原生 Draw/motion |
-| 组件通用层迁移 | 本批只改 core/schema/adapter；`UIArcSkeleton`/`UIArcStatusDot`/`UIArcTextShimmer` 仍走 JS 定时器或 ShaderBox，抽屉/Toast 尚未接 Draggable，自定义浮层未迁 Portal | 后续组件线任务按新 API 迁移（不改页面示例，只改组件通用层） |
+| 组件通用层迁移 | 本批只改 core/schema/adapter；`UIArcSkeleton`/`UIArcStatusDot` 仍走 JS 定时器；`UIArcTextShimmer` 已在 Wave 12A 迁至原生 `colorEffect`；抽屉/Toast 尚未接 Draggable，自定义浮层未迁 Portal | 后续组件线任务按新 API 迁移（不改页面示例，只改组件通用层） |
 
 ## 6. 维护约定
 

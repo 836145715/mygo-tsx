@@ -8,7 +8,11 @@ import { noticeToneColor } from "./feedback-display";
 import { toneIconName, type FeedbackTone } from "./feedback-parts";
 import { UIArcIcon } from "./icons";
 import { UIArcAvatar } from "./avatar";
+import { UIArcBadge } from "./badge";
 import { UIArcBadgeAnchor } from "./badge-anchor";
+import { UIArcButton } from "./button";
+import { UIArcEmptyState } from "./empty-state";
+import { UIArcSegmentedControl } from "./segmented-control";
 import { arcOverlaySurface, arcPopupMotion, arcShellIconFace } from "./overlay-styles";
 import { uiarcTheme } from "./styles";
 
@@ -67,7 +71,8 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
     onChange: props.onOpenChange,
   });
   const triggerRef = createRef<NodeHandle>();
-  const filterIdx = signal(0);
+  const filter = signal("all");
+  const filterIdx = () => (filter.get() === "unread" ? 1 : 0);
   const items = () => asNotifications(ctrl.read());
   const unread = () => items().filter((n) => !n.read).length;
   const readCount = () => items().length - unread();
@@ -87,7 +92,7 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
     ctrl.sync(items().filter((n) => !n.read));
     if (props.onClearRead) props.onClearRead();
   };
-  const visible = () => (filterIdx.get() === 1 ? items().filter((n) => !n.read) : items());
+  const visible = () => (filterIdx() === 1 ? items().filter((n) => !n.read) : items());
   const title = () => strOf(props.title) || "Notifications";
   const label = () => strOf(props.label) || title();
 
@@ -97,6 +102,7 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
         p: 0,
         gap: 0,
         w: props.maxWidth || 380,
+        maxW: { percent: 92 },
         radius: 26,
         overflow: "clip",
       }),
@@ -152,54 +158,6 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
       </UIArcBadgeAnchor>
     </Box>
   );
-  const smallButtonStyle = (overrides?: StyleSpec): StyleSpec => ({
-    direction: "horizontal",
-    align: "center",
-    justify: "center",
-    w: "fit",
-    minH: 30,
-    h: 30,
-    px: 8,
-    py: 0,
-    gap: 5,
-    radius: 18,
-    borderWidth: 0,
-    bg: "#00000000",
-    fg: t().textSecondary,
-    fontSize: TypeScale.sm,
-    fontWeight: TypeScale.labelWeight,
-    cursor: "pointer",
-    hover: { bg: t().surfaceMuted, fg: t().foreground },
-    pressed: { bg: t().surfaceMuted, fg: t().foreground },
-    disabled: { opacity: 1, fg: t().textMuted },
-    animate: reduce()
-      ? { duration: -1, colors: true }
-      : { spring: { ...MotionTokens.spring.snappy }, colors: true },
-    ...(overrides || {}),
-  });
-  const segmentedButton = (active: boolean): StyleSpec => ({
-    direction: "horizontal",
-    align: "center",
-    justify: "center",
-    w: "fit",
-    minH: 30,
-    h: 30,
-    px: 10,
-    py: 0,
-    radius: 15,
-    borderWidth: 1,
-    borderColor: active ? t().border : "#00000000",
-    bg: active ? t().surface : "#00000000",
-    fg: active ? t().foreground : t().textMuted,
-    fontSize: TypeScale.xs,
-    fontWeight: TypeScale.labelWeight,
-    cursor: "pointer",
-    hover: { fg: t().foreground },
-    shadow: active ? t().shadows.resting : undefined,
-    animate: reduce()
-      ? { duration: -1, colors: true }
-      : { spring: { ...MotionTokens.spring.snappy }, colors: true },
-  });
   const actionButtonStyle = (): StyleSpec => ({
     direction: "horizontal",
     align: "center",
@@ -232,8 +190,7 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
         placement={props.placement || "bottom"}
         align="end"
         offset={8}
-        label={label}
-        role="dialog"
+        role="popup"
         motion={arcPopupMotion(reduce())}
         style={panelStyle}
       >
@@ -251,30 +208,13 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
           })}
         >
           <Row style={{ direction: "horizontal", align: "center", gap: 8 }}>
-            <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.base, fontWeight: TypeScale.headingWeight, noWrap: true })}>
+            <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.base, fontWeight: TypeScale.headingWeight })}>
               {() => title()}
             </Text>
-            <Row
-              style={() => ({
-                direction: "horizontal",
-                align: "center",
-                justify: "center",
-                h: 20,
-                minH: 20,
-                px: 8,
-                radius: 9999,
-                borderWidth: 1,
-                borderColor: t().borderSubtle,
-                bg: t().surfaceMuted,
-              })}
-            >
-              <Text style={() => ({ fg: t().textSecondary, fontSize: 11, fontWeight: TypeScale.labelWeight, fontFeatures: "tnum", noWrap: true })}>
-                {() => String(unread()) + " unread"}
-              </Text>
-            </Row>
+            <UIArcBadge text={() => String(unread()) + " unread"} size="small" pill />
           </Row>
           <ButtonBase label="Close notifications" style={closeStyle} onClick={() => openCtrl.sync(false)}>
-            <UIArcIcon name="X" size={15} tone="muted" accessHidden />
+            <UIArcIcon name="X" size={15} tone="inherit" accessHidden />
           </ButtonBase>
         </Row>
 
@@ -292,96 +232,60 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
             borderColor: t().borderSubtle,
           })}
         >
-          <Row
-            role="group"
+          <UIArcSegmentedControl
             label="Notification filter"
-            style={() => ({
-              direction: "horizontal",
-              align: "center",
-              p: 3,
-              gap: 2,
-              radius: 18,
-              borderWidth: 1,
-              borderColor: t().border,
-              bg: t().surfaceMuted,
-            })}
-          >
-            <ButtonBase
-              label="All"
-              role="tab"
-              checked={() => filterIdx.get() === 0}
-              accessSelected={() => filterIdx.get() === 0}
-              style={() => segmentedButton(filterIdx.get() === 0)}
-              onClick={() => filterIdx.set(0)}
-            >
-              <Text style={{ noWrap: true }}>All</Text>
-            </ButtonBase>
-            <ButtonBase
-              label="Unread"
-              role="tab"
-              checked={() => filterIdx.get() === 1}
-              accessSelected={() => filterIdx.get() === 1}
-              style={() => segmentedButton(filterIdx.get() === 1)}
-              onClick={() => filterIdx.set(1)}
-            >
-              <Text style={{ noWrap: true }}>Unread</Text>
-            </ButtonBase>
-          </Row>
+            items={[
+              { value: "all", label: "All" },
+              { value: "unread", label: "Unread" },
+            ]}
+            value={filter}
+            onChange={(next: string) => filter.set(next === "unread" ? "unread" : "all")}
+            style={{ minH: 32 }}
+          />
           <Show when={() => unread() > 0}>
-            <ButtonBase label="Mark all read" style={smallButtonStyle} onClick={markAll}>
-              <UIArcIcon name="CheckCheck" size={14} tone="muted" accessHidden />
-              <Text style={{ noWrap: true }}>Mark all read</Text>
-            </ButtonBase>
+            <UIArcButton
+              label="Mark all read"
+              text="Mark all read"
+              variant="ghost"
+              size="small"
+              leading={<UIArcIcon name="CheckCheck" size={14} tone="inherit" accessHidden />}
+              style={() => ({ h: 30, minH: 30, px: 8, py: 0 })}
+              onClick={markAll}
+            />
           </Show>
         </Row>
 
-        <ScrollView fadeEdges style={{ w: "fill", minW: 0, maxH: 310 }}>
+        <ScrollView
+          label={() => label() + " list"}
+          fadeEdges
+          style={{ w: "fill", minW: 0, maxH: 310 }}
+        >
           <Column style={{ w: "fill", minW: 0, p: 8, gap: 4 }}>
             <Show when={() => visible().length === 0}>
               <Show
-                when={() => filterIdx.get() === 1 && items().length > 0}
+                when={() => filterIdx() === 1 && items().length > 0}
                 fallback={
-                  <Column style={{ w: "fill", minW: 0, pt: 24, pb: 24, pl: 16, pr: 16, gap: 4, align: "center", justify: "center" }}>
-                    <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: true })}>
-                      All clear
-                    </Text>
-                    <Text style={() => ({ fg: t().textSecondary, fontSize: TypeScale.xs, noWrap: false })}>
-                      New updates will appear here.
-                    </Text>
-                  </Column>
+                  <UIArcEmptyState
+                    title="All clear"
+                    description="New updates will appear here."
+                    style={{ p: 0, pt: 24, pb: 24, pl: 16, pr: 16 }}
+                  />
                 }
               >
-                <Column style={{ w: "fill", minW: 0, pt: 24, pb: 24, pl: 16, pr: 16, gap: 6, align: "center", justify: "center" }}>
-                  <Text style={() => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: true })}>
-                    Nothing unread
-                  </Text>
-                  <Text style={() => ({ fg: t().textSecondary, fontSize: TypeScale.xs, noWrap: false })}>
-                    You have caught up on all notifications.
-                  </Text>
-                  <ButtonBase
-                    label="View all"
-                    style={() => ({
-                      direction: "horizontal",
-                      align: "center",
-                      justify: "center",
-                      minH: 36,
-                      px: 12,
-                      py: 0,
-                      radius: 18,
-                      borderWidth: 1,
-                      borderColor: t().border,
-                      bg: t().surface,
-                      fg: t().foreground,
-                      fontSize: TypeScale.sm,
-                      fontWeight: TypeScale.labelWeight,
-                      cursor: "pointer",
-                      hover: { bg: t().surfaceMuted, borderColor: t().borderStrong },
-                    })}
-                    onClick={() => filterIdx.set(0)}
-                  >
-                    <Text style={{ noWrap: true }}>View all</Text>
-                  </ButtonBase>
-                </Column>
+                <UIArcEmptyState
+                  title="Nothing unread"
+                  description="You have caught up on all notifications."
+                  style={{ p: 0, pt: 24, pb: 24, pl: 16, pr: 16 }}
+                  action={
+                    <UIArcButton
+                      label="View all"
+                      text="View all"
+                      variant="secondary"
+                      size="small"
+                      onClick={() => filter.set("all")}
+                    />
+                  }
+                />
               </Show>
             </Show>
             <Show when={() => visible().length > 0}>
@@ -527,13 +431,14 @@ export function UIArcNotificationCenter(props: UIArcNotificationCenterProps = {}
             <Text style={() => ({ fg: t().textMuted, fontSize: TypeScale.xs, fontFeatures: "tnum", noWrap: true })}>
               {() => String(readCount()) + " read"}
             </Text>
-            <ButtonBase
+            <UIArcButton
               label="Clear read"
-              style={() => smallButtonStyle({ h: 28, minH: 28 })}
+              text="Clear read"
+              variant="ghost"
+              size="small"
+              style={() => ({ h: 28, minH: 28, px: 8, py: 0 })}
               onClick={clearRead}
-            >
-              <Text style={{ noWrap: true }}>Clear read</Text>
-            </ButtonBase>
+            />
           </Row>
         </Show>
         </Column>

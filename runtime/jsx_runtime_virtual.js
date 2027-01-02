@@ -382,6 +382,13 @@ import {
   unsubscribeAfterFrame as bridgeUnsubscribeAfterFrame
 } from "__mygo_bridge";
 
+// packages/core/src/animated.ts
+import {
+  createAnimatedNumber as bridgeCreateAnimatedNumber,
+  setAnimatedNumberTarget as bridgeSetAnimatedNumberTarget,
+  destroyAnimatedNumber as bridgeDestroyAnimatedNumber
+} from "__mygo_bridge";
+
 // packages/core/src/host.ts
 import {
   hostCapabilities as bridgeHostCapabilities,

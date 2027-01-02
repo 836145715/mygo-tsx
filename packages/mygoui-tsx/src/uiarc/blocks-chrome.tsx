@@ -161,7 +161,6 @@ export function UIArcPropertyList(props: UIArcPropertyListProps = {}): unknown {
   return (
     <Column
       role="group"
-      label="Properties"
       style={mergeStyle(
         (): StyleSpec => {
           const tk = t();

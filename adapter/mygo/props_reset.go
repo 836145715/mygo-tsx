@@ -19,6 +19,9 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.backdropStyleID().Set(0)
 	case "text":
 		rec.text().Set("")
+		if rec.numeric != nil {
+			rec.numeric.setTarget("")
+		}
 	case "label":
 		rec.label().Set("")
 	case "placeholder":
@@ -97,6 +100,9 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 			rec.highlightTerms.Set("")
 			rec.highlightCurrent.Set(-1)
 		}
+		if key == "contentTransition" {
+			rec.numeric = nil
+		}
 		if rec.built {
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
@@ -108,6 +114,16 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 	case "dragOffset":
 		if rec.dragSignal != nil {
 			rec.dragSignal.Set(ui.Point{})
+		}
+	case "liveOpacity":
+		rec.liveOpacity = nil
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "livePose":
+		rec.livePose = nil
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 	case "fadeEdges":
 		rec.scrollFade().Set(scrollFadeConfig{})

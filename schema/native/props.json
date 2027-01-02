@@ -34,7 +34,9 @@
     "ignoreInput",
     "draggable",
     "dragOffset",
-    "highlightText"
+    "highlightText",
+    "liveOpacity",
+    "livePose"
   ],
   "controlled": [
     "value",
@@ -54,6 +56,7 @@
     "animate",
     "matchId",
     "keyframes",
+    "colorEffect",
     "key",
     "children",
     "contentTransition",
@@ -65,6 +68,8 @@
     "draggable",
     "dragOffset",
     "highlightText",
+    "liveOpacity",
+    "livePose",
     "tooltip"
   ],
   "props": [
@@ -165,6 +170,17 @@
       "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
       "binding": "merged into style bundle by core before interning",
       "mygoAPI": "adapter parseKeyframeSpec -> ui.Keyframes + LiveOpacity/LivePose",
+      "validation": "hostBinding",
+      "go": false
+    },
+    {
+      "name": "colorEffect",
+      "ts": "ColorEffectSpec",
+      "doc": "Shorthand for style.colorEffect (built-in whitelisted ColorEffect glyph sweep with a native phase loop; merged into the style bundle).",
+      "kind": "customHandler",
+      "handler": "core:host/props prepareHostProps ANIM_PROP_KEYS",
+      "binding": "merged into style bundle by core before interning",
+      "mygoAPI": "adapter parseColorEffectSpec -> Element.Effect + built-in text shimmer ColorEffect + ui.Keyframes phase loop",
       "validation": "hostBinding",
       "go": false
     },
@@ -1320,12 +1336,13 @@
     {
       "name": "contentTransition",
       "ts": "boolean | ContentTransitionSpec",
+      "doc": "Native content transition. On Text/Button/Badge, numeric interpolates parseable numeric text on the native frame clock and formats intermediate values (format overrides/infers decimals, prefix, suffix, grouping, separators, locale); it defaults to a 400 ms smooth spring and snaps under reduced motion. Other shapes map to Element.ContentTransition (Text/RichText/Icon/Image morph/numeric/fade).",
       "kind": "customHandler",
       "handler": "applyCommonCapabilityProp / parseContentTransition",
-      "binding": "applyCommon -> Element.ContentTransition (Text/RichText/Icon/Image native morph/numeric/fade)",
+      "binding": "applyCommon -> Element.ContentTransition (Text/RichText/Icon/Image native morph/numeric/fade); text nodes numeric -> adapter numericTextState (ui.Animated phase)",
       "mygoAPI": "Element.ContentTransition(ui.ContentTransition)",
       "validation": "contentTransitionSpec",
-      "valid": {"numeric": true, "morph": true, "animation": {"duration": 200}},
+      "valid": {"numeric": true, "morph": true, "animation": {"duration": 200}, "format": {"decimals": 1, "prefix": "$", "grouping": true}},
       "invalid": {"bogus": true}
     },
     {
@@ -1448,6 +1465,30 @@
       "validation": "highlightTextSpec",
       "valid": {"terms": ["needle"], "current": 0},
       "invalid": {"terms": "needle"}
+    },
+    {
+      "name": "liveOpacity",
+      "ts": "LiveOpacitySpec | (() => LiveOpacitySpec)",
+      "doc": "Declarative paint-time opacity (MyGo ui.NewAnimated + ui.LiveOpacity): starts at `from` (default 1) and animates to `to` on mount, animates to new targets on updates, and jumps back to `from` then replays when `restart` changes. Runs on the native frame clock, honors reduced motion, and needs no JS frame loop.",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseLiveOpacitySpec",
+      "binding": "applyCommon -> ui.NewAnimated + Element.Style(ui.LiveOpacity(*Animated)); reactive prop updates restart/retarget in place",
+      "mygoAPI": "ui.NewAnimated, ui.LiveOpacity(Animated)",
+      "validation": "liveOpacitySpec",
+      "valid": {"from": 0, "to": 1, "duration": 240, "easing": "easeOut", "delay": 40, "nonMotion": true, "restart": "r1"},
+      "invalid": {"to": "opaque"}
+    },
+    {
+      "name": "livePose",
+      "ts": "LivePoseSpec | (() => LivePoseSpec)",
+      "doc": "Declarative paint-time pose (MyGo ui.NewAnimated + ui.LivePose(ui.AnimatedPose)): starts at `from` and animates to `to` on mount, animates to new targets on updates, and jumps back to `from` then replays when `restart` changes. Channels are x, y, scale and rotate; runs on the native frame clock, honors reduced motion, and keeps the posed (non-pinned grayscale AA) glyph paint path while moving.",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseLivePoseSpec",
+      "binding": "applyCommon -> ui.NewAnimated + Element.Style(ui.LivePose(ui.AnimatedPose{X,Y,Scale,Rotate})); reactive prop updates restart/retarget in place",
+      "mygoAPI": "ui.NewAnimated, ui.LivePose(ui.AnimatedPose)",
+      "validation": "livePoseSpec",
+      "valid": {"from": {"y": 8}, "to": {"y": 0}, "spring": "smooth", "delay": 20, "restart": 0},
+      "invalid": {"from": {"y": "down"}, "to": {"y": 0}}
     }
   ],
   "components": [

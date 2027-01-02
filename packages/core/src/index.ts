@@ -37,6 +37,8 @@ export type { ThemeScopeValue } from "./theme-context";
 export { windowSize } from "./window";
 export type { WindowSize } from "./window";
 export { afterNextFrame } from "./frame";
+export { animatedNumber } from "./animated";
+export type { AnimatedNumberOptions } from "./animated";
 
 export type {
   ScrollByOptions,

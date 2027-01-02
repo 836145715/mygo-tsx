@@ -23,6 +23,9 @@ type bridgeSyncContract interface {
 	hostSubscribeWindowSize(args []any) (any, error)
 	hostSubscribeAfterFrame(args []any) (any, error)
 	hostUnsubscribeAfterFrame(args []any) (any, error)
+	hostCreateAnimatedNumber(args []any) (any, error)
+	hostSetAnimatedNumberTarget(args []any) (any, error)
+	hostDestroyAnimatedNumber(args []any) (any, error)
 	bridgeStoreSnapshot(args []any) (any, error)
 	bridgeStoreContext(args []any) (any, error)
 	bridgeStoreSet(args []any) (any, error)
@@ -84,6 +87,9 @@ var bridgeContractSyncMethods = []string{
 	"subscribeWindowSize",
 	"subscribeAfterFrame",
 	"unsubscribeAfterFrame",
+	"createAnimatedNumber",
+	"setAnimatedNumberTarget",
+	"destroyAnimatedNumber",
 	"storeSnapshot",
 	"storeContext",
 	"storeSet",

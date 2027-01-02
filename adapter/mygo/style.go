@@ -38,12 +38,14 @@ type styleFlags struct {
 	focusRingOffset    float32
 	focusRingColor     string
 	keyframesKey       string
+	colorEffectKey     string
 }
 
 // compiledStyleInfo carries the non-attribute metadata of a compiled style.
 type compiledStyleInfo struct {
-	flags     styleFlags
-	keyframes *keyframeSpec
+	flags       styleFlags
+	keyframes   *keyframeSpec
+	colorEffect *colorEffectSpec
 	// preset is the optional style layer compiled from the top-level preset
 	// key. The adapter applies it before the main style so a motion preset can
 	// start Enter while the main face governs Exit, as layered MyGo styles do.
@@ -169,6 +171,13 @@ func compileStyleAttrsInfo(spec map[string]any, mode styleMode) ([]s.Attr, compi
 				}
 				info.keyframes = kf
 				info.flags.keyframesKey = kf.fingerprint
+			case "colorEffectSpec":
+				ce, err := parseColorEffectSpec(v)
+				if err != nil {
+					return nil, info, fmt.Errorf("%s: %w", key, err)
+				}
+				info.colorEffect = ce
+				info.flags.colorEffectKey = ce.fingerprint
 			}
 			continue
 		}

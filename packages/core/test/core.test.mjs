@@ -70,6 +70,7 @@ import {
   createRef,
   ref,
   measureText,
+  animatedNumber,
   buildVirtualOffsets,
   virtualRange,
   virtualGridRange,
@@ -2031,6 +2032,238 @@ function reset() {
   __flushForTests();
   assert.equal(log.get(), "data:true:text/plain");
   assert.deepEqual(lastOffer, { formats: ["text/plain"], operations: ["copy"], suggested: "copy", files: [] });
+}
+
+// colorEffect shorthand merges into the style bundle like keyframes; dynamic
+// active/style getters intern a new style with or without the effect intent
+// and never install JS frame callbacks.
+{
+  reset();
+  const active = signal(true);
+  function App() {
+    return Column({
+      children: [
+        Box({
+          label: "color-effected",
+          colorEffect: { kind: "shimmer", base: "#ff0000", highlight: "#00ff00", duration: 900 },
+          style: { w: 60, h: 60 },
+        }),
+        Box({
+          label: "dynamic-color-effect",
+          style: () => ({ w: 44, colorEffect: active.get() ? { kind: "shimmer", duration: 600 } : undefined }),
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const creates = ops.filter((o) => o.op === "createNode");
+  const stylesRegistered = ops.filter((o) => o.op === "registerStyles").flatMap((o) => Object.values(o.styles));
+  const shorthand = creates.find((o) => o.props.label === "color-effected");
+  assert.ok(shorthand);
+  assert.equal(shorthand.props.colorEffect, undefined);
+  const shorthandStyle = stylesRegistered.find((s) => s.w === 60 && s.colorEffect);
+  assert.ok(shorthandStyle, "colorEffect shorthand merge missing from style spec");
+  assert.equal(shorthandStyle.colorEffect.kind, "shimmer");
+  assert.equal(shorthandStyle.colorEffect.base, "#ff0000");
+  assert.equal(shorthandStyle.colorEffect.highlight, "#00ff00");
+  assert.equal(shorthandStyle.colorEffect.duration, 900);
+
+  const dyn = creates.find((o) => o.props.label === "dynamic-color-effect");
+  assert.ok(dyn);
+  const dynStyleId = dyn.props.style;
+  const dynStyle = stylesRegistered.find((s) => s.w === 44 && s.colorEffect);
+  assert.ok(dynStyle && dynStyle.colorEffect.kind === "shimmer");
+  ops.length = 0;
+  active.set(false);
+  __flushForTests();
+  const setProp = ops.find((o) => o.op === "setProp" && o.key === "style" && o.id === dyn.id);
+  assert.ok(setProp && setProp.value !== dynStyleId, "colorEffect active toggle did not set a new style handle");
+  const newStyleReg = ops.find((o) => o.op === "registerStyles");
+  assert.ok(newStyleReg);
+  const newStyle = Object.values(newStyleReg.styles)[0];
+  assert.equal(newStyle.w, 44);
+  assert.equal(newStyle.colorEffect, undefined);
+  assert.equal(ops.some((o) => o.op === "addEvent" && o.event === "frame"), false);
+}
+
+// Declarative paint-time live motion props serialize as plain reactive host
+// props (no JS frame callbacks / rAF) and update their restart/retarget spec
+// when the getter's signals change.
+{
+  reset();
+  const replay = signal(0);
+  function App() {
+    return Text({
+      label: "live-motion-text",
+      text: "live",
+      liveOpacity: () => ({
+        from: 0,
+        to: 1,
+        duration: 240,
+        easing: [0.16, 1, 0.3, 1],
+        delay: 40,
+        restart: replay.get(),
+      }),
+      livePose: () => ({
+        from: { y: 8 },
+        to: { y: 0 },
+        spring: "smooth",
+        delay: 40,
+        restart: replay.get(),
+      }),
+      style: { fontSize: 18 },
+    });
+  }
+  __mountComponent(App);
+  assert.equal(errors.length, 0);
+  const node = ops.find((o) => o.op === "createNode" && o.props.label === "live-motion-text");
+  assert.ok(node, "live motion host node created");
+  assert.deepEqual(node.props.liveOpacity, {
+    from: 0,
+    to: 1,
+    duration: 240,
+    easing: [0.16, 1, 0.3, 1],
+    delay: 40,
+    restart: 0,
+  });
+  assert.deepEqual(node.props.livePose, {
+    from: { y: 8 },
+    to: { y: 0 },
+    spring: "smooth",
+    delay: 40,
+    restart: 0,
+  });
+  assert.ok(node.dynamic.includes("liveOpacity"));
+  assert.ok(node.dynamic.includes("livePose"));
+  ops.length = 0;
+  replay.set(1);
+  __flushForTests();
+  const updates = ops.filter((o) => o.op === "setProp" && o.id === node.id);
+  const opUpdate = updates.find((o) => o.key === "liveOpacity");
+  const poseUpdate = updates.find((o) => o.key === "livePose");
+  assert.ok(opUpdate && poseUpdate, "live motion getters emit setProp on restart signal");
+  assert.equal(opUpdate.value.restart, 1);
+  assert.equal(poseUpdate.value.restart, 1);
+  assert.equal(ops.some((o) => o.op === "registerStyles"), false);
+  assert.equal(errors.length, 0);
+}
+
+// Numeric contentTransition specs (including format) are serialized as props;
+// the native adapter interpolates updates without JS emitting per-frame text.
+{
+  reset();
+  const count = signal(49585);
+  const format = signal({ decimals: 0, prefix: "$", grouping: true });
+  function App() {
+    return Text({
+      contentTransition: () => ({ numeric: true, format: format.get() }),
+      children: () => "$" + String(count.get()).replace(/\B(?=(\d{3})+(?!\d))/g, ","),
+    });
+  }
+  __mountComponent(App);
+  const node = ops.find((o) => o.op === "createNode" && o.type === "Text");
+  assert.ok(node, "Text node created");
+  assert.equal(node.props.text, "$49,585");
+  assert.deepEqual(node.props.contentTransition, {
+    numeric: true,
+    format: { decimals: 0, prefix: "$", grouping: true },
+  });
+  assert.ok(node.dynamic.includes("text"));
+  assert.ok(node.dynamic.includes("contentTransition"));
+
+  ops.length = 0;
+  count.set(51420);
+  __flushForTests();
+  const textUpdates = ops.filter((o) => o.op === "setProp" && o.id === node.id && o.key === "text");
+  assert.equal(textUpdates.length, 1);
+  assert.equal(textUpdates[0].value, "$51,420");
+
+  ops.length = 0;
+  format.set({ decimals: 2, prefix: "$", grouping: false });
+  __flushForTests();
+  const formatUpdate = ops.find(
+    (o) => o.op === "setProp" && o.id === node.id && o.key === "contentTransition"
+  );
+  assert.ok(formatUpdate, "format update emits contentTransition setProp");
+  assert.deepEqual(formatUpdate.value, {
+    numeric: true,
+    format: { decimals: 2, prefix: "$", grouping: false },
+  });
+  assert.equal(
+    ops.some((o) => o.op === "setProp" && o.key === "text"),
+    false,
+    "native numeric interpolation must not require JS text updates"
+  );
+}
+
+// animatedNumber(): native-clocked numeric values update a reactive Signal via
+// frame callbacks; target changes retarget through the bridge and owner
+// disposal destroys the binding. No JS timers/frame loops exist here.
+{
+  reset();
+  const target = signal(67);
+  const show = signal(true);
+  let sweep = null;
+  function Metric() {
+    sweep = animatedNumber(() => target.get());
+    return Text({ children: () => sweep.get().toFixed(1) });
+  }
+  function App() {
+    return Column({
+      children: [
+        Text({ children: () => "host:" + target.get() }),
+        Show({
+          when: () => show.get(),
+          children: { kind: "component", component: Metric, props: {} },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const create = ops.find((o) => o.op === "createAnimatedNumber");
+  assert.ok(create, "createAnimatedNumber bridge call missing");
+  assert.equal(create.args.length, 3);
+  const cbId = create.args[0];
+  assert.ok(cbId > 0);
+  assert.equal(create.args[1], 67);
+  assert.equal(create.args[2], null);
+  assert.ok(sweep && sweep.get() === 67);
+  assert.ok(ops.some((o) => o.op === "createNode" && o.props.text === "67.0"));
+
+  ops.length = 0;
+  target.set(76);
+  __flushForTests();
+  const retarget = ops.find((o) => o.op === "setAnimatedNumberTarget");
+  assert.ok(retarget, "target update did not call setAnimatedNumberTarget");
+  assert.deepEqual(retarget.args, [cbId, 76]);
+
+  ops.length = 0;
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", target: cbId, value: 73.5 }));
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "73.5"));
+  // Malformed or non-finite callback payloads do not change the signal.
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", value: "bad" }));
+  __dispatchEvent(cbId, "not json");
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+
+  ops.length = 0;
+  show.set(false);
+  __flushForTests();
+  const destroy = ops.find((o) => o.op === "destroyAnimatedNumber");
+  assert.ok(destroy, "owner cleanup did not call destroyAnimatedNumber");
+  assert.deepEqual(destroy.args, [cbId]);
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", value: 12 }));
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+  assert.equal(errors.length, 0);
+
+  // Static targets return a constant signal without bridge traffic.
+  reset();
+  const constant = animatedNumber(42);
+  assert.equal(constant.get(), 42);
+  assert.equal(ops.length, 0);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

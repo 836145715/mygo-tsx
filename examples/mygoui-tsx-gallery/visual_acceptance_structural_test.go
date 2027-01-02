@@ -243,7 +243,7 @@ func TestVisualAcceptanceStructuralL2(t *testing.T) {
 			return tt.HasExactText("Daylight Surface") && tt.HasExactText("Midnight Surface") && tt.HasExactText("54%")
 		}, "uiarc image compare mount")
 		handle := acceptAccess(t, tt, ui.RoleSlider, "Before and after comparison")
-		if !handle.Focusable || handle.Min != 0 || handle.Max != 100 || handle.Step != 1 || handle.Now != 54 {
+		if !handle.Focusable || handle.Min != 0 || handle.Max != 100 || handle.Step != 0 || handle.Now != 54 {
 			t.Fatalf("image compare handle = %+v", handle)
 		}
 		if handle.Bounds.W < 35 || handle.Bounds.W > 37 || handle.Bounds.H < 35 || handle.Bounds.H > 37 {

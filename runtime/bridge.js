@@ -75,6 +75,22 @@ export function unsubscribeAfterFrame(cbId) {
   host.unsubscribeAfterFrame(Number(cbId));
 }
 
+export function createAnimatedNumber(cbId, initial, animation) {
+  host.createAnimatedNumber(
+    Number(cbId),
+    Number(initial),
+    animation === undefined || animation === null ? "" : JSON.stringify(animation)
+  );
+}
+
+export function setAnimatedNumberTarget(cbId, target) {
+  host.setAnimatedNumberTarget(Number(cbId), Number(target));
+}
+
+export function destroyAnimatedNumber(cbId) {
+  host.destroyAnimatedNumber(Number(cbId));
+}
+
 // Instance store bridge (Phase 5 M2): persistence across Reload/HMR and host
 // injection/diagnostics. Entries are JSON objects {version, value}.
 export function storeSnapshot() {

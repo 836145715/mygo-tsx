@@ -82,18 +82,24 @@ func parseHighlightText(v any) (highlightTextSpec, error) {
 }
 
 type contentTransitionSpec struct {
-	Numeric   bool
-	Morph     bool
-	Animation ui.Animation
+	Numeric      bool
+	Morph        bool
+	Animation    ui.Animation
+	HasAnimation bool
+	Format       numericFormatSpec
 }
 
-func parseContentTransition(v any) (*ui.ContentTransition, error) {
+func (s *contentTransitionSpec) uiTransition() ui.ContentTransition {
+	return ui.ContentTransition{Numeric: s.Numeric, Morph: s.Morph, Animation: s.Animation}
+}
+
+func parseContentTransition(v any) (*contentTransitionSpec, error) {
 	switch x := v.(type) {
 	case bool:
 		if !x {
 			return nil, nil
 		}
-		return &ui.ContentTransition{}, nil
+		return &contentTransitionSpec{}, nil
 	case map[string]any:
 		spec := contentTransitionSpec{}
 		for k, raw := range x {
@@ -120,11 +126,18 @@ func parseContentTransition(v any) (*ui.ContentTransition, error) {
 					return nil, fmt.Errorf("contentTransition.animation: %w", err)
 				}
 				spec.Animation = tr.Animation
+				spec.HasAnimation = true
+			case "format":
+				f, err := parseNumericFormatSpec(raw)
+				if err != nil {
+					return nil, fmt.Errorf("contentTransition.format: %w", err)
+				}
+				spec.Format = f
 			default:
 				return nil, fmt.Errorf("unknown contentTransition property %q", k)
 			}
 		}
-		return &ui.ContentTransition{Numeric: spec.Numeric, Morph: spec.Morph, Animation: spec.Animation}, nil
+		return &spec, nil
 	default:
 		return nil, fmt.Errorf("contentTransition expects a boolean or object, got %T", v)
 	}
@@ -331,9 +344,15 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 		}
 		if rec.built {
 			if ct == nil {
+				rec.numeric = nil
+				a.epoch.Set(a.epoch.Peek() + 1)
+			} else if supportsNumericTextType(rec.Type) && (ct.Numeric || rec.numeric != nil) {
+				// Numeric text interpolation owns the displayed text signal;
+				// rebuild so the node binds the new configuration cleanly.
+				rec.numeric = nil
 				a.epoch.Set(a.epoch.Peek() + 1)
 			} else if rec.element.Valid() {
-				rec.element = rec.element.ContentTransition(*ct)
+				rec.element = rec.element.ContentTransition(ct.uiTransition())
 			}
 		}
 		return true, nil
@@ -407,6 +426,32 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 			rec.dragSignal.Set(ui.Point{X: pt.x, Y: pt.y})
 		}
 		return true, nil
+	case "liveOpacity":
+		spec, err := parseLiveOpacitySpec(value)
+		if err != nil {
+			return true, fail(err.Error())
+		}
+		if rec.built {
+			if rec.liveOpacity == nil {
+				a.epoch.Set(a.epoch.Peek() + 1)
+			} else {
+				rec.liveOpacity.update(spec)
+			}
+		}
+		return true, nil
+	case "livePose":
+		spec, err := parseLivePoseSpec(value)
+		if err != nil {
+			return true, fail(err.Error())
+		}
+		if rec.built {
+			if rec.livePose == nil || rec.livePose.spec.mask != spec.mask {
+				a.epoch.Set(a.epoch.Peek() + 1)
+			} else {
+				rec.livePose.update(spec)
+			}
+		}
+		return true, nil
 	default:
 		return false, nil
 	}
@@ -442,7 +487,9 @@ func (a *Adapter) applyCommonCapabilities(rec *NodeRecord, el ui.Element) ui.Ele
 	}
 	if raw, ok := rec.props["contentTransition"]; ok {
 		if ct, err := parseContentTransition(raw); err == nil && ct != nil {
-			el = el.ContentTransition(*ct)
+			if !(ct.Numeric && rec.numeric != nil) {
+				el = el.ContentTransition(ct.uiTransition())
+			}
 		}
 	}
 	if raw, ok := rec.props["highlightText"]; ok {
@@ -465,6 +512,20 @@ func (a *Adapter) applyCommonCapabilities(rec *NodeRecord, el ui.Element) ui.Ele
 				CurrentColor: hl.currentColor,
 			}
 			el = el.HighlightText(th)
+		}
+	}
+	if raw, ok := rec.props["liveOpacity"]; ok {
+		if spec, err := parseLiveOpacitySpec(raw); err == nil {
+			rt := buildLiveOpacityRuntime(spec)
+			rec.liveOpacity = rt
+			el = el.Style(ui.LiveOpacity(rt.anim))
+		}
+	}
+	if raw, ok := rec.props["livePose"]; ok {
+		if spec, err := parseLivePoseSpec(raw); err == nil {
+			rt := buildLivePoseRuntime(spec)
+			rec.livePose = rt
+			el = el.Style(ui.LivePose(rt.animatedPose()))
 		}
 	}
 	return el

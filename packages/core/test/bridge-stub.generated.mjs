@@ -232,6 +232,21 @@ export function unsubscribeAfterFrame(cbId) {
   afterFrameUnsubscribes.push(cbId);
 }
 
+export function createAnimatedNumber(cbId, initial, animation) {
+  ops.push({ op: "createAnimatedNumber", args: [cbId, initial, animation] });
+}
+
+
+export function setAnimatedNumberTarget(cbId, target) {
+  ops.push({ op: "setAnimatedNumberTarget", args: [cbId, target] });
+}
+
+
+export function destroyAnimatedNumber(cbId) {
+  ops.push({ op: "destroyAnimatedNumber", args: [cbId] });
+}
+
+
 export function storeSnapshot() {
   return JSON.stringify(storeEntries);
 }

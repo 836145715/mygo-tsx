@@ -75,6 +75,22 @@ export function windowSize(): Signal<WindowSize>;
  */
 export function afterNextFrame(fn: () => void): () => void;
 
+/** Options for native-clocked animated numeric values. */
+export interface AnimatedNumberOptions {
+  /** Animation spec; omitted uses MyGo's 400 ms smooth spring. */
+  animation?: AnimationSpec;
+  /** Starting value; omitted starts at the current target value. */
+  initial?: number;
+}
+
+/**
+ * Follow a reactive numeric target on the native frame clock and return a
+ * Signal holding its current value. Text/ARIA/Draw-threshold TSX consumers can
+ * read the signal synchronously each frame without JS rAF or timers; reduced
+ * motion snaps and owner disposal stops the native animation.
+ */
+export function animatedNumber(target: Reactive<number>, options?: AnimatedNumberOptions): Signal<number>;
+
 // ---------------------------------------------------------------------------
 // Generic host actions (clipboard, URL, file picker/drop, window state).
 // Capabilities are opt-in per host via EngineOptions.EnableHostActions; when
@@ -785,6 +801,50 @@ export type EasingSpec =
   | "bounce"
   | [number, number, number, number];
 
+/** Timing fields shared by declarative paint-time liveOpacity/livePose animations. */
+export interface LiveMotionTimingSpec {
+  /** Curve duration in ms (use this or spring, not both). */
+  duration?: number;
+  easing?: EasingSpec;
+  /** Spring preset or configuration; omitted timing uses the native smooth spring. */
+  spring?: "smooth" | "snappy" | "morph" | "bouncy" | SpringOptionsSpec;
+  /** Hold before animating, in ms. */
+  delay?: number;
+  /** Keep animating under reduced motion (default false settles to the target). */
+  nonMotion?: boolean;
+  /** Set the target immediately without frames (also under reduced motion). */
+  jump?: boolean;
+  /**
+   * Any scalar token. Changing it jumps back to `from` and plays the
+   * animation to `to` again in place; the initial mount plays once as well.
+   */
+  restart?: string | number | boolean | null;
+}
+
+/** Declarative paint-time opacity (MyGo NewAnimated + LiveOpacity). */
+export interface LiveOpacitySpec extends LiveMotionTimingSpec {
+  /** Initial opacity before the first play (default 1). */
+  from?: number;
+  /** Target opacity (0..1); updates animate from the current value. */
+  to: number;
+}
+
+/** Pose channels for livePose (omitted fields default to identity: 0,0,1,0). */
+export interface LivePoseValueSpec {
+  x?: number;
+  y?: number;
+  scale?: number;
+  rotate?: number;
+}
+
+/** Declarative paint-time pose (MyGo NewAnimated + LivePose(AnimatedPose)). */
+export interface LivePoseSpec extends LiveMotionTimingSpec {
+  /** Initial pose channels before the first play (identity when omitted). */
+  from?: LivePoseValueSpec;
+  /** Target pose channels (identity when omitted); updates retarget in place. */
+  to?: LivePoseValueSpec;
+}
+
 /** Native search-match highlighting for an element's texts. */
 export interface HighlightTextSpec {
   /** Case-insensitive terms to mark; empty terms match nothing. */
@@ -797,14 +857,66 @@ export interface HighlightTextSpec {
   currentColor?: ColorToken;
 }
 
+/** Formatting for native numeric text interpolation (contentTransition.numeric). */
+export interface NumericFormatSpec {
+  /** Decimal places (0..20); omitted infers from the target text. */
+  decimals?: number;
+  /** Fixed prefix, e.g. "$"; omitted infers from the target text. */
+  prefix?: string;
+  /** Fixed suffix, e.g. " ms"; omitted infers from the target text. */
+  suffix?: string;
+  /** Group thousands; omitted infers from separators in the target text. */
+  grouping?: boolean;
+  /** Thousands separator (default ","). */
+  groupSeparator?: string;
+  /** Decimal separator (default "."). */
+  decimalSeparator?: string;
+  /** BCP-47 locale for MyGo CLDR grouping/separators (e.g. "de-DE"). */
+  locale?: string;
+}
+
 /** Native content transition for Text/RichText/Icon/Image (morph/numeric/fade). */
 export interface ContentTransitionSpec {
-  /** Roll changed digits/characters up or down (MyGo ContentTransition.Numeric). */
+  /**
+   * On Text/Button/Badge, interpolate numeric text on the native frame clock
+   * and format intermediate values (e.g. "$49,585" -> "$51,420", "17.9 ms").
+   * Other content maps to MyGo ContentTransition.Numeric roll.
+   */
   numeric?: boolean;
   /** Move shared characters from old to new positions (MyGo ContentTransition.Morph). */
   morph?: boolean;
-  /** Transition animation; zero uses MyGo's Smooth spring. */
+  /** Transition animation; numeric defaults to a 400 ms smooth spring. */
   animation?: AnimationSpec;
+  /** Format for numeric interpolation; omitted fields infer from target text. */
+  format?: NumericFormatSpec;
+}
+
+/**
+ * Whitelisted native ColorEffect glyph effect (MyGo Element.Effect +
+ * ui/shader ColorEffect). kind "shimmer" sweeps base/highlight colors across
+ * glyphs with a native linear phase loop (no JS frame callbacks, no custom
+ * Kage trust required). Without motion the effect is removed and the static
+ * inactiveColor/reducedColor fallback applies.
+ */
+export interface ColorEffectSpec {
+  /** Whitelisted built-in effect; only "shimmer" is supported. */
+  kind: "shimmer";
+  /** Base glyph color token or hex (token defaults to the active theme's TextMuted). */
+  base?: ColorToken;
+  /** Highlight sweep color token or hex (token defaults to the active theme's Text). */
+  highlight?: ColorToken;
+  /** Phase loop duration in milliseconds (positive, default 1800). */
+  duration?: number;
+  /** Repeat count after the first play; "forever" (default) loops until unmounted. */
+  repeat?: number | "forever";
+  /** Phase offset 0..1 added to the native loop progress (default 0). */
+  phase?: number;
+  /** false removes the effect and restores the static inactiveColor fallback (default true). */
+  active?: boolean;
+  /** Static text color while active is false (default "fg", the theme foreground). */
+  inactiveColor?: ColorToken;
+  /** Static text color while ReduceMotion is requested (default "muted"). */
+  reducedColor?: ColorToken;
 }
 
 /** Native draggable element configuration (MyGo Element.Draggable). */
