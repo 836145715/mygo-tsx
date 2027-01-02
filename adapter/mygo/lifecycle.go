@@ -251,6 +251,8 @@ func (a *Adapter) Cleanup() {
 	a.styleCacheFlag = make(map[string]styleFlags)
 	a.styleLoops = make(map[uint32]*keyframeSpec)
 	a.styleCacheLoops = make(map[string]*keyframeSpec)
+	a.styleColorEffects = make(map[uint32]*colorEffectSpec)
+	a.styleCacheColorEffects = make(map[string]*colorEffectSpec)
 	a.pendingRelations = make(map[uint32][]pendingRelation)
 	a.resetBounds()
 	a.resetScrollMetrics()

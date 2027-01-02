@@ -159,6 +159,9 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	if loop := a.styleLoops[styleID]; loop != nil {
 		el = a.applyKeyframes(el, loop)
 	}
+	if ce := a.styleColorEffects[styleID]; ce != nil {
+		el = a.applyColorEffect(el, ce)
+	}
 	if rec.dyn("disabled") {
 		rec.hasDisabledBinding = true
 		el = el.Disabled(func() bool { return rec.disabled().Get() })
