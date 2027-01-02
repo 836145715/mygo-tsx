@@ -1,7 +1,7 @@
-import { Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
-  ThemeScope,
+  ThemeProvider,
   UIArcActionButton,
   UIArcAlert,
   UIArcAlertDialog,
@@ -839,7 +839,7 @@ export default function AcceptStage(props: any = {}) {
     order.filter((v) => list.includes(v)).join(",");
 
   return (
-    <ThemeScope dark={dark} accent="Neutral">
+    <ThemeProvider appearance={app}>
       <Column
         label="accept-root"
         style={() => ({
@@ -2118,14 +2118,25 @@ export default function AcceptStage(props: any = {}) {
                 header={
                   pick === "content-only" || pick === "no-header"
                     ? undefined
-                    : <UIArcBadge tone="success" dot>Active</UIArcBadge>
+                    : (
+                      <>
+                        {/* Mirror reference CardOptions.Heading.Trailing { ui.Spacer(); Badge() }. */}
+                        <Box style={{ grow: 1 }} />
+                        <UIArcBadge tone="success" dot>Active</UIArcBadge>
+                      </>
+                    )
                 }
                 footer={
                   pick === "content-only" || pick === "no-footer"
                     ? undefined
-                    : <UIArcButton label="Rotate key" text="Rotate key" variant="secondary" size="small" />
+                    : (
+                      <>
+                        {/* Mirror reference CardOptions.Footer { ui.Spacer(); Button() }. */}
+                        <Box style={{ grow: 1 }} />
+                        <UIArcButton label="Rotate key" text="Rotate key" variant="secondary" size="small" />
+                      </>
+                    )
                 }
-                style={{ w: "fill" }}
               >
                 {pick === "content-only" ? (
                   <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
@@ -2810,6 +2821,6 @@ export default function AcceptStage(props: any = {}) {
           </>
         ) : null}
       </Column>
-    </ThemeScope>
+    </ThemeProvider>
   );
 }
