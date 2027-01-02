@@ -6153,6 +6153,8 @@ export interface UIArcSlotTextProps {
   text?: string | number | (() => string | number);
   children?: unknown;
   hint?: Reactive<string>;
+  direction?: "up" | "down";
+  offsetY?: number;
   size?: "small" | "medium" | "large";
   tone?: "primary" | "secondary" | "muted";
   label?: Reactive<string>;

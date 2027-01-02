@@ -857,7 +857,9 @@ func (h *acceptHarness) deepTextReveal(theme string, dark bool) []deepCapture {
 func (h *acceptHarness) deepTextMorph(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "text-morph")
 	w.run("", "default", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		if !deepHasText(tt, "Save") || !deepHasText(tt, "draft") {
+		// Reference TextMorph renders one shared-glyph label, not per-word
+		// token text nodes: the stage values are whole strings ("Save draft").
+		if !deepHasText(tt, "Save draft") {
 			h.t.Errorf("text-morph default label missing; texts=%q", tt.Texts())
 		}
 	})
@@ -891,16 +893,18 @@ func (h *acceptHarness) deepTextMorph(theme string, dark bool) []deepCapture {
 		}
 		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Saved") }, "text-morph Saved for ready")
 		w12ClickName(h.t, tt, "Cycle label")
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Ready") && deepHasText(tt, "ship") }, "text-morph Ready to ship")
+		// Reference TextMorph keeps the phrase in a single Text node while
+		// contentTransition morphs shared glyphs.
+		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Ready to ship") }, "text-morph Ready to ship")
 	})
 	w.run("", "wrap", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		for i := 0; i < 3; i++ {
 			w12ClickName(h.t, tt, "Cycle label")
 			tt.Frame()
 		}
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Ready") }, "text-morph Ready for wrap")
+		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Ready to ship") }, "text-morph Ready for wrap")
 		w12ClickName(h.t, tt, "Cycle label")
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Save") && deepHasText(tt, "draft") }, "text-morph wrapped")
+		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Save draft") }, "text-morph wrapped")
 	})
 	w.run("", "keyboard-cycle", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)

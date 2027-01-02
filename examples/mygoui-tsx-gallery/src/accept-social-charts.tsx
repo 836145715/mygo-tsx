@@ -573,6 +573,7 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
                 <Text style={() => ({ fg: t().textMuted, fontSize: 12, fontWeight: 500, noWrap: true })}>State</Text>
                 <UIArcSlotText
                   text={() => SLOT_STATUSES[slotStatus.get() % SLOT_STATUSES.length]}
+                  direction="down"
                   textStyle={{ fontSize: 16, fontWeight: 500, grow: 0 }}
                   style={{ w: "fit", gap: 0 }}
                 />
