@@ -1,6 +1,7 @@
 import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import { SocialChartsAccept } from "./accept-social-charts";
+import { DesktopShellAccept } from "./accept-desktop-shell";
 import {
   ThemeScope,
   UIArcAccordion,
@@ -213,6 +214,15 @@ const HEIGHTS: Record<string, number> = {
   sparkline: 420,
   gauge: 340,
   "activity-heatmap": 380,
+  "title-bar": 200,
+  scaffold: 348,
+  sidebar: 330,
+  "split-pane": 260,
+  "scroll-area": 560,
+  "toolbar-and-status-bar": 260,
+  flyout: 360,
+  "theme-and-utilities": 360,
+  "blocks-and-chrome": 420,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -3443,6 +3453,18 @@ export default function AcceptStage(props: any = {}) {
             "activity-heatmap",
           ].includes(component) ? (
           <SocialChartsAccept component={component} dark={dark} pick={pick} />
+        ) : [
+            "title-bar",
+            "scaffold",
+            "sidebar",
+            "split-pane",
+            "scroll-area",
+            "toolbar-and-status-bar",
+            "flyout",
+            "theme-and-utilities",
+            "blocks-and-chrome",
+          ].includes(component) ? (
+          <DesktopShellAccept component={component} dark={dark} pick={pick} />
         ) : null}
       </Column>
     </ThemeScope>
