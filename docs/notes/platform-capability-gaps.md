@@ -23,7 +23,7 @@
 | `reduce-motion` | ✅ | `ThemeProvider motion/reduceMotion` + `host.window.preferences().reduceMotion`；数值循环默认静止，`nonMotion:true` 保持透明度/颜色类循环；`Tester.SetReduceMotion` | 具体组件静态回退由组件层消费 |
 | 确定性测试时钟 | ✅ | `Tester.Advance/Now/Animating/SetReduceMotion`；`advanceToElapsed` 精确对齐；`TestKeyframe*` / `TestPortal*` | `Tester.Frame` 末尾推进 16ms refresh（测试 helper 已处理） |
 | 循环生命周期清理 | ✅ | `ui.Keyframes` 随视图 owner 清理；卸载 `Show` 后 `Tester.Animating()` 归零；`keyframes` 指纹变化触发重建 | — |
-| 内容过渡（morph/numeric/fade） | ✅ 第二批 | `contentTransition` common prop：`true` 或 `{numeric?, morph?, animation?}` → `Element.ContentTransition`；用于 Text/RichText/Icon/Image；`TestCapabilityEventsAndContentTransition` 验证 numeric/morph 启动与 settle | `matchId` 可与 morph 配合（MyGo Transition.Match） |
+| 内容过渡（morph/numeric/fade） | ✅ 第二批 / item 223 | `contentTransition` common prop：`true` 或 `{numeric?, morph?, animation?, format?}`；非文本数值映射 `Element.ContentTransition`，Text/Button/Badge 的 `numeric: true` 在原生帧时钟插值数值文本并按 `format`（decimals/prefix/suffix/grouping/separators/locale）或目标文本推断格式输出（默认 400ms smooth spring；减弱动效吸附；卸载清理；ARIA 名称跟随中间文本）；`TestCapabilityEventsAndContentTransition`、`adapter/mygo/animated_number_test.go`、`animated_number_runtime_test.go`、`packages/core/test/core.test.mjs` | `matchId` 可与 morph 配合（MyGo Transition.Match）；非数值文本回退瞬时显示 |
 | stagger/分段辅助 | 🟡 | 用 `animate.delay` 或 `keyframes.delay` + `For` 索引实现；`UIArcTextReveal` 已验证 | 非阻塞，可选语法糖 |
 
 ### 1.2 样式效果
@@ -178,10 +178,13 @@ inputRef.current?.insertText("!");         // 替换当前选区/在光标插入
 <Text contentTransition={{ numeric: true, animation: { duration: 220, easing: "easeOut" } }}>
   {() => String(count.get())}
 </Text>
+<Text contentTransition={{ numeric: true, format: { decimals: 0, prefix: "$", grouping: true } }}>
+  {() => "$" + formatMoney(count.get())}
+</Text>
 <Text contentTransition={{ morph: true }} matchId="title">{() => title.get()}</Text>
 ```
 
-- `contentTransition: true` 默认淡入淡出；`{numeric, morph, animation}` 映射 `ui.ContentTransition{Numeric, Morph, Animation}`；`matchId` 配合 morph 做共享字形迁移；减弱动效下 MyGo 仅淡入淡出。
+- `contentTransition: true` 默认淡入淡出；`{numeric, morph, animation}` 映射 `ui.ContentTransition{Numeric, Morph, Animation}`；Text/Button/Badge 的 `numeric: true` 对可解析数值文本在原生帧时钟插值（如 `$49,585 -> $51,420`、`17.9 ms -> 16.7 ms`），按目标文本自动推断或由 `format` 指定小数位/前后缀/千分位/分隔符/`locale`（默认 400ms smooth spring，减弱动效直接吸附，ARIA 文本随显示值逐帧更新）；`matchId` 配合 morph 做共享字形迁移；减弱动效下 MyGo 仅淡入淡出。
 
 ### 2.5 Portal / 自定义浮层焦点 scope
 

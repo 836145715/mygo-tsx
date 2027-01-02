@@ -2033,6 +2033,54 @@ function reset() {
   assert.deepEqual(lastOffer, { formats: ["text/plain"], operations: ["copy"], suggested: "copy", files: [] });
 }
 
+// Numeric contentTransition specs (including format) are serialized as props;
+// the native adapter interpolates updates without JS emitting per-frame text.
+{
+  reset();
+  const count = signal(49585);
+  const format = signal({ decimals: 0, prefix: "$", grouping: true });
+  function App() {
+    return Text({
+      contentTransition: () => ({ numeric: true, format: format.get() }),
+      children: () => "$" + String(count.get()).replace(/\B(?=(\d{3})+(?!\d))/g, ","),
+    });
+  }
+  __mountComponent(App);
+  const node = ops.find((o) => o.op === "createNode" && o.type === "Text");
+  assert.ok(node, "Text node created");
+  assert.equal(node.props.text, "$49,585");
+  assert.deepEqual(node.props.contentTransition, {
+    numeric: true,
+    format: { decimals: 0, prefix: "$", grouping: true },
+  });
+  assert.ok(node.dynamic.includes("text"));
+  assert.ok(node.dynamic.includes("contentTransition"));
+
+  ops.length = 0;
+  count.set(51420);
+  __flushForTests();
+  const textUpdates = ops.filter((o) => o.op === "setProp" && o.id === node.id && o.key === "text");
+  assert.equal(textUpdates.length, 1);
+  assert.equal(textUpdates[0].value, "$51,420");
+
+  ops.length = 0;
+  format.set({ decimals: 2, prefix: "€", grouping: false });
+  __flushForTests();
+  const formatUpdate = ops.find(
+    (o) => o.op === "setProp" && o.id === node.id && o.key === "contentTransition"
+  );
+  assert.ok(formatUpdate, "format update emits contentTransition setProp");
+  assert.deepEqual(formatUpdate.value, {
+    numeric: true,
+    format: { decimals: 2, prefix: "€", grouping: false },
+  });
+  assert.equal(
+    ops.some((o) => o.op === "setProp" && o.key === "text"),
+    false,
+    "native numeric interpolation must not require JS text updates"
+  );
+}
+
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so
 // their mounted tree cannot observe/interfere with base reactive assertions.
 runHmrTests();
