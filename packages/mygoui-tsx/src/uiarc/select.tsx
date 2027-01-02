@@ -1,4 +1,4 @@
-import { Box, ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
+import { ButtonBase, Column, For, Overlay, Row, Show, Text, createRef, signal } from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, OverlayMotionSpec, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl, useStringControl } from "../headless/hooks";
 import type { HeadlessSelectProps, SelectTriggerState } from "../headless/pickers/index";
@@ -199,12 +199,17 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
     if (count <= 0) return 14;
     return Math.min(300, 12 + 38 * count);
   };
-  const ghostStyle = mergeStyle(
+  // The panel surface lives on the Overlay panel shell so it stays visible
+  // while the shell runs its exit motion; only the listbox content retires
+  // immediately.
+  const shellStyle = mergeStyle(
     (): StyleSpec =>
       arcPickerPanelFace(t(), {
-        w: "fill",
         minW: 0,
         h: panelHeight(),
+        p: 0,
+        gap: 0,
+        borderWidth: 0,
         overflow: "clip",
       }),
     undefined
@@ -214,7 +219,7 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
       arcPickerPanelFace(t(), {
         w: "fill",
         minW: 0,
-        mt: -panelHeight(),
+        h: panelHeight(),
         shadow: [],
         // Reference child content is gone as the panel surface animates out.
         exit: { opacity: 0 },
@@ -317,9 +322,8 @@ export function UIArcSelect(props: UIArcSelectProps): unknown {
         role="none"
         disabled={props.disabled}
         motion={pickerMotion(reduce())}
-        style={{ p: 0, borderWidth: 0, bg: "#00000000", shadow: [] }}
+        style={shellStyle}
       >
-        <Box style={ghostStyle} />
         <Column
           ref={(handle: NodeHandle | null) => {
             listRef.current = handle;

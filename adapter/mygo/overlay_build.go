@@ -511,17 +511,20 @@ func (a *Adapter) buildOverlayLayer(rec *NodeRecord, anchor ui.Element) {
 		// Panel content hides at once when the layer closes, leaving only the
 		// panel shell to run its Exit motion (reference MyGo layers retire
 		// direct children before the shell fades out).
-		content := ui.Column().Style(s.Of(
-			s.Width(s.Fill), s.Align(s.Stretch), s.Gap(0),
-			// Content retires at once on close (1ms opacity exit, gone by the
-			// first frame) while the panel shell runs its Exit motion, matching
-			// reference layers that drop direct children before fading the shell.
-			ui.Animate(&ui.Transition{
-				Animation:    ui.Animation{Duration: time.Millisecond, Ease: ui.Linear},
-				ExitDuration: time.Millisecond, ExitEase: ui.Linear, Opacity: true,
-			}),
-			s.Exit(s.Opacity(0)),
-		))
+		content := ui.Column().Style(
+			a.overlayContentLayoutStyle(rec),
+			s.Of(
+				s.Width(s.Fill),
+				// Content retires at once on close (1ms opacity exit, gone by the
+				// first frame) while the panel shell runs its Exit motion, matching
+				// reference layers that drop direct children before fading the shell.
+				ui.Animate(&ui.Transition{
+					Animation:    ui.Animation{Duration: time.Millisecond, Ease: ui.Linear},
+					ExitDuration: time.Millisecond, ExitEase: ui.Linear, Opacity: true,
+				}),
+				s.Exit(s.Opacity(0)),
+			),
+		)
 		content.Children(func() {
 			a.buildOverlayPanelChildren(rec)
 		})
