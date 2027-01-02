@@ -1,6 +1,6 @@
 // Type declarations for mygoui-tsx.
 
-import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, NodeHandle, OverlayMotionSpec, Reactive, RefObject, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
+import type { AnimationSpec, DrawLayer, EventPayload, MenuItemDef, NodeHandle, OverlayMotionSpec, Reactive, RefObject, ScrollFadeSpec, ScrollbarStyleSpec, ShadowSpec, Signal, SliderAppearance, SplitGripSpec, SplitLimitsSpec, SpringOptionsSpec, StyleSpec } from "@mygo-tsx/core";
 
 export type { ShadowSpec } from "@mygo-tsx/core";
 
@@ -4942,8 +4942,29 @@ export interface UIArcFlyoutProps
   titleStyle?: StyleSpec | (() => StyleSpec);
   descriptionStyle?: StyleSpec | (() => StyleSpec);
   closeStyle?: StyleSpec | (() => StyleSpec);
+  footer?: unknown;
+  trigger?: unknown;
   children?: unknown;
 }
+
+export interface UIArcFlyoutSurfaceProps {
+  title?: Reactive<string>;
+  label?: Reactive<string>;
+  description?: Reactive<string>;
+  showClose?: boolean;
+  closeLabel?: Reactive<string>;
+  onClose?: () => void;
+  bodyStyle?: StyleSpec | (() => StyleSpec);
+  titleStyle?: StyleSpec | (() => StyleSpec);
+  descriptionStyle?: StyleSpec | (() => StyleSpec);
+  closeStyle?: StyleSpec | (() => StyleSpec);
+  footer?: unknown;
+  children?: unknown;
+  style?: StyleSpec | (() => StyleSpec);
+  hidden?: Reactive<boolean>;
+  key?: string | number;
+}
+export function UIArcFlyoutSurface(props?: UIArcFlyoutSurfaceProps): unknown;
 
 export function UIArcInput(props: UIArcInputProps): unknown;
 export function UIArcField(props?: UIArcFieldProps): unknown;
@@ -7258,15 +7279,20 @@ export interface HeadlessSidebarProps {
   header?: unknown;
   footer?: unknown;
   renderIcon?: (item: SidebarNavItem) => unknown;
+  renderBadge?: (badge: string) => unknown;
   renderGroupChevron?: (open: boolean) => unknown;
   renderCollapseIcon?: (collapsed: boolean) => unknown;
   borderless?: boolean;
+  fadeEdges?: boolean;
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
   style?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
   collapseButtonStyle?: StyleSpec | (() => StyleSpec);
   groupStyle?: StyleSpec | (() => StyleSpec);
   groupHeaderStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
   groupLabelStyle?: StyleSpec | (() => StyleSpec);
   groupCountStyle?: StyleSpec | (() => StyleSpec);
   itemsStyle?: StyleSpec | (() => StyleSpec);
@@ -7284,15 +7310,26 @@ export interface HeadlessSidebarProps {
 
 export interface HeadlessSplitPaneProps {
   orientation?: "horizontal" | "vertical";
+  percent?: boolean;
   size?: Reactive<number>;
   defaultSize?: number;
   minSize?: number;
   maxSize?: number;
+  secondMin?: number;
+  secondMax?: number;
+  limits?: SplitLimitsSpec;
+  collapsed?: Reactive<boolean>;
+  gap?: number;
+  reset?: number;
+  /** Size the trailing pane instead of the leading one. */
+  secondSized?: boolean;
   step?: number;
   first?: unknown;
   second?: unknown;
   label?: Reactive<string>;
   separatorLabel?: Reactive<string>;
+  dividerLabel?: Reactive<string>;
+  grip?: Reactive<SplitGripSpec>;
   onSizeChange?: (size: number) => void;
   onDragStart?: () => void;
   onDragEnd?: () => void;

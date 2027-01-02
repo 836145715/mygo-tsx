@@ -1064,6 +1064,8 @@ export interface ScrollViewProps extends CommonProps {
   scrollSnap?: Reactive<"none" | "mandatory" | "proximity" | "paged">;
   /** Optional per-container scroll bar style override. */
   scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
+  /** Inset the overlay scroll bars from the viewport edges (native ScrollbarInsets). */
+  scrollbarInsets?: { top?: number; right?: number; bottom?: number; left?: number };
   /**
    * Generic edge fades. true or a number sets the depth (default 28 DIPs);
    * an object selects mode ("reachable" default or "always" static), size and
@@ -1115,11 +1117,41 @@ export interface GridProps extends CommonProps {
   rows?: Reactive<TrackSpec | TrackSpec[]>;
 }
 
+export interface SplitLimitsSpec {
+  firstMin?: number;
+  firstMax?: number;
+  secondMin?: number;
+  secondMax?: number;
+}
+
+export interface SplitGripSpec {
+  /** Keep the centered pill handle visible at rest. */
+  always?: boolean;
+  dividerColor?: string;
+  dividerHoverColor?: string;
+  gripColor?: string;
+  gripActiveColor?: string;
+}
+
 export interface SplitProps extends CommonProps {
   /** First pane width (or height when vertical); controlled value is updated via onChange. */
   size?: Reactive<number>;
   orientation?: "horizontal" | "vertical";
   percent?: boolean;
+  /** Pane size limits forwarded to MyGo SplitElement.Limits. */
+  limits?: SplitLimitsSpec;
+  /** Hide the sized pane and divider while the trailing pane fills the room. */
+  collapsed?: Reactive<boolean>;
+  /** Gap between panes in DIPs (no divider line while positive). */
+  gap?: number;
+  /** Double-click reset size in DIPs. */
+  reset?: number;
+  /** Measure and size the trailing pane instead of the leading one. */
+  second?: boolean;
+  /** Accessible name for the divider handle (default "Divider"). */
+  dividerLabel?: Reactive<string>;
+  /** Optional painted pill grip overlay for the divider handle. */
+  grip?: SplitGripSpec | (() => SplitGripSpec);
   onChange?: (event: EventPayload<number>) => void;
 }
 

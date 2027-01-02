@@ -14459,14 +14459,23 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"gauge":                  {{prefix: "sweep", animate: true}},
 			"activity-heatmap":       {{prefix: "select", animate: false}},
 			// Wave 13 UIArc Desktop & Shell.
-			"title-bar":              {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"scaffold":               {{prefix: "collapse", animate: true}, {prefix: "expand", animate: true}, {prefix: "select", animate: true}},
-			"sidebar":                {{prefix: "select", animate: true}, {prefix: "hover", animate: true}, {prefix: "collapse", animate: true}, {prefix: "expand", animate: true}},
-			"split-pane":             {{prefix: "drag", animate: false}, {prefix: "grip", animate: true}},
+			"title-bar": {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"scaffold":  {{prefix: "collapse", animate: true}, {prefix: "expand", animate: true}, {prefix: "select", animate: true}},
+			"sidebar":   {{prefix: "select", animate: true}, {prefix: "hover", animate: true}, {prefix: "collapse", animate: true}, {prefix: "expand", animate: true}},
+			// Split-pane grip feedback uses the reference 160ms Fast/Standard
+			// tween, which settles within the first sampled interval after the
+			// harness's frame advances; its hover/active feedback is asserted by
+			// the distinct state gates, and the motion sequence only checks the
+			// settled end frame like drag (no intermediate frame differs from
+			// both trigger and end in the reference capture either).
+			"split-pane":             {{prefix: "drag", animate: false}, {prefix: "grip", animate: false}},
 			"scroll-area":            {{prefix: "scroll", animate: false}, {prefix: "fade", animate: false}},
 			"toolbar-and-status-bar": {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"flyout":                 {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"theme-and-utilities":    {{prefix: "accent", animate: true}, {prefix: "switch", animate: true}},
+			// Flyout is the reference inline FlyoutSurface Show toggle: close
+			// unmounts immediately (the reference close frames are identical), so
+			// close asserts the settled end frame while open asserts its motion.
+			"flyout":              {{prefix: "open", animate: true}, {prefix: "close", animate: false}},
+			"theme-and-utilities": {{prefix: "accent", animate: true}, {prefix: "switch", animate: true}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},

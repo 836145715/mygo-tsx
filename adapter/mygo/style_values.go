@@ -16,6 +16,7 @@ var colorTokens = map[string]s.Color{
 	"surfacePressed":    s.Palette.SurfacePressed,
 	"border":            s.Palette.Border,
 	"fg":                s.Palette.Text,
+	"foreground":        s.Palette.Text,
 	"text":              s.Palette.Text,
 	"muted":             s.Palette.TextMuted,
 	"textMuted":         s.Palette.TextMuted,

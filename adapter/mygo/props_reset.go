@@ -91,6 +91,39 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.built && rec.element.Valid() {
 			rec.element = rec.element.ScrollSnap(0)
 		}
+	case "scrollbarInsets":
+		if rec.built && rec.element.Valid() {
+			rec.element = rec.element.ScrollbarInsets(s.Pad())
+		}
+	case "limits":
+		if rec.built && rec.split != nil {
+			rec.split.Limits(ui.SplitLimits{})
+		}
+	case "collapsed":
+		if rec.splitCollapsed != nil {
+			rec.splitCollapsed.Set(false)
+		}
+		if rec.built && rec.split != nil && !rec.splitCollapsedBound {
+			rec.split.Collapsed(func() bool { return false })
+			rec.splitCollapsedBound = true
+		}
+	case "gap":
+		if rec.built && rec.split != nil {
+			rec.split.Gap(0)
+		}
+	case "reset":
+		if rec.built && rec.split != nil {
+			rec.split.Reset(0)
+		}
+	case "dividerLabel":
+		if rec.built && rec.split != nil {
+			rec.split.Label("")
+		}
+	case "grip":
+		rec.splitGrip = splitGripConfig{}
+		if rec.built && rec.element.Valid() {
+			rec.element.Repaint()
+		}
 	case "tooltip":
 		if rec.built && rec.element.Valid() {
 			rec.element = rec.element.Tooltip("")

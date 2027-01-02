@@ -114,14 +114,27 @@ export function UIArcScrollArea(props: UIArcScrollAreaProps = {}): unknown {
     overflow:
       orientation === "horizontal" ? "scrollX" : orientation === "both" ? "scrollBoth" : "scroll",
   });
+  const scrollbarInsets = (): any => {
+    const depth = fadeDepth();
+    if (depth <= 0 || props.hideScrollbars) return undefined;
+    const inset = Math.min(10, depth / 2);
+    if (orientation === "horizontal") return { left: inset, right: inset };
+    if (orientation === "both") return { top: inset, right: inset, bottom: inset, left: inset };
+    return { top: inset, bottom: inset };
+  };
   return (
     <Box style={wrapperStyle} hidden={props.hidden} key={props.key}>
       <ScrollView
         label={props.label}
         keepScrollbars={
-          props.hideScrollbars ? false : props.keepScrollbars === undefined ? true : props.keepScrollbars
+          props.hideScrollbars
+            ? false
+            : props.keepScrollbars === undefined
+              ? false
+              : props.keepScrollbars
         }
         scrollbar={scrollbar}
+        scrollbarInsets={scrollbarInsets()}
         fadeEdges={fadeSpec}
         followEnd={props.followEnd === undefined ? false : props.followEnd}
         edges={edges}

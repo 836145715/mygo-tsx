@@ -249,6 +249,17 @@
       "invalid": "bad"
     },
     {
+      "name": "scrollbarInsets",
+      "ts": "{ top?: number; right?: number; bottom?: number; left?: number }",
+      "kind": "customHandler",
+      "handler": "applyScrollProp / parseScrollbarInsets",
+      "binding": "buildScrollViewNode / applyScrollProp -> Element.ScrollbarInsets",
+      "mygoAPI": "Element.ScrollbarInsets(style.Edges)",
+      "validation": "object",
+      "valid": {},
+      "invalid": "bad"
+    },
+    {
       "name": "fadeEdges",
       "ts": "Reactive<ScrollFadeSpec>",
       "kind": "customHandler",
@@ -682,6 +693,83 @@
       "validation": "boolean",
       "valid": true,
       "invalid": "yes"
+    },
+    {
+      "name": "limits",
+      "ts": "SplitLimitsSpec",
+      "kind": "customHandler",
+      "handler": "applySplitProp / parseSplitLimits",
+      "binding": "buildSplitNode / applySplitProp -> SplitElement.Limits(ui.SplitLimits)",
+      "mygoAPI": "SplitElement.Limits(ui.SplitLimits)",
+      "validation": "object",
+      "valid": {"firstMin": 120, "secondMin": 160},
+      "invalid": "bad"
+    },
+    {
+      "name": "collapsed",
+      "ts": "Reactive<boolean>",
+      "kind": "customHandler",
+      "handler": "applySplitProp",
+      "binding": "buildSplitNode / applySplitProp -> SplitElement.Collapsed(signal)",
+      "mygoAPI": "SplitElement.Collapsed",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "gap",
+      "ts": "number",
+      "kind": "customHandler",
+      "handler": "applySplitProp",
+      "binding": "SplitElement.Gap(float32)",
+      "mygoAPI": "SplitElement.Gap",
+      "validation": "nonNegativeFinite",
+      "valid": 8,
+      "invalid": -1
+    },
+    {
+      "name": "reset",
+      "ts": "number",
+      "kind": "customHandler",
+      "handler": "applySplitProp",
+      "binding": "SplitElement.Reset(float32)",
+      "mygoAPI": "SplitElement.Reset",
+      "validation": "nonNegativeFinite",
+      "valid": 240,
+      "invalid": -1
+    },
+    {
+      "name": "second",
+      "ts": "boolean",
+      "kind": "customHandler",
+      "handler": "applySplitProp",
+      "binding": "SplitElement.Second()",
+      "mygoAPI": "SplitElement.Second",
+      "validation": "boolean",
+      "valid": true,
+      "invalid": "yes"
+    },
+    {
+      "name": "dividerLabel",
+      "ts": "Reactive<string>",
+      "kind": "customHandler",
+      "handler": "applySplitProp",
+      "binding": "SplitElement.Label",
+      "mygoAPI": "SplitElement.Label",
+      "validation": "string",
+      "valid": "Divider",
+      "invalid": 123
+    },
+    {
+      "name": "grip",
+      "ts": "SplitGripSpec | (() => SplitGripSpec)",
+      "kind": "customHandler",
+      "handler": "applySplitProp / parseSplitGrip",
+      "binding": "SplitOverlay painter: reference UIArc pill grip/divider with hover/active progress",
+      "mygoAPI": "SplitElement.DrawOver / OnPointerMove / OnHover / ObserveInput / ui.NewAnimated",
+      "validation": "object",
+      "valid": {"always": true},
+      "invalid": "bad"
     },
     {
       "name": "svg",
@@ -1514,6 +1602,7 @@
         "keepScrollbars",
         "scrollbars",
         "scrollbar",
+        "scrollbarInsets",
         "fadeEdges",
         "followEnd",
         "scrollSnap"
@@ -1588,7 +1677,14 @@
         "size",
         "orientation",
         "vertical",
-        "percent"
+        "percent",
+        "limits",
+        "collapsed",
+        "gap",
+        "reset",
+        "second",
+        "dividerLabel",
+        "grip"
       ]
     },
     {
