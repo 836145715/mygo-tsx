@@ -421,6 +421,16 @@ function clickNode(node) {
       children: null,
     })
   );
+  const presence = created("Presence");
+  assert.ok(presence, "overlay fade uses generic Presence host");
+  const ps = styleOf(presence);
+  assert.equal(ps.position, "absolute");
+  assert.equal(ps.top, 0);
+  assert.deepEqual(presence.props.motion, {
+    duration: 160,
+    easing: [0.22, 1, 0.36, 1],
+    nonMotion: true,
+  });
   const cover = created("Box", (o) => o.props.role === "status");
   assert.ok(cover);
   assert.equal(cover.props.label, "Syncing");
@@ -428,11 +438,8 @@ function clickNode(node) {
   assert.equal(cs.position, "absolute");
   assert.equal(cs.top, 0);
   assert.equal(cs.bg, alpha(tk.surface, 0.72));
-  assert.equal(cs.enter.opacity, 0);
-  assert.equal(cs.exit.opacity, 0);
-  assert.equal(cs.animate.opacity, true);
-  assert.equal(cs.animate.nonMotion, true);
-  assert.equal(cs.animate.duration, 160);
+  assert.equal(cs.enter, undefined);
+  assert.equal(cs.exit, undefined);
   assert.equal(cover.props.passThrough, false);
   assert.ok(allCreated("Column").some((c) => c.props.ignoreInput === true));
   const card = allCreated("Column").find((c) => styleOf(c).radius === 18);

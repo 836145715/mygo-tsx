@@ -1,5 +1,5 @@
-import { Box, Column, Show, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column, Presence, Text } from "@mygo-tsx/core";
+import type { AnimationSpec, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { boolOf, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { alpha, MotionTokens, TypeScale } from "../theme";
@@ -19,6 +19,12 @@ export interface UIArcLoadingOverlayProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
+
+const OVERLAY_PRESENCE_MOTION: AnimationSpec = {
+  duration: MotionTokens.duration.fast,
+  easing: MotionTokens.ease.standard,
+  nonMotion: true,
+};
 
 /** Wrap content with a Surface.Alpha(.72) scrim and centered Large spinner. */
 export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unknown {
@@ -50,17 +56,16 @@ export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unkno
       align: "center",
       justify: "center",
       bg: alpha(t().surface, 0.72),
-      enter: { opacity: 0 },
-      exit: { opacity: 0 },
-      animate: {
-        duration: MotionTokens.duration.fast,
-        easing: MotionTokens.ease.standard,
-        opacity: true,
-        nonMotion: true,
-      },
     }),
     props.overlayStyle
   );
+  const presenceStyle: StyleSpec = {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  };
   const labelCardStyle = mergeStyle(
     (): StyleSpec => ({
       align: "center",
@@ -84,7 +89,7 @@ export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unkno
       <Column style={contentStyle} ignoreInput={loading}>
         {props.children}
       </Column>
-      <Show when={loading}>
+      <Presence open={loading} motion={OVERLAY_PRESENCE_MOTION} style={presenceStyle}>
         <Box
           role="status"
           label={label}
@@ -108,7 +113,7 @@ export function UIArcLoadingOverlay(props: UIArcLoadingOverlayProps = {}): unkno
             <UIArcSpinner size="large" label={label} />
           )}
         </Box>
-      </Show>
+      </Presence>
     </Box>
   );
 }

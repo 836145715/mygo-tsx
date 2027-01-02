@@ -24,6 +24,7 @@ export * from "./components/controls";
 export * from "./components/overlays";
 export * from "./components/overlay";
 export { Portal } from "./components/portal";
+export { Presence } from "./components/presence";
 export * from "./components/theme";
 export * from "./components/graphics";
 export * from "./components/draw";

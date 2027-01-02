@@ -1747,6 +1747,20 @@ export interface PortalProps extends Omit<CommonProps, "ref"> {
 
 export function Portal(props?: PortalProps): unknown;
 
+/**
+ * Generic animated presence container. While `open` is true children mount and
+ * fade in; when false they stay mounted, painted and accessible through the
+ * native opacity exit until motion settles, then unmount. Uses native
+ * animation only (no JS timers or frame callbacks).
+ */
+export interface PresenceProps extends Omit<CommonProps, "ref"> {
+  open?: Reactive<boolean>;
+  /** AnimationSpec object (duration/easing or spring) for enter/exit opacity. */
+  motion?: AnimationSpec;
+  children?: unknown;
+}
+export function Presence(props?: PresenceProps): unknown;
+
 export interface PopoverProps extends OverlayBehaviorProps {
   /** Anchor button text (alias: label) or a node reference to anchor on. */
   anchor?: Reactive<string> | NodeReference;

@@ -1520,6 +1520,11 @@ function Portal(props = {}) {
   return host("Portal", rest);
 }
 
+// packages/core/src/components/presence.ts
+function Presence(props = {}) {
+  return host("Presence", { ...props || {} });
+}
+
 // packages/core/src/theme-context.ts
 var ThemeContext = createContext(null);
 var scopeParents = /* @__PURE__ */ new WeakMap();
@@ -5894,6 +5899,7 @@ export {
   PopoverBase,
   Popup,
   Portal,
+  Presence,
   Progress,
   RadioBase,
   RadioGroup,

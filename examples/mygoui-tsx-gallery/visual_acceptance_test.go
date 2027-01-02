@@ -11364,7 +11364,10 @@ func (h *acceptHarness) deepSkeletonAndLoading(theme string, dark bool) []deepCa
 		if _, ok := tt.AccessByRole(ui.RoleStatus, "Syncing records"); !ok {
 			t.Errorf("skeleton-and-loading loading-no-label missing status overlay")
 		}
-		if deepHasText(tt, "Syncing records") {
+		// Spinner/status accessible labels are also listed by Tester.Texts, so
+		// check the rendered label text role specifically (reference
+		// loading-no-label has no role=text "Syncing records" node).
+		if _, ok := tt.AccessByRole(ui.RoleText, "Syncing records"); ok {
 			t.Errorf("skeleton-and-loading loading-no-label should hide label text")
 		}
 		h.close(ins, tt)
@@ -11409,10 +11412,11 @@ func (h *acceptHarness) deepSkeletonAndLoading(theme string, dark bool) []deepCa
 			tt.Frame()
 			tt.ClickAt(center)
 			// Same async switch change as enter: wait until the JS loading signal
-			// clears (content no longer IgnoreInput and overlay leaves access), matching
-			// the reference synchronous click before sampling the exit fade.
+			// clears (content no longer IgnoreInput, overlay stays accessible during
+			// the Presence fade), matching the reference synchronous click before
+			// sampling the exit fade.
 			deepWait(t, tt, ins, func() bool {
-				return len(tt.AccessAll()) == 4
+				return len(tt.AccessAll()) == 7
 			}, "loading overlay exit started")
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)

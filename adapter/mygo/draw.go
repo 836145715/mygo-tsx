@@ -15,8 +15,8 @@ func (a *Adapter) applyDrawProp(rec *NodeRecord, key string, value any, fail fun
 		return false, nil
 	}
 	if rec.Type != "Draw" {
-		// Overlay/Popover/DialogBase also accept motion (handled by applyOverlayProp).
-		if key == "motion" && isOverlayOrDialogType(rec.Type) {
+		// Overlay/Popover/DialogBase and Presence also accept motion (handled by applyOverlayProp).
+		if key == "motion" && (isOverlayOrDialogType(rec.Type) || rec.Type == "Presence") {
 			return false, nil
 		}
 		return true, fail(key + " prop is only supported on Draw")

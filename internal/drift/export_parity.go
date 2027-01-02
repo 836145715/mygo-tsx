@@ -788,6 +788,7 @@ var coreDeclarationOnlyTypes = []string{
 	"PopoverBaseProps",
 	"PopoverProps",
 	"PortalProps",
+	"PresenceProps",
 	"ProgressProps",
 	"RadioBaseProps",
 	"RadioGroupProps",

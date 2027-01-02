@@ -170,6 +170,16 @@ func (a *Adapter) applyOverlayProp(rec *NodeRecord, key string, value any, fail 
 		a.storeOverlayProp(rec, key, value)
 		return true, nil
 	case "motion":
+		if rec.Type == "Presence" {
+			if _, err := parseDrawMotion(value); err != nil {
+				return true, fail("motion: " + err.Error())
+			}
+			a.propSignal(rec, key).Set(value)
+			if rec.built {
+				a.epoch.Set(a.epoch.Peek() + 1)
+			}
+			return true, nil
+		}
 		if !isOverlayOrDialogType(rec.Type) {
 			return true, fail("motion is only supported on Overlay/Popover/DialogBase")
 		}

@@ -479,6 +479,8 @@ func (a *Adapter) buildNodeFor(rec *NodeRecord, children func()) ui.Element {
 		return a.buildOverlayTriggerNode(rec, children)
 	case "Portal":
 		return a.buildPortalNode(rec, children)
+	case "Presence":
+		return a.buildPresenceNode(rec, children)
 	case "Dialog":
 		return a.buildDialogNode(rec)
 	case "DialogBase":

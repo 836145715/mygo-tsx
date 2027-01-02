@@ -326,6 +326,11 @@
         "DialogBase": {},
         "Draw": {
           "duration": 100
+        },
+        "Presence": {
+          "duration": 160,
+          "easing": "linear",
+          "nonMotion": true
         }
       },
       "invalidByComponent": {
@@ -1800,6 +1805,13 @@
         "backdropStyle",
         "dismissOnEscape",
         "dismissOnOutside"
+      ]
+    },
+    {
+      "name": "Presence",
+      "extra": [
+        "open",
+        "motion"
       ]
     },
     {
