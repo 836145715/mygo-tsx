@@ -49,8 +49,6 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
       }
       return {
         direction: "vertical",
-        w: "fill",
-        minW: 0,
         p: 20,
         gap: 16,
         radius: Radii.panel,
@@ -77,14 +75,12 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
       w: "fill",
       minW: 0,
       direction: "vertical",
-      align: "start",
       gap: 4,
     }),
     props.headerStyle
   );
   const headingStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       direction: "horizontal",
       align: "center",
@@ -97,7 +93,7 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
       <Show when={() => title() !== "" || description() !== "" || props.header !== undefined}>
         <Column style={headerStyle}>
           <Show when={() => title() !== "" || props.header !== undefined}>
-            <Row style={headingStyle}>
+            <Row label={props.label !== undefined ? props.label : () => title()} style={headingStyle}>
               <Show when={() => title() !== ""}>
                 <Text
                   style={(): StyleSpec => ({
@@ -118,7 +114,6 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
               style={(): StyleSpec => ({
                 fg: t().textSecondary,
                 fontSize: TypeScale.sm,
-                lineHeight: 1.4,
                 noWrap: false,
               })}
             >
@@ -135,21 +130,13 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
         props.children
       )}
       <Show when={() => props.footer !== undefined}>
-        <Row
-          style={mergeStyle(
-            (): StyleSpec => ({
-              w: "fill",
-              minW: 0,
-              direction: "horizontal",
-              align: "center",
-              justify: "end",
-              gap: 8,
-            }),
-            props.footerStyle
-          )}
-        >
-          {props.footer}
-        </Row>
+        {props.footerStyle !== undefined ? (
+          <Column style={mergeStyle((): StyleSpec => ({ gap: 8 }), props.footerStyle)}>
+            {props.footer}
+          </Column>
+        ) : (
+          props.footer
+        )}
       </Show>
     </>
   );
@@ -170,7 +157,6 @@ export function UIArcCard(props: UIArcCardProps = {}): unknown {
   return (
     <Column
       role="group"
-      label={props.label || props.title}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}

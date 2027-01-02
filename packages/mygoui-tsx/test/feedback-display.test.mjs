@@ -645,16 +645,32 @@ function clickNode(node) {
   __mountComponent(() => UIArcStatusDot({ tone: "success", pulse: true, label: "Live" }));
   const pulse = created("Draw", (o) => o.props.role === "image");
   assert.ok(pulse);
-  assert.equal(pulse.props.layers.length, 2, "pulse ring + dot layers");
-  assert.ok(pulse.props.motion && pulse.props.motion.duration === 2000);
-  assert.equal(pulse.props.motion.easing, "easeOut");
+  assert.equal(pulse.props.motion, undefined, "pulse loop is native, not Draw motion");
+  assert.equal(pulse.props.layers.length, 1, "pulse dot layer only");
+  const ring = allCreated("Box").find((b) => {
+    const k = styleOf(b).keyframes;
+    return k && k.scale;
+  });
+  assert.ok(ring, "pulse ring uses native keyframes");
+  const rk = styleOf(ring).keyframes;
+  assert.equal(rk.duration, 2000);
+  assert.equal(rk.repeat, "forever");
+  assert.equal(rk.easing, "easeOut");
+  assert.deepEqual(rk.opacity, [0.38, 0]);
+  assert.deepEqual(rk.scale, [1, 2.35]);
 
   reset();
   __mountComponent(() => UIArcStatusDot({ tone: "warning", breathe: true, label: "Syncing" }));
   const breathe = created("Draw", (o) => o.props.role === "image");
   assert.ok(breathe);
-  assert.ok(breathe.props.motion && breathe.props.motion.duration === 800);
-  assert.equal(breathe.props.motion.easing, "easeInOut");
+  assert.equal(breathe.props.motion, undefined, "breathe loop is native, not Draw motion");
+  const bk = styleOf(breathe).keyframes;
+  assert.ok(bk, "breathe dot uses native keyframes");
+  assert.equal(bk.duration, 1600);
+  assert.equal(bk.repeat, "forever");
+  assert.equal(bk.opacity[0].value, 1);
+  assert.equal(bk.opacity[4].value, 0.58);
+  assert.equal(bk.opacity[bk.opacity.length - 1].value, 1);
 }
 
 // Tag: 24px r6 neutral SurfaceMuted, pill opt-in, tone mixes, close 16 X11.
@@ -781,7 +797,11 @@ function clickNode(node) {
   );
   const card = created("Column", (o) => o.props.role === "group");
   assert.ok(card);
+  assert.equal(card.props.label, undefined, "card root is unnamed like reference");
+  const heading = created("Row", (o) => o.props.label === "Project");
+  assert.ok(heading, "card heading row carries the title label");
   const s = styleOf(card);
+  assert.equal(s.w, undefined, "card hugs its content when nothing forces a width");
   assert.equal(s.p, 20);
   assert.equal(s.gap, 16);
   assert.equal(s.radius, 26);
@@ -801,6 +821,7 @@ function clickNode(node) {
   __mountComponent(() => UIArcSurface({ label: "s" }));
   const surf = created("Column", (o) => o.props.role === "group");
   const ss = styleOf(surf);
+  assert.equal(ss.w, undefined, "surface hugs its content like reference");
   assert.equal(ss.radius, 16);
   assert.equal(ss.borderWidth, 1);
   assert.equal(ss.bg, tk.surface);

@@ -1,4 +1,4 @@
-import { Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
@@ -2118,14 +2118,25 @@ export default function AcceptStage(props: any = {}) {
                 header={
                   pick === "content-only" || pick === "no-header"
                     ? undefined
-                    : <UIArcBadge tone="success" dot>Active</UIArcBadge>
+                    : (
+                      <>
+                        {/* Mirror reference CardOptions.Heading.Trailing { ui.Spacer(); Badge() }. */}
+                        <Box style={{ grow: 1 }} />
+                        <UIArcBadge tone="success" dot>Active</UIArcBadge>
+                      </>
+                    )
                 }
                 footer={
                   pick === "content-only" || pick === "no-footer"
                     ? undefined
-                    : <UIArcButton label="Rotate key" text="Rotate key" variant="secondary" size="small" />
+                    : (
+                      <>
+                        {/* Mirror reference CardOptions.Footer { ui.Spacer(); Button() }. */}
+                        <Box style={{ grow: 1 }} />
+                        <UIArcButton label="Rotate key" text="Rotate key" variant="secondary" size="small" />
+                      </>
+                    )
                 }
-                style={{ w: "fill" }}
               >
                 {pick === "content-only" ? (
                   <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
