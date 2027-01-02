@@ -432,7 +432,7 @@ function firePointer(node, payload) {
       onNavigate: (item, index) => visited.push(item.id + ":" + index),
     })
   );
-  assert.ok(created("Text", (o) => o.props.text === "Project" && o.props.role === "link"));
+  assert.ok(created("Text", (o) => o.props.text === "Project" && o.props.role === "text"));
   const home = created("ButtonBase", (o) => resolved(o.props.label) === "Home");
   assert.ok(home);
   clickNode(home);

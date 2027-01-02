@@ -24,6 +24,7 @@ import {
   HeadlessToggleGroup,
   HeadlessTriStateCheckbox,
   HeadlessAccordion,
+  HeadlessCollapsible,
   HeadlessTabs,
   HeadlessNavigationMenu,
   HeadlessPopover,
@@ -349,6 +350,70 @@ function fireNodeEvent(node, event, payload = {}) {
   // Key "a" reuses row but replaces the item object, rebuilding label text.
   assert.ok(created("Text", (o) => o.props.text === "Alpha2"));
   assert.ok(created("Text", (o) => o.props.text === "Beta"));
+}
+
+// Accordion/collapsible triggers expose disclosure roles; nav menu triggers
+// are button-role popups anchored to hover overlays.
+{
+  reset();
+  __mountComponent(() =>
+    HeadlessAccordion({
+      items: [
+        { value: "a", title: "Alpha", description: "A desc" },
+        { value: "b", title: "Beta", description: "B desc" },
+      ],
+      defaultOpen: ["a"],
+    })
+  );
+  const alpha = created("ButtonBase", (o) => resolved(o.props.label) === "Alpha");
+  assert.ok(alpha);
+  assert.equal(alpha.props.role, "disclosure");
+  assert.equal(resolved(alpha.props.accessExpanded), true);
+  const beta = created("ButtonBase", (o) => resolved(o.props.label) === "Beta");
+  assert.ok(beta);
+  assert.equal(beta.props.role, "disclosure");
+  assert.equal(resolved(beta.props.accessExpanded), false);
+  assert.equal(created("Column", (o) => o.props.role === "region"), undefined);
+}
+
+{
+  reset();
+  __mountComponent(() =>
+    HeadlessCollapsible({ label: "Details", defaultOpen: true, children: "Body" })
+  );
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Details");
+  assert.ok(trigger);
+  assert.equal(trigger.props.role, "disclosure");
+  assert.equal(resolved(trigger.props.accessExpanded), true);
+  assert.equal(created("Column", (o) => o.props.role === "region"), undefined);
+}
+
+{
+  reset();
+  const items = signal([
+    { value: "mail", label: "Mail", links: [{ value: "inbox", label: "Inbox" }] },
+    { value: "contact", label: "Contact", content: "contact page" },
+  ]);
+  const openValue = signal("");
+  __mountComponent(() => HeadlessNavigationMenu({ items, openValue, label: "Main" }));
+  const nav = created("Row", (o) => o.props.role === "navigation");
+  assert.ok(nav);
+  assert.equal(resolved(nav.props.label), "Main");
+  const group = created("Row", (o) => o.props.role === "group");
+  assert.ok(group);
+  const trigger = created("ButtonBase", (o) => resolved(o.props.label) === "Mail");
+  assert.ok(trigger);
+  assert.equal(trigger.props.role, "button");
+  assert.equal(resolved(trigger.props.accessExpanded), false);
+  const overlay = created("Overlay");
+  assert.ok(overlay);
+  assert.equal(overlay.props.triggerMode, "hover");
+  assert.equal(overlay.props.hoverDelay, 50);
+  assert.equal(overlay.props.leaveDelay, 50);
+  assert.equal(overlay.props.tabStop, false);
+  const direct = created("ButtonBase", (o) => resolved(o.props.label) === "Contact");
+  assert.ok(direct);
+  assert.equal(direct.props.role, "link");
 }
 
 {

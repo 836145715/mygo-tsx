@@ -44,6 +44,11 @@ type styleFlags struct {
 type compiledStyleInfo struct {
 	flags     styleFlags
 	keyframes *keyframeSpec
+	// preset is the optional style layer compiled from the top-level preset
+	// key. The adapter applies it before the main style so a motion preset can
+	// start Enter while the main face governs Exit, as layered MyGo styles do.
+	preset    s.Attr
+	hasPreset bool
 }
 
 func compileStyleAttrs(spec map[string]any, mode styleMode) ([]s.Attr, error) {
@@ -121,8 +126,17 @@ func compileStyleAttrsInfo(spec map[string]any, mode styleMode) ([]s.Attr, compi
 			}
 			continue
 		}
+		if key == "preset" {
+			if mode == styleModeState {
+				return nil, info, fmt.Errorf("preset cannot be nested")
+			}
+			if _, ok := v.(map[string]any); !ok {
+				return nil, info, fmt.Errorf("preset expects an object")
+			}
+		}
 		if stylePrepassKeys[key] {
-			// Emitted by compileBorderWidthAttr.
+			// Border widths are emitted by compileBorderWidthAttr; preset is
+			// compiled once after the property loop as a separate style layer.
 			continue
 		}
 		if styleMetaKeys[key] {
@@ -166,6 +180,24 @@ func compileStyleAttrsInfo(spec map[string]any, mode styleMode) ([]s.Attr, compi
 			return nil, info, fmt.Errorf("unknown style property %q", key)
 		}
 		attrs = append(attrs, attr)
+	}
+	if rawPreset, ok := spec["preset"]; ok {
+		if mode == styleModeState {
+			return nil, info, fmt.Errorf("preset cannot be nested")
+		}
+		presetSpec, ok := rawPreset.(map[string]any)
+		if !ok {
+			return nil, info, fmt.Errorf("preset expects an object")
+		}
+		presetAttr, presetInfo, err := compileStylePresetSpec(presetSpec)
+		if err != nil {
+			return nil, info, fmt.Errorf("preset: %w", err)
+		}
+		if presetInfo.hasPreset {
+			return nil, info, fmt.Errorf("preset cannot contain another preset")
+		}
+		info.preset = presetAttr
+		info.hasPreset = true
 	}
 	if info.flags.selectable && info.flags.unselectable {
 		return nil, info, fmt.Errorf("selectable and unselectable cannot both be true")
@@ -310,6 +342,33 @@ func compileBorderWidthAttr(spec map[string]any) (*s.Attr, error) {
 func compileStyleSpec(spec map[string]any) (s.Attr, error) {
 	attr, _, err := compileStyleSpecMeta(spec)
 	return attr, err
+}
+
+// compileStylePresetValue compiles the top-level preset style property. The
+// schema references this encoder so stylegen can verify the style surface;
+// compileStyleAttrsInfo handles the key before property dispatch because the
+// preset lands in its own style layer instead of the main attribute bundle.
+func compileStylePresetValue(v any) (s.Attr, error) {
+	spec, ok := v.(map[string]any)
+	if !ok {
+		return s.Attr{}, fmt.Errorf("preset expects an object")
+	}
+	attr, info, err := compileStylePresetSpec(spec)
+	if err != nil {
+		return s.Attr{}, err
+	}
+	if info.hasPreset {
+		return s.Attr{}, fmt.Errorf("preset cannot contain another preset")
+	}
+	return attr, nil
+}
+
+func compileStylePresetSpec(spec map[string]any) (s.Attr, compiledStyleInfo, error) {
+	attrs, info, err := compileStyleAttrsInfo(spec, styleModeFull)
+	if err != nil {
+		return s.Attr{}, compiledStyleInfo{}, err
+	}
+	return s.Of(attrs...), info, nil
 }
 
 func compileStyleSpecMeta(spec map[string]any) (s.Attr, styleFlags, error) {

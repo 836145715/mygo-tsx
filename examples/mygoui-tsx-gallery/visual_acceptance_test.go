@@ -12042,9 +12042,10 @@ func (h *acceptHarness) deepPagination(theme string, dark bool) []deepCapture {
 		ins, tt := h.mount(deepPickProps(comp, dark, ""))
 		settleAccept(tt)
 		info := deepNavDevAccess(t, tt, "Page 3")
+		// Reference captureMotion samples 0ms after its single post-trigger
+		// frame, so the trigger must not add an extra Frame here.
 		runAcceptMotion(tt, "select", func() {
 			tt.ClickAt(info.Bounds.Center())
-			tt.Frame()
 		}, func(state string) { add(tt, state) })
 		if !deepHasText(tt, "Showing items 41–60 of 240 (page 3 of 12)") {
 			t.Errorf("pagination select motion did not reach page 3: %q", tt.Texts())
@@ -12159,9 +12160,10 @@ func (h *acceptHarness) deepNavigationMenu(theme string, dark bool) []deepCaptur
 		ins, tt := h.mount(deepPickProps(comp, dark, ""))
 		settleAccept(tt)
 		info := deepNavDevAccess(t, tt, "Mail")
+		// Reference captureMotion samples 0ms after its single post-trigger
+		// frame, so the trigger must not add an extra Frame here.
 		runAcceptMotion(tt, "open", func() {
 			tt.ClickAt(info.Bounds.Center())
-			tt.Frame()
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)
 	}
@@ -12171,9 +12173,10 @@ func (h *acceptHarness) deepNavigationMenu(theme string, dark bool) []deepCaptur
 		deepOvrClickName(t, tt, "Mail")
 		deepWait(t, tt, ins, func() bool { return deepOvrHasName(tt, "Sent") }, "navigation-menu close motion open")
 		settleAccept(tt)
+		// Reference captureMotion samples 0ms after its single post-trigger
+		// frame, so the trigger must not add an extra Frame here.
 		runAcceptMotion(tt, "close", func() {
 			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)
 	}

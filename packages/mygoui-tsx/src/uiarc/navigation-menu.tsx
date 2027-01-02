@@ -4,24 +4,59 @@ import {
   type HeadlessNavigationMenuProps,
 } from "../headless/disclosure/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { uiarcMotion, uiarcPanelFace, uiarcRowFace, uiarcTheme } from "./styles";
+import { MotionTokens, TypeScale } from "../theme";
+import { ArcChevron } from "./overlay-parts";
+import { arcMenuPanelFace, arcMenuRowFace } from "./overlay-styles";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcNavigationMenuProps extends HeadlessNavigationMenuProps {}
 
-/** UIArc navigation menu: compact trigger row with grouped link panel. */
+/** Reference NavigationMenu content layers headless PopupMotion over the
+ *  uiarc menu panel face: the timed 160ms EaseOut PopupMotion (opacity 0 /
+ *  y -5 / scale .98, flip aware) drives Enter, while the panel face's Smooth
+ *  spring with 160ms exit curve and opacity 0 / y -3 / scale .985 drives Exit. */
+function navMenuPanelMotion(reduce: boolean): StyleSpec {
+  const enter = { opacity: 0, y: -5, scale: 0.97 };
+  const exit = { opacity: 0, y: -3, scale: 0.985 };
+  if (reduce) {
+    return { animate: { duration: -1, opacity: true, pose: true }, enter, exit };
+  }
+  return {
+    animate: {
+      spring: { ...MotionTokens.spring.smooth },
+      opacity: true,
+      pose: true,
+      flip: true,
+      exitDuration: MotionTokens.duration.fast,
+      exitEasing: MotionTokens.ease.exit,
+    },
+    enter,
+    exit,
+    preset: {
+      animate: {
+        duration: MotionTokens.duration.fast,
+        easing: "easeOut",
+        exitDuration: 110,
+        exitEasing: "easeIn",
+        opacity: true,
+        flip: true,
+      },
+      enter: { opacity: 0, y: -5, scale: 0.98 },
+      exit: { opacity: 0, y: -3, scale: 0.99 },
+    },
+  };
+}
+
+/** UIArc navigation menu: compact ghost trigger row with anchored menu panel. */
 export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
   const { t, reduce } = uiarcTheme();
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 8, align: "start" }),
+    (): StyleSpec => ({}),
     props.style
   );
   const listStyle = mergeStyle(
     (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 4,
-      wrap: true,
+      gap: 2,
     }),
     props.listStyle
   );
@@ -29,23 +64,35 @@ export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
-      h: 34,
-      minH: 34,
-      px: 11,
-      radius: 8,
+      justify: "center",
+      shrink: 0,
+      gap: 8,
+      w: "fit",
+      minH: 36,
+      px: 12,
+      py: 0,
+      radius: 18,
       borderWidth: 0,
       bg: "#00000000",
       fg: t().textSecondary,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.labelWeight,
       cursor: "pointer",
-      hover: { bg: t().surfaceHover, fg: t().foreground },
-      checked: { bg: t().accentSubtle, fg: t().foreground },
-      animate: uiarcMotion(reduce()),
+      hover: { bg: t().surfaceMuted, fg: t().foreground },
+      pressed: { bg: t().surfaceMuted, fg: t().foreground },
+      disabled: { opacity: 1, fg: t().textMuted, cursor: "default" },
+      animate: reduce()
+        ? { duration: -1, colors: true, pose: true, shadow: true }
+        : { spring: uiarcSpring("snappy"), colors: true, pose: true, shadow: true },
     }),
     props.triggerStyle
   );
+  const triggerOpenStyle = (): StyleSpec => ({
+    bg: t().surfaceMuted,
+    fg: t().foreground,
+  });
   const labelStyle = mergeStyle(
     () => ({
-      fg: t().foreground,
       fontSize: TypeScale.sm,
       fontWeight: TypeScale.labelWeight,
       noWrap: true,
@@ -53,15 +100,7 @@ export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
     props.labelStyle
   );
   const panelStyle = mergeStyle(
-    (): StyleSpec =>
-      uiarcPanelFace(t(), reduce(), {
-        p: 12,
-        gap: 8,
-        radius: 12,
-        maxW: 320,
-        minW: 200,
-        shadow: t().shadows.raised,
-      }),
+    (): StyleSpec => ({ ...arcMenuPanelFace(t()), ...navMenuPanelMotion(reduce()) }),
     props.panelStyle
   );
   const panelTitleStyle = mergeStyle(
@@ -74,14 +113,16 @@ export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
     props.panelTitleStyle
   );
   const linkStyle = mergeStyle(
-    () => uiarcRowFace(t(), reduce()),
+    (): StyleSpec => arcMenuRowFace(t()),
     props.linkStyle
   );
-  const linkLabelStyle = () => ({
-    fg: t().foreground,
-    fontSize: TypeScale.sm,
-    noWrap: true,
-  });
+  const linkLabelStyle = mergeStyle(
+    () => ({
+      fontSize: TypeScale.sm,
+      noWrap: true,
+    }),
+    props.linkLabelStyle
+  );
   const contentStyle = mergeStyle(
     () => ({
       fg: t().textSecondary,
@@ -91,18 +132,23 @@ export function UIArcNavigationMenu(props: UIArcNavigationMenuProps): unknown {
     }),
     props.contentStyle
   );
+  const renderIndicator = (open: () => boolean) => (
+    <ArcChevron open={open} reduce={reduce()} size={15} />
+  );
   return (
     <HeadlessNavigationMenu
       {...props}
       style={style}
       listStyle={listStyle}
       triggerStyle={triggerStyle}
+      triggerOpenStyle={triggerOpenStyle}
       labelStyle={labelStyle}
       panelStyle={panelStyle}
       panelTitleStyle={panelTitleStyle}
       linkStyle={linkStyle}
       linkLabelStyle={linkLabelStyle}
       contentStyle={contentStyle}
+      renderIndicator={renderIndicator}
     />
   );
 }

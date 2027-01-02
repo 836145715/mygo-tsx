@@ -64,6 +64,25 @@ func (a *Adapter) styleAttr(rec *NodeRecord) s.Attr {
 	return s.Attr{}
 }
 
+// presetStyleAttr binds the optional preset style layer. It is applied before
+// the main style so transitions started by the preset remain Enter's while the
+// main style governs Exit, matching MyGo's layered style composition.
+func (a *Adapter) presetStyleAttr(rec *NodeRecord) s.Attr {
+	if rec.dyn("style") {
+		sig := rec.styleID()
+		return s.Dynamic(func() s.Attr {
+			if attr, ok := a.stylePresets[sig.Get()]; ok {
+				return attr
+			}
+			return s.Attr{}
+		})
+	}
+	if attr, ok := a.stylePresets[rec.styleID().Peek()]; ok {
+		return attr
+	}
+	return s.Attr{}
+}
+
 func (a *Adapter) styleSignalAttr(sig *ui.Signal[uint32]) s.Attr {
 	return s.Dynamic(func() s.Attr {
 		id := sig.Get()
@@ -111,6 +130,9 @@ func (a *Adapter) widgetCommon(rec *NodeRecord, el ui.Element) ui.Element {
 func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui.Element {
 	if !el.Valid() {
 		return el
+	}
+	if _, ok := a.stylePresets[rec.styleID().Peek()]; ok {
+		el = el.Style(a.presetStyleAttr(rec))
 	}
 	el = el.Style(a.styleAttr(rec))
 	styleID := rec.styleID().Peek()
@@ -205,7 +227,13 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 		}
 	}
 	if _, ok := rec.props["accessExpanded"]; ok {
-		if rec.dyn("accessExpanded") {
+		if host := a.overlayTriggerHost(rec); host != nil {
+			// Trigger controls inside an Overlay trigger slot announce the
+			// overlay's native open signal directly. Native hover timers flip
+			// open before the frame, so ARIA stays in step with the panel even
+			// while the JS controlled open prop is still catching up.
+			el = el.Expanded(func() bool { return host.open().Get() })
+		} else if rec.dyn("accessExpanded") {
 			el = el.Expanded(func() bool { return rec.accessExp().Get() })
 		} else {
 			el = el.Expanded(rec.accessExp().Peek())
@@ -292,10 +320,34 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 	return el
 }
 
-func (a *Adapter) overlayToggleFor(rec *NodeRecord) uint32 {
+// overlayTriggerHost returns the Overlay host whose trigger slot contains rec,
+// walking up through the trigger wrapper and any nested trigger content.
+func (a *Adapter) overlayTriggerHost(rec *NodeRecord) *NodeRecord {
 	for p := rec; p != nil; {
 		if p.overlayToggleID != 0 {
-			return p.overlayToggleID
+			return a.nodes[p.overlayToggleID]
+		}
+		if p.parent == 0 {
+			break
+		}
+		p = a.nodes[p.parent]
+	}
+	return nil
+}
+
+func (a *Adapter) overlayToggleFor(rec *NodeRecord) uint32 {
+	// Click-mode overlays let any element in the trigger slot toggle them
+	// (the wrapper catches plain content). Hover overlays attach no toggle
+	// click to descendants: otherwise a Text child inside the trigger button
+	// becomes clickable, absorbs the press, and no-op hover toggling swallows
+	// the trigger's own click handler.
+	for p := rec; p != nil; {
+		if p.overlayToggleID != 0 {
+			host := a.nodes[p.overlayToggleID]
+			if host != nil && overlayTriggerMode(host) == "click" {
+				return p.overlayToggleID
+			}
+			return 0
 		}
 		if p.parent == 0 {
 			break

@@ -4,69 +4,113 @@ import {
   type HeadlessAccordionProps,
 } from "../headless/disclosure/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { MotionTokens, TypeScale } from "../theme";
+import { ArcChevron } from "./overlay-parts";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcAccordionProps extends HeadlessAccordionProps {}
 
-/** UIArc accordion: bordered surface, hover headers, rotating chevrons. */
+/** UIArc accordion: frameless hairline-separated disclosures with spring height collapse. */
 export function UIArcAccordion(props: UIArcAccordionProps): unknown {
   const { t, reduce } = uiarcTheme();
+  const inputMotionSpec = (): StyleSpec["animate"] =>
+    reduce()
+      ? { duration: -1, colors: true }
+      : { duration: MotionTokens.duration.fast, easing: MotionTokens.ease.standard, colors: true };
+  const panelMotion = (): StyleSpec =>
+    reduce()
+      ? {
+          shrink: 0,
+          pt: 0,
+          pr: 24,
+          pb: 18,
+          pl: 0,
+          gap: 8,
+          fg: t().textSecondary,
+          animate: { duration: -1, opacity: true },
+          enter: { collapse: true, opacity: 0 },
+          exit: { collapse: true, opacity: 0 },
+        }
+      : {
+          shrink: 0,
+          pt: 0,
+          pr: 24,
+          pb: 18,
+          pl: 0,
+          gap: 8,
+          fg: t().textSecondary,
+          animate: { spring: "smooth" },
+          enter: { collapse: true },
+          exit: { collapse: true },
+          // Headless disclosure preset runs first: its timed fade/collapse
+          // drives Enter while the spring panel face above drives Exit.
+          preset: {
+            animate: {
+              duration: 200,
+              easing: "easeOut",
+              exitDuration: 160,
+              exitEasing: "easeIn",
+              opacity: true,
+            },
+            enter: { collapse: true, opacity: 0 },
+            exit: { collapse: true },
+          },
+        };
   const style = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
       gap: 0,
-      borderWidth: 1,
+      borderTopWidth: 1,
+      borderRightWidth: 0,
+      borderBottomWidth: 0,
+      borderLeftWidth: 0,
       borderColor: t().border,
-      radius: 14,
-      bg: t().surface,
-      overflow: "clip",
+      shrink: 0,
     }),
     props.style
+  );
+  const itemStyle = mergeStyle(
+    (): StyleSpec => ({
+      gap: 0,
+      borderTopWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 1,
+      borderLeftWidth: 0,
+      borderColor: t().border,
+      shrink: 0,
+    }),
+    props.itemStyle
   );
   const headerStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
-      w: "fill",
-      minW: 0,
-      h: 46,
-      minH: 46,
-      px: 14,
-      py: 0,
+      justify: "spaceBetween",
+      shrink: 0,
+      gap: 20,
+      minH: 50,
+      py: 8,
+      px: 0,
       borderWidth: 0,
       bg: "#00000000",
       fg: t().foreground,
+      fontSize: TypeScale.sm,
+      fontWeight: TypeScale.labelWeight,
       cursor: "pointer",
-      hover: { bg: t().surfaceHover },
-      animate: uiarcMotion(reduce()),
+      hover: { fg: t().textSecondary },
+      disabled: { opacity: 0.45, cursor: "default" },
+      animate: inputMotionSpec(),
     }),
     props.headerStyle
   );
   const titleStyle = mergeStyle(
     () => ({
-      fg: t().foreground,
-      fontSize: 14,
+      fontSize: TypeScale.sm,
       fontWeight: TypeScale.labelWeight,
-      grow: 1,
-      minW: 0,
       noWrap: true,
     }),
     props.titleStyle
   );
-  const panelStyle = mergeStyle(
-    () => ({
-      w: "fill",
-      minW: 0,
-      px: 14,
-      pb: 12,
-      pt: 2,
-      gap: 6,
-    }),
-    props.panelStyle
-  );
+  const panelStyle = mergeStyle(panelMotion, props.panelStyle);
   const descriptionStyle = mergeStyle(
     () => ({
       fg: t().textMuted,
@@ -87,21 +131,12 @@ export function UIArcAccordion(props: UIArcAccordionProps): unknown {
   );
   const renderIndicator =
     props.renderIndicator ||
-    ((open: () => boolean) => (
-      <UIArcIcon
-        name="ChevronRight"
-        size={15}
-        tone="muted"
-        style={() => ({
-          rotate: open() ? 90 : 0,
-          animate: { duration: reduce() ? -1 : 140, easing: "easeOut", pose: true },
-        })}
-      />
-    ));
+    ((open: () => boolean) => <ArcChevron open={open} reduce={reduce()} size={15} />);
   return (
     <HeadlessAccordion
       {...props}
       style={style}
+      itemStyle={itemStyle}
       headerStyle={headerStyle}
       titleStyle={titleStyle}
       panelStyle={panelStyle}

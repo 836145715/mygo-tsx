@@ -348,6 +348,8 @@ export interface StyleSpec {
   animate?: AnimationSpec;
   /** Shared-element identity (mapped to ui.Transition.Match); equal matchId values across branches animate as one element. */
   matchId?: string | number;
+  /** Preset style layer applied before the main style, so motion started by the preset drives Enter while the main face governs Exit (layered MyGo style composition). */
+  preset?: StyleSpec;
   hover?: ConstantStyleSpec;
   pressed?: ConstantStyleSpec;
   focused?: ConstantStyleSpec;

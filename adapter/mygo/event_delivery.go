@@ -11,6 +11,12 @@ package mygo
 // UI thread waiting for JS.
 func eventFrameSyncEligible(nodeType, event string, payload map[string]any) bool {
 	if event == nativeEventChange {
+		// Overlay-family open changes driven by native hover/focus timers must
+		// reach JS before the next frame so trigger ARIA state and controlled
+		// open props commit with the same frame as the panel.
+		if nodeType == "Overlay" || nodeType == "Popover" || nodeType == "PopoverBase" {
+			return true
+		}
 		return isTextEditNodeType(nodeType)
 	}
 	if event == nativeEventPointer {

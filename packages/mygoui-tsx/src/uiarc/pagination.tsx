@@ -1,10 +1,10 @@
-import { ButtonBase, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { ButtonBase, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { ControlHeights, Radii, TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcMotion, uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcPaginationProps {
   label?: Reactive<string>;
@@ -96,16 +96,19 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
     props.previousLabel !== undefined ? strOf(props.previousLabel) : "Previous page";
   const nextLabel = () => (props.nextLabel !== undefined ? strOf(props.nextLabel) : "Next page");
   const cells = (): PageCell[] => pageCells(current(), totalPages());
+  const slotIndices = [0, 1, 2, 3, 4, 5, 6] as const;
 
+  const pageChoiceMotion = reduce()
+    ? { duration: -1, colors: true, shadow: true }
+    : { spring: uiarcSpring("snappy"), colors: true, shadow: true };
   const rootStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
       align: "center",
+      alignSelf: "start",
       gap: 4,
-      w: "fit",
-      minW: 0,
-      wrap: false,
-      animate: uiarcMotion(reduce()),
+      wrap: true,
+      shrink: 0,
     }),
     props.style
   );
@@ -132,7 +135,7 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       hover: { bg: t().surfaceMuted, fg: t().foreground },
       pressed: { bg: t().surfaceMuted, fg: t().foreground },
       disabled: { opacity: 0.4, cursor: "default" },
-      animate: uiarcMotion(reduce()),
+      animate: pageChoiceMotion,
     }),
     props.pageStyle
   );
@@ -153,6 +156,8 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       direction: "horizontal",
       align: "center",
       justify: "center",
+      shrink: 0,
+      gap: 8,
       w: ControlHeights.small,
       minW: ControlHeights.small,
       h: ControlHeights.small,
@@ -164,9 +169,10 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       borderColor: "#00000000",
       bg: "#00000000",
       fg: t().textSecondary,
+      fontWeight: TypeScale.labelWeight,
       cursor: "pointer",
       hover: { bg: t().surfaceMuted, fg: t().foreground },
-      pressed: { bg: t().surfaceMuted, fg: t().foreground },
+      pressed: { bg: t().surfaceMuted, fg: t().foreground, scale: 0.97 },
       disabled: { opacity: 0.4, bg: "#00000000", fg: t().textMuted, cursor: "default" },
       animate: uiarcMotion(reduce()),
     }),
@@ -177,6 +183,7 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
       direction: "horizontal",
       align: "center",
       justify: "center",
+      shrink: 0,
       w: ControlHeights.small,
       minW: ControlHeights.small,
       h: ControlHeights.small,
@@ -223,33 +230,39 @@ export function UIArcPagination(props: UIArcPaginationProps): unknown {
         <Text style={summaryStyle}>{() => current() + " / " + totalPages()}</Text>
       </Show>
       <Show when={() => !compact()}>
-        <For each={cells} key={(cell: PageCell) => (cell.kind === "page" ? "page:" + cell.page : cell.id)}>
-          {(cell: PageCell) =>
-            cell.kind === "page" ? (
-              <ButtonBase
-                label={"Page " + cell.page}
-                role="button"
-                checked={() => current() === cell.page}
-                accessSelected={() => current() === cell.page}
-                disabled={props.disabled}
-                style={() => {
-                  const base = pageStyle() as StyleSpec;
-                  if (current() !== cell.page) return base;
-                  return { ...base, ...(activePageStyle() as StyleSpec) };
-                }}
-                onClick={() => setPage(cell.page)}
-              >
-                <Text style={{ noWrap: true, fontSize: TypeScale.xs, fontFeatures: "tnum" }}>
-                  {String(cell.page)}
-                </Text>
-              </ButtonBase>
-            ) : (
-              <Row style={ellipsisStyle} accessHidden>
-                <Text style={{ noWrap: true }}>…</Text>
-              </Row>
-            )
-          }
-        </For>
+        {slotIndices.map((slotIndex) => {
+          const cell = (): PageCell => cells()[slotIndex] ?? { kind: "ellipsis", id: "empty-" + slotIndex };
+          const page = () => (cell().kind === "page" ? (cell() as { kind: "page"; page: number }).page : 0);
+          return (
+            <>
+              <Show when={() => cell().kind === "page"}>
+                <ButtonBase
+                  label={() => "Page " + page()}
+                  role="button"
+                  accessSelected={() => page() !== 0 && current() === page()}
+                  disabled={props.disabled}
+                  style={() => {
+                    const base = pageStyle() as StyleSpec;
+                    if (page() === 0 || current() !== page()) return base;
+                    return { ...base, ...(activePageStyle() as StyleSpec) };
+                  }}
+                  onClick={() => {
+                    if (page() !== 0) setPage(page());
+                  }}
+                >
+                  <Text style={{ noWrap: true, fontSize: TypeScale.xs, fontFeatures: "tnum" }}>
+                    {() => String(page())}
+                  </Text>
+                </ButtonBase>
+              </Show>
+              <Show when={() => cell().kind === "ellipsis"}>
+                <Row style={ellipsisStyle} accessHidden>
+                  <Text style={{ noWrap: true }}>…</Text>
+                </Row>
+              </Show>
+            </>
+          );
+        })}
       </Show>
       <Show when={() => props.showPrevNext !== false}>
         <ButtonBase

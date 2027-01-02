@@ -161,7 +161,7 @@ func TestVisualAcceptanceStructuralL2(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("open: shipping") && tt.HasExactText("Orders leave the warehouse in 2-3 business days.")
 		}, "accordion mount")
-		ship := acceptAccess(t, tt, ui.RoleButton, "Shipping")
+		ship := acceptAccess(t, tt, ui.RoleDisclosure, "Shipping")
 		if !ship.Expanded {
 			t.Fatalf("Shipping should be expanded: %+v", ship)
 		}
@@ -173,7 +173,7 @@ func TestVisualAcceptanceStructuralL2(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("open: warranty") && tt.HasExactText("Every device includes a two-year limited warranty.")
 		}, "accordion Space")
-		if info := acceptAccess(t, tt, ui.RoleButton, "Warranty"); !info.Expanded {
+		if info := acceptAccess(t, tt, ui.RoleDisclosure, "Warranty"); !info.Expanded {
 			t.Fatalf("Warranty should be expanded: %+v", info)
 		}
 		closeLabPage(t, ins, tt)

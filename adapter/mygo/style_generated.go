@@ -41,6 +41,7 @@ var stylePrepassKeys = map[string]bool{
 	"borderRightWidth":  true,
 	"borderTopWidth":    true,
 	"borderWidth":       true,
+	"preset":            true,
 }
 
 // styleMetaKeys lists element-level flag keys from the style schema.

@@ -33,9 +33,11 @@ function asItems(raw: unknown): BreadcrumbItem[] {
 }
 
 /**
- * Breadcrumb trail with `role=navigation`, clickable ancestors, a current
- * (last) page that is not actionable and disabled entries. Navigation intent
- * is reported through `onNavigate`; routing stays with the host.
+ * Breadcrumb trail with `role=navigation`, clickable ancestors and a current
+ * (last) page that is not actionable, matching the mygoui reference: when
+ * `onNavigate` is omitted every segment is a static text, otherwise ancestors
+ * are link-role buttons and the current segment is plain text. Navigation
+ * intent is reported through `onNavigate`; routing stays with the host.
  */
 export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] }): unknown {
   const items = (): BreadcrumbItem[] => asItems(readReactive(props.items, []));
@@ -51,8 +53,6 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
       direction: "horizontal",
       align: "center",
       gap: 4,
-      w: "fill",
-      minW: 0,
       wrap: true,
     }),
     props.style
@@ -70,6 +70,16 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
     }),
     props.itemStyle
   );
+  const currentStyle = mergeStyle(
+    (): StyleSpec => ({
+      px: 4,
+      py: 2,
+      w: "fit",
+      minW: 0,
+      noWrap: true,
+    }),
+    props.currentStyle
+  );
   const separatorStyle = mergeStyle(
     (): StyleSpec => ({
       fontSize: 12,
@@ -77,6 +87,12 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
       shrink: 0,
     }),
     props.separatorStyle
+  );
+  const labelStyle = mergeStyle(
+    (): StyleSpec => ({
+      noWrap: true,
+    }),
+    props.labelStyle
   );
 
   return (
@@ -89,7 +105,7 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
     >
       <For each={() => items()} key={(item: BreadcrumbItem, index: number) => item.id ?? item.label + ":" + index}>
         {(item: BreadcrumbItem, index: number) => (
-          <Row style={{ direction: "horizontal", align: "center", gap: 4 }}>
+          <Row style={{ direction: "horizontal", align: "center", gap: 6 }}>
             <Show when={() => index > 0}>
               {props.renderSeparator ? (
                 props.renderSeparator()
@@ -98,28 +114,29 @@ export function HeadlessBreadcrumb(props: HeadlessBreadcrumbProps = { items: [] 
               )}
             </Show>
             <Show when={() => isCurrent(item, index)}>
-              <Text
-                role="link"
-                label={item.label}
-                accessSelected
-                style={props.currentStyle}
-              >
+              <Text role="text" label={item.label} style={currentStyle}>
                 {item.label}
               </Text>
             </Show>
             <Show when={() => !isCurrent(item, index)}>
-              <ButtonBase
-                label={item.label}
-                role={item.href ? "link" : "button"}
-                disabled={() => Boolean(item.disabled) || disabled()}
-                style={itemStyle}
-                onClick={() => {
-                  if (Boolean(item.disabled) || disabled() || isCurrent(item, index)) return;
-                  if (props.onNavigate) props.onNavigate(item, index);
-                }}
-              >
-                <Text style={props.labelStyle}>{item.label}</Text>
-              </ButtonBase>
+              {props.onNavigate ? (
+                <ButtonBase
+                  label={item.label}
+                  role="link"
+                  disabled={() => Boolean(item.disabled) || disabled()}
+                  style={itemStyle}
+                  onClick={() => {
+                    if (Boolean(item.disabled) || disabled() || isCurrent(item, index)) return;
+                    if (props.onNavigate) props.onNavigate(item, index);
+                  }}
+                >
+                  <Text style={labelStyle}>{item.label}</Text>
+                </ButtonBase>
+              ) : (
+                <Text role="text" label={item.label} style={itemStyle}>
+                  {item.label}
+                </Text>
+              )}
             </Show>
           </Row>
         )}

@@ -382,7 +382,7 @@ func TestComponentLabPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("open: shipping") && tt.HasExactText("Orders leave the warehouse in 2-3 business days.")
 		}, "accordion mount")
-		if info, ok := tt.AccessByRole(ui.RoleButton, "Shipping"); !ok || !info.Expanded {
+		if info, ok := tt.AccessByRole(ui.RoleDisclosure, "Shipping"); !ok || !info.Expanded {
 			t.Fatalf("Shipping should be expanded initially: %+v ok=%v", info, ok)
 		}
 		if err := tt.Click("Returns"); err != nil {
@@ -413,7 +413,7 @@ func TestComponentLabPages(t *testing.T) {
 		if tt.HasExactText("Model: UIArc default") {
 			t.Fatalf("collapsible panel should start hidden")
 		}
-		if info, ok := tt.AccessByRole(ui.RoleButton, "Advanced settings"); !ok || info.Expanded {
+		if info, ok := tt.AccessByRole(ui.RoleDisclosure, "Advanced settings"); !ok || info.Expanded {
 			t.Fatalf("collapsible trigger initial state: %+v ok=%v", info, ok)
 		}
 		if err := tt.Click("Advanced settings"); err != nil {
@@ -479,7 +479,7 @@ func TestComponentLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Backend") }, "nav panel opened")
-		if info, ok := tt.AccessByRole(ui.RoleMenuButton, "Products"); !ok || !info.Expanded {
+		if info, ok := tt.AccessByRole(ui.RoleButton, "Products"); !ok || !info.Expanded {
 			t.Fatalf("Products menubutton should be expanded: %+v ok=%v", info, ok)
 		}
 		if err := tt.Click("Frontend"); err != nil {
