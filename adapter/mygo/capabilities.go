@@ -337,6 +337,14 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 			}
 		}
 		return true, nil
+	case "colorEffect":
+		if _, err := parseColorEffect(value); err != nil {
+			return true, fail(err.Error())
+		}
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+		return true, nil
 	case "highlightText":
 		hl, err := parseHighlightText(value)
 		if err != nil {
@@ -443,6 +451,11 @@ func (a *Adapter) applyCommonCapabilities(rec *NodeRecord, el ui.Element) ui.Ele
 	if raw, ok := rec.props["contentTransition"]; ok {
 		if ct, err := parseContentTransition(raw); err == nil && ct != nil {
 			el = el.ContentTransition(*ct)
+		}
+	}
+	if raw, ok := rec.props["colorEffect"]; ok {
+		if _, err := parseColorEffect(raw); err == nil {
+			el = a.applyColorEffect(rec, el)
 		}
 	}
 	if raw, ok := rec.props["highlightText"]; ok {

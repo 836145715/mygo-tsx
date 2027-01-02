@@ -5757,6 +5757,15 @@ export interface HeadlessToastStackProps {
 }
 export function HeadlessToastStack(props?: HeadlessToastStackProps): unknown;
 
+export interface HeadlessCarouselState {
+  index: () => number;
+  count: () => number;
+  next: () => void;
+  prev: () => void;
+  goTo: (index: number) => void;
+  atStart: () => boolean;
+  atEnd: () => boolean;
+}
 export interface HeadlessCarouselProps {
   count: Reactive<number>;
   index?: Reactive<number>;
@@ -5768,15 +5777,13 @@ export interface HeadlessCarouselProps {
   hidden?: Reactive<boolean>;
   key?: string | number;
   onIndexChange?: (index: number) => void;
-  render?: (state: {
-    index: () => number;
-    count: () => number;
-    next: () => void;
-    prev: () => void;
-    goTo: (index: number) => void;
-    atStart: () => boolean;
-    atEnd: () => boolean;
-  }) => unknown;
+  /** Make the carousel region focusable for arrow/Home/End navigation. */
+  focusable?: boolean;
+  /** Handle Left/Right/Home/End keys on the focused region. */
+  keyboard?: boolean;
+  /** Called after the active index changes via navigation. */
+  onNavigate?: (index: number) => void;
+  render?: (state: HeadlessCarouselState) => unknown;
 }
 export function HeadlessCarousel(props: HeadlessCarouselProps): unknown;
 
@@ -6024,6 +6031,8 @@ export function UIArcSurface(props?: UIArcSurfaceProps): unknown;
 export interface UIArcExpandableCardProps {
   title: Reactive<string>;
   description?: Reactive<string>;
+  leading?: unknown;
+  footer?: unknown;
   children?: unknown;
   open?: Reactive<boolean>;
   defaultOpen?: boolean;
@@ -6124,6 +6133,9 @@ export interface UIArcTextShimmerProps {
   text?: string | number | (() => string | number);
   children?: unknown;
   size?: number;
+  weight?: number;
+  active?: Reactive<boolean>;
+  duration?: number;
   label?: Reactive<string>;
   style?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
@@ -6335,6 +6347,8 @@ export interface CommentReply {
   avatarSrc?: string;
   role?: string;
   reactions?: CommentReaction[];
+  collapsed?: boolean;
+  replies?: CommentReply[];
 }
 export interface CommentItem {
   id?: string;
@@ -6345,11 +6359,13 @@ export interface CommentItem {
   role?: string;
   reactions?: CommentReaction[];
   replies?: CommentReply[];
+  collapsed?: boolean;
 }
 export interface UIArcCommentThreadProps {
   comments: Reactive<CommentItem[]>;
   label?: Reactive<string>;
   title?: Reactive<string>;
+  placeholder?: Reactive<string>;
   onReply?: (parentID: string, text: string) => void;
   onReact?: (commentID: string, emoji: string) => void;
   hideComposer?: Reactive<boolean>;
@@ -6402,6 +6418,7 @@ export interface UIArcCarouselProps {
   defaultIndex?: number;
   loop?: boolean;
   showDots?: boolean;
+  showArrows?: boolean;
   label?: Reactive<string>;
   height?: number;
   slideWidth?: number;

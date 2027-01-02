@@ -203,14 +203,6 @@ function sampleActivityDays(): any[] {
 }
 const ACTIVITY_DAYS = sampleActivityDays();
 
-function toggleReactionList(list: any[], emoji: string): any[] {
-  return list.map((reaction: any) => {
-    if (reaction.emoji !== emoji) return reaction;
-    const mine = !reaction.mine;
-    return { ...reaction, mine, count: Math.max(0, reaction.count + (mine ? 1 : -1)) };
-  });
-}
-
 export interface SocialChartsAcceptProps {
   component: string;
   dark: boolean;
@@ -231,26 +223,6 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
     reactions: (c.reactions || []).map((r: any) => ({ ...r })),
     replies: (c.replies || []).map((r: any) => ({ ...r, reactions: (r.reactions || []).map((x: any) => ({ ...x })) })),
   })));
-  const toggleCommentReaction = (commentID: string, emoji: string) => {
-    commentItems.set(
-      commentItems.get().map((comment: any) => {
-        if (comment.id === commentID) {
-          return { ...comment, reactions: toggleReactionList(comment.reactions || [], emoji) };
-        }
-        if ((comment.replies || []).some((reply: any) => reply.id === commentID)) {
-          return {
-            ...comment,
-            replies: (comment.replies || []).map((reply: any) =>
-              reply.id === commentID
-                ? { ...reply, reactions: toggleReactionList(reply.reactions || [], emoji) }
-                : reply
-            ),
-          };
-        }
-        return comment;
-      })
-    );
-  };
 
   const notificationItems = signal<any[]>(
     (pick === "empty-notifications" ? [] : NOTIFICATION_INITIAL).map((n) => ({
@@ -325,16 +297,7 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
           />
         </>
       ) : component === "comment-thread" ? (
-        <UIArcCommentThread
-          comments={commentItems}
-          title="Component Review"
-          onReact={toggleCommentReaction}
-          onReply={(_parentID: string, text: string) => {
-            const current = commentItems.get();
-            const n = current.length + 1;
-            commentItems.set(current.concat([{ id: "c" + String(n), author: "You", time: "now", text }]));
-          }}
-        />
+        <UIArcCommentThread comments={commentItems} title="Component Review" />
       ) : component === "notification-center" ? (
         <Column style={{ w: "fill", minW: 0, gap: 10, align: "start" }}>
           <UIArcNotificationCenter notifications={notificationItems} title="Notifications" />
@@ -436,7 +399,17 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
       ) : component === "expandable-card" ? (
         <UIArcExpandableCard
           title="Edge Cluster Diagnostics"
-          description="us-east-1 \u00B7 18 ms median latency"
+          description={"us-east-1 \u00B7 18 ms median latency"}
+          leading={<UIArcIcon name="Server" size={18} style={{ shrink: 0 }} accessHidden />}
+          footer={
+            <UIArcButton
+              label="Close details"
+              text="Close details"
+              variant="secondary"
+              size="small"
+              onClick={() => expandOpen.set(false)}
+            />
+          }
           open={expandOpen}
           onOpenChange={(next: boolean) => expandOpen.set(Boolean(next))}
         >
@@ -445,15 +418,6 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
             <UIArcSeparator />
             <UIArcKeyValue label="Memory pressure" value="41.8%" />
           </UIArcPropertyList>
-          <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "end", gap: 8 }}>
-            <UIArcButton
-              label="Close details"
-              text="Close details"
-              variant="secondary"
-              size="small"
-              onClick={() => expandOpen.set(false)}
-            />
-          </Row>
         </UIArcExpandableCard>
       ) : component === "animated-counter" ? (
         <>

@@ -797,6 +797,23 @@ export interface HighlightTextSpec {
   currentColor?: ColorToken;
 }
 
+/**
+ * Native shader color effect applied to text (MyGo Element.Effect with a
+ * ColorEffect shader). "shimmer" sweeps a highlight band horizontally across
+ * the glyphs on a native repeating loop.
+ */
+export interface ColorEffectSpec {
+  kind?: "shimmer";
+  /** When false the effect is removed and the plain text color shows. */
+  active?: boolean;
+  /** Sweep period in milliseconds (default 1800). */
+  duration?: number;
+  /** Base glyph color token/hex for the sweep. */
+  baseColor?: ColorToken;
+  /** Highlight glyph color token/hex at the sweep center. */
+  highlightColor?: ColorToken;
+}
+
 /** Native content transition for Text/RichText/Icon/Image (morph/numeric/fade). */
 export interface ContentTransitionSpec {
   /** Roll changed digits/characters up or down (MyGo ContentTransition.Numeric). */
@@ -1103,6 +1120,7 @@ export interface TreeProps extends CommonProps {
 
 export interface TextProps extends CommonProps {
   text?: string | number | Signal<string | number> | (() => string | number);
+  colorEffect?: ColorEffectSpec | (() => ColorEffectSpec);
 }
 
 /**
