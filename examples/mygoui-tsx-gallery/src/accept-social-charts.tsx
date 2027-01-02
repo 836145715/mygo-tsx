@@ -1,4 +1,4 @@
-import { Box, Column, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
 import {
   Palette,
   TypeScale,
@@ -431,25 +431,21 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
       ) : component === "animated-counter" ? (
         <>
           <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "stretch", gap: 12, wrap: true }}>
-            <Box style={{ grow: 1, basis: 200, minW: 0 }}>
+            <UIArcSurface variant="surface" padding={18} style={{ grow: 1, basis: 200 }}>
               <UIArcAnimatedCounter
                 value={counterRevenue}
-                min={0}
-                max={100000}
                 caption="Monthly recurring"
                 prefix="$"
               />
-            </Box>
-            <Box style={{ grow: 1, basis: 200, minW: 0 }}>
+            </UIArcSurface>
+            <UIArcSurface variant="surface" padding={18} style={{ grow: 1, basis: 200 }}>
               <UIArcAnimatedCounter
                 value={counterLatency}
-                min={0}
-                max={30}
                 caption="Edge latency p50"
                 suffix=" ms"
                 decimals={1}
               />
-            </Box>
+            </UIArcSurface>
           </Row>
           <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
             <UIArcButton
@@ -476,10 +472,10 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
         </>
       ) : component === "text-shimmer" ? (
         <>
-          <UIArcSurface variant="surface" padding={18} style={{ w: "fill" }}>
+          <UIArcSurface variant="surface" padding={18}>
             <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-              <UIArcTextShimmer text="Synthesizing execution plan..." size={14} />
-              <UIArcTextShimmer text="Indexing 110 documentation pages..." size={12} />
+              <UIArcTextShimmer text="Synthesizing execution plan..." size={14} active={shimmerActive} />
+              <UIArcTextShimmer text="Indexing 110 documentation pages..." size={12} active={shimmerActive} duration={2200} />
             </Column>
           </UIArcSurface>
           <UIArcSwitch
@@ -546,6 +542,7 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
                 <Text style={() => ({ fg: t().textMuted, fontSize: 12, fontWeight: 500, noWrap: true })}>State</Text>
                 <UIArcSlotText
                   text={() => SLOT_STATUSES[slotStatus.get() % SLOT_STATUSES.length]}
+                  direction="down"
                   textStyle={{ fontSize: 16, fontWeight: 500, grow: 0 }}
                   style={{ w: "fit", gap: 0 }}
                 />

@@ -814,8 +814,8 @@
     },
     {
       "key": "direction", "category": "layout", "scopes": ["style", "constant"],
-      "valueKind": "direction", "tsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\"", "constantTsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\"",
-      "validation": "horizontal|row|vertical|column", "mode": "custom", "adapterEncoder": "encodeStyleDirection",
+      "valueKind": "direction", "tsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\" | \"stacked\"", "constantTsType": "\"horizontal\" | \"vertical\" | \"row\" | \"column\" | \"stacked\"",
+      "validation": "horizontal|row|vertical|column|stacked", "mode": "custom", "adapterEncoder": "encodeStyleDirection",
       "tests": {"valid": [{"value": "row"}], "invalid": [{"value": "diagonal", "errorContains": "unknown value"}]}
     },
     {

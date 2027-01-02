@@ -6120,12 +6120,14 @@ export interface UIArcAnimatedCounterProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  noComma?: boolean;
   label?: Reactive<string>;
   caption?: Reactive<string>;
   trend?: "up" | "down" | "flat";
   tone?: FeedbackTone;
   duration?: number;
   style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
@@ -6167,6 +6169,8 @@ export interface UIArcSlotTextProps {
   text?: string | number | (() => string | number);
   children?: unknown;
   hint?: Reactive<string>;
+  direction?: "up" | "down";
+  offsetY?: number;
   size?: "small" | "medium" | "large";
   tone?: "primary" | "secondary" | "muted";
   label?: Reactive<string>;

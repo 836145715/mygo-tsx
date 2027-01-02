@@ -13,18 +13,17 @@ export default defineControlPage({
     "",
     'const phrase = signal("Design in motion");',
     "",
-    '<UIArcTextMorph value={phrase} size={26} />',
+    '<UIArcTextMorph value={phrase} label={phrase} size={26} />',
   ].join("\n"),
   api: [
-    { name: "value / text", type: "Reactive<string>", defaultValue: '""', description: "Current phrase; token changes replay enter/exit transitions." },
-    { name: "mode", type: '"tokens" | "crossfade"', defaultValue: '"tokens"', description: "Staggered token morph or single crossfade token." },
-    { name: "size / weight", type: "number", defaultValue: "22 / 600", description: "Typography overrides from the UIArc scale." },
-    { name: "stagger / duration", type: "number (ms)", defaultValue: "40 / 240", description: "Per-token delay and motion duration." },
+    { name: "value / text", type: "Reactive<string>", defaultValue: '""', description: "Current phrase; changes morph shared glyphs and spring the fit width." },
+    { name: "label", type: "Reactive<string>", defaultValue: "—", description: "Optional group label; omit for a bare label like the native TextMorph." },
+    { name: "size / weight", type: "number", defaultValue: "16 / 500", description: "Typography overrides from the UIArc scale." },
   ],
   keyboard: [
     { keys: "Tab / Enter / Space", description: "Next and Reset buttons are native keyboard buttons." },
   ],
-  accessibility: "The morph group is named by the active phrase and tokens stay readable; shared-glyph morphing remains deferred until native content transitions (G24).",
+  accessibility: "The label remains one readable text node; an optional label names the morph group by the active phrase.",
   related: ["Text reveal", "Text shimmer", "Slot text"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;
@@ -33,12 +32,7 @@ export default defineControlPage({
   const phrase = () => PHRASES[((index.get() % PHRASES.length) + PHRASES.length) % PHRASES.length];
   return (
     <Column style={{ w: "fill", gap: 12, align: "start" }}>
-      <UIArcTextMorph
-        value={phrase}
-        size={26}
-        stagger={45}
-        duration={220}
-      />
+      <UIArcTextMorph value={phrase} label={phrase} size={26} />
       <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
         <UIArcButton
           label="Next phrase"

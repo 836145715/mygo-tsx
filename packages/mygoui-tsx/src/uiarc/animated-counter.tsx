@@ -1,10 +1,9 @@
-import { Box, Column, Grid, Row, Show, Text } from "@mygo-tsx/core";
+import { Column, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { MotionTokens, TypeScale } from "../theme";
-import { toneColors, type FeedbackTone } from "./feedback-parts";
-import { UIArcIcon } from "./icons";
+import { TypeScale } from "../theme";
+import type { FeedbackTone } from "./feedback-parts";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcAnimatedCounterProps {
@@ -14,125 +13,85 @@ export interface UIArcAnimatedCounterProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  noComma?: boolean;
   label?: Reactive<string>;
   caption?: Reactive<string>;
   trend?: "up" | "down" | "flat";
   tone?: FeedbackTone;
   duration?: number;
   style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }
 
-function formatCounter(value: number, decimals: number): string {
+function formatCounter(value: number, decimals: number, noComma: boolean): string {
   const safe = Number.isFinite(value) ? value : 0;
-  if (decimals > 0) return safe.toFixed(decimals);
-  const rounded = Math.round(safe);
-  return String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const places = Number.isFinite(decimals) ? Math.max(0, Math.floor(decimals)) : 0;
+  const neg = safe < 0;
+  const raw = Math.abs(safe).toFixed(places);
+  const zero = Number(raw) === 0;
+  const [intPart, fracPart] = raw.split(".");
+  const grouped = noComma ? intPart : intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (neg && !zero ? "-" : "") + grouped + (raw.includes(".") ? "." + fracPart : "");
 }
 
 /**
- * Animated metric readout: the value text updates reactively and the
- * progress rail / value scale transition with declarative MyGo animate (native
- * interpolation, no JS frame loop).
+ * Animated metric readout matching mygoui uiarc.AnimatedCounter: a bare
+ * label/value column whose numeric text interpolates on the native frame
+ * clock via contentTransition.numeric, with reference tabular-nums value
+ * typography. No JS frame loop runs.
  */
 export function UIArcAnimatedCounter(props: UIArcAnimatedCounterProps): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const value = () => Number(readReactive(props.value, 0));
-  const min = () => Number(readReactive(props.min, 0));
-  const max = () => Number(readReactive(props.max, 100));
-  const ratio = () => {
-    const span = max() - min();
-    if (!(span > 0)) return 0;
-    return Math.max(0, Math.min(1, (value() - min()) / span));
-  };
-  const display = () => (props.prefix || "") + formatCounter(value(), props.decimals || 0) + (props.suffix || "");
-  const tone: FeedbackTone = props.tone || "accent";
-  const duration = reduce() ? -1 : props.duration === undefined ? MotionTokens.duration.considered : props.duration;
-  const style = mergeStyle(
+  const decimals = Number.isFinite(props.decimals) ? Math.max(0, Math.floor(props.decimals as number)) : 0;
+  const prefix = props.prefix || "";
+  const suffix = props.suffix || "";
+  const grouping = !props.noComma;
+  const display = () => prefix + formatCounter(value(), decimals, !grouping) + suffix;
+  const labelSource = () => strOf(props.label !== undefined ? props.label : props.caption);
+  const rootStyle = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      maxW: 280,
-      gap: 6,
-      p: 14,
-      radius: 14,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surface,
-      animate: { duration, colors: true, pose: true },
+      gap: 2,
+      shrink: 0,
     }),
     props.style
   );
+  const valueStyle = mergeStyle(
+    (): StyleSpec => ({
+      fg: t().foreground,
+      fontSize: TypeScale.xl2,
+      fontWeight: TypeScale.headingWeight,
+      fontFeatures: "tnum",
+      letterSpacing: -0.5,
+      noWrap: true,
+    }),
+    props.textStyle
+  );
   return (
-    <Column label={props.label || props.caption} style={style} hidden={props.hidden} key={props.key}>
-      <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "center", justify: "spaceBetween" }}>
-        <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs, fontWeight: 500, noWrap: true })}>
-          {() => strOf(props.caption)}
+    <Column style={rootStyle} hidden={props.hidden} key={props.key}>
+      {props.label !== undefined || props.caption !== undefined ? (
+        <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: TypeScale.xs })}>
+          {() => labelSource()}
         </Text>
-        <Show when={() => Boolean(props.trend)}>
-          <Row
-            style={(): StyleSpec => ({
-              direction: "horizontal",
-              align: "center",
-              gap: 3,
-              px: 6,
-              py: 2,
-              radius: 9999,
-              bg: toneColors(t(), props.trend === "down" ? "danger" : "success").bg,
-            })}
-          >
-            <UIArcIcon
-              name={props.trend === "down" ? "ChevronDown" : "ChevronUp"}
-              size={11}
-              style={() => ({ fg: toneColors(t(), props.trend === "down" ? "danger" : "success").mark })}
-            />
-            <Text style={(): StyleSpec => ({ fg: toneColors(t(), props.trend === "down" ? "danger" : "success").fg, fontSize: 10.5, fontWeight: 600, noWrap: true })}>
-              {props.trend === "down" ? "Down" : props.trend === "up" ? "Up" : "Flat"}
-            </Text>
-          </Row>
-        </Show>
-      </Row>
+      ) : null}
       <Text
-        style={(): StyleSpec => ({
-          fg: t().foreground,
-          fontSize: TypeScale.xl2,
-          fontWeight: 600,
-          letterSpacing: -0.6,
-          fontFeatures: "tnum",
-          noWrap: true,
-          animate: { duration, colors: true, pose: true },
-        })}
+        contentTransition={{
+          numeric: true,
+          format: {
+            decimals,
+            prefix,
+            suffix,
+            grouping,
+            groupSeparator: ",",
+            decimalSeparator: ".",
+          },
+        }}
+        style={valueStyle}
       >
         {() => display()}
       </Text>
-      <Grid
-        columns={() => {
-          const r = ratio();
-          const a = Math.round(r * 1000) / 1000;
-          const b = Math.round((1 - r) * 1000) / 1000;
-          return a + "fr " + b + "fr";
-        }}
-        style={(): StyleSpec => ({
-          w: "fill",
-          h: 6,
-          minH: 6,
-          radius: 9999,
-          bg: t().surfaceMuted,
-          overflow: "clip",
-        })}
-      >
-        <Box
-          style={(): StyleSpec => ({
-            w: "fill",
-            h: "fill",
-            radius: 9999,
-            bg: toneColors(t(), tone).mark,
-            animate: { duration, colors: true },
-          })}
-        />
-        <Box style={{ w: "fill", h: "fill" }} />
-      </Grid>
     </Column>
   );
 }

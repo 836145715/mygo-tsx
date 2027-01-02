@@ -11,11 +11,12 @@ export default defineControlPage({
     '<UIArcTextShimmer size={22}>Generating release notes…</UIArcTextShimmer>',
   ].join("\n"),
   api: [
-    { name: "children / text", type: "string | number", defaultValue: "Shimmering text", description: "Overlay label text." },
-    { name: "size", type: "number", defaultValue: "18", description: "Font size in DIP." },
+    { name: "children / text", type: "string | number", defaultValue: "Shimmering text", description: "Status line text." },
+    { name: "active / duration", type: "Reactive<boolean> / number (ms)", defaultValue: "true / 1800", description: "Toggle the glyph sweep and its linear phase loop duration." },
+    { name: "size", type: "number", defaultValue: "14", description: "Font size in DIP." },
   ],
   keyboard: [{ keys: "Tab", description: "Shimmer text is informational and not focusable." }],
-  accessibility: "The label text remains visible and readable; the shader sweep is decorative and reduced-motion aware.",
+  accessibility: "The label text remains readable; the glyph shimmer is removed under ReduceMotion with secondary ink.",
   related: ["Text reveal", "Skeleton & Loading", "Slot text"],
 }, (props: ControlPreviewProps): unknown => {
   const { app } = props;

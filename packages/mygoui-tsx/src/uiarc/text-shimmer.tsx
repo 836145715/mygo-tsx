@@ -1,8 +1,8 @@
 import { Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, propText } from "../shared/reactive";
+import { propText, readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { NeutralScale, TypeScale } from "../theme";
 import { uiarcTheme } from "./styles";
 
 export interface UIArcTextShimmerProps {
@@ -27,41 +27,38 @@ export interface UIArcTextShimmerProps {
 export function UIArcTextShimmer(props: UIArcTextShimmerProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
   const text = propText(props, "Shimmering text");
+  const isActive = () => (props.active === undefined ? true : Boolean(readReactive(props.active, true)));
+  const duration = () => {
+    const d = Number(props.duration);
+    return Number.isFinite(d) && d > 0 ? d : 1800;
+  };
   const size = props.size === undefined ? TypeScale.sm : props.size;
   const weight = props.weight === undefined ? TypeScale.labelWeight : props.weight;
-  const active = (): boolean =>
-    props.active === undefined ? true : Boolean(readReactive(props.active, true));
-  const duration = props.duration === undefined || props.duration <= 0 ? 1800 : props.duration;
   const style = mergeStyle(
-    (): StyleSpec => ({
-      fg: active()
-        ? reduce()
-          ? t().textSecondary
-          : t().foreground
-        : t().foreground,
-      fontSize: size,
-      fontWeight: weight,
-      noWrap: true,
-      colorEffect:
-        active() && !reduce()
-          ? {
-              kind: "shimmer" as const,
-              active: true,
-              duration,
-              base: t().textMuted,
-              highlight: t().foreground,
-            }
-          : { kind: "shimmer" as const, active: false },
-    }),
+    (): StyleSpec => {
+      const tokens = t();
+      const active = isActive();
+      return {
+        fg: !active ? tokens.foreground : reduce() ? tokens.textSecondary : NeutralScale[0],
+        fontSize: size,
+        fontWeight: weight,
+        noWrap: true,
+        colorEffect: {
+          kind: "shimmer",
+          base: tokens.textMuted,
+          highlight: tokens.foreground,
+          duration: duration(),
+          repeat: "forever",
+          active,
+          inactiveColor: tokens.foreground,
+          reducedColor: tokens.textSecondary,
+        },
+      };
+    },
     props.style
   );
   return (
-    <Text
-      label={props.label}
-      style={style}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Text label={props.label} style={style} hidden={props.hidden} key={props.key}>
       {() => text()}
     </Text>
   );
