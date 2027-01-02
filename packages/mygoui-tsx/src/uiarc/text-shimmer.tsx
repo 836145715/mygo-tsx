@@ -42,14 +42,7 @@ export function UIArcTextShimmer(props: UIArcTextShimmerProps = {}): unknown {
       fontSize: size,
       fontWeight: weight,
       noWrap: true,
-    }),
-    props.style
-  );
-  return (
-    <Text
-      label={props.label}
-      style={style}
-      colorEffect={() =>
+      colorEffect:
         active() && !reduce()
           ? {
               kind: "shimmer" as const,
@@ -58,8 +51,14 @@ export function UIArcTextShimmer(props: UIArcTextShimmerProps = {}): unknown {
               base: t().textMuted,
               highlight: t().foreground,
             }
-          : { kind: "shimmer" as const, active: false }
-      }
+          : { kind: "shimmer" as const, active: false },
+    }),
+    props.style
+  );
+  return (
+    <Text
+      label={props.label}
+      style={style}
       hidden={props.hidden}
       key={props.key}
     >

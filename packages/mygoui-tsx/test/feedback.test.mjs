@@ -661,13 +661,13 @@ function clickButton(label) {
   __mountComponent(() => UIArcTextShimmer({ text: "Streaming" }));
   const text = created("Text", (o) => resolved(o.props.text) === "Streaming");
   assert.ok(text, "shimmer renders a single Text node");
-  const effect = resolved(text.props.colorEffect);
+  const style = styleMap().get(Number(resolved(text.props.style))) || {};
+  const effect = style.colorEffect;
   assert.equal(effect.kind, "shimmer");
   assert.equal(effect.active, true);
   assert.equal(effect.duration, 1800);
   assert.equal(typeof effect.base, "string");
   assert.equal(typeof effect.highlight, "string");
-  const style = styleMap().get(Number(resolved(text.props.style))) || {};
   assert.equal(style.fontSize, 14, "default size is TypeScale.sm");
   assert.equal(style.fontWeight, 500, "default weight is labelWeight");
 
@@ -676,16 +676,17 @@ function clickButton(label) {
   __mountComponent(() => UIArcTextShimmer({ text: "Reactive", active, duration: 900 }));
   const reactiveText = created("Text", (o) => resolved(o.props.text) === "Reactive");
   assert.ok(reactiveText);
-  assert.equal(resolved(reactiveText.props.colorEffect).duration, 900);
+  const initialStyle = styleMap().get(Number(resolved(reactiveText.props.style))) || {};
+  assert.equal(initialStyle.colorEffect.duration, 900);
   active.set(false);
   __flushForTests();
-  const effectOff =
-    ops.find((o) => o.op === "setProp" && o.id === reactiveText.id && o.key === "colorEffect") ||
-    (created("Text", (o) => resolved(o.props.text) === "Reactive") &&
-      created("Text", (o) => resolved(o.props.text) === "Reactive").props.colorEffect);
-  assert.ok(effectOff, "active toggle updates colorEffect");
-  const offValue = effectOff.op ? resolved(effectOff.value) : resolved(effectOff);
-  assert.equal(offValue.active, false, "inactive shimmer strips the native sweep");
+  const styleOp = ops
+    .slice()
+    .reverse()
+    .find((o) => o.op === "setProp" && o.id === reactiveText.id && o.key === "style");
+  const offStyleId = styleOp ? Number(resolved(styleOp.value)) : Number(resolved(reactiveText.props.style));
+  const offStyle = styleMap().get(offStyleId) || {};
+  assert.equal(offStyle.colorEffect.active, false, "inactive shimmer strips the native sweep");
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));
