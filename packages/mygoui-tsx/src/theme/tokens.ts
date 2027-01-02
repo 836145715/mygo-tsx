@@ -631,7 +631,6 @@ export function nativePalette(t: Tokens): Record<string, string | number> {
     success: t.success,
     inverse: t.foreground,
     inverseText: t.background,
-    scrollbar: t.textMuted,
     controlOn: t.control.on,
     controlGlyph: t.control.glyph,
     controlTrack: t.control.track,

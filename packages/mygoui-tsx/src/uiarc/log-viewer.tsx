@@ -118,7 +118,9 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
     },
   });
   const ROW_HEIGHT = 32;
-  const measuredViewport = () => Math.max(1, maxHeight());
+  // The list viewport is padded 6 vertically; scrolling range covers the
+  // inner height like the reference native list.
+  const measuredViewport = () => Math.max(1, maxHeight() - 12);
 
   const filtered = memo<IndexedLogEntry[]>(() => {
     const all = source();
@@ -357,10 +359,14 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
       <Show when={() => filtered().length > 0}>
         <ScrollView
           {...scroll.scrollProps()}
+          role="list"
           label="Log entries"
-          keepScrollbars
-          scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
-          fadeEdges={{ edges: "vertical", size: 18 }}
+          scrollbar={() => ({
+            track: "#00000000",
+            thumb: "#00000000",
+            hover: "#00000000",
+            active: "#00000000",
+          })}
           style={(): StyleSpec => ({
             w: "fill",
             minW: 0,
@@ -371,12 +377,31 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
             overflow: "scroll",
           })}
         >
-          <Column role="log" label="Log entries" style={{ w: "fill", minW: 0, gap: 0 }}>
+          <Column
+            style={(): StyleSpec => ({
+              w: "fill",
+              minW: 0,
+              gap: 0,
+              h:
+                filtered().length * ROW_HEIGHT > measuredViewport() + 1
+                  ? filtered().length * ROW_HEIGHT - 1
+                  : undefined,
+              overflow: "visible",
+            })}
+          >
             <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
             <For each={() => visibleWindow().rows} key={(row: IndexedLogEntry) => row.key}>
               {(row: IndexedLogEntry) => (
               <Row
                 key={row.key}
+                role="listitem"
+                label={
+                  (row.timestamp !== "" ? row.timestamp + " " : "") +
+                  levelName(row.level) +
+                  " " +
+                  row.message
+                }
+                tabStop={false}
                 style={(): StyleSpec => {
                   const tk = t();
                   return {
@@ -426,7 +451,6 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
                       fg: t().foreground,
                       fontFamily: "monospace",
                       fontSize: 13,
-                      lineHeight: 1.55,
                       noWrap: true,
                       grow: 1,
                       minW: 0,
@@ -454,7 +478,6 @@ export function UIArcLogViewer(props: UIArcLogViewerProps = {}): unknown {
           <UIArcEmptyState
             title="No matching log entries"
             description="Adjust the level filter or search query, or wait for new events."
-            style={{ borderWidth: 0, bg: "#00000000", p: 0, w: "fit" }}
           />
         </Box>
       </Show>

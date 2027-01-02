@@ -13,6 +13,7 @@ type richRun struct {
 	Text      string
 	Key       string
 	Link      string
+	Tooltip   string
 	Clickable bool
 	Attr      s.Attr
 	HasStyle  bool
@@ -25,7 +26,8 @@ func equalRichRuns(a, b []richRun) bool {
 	}
 	for i := range a {
 		if a[i].Text != b[i].Text || a[i].Key != b[i].Key ||
-			a[i].Link != b[i].Link || a[i].Clickable != b[i].Clickable ||
+			a[i].Link != b[i].Link || a[i].Tooltip != b[i].Tooltip ||
+			a[i].Clickable != b[i].Clickable ||
 			a[i].HasStyle != b[i].HasStyle || a[i].sig != b[i].sig {
 			return false
 		}
@@ -92,6 +94,13 @@ func parseRichRun(raw any) (richRun, error) {
 	}
 	if v, ok := m["key"]; ok && v != nil {
 		run.Key = propStringAny(v)
+	}
+	if v, ok := m["tooltip"]; ok && v != nil {
+		str, ok := v.(string)
+		if !ok {
+			return richRun{}, fmt.Errorf("tooltip expects a string, got %T", v)
+		}
+		run.Tooltip = str
 	}
 	if v, ok := m["clickable"]; ok && v != nil {
 		b, ok := v.(bool)
@@ -234,6 +243,9 @@ func (a *Adapter) buildRichTextNode(rec *NodeRecord) ui.Element {
 				}
 				if run.HasStyle {
 					runEl = runEl.Style(run.Attr)
+				}
+				if run.Tooltip != "" {
+					runEl = runEl.Tooltip(run.Tooltip)
 				}
 				if run.Link != "" || run.Clickable {
 					r := run

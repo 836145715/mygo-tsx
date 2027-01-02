@@ -1,16 +1,18 @@
 // Internal shared pieces for UIArc content viewers (CodeBlock, Snippet,
 // JSONViewer, MarkdownView, DiffViewer, LogViewer). Not re-exported.
 
-import { Box, ButtonBase, Input, Row, Show, Text, effect, host, onCleanup, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Input, Row, Show, Text, createRef, effect, host, onCleanup, signal } from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessCopyButton, type HeadlessCopyButtonState } from "../headless/controls/index";
 import { HeadlessToast } from "../headless/overlays/index";
-import { useStringControl, useValueControl } from "../headless/hooks";
+import { useStringControl } from "../headless/hooks";
 import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mergeStyle } from "../shared/style";
+import { isSignalLike, readReactive } from "../shared/reactive";
 import { MotionTokens, Palette, TypeScale, alpha, type Tokens } from "../theme";
 import { UIArcIcon } from "./icons";
 import { uiarcTheme } from "./styles";
+import { UIArcSegmentedControl } from "./segmented-control";
 
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -18,7 +20,10 @@ const svg = (body: string) =>
 /** Extra Lucide-compatible glyphs used by the viewer family. */
 export const VIEWER_ICONS = {
   FileCode2: svg(
-    '<path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m5 12-3 3 3 3"/><path d="m9 18 3-3-3-3"/>'
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"/><path d="M14 2v4a2 2 0 0 0 2 2h4M5 12l-3 3l3 3m4 0l3-3l-3-3"/></g>'
+  ),
+  FileText: svg(
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/></g>'
   ),
   Hash: svg(
     '<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>'
@@ -29,16 +34,16 @@ export const VIEWER_ICONS = {
   Trash2: svg(
     '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'
   ),
-  FileText: svg(
-    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'
-  ),
+
   FileImage: svg(
-    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><circle cx="10" cy="12" r="2"/><path d="m20 17-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22"/>'
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><circle cx="10" cy="12" r="2"/><path d="m20 17l-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22"/></g>'
   ),
   FileArchive: svg(
-    '<path d="M10 12v-1"/><path d="M10 18v-2"/><path d="M10 7V6"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01"/><circle cx="10" cy="20" r="2"/>'
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5"/><path d="M14 2v5a1 1 0 0 0 1 1h5M8 12v-1m0 7v-2m0-9V6"/><circle cx="8" cy="20" r="2"/></g>'
   ),
-  File: svg('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>'),
+  File: svg(
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></g>'
+  ),
   Copy: svg(
     '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'
   ),
@@ -179,7 +184,7 @@ export function highlightSegments(text: string, query: string): HighlightSegment
   return out.length ? out : [{ text, match: false }];
 }
 
-/** Render text with search matches highlighted using token backgrounds. */
+/** Render text with search matches highlighted via native TextHighlight. */
 export function ViewerHighlightedText(props: {
   text: string;
   query?: string;
@@ -187,23 +192,19 @@ export function ViewerHighlightedText(props: {
   key?: string | number;
 }): unknown {
   const { t } = uiarcTheme();
-  const segments = highlightSegments(props.text, props.query || "");
-  if (segments.length === 1 && !segments[0].match) {
-    return <Text style={props.style} key={props.key}>{props.text}</Text>;
-  }
+  const query = () => (props.query || "").trim();
+  const highlight = () => ({
+    terms: query() ? [query()] : [],
+    color: matchHighlightColor(t()),
+  });
   return (
-    <Row style={{ direction: "horizontal", align: "center", gap: 0, minW: 0 }} key={props.key}>
-      {segments.map((seg, i) => (
-        <Text
-          key={i}
-          style={(): StyleSpec =>
-            seg.match ? { ...props.style(), bg: matchHighlightColor(t()), radius: 3 } : props.style()
-          }
-        >
-          {seg.text}
-        </Text>
-      ))}
-    </Row>
+    <Text
+      style={props.style}
+      highlightText={highlight}
+      key={props.key}
+    >
+      {props.text}
+    </Text>
   );
 }
 
@@ -471,6 +472,7 @@ export function ViewerSearchInput(props: ViewerSearchInputProps): unknown {
     onChange: props.onChange,
   });
   const focused = signal(false);
+  const inputRef = createRef<NodeHandle>();
   const height = props.height === undefined ? 32 : props.height;
   const radius = props.radius === undefined ? 10 : props.radius;
   const clearLabel = props.clearLabel || "Clear";
@@ -518,6 +520,8 @@ export function ViewerSearchInput(props: ViewerSearchInputProps): unknown {
   const clear = () => {
     ctrl.sync("");
     if (props.onClear) props.onClear();
+    const handle = inputRef.current;
+    if (handle && typeof handle.focus === "function") handle.focus({ preventScroll: true });
   };
   const onKeyDown = (e: EventPayload): boolean | void => {
     const key = String(e.key || "");
@@ -537,9 +541,12 @@ export function ViewerSearchInput(props: ViewerSearchInputProps): unknown {
   return (
     <Row
       role="group"
-      label={props.label}
       style={style}
       key={props.key}
+      onClick={() => {
+        const handle = inputRef.current;
+        if (handle && typeof handle.focus === "function") handle.focus({ preventScroll: true });
+      }}
     >
       <UIArcIcon
         svg={VIEWER_ICONS.Search}
@@ -550,6 +557,7 @@ export function ViewerSearchInput(props: ViewerSearchInputProps): unknown {
         })}
       />
       <Input
+        ref={inputRef}
         label={props.label}
         placeholder={props.placeholder}
         value={ctrl.read}
@@ -604,75 +612,65 @@ export interface ViewerSegmentedProps {
   key?: string | number;
 }
 
-/** Reference compact SegmentedControl: tray p2 gap2 r10, raised active face. */
+/** Reference compact SegmentedControl: measured sliding face over a p2/r10 tray. */
 export function ViewerSegmented(props: ViewerSegmentedProps): unknown {
-  const { t, reduce } = uiarcTheme();
-  const ctrl = useValueControl<string>({
-    value: props.value,
-    defaultValue: props.defaultValue ?? (props.items[0] ? props.items[0].value : ""),
-    onChange: props.onChange,
-    normalize: (raw) => (raw === undefined || raw === null ? "" : String(raw)),
-  });
-  const style = mergeStyle(
-    (): StyleSpec => ({
-      direction: "horizontal",
-      align: "center",
-      gap: 2,
-      p: 2,
-      h: 30,
-      minH: 30,
-      radius: 10,
-      borderWidth: 1,
-      borderColor: t().border,
-      bg: t().surfaceMuted,
-      w: "fit",
-      shrink: 0,
-      animate: viewerSnappyMotion(reduce()),
-    }),
-    props.style
-  );
+  const { t } = uiarcTheme();
+  const rawItems = props.items || [];
+  const items = rawItems.map((item) => ({ value: item.value, label: item.label }));
+  const initial =
+    props.defaultValue !== undefined
+      ? props.defaultValue
+      : rawItems[0]
+      ? rawItems[0].value
+      : "";
+  const local = signal(initial);
+  const read = (): string =>
+    props.value !== undefined ? String(readReactive<string>(props.value, "")) : local.get();
+  const handleChange = (next: string): void => {
+    if (props.value === undefined) local.set(next);
+    else if (props.onChange === undefined && isSignalLike<string>(props.value)) {
+      (props.value as any).set(next);
+    }
+    if (props.onChange) props.onChange(next);
+  };
   return (
-    <Row role="radiogroup" orientation="horizontal" label={props.label || "Options"} style={style} key={props.key}>
-      {props.items.map((item) => {
-        const active = () => ctrl.read() === item.value;
-        return (
-          <ButtonBase
-            key={item.value}
-            role="radio"
-            label={item.label}
-            checked={active}
-            style={(): StyleSpec => {
-              const tk = t();
-              return {
-                direction: "horizontal",
-                align: "center",
-                justify: "center",
-                h: 24,
-                minH: 24,
-                px: 10,
-                py: 0,
-                radius: 8,
-                borderWidth: 1,
-                borderColor: active() ? tk.border : "#00000000",
-                bg: active() ? tk.surface : "#00000000",
-                fg: active() ? tk.foreground : tk.textMuted,
-                shadow: active() ? tk.shadows.resting : undefined,
-                fontSize: TypeScale.xs,
-                fontWeight: TypeScale.labelWeight,
-                cursor: "pointer",
-                shrink: 0,
-                hover: { fg: tk.foreground },
-                animate: viewerSnappyMotion(reduce()),
-              };
-            }}
-            onClick={() => ctrl.sync(item.value)}
-          >
-            <Text style={() => ({ noWrap: true, fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight })}>
-              {item.label}
-            </Text>
-          </ButtonBase>
-        );
+    <UIArcSegmentedControl
+      label={props.label || "Options"}
+      items={items}
+      value={read}
+      onChange={handleChange}
+      key={props.key}
+      style={(): StyleSpec => ({
+        direction: "horizontal",
+        align: "center",
+        gap: 2,
+        p: 2,
+        h: 30,
+        minH: 30,
+        radius: 10,
+        borderWidth: 1,
+        borderColor: t().border,
+        bg: t().surfaceMuted,
+        w: "fit",
+        shrink: 0,
       })}
-    </Row>
+      itemStyle={(): StyleSpec => ({
+        h: 24,
+        minH: 24,
+        minW: 0,
+        px: 10,
+        py: 0,
+        gap: 0,
+        radius: 8,
+        borderWidth: 1,
+        fontSize: TypeScale.xs,
+        fontWeight: TypeScale.labelWeight,
+      })}
+      renderItem={(item) => (
+        <Text style={{ fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true, zIndex: 1 }}>
+          {item.label}
+        </Text>
+      )}
+    />
   );
 }

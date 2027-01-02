@@ -89,10 +89,11 @@ type Adapter struct {
 	// style handles.
 	auxStyleSeq uint32
 
-	rootReady   *ui.Signal[bool]
-	errorText   *ui.Signal[string]
-	errorDetail *ui.Signal[string]
-	epoch       *ui.Signal[uint64]
+	rootReady      *ui.Signal[bool]
+	errorText      *ui.Signal[string]
+	errorDetail    *ui.Signal[string]
+	epoch          *ui.Signal[uint64]
+	windowThemeSeq uint64
 
 	// overlayMu protects the last error and reload metadata read when the
 	// error overlay is refreshed from any goroutine.

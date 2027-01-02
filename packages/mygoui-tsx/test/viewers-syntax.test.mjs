@@ -5,7 +5,7 @@ import {
   __flushForTests,
 } from "@mygo-tsx/core";
 import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
-import { UIArcCodeBlock, UIArcMarkdownStream, UIArcMarkdownView } from "../src/index.ts";
+import { MarkdownTheme, UIArcCodeBlock, UIArcMarkdownStream, UIArcMarkdownView } from "../src/index.ts";
 import { createAppearance, themedTokens } from "../src/appearance.ts";
 import { tokenizeCodeLines, syntaxTokenColor } from "../src/uiarc/syntax-highlight.ts";
 import { parseMarkdownBlocks, parseMarkdownInline } from "../src/uiarc/markdown-parse.ts";
@@ -470,7 +470,14 @@ const MARKDOWN_DOC = [
   assert.ok(inline.some((s) => s.text === "docs" && s.link === "https://example.dev"));
   assert.ok(inline.some((s) => s.text === "old" && s.strike));
   assert.ok(inline.some((s) => s.text === "under" && s.underline));
-  assert.ok(inline.some((s) => s.text === "plus" && s.underline));
+  assert.ok(
+    inline.some((s) => s.text.includes("++plus++") && !s.underline),
+    "++ stays literal under CommonMark"
+  );
+  assert.ok(
+    !inline.some((s) => s.text === "plus" && s.underline),
+    "++ is not a markdown underline delimiter"
+  );
   assert.ok(inline.some((s) => s.text === "hi" && s.mark));
   assert.ok(inline.some((s) => s.text.includes("&")), "entity decoded");
   assert.ok(!inline.some((s) => s.text.includes("&amp;")), "entity marker stripped");
@@ -513,12 +520,15 @@ const MARKDOWN_DOC = [
 
   const h1 = richWith("Release Notes");
   assert.ok(h1, "h1 rendered");
+  const theme = MarkdownTheme();
   const h1Style = styleOf(h1);
   const paraNode = richWith("Built with ");
   assert.ok(paraNode, "paragraph rendered");
   const paraStyle = styleOf(paraNode);
-  assert.ok(h1Style.fontSize > paraStyle.fontSize, "heading size hierarchy");
-  assert.ok(h1Style.letterSpacing < 0, "heading tracking applied");
+  const paraSize = paraStyle.fontSize === undefined ? theme.fontSize : paraStyle.fontSize;
+  assert.ok(h1Style.fontSize > paraSize, "heading size hierarchy");
+  assert.equal(h1Style.fontWeight, theme.headings[0].weight, "heading weight");
+  assert.equal(h1Style.fg, theme.headings[0].color, "heading color token");
   assert.ok(richWith("Highlights", (run) => run.fontWeight !== undefined));
 
   assert.ok(richWith("bold", (run) => run.fontWeight !== undefined), "bold inline");
@@ -527,7 +537,18 @@ const MARKDOWN_DOC = [
   assert.ok(richWith("old", (run) => run.strikethrough === true), "strikethrough");
   assert.ok(richWith("underlined", (run) => run.underline === true), "underline inline");
   assert.ok(richWith("marked", (run) => run.bg !== undefined), "mark highlight");
-  assert.ok(richWith("plus", (run) => run.underline === true), "++ underline");
+  assert.ok(
+    richNodes().some((node) =>
+      runsOf(node).some((run) => run.text.includes("++plus++") && !run.underline)
+    ),
+    "++ marker stays literal text"
+  );
+  assert.ok(
+    !richNodes().some((node) =>
+      runsOf(node).some((run) => run.text.includes("plus") && run.underline === true)
+    ),
+    "++ is not rendered as underline"
+  );
   assert.ok(
     richNodes().some((node) => runsOf(node).some((run) => run.text.includes("& entity.") && !run.text.includes("&amp;"))),
     "entity decoded"
@@ -553,16 +574,35 @@ const MARKDOWN_DOC = [
   assert.ok(created("Text", (o) => o.props.text === "Warning"), "alert title");
   assert.ok(richWith("Careful with "), "alert body");
   assert.ok(created("Text", (o) => o.props.text === "◦"), "nested unordered bullet");
-  const taskButtons = ops.filter(
-    (o) =>
-      o.op === "createNode" &&
-      (o.type === "ButtonBase" || o.type === "Button") &&
-      resolved(o.props && o.props.label) === "Toggle task"
+  const taskBoxes = ops.filter((o) => {
+    if (o.op !== "createNode" || o.type !== "Box") return false;
+    const role = resolved(o.props && o.props.role);
+    const label = resolved(o.props && o.props.label);
+    return role === "checkbox" && (label === "Open task" || label === "Done task");
+  });
+  assert.equal(taskBoxes.length, 2, "two task checkboxes");
+  const openTask = taskBoxes.find(
+    (o) => resolved(o.props && o.props.label) === "Open task"
   );
-  assert.equal(taskButtons.length, 2, "two task checkboxes");
-  clickNode(taskButtons[0]);
+  const doneTask = taskBoxes.find(
+    (o) => resolved(o.props && o.props.label) === "Done task"
+  );
+  assert.ok(openTask && doneTask, "task checkbox labels come from item text");
+  assert.equal(resolved(openTask.props.checked), false);
+  assert.equal(resolved(doneTask.props.checked), true);
+  clickNode(openTask);
   const taskLine = MARKDOWN_DOC.split("\n").indexOf("- [ ] Open task") + 1;
   assert.deepEqual(tasks, [[taskLine, true]]);
+  assert.ok(
+    ops.some(
+      (o) =>
+        o.op === "setProp" &&
+        o.id === openTask.id &&
+        o.key === "checked" &&
+        resolved(o.value) === true
+    ),
+    "open task checkbox updates its checked state"
+  );
 
   assert.ok(richWith("Module", (run) => run.fontWeight !== undefined), "table header cell");
   assert.ok(richWith("Oklab palette"), "table row inline content");

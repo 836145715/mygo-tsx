@@ -53,15 +53,49 @@ function richWith(text, pred = () => true) {
   );
 }
 
-function richAfter(mark, text, pred = () => true) {
-  return ops
-    .slice(mark)
-    .find(
-      (o) =>
-        o.op === "createNode" &&
-        o.type === "RichText" &&
-        runsOf(o).some((run) => run.text === text && pred(run, o))
-    );
+function canvasCommandLists() {
+  const canvases = new Map();
+  for (const o of ops) {
+    if (o.op === "createNode" && o.type === "Canvas") {
+      canvases.set(o.id, { ...o.props });
+    } else if (o.op === "setProp" && canvases.has(o.id)) {
+      canvases.get(o.id)[o.key] = o.value;
+    }
+  }
+  const out = [];
+  for (const props of canvases.values()) {
+    const raw = props.commands;
+    if (raw === undefined) continue;
+    const cmds = typeof raw === "function" ? raw() : raw;
+    if (Array.isArray(cmds)) out.push(cmds);
+  }
+  return out;
+}
+
+function canvasGlyphRuns() {
+  const out = [];
+  for (const cmds of canvasCommandLists()) {
+    for (const cmd of cmds) {
+      if (cmd[0] === "glyphline" && Array.isArray(cmd[6])) out.push(cmd[6]);
+    }
+  }
+  return out;
+}
+
+function canvasGlyphLine(text) {
+  return canvasGlyphRuns().find(
+    (runs) => runs.map((run) => run[0]).join("") === text
+  );
+}
+
+function canvasAccessEntries() {
+  const out = [];
+  for (const cmds of canvasCommandLists()) {
+    for (const cmd of cmds) {
+      if (cmd[0] === "access" && Array.isArray(cmd[1])) out.push(...cmd[1]);
+    }
+  }
+  return out;
 }
 
 function createdAfter(mark, type, pred = () => true) {
@@ -99,6 +133,39 @@ function button(label) {
 
 function clickLabel(label) {
   clickNode(button(label));
+}
+
+function clickableByLabel(label) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (
+      o.op === "createNode" &&
+      resolved(o.props && o.props.label) === label &&
+      eventFor(o, "click")
+    ) {
+      return o;
+    }
+  }
+  assert.ok(false, "clickable " + label + " not created");
+}
+
+function clickAccessible(label) {
+  clickNode(clickableByLabel(label));
+}
+
+function selectRadio(groupLabel, value) {
+  const group = created(
+    "RadioGroup",
+    (o) => resolved(o.props && o.props.label) === groupLabel
+  );
+  assert.ok(group, "radio group " + groupLabel + " not created");
+  const ev = eventFor(group, "change");
+  assert.ok(ev, "radio group " + groupLabel + " has no change event");
+  __dispatchEvent(
+    ev.cbId,
+    JSON.stringify({ type: "change", target: group.id, value })
+  );
+  __flushForTests();
 }
 
 function inputByLabel(label) {
@@ -407,10 +474,28 @@ function clickNodeLabel(node, label) {
   );
   __flushForTests();
   assert.deepEqual(links, ["https://example.dev"]);
-  const taskBtn = button("Toggle task");
-  clickNode(taskBtn);
+  const taskBox = created(
+    "Box",
+    (o) =>
+      resolved(o.props && o.props.role) === "checkbox" &&
+      resolved(o.props && o.props.label) === "Ship docs"
+  );
+  assert.ok(taskBox, "task checkbox labeled from item text");
+  assert.equal(resolved(taskBox.props.checked), false);
+  clickNode(taskBox);
   assert.equal(tasks.length, 1);
+  assert.equal(tasks[0][0], source.split("\n").indexOf("- [ ] Ship docs") + 1);
   assert.equal(tasks[0][1], true);
+  assert.ok(
+    ops.some(
+      (o) =>
+        o.op === "setProp" &&
+        o.id === taskBox.id &&
+        o.key === "checked" &&
+        resolved(o.value) === true
+    ),
+    "task checkbox updates its checked state"
+  );
   assert.ok(richWith("Ship docs"));
 
   const theme = MarkdownTheme();
@@ -455,11 +540,11 @@ function clickNodeLabel(node, label) {
   assert.ok(created("Text", (o) => o.props.text === "main.go"));
   assert.ok(created("Text", (o) => o.props.text === "+2"));
   assert.ok(created("Text", (o) => o.props.text === "-1"));
-  clickLabel("Unified");
+  selectRadio("Diff layout", "unified");
   assert.equal(layout.get(), "unified");
   clickLabel("Copy updated text");
   assert.equal(copied, "a := 1\nb := 3\nc := 4\n");
-  clickLabel("Split");
+  selectRadio("Diff layout", "split");
   assert.equal(layout.get(), "split");
   assert.equal(errors.length, 0);
 
@@ -474,9 +559,28 @@ function clickNodeLabel(node, label) {
   assert.ok(created("Text", (o) => o.props.text === "x.ts"));
   assert.ok(created("Text", (o) => o.props.text === "+2"));
   assert.ok(created("Text", (o) => o.props.text === "-1"));
-  assert.ok(richWith("new"));
-  assert.ok(richWith("old"));
-  assert.ok(richWith("more"));
+  assert.ok(canvasGlyphLine("new"), "painted new line glyphs");
+  assert.ok(canvasGlyphLine("old"), "painted old line glyphs");
+  assert.ok(canvasGlyphLine("more"), "painted added line glyphs");
+  const unifiedAccess = canvasAccessEntries();
+  assert.ok(
+    unifiedAccess.some(
+      (e) => e[0] === "insertion" && e[1] === "new" && e[2] === "Line 1"
+    ),
+    "virtual access entry for inserted line"
+  );
+  assert.ok(
+    unifiedAccess.some(
+      (e) => e[0] === "deletion" && e[1] === "old" && e[2] === "Old line 1"
+    ),
+    "virtual access entry for deleted line"
+  );
+  assert.ok(
+    unifiedAccess.some(
+      (e) => e[0] === "insertion" && e[1] === "more" && e[2] === "Line 2"
+    ),
+    "virtual access entry for second added line"
+  );
 }
 
 // DiffViewer: syntax tokens render as RichText runs that preserve spaces.
@@ -491,15 +595,15 @@ function clickNodeLabel(node, label) {
       layout: "unified",
     })
   );
-  const line = ops.find((o) => {
-    if (o.op !== "createNode" || o.type !== "RichText") return false;
-    const runs = runsOf(o);
-    return runs.map((run) => run.text).join("") === "package main";
-  });
+  const line = canvasGlyphLine("package main");
   assert.ok(line, "diff line preserves token spacing");
   assert.ok(
-    runsOf(line).some((run) => /\s/.test(run.text)),
+    line.some((run) => /\s/.test(run[0])),
     "diff line keeps whitespace in runs"
+  );
+  assert.ok(
+    line.some((run) => run[1] !== line[0][1]),
+    "diff line carries multiple token colors"
   );
 }
 
@@ -663,7 +767,9 @@ function clickNodeLabel(node, label) {
   assert.ok(scrollToCalls.length > 0, "Follow re-enable scrolls to end");
   const last = scrollToCalls[scrollToCalls.length - 1];
   assert.equal(last.options.animated, true);
-  assert.equal(last.options.y, 40 * 32 - 160);
+  // The reference log list pads its viewport by 6px vertically, so the
+  // scrollable range covers maxHeight - 12 inner height.
+  assert.equal(last.options.y, 40 * 32 - (160 - 12));
 }
 
 // DiffViewer: unchanged runs fold with a Show N unchanged lines action.
@@ -682,12 +788,41 @@ function clickNodeLabel(node, label) {
       label: "Fold diff",
     })
   );
-  assert.ok(button("Show 7 unchanged lines"), "leading unchanged fold button");
-  assert.ok(button("Show 8 unchanged lines"), "trailing unchanged fold button");
-  assert.equal(richWith("line4"), undefined, "folded line hidden");
-  const mark = ops.length;
-  clickLabel("Show 7 unchanged lines");
-  assert.ok(richAfter(mark, "line4"), "folded lines revealed");
+  assert.ok(created("Text", (o) => o.props.text === "8 unmodified lines"));
+  assert.ok(created("Text", (o) => o.props.text === "9 unmodified lines"));
+  assert.ok(
+    clickableByLabel("Expand 8 unmodified lines"),
+    "leading expand label group"
+  );
+  assert.ok(
+    clickableByLabel("Expand 9 unmodified lines"),
+    "trailing expand label group"
+  );
+  assert.ok(clickableByLabel("Expand up"), "leading chevron control");
+  assert.ok(clickableByLabel("Expand down"), "trailing chevron control");
+  const leadingSeparator = created(
+    "Row",
+    (o) =>
+      resolved(o.props && o.props.role) === "group" &&
+      resolved(o.props && o.props.label) === "8 unmodified lines"
+  );
+  assert.equal(
+    resolved(leadingSeparator.props.description),
+    "Lines 1 to 8"
+  );
+  assert.equal(canvasGlyphLine("line4"), undefined, "folded line hidden");
+  assert.ok(
+    !canvasAccessEntries().some((e) => e[1] === "line4"),
+    "folded line absent from access tree"
+  );
+  clickAccessible("Expand 8 unmodified lines");
+  assert.ok(canvasGlyphLine("line4"), "folded lines revealed");
+  assert.ok(
+    canvasAccessEntries().some(
+      (e) => e[0] === "text" && e[1] === "line4" && e[2] === "Line 4"
+    ),
+    "revealed line exposed in access tree"
+  );
 }
 
 // ChatThread: reference panel/day pills, single-letter avatars, side copy actions,
@@ -752,11 +887,17 @@ function clickNodeLabel(node, label) {
   assert.equal(errors.length, 0);
 }
 
-// JSON viewer: rows are hover groups whose copy action reveals via groupHover.
+// JSON viewer: reference rows are list items and hover groups whose copy
+// action reveals via groupHover.
 {
   reset();
   __mountComponent(() => UIArcJsonViewer({ data: '{"name":"mygo"}', rootName: "cfg" }));
-  const row = created("Row", (o) => o.props.role === "treeitem" && o.props.group === true);
+  const list = created(
+    "ScrollView",
+    (o) => resolved(o.props.role) === "list" && resolved(o.props.label) === "JSON tree"
+  );
+  assert.ok(list, "JSON viewer uses list semantics");
+  const row = created("Row", (o) => o.props.role === "listitem" && o.props.group === true);
   assert.ok(row, "row is a hover group");
   const copyBtn = created("ButtonBase", (o) => o.props.label === "Copy value of cfg.name");
   assert.ok(copyBtn, "row copy button");

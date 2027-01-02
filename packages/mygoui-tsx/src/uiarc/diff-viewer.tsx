@@ -1,19 +1,28 @@
-import { Box, ButtonBase, Column, For, RichText, Row, ScrollView, Show, Text, effect, memo, signal } from "@mygo-tsx/core";
-import type { Reactive, RichTextRun, Signal, StyleSpec } from "@mygo-tsx/core";
-import { isSignalLike, strOf } from "../shared/reactive";
+import { Box, Canvas, Column, For, Row, ScrollView, Show, Text, afterNextFrame, memo, signal } from "@mygo-tsx/core";
+import type { CanvasCommand, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { strOf, isSignalLike } from "../shared/reactive";
 import { createVirtualScroll } from "../shared/scroll-window";
 import { mergeStyle } from "../shared/style";
-import { mixOklab } from "../theme";
 import { UIArcBadge } from "./badge";
+import { parseUnifiedDiff } from "./diff-parse";
 import {
-  buildSplitRows,
-  diffLines,
-  diffStats,
-  parseUnifiedDiff,
-  type DiffOp,
-} from "./diff-parse";
+  buildDiffModel,
+  type DiffGap,
+  type DiffLineSpec,
+  type DiffModel,
+  type SplitCell,
+} from "./diff-viewer-model";
+import {
+  CODE_LINE_HEIGHT,
+  codeCharWidth,
+  codeTextX,
+  diffColors,
+  gutterWidthFor,
+  hatchCanvasCommands,
+  lineCanvasCommands,
+} from "./diff-viewer-draw";
+import { DiffSeparatorRow } from "./diff-viewer-parts";
 import { UIArcIcon } from "./icons";
-import { syntaxTokenColor, tokenizeCodeLines } from "./syntax-highlight";
 import { uiarcTheme } from "./styles";
 import {
   VIEWER_ICONS,
@@ -45,31 +54,11 @@ export interface UIArcDiffViewerProps {
   key?: string | number;
 }
 
-interface DiffModel {
-  ops: DiffOp[];
-  added: number;
-  deleted: number;
-  updatedText: string;
-}
+type AccessMode = "old" | "newSplit" | "unified";
 
-type FoldMarker = {
-  kind: "fold";
-  key: string;
-  foldKey: string;
-  count: number;
-};
-
-type VisibleOp = { kind: "op"; op: DiffOp; index: number } | FoldMarker;
-
-type DiffDisplayRow =
-  | { kind: "unified"; key: string; op: DiffOp; index: number }
-  | { kind: "split"; key: string; left: DiffOp | null; right: DiffOp | null }
-  | FoldMarker;
-
-const DIFF_ROW_HEIGHT = 20;
-
-function foldLabel(count: number): string {
-  return count === 1 ? "Show 1 unchanged line" : "Show " + String(count) + " unchanged lines";
+interface ItemTotals {
+  total: number;
+  newTops: Map<number, number>;
 }
 
 /** Unified or side-by-side diff viewer with stats, layout toggle, folding, syntax and copy. */
@@ -77,452 +66,418 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
   const { t } = uiarcTheme();
   const filename = () => strOf(props.filename);
   const language = () => strOf(props.language);
-  const wrap = Boolean(props.wrap);
   const hideHeader = Boolean(props.hideHeader);
   const hideLayoutToggle = Boolean(props.hideLayoutToggle);
-  const maxHeight = props.maxHeight === undefined ? 340 : props.maxHeight;
-  const contextLines = Math.max(0, Math.floor(Number(props.contextLines ?? 3) || 0));
+  let maxHeight = props.maxHeight === undefined ? 340 : Number(props.maxHeight);
+  if (!Number.isFinite(maxHeight)) maxHeight = 340;
+  if (maxHeight === 0) maxHeight = 340;
+  const fitContent = maxHeight < 0;
+  const viewportH = fitContent ? 340 : maxHeight;
+  const rawContext = props.contextLines;
+  const contextLines =
+    rawContext === undefined || rawContext === 0
+      ? 3
+      : rawContext < 0
+      ? 0
+      : Math.max(0, Math.floor(Number(rawContext) || 0));
   const expandedFolds = signal<Set<string>>(new Set<string>());
-  const scroll = createVirtualScroll({});
-
-  const hasOldNew = () => props.oldText !== undefined || props.newText !== undefined;
-  const model = memo<DiffModel>(() => {
-    if (hasOldNew()) {
-      const oldText = strOf(props.oldText);
-      const newText = strOf(props.newText);
-      const ops = diffLines(oldText, newText);
-      const stats = diffStats(ops);
-      return { ops, added: stats.added, deleted: stats.deleted, updatedText: newText };
-    }
-    const parsed = parseUnifiedDiff(strOf(props.diff));
-    return {
-      ops: parsed.ops,
-      added: parsed.added,
-      deleted: parsed.deleted,
-      updatedText: parsed.newText,
-    };
+  // Programmatic fold expansion scrolls to the end after the expanded rows
+  // lay out. Guard the logical offset against stale native metrics events
+  // from before the content grew (they report the old offset 0) so the
+  // virtual access lines match the natively scrolled viewport.
+  const diffOffset = signal(0);
+  let foldScrollTarget: number | null = null;
+  const scroll = createVirtualScroll({
+    scrollOffset: diffOffset,
+    onScrollOffsetChange: (value) => {
+      // Ignore stale metrics reporting a smaller offset while a fold scroll
+      // target is in flight; the target clears only when native metrics
+      // confirm it.
+      if (foldScrollTarget !== null && value < foldScrollTarget - 0.5) {
+        return;
+      }
+      diffOffset.set(value);
+    },
+    onMetrics: (event) => {
+      const y = Number(event.offset?.y ?? 0);
+      if (foldScrollTarget !== null && Math.abs(y - foldScrollTarget) <= 0.5) {
+        foldScrollTarget = null;
+      }
+    },
   });
+  const hasOldNew = props.oldText !== undefined || props.newText !== undefined;
+  const parsedLegacy = memo(() => parseUnifiedDiff(strOf(props.diff)));
 
-  const visibleOps = memo<VisibleOp[]>(() => {
-    const ops = model().ops;
-    const folds = expandedFolds.get();
-    const out: VisibleOp[] = [];
-    let i = 0;
-    while (i < ops.length) {
-      const op = ops[i];
-      if (op.type !== "equal" || props.expandUnchanged) {
-        out.push({ kind: "op", op, index: i });
-        i++;
-        continue;
-      }
-      let end = i;
-      while (end < ops.length && ops[end].type === "equal") end++;
-      const runLength = end - i;
-      const hidden = runLength - contextLines * 2;
-      if (hidden > 1) {
-        const foldKey = "fold:" + String(i) + ":" + String(runLength);
-        for (let k = 0; k < contextLines && i + k < end; k++) {
-          out.push({ kind: "op", op: ops[i + k], index: i + k });
-        }
-        if (!folds.has(foldKey)) {
-          out.push({ kind: "fold", key: foldKey, foldKey, count: hidden });
-        } else {
-          for (let k = contextLines; k < runLength - contextLines; k++) {
-            out.push({ kind: "op", op: ops[i + k], index: i + k });
-          }
-        }
-        for (let k = Math.max(contextLines, runLength - contextLines); k < runLength; k++) {
-          out.push({ kind: "op", op: ops[i + k], index: i + k });
-        }
-        i = end;
-        continue;
-      }
-      for (let k = 0; k < runLength; k++) out.push({ kind: "op", op: ops[i + k], index: i + k });
-      i = end;
-    }
-    return out;
-  });
-
-  const unifiedRows = memo<DiffDisplayRow[]>(() => {
-    return visibleOps().map((entry) => {
-      if (entry.kind === "fold") return entry;
-      return {
-        kind: "unified",
-        key: String(entry.index) + ":" + entry.op.type + ":" + entry.op.text,
-        op: entry.op,
-        index: entry.index,
-      } as DiffDisplayRow;
-    });
-  });
-
-  const splitRows = memo<DiffDisplayRow[]>(() => {
-    const out: DiffDisplayRow[] = [];
-    const entries = visibleOps();
-    let i = 0;
-    while (i < entries.length) {
-      const entry = entries[i];
-      if (entry.kind === "fold") {
-        out.push(entry);
-        i++;
-        continue;
-      }
-      if (entry.op.type === "equal") {
-        out.push({ kind: "split", key: "e:" + String(entry.index), left: entry.op, right: entry.op });
-        i++;
-        continue;
-      }
-      const chunk: DiffOp[] = [];
-      let baseIndex = entry.index;
-      while (i < entries.length && entries[i].kind === "op" && (entries[i] as any).op.type !== "equal") {
-        chunk.push((entries[i] as any).op);
-        i++;
-      }
-      const paired = buildSplitRows(chunk);
-      for (let r = 0; r < paired.length; r++) {
-        out.push({
-          kind: "split",
-          key: "c:" + String(baseIndex) + ":" + String(r),
-          left: paired[r].left,
-          right: paired[r].right,
-        });
-      }
-    }
-    return out;
-  });
-
-  const activeRows = (): DiffDisplayRow[] =>
-    layoutSig.get() === "unified" ? unifiedRows() : splitRows();
-  const virtualize = (): boolean => !wrap && activeRows().length > 80;
-  const measuredViewport = () => Math.max(1, maxHeight > 0 ? maxHeight : 340);
-  const maxOffset = (): number =>
-    Math.max(0, activeRows().length * DIFF_ROW_HEIGHT - measuredViewport());
-  const effectiveOffset = (): number =>
-    Math.min(Math.max(0, scroll.offset()), maxOffset());
-  const windowRows = (): DiffDisplayRow[] => {
-    const rows = activeRows();
-    if (!virtualize()) return rows;
-    const offset = effectiveOffset();
-    const vh = measuredViewport();
-    let start = Math.floor(offset / DIFF_ROW_HEIGHT);
-    let end = Math.floor((offset + vh - 1) / DIFF_ROW_HEIGHT) + 1;
-    start = Math.max(0, start - 4);
-    end = Math.min(rows.length, end + 4);
-    return rows.slice(start, end);
-  };
-  const topSpacer = (): number => {
-    if (!virtualize()) return 0;
-    const offset = effectiveOffset();
-    const start = Math.max(0, Math.floor(offset / DIFF_ROW_HEIGHT) - 4);
-    return start * DIFF_ROW_HEIGHT;
-  };
-  const bottomSpacer = (): number => {
-    if (!virtualize()) return 0;
-    const rows = activeRows();
-    const offset = effectiveOffset();
-    const vh = measuredViewport();
-    const end = Math.min(rows.length, Math.floor((offset + vh - 1) / DIFF_ROW_HEIGHT) + 1 + 4);
-    return Math.max(0, (rows.length - end) * DIFF_ROW_HEIGHT);
-  };
-
-  let layoutSig: Signal<"split" | "unified">;
+  let layoutSig: ReturnType<typeof signal<"split" | "unified">>;
   if (props.layoutSignal !== undefined && isSignalLike<"split" | "unified">(props.layoutSignal)) {
-    layoutSig = props.layoutSignal;
+    layoutSig = props.layoutSignal as ReturnType<typeof signal<"split" | "unified">>;
   } else if (typeof props.layoutSignal === "function") {
     const external = props.layoutSignal as () => "split" | "unified";
-    layoutSig = signal(strOf(external as any) === "unified" ? "unified" : "split");
-    effect(() => {
-      layoutSig.set(strOf(external as any) === "unified" ? "unified" : "split");
-    });
+    const s = signal<"split" | "unified">(strOf(external as any) === "unified" ? "unified" : "split");
+    layoutSig = s;
   } else {
-    layoutSig = signal(props.layout === "unified" ? "unified" : "split");
+    layoutSig = signal<"split" | "unified">(props.layout === "unified" ? "unified" : "split");
   }
+  const isUnified = (): boolean => layoutSig.get() === "unified";
+
+  const model = memo<DiffModel>(() => {
+    let oldText = "";
+    let newText = "";
+    if (hasOldNew) {
+      oldText = strOf(props.oldText);
+      newText = strOf(props.newText);
+    } else {
+      const parsed = parsedLegacy();
+      oldText = parsed.oldText;
+      newText = parsed.newText;
+    }
+    return buildDiffModel(oldText, newText, {
+      language: language(),
+      filename: filename(),
+      contextLines,
+      expandUnchanged: Boolean(props.expandUnchanged),
+      expanded: expandedFolds.get(),
+    });
+  });
+
+  const viewportW = (): number => {
+    const w = scroll.viewportWidth(370);
+    return w > 0 ? w : 370;
+  };
+  const viewHeight = (): number => viewportH;
+  const maxLines = (): number => {
+    const m = model();
+    return Math.max(m.oldLines.length, m.newLines.length, 1);
+  };
+  const gutterW = (): number => gutterWidthFor(maxLines());
+
+  const splitTotals = (): ItemTotals => {
+    const newTops = new Map<number, number>();
+    let y = 0;
+    for (const item of model().splitItems) {
+      if (item.kind === "separator") {
+        y += 32;
+        continue;
+      }
+      if (item.right.kind === "line") newTops.set(item.right.line.num - 1, y);
+      y += CODE_LINE_HEIGHT;
+    }
+    return { total: y, newTops };
+  };
+  const unifiedTotals = (): ItemTotals => {
+    const newTops = new Map<number, number>();
+    let y = 0;
+    for (const item of model().unifiedItems) {
+      if (item.kind === "separator") {
+        y += 32;
+        continue;
+      }
+      if (item.line.key.startsWith("n:")) {
+        const idx = Number(item.line.key.slice(2));
+        if (Number.isFinite(idx)) newTops.set(idx, y);
+      }
+      y += CODE_LINE_HEIGHT;
+    }
+    return { total: y, newTops };
+  };
+  const contentHeight = (): number => (isUnified() ? unifiedTotals().total : splitTotals().total);
+
+  const fieldCommandsFor = (mode: AccessMode): CanvasCommand[] => {
+    const m = model();
+    const vw = viewportW();
+    const G = gutterW();
+    const offset = scroll.offset();
+    const vh = viewHeight();
+    const paneW = mode === "unified" ? vw : (vw - 1) / 2;
+    const list: any[] = [];
+    let seq = 1;
+    const pushLine = (line: DiffLineSpec, top: number) => {
+      if (top + CODE_LINE_HEIGHT <= offset || top >= offset + vh) return;
+      list.push([
+        line.role,
+        line.raw,
+        line.desc,
+        G,
+        top - offset,
+        Math.max(0, paneW - G),
+        CODE_LINE_HEIGHT,
+        seq,
+      ]);
+      seq++;
+    };
+    const roleFor = (line: DiffLineSpec, sideOld: boolean, unified: boolean): string => {
+      if (unified) return line.role;
+      if (line.tint === "none") return "text";
+      return sideOld ? "deletion" : "insertion";
+    };
+    if (mode === "unified") {
+      let top = 0;
+      for (const item of m.unifiedItems) {
+        if (item.kind === "separator") {
+          top += 32;
+          continue;
+        }
+        const line = item.line;
+        const copy: DiffLineSpec = {
+          ...line,
+          role: roleFor(line, false, true) as any,
+        };
+        pushLine(copy, top);
+        top += CODE_LINE_HEIGHT;
+      }
+    } else {
+      let top = 0;
+      const sideOld = mode === "old";
+      for (const item of m.splitItems) {
+        if (item.kind === "separator") {
+          top += 32;
+          continue;
+        }
+        const cell = sideOld ? item.left : item.right;
+        if (cell.kind === "line") {
+          const line = cell.line;
+          const copy: DiffLineSpec = {
+            ...line,
+            role: roleFor(line, sideOld, false) as any,
+          };
+          pushLine(copy, top);
+        }
+        top += CODE_LINE_HEIGHT;
+      }
+    }
+    return [["access", list as any]] as CanvasCommand[];
+  };
+
+  const expandGap = (gap: DiffGap) => {
+    const next = new Set(expandedFolds.get());
+    next.add(gap.key);
+    expandedFolds.set(next);
+    afterNextFrame(() => {
+      const maxOffset = Math.max(0, contentHeight() - viewHeight());
+      if (maxOffset > 0) {
+        foldScrollTarget = maxOffset;
+        scroll.setOffset(maxOffset);
+      }
+    });
+  };
+
+  const cellRow = (cell: SplitCell, key: string): unknown => {
+    const G = gutterW();
+    const tk = t();
+    const paneW = (viewportW() - 1) / 2;
+    if (cell.kind === "filler") {
+      return (
+        <Row
+          key={key}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            grow: 1,
+            basis: 0,
+            minW: 0,
+            h: CODE_LINE_HEIGHT,
+            minH: CODE_LINE_HEIGHT,
+            gap: 0,
+            position: "relative",
+            overflow: "clip",
+          })}
+        >
+          <Box
+            style={(): StyleSpec => ({
+              w: G,
+              minW: G,
+              shrink: 0,
+              h: CODE_LINE_HEIGHT,
+              bg: t().surface,
+              borderRightWidth: 1,
+              borderColor: t().borderSubtle,
+            })}
+          />
+          <Box style={(): StyleSpec => ({ grow: 1, minW: 0, h: CODE_LINE_HEIGHT, bg: t().surface })} />
+          <Canvas
+            accessHidden
+            passThrough
+            commands={(): CanvasCommand[] => hatchCanvasCommands(cell.phase, G, paneW, tk)}
+            style={(): StyleSpec => ({
+              position: "absolute",
+              left: G,
+              top: 0,
+              w: Math.max(0, paneW - G),
+              h: CODE_LINE_HEIGHT,
+            })}
+          />
+        </Row>
+      );
+    }
+    const line = cell.line;
+    return (
+      <Row
+        key={key}
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          grow: 1,
+          basis: 0,
+          minW: 0,
+          h: CODE_LINE_HEIGHT,
+          minH: CODE_LINE_HEIGHT,
+          gap: 0,
+          position: "relative",
+          overflow: "clip",
+        })}
+      >
+        <Box
+          style={(): StyleSpec => {
+            const c = diffColors(t(), line.tint);
+            return {
+              w: G,
+              minW: G,
+              shrink: 0,
+              h: CODE_LINE_HEIGHT,
+              bg: c.gutter,
+              borderRightWidth: 1,
+              borderColor: t().borderSubtle,
+            };
+          }}
+        />
+        <Box
+          style={(): StyleSpec => ({
+            grow: 1,
+            minW: 0,
+            h: CODE_LINE_HEIGHT,
+            bg: diffColors(t(), line.tint).line,
+          })}
+        />
+        <Canvas
+          accessHidden
+          passThrough
+          commands={(): CanvasCommand[] => lineCanvasCommands(line, t(), G)}
+          style={{ position: "absolute", left: 0, top: 0, w: "fill", h: CODE_LINE_HEIGHT }}
+        />
+      </Row>
+    );
+  };
+
+  const splitRow = (item: { key: string; left: SplitCell; right: SplitCell }): unknown => (
+    <Row
+      key={item.key}
+      style={{
+        direction: "horizontal",
+        w: "fill",
+        minW: 0,
+        h: CODE_LINE_HEIGHT,
+        minH: CODE_LINE_HEIGHT,
+        gap: 0,
+        shrink: 0,
+      }}
+    >
+      {cellRow(item.left, item.key + ":l")}
+      <Box style={{ w: 1, minW: 1, shrink: 0, h: CODE_LINE_HEIGHT, bg: "#00000000" }} />
+      {cellRow(item.right, item.key + ":r")}
+    </Row>
+  );
+
+  const unifiedRow = (item: { key: string; line: DiffLineSpec }): unknown => {
+    const line = item.line;
+    const G = gutterW();
+    const tk = t();
+    return (
+      <Row
+        key={item.key}
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          w: "fill",
+          minW: 0,
+          h: CODE_LINE_HEIGHT,
+          minH: CODE_LINE_HEIGHT,
+          gap: 0,
+          shrink: 0,
+          position: "relative",
+          overflow: "clip",
+        })}
+      >
+        <Box
+          style={(): StyleSpec => {
+            const c = diffColors(t(), line.tint);
+            return {
+              w: G,
+              minW: G,
+              shrink: 0,
+              h: CODE_LINE_HEIGHT,
+              bg: c.gutter,
+              borderRightWidth: 1,
+              borderColor: t().borderSubtle,
+            };
+          }}
+        />
+        <Box
+          style={(): StyleSpec => ({
+            grow: 1,
+            minW: 0,
+            h: CODE_LINE_HEIGHT,
+            bg: diffColors(t(), line.tint).line,
+          })}
+        />
+        <Canvas
+          accessHidden
+          passThrough
+          commands={(): CanvasCommand[] => lineCanvasCommands(line, tk, G, true)}
+          style={{ position: "absolute", left: 0, top: 0, w: "fill", h: CODE_LINE_HEIGHT }}
+        />
+      </Row>
+    );
+  };
+
+  const markerSpecs = (): Array<{ key: string; y: number; h: number; color: string }> => {
+    const tk = t();
+    if (isUnified()) {
+      const totals = unifiedTotals();
+      const maxOffset = Math.max(0, totals.total - viewHeight());
+      if (maxOffset <= 0 || totals.total <= 0) return [];
+      const out: Array<{ key: string; y: number; h: number; color: string }> = [];
+      for (const h of model().hunks) {
+        let color = tk.tones.sky;
+        if (h.a0 === h.a1) color = tk.tones.green;
+        else if (h.b0 === h.b1) color = tk.tones.rose;
+        if (h.b0 === h.b1) continue;
+        const top = totals.newTops.get(h.b0);
+        if (top === undefined) continue;
+        let bottom = h.b1 === model().newLines.length ? totals.total : totals.newTops.get(h.b1);
+        if (bottom === undefined) bottom = top + Math.max(1, h.b1 - h.b0) * CODE_LINE_HEIGHT;
+        out.push({
+          key: "m:" + String(h.b0),
+          y: (top / totals.total) * viewHeight(),
+          h: Math.max(((bottom - top) / totals.total) * viewHeight(), 2),
+          color,
+        });
+      }
+      return out;
+    }
+    const totals = splitTotals();
+    const maxOffset = Math.max(0, totals.total - viewHeight());
+    if (maxOffset <= 0 || totals.total <= 0) return [];
+    const out: Array<{ key: string; y: number; h: number; color: string }> = [];
+    for (const h of model().hunks) {
+      let color = tk.tones.sky;
+      if (h.a0 === h.a1) color = tk.tones.green;
+      else if (h.b0 === h.b1) color = tk.tones.rose;
+      if (h.b0 === h.b1) continue;
+      const top = totals.newTops.get(h.b0);
+      if (top === undefined) continue;
+      let bottom = h.b1 === model().newLines.length ? totals.total : totals.newTops.get(h.b1);
+      if (bottom === undefined) bottom = top + Math.max(1, h.b1 - h.b0) * CODE_LINE_HEIGHT;
+      out.push({
+        key: "m:" + String(h.b0),
+        y: (top / totals.total) * viewHeight(),
+        h: Math.max(((bottom - top) / totals.total) * viewHeight(), 2),
+        color,
+      });
+    }
+    return out;
+  };
 
   const rootStyle = mergeStyle(
     (): StyleSpec => viewerPanelStyle(t()),
     props.style
   );
-
-  const addedBg = (): string => {
-    const tk = t();
-    return mixOklab(tk.surface, tk.success, tk.dark ? 0.2 : 0.12);
-  };
-  const deletedBg = (): string => {
-    const tk = t();
-    return mixOklab(tk.surface, tk.danger, tk.dark ? 0.2 : 0.12);
-  };
-  const opBg = (op: DiffOp | null): string => {
-    if (!op) return "#00000000";
-    if (op.type === "insert") return addedBg();
-    if (op.type === "delete") return deletedBg();
-    return "#00000000";
-  };
-
-  const codeLine = (text: string) => {
-    const tokens = tokenizeCodeLines(text, language(), filename())[0]?.tokens || [];
-    const runs = (): RichTextRun[] => {
-      const tk = t();
-      if (tokens.length === 0) {
-        return [{ key: "empty", text: " ", color: tk.foreground, fontFamily: "monospace", fontSize: 13, lineHeight: 1.55 }];
-      }
-      return tokens.map((tok, idx) => {
-        const color = syntaxTokenColor(tok.kind, tk);
-        const run: RichTextRun = {
-          key: String(idx),
-          text: tok.text,
-          color: color.fg,
-          fontFamily: "monospace",
-          fontSize: 13,
-          lineHeight: 1.55,
-        };
-        if (color.bold) run.fontWeight = 600;
-        if (color.italic) run.italic = true;
-        return run;
-      });
-    };
-    return (
-      <RichText
-        runs={runs}
-        style={(): StyleSpec => ({
-          w: wrap ? "fill" : "fit",
-          minW: wrap ? 0 : "fill",
-          grow: wrap ? 1 : 0,
-          shrink: 0,
-          fg: t().foreground,
-          fontFamily: "monospace",
-          fontSize: 13,
-          lineHeight: 1.55,
-          noWrap: !wrap,
-          wrap,
-        })}
-      />
-    );
-  };
-
-  const gutterStyle = (): StyleSpec => ({
-    w: 40,
-    minW: 40,
-    shrink: 0,
-    direction: "horizontal",
-    justify: "end",
-    pr: 6,
-  });
-
-  const lineNo = (no: number | null, active: boolean) => (
-    <Row style={gutterStyle}>
-      <Text
-        style={(): StyleSpec => ({
-          fg: active ? t().foreground : t().textMuted,
-          fontFamily: "monospace",
-          fontSize: 12,
-          lineHeight: 1.55,
-          fontFeatures: "tnum",
-          noWrap: true,
-        })}
-      >
-        {no === null ? "" : String(no)}
-      </Text>
-    </Row>
-  );
-
-  const signFor = (op: DiffOp | null) => {
-    if (!op) return " ";
-    if (op.type === "insert") return "+";
-    if (op.type === "delete") return "-";
-    return " ";
-  };
-
-  const signColor = (op: DiffOp | null): string => {
-    const tk = t();
-    if (op && op.type === "insert") return tk.success;
-    if (op && op.type === "delete") return tk.danger;
-    return tk.textMuted;
-  };
-
-  const foldRow = (marker: FoldMarker) => (
-    <Row
-      key={marker.key}
-      style={(): StyleSpec => ({
-        direction: "horizontal",
-        align: "center",
-        w: "fill",
-        minW: 0,
-        minH: DIFF_ROW_HEIGHT,
-        h: wrap ? undefined : DIFF_ROW_HEIGHT,
-        px: 10,
-        gap: 8,
-        shrink: 0,
-        bg: t().surfaceMuted,
-        borderWidth: 0,
-      })}
-    >
-      <ButtonBase
-        label={foldLabel(marker.count)}
-        style={(): StyleSpec => ({
-          direction: "horizontal",
-          align: "center",
-          gap: 6,
-          h: 18,
-          minH: 18,
-          px: 8,
-          py: 0,
-          radius: 6,
-          borderWidth: 0,
-          bg: "#00000000",
-          fg: t().textMuted,
-          fontSize: 12,
-          cursor: "pointer",
-          hover: { bg: t().surface, fg: t().foreground },
-        })}
-        onClick={() => {
-          const next = new Set(expandedFolds.get());
-          next.add(marker.foldKey);
-          expandedFolds.set(next);
-        }}
-      >
-        <UIArcIcon name="ChevronDown" size={12} tone="muted" />
-        <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-          {foldLabel(marker.count)}
-        </Text>
-      </ButtonBase>
-    </Row>
-  );
-
-  const unifiedRow = (row: { op: DiffOp; index: number }) => {
-    const op = row.op;
-    const active = op.type !== "equal";
-    return (
-      <Row
-        key={row.index + ":" + op.type + ":" + op.text}
-        style={(): StyleSpec => ({
-          direction: "horizontal",
-          align: "start",
-          w: "fill",
-          minW: 0,
-          minH: DIFF_ROW_HEIGHT,
-          h: wrap ? undefined : DIFF_ROW_HEIGHT,
-          px: 0,
-          py: 0,
-          gap: 0,
-          shrink: 0,
-          bg: opBg(op),
-          fontFamily: "monospace",
-          fontSize: 13,
-          lineHeight: 1.55,
-        })}
-      >
-        {lineNo(op.oldNo, active)}
-        {lineNo(op.newNo, active)}
-        <Row style={{ w: 18, minW: 18, shrink: 0, direction: "horizontal", justify: "center" }}>
-          <Text
-            style={(): StyleSpec => ({
-              fg: signColor(op),
-              fontFamily: "monospace",
-              fontSize: 13,
-              lineHeight: 1.55,
-              noWrap: true,
-              fontWeight: 500,
-            })}
-          >
-            {signFor(op)}
-          </Text>
-        </Row>
-        <Row
-          style={{
-            direction: "horizontal",
-            align: "center",
-            wrap,
-            gap: 0,
-            grow: 1,
-            minW: 0,
-            overflow: "clip",
-          }}
-        >
-          {codeLine(op.text)}
-        </Row>
-      </Row>
-    );
-  };
-
-  const splitSide = (op: DiffOp | null, side: "left" | "right") => {
-    const active = Boolean(op && op.type !== "equal");
-    const no = op ? (side === "left" ? op.oldNo : op.newNo) : null;
-    return (
-      <Box
-        style={(): StyleSpec => ({
-          direction: "horizontal",
-          align: "start",
-          grow: 1,
-          minW: 0,
-          minH: DIFF_ROW_HEIGHT,
-          gap: 0,
-          bg: opBg(op),
-          overflow: "clip",
-        })}
-      >
-        {op ? (
-          <>
-            {lineNo(no, active)}
-            <Row style={{ w: 16, minW: 16, shrink: 0, direction: "horizontal", justify: "center" }}>
-              <Text
-                style={(): StyleSpec => ({
-                  fg: signColor(op),
-                  fontFamily: "monospace",
-                  fontSize: 13,
-                  lineHeight: 1.55,
-                  noWrap: true,
-                  fontWeight: 500,
-                })}
-              >
-                {signFor(op)}
-              </Text>
-            </Row>
-            <Row
-              style={{
-                direction: "horizontal",
-                align: "center",
-                wrap,
-                gap: 0,
-                grow: 1,
-                minW: 0,
-                overflow: "clip",
-              }}
-            >
-              {codeLine(op.text)}
-            </Row>
-          </>
-        ) : null}
-      </Box>
-    );
-  };
-
-  const splitRow = (row: { left: DiffOp | null; right: DiffOp | null; key: string }) => (
-    <Row
-      key={row.key}
-      style={(): StyleSpec => ({
-        direction: "horizontal",
-        align: "stretch",
-        w: "fill",
-        minW: 0,
-        minH: DIFF_ROW_HEIGHT,
-        h: wrap ? undefined : DIFF_ROW_HEIGHT,
-        gap: 0,
-        shrink: 0,
-        fontFamily: "monospace",
-        fontSize: 13,
-        lineHeight: 1.55,
-      })}
-    >
-      {splitSide(row.left, "left")}
-      <Box style={(): StyleSpec => ({ w: 1, minW: 1, bg: t().borderSubtle, shrink: 0 })} />
-      {splitSide(row.right, "right")}
-    </Row>
-  );
-
-  const renderRow = (row: DiffDisplayRow): unknown => {
-    if (row.kind === "fold") return foldRow(row);
-    if (row.kind === "unified") return unifiedRow(row);
-    return splitRow(row);
-  };
 
   const title = () => filename() || "Changes";
   const label = () => {
@@ -531,14 +486,34 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
     return "Diff viewer";
   };
 
+  const cw = codeCharWidth();
+  const dividerMetrics = (): { min: number; max: number; now: number } => {
+    const vw = viewportW();
+    const G = gutterW();
+    const room = Math.max(0, vw - 1);
+    const textX = codeTextX(G);
+    const minSide = textX + 12 * cw + 10 + 4;
+    const now = room / 2;
+    const fits = room >= 2 * minSide;
+    const lo = fits ? minSide : now;
+    const hi = fits ? Math.max(room - minSide, minSide) : now;
+    return { min: lo, max: hi, now };
+  };
+
+  const splitField = (mode: "old" | "newSplit") => (
+    <Canvas
+      role="textfield"
+      label={mode === "old" ? "Old text" : "New text"}
+      valueText={() => (mode === "old" ? model().oldText : model().newText)}
+      focusable
+      passThrough
+      commands={(): CanvasCommand[] => fieldCommandsFor(mode)}
+      style={{ grow: 1, basis: 0, minW: 0, h: "fill", bg: "#00000000", cursor: "text" }}
+    />
+  );
+
   return (
-    <Column
-      role="group"
-      label={label}
-      style={rootStyle}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Column role="group" label={() => label()} style={rootStyle} hidden={props.hidden} key={props.key}>
       <Show when={!hideHeader}>
         <Row
           style={(): StyleSpec => ({
@@ -553,6 +528,8 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
             gap: 8,
             shrink: 0,
             bg: t().surface,
+            borderBottomWidth: 1,
+            borderColor: t().borderSubtle,
           })}
         >
           <UIArcIcon
@@ -587,6 +564,7 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
                 { value: "unified", label: "Unified" },
               ]}
               value={layoutSig}
+              onChange={(v) => layoutSig.set(v === "unified" ? "unified" : "split")}
               label="Diff layout"
             />
           </Show>
@@ -602,32 +580,149 @@ export function UIArcDiffViewer(props: UIArcDiffViewerProps = {}): unknown {
           />
         </Row>
       </Show>
-      <Show when={!hideHeader}>
-        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
-      </Show>
-      <ScrollView
-        {...scroll.scrollProps()}
-        label="Diff content"
-        keepScrollbars
-        scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
-        fadeEdges={{ edges: "vertical", size: 18 }}
+      <Box
         style={(): StyleSpec => ({
           w: "fill",
           minW: 0,
-          h: maxHeight > 0 ? maxHeight : undefined,
-          gap: 0,
+          h: fitContent ? undefined : viewportH,
+          position: "relative",
+          overflow: "clip",
           bg: t().surface,
-          overflow: "scroll",
         })}
       >
-        <Column style={{ w: "fill", minW: 0, gap: 0 }}>
-          <Box style={() => ({ w: "fill", h: topSpacer(), shrink: 0 })} />
-          <For each={windowRows} key={(row: DiffDisplayRow) => row.key}>
-            {(row: DiffDisplayRow) => renderRow(row)}
-          </For>
-          <Box style={() => ({ w: "fill", h: bottomSpacer(), shrink: 0 })} />
-        </Column>
-      </ScrollView>
+        <ScrollView
+          {...scroll.scrollProps()}
+          role="none"
+          scrollbar={() => ({
+            track: "#00000000",
+            thumb: "#00000000",
+            hover: "#00000000",
+            active: "#00000000",
+          })}
+          style={(): StyleSpec => ({
+            w: "fill",
+            minW: 0,
+            h: fitContent ? undefined : viewportH,
+            p: 0,
+            gap: 0,
+            bg: t().surface,
+            overflow: "scroll",
+          })}
+        >
+          <Column style={{ w: "fill", minW: 0, gap: 0 }}>
+            <Show when={() => !isUnified()}>
+              <For each={() => model().splitItems} key={(item: any) => item.key}>
+                {(item: any) =>
+                  item.kind === "separator" ? (
+                    <DiffSeparatorRow
+                      gap={item.gap}
+                      width={Math.max(0, viewportW() - 10)}
+                      onExpand={expandGap}
+                    />
+                  ) : (
+                    splitRow(item)
+                  )
+                }
+              </For>
+            </Show>
+            <Show when={() => isUnified()}>
+              <For each={() => model().unifiedItems} key={(item: any) => item.key}>
+                {(item: any) =>
+                  item.kind === "separator" ? (
+                    <DiffSeparatorRow
+                      gap={item.gap}
+                      width={Math.max(0, viewportW() - 10)}
+                      onExpand={expandGap}
+                    />
+                  ) : (
+                    unifiedRow(item)
+                  )
+                }
+              </For>
+            </Show>
+          </Column>
+        </ScrollView>
+        <For each={() => markerSpecs()} key={(m: any) => m.key}>
+          {(m: any) => (
+            <Box
+              accessHidden
+              passThrough
+              style={{
+                position: "absolute",
+                right: 7,
+                top: m.y,
+                w: 3,
+                minW: 3,
+                h: m.h,
+                minH: m.h,
+                bg: m.color,
+              }}
+            />
+          )}
+        </For>
+        <Row
+          passThrough
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            w: "fill",
+            h: "fill",
+            gap: 0,
+            minW: 0,
+            minH: 0,
+          }}
+        >
+          <Show when={() => !isUnified()}>
+            {splitField("old")}
+            <Box
+              role="splitter"
+              label="Divider"
+              focusable
+              passThrough
+              step={10}
+              range={() => dividerMetrics()}
+              style={(): StyleSpec => ({
+                w: 1,
+                minW: 1,
+                shrink: 0,
+                h: "fill",
+                bg: t().border,
+                focusRing: false,
+                cursor: "resizeEW",
+                focusVisible: { bg: t().accent },
+              })}
+            />
+            {splitField("newSplit")}
+          </Show>
+          <Show when={() => isUnified()}>
+            <Canvas
+              role="textfield"
+              label="New text"
+              valueText={() => model().newText}
+              focusable
+              passThrough
+              commands={(): CanvasCommand[] => fieldCommandsFor("unified")}
+              style={{ grow: 1, basis: 0, minW: 0, h: "fill", bg: "#00000000", cursor: "text" }}
+            />
+          </Show>
+        </Row>
+        <Show when={() => !isUnified()}>
+          <Box
+            role="group"
+            passThrough
+            onClick={() => {}}
+            style={(): StyleSpec => ({
+              position: "absolute",
+              left: dividerMetrics().now - 2,
+              top: 0,
+              w: 6,
+              minW: 6,
+              h: "fill",
+            })}
+          />
+        </Show>
+      </Box>
     </Column>
   );
 }

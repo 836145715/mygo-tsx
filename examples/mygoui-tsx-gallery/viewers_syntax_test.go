@@ -133,18 +133,17 @@ func TestLabMarkdownRenderingAndCodeFencePixels(t *testing.T) {
 	ins, tt := openLabPageSized(t, uiPath, "markdown-view", 820, 1000)
 	waitGallery(t, tt, ins, func() bool {
 		return tt.HasExactText("Architecture Overview") &&
-			tt.HasExactText("Modules at a glance") &&
 			tt.HasText("MyGo beta.13") &&
 			tt.HasText("Oklab light & dark palette") &&
-			tt.HasText("Nested bullet with inline link") &&
-			tt.HasText("Ship highlighted code fences") &&
-			tt.HasText("greet prints a welcome message.")
+			tt.HasText("Virtualized side-by-side diff") &&
+			tt.HasText("Theme tokens adapt automatically between Light and Dark modes.") &&
+			tt.HasText("kit.MarkdownView(doc, kit.MarkdownOptions{})")
 	}, "markdown view render")
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	saveGalleryPng(t, tt, "markdown-rendered.png")
 
-	info, ok := tt.AccessByRole(ui.RoleGroup, "go source code")
+	info, ok := tt.AccessByRole(ui.RoleGroup, "Code, go")
 	if !ok {
 		t.Fatalf("markdown code fence group missing: %v", tt.AccessAll())
 	}
@@ -154,8 +153,8 @@ func TestLabMarkdownRenderingAndCodeFencePixels(t *testing.T) {
 	if !tt.HasExactText("go") {
 		t.Fatalf("markdown code fence language label missing: %v", tt.Texts())
 	}
-	// The page now fills the reference preview width instead of a 560px cap,
-	// keeping table cells compact and the code fence un-clipped.
+	// The page fills the reference preview width instead of a 560px cap,
+	// keeping the code fence un-clipped across the preview surface.
 	if info.Bounds.W < 600 {
 		t.Fatalf("markdown view too narrow: code fence width = %v, want full preview width", info.Bounds.W)
 	}

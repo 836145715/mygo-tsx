@@ -67,6 +67,12 @@ interface LanguageProfile {
   python?: boolean;
   hashComment?: boolean;
   hyphenWords?: boolean;
+  /** Capitalized identifiers are TokenType (mygo lexer capitalTypes). */
+  capitalTypes?: boolean;
+  /** Contextual type names after type/class/... keywords (non-mygo heuristic). */
+  keywordTypeNames?: boolean;
+  /** ':' is a TokenOperator (mygo cOperators) rather than punctuation. */
+  colonOperator?: boolean;
 }
 
 const words = (s: string) => new Set(s.trim().split(/\s+/).filter(Boolean));
@@ -95,6 +101,9 @@ const PROFILES: Record<string, LanguageProfile> = {
     lineComments: ["//"],
     blockComment: C_BLOCK,
     rawBacktick: true,
+    capitalTypes: false,
+    keywordTypeNames: false,
+    colonOperator: true,
   },
   ts: {
     id: "ts",
@@ -656,24 +665,33 @@ function classifyWord(
   const next = nextNonSpace(line, end);
   if (next === "(") return "function";
   if (
-    prevWord === "type" ||
-    prevWord === "class" ||
-    prevWord === "interface" ||
-    prevWord === "struct" ||
-    prevWord === "enum" ||
-    prevWord === "trait" ||
-    prevWord === "def" ||
-    prevWord === "func" ||
-    prevWord === "function" ||
-    prevWord === "const" ||
-    prevWord === "let" ||
-    prevWord === "var"
+    profile.keywordTypeNames !== false &&
+    (prevWord === "type" ||
+      prevWord === "class" ||
+      prevWord === "interface" ||
+      prevWord === "struct" ||
+      prevWord === "enum" ||
+      prevWord === "trait" ||
+      prevWord === "def" ||
+      prevWord === "func" ||
+      prevWord === "function" ||
+      prevWord === "const" ||
+      prevWord === "let" ||
+      prevWord === "var")
   ) {
     return "type";
   }
   if (prevChar === ".") return "property";
   if (next === ":" && (profile.id === "ts" || profile.id === "yaml")) return "property";
-  if (word.length > 0 && word[0] >= "A" && word[0] <= "Z" && !profile.shell) return "type";
+  if (
+    word.length > 0 &&
+    word[0] >= "A" &&
+    word[0] <= "Z" &&
+    !profile.shell &&
+    profile.capitalTypes !== false
+  ) {
+    return "type";
+  }
   return "plain";
 }
 
@@ -954,7 +972,7 @@ function tokenizeGenericLine(
       continue;
     }
     if (ch === ":") {
-      pushToken(out, ch, "punctuation");
+      pushToken(out, ch, profile.colonOperator ? "operator" : "punctuation");
       i++;
       prevCharAll = ch;
       continue;

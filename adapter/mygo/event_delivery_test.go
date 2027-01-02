@@ -57,7 +57,7 @@ func TestEventFrameSyncDeliveryRouting(t *testing.T) {
 	}
 }
 
-func TestNativeChangeFrameSyncTextEditOnly(t *testing.T) {
+func TestNativeChangeFrameSyncPolicy(t *testing.T) {
 	cases := []struct {
 		typ      string
 		wantSync bool
@@ -65,6 +65,7 @@ func TestNativeChangeFrameSyncTextEditOnly(t *testing.T) {
 		{"Input", true},
 		{"OneTimeCodeInput", true},
 		{"ComboboxBase", true},
+		{"RadioGroup", true},
 		{"Box", false},
 		{"Switch", false},
 		{"Checkbox", false},
