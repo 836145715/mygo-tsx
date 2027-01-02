@@ -420,6 +420,24 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			return deepHasText(tt, "Cluster Load")
 		case "activity-heatmap":
 			return deepHasText(tt, "Workspace Activity")
+		case "title-bar":
+			return deepHasText(tt, "Workspace \u00b7 Preview")
+		case "scaffold":
+			return deepTextPrefix(tt, "Active pane: ")
+		case "sidebar":
+			return deepTextPrefix(tt, "Selected folder: ")
+		case "split-pane":
+			return deepTextPrefix(tt, "Leading pane: ")
+		case "scroll-area":
+			return deepHasText(tt, "Solid surface") && deepHasText(tt, "Review requested")
+		case "toolbar-and-status-bar":
+			return deepHasText(tt, "ZStack base layer")
+		case "flyout":
+			return deepHasText(tt, "Open flyout")
+		case "theme-and-utilities":
+			return deepHasText(tt, "Scoped dark ThemeScope")
+		case "blocks-and-chrome":
+			return deepHasText(tt, "Weekly deploys") || deepHasText(tt, "ConfirmFlow guard")
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -572,6 +590,24 @@ func acceptStageHeight(component string) float32 {
 		return 340
 	case "activity-heatmap":
 		return 380
+	case "title-bar":
+		return 200
+	case "scaffold":
+		return 348
+	case "sidebar":
+		return 330
+	case "split-pane":
+		return 260
+	case "scroll-area":
+		return 560
+	case "toolbar-and-status-bar":
+		return 260
+	case "flyout":
+		return 360
+	case "theme-and-utilities":
+		return 360
+	case "blocks-and-chrome":
+		return 420
 	}
 	return 160
 }
@@ -13355,6 +13391,8 @@ var deepSupportedComponents = []string{
 	"expandable-card", "animated-counter", "text-shimmer", "text-reveal", "text-morph",
 	"slot-text", "line-chart", "bar-chart", "donut-chart", "sparkline", "gauge",
 	"activity-heatmap",
+	"title-bar", "scaffold", "sidebar", "split-pane", "scroll-area",
+	"toolbar-and-status-bar", "flyout", "theme-and-utilities", "blocks-and-chrome",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -13621,6 +13659,24 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepGauge(theme, dark)
 			case "activity-heatmap":
 				themeCaptures = h.deepActivityHeatmap(theme, dark)
+			case "title-bar":
+				themeCaptures = h.deepTitleBar(theme, dark)
+			case "scaffold":
+				themeCaptures = h.deepScaffold(theme, dark)
+			case "sidebar":
+				themeCaptures = h.deepSidebar(theme, dark)
+			case "split-pane":
+				themeCaptures = h.deepSplitPane(theme, dark)
+			case "scroll-area":
+				themeCaptures = h.deepScrollArea(theme, dark)
+			case "toolbar-and-status-bar":
+				themeCaptures = h.deepToolbarStatusBar(theme, dark)
+			case "flyout":
+				themeCaptures = h.deepFlyout(theme, dark)
+			case "theme-and-utilities":
+				themeCaptures = h.deepThemeUtilities(theme, dark)
+			case "blocks-and-chrome":
+				themeCaptures = h.deepBlocksAndChrome(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -14221,6 +14277,69 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "keyboard-right"}, {"default", "selected-cell"},
 				{"default", "keyboard-escape"}, {"default", "empty"},
 			},
+			// Wave 13 UIArc Desktop & Shell.
+			"title-bar": {
+				{"default", "hover-share"}, {"default", "pressed-share"},
+				{"default", "focus-visible"}, {"default", "borderless"},
+				{"default", "controls"}, {"controls", "hover-minimize"},
+				{"controls", "pressed-minimize"}, {"controls", "hover-maximize"},
+				{"controls", "pressed-maximize"}, {"controls", "hover-close"},
+				{"controls", "pressed-close"},
+			},
+			"scaffold": {
+				{"default", "hover-toggle"}, {"default", "pressed-toggle"},
+				{"default", "focus-visible"}, {"default", "hover-item-metrics"},
+				{"default", "pressed-item-settings"}, {"default", "selected-metrics"},
+				{"default", "collapsed"}, {"default", "collapsed-hover-toggle"},
+			},
+			"sidebar": {
+				{"default", "hover-sent"}, {"default", "pressed-sent"},
+				{"default", "focus-visible"}, {"default", "hover-section"},
+				{"default", "selected-sent"}, {"default", "collapsed"},
+				{"default", "keyboard-down"}, {"default", "section-collapsed"},
+				{"section-collapsed", "section-restored"},
+			},
+			"split-pane": {
+				{"default", "hover-divider"}, {"default", "pressed-divider"},
+				{"default", "dragging"}, {"default", "dragged-right"},
+				{"default", "dragged-left"}, {"default", "clamped-min"},
+				{"default", "keyboard-right"}, {"default", "keyboard-left"},
+				{"default", "keyboard-home"}, {"default", "collapsed"},
+			},
+			"scroll-area": {
+				{"default", "hover-thumb"}, {"default", "pressed-thumb"},
+				{"default", "scrolled-solid"}, {"default", "scrolled-both"},
+				{"default", "scrolled-bottom"},
+				{"scrolled-solid", "scrolled-both"}, {"scrolled-solid", "scrolled-bottom"},
+				{"scrolled-solid", "scrolled-back-top"},
+			},
+			"toolbar-and-status-bar": {
+				{"default", "hover-new-file"}, {"default", "pressed-new-file"},
+				{"default", "hover-format"}, {"default", "pressed-format"},
+				{"default", "focus-visible"}, {"default", "clicked-new"},
+				{"default", "clicked-format"}, {"default", "disabled"},
+			},
+			"flyout": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"},
+				{"default", "focus-visible"}, {"default", "open"},
+				{"open", "open-hover-close"}, {"open", "open-pressed-close"},
+				{"open", "closed-after-close"},
+			},
+			"theme-and-utilities": {
+				{"default", "hover-accent-blue"}, {"default", "pressed-accent-blue"},
+				{"default", "focus-visible"}, {"default", "selected-blue"},
+				{"default", "hover-theme-switch"}, {"default", "pressed-theme-switch"},
+				{"default", "theme-switch-on"}, {"default", "next-accent"},
+				{"default", "keyboard-next-accent"}, {"default", "toggled-theme"},
+				{"default", "toggled-motion"},
+			},
+			"blocks-and-chrome": {
+				{"default", "hover-stat-deploys"}, {"default", "pressed-stat-latency"},
+				{"default", "focus-visible"}, {"default", "stat-only"},
+				{"default", "list-only"}, {"default", "danger"},
+				{"default", "neutral"}, {"default", "no-delta"},
+				{"default", "no-caption"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix            string
@@ -14339,6 +14458,15 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			"sparkline":              {{prefix: "scrub", animate: false}},
 			"gauge":                  {{prefix: "sweep", animate: true}},
 			"activity-heatmap":       {{prefix: "select", animate: false}},
+			// Wave 13 UIArc Desktop & Shell.
+			"title-bar":              {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"scaffold":               {{prefix: "collapse", animate: true}, {prefix: "expand", animate: true}, {prefix: "select", animate: true}},
+			"sidebar":                {{prefix: "select", animate: true}, {prefix: "hover", animate: true}, {prefix: "collapse", animate: true}, {prefix: "expand", animate: true}},
+			"split-pane":             {{prefix: "drag", animate: false}, {prefix: "grip", animate: true}},
+			"scroll-area":            {{prefix: "scroll", animate: false}, {prefix: "fade", animate: false}},
+			"toolbar-and-status-bar": {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"flyout":                 {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"theme-and-utilities":    {{prefix: "accent", animate: true}, {prefix: "switch", animate: true}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},
