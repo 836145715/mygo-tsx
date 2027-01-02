@@ -75,6 +75,19 @@ type Options struct {
 	// afterNextFrame bridge callback is subscribed. Optional: nil still queues
 	// callbacks for hosts that drive DispatchAfterFrame from their frame hook.
 	FrameHost FrameHost
+	// AnimatedNumbers backs the native-clocked animated numeric value bridge
+	// (createAnimatedNumber / setAnimatedNumberTarget / destroyAnimatedNumber).
+	// Optional: nil keeps those calls safe no-ops.
+	AnimatedNumbers AnimatedNumberHost
+}
+
+// AnimatedNumberHost receives native animated numeric value commands from the
+// JS bridge. Calls arrive on the JS event-loop goroutine; implementations must
+// validate synchronously and schedule UI work asynchronously without blocking.
+type AnimatedNumberHost interface {
+	CreateAnimatedNumber(callbackID uint32, initial float64, animation map[string]any) error
+	SetAnimatedNumberTarget(callbackID uint32, target float64) error
+	DestroyAnimatedNumber(callbackID uint32)
 }
 
 // NodeActionHost receives imperative node commands from the JS bridge. The

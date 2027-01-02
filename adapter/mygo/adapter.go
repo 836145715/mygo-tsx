@@ -163,6 +163,16 @@ type Adapter struct {
 	fileDropMu     sync.Mutex
 	fileDropNext   uint64
 	fileDropSubs   map[uint64]func([]string)
+
+	// Native-clocked animated numeric value bindings (see animated_value.go).
+	// The map and FrameLoop are UI-thread owned; frameInline* bridges synchronous
+	// JS callback ops into the current frame's reactive batch.
+	animatedValues            map[uint32]*animatedNumberBinding
+	animatedValuesLoop        *ui.FrameLoop
+	onAnimatedNumberFrameSync func(callbackID uint32, payload map[string]any) bool
+	framePostMu               sync.Mutex
+	framePostInline           bool
+	framePostQueue            []func()
 }
 
 type adapterBounds struct {
@@ -195,6 +205,7 @@ func NewAdapter(opts Options) *Adapter {
 		styleCacheColorEffects: make(map[string]*colorEffectSpec),
 		pendingRelations:       make(map[uint32][]pendingRelation),
 		bounds:                 make(map[uint32]adapterBounds),
+		animatedValues:         make(map[uint32]*animatedNumberBinding),
 		boundsWatch:            make(map[uint32]bool),
 		scrollMetrics:          make(map[uint32]adapterScrollMetrics),
 		inputSel:               make(map[uint32]adapterInputSelection),
@@ -243,6 +254,14 @@ func (a *Adapter) SetOnEventFrameSync(fn func(nodeID uint32, event string, paylo
 // preferred for those events; SetOnEvent stays the async path for all others.
 func (a *Adapter) SetOnEventResult(fn func(nodeID uint32, event string, payload map[string]any) any) {
 	a.onEventResult = fn
+}
+
+// SetOnAnimatedNumberFrameSync wires frame-synchronous delivery of native
+// animated numeric values to a JS callback id. It returns whether the callback
+// was delivered; ops raised by the JS callback are applied inline on the UI
+// thread before the current frame lays out.
+func (a *Adapter) SetOnAnimatedNumberFrameSync(fn func(callbackID uint32, payload map[string]any) bool) {
+	a.onAnimatedNumberFrameSync = fn
 }
 
 // SetOnReload wires the error card's reload button.

@@ -33,6 +33,7 @@ export interface CommonProps extends NativeEventProps, AriaProps {
   colorEffect?: ColorEffectSpec;
   key?: string | number;
   children?: unknown;
+  /** Native content transition. On Text/Button/Badge, numeric interpolates parseable numeric text on the native frame clock and formats intermediate values (format overrides/infers decimals, prefix, suffix, grouping, separators, locale); it defaults to a 400 ms smooth spring and snaps under reduced motion. Other shapes map to Element.ContentTransition (Text/RichText/Icon/Image morph/numeric/fade). */
   contentTransition?: boolean | ContentTransitionSpec;
   keepFocus?: Reactive<boolean>;
   tabStop?: Reactive<boolean>;

@@ -303,6 +303,13 @@ declare module "__mygo_bridge" {
     offer?: DataDragOverOffer;
   }
 
+  /** Payload delivered to animatedNumber() reactive signal callbacks on native frames. */
+  interface AnimatedNumberEvent {
+    type: "animatednumber";
+    target: number;
+    value: number;
+  }
+
   /** Registers static style tables keyed by style ID (JSON-encoded by runtime/bridge.js). */
   export function registerStyles(styles: StyleTable): void;
 
@@ -355,6 +362,15 @@ declare module "__mygo_bridge" {
 
   /** Cancels a pending subscribeAfterFrame callback id before the next presented frame. */
   export function unsubscribeAfterFrame(cbId: number): void;
+
+  /** Creates a native-clocked animated numeric value bound to callback id cbId, starting at initial with an optional AnimationSpec. */
+  export function createAnimatedNumber(cbId: number, initial: number, animation?: unknown): void;
+
+  /** Retargets a native animated numeric value; intermediate values dispatch to cbId on native frames. */
+  export function setAnimatedNumberTarget(cbId: number, target: number): void;
+
+  /** Stops and removes a native animated numeric value. */
+  export function destroyAnimatedNumber(cbId: number): void;
 
   /** Returns the Instance store snapshot JSON object map key -> `{version, value}`. */
   export function storeSnapshot(): string;

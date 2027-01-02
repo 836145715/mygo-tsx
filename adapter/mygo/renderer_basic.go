@@ -82,7 +82,9 @@ func (a *Adapter) buildButtonBaseNode(rec *NodeRecord, children func()) ui.Eleme
 
 func (a *Adapter) buildTextNode(rec *NodeRecord) ui.Element {
 	var el ui.Element
-	if rec.dyn("text") {
+	if st := a.ensureNumericTextState(rec); st != nil {
+		el = ui.Text(st.get)
+	} else if rec.dyn("text") {
 		el = ui.Text(func() string { return rec.text().Get() })
 	} else {
 		el = ui.Text(rec.text().Peek())
@@ -93,7 +95,9 @@ func (a *Adapter) buildTextNode(rec *NodeRecord) ui.Element {
 
 func (a *Adapter) buildButtonNode(rec *NodeRecord) ui.Element {
 	var el ui.Element
-	if rec.dyn("text") {
+	if st := a.ensureNumericTextState(rec); st != nil {
+		el = ui.Button(st.get)
+	} else if rec.dyn("text") {
 		el = ui.Button(func() string { return rec.text().Get() })
 	} else {
 		el = ui.Button(rec.text().Peek())

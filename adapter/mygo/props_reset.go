@@ -19,6 +19,9 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		rec.backdropStyleID().Set(0)
 	case "text":
 		rec.text().Set("")
+		if rec.numeric != nil {
+			rec.numeric.setTarget("")
+		}
 	case "label":
 		rec.label().Set("")
 	case "placeholder":
@@ -96,6 +99,9 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.highlightTerms != nil {
 			rec.highlightTerms.Set("")
 			rec.highlightCurrent.Set(-1)
+		}
+		if key == "contentTransition" {
+			rec.numeric = nil
 		}
 		if rec.built {
 			a.epoch.Set(a.epoch.Peek() + 1)

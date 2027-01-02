@@ -87,13 +87,14 @@ var (
 	bareTypeRE = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 
 	allowedOptionalHosts = map[string]bool{
-		"":               true,
-		"DevMode":        true,
-		"StyleValidator": true,
-		"WindowSize":     true,
-		"StoreHost":      true,
-		"NodeActions":    true,
-		"HostActions":    true,
+		"":                true,
+		"DevMode":         true,
+		"StyleValidator":  true,
+		"WindowSize":      true,
+		"StoreHost":       true,
+		"NodeActions":     true,
+		"HostActions":     true,
+		"AnimatedNumbers": true,
 	}
 	allowedCapabilities = map[string]bool{
 		"":          true,

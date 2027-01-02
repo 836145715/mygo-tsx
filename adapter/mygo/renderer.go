@@ -427,6 +427,9 @@ func (a *Adapter) buildPane(rec *NodeRecord, idx int) {
 func (a *Adapter) buildNode(rec *NodeRecord) ui.Element {
 	a.buildCount.Add(1)
 	rec.built = true
+	// Each build owns a fresh native numeric animation whose cleanup belongs
+	// to this element lifetime.
+	rec.numeric = nil
 	ui.OnCleanup(func() {
 		a.cleanupCount.Add(1)
 	})

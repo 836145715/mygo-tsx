@@ -75,6 +75,22 @@ export function windowSize(): Signal<WindowSize>;
  */
 export function afterNextFrame(fn: () => void): () => void;
 
+/** Options for native-clocked animated numeric values. */
+export interface AnimatedNumberOptions {
+  /** Animation spec; omitted uses MyGo's 400 ms smooth spring. */
+  animation?: AnimationSpec;
+  /** Starting value; omitted starts at the current target value. */
+  initial?: number;
+}
+
+/**
+ * Follow a reactive numeric target on the native frame clock and return a
+ * Signal holding its current value. Text/ARIA/Draw-threshold TSX consumers can
+ * read the signal synchronously each frame without JS rAF or timers; reduced
+ * motion snaps and owner disposal stops the native animation.
+ */
+export function animatedNumber(target: Reactive<number>, options?: AnimatedNumberOptions): Signal<number>;
+
 // ---------------------------------------------------------------------------
 // Generic host actions (clipboard, URL, file picker/drop, window state).
 // Capabilities are opt-in per host via EngineOptions.EnableHostActions; when
@@ -841,14 +857,38 @@ export interface HighlightTextSpec {
   currentColor?: ColorToken;
 }
 
+/** Formatting for native numeric text interpolation (contentTransition.numeric). */
+export interface NumericFormatSpec {
+  /** Decimal places (0..20); omitted infers from the target text. */
+  decimals?: number;
+  /** Fixed prefix, e.g. "$"; omitted infers from the target text. */
+  prefix?: string;
+  /** Fixed suffix, e.g. " ms"; omitted infers from the target text. */
+  suffix?: string;
+  /** Group thousands; omitted infers from separators in the target text. */
+  grouping?: boolean;
+  /** Thousands separator (default ","). */
+  groupSeparator?: string;
+  /** Decimal separator (default "."). */
+  decimalSeparator?: string;
+  /** BCP-47 locale for MyGo CLDR grouping/separators (e.g. "de-DE"). */
+  locale?: string;
+}
+
 /** Native content transition for Text/RichText/Icon/Image (morph/numeric/fade). */
 export interface ContentTransitionSpec {
-  /** Roll changed digits/characters up or down (MyGo ContentTransition.Numeric). */
+  /**
+   * On Text/Button/Badge, interpolate numeric text on the native frame clock
+   * and format intermediate values (e.g. "$49,585" -> "$51,420", "17.9 ms").
+   * Other content maps to MyGo ContentTransition.Numeric roll.
+   */
   numeric?: boolean;
   /** Move shared characters from old to new positions (MyGo ContentTransition.Morph). */
   morph?: boolean;
-  /** Transition animation; zero uses MyGo's Smooth spring. */
+  /** Transition animation; numeric defaults to a 400 ms smooth spring. */
   animation?: AnimationSpec;
+  /** Format for numeric interpolation; omitted fields infer from target text. */
+  format?: NumericFormatSpec;
 }
 
 /**
