@@ -127,6 +127,9 @@ type NodeRecord struct {
 	highlightCurrent      *ui.Signal[int]
 	highlightColor        s.Color
 	highlightCurrentColor s.Color
+	// numeric is the native animated numeric text binding created at build
+	// time for contentTransition.numeric on Text/Button/Badge (UI thread only).
+	numeric *numericTextState
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals        map[string]*ui.Signal[any]
 	propWatchers       map[string][]func(any)

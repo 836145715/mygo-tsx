@@ -320,7 +320,9 @@ func (a *Adapter) buildSvgNode(rec *NodeRecord) ui.Element {
 
 func (a *Adapter) buildBadgeNode(rec *NodeRecord) ui.Element {
 	var el ui.Element
-	if rec.dyn("text") {
+	if st := a.ensureNumericTextState(rec); st != nil {
+		el = ui.Badge(st.get)
+	} else if rec.dyn("text") {
 		el = ui.Badge(func() string { return rec.text().Get() })
 	} else {
 		el = ui.Badge(rec.text().Peek())

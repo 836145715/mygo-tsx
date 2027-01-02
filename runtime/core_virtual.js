@@ -1852,6 +1852,73 @@ function afterNextFrame(fn) {
   return cancel;
 }
 
+// packages/core/src/animated.ts
+import {
+  createAnimatedNumber as bridgeCreateAnimatedNumber,
+  setAnimatedNumberTarget as bridgeSetAnimatedNumberTarget,
+  destroyAnimatedNumber as bridgeDestroyAnimatedNumber
+} from "__mygo_bridge";
+function finiteOrZero(v) {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+function readTarget(target) {
+  if (typeof target === "function") return finiteOrZero(target());
+  if (target && typeof target.get === "function") {
+    return finiteOrZero(target.get());
+  }
+  return finiteOrZero(target);
+}
+function isReactiveTarget(target) {
+  return typeof target === "function" || !!target && typeof target.get === "function";
+}
+function animatedNumber(target, options) {
+  if (!isReactiveTarget(target)) {
+    return signal(finiteOrZero(target));
+  }
+  const initial = options && options.initial !== void 0 ? finiteOrZero(options.initial) : readTarget(target);
+  const shown = signal(initial);
+  let active = true;
+  let live = false;
+  let lastTarget = initial;
+  const cbId = registerCallback((payload) => {
+    if (!active || !payload || typeof payload !== "object") return;
+    if (typeof payload.value !== "number" || !Number.isFinite(payload.value)) return;
+    shown.set(payload.value);
+  });
+  try {
+    bridgeCreateAnimatedNumber(cbId, initial, options && options.animation !== void 0 ? options.animation : null);
+    live = true;
+  } catch (err) {
+    reportError(err);
+  }
+  effect(() => {
+    const next = readTarget(target);
+    if (next === lastTarget) return;
+    lastTarget = next;
+    if (!live || !active) return;
+    try {
+      bridgeSetAnimatedNumberTarget(cbId, next);
+    } catch (err) {
+      reportError(err);
+    }
+  });
+  onCleanup(() => {
+    if (!active) return;
+    active = false;
+    if (live) {
+      live = false;
+      try {
+        bridgeDestroyAnimatedNumber(cbId);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+    unregisterCallback(cbId);
+  });
+  return shown;
+}
+
 // packages/core/src/host.ts
 import {
   hostCapabilities as bridgeHostCapabilities,
@@ -5944,6 +6011,7 @@ export {
   __mygo_store_reset,
   __mygo_tsx_meta__,
   afterNextFrame,
+  animatedNumber,
   batch,
   buildVirtualOffsets,
   createContext,

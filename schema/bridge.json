@@ -204,6 +204,11 @@
       "name": "DataDragOverEvent",
       "ts": "interface DataDragOverEvent extends BaseEvent {\n    type: \"datadragover\";\n    value: boolean;\n    offer?: DataDragOverOffer;\n  }",
       "description": "Payload for the node-level data drag enter/leave event (onDataDragOver)."
+    },
+    {
+      "name": "AnimatedNumberEvent",
+      "ts": "interface AnimatedNumberEvent {\n    type: \"animatednumber\";\n    target: number;\n    value: number;\n  }",
+      "description": "Payload delivered to animatedNumber() reactive signal callbacks on native frames."
     }
   ],
   "methods": [
@@ -494,6 +499,64 @@
       ],
       "returns": "void",
       "description": "Cancels a pending subscribeAfterFrame callback id before the next presented frame."
+    },
+    {
+      "name": "createAnimatedNumber",
+      "goHandler": "hostCreateAnimatedNumber",
+      "async": false,
+      "category": "event",
+      "optionalHost": "AnimatedNumbers",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        },
+        {
+          "name": "initial",
+          "type": "number"
+        },
+        {
+          "name": "animation",
+          "type": "unknown",
+          "optional": true
+        }
+      ],
+      "returns": "void",
+      "description": "Creates a native-clocked animated numeric value bound to callback id cbId, starting at initial with an optional AnimationSpec."
+    },
+    {
+      "name": "setAnimatedNumberTarget",
+      "goHandler": "hostSetAnimatedNumberTarget",
+      "async": false,
+      "category": "event",
+      "optionalHost": "AnimatedNumbers",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        },
+        {
+          "name": "target",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Retargets a native animated numeric value; intermediate values dispatch to cbId on native frames."
+    },
+    {
+      "name": "destroyAnimatedNumber",
+      "goHandler": "hostDestroyAnimatedNumber",
+      "async": false,
+      "category": "event",
+      "optionalHost": "AnimatedNumbers",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Stops and removes a native animated numeric value."
     },
     {
       "name": "storeSnapshot",
@@ -1007,6 +1070,11 @@
       "name": "afterFrame",
       "via": "subscribeAfterFrame",
       "payloadType": "AfterFrameEvent"
+    },
+    {
+      "name": "animatedNumber",
+      "via": "createAnimatedNumber",
+      "payloadType": "AnimatedNumberEvent"
     },
     {
       "name": "windowSize",

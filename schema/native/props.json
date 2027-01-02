@@ -1336,12 +1336,13 @@
     {
       "name": "contentTransition",
       "ts": "boolean | ContentTransitionSpec",
+      "doc": "Native content transition. On Text/Button/Badge, numeric interpolates parseable numeric text on the native frame clock and formats intermediate values (format overrides/infers decimals, prefix, suffix, grouping, separators, locale); it defaults to a 400 ms smooth spring and snaps under reduced motion. Other shapes map to Element.ContentTransition (Text/RichText/Icon/Image morph/numeric/fade).",
       "kind": "customHandler",
       "handler": "applyCommonCapabilityProp / parseContentTransition",
-      "binding": "applyCommon -> Element.ContentTransition (Text/RichText/Icon/Image native morph/numeric/fade)",
+      "binding": "applyCommon -> Element.ContentTransition (Text/RichText/Icon/Image native morph/numeric/fade); text nodes numeric -> adapter numericTextState (ui.Animated phase)",
       "mygoAPI": "Element.ContentTransition(ui.ContentTransition)",
       "validation": "contentTransitionSpec",
-      "valid": {"numeric": true, "morph": true, "animation": {"duration": 200}},
+      "valid": {"numeric": true, "morph": true, "animation": {"duration": 200}, "format": {"decimals": 1, "prefix": "$", "grouping": true}},
       "invalid": {"bogus": true}
     },
     {

@@ -780,6 +780,7 @@ var coreDeclarationOnlyTypes = []string{
 	"MenuItemDef",
 	"MenuProps",
 	"NodeReference",
+	"NumericFormatSpec",
 	"OneTimeCodeInputProps",
 	"OverflowValue",
 	"OverlayAlign",
