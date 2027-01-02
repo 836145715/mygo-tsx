@@ -21,7 +21,7 @@ func TestFeedbackDisplayParityPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Maintainers"); !ok {
 			t.Fatalf("avatar group role missing; access=%v", tt.AccessAll())
 		}
-		if _, ok := tt.AccessByRole(ui.RoleGroup, "Olivia Chen"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleImage, "Olivia Chen"); !ok {
 			t.Fatalf("avatar role missing; access=%v", tt.AccessAll())
 		}
 		closeLabPage(t, ins, tt)

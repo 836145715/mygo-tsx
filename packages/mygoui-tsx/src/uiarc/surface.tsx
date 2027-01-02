@@ -24,8 +24,6 @@ export function UIArcSurface(props: UIArcSurfaceProps = {}): unknown {
       const tk = t();
       const base: StyleSpec = {
         direction: "vertical",
-        w: "fill",
-        minW: 0,
         borderWidth: 1,
         radius: variant === "raised" ? Radii.panel : 16,
         borderColor: tk.border,
