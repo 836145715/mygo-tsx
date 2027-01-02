@@ -130,7 +130,18 @@ export function arcMenuMotion(reduce: boolean): OverlayMotionSpec {
 /** Dropdown/Split menu motion: reference PopoverMenuButton popupMotion
  *  (Smooth spring in, 160ms exit, enter .97/-5, exit .985/-3). */
 export function arcMenuSpringMotion(reduce: boolean): OverlayMotionSpec {
-  return arcPopupMotion(reduce, { exitScale: 0.985 });
+  if (reduce) return instantMotion();
+  return {
+    spring: { ...MotionTokens.spring.smooth },
+    exitDuration: MotionTokens.duration.fast,
+    exitEasing: MotionTokens.ease.exit,
+    scale: 0.97,
+    y: -5,
+    opacity: 0,
+    exitScale: 0.985,
+    exitY: -3,
+    exitOpacity: 0,
+  };
 }
 
 /** Context menu motion: reference headless FadeMotion, timed opacity-only
