@@ -66,8 +66,16 @@ function latestStyleOf(node) {
   return styleMap().get(id) || {};
 }
 
+function latestProp(node, key) {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "setProp" && o.id === node.id && o.key === key) return o.value;
+  }
+  return node.props[key];
+}
+
 // TextReveal: word/line structure and typography match reference uiarc.TextReveal;
-// each chunk has a native opacity track and Spring.Smooth pose track.
+// each chunk drives native paint-time liveOpacity + livePose (restart in place).
 {
   reset();
   const replay = signal(0);
@@ -89,7 +97,7 @@ function latestStyleOf(node) {
 
   const texts = allCreated("Text").filter((o) => ["Crafted", "native", "motion"].includes(o.props.text));
   assert.equal(texts.length, 3);
-  for (const text of texts) {
+  texts.forEach((text, i) => {
     const s = styleOf(text);
     assert.equal(s.fontSize, 18);
     assert.equal(s.fontWeight, 500);
@@ -97,29 +105,31 @@ function latestStyleOf(node) {
     assert.equal(s.noWrap, true);
     assert.equal(s.letterSpacing, undefined);
     assert.equal(s.lineHeight, undefined);
+    assert.equal(s.enter, undefined);
+    assert.equal(s.animate, undefined);
+    const op = resolved(text.props.liveOpacity);
+    assert.equal(op.from, 0);
+    assert.equal(op.to, 1);
+    assert.equal(op.duration, 240);
+    assert.deepEqual(op.easing, [0.16, 1, 0.3, 1]);
+    assert.equal(op.delay, i * 40);
+    assert.equal(op.restart, 0);
+    assert.equal(op.nonMotion, undefined);
+    const pose = resolved(text.props.livePose);
+    assert.deepEqual(pose.from, { y: 8 });
+    assert.deepEqual(pose.to, { y: 0 });
+    assert.deepEqual(pose.spring, { duration: 400, bounce: 0 });
+    assert.equal(pose.delay, i * 40);
+    assert.equal(pose.restart, 0);
+    assert.equal(pose.nonMotion, undefined);
+  });
+
+  replay.set(1);
+  __flushForTests();
+  for (const text of texts) {
+    assert.equal(resolved(latestProp(text, "liveOpacity")).restart, 1);
+    assert.equal(resolved(latestProp(text, "livePose")).restart, 1);
   }
-
-  const opacityBoxes = allCreated("Box").filter((o) => styleOf(o).enter?.opacity === 0);
-  assert.equal(opacityBoxes.length, 3);
-  opacityBoxes.forEach((box, i) => {
-    const s = styleOf(box);
-    assert.equal(s.enter.opacity, 0);
-    assert.equal(s.animate.duration, 240);
-    assert.equal(s.animate.delay, i * 40);
-    assert.equal(s.animate.opacity, true);
-    assert.equal(s.animate.nonMotion, true);
-  });
-
-  const poseBoxes = allCreated("Box").filter((o) => styleOf(o).enter?.y === 8);
-  assert.equal(poseBoxes.length, 3);
-  poseBoxes.forEach((box, i) => {
-    const s = styleOf(box);
-    assert.equal(s.y, 0);
-    assert.equal(s.enter.y, 8);
-    assert.equal(s.animate.delay, i * 40);
-    assert.equal(s.animate.pose, true);
-    assert.deepEqual(s.animate.spring, { duration: 400, bounce: 0 });
-  });
 
   reset();
   __mountComponent(() =>
@@ -136,31 +146,28 @@ function latestStyleOf(node) {
   assert.equal(styleOf(column).minW, 0);
   const lineTexts = allCreated("Text").filter((o) => ["Line one", "Line two"].includes(o.props.text));
   assert.equal(lineTexts.length, 2);
-  for (const text of lineTexts) {
+  lineTexts.forEach((text, i) => {
     const s = styleOf(text);
     assert.equal(s.fontSize, 14);
     assert.equal(s.fontWeight, 400);
     assert.equal(s.noWrap, undefined);
-  }
+    assert.equal(resolved(text.props.liveOpacity).delay, i * 80);
+    assert.equal(resolved(text.props.livePose).delay, i * 80);
+  });
 
-  // Reduced motion snaps chunks to their final opacity and pose immediately.
+  // Reduced motion relies on native live motion's default settle (nonMotion
+  // intentionally omitted so opacity and pose reach their targets).
   reset();
   activateAppearance(createAppearance({ reduceMotion: true }));
   __mountComponent(() =>
     UIArcTextReveal({ text: "Crafted native motion", size: 18, weight: 500 })
   );
-  const redOpacity = allCreated("Box").filter((o) => styleOf(o).enter?.opacity === 1);
-  assert.equal(redOpacity.length, 3);
-  for (const box of redOpacity) {
-    const s = styleOf(box);
-    assert.equal(s.enter.opacity, 1);
-    assert.equal(s.animate.duration, -1);
-    assert.equal(s.animate.opacity, true);
-  }
-  const redPose = allCreated("Box").filter((o) => styleOf(o).enter?.y === 0 && styleOf(o).animate?.pose === true);
-  assert.equal(redPose.length, 3);
-  for (const box of redPose) {
-    assert.equal(styleOf(box).animate.duration, -1);
+  const reducedTexts = allCreated("Text").filter((o) => ["Crafted", "native", "motion"].includes(o.props.text));
+  assert.equal(reducedTexts.length, 3);
+  for (const text of reducedTexts) {
+    assert.equal(resolved(text.props.liveOpacity).nonMotion, undefined);
+    assert.equal(resolved(text.props.livePose).nonMotion, undefined);
+    assert.equal(styleOf(text).animate, undefined);
   }
   activateAppearance(createAppearance({}));
 }

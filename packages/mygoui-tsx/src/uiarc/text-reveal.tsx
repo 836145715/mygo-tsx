@@ -1,5 +1,5 @@
-import { Box, Column, For, Row, Text, effect, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Column, For, Row, Text } from "@mygo-tsx/core";
+import type { LiveOpacitySpec, LivePoseSpec, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { propText, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { MotionTokens, TypeScale } from "../theme";
@@ -21,13 +21,14 @@ export interface UIArcTextRevealProps {
 }
 
 /**
- * Staggered word/line reveal matching mygoui uiarc.TextReveal: a labelled
- * group whose chunks rise on Spring.Smooth while fading in on the standard
- * enter curve with a per-chunk delay. Replay restarts the native tracks in
- * place without recreating nodes (no JS frame loop; reduced motion snaps).
+ * Staggered word/line reveal matching mygoui uiarc.TextReveal: chunks rise on
+ * Spring.Smooth via paint-time livePose while fading on the standard enter
+ * curve via liveOpacity, each with a per-chunk delay. Replay restarts the
+ * native Animated values in place through `restart`; reduced motion settles
+ * to the target without frames.
  */
 export function UIArcTextReveal(props: UIArcTextRevealProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const text = propText(props, "Reveal your content");
   const lineMode = props.mode === "line";
   const offsetY = 8;
@@ -41,51 +42,7 @@ export function UIArcTextReveal(props: UIArcTextRevealProps = {}): unknown {
   const stagger =
     props.stagger === undefined ? (lineMode ? MotionTokens.stagger.line : MotionTokens.stagger.word) : props.stagger;
   const groupLabel = () => (props.label !== undefined ? strOf(props.label) : text());
-
-  // Replay restarts the reveal on the existing nodes: a style reset moves the
-  // chunks to the enter pose with animation disabled (instant native jump);
-  // a microtask releases the reset in the same event turn so the rest style
-  // starts the native tracks from that pose without recreating nodes.
-  const resetPhase = signal(false);
-  let replaySeen: number | null = null;
-  let pendingReset: (() => void) | null = null;
-  const cancelReset = () => {
-    if (pendingReset) {
-      pendingReset();
-      pendingReset = null;
-    }
-  };
-  if (props.replay !== undefined) {
-    effect(() => {
-      const tick = Number(readReactive(props.replay, 1) ?? 0);
-      if (replaySeen === null) {
-        replaySeen = tick;
-        return;
-      }
-      if (tick === replaySeen) return;
-      replaySeen = tick;
-      cancelReset();
-      if (reduce()) {
-        resetPhase.set(false);
-        return;
-      }
-      resetPhase.set(true);
-      // Release the jump in the same event turn (microtask, not a frame
-      // timer) so both style updates commit in order before the next frame:
-      // MyGo stops the old tracks at the enter pose, then starts the native
-      // transitions from it.
-      let cancelled = false;
-      const release = () => {
-        if (cancelled) return;
-        pendingReset = null;
-        resetPhase.set(false);
-      };
-      pendingReset = () => {
-        cancelled = true;
-      };
-      queueMicrotask(release);
-    });
-  }
+  const replayTick = () => (props.replay === undefined ? 0 : Number(readReactive(props.replay, 1) ?? 0));
   const labels = () => parts().map((word, idx) => ({ key: idx + ":" + word, word, idx }));
 
   const rootStyle = mergeStyle(
@@ -116,55 +73,26 @@ export function UIArcTextReveal(props: UIArcTextRevealProps = {}): unknown {
   const items = (
     <For each={labels} key={(item: { key: string; word: string; idx: number }) => item.key}>
       {(item: { key: string; word: string; idx: number }) => (
-        <Box
-          style={(): StyleSpec => {
-            const red = reduce();
-            const jump = red || resetPhase.get();
-            return {
-              w: lineMode ? "fill" : "fit",
-              h: "fit",
-              shrink: 0,
-              opacity: jump ? 0 : 1,
-              enter: red ? { opacity: 1 } : { opacity: 0 },
-              animate: red
-                ? { duration: -1, opacity: true }
-                : jump
-                  ? { duration: -1, opacity: true }
-                  : {
-                      duration: MotionTokens.duration.standard,
-                      delay: item.idx * stagger,
-                      easing: MotionTokens.ease.enter,
-                      opacity: true,
-                      nonMotion: true,
-                    },
-            };
-          }}
+        <Text
+          style={(): StyleSpec => chunkStyle()}
+          liveOpacity={(): LiveOpacitySpec => ({
+            from: 0,
+            to: 1,
+            duration: MotionTokens.duration.standard,
+            easing: MotionTokens.ease.enter,
+            delay: item.idx * stagger,
+            restart: replayTick(),
+          })}
+          livePose={(): LivePoseSpec => ({
+            from: { y: offsetY },
+            to: { y: 0 },
+            spring: uiarcSpring("smooth"),
+            delay: item.idx * stagger,
+            restart: replayTick(),
+          })}
         >
-          <Box
-            style={(): StyleSpec => {
-              const red = reduce();
-              const jump = red || resetPhase.get();
-              return {
-                w: lineMode ? "fill" : "fit",
-                h: "fit",
-                shrink: 0,
-                y: jump ? offsetY : 0,
-                enter: red ? { y: 0 } : { y: offsetY },
-                animate: red
-                  ? { duration: -1, pose: true }
-                  : jump
-                    ? { duration: -1, pose: true }
-                    : {
-                        spring: uiarcSpring("smooth"),
-                        delay: item.idx * stagger,
-                        pose: true,
-                      },
-              };
-            }}
-          >
-            <Text style={(): StyleSpec => chunkStyle()}>{item.word}</Text>
-          </Box>
-        </Box>
+          {item.word}
+        </Text>
       )}
     </For>
   );

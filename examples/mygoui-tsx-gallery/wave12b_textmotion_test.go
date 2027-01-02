@@ -38,6 +38,24 @@ func TestWave12BTextMotionRegression(t *testing.T) {
 		h.close(ins, tt)
 	})
 
+	t.Run("text-reveal reduced motion replay settles without frames", func(t *testing.T) {
+		h := newAcceptHarness(t)
+		ins, tt := h.mount(deepPickProps("text-reveal", false, ""))
+		settleAccept(tt)
+		before := w12RoleNameInfo(t, tt, ui.RoleText, "Crafted")
+		tt.SetReduceMotion(true)
+		tt.Frame()
+		w12ClickName(t, tt, "Replay reveal")
+		if tt.Animating() {
+			t.Fatal("reduced-motion text-reveal replay requested animation frames")
+		}
+		after := w12RoleNameInfo(t, tt, ui.RoleText, "Crafted")
+		if math.Abs(float64(after.Bounds.Y-before.Bounds.Y)) > 0.05 {
+			t.Fatalf("reduced-motion replay moved text: before y=%.3f after y=%.3f", before.Bounds.Y, after.Bounds.Y)
+		}
+		h.close(ins, tt)
+	})
+
 	t.Run("text-morph keeps one label and springs width", func(t *testing.T) {
 		h := newAcceptHarness(t)
 		ins, tt := h.mount(deepPickProps("text-morph", false, ""))
