@@ -1,12 +1,36 @@
-import { Column, Row, Text, signal } from "@mygo-tsx/core";
+import { Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
   ThemeProvider,
   UIArcActionButton,
+  UIArcAlert,
   UIArcAlertDialog,
   UIArcAutocomplete,
   UIArcAvatar,
+  UIArcAvatarGroup,
+  UIArcBadge,
+  UIArcBadgeAnchor,
+  UIArcBanner,
   UIArcButton,
+  UIArcCallout,
+  UIArcCard,
+  UIArcCodeBlock,
+  UIArcEmptyState,
+  UIArcKbd,
+  UIArcLoadingOverlay,
+  UIArcMeter,
+  UIArcProgressCircle,
+  UIArcProgressWith,
+  UIArcResult,
+  UIArcSeparator,
+  UIArcSkeleton,
+  UIArcSnippet,
+  UIArcSpinner,
+  UIArcStatusDot,
+  UIArcSurface,
+  UIArcTag,
+  UIArcTimeline,
+  UIArcToastStack,
   UIArcButtonGroup,
   UIArcCalendar,
   UIArcCheckbox,
@@ -131,6 +155,24 @@ const HEIGHTS: Record<string, number> = {
   "context-menu": 320,
   "split-button": 340,
   "command-palette": 480,
+  "card-and-surface": 320,
+  badge: 200,
+  "badge-anchor": 160,
+  tag: 200,
+  avatar: 200,
+  kbd: 140,
+  "status-dot": 180,
+  alert: 260,
+  callout: 260,
+  banner: 240,
+  "toast-stack": 400,
+  separator: 180,
+  "progress-and-meter": 260,
+  "progress-circle-and-spinner": 180,
+  "skeleton-and-loading": 260,
+  "empty-state-and-result": 560,
+  "code-block-and-snippet": 620,
+  timeline: 360,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -309,6 +351,90 @@ const FILTERABLE_ITEMS = [
   "ToastStack",
   "ScrollArea",
   "TitleBar",
+];
+
+const MAIN_GO = `package main
+
+import (
+	kit "github.com/Cyenoch/mygoui/uiarc"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func main() {
+	mygo.App.WhenReady(func() {
+		mygo.NewWindow(kit.WindowOptions(kit.WindowChrome{
+			Title:   "Hello mygoui",
+			Content: ui.View(func() { kit.Button("Click me", kit.ButtonOptions{}) }),
+		}))
+	})
+	_ = mygo.App.Run()
+}`;
+
+const ACCEPT_TOASTS = [
+  { id: "changes-saved", title: "Changes saved", type: "success" },
+  { id: "sync-paused", title: "Sync paused", description: "Waiting for a connection.", type: "warning" },
+  { id: "link-copied", title: "Link copied", type: "info" },
+];
+
+const ACCEPT_AVATAR_GROUP = [
+  { name: "Nathan" },
+  { name: "Daniel" },
+  { name: "Olivia" },
+  { name: "Marcus" },
+  { name: "Chloe" },
+];
+
+const ACCEPT_TIMELINE_ITEMS: any[] = [
+  {
+    id: "1",
+    actor: "Production",
+    title: "rollout reached 100% of edge regions",
+    description: "Zero 5xx regressions detected across 120k requests.",
+    time: "14:30",
+    tone: "success",
+    icon: "Check",
+    content: (
+      <UIArcBadge text="v0.5.0-rc2" tone="success" pill />
+    ),
+  },
+  {
+    id: "2",
+    actor: "Elena",
+    title: "promoted canary build #419",
+    description: "Verified Oklab contrast and ReduceMotion transitions.",
+    time: "14:18",
+    tone: "info",
+    icon: "Rocket",
+  },
+  {
+    id: "3",
+    actor: "Security scan",
+    title: "flagged outdated transitive checksum",
+    time: "13:52",
+    tone: "warning",
+  },
+  {
+    id: "4",
+    actor: "Build agent",
+    title: "signing macOS universal binary...",
+    time: "Now",
+    tone: "neutral",
+  },
+];
+
+const ACCEPT_EXPANDABLE_ITEM: any[] = [
+  {
+    id: "exp",
+    actor: "Release",
+    title: "expand rollout details",
+    description: "Verified by release gate.",
+    time: "14:30",
+    tone: "info",
+    expandable: true,
+    defaultExpanded: false,
+    content: <Text>Canary metrics: 0 errors.</Text>,
+  },
 ];
 
 export default function AcceptStage(props: any = {}) {
@@ -527,6 +653,70 @@ export default function AcceptStage(props: any = {}) {
   const dropdownDensity = signal("Regular");
   const contextName = signal("Brief.pdf");
   const commandOpen = signal(false);
+  const alertWarnOpen = signal(true);
+  const calloutOpen = signal(true);
+  const bannerOpen = signal(true);
+  const badgeAnchorCount = signal(
+    pick === "count-max" ? 105 : pick === "count-zero-hidden" ? 0 : 7
+  );
+  const tagItems = signal<string[]>(["Production", "Zero-trust", "us-east-1"]);
+  let toastInit: any[] = ACCEPT_TOASTS.map((item) => ({ ...item }));
+  if (pick === "empty") toastInit = [];
+  else if (pick === "single") toastInit = [{ ...ACCEPT_TOASTS[0] }];
+  else if (pick === "action" || pick === "action-hover" || pick === "action-pressed") {
+    toastInit = [
+      { id: "archived-branches", title: "Archived 3 branches", action: "Undo" },
+    ];
+  } else if (pick === "success") {
+    toastInit = [{ id: "deployment-success-1", title: "Deployment #1 succeeded", type: "success" }];
+  } else if (pick === "error") {
+    toastInit = [{ id: "connection-timeout", title: "Connection timed out", type: "error" }];
+  } else if (pick === "many") {
+    toastInit = ACCEPT_TOASTS.map((item) => ({ ...item })).concat([
+      { id: "deployment-success-1", title: "Deployment #1 succeeded", type: "success" },
+    ]);
+  }
+  const toastItems = signal<any[]>(toastInit);
+  const toastSuccess = signal(0);
+  const progressValue = signal(
+    pick === "progress-zero"
+      ? 0
+      : pick === "progress-half"
+      ? 0.5
+      : pick === "progress-complete"
+      ? 1
+      : pick === "indeterminate"
+      ? -1
+      : 0.65
+  );
+  const meterValue = signal(
+    pick === "meter-zero"
+      ? 0
+      : pick === "meter-normal"
+      ? 40
+      : pick === "meter-danger"
+      ? 92
+      : pick === "meter-over"
+      ? 105
+      : pick === "meter-motion"
+      ? 40
+      : 82
+  );
+  const buildPct = signal(
+    pick === "circle-zero"
+      ? 0
+      : pick === "circle-half"
+      ? 0.5
+      : pick === "circle-complete"
+      ? 1
+      : pick === "circle-motion"
+      ? 0.2
+      : 0.72
+  );
+  const memPct = signal(0.4);
+  const loadingBusy = signal(
+    pick === "loading" || pick === "loading-no-label" || pick === "loading-exit"
+  );
   const treeTableColumns: any[] = [
     {
       id: "name",
@@ -1903,6 +2093,696 @@ export default function AcceptStage(props: any = {}) {
               onSelect={() => {}}
             />
           </>
+        ) : component === "card-and-surface" ? (
+          <>
+            <Show
+              when={
+                (pick === "" || pick === "default") ||
+                pick === "card-only" ||
+                pick === "no-description" ||
+                pick === "no-footer" ||
+                pick === "no-header" ||
+                pick === "content-only" ||
+                pick === "hover" ||
+                pick === "pressed" ||
+                pick === "focus-visible"
+              }
+            >
+              <UIArcCard
+                title={pick === "content-only" ? "" : "API credentials"}
+                description={
+                  pick === "content-only" || pick === "no-description"
+                    ? ""
+                    : "Rotate keys regularly and scope permissions per environment."
+                }
+                header={
+                  pick === "content-only" || pick === "no-header"
+                    ? undefined
+                    : <UIArcBadge tone="success" dot>Active</UIArcBadge>
+                }
+                footer={
+                  pick === "content-only" || pick === "no-footer"
+                    ? undefined
+                    : <UIArcButton label="Rotate key" text="Rotate key" variant="secondary" size="small" />
+                }
+                style={{ w: "fill" }}
+              >
+                {pick === "content-only" ? (
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
+                    arc_live_98a7
+                  </Text>
+                ) : (
+                  <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween", gap: 12 }}>
+                    <Text style={() => ({ fg: t().textMuted, fontSize: 14 })}>Key prefix</Text>
+                    <Text style={() => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
+                      arc_live_98a7
+                    </Text>
+                  </Row>
+                )}
+              </UIArcCard>
+            </Show>
+            <Show when={(pick === "" || pick === "default") || pick === "surfaces-only"}>
+              <Row style={{ direction: "horizontal", gap: 10, align: "center", wrap: true }}>
+                <UIArcSurface style={{ px: 18, py: 14, radius: 14 }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Surface</Text>
+                </UIArcSurface>
+                <UIArcSurface variant="muted" style={{ px: 18, py: 14, radius: 14 }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>SurfaceMuted</Text>
+                </UIArcSurface>
+                <UIArcSurface variant="raised" style={{ px: 18, py: 14, radius: 14 }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>SurfaceRaised</Text>
+                </UIArcSurface>
+              </Row>
+            </Show>
+            <Show when={pick === "surface" || pick === "surface-muted" || pick === "surface-raised"}>
+              <UIArcSurface variant={pick === "surface-muted" ? "muted" : pick === "surface-raised" ? "raised" : "surface"} style={{ px: 18, py: 14, radius: 14 }}>
+                <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>
+                  {pick === "surface-muted" ? "SurfaceMuted" : pick === "surface-raised" ? "SurfaceRaised" : "Surface"}
+                </Text>
+              </UIArcSurface>
+            </Show>
+          </>
+        ) : component === "badge" ? (
+          <>
+            <Show when={(pick === "" || pick === "default") || pick === "preview-row" || pick === "small" || pick === "large"}>
+              <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
+                <UIArcBadge size={pick === "small" ? "small" : pick === "large" ? "large" : undefined} tone="neutral">Neutral</UIArcBadge>
+                <UIArcBadge size={pick === "small" ? "small" : pick === "large" ? "large" : undefined} tone="info" pill>Info</UIArcBadge>
+                <UIArcBadge size={pick === "small" ? "small" : pick === "large" ? "large" : undefined} tone="success" dot pill>Healthy</UIArcBadge>
+                <UIArcBadge size={pick === "small" ? "small" : pick === "large" ? "large" : undefined} tone="warning" dot>Degraded</UIArcBadge>
+                <UIArcBadge size={pick === "small" ? "small" : pick === "large" ? "large" : undefined} tone="danger" outline>Failed</UIArcBadge>
+              </Row>
+            </Show>
+            <Show when={(pick === "" || pick === "default") || pick === "categorical"}>
+              <Text style={() => ({ fg: t().textSecondary, fontSize: 14, lineHeight: 1.5, noWrap: false })}>
+                Categorical Oklab tones
+              </Text>
+              <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
+                {[
+                  ["Teal", "teal"],
+                  ["Sky", "sky"],
+                  ["Orchid", "orchid"],
+                  ["Violet", "violet"],
+                  ["Rose", "rose"],
+                  ["Amber", "amber"],
+                  ["Green", "green"],
+                ].map(([label, tone]) => (
+                  <UIArcBadge key={label} tone={tone as any} pill>{label}</UIArcBadge>
+                ))}
+              </Row>
+            </Show>
+            <Show when={pick === "neutral"}><UIArcBadge tone="neutral">Neutral</UIArcBadge></Show>
+            <Show when={pick === "info-pill"}><UIArcBadge tone="info" pill>Info</UIArcBadge></Show>
+            <Show when={pick === "success-dot-pill"}><UIArcBadge tone="success" dot pill>Healthy</UIArcBadge></Show>
+            <Show when={pick === "warning-dot"}><UIArcBadge tone="warning" dot>Degraded</UIArcBadge></Show>
+            <Show when={pick === "danger-outline"}><UIArcBadge tone="danger" outline>Failed</UIArcBadge></Show>
+          </>
+        ) : component === "badge-anchor" ? (
+          <Row style={{ direction: "horizontal", gap: 16, align: "center", wrap: true }}>
+            <Show when={pick === "dot"}>
+              <UIArcBadgeAnchor dot tone="success">
+                <UIArcAvatar name="Olivia Chen" />
+              </UIArcBadgeAnchor>
+            </Show>
+            <Show when={pick !== "dot"}>
+              <UIArcBadgeAnchor
+                count={pick === "label-custom" ? undefined : badgeAnchorCount}
+                label={pick === "label-custom" ? "NEW" : undefined}
+                tone={pick === "label-custom" ? "neutral" : "danger"}
+                max={99}
+                hideZero={pick === "count-zero-hidden"}
+                placement={pick === "placement-top-left" ? "top-left" : pick === "placement-bottom-right" ? "bottom-right" : pick === "placement-bottom-left" ? "bottom-left" : "top-right"}
+              >
+                <UIArcButton
+                  label="Inbox"
+                  text="Inbox"
+                  variant="secondary"
+                  onClick={() => badgeAnchorCount.update((n: number) => n + 1)}
+                />
+              </UIArcBadgeAnchor>
+            </Show>
+            <Show when={pick !== "dot" && !pick.startsWith("placement") && pick !== "count-max" && pick !== "count-zero-hidden" && pick !== "label-custom"}>
+              <UIArcBadgeAnchor dot tone="success">
+                <UIArcAvatar name="Olivia Chen" />
+              </UIArcBadgeAnchor>
+            </Show>
+          </Row>
+        ) : component === "tag" ? (
+          <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
+            {pick === "static" ? (
+              <UIArcTag>Static tag</UIArcTag>
+            ) : pick === "violet-pill" ? (
+              <UIArcTag tone="violet" pill>Beta</UIArcTag>
+            ) : pick === "removable" ? (
+              <UIArcTag pill onClose={() => tagItems.set(tagItems.get().filter((v) => v !== "Production"))}>Production</UIArcTag>
+            ) : (
+              <>
+                <UIArcTag>Static tag</UIArcTag>
+                <UIArcTag tone="violet" pill>Beta</UIArcTag>
+                <For each={tagItems} key={(v: string) => v}>
+                  {(label: string) => (
+                    <UIArcTag pill onClose={() => tagItems.set(tagItems.get().filter((v) => v !== label))}>
+                      {label}
+                    </UIArcTag>
+                  )}
+                </For>
+              </>
+            )}
+          </Row>
+        ) : component === "avatar" ? (
+          <Row style={{ direction: "horizontal", gap: 12, align: "center", wrap: true }}>
+            {pick === "sm" ? (
+              <UIArcAvatar name="Nathan" size="sm" />
+            ) : pick === "md-online" ? (
+              <UIArcAvatar name="Olivia Chen" size="md" presence="online" />
+            ) : pick === "lg-offline" ? (
+              <UIArcAvatar name="Marcus" size="lg" presence="offline" />
+            ) : pick === "xl" ? (
+              <UIArcAvatar name="Chloe Park" size="xl" />
+            ) : pick === "group-default" || pick === "group-sm" || pick === "group-lg" || pick === "group-max2" || pick === "group-no-label" ? (
+              <UIArcAvatarGroup
+                items={ACCEPT_AVATAR_GROUP}
+                size={pick === "group-sm" ? "sm" : pick === "group-lg" ? "lg" : "md"}
+                max={pick === "group-max2" ? 2 : 3}
+                label={pick === "group-no-label" ? undefined : "Maintainers"}
+              />
+            ) : pick === "sizes" ? (
+              <>
+                <UIArcAvatar name="Nathan" size="sm" />
+                <UIArcAvatar name="Olivia Chen" size="md" presence="online" />
+                <UIArcAvatar name="Marcus" size="lg" presence="offline" />
+                <UIArcAvatar name="Chloe Park" size="xl" />
+              </>
+            ) : (
+              <>
+                <UIArcAvatar name="Nathan" size="sm" />
+                <UIArcAvatar name="Olivia Chen" size="md" presence="online" />
+                <UIArcAvatar name="Marcus" size="lg" presence="offline" />
+                <UIArcAvatarGroup items={ACCEPT_AVATAR_GROUP} max={3} label="Maintainers" />
+              </>
+            )}
+          </Row>
+        ) : component === "kbd" ? (
+          <Row style={{ direction: "horizontal", gap: 6, align: "center", wrap: true }}>
+            {pick === "cmd-k" ? (
+              <UIArcKbd>Ctrl+K</UIArcKbd>
+            ) : pick === "cmd-shift-p" ? (
+              <UIArcKbd>Ctrl+Shift+P</UIArcKbd>
+            ) : pick === "esc" ? (
+              <UIArcKbd>ESC</UIArcKbd>
+            ) : pick === "subtle" ? (
+              <UIArcKbd subtle>Ctrl+K</UIArcKbd>
+            ) : pick === "long-text" ? (
+              <UIArcKbd>Ctrl+Alt+Delete</UIArcKbd>
+            ) : pick === "single-key" ? (
+              <UIArcKbd>K</UIArcKbd>
+            ) : pick === "subtle-esc" ? (
+              <UIArcKbd subtle>ESC</UIArcKbd>
+            ) : (
+              <>
+                <UIArcKbd>Ctrl+K</UIArcKbd>
+                <UIArcKbd>Ctrl+Shift+P</UIArcKbd>
+                <UIArcKbd>ESC</UIArcKbd>
+                <UIArcKbd subtle>Ctrl+K</UIArcKbd>
+              </>
+            )}
+          </Row>
+        ) : component === "status-dot" ? (
+          <Column style={{ w: "fill", gap: 10, align: "start" }}>
+            {pick === "unlabeled" ? (
+              <UIArcStatusDot tone="neutral" />
+            ) : pick === "live-pulse" ? (
+              <UIArcStatusDot tone="success" pulse label="Live" />
+            ) : pick === "syncing-breathe" ? (
+              <UIArcStatusDot tone="warning" breathe label="Syncing" />
+            ) : pick === "offline" ? (
+              <UIArcStatusDot tone="danger" label="Offline" />
+            ) : pick === "info" ? (
+              <UIArcStatusDot tone="info" label="Info" />
+            ) : pick === "success" ? (
+              <UIArcStatusDot tone="success" label="Success" />
+            ) : pick === "warning" ? (
+              <UIArcStatusDot tone="warning" label="Warning" />
+            ) : pick === "danger" ? (
+              <UIArcStatusDot tone="danger" label="Danger" />
+            ) : pick === "large" ? (
+              <UIArcStatusDot tone="success" pulse size={12} label="Live" />
+            ) : pick === "small" ? (
+              <UIArcStatusDot tone="warning" size={6} label="Syncing" />
+            ) : (
+              <>
+                <UIArcStatusDot tone="success" pulse label="Live" />
+                <UIArcStatusDot tone="warning" breathe label="Syncing" />
+                <UIArcStatusDot tone="danger" label="Offline" />
+              </>
+            )}
+          </Column>
+        ) : component === "alert" ? (
+          <>
+            <Show when={(pick === "" || pick === "default")}>
+              <UIArcAlert
+                tone="success"
+                title="Deployment completed"
+                description="Version 0.5.0 is now serving 100% of production traffic."
+              />
+              <Show when={alertWarnOpen}>
+                <UIArcAlert
+                  tone="warning"
+                  title="Certificate expires in 5 days"
+                  description="Renew TLS credentials before Dec 20 to avoid downtime."
+                  dismissible
+                  onDismiss={() => alertWarnOpen.set(false)}
+                />
+              </Show>
+            </Show>
+            <Show when={pick === "info"}>
+              <UIArcAlert
+                tone="info"
+                title="Backup paused"
+                description="Waiting for a stable network connection before resuming."
+              />
+            </Show>
+            <Show when={pick === "success"}>
+              <UIArcAlert
+                tone="success"
+                title="Deployment completed"
+                description="Version 0.5.0 is now serving 100% of production traffic."
+              />
+            </Show>
+            <Show
+              when={
+                pick === "warning" ||
+                pick === "hover-dismiss" ||
+                pick === "pressed-dismiss" ||
+                pick === "focus-visible-dismiss" ||
+                pick === "dismissed" ||
+                pick === "dismiss-motion"
+              }
+            >
+              <Show when={alertWarnOpen}>
+                <UIArcAlert
+                  tone="warning"
+                  title="Certificate expires in 5 days"
+                  description="Renew TLS credentials before Dec 20 to avoid downtime."
+                  dismissible
+                  onDismiss={() => alertWarnOpen.set(false)}
+                />
+              </Show>
+            </Show>
+            <Show when={pick === "error"}>
+              <UIArcAlert
+                tone="danger"
+                title="Deployment failed"
+                description="No healthy instances responded within the rollout window."
+              />
+            </Show>
+            <Show when={pick === "title-only"}>
+              <UIArcAlert tone="warning" title="Backup paused" />
+            </Show>
+          </>
+        ) : component === "callout" ? (
+          <>
+            <Show when={(pick === "" || pick === "default")}>
+              <UIArcCallout
+                tone="info"
+                title="Neutral by default"
+                description="All components honor Neutral tokens unless you pick an accent in Appearance."
+              />
+              <UIArcCallout
+                tone="danger"
+                title="Check your Go version"
+                description="Requires Go 1.27.3+ and github.com/egoist/mygo@v1.0.0-beta.14."
+              />
+            </Show>
+            <Show when={pick === "info"}>
+              <UIArcCallout
+                tone="info"
+                title="Neutral by default"
+                description="All components honor Neutral tokens unless you pick an accent in Appearance."
+              />
+            </Show>
+            <Show when={pick === "success"}>
+              <UIArcCallout
+                tone="success"
+                title="Changes synced"
+                description="All devices now reflect the latest workspace state."
+              />
+            </Show>
+            <Show when={pick === "warning"}>
+              <UIArcCallout
+                tone="warning"
+                title="Check your connection"
+                description="Changes are saved locally and will sync automatically."
+              />
+            </Show>
+            <Show when={pick === "error"}>
+              <UIArcCallout
+                tone="danger"
+                title="Check your Go version"
+                description="Requires Go 1.27.3+ and github.com/egoist/mygo@v1.0.0-beta.14."
+              />
+            </Show>
+            <Show when={pick === "title-only"}>
+              <UIArcCallout tone="info" title="Neutral by default" />
+            </Show>
+            <Show
+              when={
+                pick === "dismissible" ||
+                pick === "hover-dismiss" ||
+                pick === "pressed-dismiss" ||
+                pick === "focus-visible-dismiss" ||
+                pick === "dismissed" ||
+                pick === "dismiss-motion"
+              }
+            >
+              <Show when={calloutOpen}>
+                <UIArcCallout
+                  tone="info"
+                  title="Neutral by default"
+                  description="All components honor Neutral tokens unless you pick an accent in Appearance."
+                  onDismiss={() => calloutOpen.set(false)}
+                />
+              </Show>
+            </Show>
+          </>
+        ) : component === "banner" ? (
+          <>
+            <Show when={(pick === "" || pick === "default")}>
+              <UIArcBanner
+                tone="info"
+                inverted
+                title="v0.5.0 is available with unified native TitleBar"
+                action={<UIArcButton label="Release notes" text="Release notes" variant="secondary" size="small" />}
+              />
+              <Show when={bannerOpen}>
+                <UIArcBanner
+                  tone="warning"
+                  title="Read-only preview mode"
+                  dismissible
+                  onDismiss={() => bannerOpen.set(false)}
+                />
+              </Show>
+            </Show>
+            <Show when={pick === "inverted" || pick === "action-hover" || pick === "action-pressed"}>
+              <UIArcBanner
+                tone="info"
+                inverted
+                title="v0.5.0 is available with unified native TitleBar"
+                action={<UIArcButton label="Release notes" text="Release notes" variant="secondary" size="small" />}
+              />
+            </Show>
+            <Show when={pick === "warning" || pick === "dismiss-hover" || pick === "dismiss-pressed" || pick === "dismissed" || pick === "dismiss-motion"}>
+              <Show when={bannerOpen}>
+                <UIArcBanner
+                  tone="warning"
+                  title="Read-only preview mode"
+                  dismissible
+                  onDismiss={() => bannerOpen.set(false)}
+                />
+              </Show>
+            </Show>
+            <Show when={pick === "info"}>
+              <UIArcBanner tone="info" title="Scheduled maintenance Sunday 02:00 UTC" />
+            </Show>
+            <Show when={pick === "success"}>
+              <UIArcBanner tone="success" title="Release published to production" />
+            </Show>
+            <Show when={pick === "error"}>
+              <UIArcBanner tone="danger" title="Sign-in service unavailable" />
+            </Show>
+            <Show when={pick === "with-description"}>
+              <UIArcBanner
+                tone="info"
+                inverted
+                title="v0.5.0 is available with unified native TitleBar"
+                description="Unified native TitleBar and refined feedback surfaces."
+                action={<UIArcButton label="Release notes" text="Release notes" variant="secondary" size="small" />}
+              />
+            </Show>
+          </>
+        ) : component === "toast-stack" ? (
+          <>
+            <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
+              <UIArcButton
+                label="Show stack"
+                text="Show stack"
+                variant="primary"
+                onClick={() => toastItems.set(ACCEPT_TOASTS.map((item) => ({ ...item })))}
+              />
+              <UIArcButton
+                label="Show success toast"
+                text="Show success toast"
+                variant="secondary"
+                onClick={() => {
+                  const n = toastSuccess.get() + 1;
+                  toastSuccess.set(n);
+                  toastItems.set(
+                    toastItems.get().concat([
+                      { id: "deployment-success-" + n, title: "Deployment #" + n + " succeeded", type: "success" },
+                    ])
+                  );
+                }}
+              />
+              <UIArcButton
+                label="Toast with Undo"
+                text="Toast with Undo"
+                variant="secondary"
+                onClick={() =>
+                  toastItems.set(
+                    toastItems.get().concat([
+                      { id: "archived-branches", title: "Archived 3 branches", action: "Undo" },
+                    ])
+                  )
+                }
+              />
+              <UIArcButton
+                label="Error toast"
+                text="Error toast"
+                variant="danger"
+                onClick={() =>
+                  toastItems.set(
+                    toastItems.get().concat([
+                      { id: "connection-timeout", title: "Connection timed out", type: "error" },
+                    ])
+                  )
+                }
+              />
+            </Row>
+            <UIArcToastStack
+              items={toastItems}
+              position="bottom-right"
+              style={{ position: "absolute", right: 16, bottom: 16, w: 378, maxW: 378 }}
+            />
+          </>
+        ) : component === "separator" ? (
+          <>
+            <Show when={(pick === "" || pick === "default") || pick === "row-tight" || pick === "row-roomy" || pick === "thick"}>
+              <Column style={{ w: "fill", maxW: 300, gap: pick === "row-tight" ? 4 : pick === "row-roomy" ? 20 : 12, align: "start" }}>
+                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Subtotal</Text>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$24.00</Text>
+                </Row>
+                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Delivery</Text>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$4.00</Text>
+                </Row>
+                <UIArcSeparator style={pick === "thick" ? { h: 2 } : undefined} />
+                <Row style={{ w: "fill", direction: "horizontal", align: "center", justify: "spaceBetween" }}>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Total</Text>
+                  <Text style={() => ({ fg: t().foreground, fontSize: 14, fontFeatures: "tnum" })}>$28.00</Text>
+                </Row>
+              </Column>
+            </Show>
+            <Show when={pick === "single"}>
+              <UIArcSeparator />
+            </Show>
+            <Show when={pick === "short"}>
+              <UIArcSeparator style={{ w: 180 }} />
+            </Show>
+            <Show when={pick === "width-240"}>
+              <UIArcSeparator style={{ w: 240 }} />
+            </Show>
+            <Show when={pick === "vertical"}>
+              <Row style={{ direction: "horizontal", align: "center", gap: 12, h: 60 }}>
+                <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Left</Text>
+                <UIArcSeparator orientation="vertical" />
+                <Text style={() => ({ fg: t().foreground, fontSize: 14 })}>Right</Text>
+              </Row>
+            </Show>
+          </>
+        ) : component === "progress-and-meter" ? (
+          <>
+            <UIArcProgressWith value={progressValue} label="Asset upload" showValue style={{ w: "fill" }} />
+            <UIArcSlider label="Adjust progress" value={progressValue} min={0} max={1} step={0.05} style={{ w: 260 }} />
+            <UIArcMeter
+              label="Disk quota"
+              value={meterValue}
+              min={0}
+              max={100}
+              format={(v: number) => Math.round(v) + " / 100 GB"}
+              style={{ w: 280 }}
+            />
+            <Show when={pick === "meter-motion"}>
+              <UIArcButton label="Raise quota" text="Raise quota" variant="secondary" size="small" onClick={() => meterValue.set(92)} />
+            </Show>
+          </>
+        ) : component === "progress-circle-and-spinner" ? (
+          <Row style={{ direction: "horizontal", gap: 20, align: "center", wrap: true }}>
+            {(pick === "" || pick === "default") || pick === "circles-only" ? (
+              <>
+                <UIArcProgressCircle value={buildPct} label="Build progress" size={56} stroke={5} showValue tone="success" />
+                <UIArcProgressCircle value={memPct} label="Memory" size={56} stroke={5} showValue tone="sky" />
+              </>
+            ) : null}
+            {(pick === "" || pick === "default") || pick === "spinners-only" ? (
+              <>
+                <UIArcSpinner size="small" label="Small spinner" />
+                <UIArcSpinner size="medium" label="Medium spinner" />
+                <UIArcSpinner size="large" label="Large spinner" />
+              </>
+            ) : null}
+            {pick === "circle-zero" || pick === "circle-half" || pick === "circle-complete" || pick === "circle-tone-neutral" || pick === "circle-tone-sky" || pick === "circle-motion" ? (
+              <>
+                <UIArcProgressCircle
+                  value={buildPct}
+                  label="Build progress"
+                  size={56}
+                  stroke={5}
+                  showValue
+                  tone={pick === "circle-tone-neutral" ? "neutral" : pick === "circle-tone-sky" ? "sky" : "success"}
+                />
+                <Show when={pick === "circle-motion"}>
+                  <UIArcButton label="Advance build" text="Advance build" variant="secondary" size="small" onClick={() => buildPct.set(0.85)} />
+                </Show>
+              </>
+            ) : null}
+            {pick === "circle-default-size" ? (
+              <UIArcProgressCircle value={0.75} label="Syncing" showValue />
+            ) : null}
+            {pick === "spinner-small" ? (
+              <UIArcSpinner size="small" label="Small spinner" />
+            ) : pick === "spinner-medium" ? (
+              <UIArcSpinner size="medium" label="Medium spinner" />
+            ) : pick === "spinner-large" ? (
+              <UIArcSpinner size="large" label="Large spinner" />
+            ) : null}
+          </Row>
+        ) : component === "skeleton-and-loading" ? (
+          <>
+            <UIArcSwitch label="Toggle LoadingOverlay" checked={loadingBusy} onChange={(next: boolean) => loadingBusy.set(next)} />
+            <UIArcLoadingOverlay
+              loading={loadingBusy}
+              label="Syncing records"
+              showLabel={pick !== "loading-no-label"}
+            >
+              <UIArcCard title="Profile summary">
+                {pick === "skeleton-circle" ? (
+                  <UIArcSkeleton width={42} height={42} radius={999} />
+                ) : pick === "skeleton-lines" ? (
+                  <Column style={{ gap: 8, align: "start" }}>
+                    <UIArcSkeleton width={180} height={14} />
+                    <UIArcSkeleton width={260} height={12} />
+                    <UIArcSkeleton width={220} height={12} />
+                  </Column>
+                ) : (
+                  <Row style={{ direction: "horizontal", gap: 12, align: "center" }}>
+                    <UIArcSkeleton width={42} height={42} radius={999} />
+                    <Column style={{ grow: 1, gap: 8, align: "start" }}>
+                      <UIArcSkeleton width={180} height={14} />
+                      <UIArcSkeleton width={260} height={12} />
+                    </Column>
+                  </Row>
+                )}
+              </UIArcCard>
+            </UIArcLoadingOverlay>
+          </>
+        ) : component === "empty-state-and-result" ? (
+          <>
+            <Show when={(pick === "" || pick === "default") || pick === "empty-only" || pick === "empty-no-action" || pick === "hover-clear" || pick === "pressed-clear" || pick === "focus-clear"}>
+              <UIArcEmptyState
+                title="No matching services"
+                description="Clear active filters or create a new deployment target."
+                action={
+                  pick === "empty-no-action"
+                    ? undefined
+                    : <UIArcButton label="Clear filters" text="Clear filters" variant="secondary" size="small" />
+                }
+              />
+            </Show>
+            <Show
+              when={
+                (pick === "" || pick === "default") ||
+                pick === "result-success" ||
+                pick === "result-info" ||
+                pick === "result-warning" ||
+                pick === "result-error" ||
+                pick === "result-no-actions" ||
+                pick === "result-no-desc" ||
+                pick === "hover-open" ||
+                pick === "pressed-open" ||
+                pick === "focus-open"
+              }
+            >
+              <UIArcResult
+                status={pick === "result-info" ? "info" : pick === "result-warning" ? "warning" : pick === "result-error" ? "error" : "success"}
+                title="Workspace ready"
+                description={pick === "result-no-desc" ? "" : "All 4 health checks passed and routing is live."}
+                actions={
+                  pick === "result-no-actions"
+                    ? undefined
+                    : <UIArcButton label="Open dashboard" text="Open dashboard" size="small" />
+                }
+              />
+            </Show>
+          </>
+        ) : component === "code-block-and-snippet" ? (
+          <>
+            <Show when={(pick === "" || pick === "default") || pick === "snippet-only" || pick === "snippet-hover" || pick === "snippet-pressed" || pick === "snippet-focus-visible" || pick === "snippet-copied"}>
+              <UIArcSnippet command="go run ./cmd/gallery" prefix="$" notifyToast />
+            </Show>
+            <Show
+              when={
+                (pick === "" || pick === "default") ||
+                pick === "code-only" ||
+                pick === "code-hover" ||
+                pick === "code-pressed" ||
+                pick === "code-focus" ||
+                pick === "code-copied" ||
+                pick === "code-lines-off" ||
+                pick === "collapsed"
+              }
+            >
+              <UIArcCodeBlock
+                code={MAIN_GO}
+                filename="main.go"
+                language="go"
+                lineNumbers
+                lineNumbersToggle
+                highlightLines={[11]}
+                maxLines={pick === "collapsed" ? 8 : undefined}
+                notifyToast
+              />
+            </Show>
+          </>
+        ) : component === "timeline" ? (
+          <UIArcTimeline
+            label="Release activity"
+            items={
+              (pick === "" || pick === "default") || pick === "complete"
+                ? ACCEPT_TIMELINE_ITEMS
+                : pick === "single"
+                ? [{ id: "1", actor: "Production", title: "rollout reached 100% of edge regions", time: "14:30", tone: "success" }]
+                : pick === "content"
+                ? [ACCEPT_TIMELINE_ITEMS[0]]
+                : pick === "tone-danger"
+                ? [{ id: "d", actor: "Security scan", title: "blocked unsigned release", time: "13:52", tone: "danger" }]
+                : ACCEPT_EXPANDABLE_ITEM
+            }
+            {...({
+              pending:
+                (pick === "" || pick === "default"),
+            } as any)}
+          />
         ) : component === "decimal-input" ? (
           <>
             <UIArcDecimalInput

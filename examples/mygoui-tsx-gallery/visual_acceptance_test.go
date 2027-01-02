@@ -349,6 +349,11 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			return deepOvrHasName(tt, "Deploy")
 		case "command-palette":
 			return deepOvrHasName(tt, "Open local CommandPalette")
+		case "card-and-surface", "badge", "badge-anchor", "tag", "avatar", "kbd", "status-dot",
+			"alert", "callout", "banner", "toast-stack", "separator", "progress-and-meter",
+			"progress-circle-and-spinner", "skeleton-and-loading", "empty-state-and-result",
+			"code-block-and-snippet", "timeline":
+			return len(tt.AccessAll()) > 1
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -427,6 +432,30 @@ func acceptStageHeight(component string) float32 {
 		return 340
 	case "command-palette":
 		return 480
+	case "card-and-surface":
+		return 320
+	case "badge", "tag", "avatar":
+		return 200
+	case "badge-anchor":
+		return 160
+	case "kbd":
+		return 140
+	case "status-dot", "progress-circle-and-spinner", "separator":
+		return 180
+	case "alert", "callout", "progress-and-meter":
+		return 260
+	case "banner":
+		return 240
+	case "toast-stack":
+		return 400
+	case "skeleton-and-loading":
+		return 260
+	case "empty-state-and-result":
+		return 560
+	case "code-block-and-snippet":
+		return 620
+	case "timeline":
+		return 360
 	}
 	return 160
 }
@@ -10295,6 +10324,1408 @@ func (h *acceptHarness) deepCommandPalette(theme string, dark bool) []deepCaptur
 	return out
 }
 
+// --- Wave 10 UIArc Display & Feedback deep fixtures ---
+
+func deepPickProps(component string, dark bool, pick string) map[string]any {
+	m := map[string]any{"component": component, "dark": dark}
+	if pick != "" {
+		m["selected"] = pick
+	}
+	return m
+}
+
+func deepDispAccessNamed(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	info, ok := deepOvrTryAccessByName(tt, name)
+	if !ok {
+		t.Errorf("missing access name %q; all=%+v", name, tt.AccessAll())
+	}
+	return info
+}
+
+func deepDispButtonByName(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	if info, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+		return info
+	}
+	return deepDispAccessNamed(t, tt, name)
+}
+
+func deepDispNthButtonByName(t *testing.T, tt *ui.Tester, name string, index int) ui.AccessInfo {
+	t.Helper()
+	var list []ui.AccessInfo
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleButton && a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 {
+			list = append(list, a)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Bounds.Y == list[j].Bounds.Y {
+			return list[i].Bounds.X < list[j].Bounds.X
+		}
+		return list[i].Bounds.Y < list[j].Bounds.Y
+	})
+	if index < 0 || index >= len(list) {
+		t.Errorf("missing button name=%q index=%d (found %d); all=%+v", name, index, len(list), tt.AccessAll())
+		return ui.AccessInfo{}
+	}
+	return list[index]
+}
+
+func deepDispTabTo(t *testing.T, tt *ui.Tester, name string, max int) bool {
+	t.Helper()
+	for i := 0; i < max; i++ {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		for _, a := range tt.AccessAll() {
+			if a.Name == name && a.Focused {
+				return true
+			}
+		}
+	}
+	t.Errorf("Tab did not focus %q within %d steps", name, max)
+	return false
+}
+
+func deepDispOverlapCardButton(t *testing.T, tt *ui.Tester, card ui.AccessInfo, prefix string) ui.AccessInfo {
+	t.Helper()
+	for _, a := range tt.AccessAll() {
+		if a.Role != ui.RoleButton || !strings.HasPrefix(a.Name, prefix) || a.Bounds.W <= 0 || a.Bounds.H <= 0 {
+			continue
+		}
+		c := a.Bounds.Center()
+		if c.X >= card.Bounds.X && c.X <= card.Bounds.X+card.Bounds.W &&
+			c.Y >= card.Bounds.Y && c.Y <= card.Bounds.Y+card.Bounds.H {
+			return a
+		}
+	}
+	t.Errorf("missing %q button overlapping card %q; all=%+v", prefix, card.Name, tt.AccessAll())
+	return ui.AccessInfo{}
+}
+
+func deepLoopGate(name string, frames map[string]visualaccept.Snapshot) visualaccept.GateResult {
+	if len(frames) < len(visualaccept.MotionTicks) {
+		return visualaccept.GateResult{Name: name, Pass: false, Detail: fmt.Sprintf("captured %d/%d loop frames", len(frames), len(visualaccept.MotionTicks))}
+	}
+	keys := make([]string, 0, len(frames))
+	for k := range frames {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	base := frames[keys[0]]
+	changed := 0
+	for i := 1; i < len(keys); i++ {
+		m := visualaccept.ImageDiff(base.Image, frames[keys[i]].Image)
+		if m.DiffRatio > 0.0005 || m.MeanDiff > 1e-6 || m.ChangedPixels >= 8 {
+			changed++
+		}
+	}
+	if changed == 0 {
+		return visualaccept.GateResult{Name: name, Pass: false, Detail: "loop frames never change across the sampled interval"}
+	}
+	return visualaccept.GateResult{Name: name, Pass: true, Detail: fmt.Sprintf("%d/%d frames differ from start", changed, len(keys)-1)}
+}
+
+func (h *acceptHarness) deepCardAndSurface(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "card-and-surface"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if !deepHasText(tt, "API credentials") || !deepHasText(tt, "Key prefix") || !deepHasText(tt, "arc_live_98a7") || !deepHasText(tt, "SurfaceMuted") {
+			t.Errorf("card-and-surface default texts = %q", tt.Texts())
+		}
+		if info := deepDispButtonByName(t, tt, "Rotate key"); !info.Focusable || info.Disabled {
+			t.Errorf("card-and-surface Rotate key ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"card-only", "surfaces-only", "surface", "surface-muted", "surface-raised", "no-description", "no-footer", "no-header", "content-only"} {
+		run(pick, pick, nil)
+	}
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Rotate key")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Rotate key")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "card-only"))
+		settleAccept(tt)
+		info := deepDispButtonByName(t, tt, "Rotate key")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "press", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepBadge(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "badge"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"Neutral", "Info", "Healthy", "Degraded", "Failed", "Categorical Oklab tones", "Teal", "Green"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("badge default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"preview-row", "categorical", "neutral", "info-pill", "success-dot-pill", "warning-dot", "danger-outline", "small", "large"} {
+		run(pick, pick)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepBadgeAnchor(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "badge-anchor"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		inbox := deepDispButtonByName(t, tt, "Inbox")
+		if !inbox.Focusable || inbox.Disabled {
+			t.Errorf("badge-anchor Inbox ARIA = %+v", inbox)
+		}
+		if !deepHasText(tt, "7") {
+			t.Errorf("badge-anchor default count missing; texts=%q", tt.Texts())
+		}
+		avatar, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleImage, ui.RoleGroup}, "Olivia Chen")
+		if !ok || avatar.Bounds.W != 36 {
+			t.Errorf("badge-anchor default avatar = %+v ok=%v", avatar, ok)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Inbox")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("", "pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Inbox")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+	})
+	for _, pick := range []string{"count-max", "count-zero-hidden", "dot", "placement-top-left", "placement-bottom-right", "placement-bottom-left", "label-custom"} {
+		run(pick, pick, nil)
+	}
+	run("", "updated", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispButtonByName(t, tt, "Inbox")
+		deepClickInfo(t, tt, info, "badge-anchor Inbox")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "8") }, "badge-anchor count 8")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		info := deepDispButtonByName(t, tt, "Inbox")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "count", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "8") }, "badge-anchor count motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTag(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "tag"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"Static tag", "Beta", "Production", "Zero-trust", "us-east-1"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("tag default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		if !btn.Focusable || btn.Disabled {
+			t.Errorf("tag Remove ARIA = %+v", btn)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"static", "violet-pill", "removable"} {
+		run(pick, pick, nil)
+	}
+	run("", "removed", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		deepClickInfo(t, tt, btn, "tag Remove")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Production") }, "tag removed")
+	})
+	run("", "hover-close", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("", "pressed-close", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("", "focus-visible-close", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispNthButtonByName(t, tt, "Remove", 0); !info.Focused {
+			t.Errorf("tag Tab focus failed: %+v", info)
+		}
+	})
+	run("", "keyboard-space", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Production") }, "tag keyboard remove")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "press", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.Press(center, 0)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		btn := deepDispNthButtonByName(t, tt, "Remove", 0)
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "remove", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Production") }, "tag remove motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepAvatar(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "avatar"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if info, ok := tt.AccessByRole(ui.RoleImage, "Olivia Chen"); !ok {
+			t.Errorf("avatar default missing RoleImage Olivia Chen; all=%+v", tt.AccessAll())
+		} else if info.Bounds.W != 36 || info.Bounds.H != 36 {
+			t.Errorf("avatar default MD bounds = %+v", info.Bounds)
+		}
+		if info, ok := tt.AccessByRole(ui.RoleGroup, "Maintainers"); !ok || info.Bounds.W <= 0 {
+			t.Errorf("avatar default group Maintainers = %+v ok=%v", info, ok)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"sizes", "sm", "md-online", "lg-offline", "xl", "group-default", "group-sm", "group-lg", "group-max2", "group-no-label"} {
+		run(pick, pick)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepKbd(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "kbd"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"Ctrl+K", "Ctrl+Shift+P", "ESC"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("kbd default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"cmd-k", "cmd-shift-p", "esc", "subtle", "long-text", "single-key", "subtle-esc"} {
+		run(pick, pick)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepStatusDot(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "status-dot"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"Live", "Syncing", "Offline"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("status-dot default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		if _, ok := tt.AccessByRole(ui.RoleImage, "Status"); ok {
+			t.Errorf("status-dot labeled dots should hide decorative image role")
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"live-pulse", "syncing-breathe", "offline", "unlabeled", "info", "success", "warning", "danger", "large", "small"} {
+		run(pick, pick)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "unlabeled"))
+		settleAccept(tt)
+		if info, ok := tt.AccessByRole(ui.RoleImage, "Status"); !ok || info.Name != "Status" {
+			t.Errorf("status-dot unlabeled image = %+v ok=%v", info, ok)
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "live-pulse"))
+		settleAccept(tt)
+		runAcceptMotion(tt, "pulse", func() {}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "syncing-breathe"))
+		settleAccept(tt)
+		runAcceptMotion(tt, "breathe", func() {}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepAlert(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "alert"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleAlert, "Deployment completed"); !ok {
+			t.Errorf("alert default missing success alert; all=%+v", tt.AccessAll())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleAlert, "Certificate expires in 5 days"); !ok {
+			t.Errorf("alert default missing warning alert; all=%+v", tt.AccessAll())
+		}
+		dismiss := deepDispButtonByName(t, tt, "Dismiss")
+		if !dismiss.Focusable {
+			t.Errorf("alert Dismiss ARIA = %+v", dismiss)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"info", "success", "warning", "error", "title-only"} {
+		run(pick, pick, nil)
+	}
+	run("warning", "hover-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("warning", "pressed-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("warning", "focus-visible-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispButtonByName(t, tt, "Dismiss"); !info.Focused {
+			t.Errorf("alert Tab focus failed: %+v", info)
+		}
+	})
+	run("dismissed", "dismissed", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		deepClickInfo(t, tt, btn, "alert Dismiss")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Certificate expires in 5 days") }, "alert dismissed")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "dismiss-motion"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "dismiss", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Certificate expires in 5 days") }, "alert dismiss motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepCallout(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "callout"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Neutral by default"); !ok {
+			t.Errorf("callout default missing group; all=%+v", tt.AccessAll())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Check your Go version"); !ok {
+			t.Errorf("callout default missing error callout; all=%+v", tt.AccessAll())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"info", "success", "warning", "error", "title-only", "dismissible"} {
+		run(pick, pick, nil)
+	}
+	run("dismissible", "hover-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("dismissible", "pressed-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("dismissible", "focus-visible-dismiss", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispButtonByName(t, tt, "Dismiss"); !info.Focused {
+			t.Errorf("callout Tab focus failed: %+v", info)
+		}
+	})
+	run("dismissed", "dismissed", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		deepClickInfo(t, tt, btn, "callout Dismiss")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Neutral by default") }, "callout dismissed")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "dismiss-motion"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "dismiss", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Neutral by default") }, "callout dismiss motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepBanner(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "banner"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "v0.5.0 is available with unified native TitleBar"); !ok {
+			t.Errorf("banner default missing inverted banner; all=%+v", tt.AccessAll())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Read-only preview mode"); !ok {
+			t.Errorf("banner default missing warning banner; all=%+v", tt.AccessAll())
+		}
+		if info := deepDispButtonByName(t, tt, "Release notes"); !info.Focusable {
+			t.Errorf("banner Release notes ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"inverted", "warning", "info", "success", "error", "with-description"} {
+		run(pick, pick, nil)
+	}
+	run("inverted", "action-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Release notes")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("inverted", "action-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Release notes")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("warning", "dismiss-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("warning", "dismiss-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("dismissed", "dismissed", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		deepClickInfo(t, tt, btn, "banner Dismiss")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Read-only preview mode") }, "banner dismissed")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "dismiss-motion"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Dismiss")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "dismiss", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Read-only preview mode") }, "banner dismiss motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepToastStack(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "toast-stack"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	toastCard := func(t *testing.T, tt *ui.Tester, title string) ui.AccessInfo {
+		t.Helper()
+		return deepDispAccessNamed(t, tt, title)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if info := deepDispButtonByName(t, tt, "Show stack"); !info.Focusable {
+			t.Errorf("toast-stack Show stack ARIA = %+v", info)
+		}
+		for _, want := range []string{"Changes saved", "Sync paused", "Waiting for a connection.", "Link copied"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("toast-stack default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("empty", "empty", nil)
+	run("", "hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		card := toastCard(t, tt, "Link copied")
+		tt.MoveTo(card.Bounds.Center())
+	})
+	run("", "pressed-close", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		card := toastCard(t, tt, "Link copied")
+		btn := deepDispOverlapCardButton(t, tt, card, "Dismiss")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("", "keyboard-f6", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyF6)
+		tt.Frame()
+	})
+	run("", "keyboard-escape", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyF6)
+		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "Link copied") }, "toast-stack Escape dismiss")
+	})
+	run("single", "single", nil)
+	run("many", "many", nil)
+	run("success", "success", nil)
+	run("error", "error", nil)
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "action"))
+		settleAccept(tt)
+		if !deepHasText(tt, "Archived 3 branches") || !deepHasText(tt, "Undo") {
+			t.Errorf("toast-stack action texts = %q", tt.Texts())
+		}
+		if info := deepDispButtonByName(t, tt, "Undo"); !info.Focusable {
+			t.Errorf("toast-stack Undo ARIA = %+v", info)
+		}
+		add(tt, "action")
+		h.close(ins, tt)
+	}
+	run("action", "action-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Undo")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("action", "action-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Undo")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Show success toast")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "enter", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Deployment #1 succeeded") }, "toast-stack enter motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		card := toastCard(t, tt, "Link copied")
+		btn := deepDispOverlapCardButton(t, tt, card, "Dismiss")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "exit", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		card := toastCard(t, tt, "Link copied")
+		center := card.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSeparator(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "separator"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		sep, ok := tt.AccessByRole(ui.RoleSeparator, "")
+		if !ok || sep.Bounds.H > 3 {
+			t.Errorf("separator default = %+v ok=%v all=%+v", sep, ok, tt.AccessAll())
+		}
+		if !deepHasText(tt, "Subtotal") || !deepHasText(tt, "$28.00") {
+			t.Errorf("separator default texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"single", "row-tight", "row-roomy", "short", "width-240", "thick", "vertical"} {
+		run(pick, pick)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "vertical"))
+		settleAccept(tt)
+		sep, ok := tt.AccessByRole(ui.RoleSeparator, "")
+		if !ok || !sep.Vertical || sep.Bounds.W > 3 {
+			t.Errorf("separator vertical = %+v ok=%v", sep, ok)
+		}
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepProgressAndMeter(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "progress-and-meter"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		bar, okBar := tt.AccessByRole(ui.RoleProgress, "Asset upload")
+		if !okBar || bar.Min != 0 || bar.Max != 1 || bar.Now < 0.64 || bar.Now > 0.66 {
+			t.Errorf("progress-and-meter progress = %+v ok=%v", bar, okBar)
+		}
+		meter, okMeter := tt.AccessByRole(ui.RoleMeter, "Disk quota")
+		if !okMeter || meter.Min != 0 || meter.Max != 100 || meter.Now != 82 {
+			t.Errorf("progress-and-meter meter = %+v ok=%v", meter, okMeter)
+		}
+		if !deepHasText(tt, "Asset upload") || !deepHasText(tt, "65%") || !deepHasText(tt, "82 / 100 GB") {
+			t.Errorf("progress-and-meter texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"progress-zero", "progress-half", "progress-complete", "indeterminate", "meter-zero", "meter-normal", "meter-warn", "meter-danger", "meter-over"} {
+		run(pick, pick, nil)
+	}
+	run("", "slider-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		sl := deepA11y(t, tt, []ui.AccessRole{ui.RoleSlider}, "Adjust progress")
+		tt.MoveTo(sl.Bounds.Center())
+	})
+	run("", "slider-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		sl := deepA11y(t, tt, []ui.AccessRole{ui.RoleSlider}, "Adjust progress")
+		tt.MoveTo(sl.Bounds.Center())
+		tt.Frame()
+		tt.Press(sl.Bounds.Center(), 0)
+	})
+	run("", "slider-focus", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+	})
+	run("", "meter-warn-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		meter := deepDispAccessNamed(t, tt, "Disk quota")
+		tt.MoveTo(meter.Bounds.Center())
+		tt.Advance(700 * time.Millisecond)
+		tt.Frame()
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "indeterminate"))
+		settleAccept(tt)
+		runAcceptMotion(tt, "sweep", func() {}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "meter-motion"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Raise quota")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "meter", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepProgressCircleAndSpinner(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "progress-circle-and-spinner"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if bar, ok := tt.AccessByRole(ui.RoleProgress, "Build progress"); !ok || bar.Now < 0.71 || bar.Now > 0.73 {
+			t.Errorf("progress-circle Build progress = %+v ok=%v", bar, ok)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "Memory"); !ok {
+			t.Errorf("progress-circle missing Memory")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "Medium spinner"); !ok {
+			t.Errorf("progress-circle missing Medium spinner")
+		}
+		if !deepHasText(tt, "72%") || !deepHasText(tt, "40%") {
+			t.Errorf("progress-circle texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"circles-only", "spinners-only", "circle-zero", "circle-half", "circle-complete", "circle-tone-neutral", "circle-tone-sky", "circle-default-size", "spinner-small", "spinner-medium", "spinner-large"} {
+		run(pick, pick)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "spinner-medium"))
+		settleAccept(tt)
+		runAcceptMotion(tt, "spin", func() {}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "circle-motion"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Advance build")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "progress", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepSkeletonAndLoading(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "skeleton-and-loading"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Toggle LoadingOverlay")
+		if sw.Checked || sw.Disabled {
+			t.Errorf("skeleton-and-loading default switch = %+v", sw)
+		}
+		if !deepHasText(tt, "Profile summary") {
+			t.Errorf("skeleton-and-loading default texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"loading", "loading-no-label", "skeleton-circle", "skeleton-lines"} {
+		run(pick, pick, nil)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "loading"))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Syncing records"); !ok {
+			t.Errorf("skeleton-and-loading loading missing status overlay; all=%+v", tt.AccessAll())
+		}
+		if !deepHasText(tt, "Syncing records") {
+			t.Errorf("skeleton-and-loading loading missing label text")
+		}
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "loading-no-label"))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "Syncing records"); !ok {
+			t.Errorf("skeleton-and-loading loading-no-label missing status overlay")
+		}
+		if deepHasText(tt, "Syncing records") {
+			t.Errorf("skeleton-and-loading loading-no-label should hide label text")
+		}
+		h.close(ins, tt)
+	}
+	run("", "switch-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Toggle LoadingOverlay")
+		tt.MoveTo(sw.Bounds.Center())
+	})
+	run("", "switch-focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Toggle LoadingOverlay"); !sw.Focused {
+			t.Errorf("skeleton-and-loading Tab focus failed: %+v", sw)
+		}
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "motion-enter"))
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Toggle LoadingOverlay")
+		center := sw.Bounds.Center()
+		runAcceptMotion(tt, "enter", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "loading-exit"))
+		settleAccept(tt)
+		sw := deepA11y(t, tt, []ui.AccessRole{ui.RoleSwitch}, "Toggle LoadingOverlay")
+		center := sw.Bounds.Center()
+		runAcceptMotion(tt, "exit", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		runAcceptMotion(tt, "skeleton", func() {}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepEmptyStateAndResult(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "empty-state-and-result"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "No matching services"); !ok {
+			t.Errorf("empty-state-and-result missing empty group; all=%+v", tt.AccessAll())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "Workspace ready"); !ok {
+			t.Errorf("empty-state-and-result missing result group; all=%+v", tt.AccessAll())
+		}
+		if info := deepDispButtonByName(t, tt, "Clear filters"); !info.Focusable {
+			t.Errorf("empty-state-and-result Clear filters ARIA = %+v", info)
+		}
+		if info := deepDispButtonByName(t, tt, "Open dashboard"); !info.Focusable {
+			t.Errorf("empty-state-and-result Open dashboard ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	for _, pick := range []string{"empty-only", "empty-no-action", "result-success", "result-info", "result-warning", "result-error", "result-no-actions", "result-no-desc"} {
+		run(pick, pick, nil)
+	}
+	run("hover-clear", "hover-clear", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Clear filters")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("pressed-clear", "pressed-clear", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Clear filters")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("focus-clear", "focus-clear", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispButtonByName(t, tt, "Clear filters"); !info.Focused {
+			t.Errorf("empty-state-and-result focus Clear filters failed: %+v", info)
+		}
+	})
+	run("hover-open", "hover-open", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Open dashboard")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("pressed-open", "pressed-open", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Open dashboard")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("focus-open", "focus-open", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispButtonByName(t, tt, "Open dashboard"); !info.Focused {
+			t.Errorf("empty-state-and-result focus Open dashboard failed: %+v", info)
+		}
+	})
+	return out
+}
+
+func (h *acceptHarness) deepCodeBlockAndSnippet(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "code-block-and-snippet"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		for _, want := range []string{"main.go", "go", "go run ./cmd/gallery"} {
+			if !deepHasText(tt, want) {
+				t.Errorf("code-block-and-snippet default missing text %q; texts=%q", want, tt.Texts())
+			}
+		}
+		if _, ok := tt.AccessByRole(ui.RoleGroup, "main.go source code"); !ok {
+			t.Errorf("code-block missing group main.go source code; all=%+v", tt.AccessAll())
+		}
+		if info := deepDispButtonByName(t, tt, "Copy code"); !info.Focusable {
+			t.Errorf("code-block Copy code ARIA = %+v", info)
+		}
+		if info := deepDispButtonByName(t, tt, "Toggle line numbers"); !info.Focusable {
+			t.Errorf("code-block Toggle line numbers ARIA = %+v", info)
+		}
+		if info := deepDispButtonByName(t, tt, "Copy command"); !info.Focusable {
+			t.Errorf("snippet Copy command ARIA = %+v", info)
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("snippet-only", "snippet-only", nil)
+	run("snippet-only", "snippet-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy command")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("snippet-only", "snippet-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy command")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("snippet-only", "snippet-focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		if info := deepDispButtonByName(t, tt, "Copy command"); !info.Focused {
+			t.Errorf("snippet Tab focus failed: %+v", info)
+		}
+	})
+	run("snippet-copied", "snippet-copied", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy command")
+		deepClickInfo(t, tt, btn, "snippet Copy command")
+		deepWait(t, tt, ins, func() bool { return tt.Clipboard() == "go run ./cmd/gallery" }, "snippet copied clipboard")
+	})
+	run("code-only", "code-only", nil)
+	run("code-only", "code-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy code")
+		tt.MoveTo(btn.Bounds.Center())
+	})
+	run("code-only", "code-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy code")
+		tt.MoveTo(btn.Bounds.Center())
+		tt.Frame()
+		tt.Press(btn.Bounds.Center(), 0)
+	})
+	run("code-only", "code-focus", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		deepDispTabTo(t, tt, "Copy code", 4)
+	})
+	run("code-only", "code-copied", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Copy code")
+		deepClickInfo(t, tt, btn, "code Copy code")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Copied") }, "code copied")
+	})
+	run("code-only", "code-lines-off", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Toggle line numbers")
+		deepClickInfo(t, tt, btn, "code Toggle line numbers")
+		deepWait(t, tt, ins, func() bool { return !deepHasText(tt, "1") }, "code lines off")
+	})
+	run("collapsed", "collapsed", nil)
+	run("collapsed", "expanded", func(ins *mygotsx.Instance, tt *ui.Tester) {
+		btn := deepDispButtonByName(t, tt, "Show all 17 lines")
+		deepClickInfo(t, tt, btn, "code Show all")
+		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Show fewer lines") }, "code expanded")
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "code-only"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Copy code")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "copy", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Copied") }, "code copy motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "collapsed"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Show all 17 lines")
+		center := btn.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+			deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Show fewer lines") }, "code expand motion")
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "collapsed"))
+		settleAccept(tt)
+		btn := deepDispButtonByName(t, tt, "Show all 17 lines")
+		deepClickInfo(t, tt, btn, "code expand before collapse")
+		settleAccept(tt)
+		collapse := deepDispButtonByName(t, tt, "Show fewer lines")
+		center := collapse.Bounds.Center()
+		runAcceptMotion(tt, "collapse", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
+func (h *acceptHarness) deepTimeline(theme string, dark bool) []deepCapture {
+	t := h.t
+	const comp = "timeline"
+	var out []deepCapture
+	add := func(tt *ui.Tester, state string) {
+		out = append(out, deepCapture{Theme: theme, State: state, Snap: h.capture(tt, comp, theme, state)})
+	}
+	run := func(pick, state string, prep func(*mygotsx.Instance, *ui.Tester)) {
+		ins, tt := h.mount(deepPickProps(comp, dark, pick))
+		settleAccept(tt)
+		if prep != nil {
+			prep(ins, tt)
+			settleAccept(tt)
+		}
+		add(tt, state)
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, ""))
+		settleAccept(tt)
+		if _, ok := tt.AccessByRole(ui.RoleList, "Release activity"); !ok {
+			t.Errorf("timeline default missing list; all=%+v", tt.AccessAll())
+		}
+		if !deepHasText(tt, "Production") || !deepHasText(tt, "rollout reached 100% of edge regions") || !deepHasText(tt, "v0.5.0-rc2") {
+			t.Errorf("timeline default texts = %q", tt.Texts())
+		}
+		add(tt, "default")
+		h.close(ins, tt)
+	}
+	run("complete", "complete", nil)
+	run("single", "single", nil)
+	run("content", "content", nil)
+	run("tone-danger", "tone-danger", nil)
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "expandable-collapsed"))
+		settleAccept(tt)
+		if info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "expand rollout details"); !ok {
+			t.Errorf("timeline expandable missing toggle button; all=%+v", tt.AccessAll())
+		} else if info.Expanded {
+			t.Errorf("timeline expandable initially expanded = %+v", info)
+		}
+		add(tt, "expandable-collapsed")
+		h.close(ins, tt)
+	}
+	run("expandable-expanded", "expandable-expanded", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		deepClickInfo(t, tt, info, "timeline expand rollout details")
+	})
+	run("expandable-hover", "expandable-hover", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		tt.MoveTo(info.Bounds.Center())
+	})
+	run("expandable-pressed", "expandable-pressed", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		tt.MoveTo(info.Bounds.Center())
+		tt.Frame()
+		tt.Press(info.Bounds.Center(), 0)
+	})
+	run("expandable-focus", "expandable-focus", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+	})
+	run("expandable-keyboard-enter", "expandable-keyboard-enter", func(_ *mygotsx.Instance, tt *ui.Tester) {
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		if info.Focusable {
+			tt.Focus("expand rollout details")
+			tt.Frame()
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+	})
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "expandable-collapsed"))
+		settleAccept(tt)
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		center := info.Bounds.Center()
+		runAcceptMotion(tt, "expand", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	{
+		ins, tt := h.mount(deepPickProps(comp, dark, "expandable-collapsed"))
+		settleAccept(tt)
+		info := deepDispAccessNamed(t, tt, "expand rollout details")
+		deepClickInfo(t, tt, info, "timeline expand before collapse")
+		settleAccept(tt)
+		info2 := deepDispAccessNamed(t, tt, "expand rollout details")
+		center := info2.Bounds.Center()
+		runAcceptMotion(tt, "collapse", func() {
+			tt.MoveTo(center)
+			tt.Frame()
+			tt.ClickAt(center)
+		}, func(state string) { add(tt, state) })
+		h.close(ins, tt)
+	}
+	return out
+}
+
 var deepSupportedComponents = []string{
 	"switch", "slider", "button", "checkbox", "radiogroup", "toggle",
 	"text-input", "search-input", "password-input", "text-area", "number-input", "decimal-input",
@@ -10307,6 +11738,9 @@ var deepSupportedComponents = []string{
 	"tree-table", "data-table", "virtual-list", "tree-view", "reorderable-list", "filter-toolbar", "filterable-collection",
 	"dialog", "alert-dialog", "sheet", "drawer", "popover", "popconfirm", "hover-card", "tooltip",
 	"menu", "menubar", "dropdown-menu", "context-menu", "split-button", "command-palette",
+	"card-and-surface", "badge", "badge-anchor", "tag", "avatar", "kbd", "status-dot", "alert", "callout",
+	"banner", "toast-stack", "separator", "progress-and-meter", "progress-circle-and-spinner",
+	"skeleton-and-loading", "empty-state-and-result", "code-block-and-snippet", "timeline",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -10481,6 +11915,42 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepSplitButton(theme, dark)
 			case "command-palette":
 				themeCaptures = h.deepCommandPalette(theme, dark)
+			case "card-and-surface":
+				themeCaptures = h.deepCardAndSurface(theme, dark)
+			case "badge":
+				themeCaptures = h.deepBadge(theme, dark)
+			case "badge-anchor":
+				themeCaptures = h.deepBadgeAnchor(theme, dark)
+			case "tag":
+				themeCaptures = h.deepTag(theme, dark)
+			case "avatar":
+				themeCaptures = h.deepAvatar(theme, dark)
+			case "kbd":
+				themeCaptures = h.deepKbd(theme, dark)
+			case "status-dot":
+				themeCaptures = h.deepStatusDot(theme, dark)
+			case "alert":
+				themeCaptures = h.deepAlert(theme, dark)
+			case "callout":
+				themeCaptures = h.deepCallout(theme, dark)
+			case "banner":
+				themeCaptures = h.deepBanner(theme, dark)
+			case "toast-stack":
+				themeCaptures = h.deepToastStack(theme, dark)
+			case "separator":
+				themeCaptures = h.deepSeparator(theme, dark)
+			case "progress-and-meter":
+				themeCaptures = h.deepProgressAndMeter(theme, dark)
+			case "progress-circle-and-spinner":
+				themeCaptures = h.deepProgressCircleAndSpinner(theme, dark)
+			case "skeleton-and-loading":
+				themeCaptures = h.deepSkeletonAndLoading(theme, dark)
+			case "empty-state-and-result":
+				themeCaptures = h.deepEmptyStateAndResult(theme, dark)
+			case "code-block-and-snippet":
+				themeCaptures = h.deepCodeBlockAndSnippet(theme, dark)
+			case "timeline":
+				themeCaptures = h.deepTimeline(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -10837,77 +12307,184 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "open"}, {"open", "open-keyboard-down"}, {"open", "filtered"},
 				{"open", "empty"},
 			},
+			"card-and-surface": {
+				{"default", "card-only"}, {"default", "surfaces-only"}, {"surface", "surface-muted"},
+				{"surface-muted", "surface-raised"}, {"card-only", "no-description"}, {"card-only", "no-footer"},
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+			},
+			"badge": {
+				{"default", "preview-row"}, {"default", "categorical"}, {"neutral", "info-pill"},
+				{"info-pill", "success-dot-pill"}, {"success-dot-pill", "warning-dot"}, {"warning-dot", "danger-outline"},
+				{"small", "large"},
+			},
+			"badge-anchor": {
+				{"default", "hover"}, {"default", "pressed"}, {"default", "focus-visible"},
+				{"default", "count-max"}, {"default", "count-zero-hidden"}, {"default", "dot"},
+				{"placement-top-left", "placement-bottom-right"}, {"default", "updated"},
+			},
+			"tag": {
+				{"default", "static"}, {"default", "violet-pill"}, {"default", "removable"},
+				{"default", "removed"}, {"default", "hover-close"}, {"default", "pressed-close"},
+				{"default", "focus-visible-close"}, {"default", "keyboard-space"}, {"pressed-close", "default"},
+			},
+			"avatar": {
+				{"default", "sizes"}, {"sm", "md-online"}, {"md-online", "lg-offline"}, {"lg-offline", "xl"},
+				{"group-default", "group-sm"}, {"group-default", "group-lg"}, {"group-default", "group-max2"},
+			},
+			"kbd": {
+				{"default", "cmd-k"}, {"default", "subtle"}, {"cmd-k", "cmd-shift-p"},
+				{"esc", "subtle-esc"}, {"cmd-k", "long-text"}, {"cmd-k", "single-key"},
+			},
+			"status-dot": {
+				{"default", "live-pulse"}, {"live-pulse", "syncing-breathe"}, {"default", "offline"},
+				{"default", "unlabeled"}, {"info", "success"}, {"success", "warning"}, {"warning", "danger"},
+				{"large", "small"},
+			},
+			"alert": {
+				{"default", "info"}, {"info", "success"}, {"success", "warning"}, {"warning", "error"},
+				{"warning", "title-only"}, {"warning", "hover-dismiss"}, {"warning", "pressed-dismiss"},
+				{"warning", "focus-visible-dismiss"}, {"warning", "dismissed"},
+			},
+			"callout": {
+				{"default", "info"}, {"info", "success"}, {"success", "warning"}, {"warning", "error"},
+				{"info", "title-only"}, {"dismissible", "hover-dismiss"}, {"dismissible", "pressed-dismiss"},
+				{"dismissible", "focus-visible-dismiss"}, {"dismissible", "dismissed"},
+			},
+			"banner": {
+				{"default", "inverted"}, {"inverted", "warning"}, {"info", "success"}, {"success", "error"},
+				{"inverted", "with-description"}, {"inverted", "action-hover"}, {"inverted", "action-pressed"},
+				{"warning", "dismiss-hover"}, {"warning", "dismiss-pressed"}, {"warning", "dismissed"},
+			},
+			"toast-stack": {
+				{"empty", "default"}, {"default", "hover"}, {"default", "pressed-close"},
+				{"default", "single"}, {"default", "many"}, {"single", "success"}, {"single", "error"},
+				{"action", "action-hover"}, {"action", "action-pressed"},
+			},
+			"separator": {
+				{"default", "single"}, {"default", "row-tight"}, {"default", "row-roomy"},
+				{"short", "width-240"}, {"default", "thick"}, {"default", "vertical"},
+			},
+			"progress-and-meter": {
+				{"default", "progress-zero"}, {"progress-zero", "progress-half"}, {"progress-half", "progress-complete"},
+				{"default", "indeterminate"}, {"meter-zero", "meter-normal"}, {"meter-normal", "meter-warn"},
+				{"meter-warn", "meter-danger"}, {"meter-danger", "meter-over"}, {"default", "slider-hover"},
+				{"default", "slider-pressed"}, {"default", "slider-focus"}, {"meter-warn", "meter-warn-hover"},
+			},
+			"progress-circle-and-spinner": {
+				{"default", "circles-only"}, {"default", "spinners-only"}, {"circle-zero", "circle-half"},
+				{"circle-half", "circle-complete"}, {"circle-tone-neutral", "circle-tone-sky"},
+				{"spinner-small", "spinner-medium"}, {"spinner-medium", "spinner-large"},
+			},
+			"skeleton-and-loading": {
+				{"default", "loading"}, {"default", "loading-no-label"}, {"default", "skeleton-circle"},
+				{"default", "skeleton-lines"}, {"default", "switch-hover"}, {"default", "switch-focus-visible"},
+			},
+			"empty-state-and-result": {
+				{"default", "empty-only"}, {"default", "result-success"}, {"result-success", "result-info"},
+				{"result-info", "result-warning"}, {"result-warning", "result-error"}, {"result-success", "result-no-actions"},
+				{"result-success", "result-no-desc"}, {"empty-only", "hover-clear"}, {"empty-only", "pressed-clear"},
+				{"result-success", "hover-open"}, {"result-success", "pressed-open"},
+			},
+			"code-block-and-snippet": {
+				{"default", "snippet-only"}, {"default", "code-only"}, {"snippet-only", "snippet-hover"},
+				{"snippet-only", "snippet-pressed"}, {"snippet-only", "snippet-copied"},
+				{"code-only", "code-hover"}, {"code-only", "code-pressed"}, {"code-only", "code-copied"},
+				{"code-only", "code-lines-off"}, {"collapsed", "expanded"},
+			},
+			"timeline": {
+				{"default", "complete"}, {"default", "single"}, {"default", "content"}, {"default", "tone-danger"},
+				{"expandable-collapsed", "expandable-expanded"}, {"expandable-collapsed", "expandable-hover"},
+				{"expandable-collapsed", "expandable-pressed"}, {"expandable-keyboard-enter", "expandable-expanded"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix  string
 			animate bool
 		}{
-			"switch":                {{prefix: "toggle", animate: true}},
-			"slider":                {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
-			"button":                {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"checkbox":              {{prefix: "toggle", animate: true}},
-			"toggle":                {{prefix: "toggle", animate: true}},
-			"radiogroup":            {{prefix: "select", animate: true}},
-			"text-input":            {{prefix: "focus", animate: true}},
-			"search-input":          {{prefix: "focus", animate: true}},
-			"password-input":        {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
-			"text-area":             {{prefix: "focus", animate: true}},
-			"number-input":          {{prefix: "focus", animate: true}},
-			"decimal-input":         {{prefix: "focus", animate: true}},
-			"copy-button":           {{prefix: "copy", animate: true}},
-			"checkbox-group":        {{prefix: "toggle", animate: true}},
-			"radio-cards":           {{prefix: "select", animate: true}},
-			"segmented-control":     {{prefix: "select", animate: true}},
-			"toggle-group":          {{prefix: "toggle", animate: true}},
-			"chip-group":            {{prefix: "toggle", animate: true}},
-			"tabs":                  {{prefix: "select", animate: true}},
-			"link":                  {{prefix: "hover", animate: false}},
-			"button-group":          {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
-			"action-button":         {{prefix: "press", animate: true}},
-			"confirm-morph":         {{prefix: "arm", animate: true}},
-			"scrub-input":           {{prefix: "drag", animate: false}, {prefix: "step", animate: false}},
-			"rating":                {{prefix: "hover", animate: true}, {prefix: "select", animate: true}},
-			"form-and-field":        {{prefix: "focus", animate: true}},
-			"bound-form":            {{prefix: "focus", animate: true}},
-			"file-dropzone":         {{prefix: "drag-enter", animate: false}},
-			"file-upload":           {{prefix: "press", animate: true}},
-			"inline-edit":           {{prefix: "edit", animate: false}},
-			"otp-input":             {{prefix: "focus", animate: false}},
-			"shortcut-recorder":     {{prefix: "record", animate: false}},
-			"select":                {{prefix: "open", animate: true}, {prefix: "select", animate: true}},
-			"multi-select":          {{prefix: "open", animate: true}, {prefix: "toggle", animate: true}},
-			"listbox":               {{prefix: "select", animate: true}},
-			"combobox":              {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"autocomplete":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"tag-input":             {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
-			"calendar":              {{prefix: "select", animate: true}},
-			"range-calendar":        {{prefix: "select", animate: true}},
-			"date-picker":           {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"date-range-picker":     {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"time-picker":           {{prefix: "focus", animate: true}},
-			"color-picker":          {{prefix: "select", animate: true}},
-			"color-well":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"tree-table":            {{prefix: "select", animate: true}, {prefix: "expand", animate: true}},
-			"data-table":            {{prefix: "select", animate: true}, {prefix: "sort", animate: true}},
-			"virtual-list":          {{prefix: "select", animate: true}},
-			"tree-view":             {{prefix: "expand", animate: true}, {prefix: "select", animate: true}},
-			"reorderable-list":      {{prefix: "reorder", animate: true}},
-			"filter-toolbar":        {{prefix: "open", animate: true}, {prefix: "remove", animate: true}},
-			"filterable-collection": {{prefix: "filter", animate: true}, {prefix: "select", animate: true}},
-			"dialog":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"alert-dialog":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"sheet":                 {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"drawer":                {{prefix: "open-right", animate: true}, {prefix: "close-right", animate: true}},
-			"popover":               {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"popconfirm":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"hover-card":            {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"tooltip":               {{prefix: "open", animate: true}, {prefix: "close", animate: false}},
-			"menu":                  {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"menubar":               {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"dropdown-menu":         {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"context-menu":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"split-button":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
-			"command-palette":       {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"switch":                      {{prefix: "toggle", animate: true}},
+			"slider":                      {{prefix: "hover-lift", animate: true}, {prefix: "value-jump", animate: false}},
+			"button":                      {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"checkbox":                    {{prefix: "toggle", animate: true}},
+			"toggle":                      {{prefix: "toggle", animate: true}},
+			"radiogroup":                  {{prefix: "select", animate: true}},
+			"text-input":                  {{prefix: "focus", animate: true}},
+			"search-input":                {{prefix: "focus", animate: true}},
+			"password-input":              {{prefix: "focus", animate: true}, {prefix: "reveal", animate: true}},
+			"text-area":                   {{prefix: "focus", animate: true}},
+			"number-input":                {{prefix: "focus", animate: true}},
+			"decimal-input":               {{prefix: "focus", animate: true}},
+			"copy-button":                 {{prefix: "copy", animate: true}},
+			"checkbox-group":              {{prefix: "toggle", animate: true}},
+			"radio-cards":                 {{prefix: "select", animate: true}},
+			"segmented-control":           {{prefix: "select", animate: true}},
+			"toggle-group":                {{prefix: "toggle", animate: true}},
+			"chip-group":                  {{prefix: "toggle", animate: true}},
+			"tabs":                        {{prefix: "select", animate: true}},
+			"link":                        {{prefix: "hover", animate: false}},
+			"button-group":                {{prefix: "press", animate: true}, {prefix: "release", animate: true}},
+			"action-button":               {{prefix: "press", animate: true}},
+			"confirm-morph":               {{prefix: "arm", animate: true}},
+			"scrub-input":                 {{prefix: "drag", animate: false}, {prefix: "step", animate: false}},
+			"rating":                      {{prefix: "hover", animate: true}, {prefix: "select", animate: true}},
+			"form-and-field":              {{prefix: "focus", animate: true}},
+			"bound-form":                  {{prefix: "focus", animate: true}},
+			"file-dropzone":               {{prefix: "drag-enter", animate: false}},
+			"file-upload":                 {{prefix: "press", animate: true}},
+			"inline-edit":                 {{prefix: "edit", animate: false}},
+			"otp-input":                   {{prefix: "focus", animate: false}},
+			"shortcut-recorder":           {{prefix: "record", animate: false}},
+			"select":                      {{prefix: "open", animate: true}, {prefix: "select", animate: true}},
+			"multi-select":                {{prefix: "open", animate: true}, {prefix: "toggle", animate: true}},
+			"listbox":                     {{prefix: "select", animate: true}},
+			"combobox":                    {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"autocomplete":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tag-input":                   {{prefix: "open", animate: true}, {prefix: "add", animate: true}, {prefix: "remove", animate: false}},
+			"calendar":                    {{prefix: "select", animate: true}},
+			"range-calendar":              {{prefix: "select", animate: true}},
+			"date-picker":                 {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"date-range-picker":           {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"time-picker":                 {{prefix: "focus", animate: true}},
+			"color-picker":                {{prefix: "select", animate: true}},
+			"color-well":                  {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tree-table":                  {{prefix: "select", animate: true}, {prefix: "expand", animate: true}},
+			"data-table":                  {{prefix: "select", animate: true}, {prefix: "sort", animate: true}},
+			"virtual-list":                {{prefix: "select", animate: true}},
+			"tree-view":                   {{prefix: "expand", animate: true}, {prefix: "select", animate: true}},
+			"reorderable-list":            {{prefix: "reorder", animate: true}},
+			"filter-toolbar":              {{prefix: "open", animate: true}, {prefix: "remove", animate: true}},
+			"filterable-collection":       {{prefix: "filter", animate: true}, {prefix: "select", animate: true}},
+			"dialog":                      {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"alert-dialog":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"sheet":                       {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"drawer":                      {{prefix: "open-right", animate: true}, {prefix: "close-right", animate: true}},
+			"popover":                     {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"popconfirm":                  {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"hover-card":                  {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"tooltip":                     {{prefix: "open", animate: true}, {prefix: "close", animate: false}},
+			"menu":                        {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"menubar":                     {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"dropdown-menu":               {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"context-menu":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"split-button":                {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"command-palette":             {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"card-and-surface":            {{prefix: "press", animate: true}},
+			"badge-anchor":                {{prefix: "count", animate: false}},
+			"tag":                         {{prefix: "press", animate: true}, {prefix: "remove", animate: false}},
+			"alert":                       {{prefix: "dismiss", animate: false}},
+			"callout":                     {{prefix: "dismiss", animate: false}},
+			"banner":                      {{prefix: "dismiss", animate: false}},
+			"toast-stack":                 {{prefix: "enter", animate: true}, {prefix: "exit", animate: true}, {prefix: "expand", animate: true}},
+			"progress-and-meter":          {{prefix: "meter", animate: true}},
+			"progress-circle-and-spinner": {{prefix: "progress", animate: true}},
+			"skeleton-and-loading":        {{prefix: "enter", animate: true}, {prefix: "exit", animate: true}},
+			"code-block-and-snippet":      {{prefix: "copy", animate: true}, {prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+			"timeline":                    {{prefix: "expand", animate: true}, {prefix: "collapse", animate: true}},
+		}
+		loops := map[string][]string{
+			"status-dot":                  {"pulse", "breathe"},
+			"progress-and-meter":          {"sweep"},
+			"progress-circle-and-spinner": {"spin"},
+			"skeleton-and-loading":        {"skeleton"},
 		}
 		for _, theme := range []string{"light", "dark"} {
 			for _, pair := range statePairs[component] {
@@ -10930,6 +12507,20 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				h.report.Gates = append(h.report.Gates, g)
 				if !g.Pass {
 					t.Errorf("deep motion gate failed: %s (%s)", g.Name, g.Detail)
+				}
+			}
+			for _, prefix := range loops[component] {
+				frames := map[string]visualaccept.Snapshot{}
+				for _, tick := range visualaccept.MotionTicks {
+					state := visualaccept.MotionState(prefix, tick.Label)
+					if snap, ok := byState[theme+"/"+state]; ok {
+						frames[state] = snap
+					}
+				}
+				g := deepLoopGate(fmt.Sprintf("loop:%s:%s:%s", component, theme, prefix), frames)
+				h.report.Gates = append(h.report.Gates, g)
+				if !g.Pass {
+					t.Errorf("deep loop gate failed: %s (%s)", g.Name, g.Detail)
 				}
 			}
 		}
