@@ -438,6 +438,22 @@ func (h *acceptHarness) mount(props map[string]any) (*mygotsx.Instance, *ui.Test
 			return deepHasText(tt, "Scoped dark ThemeScope")
 		case "blocks-and-chrome":
 			return deepHasText(tt, "Weekly deploys") || deepHasText(tt, "ConfirmFlow guard")
+		case "headless-toolbar":
+			_, ok := tt.AccessByRole(ui.RoleToolbar, "Text formatting")
+			return ok && deepHasText(tt, "Field notes")
+		case "headless-accordion":
+			return deepHasText(tt, "Shipping") && deepHasText(tt, "Returns")
+		case "headless-collapsible":
+			return deepHasText(tt, "Flight details")
+		case "headless-navigation-menu":
+			_, ok := tt.AccessByRole(ui.RoleNavigation, "Workspace")
+			return ok && deepHasText(tt, "Inbox")
+		case "headless-dialog":
+			return deepHasText(tt, "Rename project")
+		case "headless-alert-dialog":
+			return deepHasText(tt, "Archive project") || deepHasText(tt, "Restore project")
+		case "headless-drawer":
+			return deepHasText(tt, "Notifications")
 		default:
 			_, ok := tt.AccessByRole(ui.RoleSlider, "Accept slider")
 			return ok
@@ -608,6 +624,20 @@ func acceptStageHeight(component string) float32 {
 		return 360
 	case "blocks-and-chrome":
 		return 420
+	case "headless-toolbar":
+		return 160
+	case "headless-accordion":
+		return 300
+	case "headless-collapsible":
+		return 200
+	case "headless-navigation-menu":
+		return 320
+	case "headless-dialog":
+		return 280
+	case "headless-alert-dialog":
+		return 240
+	case "headless-drawer":
+		return 360
 	}
 	return 160
 }
@@ -13393,6 +13423,9 @@ var deepSupportedComponents = []string{
 	"activity-heatmap",
 	"title-bar", "scaffold", "sidebar", "split-pane", "scroll-area",
 	"toolbar-and-status-bar", "flyout", "theme-and-utilities", "blocks-and-chrome",
+	"headless-toolbar", "headless-accordion", "headless-collapsible",
+	"headless-navigation-menu", "headless-dialog", "headless-alert-dialog",
+	"headless-drawer",
 }
 
 func deepComponents(t *testing.T) []string {
@@ -13677,6 +13710,20 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				themeCaptures = h.deepThemeUtilities(theme, dark)
 			case "blocks-and-chrome":
 				themeCaptures = h.deepBlocksAndChrome(theme, dark)
+			case "headless-toolbar":
+				themeCaptures = h.deepHeadlessToolbar(theme, dark)
+			case "headless-accordion":
+				themeCaptures = h.deepHeadlessAccordion(theme, dark)
+			case "headless-collapsible":
+				themeCaptures = h.deepHeadlessCollapsible(theme, dark)
+			case "headless-navigation-menu":
+				themeCaptures = h.deepHeadlessNavigationMenu(theme, dark)
+			case "headless-dialog":
+				themeCaptures = h.deepHeadlessDialog(theme, dark)
+			case "headless-alert-dialog":
+				themeCaptures = h.deepHeadlessAlertDialog(theme, dark)
+			case "headless-drawer":
+				themeCaptures = h.deepHeadlessDrawer(theme, dark)
 			}
 			for _, c := range themeCaptures {
 				captures = append(captures, c)
@@ -14347,6 +14394,70 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 				{"default", "neutral"}, {"default", "no-delta"},
 				{"default", "no-caption"},
 			},
+			// Wave 14 Headless B1. Reference toolbar hover/pressed/disabled and
+			// hover-vs-pressed checks are byte-identical to their bases, and
+			// alert-dialog backdrop-stays equals open, so those frames stay in
+			// baseline compare without a distinctness gate.
+			"headless-toolbar": {
+				{"default", "focus-visible"}, {"default", "toggle-italic"},
+				{"default", "toggle-bold-off"}, {"default", "cleared"},
+				{"default", "keyboard-right"}, {"default", "keyboard-space"},
+				{"toggle-italic", "cleared"},
+			},
+			"headless-accordion": {
+				{"default", "hover-returns"}, {"default", "pressed-refunds"},
+				{"default", "focus-visible"}, {"default", "keyboard-down"},
+				{"default", "keyboard-end"}, {"default", "open-returns"},
+				{"default", "all-closed"}, {"default", "keyboard-enter"},
+				{"focus-visible", "keyboard-down"}, {"keyboard-down", "keyboard-end"},
+				{"all-closed", "open-returns"}, {"all-closed", "keyboard-enter"},
+			},
+			"headless-collapsible": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"},
+				{"default", "focus-visible"}, {"default", "collapsed"},
+				{"default", "restored"}, {"default", "keyboard-space"},
+				{"default", "keyboard-enter"}, {"collapsed", "keyboard-space"},
+				{"collapsed", "restored"},
+			},
+			"headless-navigation-menu": {
+				{"default", "hover-mail"}, {"default", "pressed-mail"},
+				{"default", "focus-visible"}, {"default", "keyboard-right"},
+				{"default", "open-mail"}, {"open-mail", "open-mail-hover-sent"},
+				{"open-mail", "open-mail-keyboard-down"},
+				{"default", "open-mail-selected-sent"}, {"default", "open-people"},
+				{"open-mail", "open-people"}, {"open-people", "open-mail-hover-people"},
+				{"default", "open-mail-escape"}, {"hover-mail", "pressed-mail"},
+			},
+			"headless-dialog": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"},
+				{"default", "focus-visible"}, {"default", "open"},
+				{"open", "open-hover-cancel"}, {"open", "open-pressed-cancel"},
+				{"open", "open-hover-save"}, {"open", "open-pressed-save"},
+				{"open", "open-save-disabled"}, {"open", "open-draft-edited"},
+				{"open", "open-tab-next"}, {"default", "saved"},
+				{"default", "cancelled"}, {"default", "escape-closed"},
+				{"default", "backdrop-closed"}, {"hover-trigger", "pressed-trigger"},
+				{"saved", "cancelled"},
+			},
+			"headless-alert-dialog": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"},
+				{"default", "focus-visible"}, {"default", "open"},
+				{"open", "open-hover-cancel"}, {"open", "open-pressed-cancel"},
+				{"open", "open-hover-archive"}, {"open", "open-pressed-archive"},
+				{"default", "open-escape-closed"}, {"default", "cancelled"},
+				{"default", "archived"}, {"default", "restored"},
+				{"hover-trigger", "pressed-trigger"}, {"archived", "restored"},
+			},
+			"headless-drawer": {
+				{"default", "hover-trigger"}, {"default", "pressed-trigger"},
+				{"default", "focus-visible"}, {"default", "open"},
+				{"open", "open-unchecked-replies"}, {"open", "open-unchecked-mentions"},
+				{"open", "open-hover-done"}, {"open", "open-pressed-done"},
+				{"default", "open-done-closed"}, {"default", "open-escape-closed"},
+				{"default", "open-backdrop-closed"},
+				{"hover-trigger", "pressed-trigger"},
+				{"open-unchecked-replies", "open-unchecked-mentions"},
+			},
 		}
 		motions := map[string][]struct {
 			prefix            string
@@ -14483,6 +14594,18 @@ func TestVisualAcceptanceDeep(t *testing.T) {
 			// close asserts the settled end frame while open asserts its motion.
 			"flyout":              {{prefix: "open", animate: true}, {prefix: "close", animate: false}},
 			"theme-and-utilities": {{prefix: "accent", animate: true}, {prefix: "switch", animate: true}},
+			// Wave 14 Headless B1. Scoped from the reference captures: toolbar
+			// toggle/hover, navigation-menu popup open/close, accordion collapse
+			// and collapsible collapse settle before the next sampled tick in the
+			// reference, so their gates check trigger->end and settled end only;
+			// all end frames report Animating=false (no continuous loops).
+			"headless-toolbar":         {{prefix: "toggle", animate: false}, {prefix: "hover", animate: false}},
+			"headless-accordion":       {{prefix: "expand", animate: true}, {prefix: "collapse", animate: false}},
+			"headless-collapsible":     {{prefix: "collapse", animate: false}, {prefix: "expand", animate: true}},
+			"headless-navigation-menu": {{prefix: "open", animate: false}, {prefix: "close", animate: false}},
+			"headless-dialog":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
+			"headless-alert-dialog":    {{prefix: "open", animate: true}, {prefix: "close", animate: true}, {prefix: "archive", animate: true}, {prefix: "restore", animate: true}},
+			"headless-drawer":          {{prefix: "open", animate: true}, {prefix: "close", animate: true}},
 		}
 		loops := map[string][]string{
 			"status-dot":                  {"pulse", "breathe"},
