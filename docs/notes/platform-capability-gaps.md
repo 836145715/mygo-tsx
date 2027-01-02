@@ -23,6 +23,7 @@
 | `reduce-motion` | ✅ | `ThemeProvider motion/reduceMotion` + `host.window.preferences().reduceMotion`；数值循环默认静止，`nonMotion:true` 保持透明度/颜色类循环；`Tester.SetReduceMotion` | 具体组件静态回退由组件层消费 |
 | 确定性测试时钟 | ✅ | `Tester.Advance/Now/Animating/SetReduceMotion`；`advanceToElapsed` 精确对齐；`TestKeyframe*` / `TestPortal*` | `Tester.Frame` 末尾推进 16ms refresh（测试 helper 已处理） |
 | 循环生命周期清理 | ✅ | `ui.Keyframes` 随视图 owner 清理；卸载 `Show` 后 `Tester.Animating()` 归零；`keyframes` 指纹变化触发重建 | — |
+| Paint-time live pose/opacity（`liveOpacity`/`livePose`） | ✅ item 222 | 通用 reactive props：`liveOpacity={({from?,to,duration?,easing?,spring?,delay?,nonMotion?,jump?,restart?})}`、`livePose={({from?,to?,x/y/scale/rotate, timing, jump?, restart?})}` → adapter 每元素 `ui.NewAnimated` + `ui.LiveOpacity` / `ui.LivePose(ui.AnimatedPose)`；挂载从 `from` 播放到 `to`，更新目标/时序原地 retarget，`restart` 变化原地 `Jump(from)` 后重播，`jump:true` 立即设为目标；`reduceMotion` 默认立即落到目标（MyGo Animated），`nonMotion:true` 可保留透明度动效；`LivePose` 走 `flagPosed` 非 pin 的灰度 AA 字形绘制路径；节点卸载/清理停止 native frame loop，无 JS 回调/计时器；测试见 `adapter/mygo/live_motion_parse_test.go`、`live_motion_adapter_test.go`（值/目标重启/jump/reduce motion/cleanup/灰度字形对照）、`live_motion_runtime_test.go`（TSX 响应式 replay/原地复用/reduce motion/卸载）、`packages/core/test/core.test.mjs` | — |
 | 内容过渡（morph/numeric/fade） | ✅ 第二批 | `contentTransition` common prop：`true` 或 `{numeric?, morph?, animation?}` → `Element.ContentTransition`；用于 Text/RichText/Icon/Image；`TestCapabilityEventsAndContentTransition` 验证 numeric/morph 启动与 settle | `matchId` 可与 morph 配合（MyGo Transition.Match） |
 | stagger/分段辅助 | 🟡 | 用 `animate.delay` 或 `keyframes.delay` + `For` 索引实现；`UIArcTextReveal` 已验证 | 非阻塞，可选语法糖 |
 
@@ -285,6 +286,28 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 
 - 全部为纯函数（无帧循环/bridge），与 ScrollView 原生指标组合使用；`measureText` 可提供文本行高以估算变高行。
 
+### 2.9 Paint-time live pose/opacity
+
+```tsx
+const replay = signal(0);
+<Text
+  liveOpacity={() => ({
+    from: 0, to: 1, duration: 240, easing: [0.16, 1, 0.3, 1],
+    delay: idx * 40, restart: replay.get(),
+  })}
+  livePose={() => ({
+    from: { y: 8 }, to: { y: 0 }, spring: "smooth",
+    delay: idx * 40, restart: replay.get(),
+  })}
+>
+  Reveal word
+</Text>
+```
+
+- 两个 common props 映射原生 paint-time `ui.NewAnimated` + `ui.LiveOpacity` / `ui.LivePose(ui.AnimatedPose)`（不改样式/布局，不执行绑定）：挂载从 `from` 播放到 `to`；无 `from` 时 opacity 默认 1、pose 默认恒等（x=0,y=0,scale=1,rotate=0）；`to`/时序变化时从当前值 retarget；`restart` 标量变化时原地 `Jump(from)` 后重播（元素复用，不重建）；`jump: true` 直接设到目标值（无帧）。
+- 时序字段与 `animate` 一致：`duration`+`easing` 或 `spring`（preset/对象）、`delay`、`nonMotion`；默认无缝使用 MyGo Smooth spring。降级动效时默认立即落到目标（含重启/挂载），显式 `nonMotion: true` 保留透明度动画。
+- `livePose` 设置 MyGo `flagPosed`，移动中的文本使用非 pin 灰度 AA 字形（与参考 `ui.LivePose` 一致）；native 帧时钟由 `Tester` 确定性驱动，无 JS `requestAnimationFrame`/定时器；卸载/移除 prop 时重建或由 view owner 清理 `Animated`。
+
 ## 3. 测试与验证结果
 
 - 生成器同步：`stylegen`（122 StyleSpec keys / 113 properties）、`nativegen`（133 props / 53 components / 35 events / 20 ARIA props / 73 roles）、`bridgegen`（44 methods: 38 sync + 6 async）、`build-core`；`check-drift` 11/11。
@@ -295,6 +318,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
   - `native_change_frame_sync_test.go`（item 192/193）：`TestNativeChangeFrameSyncInputTiming`（`Tester.Type` 同帧 `onChange`/受控 value 回写/派生文本/Show/popup/ARIA value/t=0 动效，连续输入与 Backspace 帧内更新）；`TestNativeChangeFrameSyncTagInputOpenAtZero`（真实 `UIArcTagInput` Escape 关闭后 `Tester.Type` 同帧过滤并重开 suggestion popup、聚焦保持与 ARIA value）；`reconciler/events_test.go`：`TestSessionDispatchEventSyncChangeTimeoutBounded`（文本编辑 change 同步投递受 ExecTimeout 约束）；`adapter/mygo/event_delivery_test.go`：`TestNativeChangeFrameSyncTextEditOnly`（仅 Input/OneTimeCodeInput/ComboboxBase 的 change 走 frameSync，Switch/Slider/Split/Select 等保持异步）与 `TestEventFrameSyncDeliveryRouting`；`examples/mygoui-tsx-gallery`：`TestSwitchThumbAnimationAndReducedMotion`、`TestOverlayComponentLabPages/floating-panel`、`TestWave3CFloatingPanelPageParity` 回归通过。
   - `aria_activedescendant_runtime_test.go`（item 189）：`TestActiveDescendantRuntime`（reactive prop 初次挂载/高亮更新/选项卸载清理/目标重挂/目标卸载清理；键盘保持容器真实 focus + 选项不可聚焦 + 高亮选项 Focused + 命令式 setActiveDescendant）；`adapter/mygo/aria_activedescendant_test.go`：`TestAdapterActiveDescendantLifecycle`（队列 flush、reactive setProp、null reset、NodeActionHost action、目标卸载清理与 pending 回收）；`reconciler/actions_test.go` `callSetActiveDescendant` bridge 路由；`packages/core/test/core.test.mjs` deferred prop/action stub。
   - `adapter/mygo/style_effects_test.go`、`adapter/mygo/style_length_zero_test.go`（item 201：零数值长度属性生成与 `minW:0` flex shrink/no-overlap）、`adapter/mygo/style_gradients.go`/`style_keyframes.go`/`style_specs.go`/`capabilities.go`/`measure.go`/`input_selection.go`/`portal.go`；生成表驱动样式/props 用例。
+  - `live_motion_runtime_test.go`（item 222）：`TestLivePaintMotionTSXStartReplayAndCleanup`（挂载动效/重播原地复用/卸载清理）、`TestLivePaintMotionTSXReduceMotion`（降级动效立即静止）；`adapter/mygo/live_motion_parse_test.go` + `live_motion_adapter_test.go`（liveOpacity/livePose 值、retarget、restart、jump、通道变化重建、reduce motion/nonMotion、卸载清理、灰度 AA 字形 path 对照）；`packages/core/test/core.test.mjs`（reactive props 序列化/更新，无样式重建）。
   - `packages/core/test/core.test.mjs`：keyframes shorthand、measureText（缓存/副本/参数）、input selection/editing stub 调用、虚拟化辅助、手势数学、Portal descriptor。
 - 最终门禁：`go run ./cmd/check-drift` 11/11、`go run ./cmd/verify fast` 12/12（含类型检查、drift 自测、core/mygoui tests、vet/gofmt、示例构建、Go 核心包）；未触发 CI。
 

@@ -785,6 +785,50 @@ export type EasingSpec =
   | "bounce"
   | [number, number, number, number];
 
+/** Timing fields shared by declarative paint-time liveOpacity/livePose animations. */
+export interface LiveMotionTimingSpec {
+  /** Curve duration in ms (use this or spring, not both). */
+  duration?: number;
+  easing?: EasingSpec;
+  /** Spring preset or configuration; omitted timing uses the native smooth spring. */
+  spring?: "smooth" | "snappy" | "morph" | "bouncy" | SpringOptionsSpec;
+  /** Hold before animating, in ms. */
+  delay?: number;
+  /** Keep animating under reduced motion (default false settles to the target). */
+  nonMotion?: boolean;
+  /** Set the target immediately without frames (also under reduced motion). */
+  jump?: boolean;
+  /**
+   * Any scalar token. Changing it jumps back to `from` and plays the
+   * animation to `to` again in place; the initial mount plays once as well.
+   */
+  restart?: string | number | boolean | null;
+}
+
+/** Declarative paint-time opacity (MyGo NewAnimated + LiveOpacity). */
+export interface LiveOpacitySpec extends LiveMotionTimingSpec {
+  /** Initial opacity before the first play (default 1). */
+  from?: number;
+  /** Target opacity (0..1); updates animate from the current value. */
+  to: number;
+}
+
+/** Pose channels for livePose (omitted fields default to identity: 0,0,1,0). */
+export interface LivePoseValueSpec {
+  x?: number;
+  y?: number;
+  scale?: number;
+  rotate?: number;
+}
+
+/** Declarative paint-time pose (MyGo NewAnimated + LivePose(AnimatedPose)). */
+export interface LivePoseSpec extends LiveMotionTimingSpec {
+  /** Initial pose channels before the first play (identity when omitted). */
+  from?: LivePoseValueSpec;
+  /** Target pose channels (identity when omitted); updates retarget in place. */
+  to?: LivePoseValueSpec;
+}
+
 /** Native search-match highlighting for an element's texts. */
 export interface HighlightTextSpec {
   /** Case-insensitive terms to mark; empty terms match nothing. */
