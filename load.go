@@ -91,6 +91,11 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 			cur.DispatchWindowState(state)
 		}
 	})
+	adapter.SetOnAfterFrame(func() {
+		if cur := inst.active.Load(); cur != nil {
+			cur.DispatchAfterFrame()
+		}
+	})
 	adapter.SetOnReload(func() {
 		go func() {
 			src, ok := inst.lastSource()

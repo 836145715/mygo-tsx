@@ -80,6 +80,7 @@ func (ins *Instance) newSession(ctx context.Context, mod *runtime.Module, mods [
 		StoreHost:   storeHost,
 		NodeActions: ins.adapter,
 		HostActions: hostActions,
+		FrameHost:   ins.adapter,
 	})
 	if err != nil {
 		return nil, err

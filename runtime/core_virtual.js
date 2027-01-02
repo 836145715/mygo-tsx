@@ -1788,6 +1788,65 @@ function windowSize() {
   return sig;
 }
 
+// packages/core/src/frame.ts
+import {
+  subscribeAfterFrame as bridgeSubscribeAfterFrame,
+  unsubscribeAfterFrame as bridgeUnsubscribeAfterFrame
+} from "__mygo_bridge";
+function afterNextFrame(fn) {
+  if (typeof fn !== "function") return () => {
+  };
+  let active = true;
+  let cbId = 0;
+  let owner = null;
+  let cleanup = null;
+  const detachOwner = () => {
+    if (owner && cleanup) owner.removeDisposable(cleanup);
+    owner = null;
+    cleanup = null;
+  };
+  const cancel = () => {
+    if (!active) return;
+    active = false;
+    detachOwner();
+    if (cbId !== 0) {
+      unregisterCallback(cbId);
+      try {
+        bridgeUnsubscribeAfterFrame(cbId);
+      } catch (err) {
+        reportError(err);
+      }
+    }
+  };
+  cbId = registerCallback(() => {
+    if (!active) return;
+    active = false;
+    detachOwner();
+    unregisterCallback(cbId);
+    try {
+      fn();
+    } catch (err) {
+      reportError(err);
+    }
+  });
+  try {
+    bridgeSubscribeAfterFrame(cbId);
+  } catch (err) {
+    active = false;
+    unregisterCallback(cbId);
+    reportError(err);
+    return () => {
+    };
+  }
+  const current = getCurrentOwner();
+  if (current) {
+    owner = current;
+    cleanup = { dispose: cancel };
+    current.addDisposable(cleanup);
+  }
+  return cancel;
+}
+
 // packages/core/src/host.ts
 import {
   hostCapabilities as bridgeHostCapabilities,
@@ -5878,6 +5937,7 @@ export {
   __mygo_store_apply,
   __mygo_store_reset,
   __mygo_tsx_meta__,
+  afterNextFrame,
   batch,
   buildVirtualOffsets,
   createContext,

@@ -97,6 +97,11 @@
       "description": "Payload delivered to subscribeWindowSize callbacks."
     },
     {
+      "name": "AfterFrameEvent",
+      "ts": "type AfterFrameEvent = Record<string, never>;",
+      "description": "Empty payload delivered to one-shot subscribeAfterFrame callbacks after the next presented frame."
+    },
+    {
       "name": "StoreEntry",
       "ts": "interface StoreEntry {\n    version: number;\n    value: unknown;\n  }",
       "description": "JSON entry persisted for one Instance store key."
@@ -461,6 +466,34 @@
       ],
       "returns": "void",
       "description": "Subscribes a callback id to window content size updates."
+    },
+    {
+      "name": "subscribeAfterFrame",
+      "goHandler": "hostSubscribeAfterFrame",
+      "async": false,
+      "category": "event",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Registers one one-shot callback id to fire after the next presented native frame (frame-synchronous; auto-unsubscribes after firing)."
+    },
+    {
+      "name": "unsubscribeAfterFrame",
+      "goHandler": "hostUnsubscribeAfterFrame",
+      "async": false,
+      "category": "event",
+      "params": [
+        {
+          "name": "cbId",
+          "type": "number"
+        }
+      ],
+      "returns": "void",
+      "description": "Cancels a pending subscribeAfterFrame callback id before the next presented frame."
     },
     {
       "name": "storeSnapshot",
@@ -970,6 +1003,11 @@
     }
   ],
   "events": [
+    {
+      "name": "afterFrame",
+      "via": "subscribeAfterFrame",
+      "payloadType": "AfterFrameEvent"
+    },
     {
       "name": "windowSize",
       "via": "subscribeWindowSize",

@@ -27,6 +27,13 @@ type Applier interface {
 	Cleanup()
 }
 
+// FrameHost asks the UI to present a frame for a pending one-shot
+// afterNextFrame callback. Implementations must be safe from the JS
+// goroutine and schedule UI work asynchronously (never block).
+type FrameHost interface {
+	RequestAfterFrame()
+}
+
 // Options configures a Session.
 type Options struct {
 	Compiler   *runtime.Compiler
@@ -64,6 +71,10 @@ type Options struct {
 	// openURL, file picker/drop, window state/zoom). Optional: nil keeps all
 	// generic host actions disabled with clear capability/error responses.
 	HostActions HostActions
+	// FrameHost asks the UI for a presented frame when a one-shot
+	// afterNextFrame bridge callback is subscribed. Optional: nil still queues
+	// callbacks for hosts that drive DispatchAfterFrame from their frame hook.
+	FrameHost FrameHost
 }
 
 // NodeActionHost receives imperative node commands from the JS bridge. The
@@ -168,6 +179,12 @@ type Session struct {
 	// Active host.onFileDrop bridge subscribers (callback id -> cancel).
 	fileDropMu      sync.Mutex
 	fileDropCancels map[uint32]func()
+
+	// One-shot afterNextFrame callbacks queued from JS and drained on the UI
+	// thread after a presented frame (registration order, auto-unsubscribed).
+	afterFrameMu      sync.Mutex
+	afterFramePending []uint32
+	afterFrameSet     map[uint32]bool
 
 	errMu sync.Mutex
 	err   error

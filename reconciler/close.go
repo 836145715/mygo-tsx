@@ -21,8 +21,10 @@ func (s *Session) Close() error {
 		}
 		return nil
 	}
-	// Cancel native file-drop subscriptions before stopping JS/UI.
+	// Cancel native file-drop subscriptions and pending after-frame callbacks
+	// before stopping JS/UI.
 	s.closeFileDrops()
+	s.clearAfterFrames()
 	// Invalidate logical handles immediately, before stopping JS/UI.
 	s.handleMu.Lock()
 	s.nodeIDs = make(map[uint32]bool)
