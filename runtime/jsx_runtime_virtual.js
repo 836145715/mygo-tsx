@@ -376,6 +376,12 @@ import {
   subscribeWindowSize as bridgeSubscribeWindowSize
 } from "__mygo_bridge";
 
+// packages/core/src/frame.ts
+import {
+  subscribeAfterFrame as bridgeSubscribeAfterFrame,
+  unsubscribeAfterFrame as bridgeUnsubscribeAfterFrame
+} from "__mygo_bridge";
+
 // packages/core/src/host.ts
 import {
   hostCapabilities as bridgeHostCapabilities,

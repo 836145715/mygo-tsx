@@ -66,6 +66,15 @@ export interface WindowSize {
 /** Reactive size of the hosting MyGo window content in DIPs (ui.Context.Size). */
 export function windowSize(): Signal<WindowSize>;
 
+/**
+ * Run `fn` once after the next presented native frame (MyGo `ui.AfterFrame`,
+ * after layout/present). The callback runs frame-synchronously so signal
+ * updates and their UI ops commit before the following frame's motion tick and
+ * layout. Returns a cancel function; inside a component/effect owner the
+ * callback is also cancelled when that owner is disposed.
+ */
+export function afterNextFrame(fn: () => void): () => void;
+
 // ---------------------------------------------------------------------------
 // Generic host actions (clipboard, URL, file picker/drop, window state).
 // Capabilities are opt-in per host via EngineOptions.EnableHostActions; when

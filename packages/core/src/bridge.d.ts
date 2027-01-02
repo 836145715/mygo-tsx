@@ -136,6 +136,9 @@ declare module "__mygo_bridge" {
     height: number;
   }
 
+  /** Empty payload delivered to one-shot subscribeAfterFrame callbacks after the next presented frame. */
+  type AfterFrameEvent = Record<string, never>;
+
   /** JSON entry persisted for one Instance store key. */
   interface StoreEntry {
     version: number;
@@ -346,6 +349,12 @@ declare module "__mygo_bridge" {
 
   /** Subscribes a callback id to window content size updates. */
   export function subscribeWindowSize(cbId: number): void;
+
+  /** Registers one one-shot callback id to fire after the next presented native frame (frame-synchronous; auto-unsubscribes after firing). */
+  export function subscribeAfterFrame(cbId: number): void;
+
+  /** Cancels a pending subscribeAfterFrame callback id before the next presented frame. */
+  export function unsubscribeAfterFrame(cbId: number): void;
 
   /** Returns the Instance store snapshot JSON object map key -> `{version, value}`. */
   export function storeSnapshot(): string;
