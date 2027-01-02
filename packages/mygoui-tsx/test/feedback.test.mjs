@@ -5,7 +5,7 @@ import {
   __dispatchEvent,
   __flushForTests,
 } from "@mygo-tsx/core";
-import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
+import { ops, errors, __resetBridge, afterFrameSubscriptions } from "../../core/test/bridge-stub.mjs";
 import {
   UIArcAlert,
   UIArcAnimatedCounter,
@@ -86,10 +86,40 @@ function clickButton(label) {
     { id: "b", title: "Beta", description: "Second toast", tone: "info" },
   ]);
   __mountComponent(() => UIArcToastStack({ items }));
-  assert.ok(created("ButtonBase", (o) => o.props.label === "Dismiss Alpha"));
-  clickButton("Dismiss Alpha");
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Dismiss"));
+  clickButton("Dismiss");
   assert.equal(items.get().length, 1);
   assert.equal(items.get()[0].id, "b");
+
+  reset();
+  let acted = 0;
+  const actionItems = signal([
+    { id: "undo", title: "Archived 3 branches", action: "Undo", onAction: () => acted++ },
+  ]);
+  __mountComponent(() => UIArcToastStack({ items: actionItems }));
+  assert.ok(created("ButtonBase", (o) => o.props.label === "Undo"));
+  clickButton("Undo");
+  assert.equal(acted, 1);
+  assert.equal(actionItems.get().length, 0);
+
+  // Incremental arrival stages depths for one after-frame reindex, one-shot.
+  reset();
+  const deck = signal([
+    { id: "a", title: "Alpha" },
+    { id: "b", title: "Beta" },
+    { id: "c", title: "Gamma" },
+  ]);
+  __mountComponent(() => UIArcToastStack({ items: deck }));
+  assert.equal(afterFrameSubscriptions.length, 0, "initial mount reindexes immediately");
+  deck.set(deck.get().concat([{ id: "d", title: "Delta" }]));
+  __flushForTests();
+  assert.equal(afterFrameSubscriptions.length, 1, "incremental toast arrival schedules one after-frame reindex");
+  const reindexCb = afterFrameSubscriptions[0];
+  ops.length = 0;
+  __dispatchEvent(reindexCb, "{}");
+  __flushForTests();
+  assert.ok(ops.length > 0, "after-frame callback commits staged depth styles");
+  assert.equal(afterFrameSubscriptions.length, 1, "after-frame reindex is one-shot");
 
   reset();
   let dismissed = "";

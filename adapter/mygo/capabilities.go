@@ -357,7 +357,7 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 			}
 		}
 		return true, nil
-	case "keepFocus", "tabStop", "busy", "passThrough":
+	case "keepFocus", "tabStop", "busy", "passThrough", "ignoreInput":
 		b, ok := value.(bool)
 		if !ok {
 			return true, fail(fmt.Sprintf("expected boolean, got %T", value))
@@ -376,6 +376,8 @@ func (a *Adapter) applyCommonCapabilityProp(rec *NodeRecord, key string, value a
 				rec.element = rec.element.Busy(b)
 			case "passThrough":
 				rec.element = rec.element.PassThrough(b)
+			case "ignoreInput":
+				rec.element = rec.element.IgnoreInput(b)
 			}
 		}
 		return true, nil
@@ -417,6 +419,9 @@ func (a *Adapter) applyCommonCapabilities(rec *NodeRecord, el ui.Element) ui.Ele
 	}
 	if raw, ok := rec.props["passThrough"]; ok {
 		el = el.PassThrough(propBoolAny(raw))
+	}
+	if raw, ok := rec.props["ignoreInput"]; ok {
+		el = el.IgnoreInput(propBoolAny(raw))
 	}
 	if raw, ok := rec.props["draggable"]; ok {
 		if cfg, err := parseDraggableSpec(raw); err == nil && cfg != nil {

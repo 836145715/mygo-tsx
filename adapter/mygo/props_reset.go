@@ -84,7 +84,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.built && rec.element.Valid() {
 			rec.element = rec.element.ScrollSnap(0)
 		}
-	case "contentTransition", "keepFocus", "tabStop", "busy", "passThrough", "highlightText":
+	case "contentTransition", "keepFocus", "tabStop", "busy", "passThrough", "ignoreInput", "highlightText":
 		if rec.highlightTerms != nil {
 			rec.highlightTerms.Set("")
 			rec.highlightCurrent.Set(-1)

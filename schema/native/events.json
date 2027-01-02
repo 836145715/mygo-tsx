@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Single source for native event names, JS handler prop mapping, payload shapes and sync/async/callback consumption between @mygo-tsx/core, adapter/mygo and reconciler/Session. Node events are bindings registered through OpAddEvent (event key is the lowercased on* prop suffix in core host/props.ts); host events are bridge subscription callbacks. frameSync marks discrete pointer/click events delivered synchronously via Session.DispatchEventSync so state updates commit before the next frame (pointer move, scroll and drag stay async). Native text-edit change events (Input/OneTimeCodeInput/ComboboxBase) use the adapter's frame-sync change policy; other control change events stay async.",
+  "description": "Single source for native event names, JS handler prop mapping, payload shapes and sync/async/callback consumption between @mygo-tsx/core, adapter/mygo and reconciler/Session. Node events are bindings registered through OpAddEvent (event key is the lowercased on* prop suffix in core host/props.ts); host events are bridge subscription callbacks. frameSync marks discrete pointer/click events and Shortcut trigger activation delivered synchronously via Session.DispatchEventSync so state updates commit before the next frame (pointer move, scroll and drag stay async). Native text-edit change events (Input/OneTimeCodeInput/ComboboxBase) use the adapter's frame-sync change policy; other control change events stay async.",
   "events": [
     {
       "name": "click",
@@ -362,7 +362,8 @@
       "transport": "addEvent",
       "payloadType": "BaseEvent",
       "consumption": "async",
-      "binding": "Shortcut -> ui.Shortcut callback dispatches trigger",
+      "frameSync": true,
+      "binding": "Shortcut -> ui.Shortcut callback dispatches trigger frame-synchronously",
       "handwritten": "renderer_controls.go buildShortcutNode",
       "inCommonProps": false,
       "ts": "(event: EventPayload) => void",

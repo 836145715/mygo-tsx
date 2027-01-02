@@ -36,6 +36,7 @@ export interface CommonProps extends NativeEventProps, AriaProps {
   tabStop?: Reactive<boolean>;
   busy?: Reactive<boolean>;
   passThrough?: Reactive<boolean>;
+  ignoreInput?: Reactive<boolean>;
   draggable?: boolean | DraggableSpec;
   dragOffset?: Reactive<{x: number; y: number}>;
   highlightText?: HighlightTextSpec | (() => HighlightTextSpec);
