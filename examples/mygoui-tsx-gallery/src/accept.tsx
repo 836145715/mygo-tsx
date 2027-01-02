@@ -2,6 +2,7 @@ import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import { SocialChartsAccept } from "./accept-social-charts";
 import { DesktopShellAccept } from "./accept-desktop-shell";
+import { HeadlessB1Accept } from "./accept-headless-b1";
 import {
   ThemeScope,
   UIArcAccordion,
@@ -223,6 +224,13 @@ const HEIGHTS: Record<string, number> = {
   flyout: 360,
   "theme-and-utilities": 360,
   "blocks-and-chrome": 420,
+  "headless-toolbar": 160,
+  "headless-accordion": 300,
+  "headless-collapsible": 200,
+  "headless-navigation-menu": 320,
+  "headless-dialog": 280,
+  "headless-alert-dialog": 240,
+  "headless-drawer": 360,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -3465,6 +3473,16 @@ export default function AcceptStage(props: any = {}) {
             "blocks-and-chrome",
           ].includes(component) ? (
           <DesktopShellAccept component={component} dark={dark} pick={pick} />
+        ) : [
+            "headless-toolbar",
+            "headless-accordion",
+            "headless-collapsible",
+            "headless-navigation-menu",
+            "headless-dialog",
+            "headless-alert-dialog",
+            "headless-drawer",
+          ].includes(component) ? (
+          <HeadlessB1Accept component={component} dark={dark} pick={pick} />
         ) : null}
       </Column>
     </ThemeScope>
