@@ -3355,7 +3355,7 @@ export default function AcceptStage(props: any = {}) {
             query={jsonQuery}
           />
         ) : component === "markdown-view" ? (
-          <UIArcSurface padding={20} radius={26} style={{ w: "fill" }}>
+          <UIArcSurface padding={20} radius={26}>
             <UIArcMarkdownView
               source={markdownSource}
               wrapCode={pick !== "long-code-nowrap"}

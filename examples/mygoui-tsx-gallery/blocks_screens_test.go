@@ -240,7 +240,20 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 	if err := tt.Click("Config diff"); err != nil {
 		t.Fatalf("open config diff tab: %v", err)
 	}
-	waitGallery(t, tt, ins, func() bool { return tt.HasText("canary_weight") }, "canary config diff")
+	waitGallery(t, tt, ins, func() bool {
+		// Diff lines are painted natively and exposed through virtual access
+		// entries rather than Text children.
+		oldLine, newLine := false, false
+		for _, a := range tt.AccessAll() {
+			if a.Name == "canary_weight: 5" {
+				oldLine = true
+			}
+			if a.Name == "canary_weight: 25" {
+				newLine = true
+			}
+		}
+		return oldLine && newLine
+	}, "canary config diff")
 	if err := tt.Click("Emit log event"); err != nil {
 		t.Fatalf("emit log event: %v", err)
 	}
@@ -293,7 +306,18 @@ func TestGalleryBlocksAndScreensPages(t *testing.T) {
 		t.Fatalf("select diff view: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasText("--- a/system_prompt.txt") || tt.HasText("You are a concise incident responder")
+		// Prompt diff lines are painted by the native editor and exposed as
+		// virtual access entries rather than Text children.
+		oldLine, newLine := false, false
+		for _, a := range tt.AccessAll() {
+			if a.Name == "You are a concise incident responder. Summarize root cause and mitigation in bullet points." {
+				oldLine = true
+			}
+			if a.Name == "You are a senior reliability engineer. Cite exact latency numbers, identify root cause, and list concrete rollback steps." {
+				newLine = true
+			}
+		}
+		return oldLine && newLine
 	}, "prompt diff view")
 	if err := tt.Click("Run prompt"); err != nil {
 		t.Fatalf("run prompt: %v", err)

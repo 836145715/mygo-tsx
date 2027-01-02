@@ -392,13 +392,20 @@ func (a *Adapter) buildWindowThemeProviderNode(rec *NodeRecord, children func())
 		ctx.SetTheme(t)
 		a.syncWindowChrome(t)
 	}
+	// Apply the current theme on every build (epoch rebuilds reuse the same
+	// theme pointer, so a value-change Watch alone would skip it) and only
+	// let the newest build clear the window theme on cleanup.
+	a.windowThemeSeq++
+	owner := a.windowThemeSeq
+	rec.windowThemeOwner = owner
+	apply(rec.theme().Peek())
 	ui.Watch(rec.theme().Get, func(t, prev *ui.Theme) {
 		if t != prev {
 			apply(t)
 		}
 	})
 	ui.OnCleanup(func() {
-		if !rec.disposed && rec.Gen == a.gen.Load() && ctx != nil {
+		if rec.windowThemeOwner == owner && !rec.disposed && rec.Gen == a.gen.Load() && ctx != nil {
 			ctx.SetTheme(nil)
 		}
 	})

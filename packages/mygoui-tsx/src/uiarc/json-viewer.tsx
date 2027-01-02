@@ -103,10 +103,11 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
   const closedWhileSearching = signal<Set<string>>(new Set<string>());
   const activeMatchIdx = signal(0);
   const selectedPath = signal(rootNode() ? rootNode()!.path : rootName());
+  const focusedRowPath = signal("");
   const scroll = createVirtualScroll({});
   const ROW_HEIGHT = 30;
   const maxHeight = () => (props.maxHeight && props.maxHeight > 0 ? props.maxHeight : 340);
-  const measuredViewport = () => Math.max(1, maxHeight());
+  const measuredViewport = () => Math.max(1, maxHeight() - 12);
   const rowCount = () => visible().rows.length;
   const maxOffset = () => Math.max(0, rowCount() * ROW_HEIGHT - measuredViewport());
   const effectiveOffset = () => Math.min(Math.max(0, scroll.offset()), maxOffset());
@@ -180,6 +181,35 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
     );
   });
 
+  // Keep row descriptors stable across visible-window updates so keyed rows
+  // stay mounted and native pose transitions (chevron rotation) can animate.
+  interface JsonRowView {
+    node: JsonNode;
+    open: Signal<boolean>;
+  }
+  const rowViews = new Map<string, JsonRowView>();
+  const stableWindowRows = (): JsonRowView[] => {
+    const raw = visibleWindow().rows;
+    const seen = new Set<string>();
+    const out: JsonRowView[] = [];
+    for (const r of raw) {
+      const path = r.node.path;
+      seen.add(path);
+      let view = rowViews.get(path);
+      if (!view || view.node !== r.node) {
+        view = { node: r.node, open: signal(r.open) };
+        rowViews.set(path, view);
+      } else if (view.open.get() !== r.open) {
+        view.open.set(r.open);
+      }
+      out.push(view);
+    }
+    for (const key of Array.from(rowViews.keys())) {
+      if (!seen.has(key)) rowViews.delete(key);
+    }
+    return out;
+  };
+
   const selectedNode = () => findJsonNode(rootNode(), selectedPath.get()) || rootNode();
 
   const togglePath = (node: JsonNode) => {
@@ -222,8 +252,13 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
     const rows = visible().rows;
     const idx = rows.findIndex((r) => r.node.path === node.path);
     if (idx >= 0) {
-      const target = Math.max(0, idx * ROW_HEIGHT - (measuredViewport() - ROW_HEIGHT) / 2);
-      scroll.setOffset(target, { animated: true });
+      // Reference List.ScrollTo(row, Center) centers the row and clamps to the
+      // end of the scrollable range without a glide.
+      const target = Math.min(
+        maxOffset(),
+        Math.max(0, idx * ROW_HEIGHT - (measuredViewport() - ROW_HEIGHT) / 2)
+      );
+      scroll.setOffset(target);
     }
   };
 
@@ -296,18 +331,23 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
     };
   };
 
-  const rowBody = (node: JsonNode, open: boolean) => {
+  const rowBody = (node: JsonNode, open: Signal<boolean>) => {
     const branch = node.kind === "object" || node.kind === "array";
     const query = search().needle ? queryRead() : "";
     return (
       <Row
         key={node.path}
-        role="treeitem"
+        role="listitem"
         group
-        accessExpanded={branch ? open : undefined}
-        accessSelected={() => selectedPath.get() === node.path}
+        tabStop={false}
+        keepFocus
         style={rowStyle}
         onClick={() => togglePath(node)}
+        onFocusChange={(e) => {
+          if (e.value) focusedRowPath.set(node.path);
+          else if (focusedRowPath.get() === node.path) focusedRowPath.set("");
+        }}
+        onKeyDown={(e) => (focusedRowPath.get() === node.path ? onKeyDown(e) : undefined)}
       >
         <Show when={() => node.level > 0}>
           <Box style={{ w: node.level * 16, shrink: 0 }} />
@@ -319,7 +359,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
             style={(): StyleSpec => ({
               fg: t().textMuted,
               shrink: 0,
-              rotate: open ? 90 : 0,
+              rotate: open.get() ? 90 : 0,
               animate: viewerSnappyMotion(reduce()),
             })}
           />
@@ -358,6 +398,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
             fg: t().textMuted,
             fontFamily: "monospace",
             fontSize: 13,
+            ml: -4,
             noWrap: true,
             shrink: 0,
           })}
@@ -507,12 +548,8 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
       </Show>
       <ScrollView
         {...scroll.scrollProps()}
+        role="list"
         label="JSON tree"
-        focusable
-        onKeyDown={onKeyDown}
-        keepScrollbars
-        scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
-        fadeEdges={{ edges: "vertical", size: 18 }}
         style={(): StyleSpec => ({
           w: "fill",
           minW: 0,
@@ -523,13 +560,13 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
           overflow: "scroll",
         })}
       >
-        <Column role="tree" label="JSON tree" style={{ w: "fill", minW: 0, gap: 0 }}>
+        <Column style={{ w: "fill", minW: 0, gap: 0 }}>
           <Box style={() => ({ w: "fill", h: topHeight(), shrink: 0 })} />
           <For
-            each={() => visibleWindow().rows}
-            key={(row: { node: JsonNode; open: boolean }) => row.node.path + ":" + (row.open ? "1" : "0")}
+            each={stableWindowRows}
+            key={(row: JsonRowView) => row.node.path}
           >
-            {(row: { node: JsonNode; open: boolean }) => rowBody(row.node, row.open)}
+            {(row: JsonRowView) => rowBody(row.node, row.open)}
           </For>
           <Box style={() => ({ w: "fill", h: bottomHeight(), shrink: 0 })} />
         </Column>
@@ -581,7 +618,7 @@ export function UIArcJsonViewer(props: UIArcJsonViewerProps = {}): unknown {
   );
 
   return (
-    <Column style={{ w: "fill", minW: 0, gap: 0 }} hidden={props.hidden} key={props.key}>
+    <Column style={{ w: "fill", minW: 0, gap: 0, align: "start" }} hidden={props.hidden} key={props.key}>
       <Show
         when={() => doc().ok}
         fallback={

@@ -156,6 +156,11 @@ type NodeRecord struct {
 	// unmount and relation-queue flushes can clear or apply it.
 	activeDescendantID uint32
 
+	// windowThemeOwner identifies the active build of a window-level
+	// ThemeProvider so a superseded element's cleanup does not clear the
+	// theme installed by its replacement after a root rebuild.
+	windowThemeOwner uint64
+
 	// Overlay runtime state (UI thread only): trigger click toggling,
 	// pending anchor rebuild signal, nested child overlays and hover timers.
 	overlayToggleID   uint32

@@ -53,6 +53,7 @@ export interface InlineSegment {
   italic: boolean;
   code: boolean;
   link?: string;
+  auto?: boolean;
   strike?: boolean;
   mark?: boolean;
   underline?: boolean;
@@ -63,6 +64,7 @@ interface InlineStyle {
   italic: boolean;
   code: boolean;
   link?: string;
+  auto?: boolean;
   strike?: boolean;
   mark?: boolean;
   underline?: boolean;
@@ -545,6 +547,7 @@ function pushSegment(out: InlineSegment[], text: string, style: InlineStyle): vo
     last.italic === style.italic &&
     last.code === style.code &&
     last.link === style.link &&
+    Boolean(last.auto) === Boolean(style.auto) &&
     Boolean(last.strike) === Boolean(style.strike) &&
     Boolean(last.mark) === Boolean(style.mark) &&
     Boolean(last.underline) === Boolean(style.underline)
@@ -558,6 +561,7 @@ function pushSegment(out: InlineSegment[], text: string, style: InlineStyle): vo
     italic: style.italic,
     code: style.code,
     link: style.link,
+    auto: style.auto,
     strike: style.strike,
     mark: style.mark,
     underline: style.underline,
@@ -859,7 +863,7 @@ function parseInlineRange(text: string, style: InlineStyle, out: InlineSegment[]
       const auto = /^<((?:https?|mailto):[^>\s]+|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>/i.exec(text.slice(i));
       if (auto) {
         flush();
-        pushSegment(out, auto[1], { ...style, link: auto[1] });
+        pushSegment(out, auto[1], { ...style, link: auto[1], auto: true });
         i += auto[0].length;
         continue;
       }
@@ -966,26 +970,18 @@ function parseInlineRange(text: string, style: InlineStyle, out: InlineSegment[]
         }
       }
     }
-    if (text.startsWith("==", i)) {
-      const next = text[i + 2] || "";
-      if (next !== "" && next !== " " && next !== "\t") {
-        const close = findDelimiterClose(text, i + 2, "==", true);
-        if (close) {
+    if (ch === "h" && (text.startsWith("http://", i) || text.startsWith("https://", i))) {
+      const prev = i > 0 ? text[i - 1] : "";
+      if (!prev || /[\s([{<>"']/.test(prev)) {
+        let j = i;
+        while (j < text.length && !/[\s<>]/.test(text[j])) j++;
+        let url = text.slice(i, j);
+        // GFM autolink literals drop trailing sentence punctuation.
+        url = url.replace(/[?!.,:*_~]+$/, "");
+        if (url.length > 0 && !/[\s<>"']/.test(url[url.length - 1])) {
           flush();
-          parseInlineRange(text.slice(i + 2, close.index), { ...style, mark: true }, out);
-          i = close.index + close.length;
-          continue;
-        }
-      }
-    }
-    if (text.startsWith("++", i)) {
-      const next = text[i + 2] || "";
-      if (next !== "" && next !== " " && next !== "\t") {
-        const close = findDelimiterClose(text, i + 2, "++", true);
-        if (close) {
-          flush();
-          parseInlineRange(text.slice(i + 2, close.index), { ...style, underline: true }, out);
-          i = close.index + close.length;
+          pushSegment(out, url, { ...style, link: url, auto: true });
+          i += url.length;
           continue;
         }
       }

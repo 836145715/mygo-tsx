@@ -274,16 +274,40 @@ function clickButton(label) {
     filename: "x.ts",
   }));
   assert.ok(created("Text", (o) => o.props.text === "x.ts"));
-  const diffRun = (text) =>
+  // Reference diff lines are painted natively by Canvas glyph runs and
+  // exposed to assistive tech through virtual access entries.
+  const diffGlyph = (text) =>
     ops.some((o) => {
-      if (o.op !== "createNode" || o.type !== "RichText") return false;
-      const raw = o.props.runs;
-      const runs = typeof raw === "function" ? raw() : raw;
-      return Array.isArray(runs) && runs.some((run) => run.text === text);
+      if (o.op !== "createNode" || o.type !== "Canvas") return false;
+      const raw = o.props.commands;
+      const cmds = typeof raw === "function" ? raw() : raw;
+      if (!Array.isArray(cmds)) return false;
+      return cmds.some(
+        (cmd) =>
+          cmd[0] === "glyphline" &&
+          Array.isArray(cmd[6]) &&
+          cmd[6].some((run) => run[0] === text)
+      );
     });
-  assert.ok(diffRun("new"));
-  assert.ok(diffRun("old"));
-  assert.ok(diffRun("more"));
+  const diffAccess = (role, name, desc) =>
+    ops.some((o) => {
+      if (o.op !== "createNode" || o.type !== "Canvas") return false;
+      const raw = o.props.commands;
+      const cmds = typeof raw === "function" ? raw() : raw;
+      if (!Array.isArray(cmds)) return false;
+      return cmds.some(
+        (cmd) =>
+          cmd[0] === "access" &&
+          Array.isArray(cmd[1]) &&
+          cmd[1].some((entry) => entry[0] === role && entry[1] === name && entry[2] === desc)
+      );
+    });
+  assert.ok(diffGlyph("new"));
+  assert.ok(diffGlyph("old"));
+  assert.ok(diffGlyph("more"));
+  assert.ok(diffAccess("insertion", "new", "Line 1"));
+  assert.ok(diffAccess("deletion", "old", "Line 1"));
+  assert.ok(diffAccess("insertion", "more", "Line 2"));
 
   reset();
   __mountComponent(() => UIArcMarkdownView({

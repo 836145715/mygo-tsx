@@ -69,7 +69,7 @@ class JsonParser {
 
   private parseValue(): ParsedValue {
     this.skipWs();
-    if (this.i >= this.src.length) throw new JsonParseError("unexpected end of JSON input");
+    if (this.i >= this.src.length) throw new JsonParseError("unexpected EOF");
     const c = this.src[this.i];
     if (c === "{") return this.parseObject();
     if (c === "[") return this.parseArray();
@@ -129,7 +129,7 @@ class JsonParser {
       if (c.charCodeAt(0) < 0x20) throw new JsonParseError("invalid control character in string");
       this.i++;
     }
-    throw new JsonParseError("unexpected end of JSON input");
+    throw new JsonParseError("unexpected EOF");
   }
 
   private parseNumber(): ParsedValue {
@@ -161,7 +161,7 @@ class JsonParser {
         this.i++;
         return { kind: "array", items };
       }
-      throw new JsonParseError("unexpected end of JSON array");
+      throw new JsonParseError("unexpected EOF");
     }
   }
 
@@ -195,7 +195,7 @@ class JsonParser {
           .map(([key, value]) => ({ key, value }));
         return { kind: "object", entries };
       }
-      throw new JsonParseError("unexpected end of JSON object");
+      throw new JsonParseError("unexpected EOF");
     }
   }
 }

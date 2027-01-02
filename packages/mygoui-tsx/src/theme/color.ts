@@ -1,9 +1,7 @@
 // mygoui theme color math (sRGB <-> Oklab/Oklch, CSS color-mix semantics).
-
-// ---------------------------------------------------------------------------
-// Color math (sRGB <-> Oklab/Oklch, matching CSS color-mix(in oklab) and
-// style.Oklch in MyGo). Colors are carried as #rrggbb / #rrggbbaa strings
-// because hex with alpha is already supported by the mygo-tsx style core.
+// Matches MyGo's style.Oklch / Color.MixOklab, including Display P3 gamut
+// mapping and wide-gamut extended components, so tokens and syntax colors
+// match the native renderer byte for byte.
 
 // Optional resolver for theme token names (for example "surface" or the
 // light/dark pair wire format "ld:#light:#dark") passed into the color math
@@ -102,24 +100,165 @@ function oklabToLinear(L: number, a: number, b: number): [number, number, number
   ];
 }
 
-/** CSS oklch(l c h) with optional alpha. */
+const GAMUT_JND = 0.02;
+const GAMUT_EPSILON = 0.0001;
+const GAMUT_IN = 0.00001;
+
+function srgbLinearToP3(r: number, g: number, b: number): [number, number, number] {
+  return [
+    0.8224621 * r + 0.177538 * g,
+    0.0331941 * r + 0.9668058 * g,
+    0.0170827 * r + 0.0723974 * g + 0.9105199 * b,
+  ];
+}
+
+function p3LinearToSrgb(r: number, g: number, b: number): [number, number, number] {
+  return [
+    1.2249401 * r - 0.2249404 * g,
+    -0.0420569 * r + 1.0420571 * g,
+    -0.0196376 * r - 0.0786361 * g + 1.0982735 * b,
+  ];
+}
+
+function fromOklch(l: number, c: number, h: number): [number, number, number] {
+  const rad = (h * Math.PI) / 180;
+  return [l, c * Math.cos(rad), c * Math.sin(rad)];
+}
+
+function oklabToOklch(l: number, a: number, b: number): [number, number, number] {
+  let h = (Math.atan2(b, a) * 180) / Math.PI;
+  if (h < 0) h += 360;
+  return [l, Math.hypot(a, b), h];
+}
+
+function gamutWithin(r: number, g: number, b: number): boolean {
+  const within = (v: number) => v >= -GAMUT_IN && v <= 1 + GAMUT_IN;
+  return within(r) && within(g) && within(b);
+}
+
+function gamutClip(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/** CSS Color 4 gamut mapping into sRGB or Display P3 linear RGB. */
+function mapGamut(
+  space: "srgb" | "p3",
+  l: number,
+  c: number,
+  h: number
+): [number, number, number] {
+  if (l >= 1) return [1, 1, 1];
+  if (!(l > 0)) return [0, 0, 0];
+  if (!(c > 0)) c = 0;
+  if (c > 1) c = 1;
+  if (!Number.isFinite(h)) h = 0;
+  const [, oa, ob] = fromOklch(l, c, h);
+  const toSpace = (L: number, A: number, B: number): [number, number, number] => {
+    const [r, g, b] = oklabToLinear(L, A, B);
+    return space === "p3" ? srgbLinearToP3(r, g, b) : [r, g, b];
+  };
+  const fromSpace = (r: number, g: number, b: number): [number, number, number] => {
+    if (space === "p3") [r, g, b] = p3LinearToSrgb(r, g, b);
+    return linearToOklab(r, g, b);
+  };
+  let [r, g, b] = toSpace(l, oa, ob);
+  if (gamutWithin(r, g, b)) return [gamutClip(r), gamutClip(g), gamutClip(b)];
+  const clipped = (A: number, B: number): [number, number, number, number] => {
+    let [cr, cg, cb] = toSpace(l, A, B);
+    cr = gamutClip(cr);
+    cg = gamutClip(cg);
+    cb = gamutClip(cb);
+    const [cl, ca, cbb] = fromSpace(cr, cg, cb);
+    return [cr, cg, cb, Math.sqrt((cl - l) ** 2 + (ca - A) ** 2 + (cbb - B) ** 2)];
+  };
+  let [cr, cg, cb, e] = clipped(oa, ob);
+  if (e < GAMUT_JND) return [cr, cg, cb];
+  let lo = 0;
+  let hi = c;
+  let loIn = true;
+  while (hi - lo > GAMUT_EPSILON) {
+    const mid = (lo + hi) / 2;
+    const [, a, bb] = fromOklch(l, mid, h);
+    const [mr, mg, mb] = toSpace(l, a, bb);
+    if (loIn && gamutWithin(mr, mg, mb)) {
+      lo = mid;
+      continue;
+    }
+    [cr, cg, cb, e] = clipped(a, bb);
+    if (e < GAMUT_JND) {
+      if (GAMUT_JND - e < GAMUT_EPSILON) return [cr, cg, cb];
+      loIn = false;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return [cr, cg, cb];
+}
+
+function decodeExt(v: number): number {
+  const a = Math.abs(v);
+  if (a <= 0.04045) return v / 12.92;
+  return Math.sign(v) * Math.pow((a + 0.055) / 1.055, 2.4);
+}
+
+function encodeExt(v: number): number {
+  const a = Math.abs(v);
+  if (a <= 0.0031308) return v * 12.92;
+  return Math.sign(v) * (1.055 * Math.pow(a, 1 / 2.4) - 0.055);
+}
+
+// Extended sRGB components for wide-gamut colors keyed by sRGB fallback hex.
+const wideExt = new Map<string, [number, number, number]>();
+
+function rgbKey(r: number, g: number, b: number): string {
+  const h = (v: number) => byte(v).toString(16).padStart(2, "0");
+  return "#" + h(r) + h(g) + h(b);
+}
+
+function extendedOf(c: RGBA): [number, number, number] {
+  const wide = wideExt.get(rgbKey(c.r, c.g, c.b));
+  if (wide) return wide;
+  return [c.r / 255, c.g / 255, c.b / 255];
+}
+
+function fromWideEncoded(er: number, eg: number, eb: number): [number, number, number] {
+  const wide = (v: number): number =>
+    Math.max(-32768, Math.min(32767, Math.round(v * 8192))) / 8192;
+  const rr = wide(er);
+  const gg = wide(eg);
+  const bb = wide(eb);
+  const eps = 1 / 512;
+  const inSrgb = (v: number) => v >= -eps && v <= 1 + eps;
+  if (inSrgb(rr) && inSrgb(gg) && inSrgb(bb)) {
+    const byteOf = (v: number) => Math.floor(Math.max(0, Math.min(v, 1)) * 255 + 0.5);
+    return [byteOf(rr), byteOf(gg), byteOf(bb)];
+  }
+  const [ol, oa, ob] = linearToOklab(decodeExt(rr), decodeExt(gg), decodeExt(bb));
+  const [l2, c2, h2] = oklabToOklch(ol, oa, ob);
+  const [sr, sg, sb] = mapGamut("srgb", l2, c2, h2);
+  const byteOf = (v: number) => Math.floor(encodeExt(v) * 255 + 0.5);
+  const R = byteOf(sr);
+  const G = byteOf(sg);
+  const B = byteOf(sb);
+  wideExt.set(rgbKey(R, G, B), [rr, gg, bb]);
+  return [R, G, B];
+}
+
+/** CSS oklch(l c h) matching MyGo's style.Oklch. */
 export function oklch(l: number, c: number, hDeg: number, alpha = 1): string {
-  const rad = (hDeg * Math.PI) / 180;
-  const a = Math.max(0, c) * Math.cos(rad);
-  const b = Math.max(0, c) * Math.sin(rad);
-  const [lr, lg, lb] = oklabToLinear(l, a, b);
-  return formatColor({
-    r: linearToSrgb(lr),
-    g: linearToSrgb(lg),
-    b: linearToSrgb(lb),
-    a: clamp01(alpha),
-  });
+  let [lr, lg, lb] = mapGamut("p3", l, c, hDeg);
+  [lr, lg, lb] = p3LinearToSrgb(lr, lg, lb);
+  const [r, g, b] = fromWideEncoded(encodeExt(lr), encodeExt(lg), encodeExt(lb));
+  return formatColor({ r, g, b, a: clamp01(alpha) });
 }
 
 /** Multiply a color's alpha by `alpha` (CSS /a). */
 export function alpha(color: string, amount: number): string {
   const c = parseColor(color);
+  const ext = wideExt.get(rgbKey(c.r, c.g, c.b));
   c.a = clamp01(c.a * amount);
+  if (ext) wideExt.set(rgbKey(c.r, c.g, c.b), ext);
   return formatColor(c);
 }
 
@@ -129,25 +268,29 @@ function mixPremultiplied(a: RGBA, b: RGBA, t: number, lab: boolean): string {
   const ba = b.a;
   const outA = aa + (ba - aa) * t;
   if (outA <= 0) return "#00000000";
-  // premultiplied weighting
   const w = (t * ba) / outA;
   const wa = 1 - w;
-  let r: number, g: number, bblue: number;
+  let ee: [number, number, number];
   if (lab) {
-    const la = linearToOklab(srgbToLinear(a.r), srgbToLinear(a.g), srgbToLinear(a.b));
-    const lb = linearToOklab(srgbToLinear(b.r), srgbToLinear(b.g), srgbToLinear(b.b));
+    const ea = extendedOf(a);
+    const eb = extendedOf(b);
+    const la = linearToOklab(decodeExt(ea[0]), decodeExt(ea[1]), decodeExt(ea[2]));
+    const lb = linearToOklab(decodeExt(eb[0]), decodeExt(eb[1]), decodeExt(eb[2]));
     const L = la[0] * wa + lb[0] * w;
     const A = la[1] * wa + lb[1] * w;
     const B = la[2] * wa + lb[2] * w;
     const [lr, lg, lbl] = oklabToLinear(L, A, B);
-    r = linearToSrgb(lr);
-    g = linearToSrgb(lg);
-    bblue = linearToSrgb(lbl);
+    ee = [encodeExt(lr), encodeExt(lg), encodeExt(lbl)];
   } else {
-    r = a.r * wa + b.r * w;
-    g = a.g * wa + b.g * w;
-    bblue = a.b * wa + b.b * w;
+    const ea = extendedOf(a);
+    const eb = extendedOf(b);
+    ee = [
+      ea[0] * wa + eb[0] * w,
+      ea[1] * wa + eb[1] * w,
+      ea[2] * wa + eb[2] * w,
+    ];
   }
+  const [r, g, bblue] = fromWideEncoded(ee[0], ee[1], ee[2]);
   return formatColor({ r, g, b: bblue, a: outA });
 }
 
@@ -159,6 +302,29 @@ export function mix(colorA: string, colorB: string, t: number): string {
 /** Oklab mix, like MyGo Color.MixOklab(a, t) / CSS color-mix(in oklab). */
 export function mixOklab(colorA: string, colorB: string, t: number): string {
   return mixPremultiplied(parseColor(colorA), parseColor(colorB), t, true);
+}
+
+/** Oklab mix over sRGB fallbacks (reference editor mixLab / non-wide math). */
+export function mixOklabFallback(colorA: string, colorB: string, t: number): string {
+  const a = parseColor(colorA);
+  const b = parseColor(colorB);
+  t = clamp01(t);
+  const outA = a.a + (b.a - a.a) * t;
+  if (outA <= 0) return "#00000000";
+  const w = (t * b.a) / outA;
+  const wa = 1 - w;
+  const la = linearToOklab(srgbToLinear(a.r), srgbToLinear(a.g), srgbToLinear(a.b));
+  const lb = linearToOklab(srgbToLinear(b.r), srgbToLinear(b.g), srgbToLinear(b.b));
+  const L = la[0] * wa + lb[0] * w;
+  const A = la[1] * wa + lb[1] * w;
+  const B = la[2] * wa + lb[2] * w;
+  const [lr, lg, lbl] = oklabToLinear(L, A, B);
+  return formatColor({
+    r: linearToSrgb(lr),
+    g: linearToSrgb(lg),
+    b: linearToSrgb(lbl),
+    a: outA,
+  });
 }
 
 export function isBrightInk(color: string): boolean {

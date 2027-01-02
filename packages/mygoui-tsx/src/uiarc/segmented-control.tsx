@@ -96,7 +96,6 @@ export function UIArcSegmentedControl(
     const trayPad = numberOr(tray.p, 0);
     const padX = numberOr(tray.px, trayPad);
     const padY = numberOr(tray.py, trayPad);
-    const trayBorder = numberOr(tray.borderWidth, 1);
     const gap = numberOr(tray.gap, 0);
     const itemPad = numberOr(item.p, 0);
     const itemPadX = numberOr(item.px, itemPad);
@@ -113,11 +112,13 @@ export function UIArcSegmentedControl(
       });
       return metrics.width + itemPadX * 2 + itemBorder * 2;
     });
-    let left = trayBorder + padX;
+    // Absolute children are positioned from the padding box inside the tray
+    // border, while the measured item bounds include the border offset.
+    let left = padX;
     for (let i = 0; i < idx; i++) left += widths[i] + gap;
     return {
       left,
-      top: trayBorder + padY,
+      top: padY,
       width: widths[idx],
       height: itemHeight,
     };

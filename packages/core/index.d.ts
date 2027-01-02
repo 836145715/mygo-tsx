@@ -1141,6 +1141,8 @@ export interface RichTextRun {
   opacity?: number;
   /** Link target; the run becomes a keyboard-focusable link. */
   link?: string;
+  /** Optional accessible description / hover tip for the link run. */
+  tooltip?: string;
   /** Run click handler; makes the run interactive and keyboard-focusable. */
   onClick?: (event: RichTextRunEvent) => void;
   /** Stable key echoed in run events. */
@@ -1319,6 +1321,26 @@ export interface SvgProps extends CommonProps {
 export type CanvasColor = ColorToken | string;
 
 /** Compact Canvas drawing instruction; all coordinates/sizes are in canvas pixels. */
+/** A run of a direct Canvas glyph line: text, color, weight (default 400), italic. */
+export type CanvasGlyphRun = [
+  text: string,
+  color: CanvasColor,
+  weight?: number,
+  italic?: boolean
+];
+
+/** A virtual accessibility child of a Canvas element (bounds relative to it). */
+export type CanvasAccessNode = [
+  role: string,
+  label: string,
+  description: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  key: number
+];
+
 export type CanvasCommand =
   | ["rect" | "fill", number, number, number, number, CanvasColor, number?]
   | ["line", number, number, number, number, number, CanvasColor]
@@ -1326,6 +1348,8 @@ export type CanvasCommand =
   | ["stroke", string, number, CanvasColor]
   | ["fillPath", string, CanvasColor]
   | ["text", string, number, number, CanvasColor, number?]
+  | ["glyphline", number, number, string, number, CanvasColor, CanvasGlyphRun[]]
+  | ["access", CanvasAccessNode[]]
   | ["clip", number, number, number, number, number, CanvasCommand[]];
 
 /**
