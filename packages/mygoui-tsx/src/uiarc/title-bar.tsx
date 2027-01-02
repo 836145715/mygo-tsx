@@ -3,8 +3,9 @@ import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale, alpha } from "../theme";
-import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcControlMotion, uiarcInputMotion } from "./controls-helpers";
+import { UIARC_ICONS, UIArcIcon } from "./icons";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcTitleBarProps {
   label?: Reactive<string>;
@@ -69,6 +70,8 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
   const style = mergeStyle(
     (): StyleSpec => {
       const tk = t();
+      // Reference TitleBar base face: horizontal center row, min-height
+      // only, 16 DIP horizontal inset, 160ms colors transition (inputMotion).
       return {
         direction: "horizontal",
         align: "center",
@@ -76,10 +79,9 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
         w: "fill",
         minW: 0,
         minH: barHeight(),
-        h: barHeight(),
         shrink: 0,
-        px: 8,
-        pl: 8 + inset(),
+        px: 16,
+        pl: 16 + inset(),
         py: 0,
         bg: tk.background,
         fg: tk.foreground,
@@ -87,7 +89,7 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
         borderBottomWidth: props.borderless ? 0 : 1,
         borderColor: tk.border,
         radius: 0,
-        animate: uiarcMotion(reduce()),
+        animate: uiarcInputMotion(reduce()),
       };
     },
     props.style
@@ -97,11 +99,22 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
       fg: t().foreground,
       fontSize: TypeScale.sm,
       fontWeight: TypeScale.labelWeight,
-      noWrap: true,
       singleLine: true,
       minW: 0,
     }),
     props.titleStyle
+  );
+  const centerStyle = mergeStyle(
+    (): StyleSpec => ({
+      direction: "horizontal",
+      align: "center",
+      justify: "center",
+      gap: 8,
+      grow: 1,
+      minW: 0,
+      shrink: 0,
+    }),
+    undefined
   );
   const subtitleStyle = mergeStyle(
     (): StyleSpec => ({
@@ -143,6 +156,7 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
   const controlStyle = mergeStyle(
     (): StyleSpec => {
       const tk = t();
+      const red = reduce();
       return {
         direction: "horizontal",
         align: "center",
@@ -157,11 +171,11 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
         borderWidth: 0,
         bg: "#00000000",
         fg: tk.textSecondary,
-        cursor: "pointer",
+        cursor: "default",
         hover: { bg: tk.surfaceMuted, fg: tk.foreground },
-        pressed: { bg: tk.surfaceMuted },
+        pressed: { bg: tk.surfaceMuted, fg: tk.foreground, scale: 0.94 },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcMotion(reduce()),
+        animate: uiarcControlMotion(red),
       };
     },
     props.controlStyle
@@ -169,6 +183,7 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
   const closeControlStyle = mergeStyle(
     (): StyleSpec => {
       const tk = t();
+      const red = reduce();
       return {
         direction: "horizontal",
         align: "center",
@@ -183,11 +198,13 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
         borderWidth: 0,
         bg: "#00000000",
         fg: tk.textSecondary,
-        cursor: "pointer",
+        cursor: "default",
         hover: { bg: alpha(tk.danger, 0.14), fg: tk.danger },
-        pressed: { bg: alpha(tk.danger, 0.14), fg: tk.danger },
+        // Reference windowControlButton keeps the danger ink while pressed
+        // but swaps the pressed background to SurfaceMuted and scales .94.
+        pressed: { bg: tk.surfaceMuted, fg: tk.danger, scale: 0.94 },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcMotion(reduce()),
+        animate: uiarcControlMotion(red),
       };
     },
     props.closeControlStyle
@@ -244,22 +261,23 @@ export function UIArcTitleBar(props: UIArcTitleBarProps = {}): unknown {
             when={() => title() !== "" || subtitle() !== ""}
             fallback={<Row style={{ grow: 1, minW: 0 }} />}
           >
-            <Row style={{ direction: "horizontal", align: "center", justify: "center", grow: 1, minW: 0 }}>
-              <Column style={{ align: "center", gap: 0, minW: 0 }}>
-                <Show when={() => title() !== ""}>
-                  <Text style={titleStyle}>{title}</Text>
-                </Show>
-                <Show when={() => subtitle() !== ""}>
+            <Row style={centerStyle}>
+              <Show
+                when={() => subtitle() !== ""}
+                fallback={<Text style={titleStyle}>{title}</Text>}
+              >
+                <Column style={{ align: "center", gap: 0, minW: 0 }}>
+                  <Show when={() => title() !== ""}>
+                    <Text style={titleStyle}>{title}</Text>
+                  </Show>
                   <Text style={subtitleStyle}>{subtitle}</Text>
-                </Show>
-              </Column>
+                </Column>
+              </Show>
             </Row>
           </Show>
         }
       >
-        <Row style={{ direction: "horizontal", align: "center", justify: "center", grow: 1, minW: 0 }}>
-          {props.center}
-        </Row>
+        <Row style={centerStyle}>{props.center}</Row>
       </Show>
       <Show when={() => props.trailing !== undefined || showControls()}>
         <Row style={trailingStyle}>
@@ -287,25 +305,30 @@ export function UIArcSidebarToggle(props: UIArcSidebarToggleProps): unknown {
   const style = mergeStyle(
     (): StyleSpec => {
       const tk = t();
+      const red = reduce();
       return {
         direction: "horizontal",
         align: "center",
         justify: "center",
+        alignSelf: "center",
         w: 36,
         minW: 36,
         h: 36,
         minH: 36,
         px: 0,
         py: 0,
+        gap: 8,
         radius: 10,
-        borderWidth: 0,
+        borderWidth: 1,
+        borderColor: "#00000000",
+        shrink: 0,
         bg: "#00000000",
         fg: tk.textSecondary,
         cursor: "pointer",
         hover: { bg: tk.surfaceMuted, fg: tk.foreground },
-        pressed: { bg: tk.surfacePressed },
-        disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcMotion(reduce()),
+        pressed: { bg: tk.surfaceMuted, fg: tk.foreground, scale: red ? 1 : 0.95 },
+        disabled: { opacity: 1, fg: tk.textMuted, cursor: "default" },
+        animate: uiarcControlMotion(red),
       };
     },
     props.style
@@ -322,12 +345,11 @@ export function UIArcSidebarToggle(props: UIArcSidebarToggleProps): unknown {
         }
       }}
     >
-      <Show
-        when={() => Boolean(readReactive(props.collapsed, false))}
-        fallback={<UIArcIcon name="PanelLeftClose" size={16} />}
-      >
-        <UIArcIcon name="PanelLeftOpen" size={16} />
-      </Show>
+      <UIArcIcon
+        svg={() => Boolean(readReactive(props.collapsed, false)) ? UIARC_ICONS.PanelLeftOpen : UIARC_ICONS.PanelLeftClose}
+        size={16}
+        contentTransition={{ animation: { spring: { duration: 260, bounce: 0 } } }}
+      />
     </ButtonBase>
   );
 }

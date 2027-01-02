@@ -346,7 +346,9 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
           >
             <Column style={{ p: 20, gap: 8, w: "fill", minW: 0 }}>
               <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 16, fontWeight: 500, noWrap: true })}>
-                {() => "Active pane: " + scaffoldSelected.get()}
+                {/* Reference fixture reads selected.Peek(): the readout stays at
+                    its initial pick value while clicks/keyboard still update selection. */}
+                {() => "Active pane: " + scaffoldSelected.peek()}
               </Text>
               <Text style={noteStyle(t)}>
                 Click the toggle icon in the embedded header to collapse/expand the sidebar.
@@ -496,7 +498,9 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             </UIArcStatusBar>
           </Column>
           <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-            {() => "toolbar: " + tbStatus.get() + " / " + tbSaves.get() + " saves"}
+            {/* Reference fixture reads status.Peek()/saves.Peek(): the readout
+                stays at its initial values while button clicks still update signals. */}
+            {() => "toolbar: " + tbStatus.peek() + " / " + tbSaves.peek() + " saves"}
           </Text>
         </Column>
       ) : component === "flyout" ? (
