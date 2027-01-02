@@ -26,6 +26,11 @@ import {
   UIArcToolbarBar,
   UIArcStatusBar,
   UIArcThemeUtilities,
+  UIArcThemeSwitch,
+  UIArcAccentSwatches,
+  UIArcStatCard,
+  UIArcPropertyList,
+  UIArcKeyValue,
   UIArcBlocksChrome,
   createAppearance,
 } from "../src/index.ts";
@@ -684,10 +689,74 @@ function firePointer(node, payload) {
   reset();
   const app = createAppearance({ dark: false, accent: "Violet" });
   __mountComponent(() => UIArcThemeUtilities({ appearance: app }));
-  const themeButton = created("ButtonBase", (o) => resolved(o.props.label) === "Toggle theme");
-  assert.ok(themeButton);
+  const themeButton = created("ButtonBase", (o) => resolved(o.props.label) === "Theme: light");
+  assert.ok(themeButton, "theme utilities button uses visible text as accessible name");
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Accent: Violet"));
+  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Motion: full"));
   clickNode(themeButton);
   assert.equal(app.dark.get(), true);
+  assert.equal(errors.length, 0);
+
+  reset();
+  const switchApp = createAppearance({ dark: false });
+  __mountComponent(() => UIArcThemeSwitch({ appearance: switchApp }));
+  const switchButton = created(
+    "ButtonBase",
+    (o) => resolved(o.props.label) === "Dark mode" && o.props.role === "togglebutton"
+  );
+  assert.ok(switchButton, "theme switch exposes togglebutton role");
+  assert.equal(resolved(switchButton.props.checked), false);
+  clickNode(switchButton);
+  assert.equal(switchApp.dark.get(), true);
+  assert.equal(errors.length, 0);
+
+  reset();
+  const swatchApp = createAppearance({ dark: false, accent: "Neutral" });
+  __mountComponent(() => UIArcAccentSwatches({ appearance: swatchApp }));
+  assert.equal(
+    created("ButtonBase", (o) => String(resolved(o.props.label) || "").startsWith("Accent ")),
+    undefined,
+    "default accent swatches are static reference pills"
+  );
+  assert.equal(
+    created("Row", (o) => resolved(o.props.label) === "Accent palettes"),
+    undefined,
+    "default accent swatches are not a named button group"
+  );
+  assert.ok(created("Text", (o) => resolved(o.props.text) === "Neutral"));
+  assert.equal(errors.length, 0);
+
+  reset();
+  __mountComponent(() => UIArcAccentSwatches({ appearance: swatchApp, interactive: true }));
+  const accentBlue = created("ButtonBase", (o) => resolved(o.props.label) === "Accent Blue");
+  assert.ok(accentBlue, "interactive accent swatches expose selectable buttons");
+  clickNode(accentBlue);
+  assert.equal(swatchApp.accent.get(), "Blue");
+  assert.equal(errors.length, 0);
+
+  reset();
+  __mountComponent(() =>
+    UIArcPropertyList({
+      children: UIArcKeyValue({ label: "Default accent", value: "Neutral" }),
+      style: { w: "fill" },
+    })
+  );
+  assert.ok(created("Column", (o) => o.props.role === "group"), "property list is a group");
+  assert.equal(created("ButtonBase", () => true), undefined, "property list blocks are non-interactive");
+  assert.equal(errors.length, 0);
+
+  reset();
+  __mountComponent(() =>
+    UIArcStatCard({
+      title: "Weekly deploys",
+      value: "1,284",
+      delta: "+8.4%",
+      caption: "Across 14 clusters",
+    })
+  );
+  assert.ok(created("Row", (o) => resolved(o.props.label) === "Weekly deploys"));
+  assert.ok(created("Row", (o) => resolved(o.props.label) === "1,284"));
+  assert.equal(created("ButtonBase", () => true), undefined, "stat cards are non-interactive");
   assert.equal(errors.length, 0);
 
   reset();
