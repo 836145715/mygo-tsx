@@ -1,7 +1,7 @@
 // Pure geometry, formatting and token color helpers shared by the UIArc
 // chart family. Internal module: not re-exported from the package barrel.
 
-import type { Reactive, Signal, WindowSize } from "@mygo-tsx/core";
+import type { DrawPathCommand, Reactive, Signal, WindowSize } from "@mygo-tsx/core";
 import { readReactive } from "../shared/reactive";
 import { alpha, formatColor, mixOklab, parseColor, type Tokens } from "../theme";
 
@@ -824,3 +824,225 @@ export function softAlpha(color: string, amount: number): string {
 }
 
 export const SVG_FONT_FAMILY = "sans-serif";
+
+// ---------------------------------------------------------------------------
+// Reference MyGo ui/chart geometry ports (normalized Draw coordinates).
+// Coordinates are fractions of the draw bounds: x 0..1 left to right, y 0..1
+// top to bottom. Curve and pie/sector math mirror ui/chart shape.go exactly.
+
+export type ChartPoint = [number, number];
+
+export interface ChartAxisTick {
+  at: number;
+  value: number;
+  label: string;
+}
+
+/** Reference chartScale.ticks(): axisScale(lo, hi).ticks formatted compactly. */
+export function chartAxisTicks(lo: number, hi: number): { dom: ChartDomain; ticks: ChartAxisTick[] } {
+  const dom = axisScale(lo, hi);
+  const span = dom.max - dom.min;
+  const ticks = dom.ticks.map((value) => ({
+    at: span > 0 ? (value - dom.min) / span : 0.5,
+    value,
+    label: formatCompactNumber(value),
+  }));
+  return { dom, ticks };
+}
+
+/** Reference chart.Nearest: nearest index in an ascending xs array, ties lower. */
+export function nearestIndex(xs: number[], f: number): number {
+  if (xs.length === 0) return -1;
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (xs[m] < f) lo = m + 1;
+    else hi = m;
+  }
+  if (lo === xs.length) return lo - 1;
+  if (lo > 0 && f - xs[lo - 1] <= xs[lo] - f) return lo - 1;
+  return lo;
+}
+
+interface CurveSegment {
+  cubic: boolean;
+  c1: ChartPoint;
+  c2: ChartPoint;
+  to: ChartPoint;
+}
+
+function monotoneSlope(a: ChartPoint, b: ChartPoint, c: ChartPoint): number {
+  const h0 = b[0] - a[0];
+  const h1 = c[0] - b[0];
+  if (h0 === 0 || h1 === 0) return 0;
+  const s0 = (b[1] - a[1]) / h0;
+  const s1 = (c[1] - b[1]) / h1;
+  const p = (s0 * h1 + s1 * h0) / (h0 + h1);
+  if (Math.sign(s0) !== Math.sign(s1) || s0 === 0 || s1 === 0) return 0;
+  const m = Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p));
+  return s0 < 0 ? -2 * m : 2 * m;
+}
+
+function endSlope(a: ChartPoint, b: ChartPoint, t: number): number {
+  const h = b[0] - a[0];
+  if (h === 0) return t;
+  return (3 * (b[1] - a[1]) / h - t) / 2;
+}
+
+/** Port of ui/chart curve(): Steffen/d3 monotoneX at interior points. */
+function curveSegments(pts: ChartPoint[], curve: "linear" | "monotone"): CurveSegment[] {
+  const n = pts.length;
+  const segs: CurveSegment[] = [];
+  if (curve === "monotone" && n >= 3) {
+    const m = new Array<number>(n);
+    for (let i = 1; i < n - 1; i++) m[i] = monotoneSlope(pts[i - 1], pts[i], pts[i + 1]);
+    m[0] = endSlope(pts[0], pts[1], m[1]);
+    m[n - 1] = endSlope(pts[n - 2], pts[n - 1], m[n - 2]);
+    for (let i = 1; i < n; i++) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const dx = (p1[0] - p0[0]) / 3;
+      segs.push({
+        cubic: true,
+        c1: [p0[0] + dx, p0[1] + dx * m[i - 1]],
+        c2: [p1[0] - dx, p1[1] - dx * m[i]],
+        to: p1,
+      });
+    }
+    return segs;
+  }
+  for (let i = 1; i < n; i++) {
+    segs.push({ cubic: false, c1: pts[i - 1], c2: pts[i], to: pts[i] });
+  }
+  return segs;
+}
+
+function appendSegments(out: DrawPathCommand[], segs: CurveSegment[]): void {
+  for (const s of segs) {
+    if (s.cubic) out.push(["C", s.c1[0], s.c1[1], s.c2[0], s.c2[1], s.to[0], s.to[1]]);
+    else out.push(["L", s.to[0], s.to[1]]);
+  }
+}
+
+/** Port of chart.Line(): normalized screen coordinates (y down). */
+export function chartLineCommands(points: ChartPoint[], curve: "linear" | "monotone"): DrawPathCommand[] {
+  if (points.length === 0) return [];
+  const out: DrawPathCommand[] = [["M", points[0][0], points[0][1]]];
+  appendSegments(out, curveSegments(points, curve));
+  return out;
+}
+
+/** Port of chart.Area() with lo at the bottom of the plot: normalized screen y down. */
+export function chartAreaCommands(points: ChartPoint[], curve: "linear" | "monotone"): DrawPathCommand[] {
+  if (points.length === 0) return [];
+  const out: DrawPathCommand[] = [["M", points[0][0], points[0][1]]];
+  appendSegments(out, curveSegments(points, curve));
+  const bottom: ChartPoint[] = points.map((p) => [p[0], 1]);
+  const last = bottom[bottom.length - 1];
+  out.push(["L", last[0], last[1]]);
+  const segs = curveSegments(bottom, curve);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const from = i > 0 ? segs[i - 1].to : bottom[0];
+    const s = segs[i];
+    if (s.cubic) out.push(["C", s.c2[0], s.c2[1], s.c1[0], s.c1[1], from[0], from[1]]);
+    else out.push(["L", from[0], from[1]]);
+  }
+  out.push(["Z"]);
+  return out;
+}
+
+export interface ChartPieSlice {
+  start: number;
+  end: number;
+  pad: number;
+}
+
+/** Port of chart.Pie(values, pad): radians clockwise from twelve o'clock. */
+export function chartPie(values: number[], pad: number): ChartPieSlice[] {
+  let sum = 0;
+  for (const v of values) {
+    if (v > 0) sum += v;
+  }
+  const n = values.length;
+  const p = Math.max(0, Math.min(pad, (2 * Math.PI) / Math.max(n, 1)));
+  let k = 0;
+  if (sum > 0) k = (2 * Math.PI - n * p) / sum;
+  const out: ChartPieSlice[] = [];
+  let a = 0;
+  for (const v of values) {
+    let end = a + p;
+    if (v > 0) end += v * k;
+    out.push({ start: a, end, pad: p });
+    a = end;
+  }
+  return out;
+}
+
+function polarNormalized(cx: number, cy: number, r: number, a: number): ChartPoint {
+  return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+}
+
+function appendArcCommands(
+  out: DrawPathCommand[],
+  cx: number,
+  cy: number,
+  r: number,
+  a0: number,
+  a1: number
+): void {
+  const n = Math.ceil(Math.abs(a1 - a0) / (Math.PI / 2));
+  if (n === 0) return;
+  const step = (a1 - a0) / n;
+  const k = (4 / 3) * Math.tan(step / 4);
+  for (let i = 0; i < n; i++) {
+    const b0 = a0 + i * step;
+    const b1 = a0 + (i + 1) * step;
+    const [x0, y0] = polarNormalized(cx, cy, r, b0);
+    const [x1, y1] = polarNormalized(cx, cy, r, b1);
+    const t0x = Math.cos(b0);
+    const t0y = Math.sin(b0);
+    const t1x = Math.cos(b1);
+    const t1y = Math.sin(b1);
+    out.push(["C", x0 + k * r * t0x, y0 + k * r * t0y, x1 - k * r * t1x, y1 - k * r * t1y, x1, y1]);
+  }
+}
+
+/** Port of chart.Sector(): normalized ring coordinates (center/radii as fractions). */
+export function sectorCommands(
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  slice: ChartPieSlice
+): DrawPathCommand[] {
+  const out: DrawPathCommand[] = [];
+  if (!(outer > 0) || slice.end <= slice.start) return out;
+  const innerR = Math.max(0, Math.min(inner, outer));
+  const gap = slice.pad * Math.sqrt(innerR * innerR + outer * outer);
+  const angles = (r: number): [number, number] => {
+    let a0 = slice.start;
+    let a1 = slice.end;
+    if (gap > 0 && r > 0) {
+      const d = Math.asin(Math.min(1, gap / 2 / r));
+      if (a1 - a0 > 2 * d) return [a0 + d, a1 - d];
+      const m = (a0 + a1) / 2;
+      return [m, m];
+    }
+    return [a0, a1];
+  };
+  const [a0, a1] = angles(outer);
+  const first = polarNormalized(cx, cy, outer, a0);
+  out.push(["M", first[0], first[1]]);
+  appendArcCommands(out, cx, cy, outer, a0, a1);
+  if (innerR > 0) {
+    const [b0, b1] = angles(innerR);
+    const join = polarNormalized(cx, cy, innerR, b1);
+    out.push(["L", join[0], join[1]]);
+    appendArcCommands(out, cx, cy, innerR, b1, b0);
+  } else {
+    out.push(["L", cx, cy]);
+  }
+  out.push(["Z"]);
+  return out;
+}

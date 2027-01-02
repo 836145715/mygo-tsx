@@ -217,15 +217,21 @@ func TestVisualAcceptanceStructuralL2(t *testing.T) {
 		}, "uiarc bar chart mount")
 		group := acceptAccess(t, tt, ui.RoleGroup, "Focus Minutes")
 		acceptBounds(t, "bar chart group", group.Bounds, 200, 180)
-		plot, ok := tt.Find("bar-chart-plot")
-		if !ok || plot.W < 240 || plot.H < 140 {
-			t.Fatalf("bar chart plot missing/too small: %+v ok=%v", plot, ok)
+		var plot ui.Rect
+		for _, info := range tt.AccessAll() {
+			if info.Role == ui.RoleGroup && info.Name == "Focus Minutes" && info.Focusable {
+				plot = info.Bounds
+				break
+			}
 		}
-		if err := tt.Focus("bar-chart-plot"); err != nil {
+		if plot.W < 240 || plot.H < 140 {
+			t.Fatalf("bar chart plot missing/too small: %+v", plot)
+		}
+		if err := tt.Click("Focus Minutes"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyRight)
-		waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "42 min") }, "uiarc bar chart keyboard scrub")
+		tt.Key(0, ui.KeyHome)
+		waitGallery(t, tt, ins, func() bool { return hasAnyTextContaining(tt, "Mon: 42 min") }, "uiarc bar chart keyboard scrub")
 		tt.Key(0, ui.KeyEscape)
 		waitGallery(t, tt, ins, func() bool { return !hasAnyTextContaining(tt, "42 min") }, "uiarc bar chart Escape")
 		closeLabPage(t, ins, tt)

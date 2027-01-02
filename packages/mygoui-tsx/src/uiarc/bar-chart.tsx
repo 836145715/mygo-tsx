@@ -1,33 +1,26 @@
 // UIArc bar chart: grouped or stacked bars with top-rounded ends, average
 // reference rule, interactive legend, floating tooltip and keyboard scrub.
+// Mirrors uiarc.BarChart using chart.Plot, Band, Linear, Stack and Draw rects.
 
-import { Box, For, Row, Show, Svg, Text, createRef, measureText, onCleanup, signal, windowSize } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Draw, Show, afterNextFrame, createRef, onCleanup, signal } from "@mygo-tsx/core";
+import type { DrawLayer, EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
+import { alpha } from "../theme";
+import { ChartEmptyFrame, ChartLegendPills, ChartShell, type ChartLegendPill } from "./chart-parts";
+import { ChartPlotGrid, type ChartPlotTick } from "./chart-plot";
+import { ChartSeriesTooltip, type ChartRect, type ChartSeriesTooltipRow } from "./chart-tooltip";
+import { createChartHoverTipState } from "./chart-interaction";
 import {
-  ChartEmptyFrame,
-  ChartLegendPills,
-  ChartShell,
-  ChartTooltipBox,
-  ChartTooltipColumn,
-  type ChartLegendPill,
-} from "./chart-parts";
-import {
-  SVG_FONT_FAMILY,
   axisScale,
+  chartAxisTicks,
   chartColorAt,
   chartNumber,
-  escapeSvgText,
   formatChartNumber,
   formatCompactNumber,
+  nearestIndex,
   resolveChartColor,
-  responsiveChartWidth,
-  roundedBarPath,
-  svgNumber,
   thinBottomTicks,
-  type IndexedTick,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
 
@@ -72,16 +65,16 @@ export interface UIArcBarChartProps {
   key?: string | number;
 }
 
-interface NormalizedSeries {
+interface BarSeriesNorm {
   key: string;
   label: string;
   color?: string;
   index: number;
 }
 
-interface NormalizedDatum {
+interface BarDatumNorm {
   label: string;
-  value: number | null;
+  value: number;
   values: Record<string, number> | null;
 }
 
@@ -93,10 +86,13 @@ interface BarMark {
   end: "top" | "bottom" | "square";
 }
 
-function normalizeSeries(
+const BAND_INNER = 0.32;
+const BAND_OUTER = 0.1;
+
+function normalizeBarSeries(
   raw: UIArcBarChartSeries[],
   fallbackLabel: string
-): NormalizedSeries[] {
+): BarSeriesNorm[] {
   if (raw.length === 0) {
     return [{ key: "_value", label: fallbackLabel, index: 0 }];
   }
@@ -112,44 +108,49 @@ function normalizeSeries(
 }
 
 function normalizeBarData(props: UIArcBarChartProps, fallbackLabel: string): {
-  data: NormalizedDatum[];
-  series: NormalizedSeries[];
+  data: BarDatumNorm[];
+  series: BarSeriesNorm[];
   legacy: boolean;
 } {
   const rawSeries = readReactive(props.series, [] as UIArcBarChartSeries[]);
-  const seriesList = Array.isArray(rawSeries) ? rawSeries : [];
+  const seriesList = Array.isArray(rawSeries)
+    ? rawSeries.filter((s): s is UIArcBarChartSeries => !!s && typeof s === "object")
+    : [];
   const legacy = seriesList.some((s) => Array.isArray(s.values));
   if (legacy) {
     const rawLabels = readReactive(props.labels, [] as string[]);
     const labels = Array.isArray(rawLabels) ? rawLabels.map((v) => String(v)) : [];
-    const defs = normalizeSeries(seriesList, fallbackLabel);
+    const defs = normalizeBarSeries(seriesList, fallbackLabel);
     let maxLen = labels.length;
-    for (const s of seriesList) if (Array.isArray(s.values)) maxLen = Math.max(maxLen, s.values.length);
-    const data: NormalizedDatum[] = [];
+    for (const s of seriesList) {
+      if (Array.isArray(s.values)) maxLen = Math.max(maxLen, s.values.length);
+    }
+    const data: BarDatumNorm[] = [];
     for (let i = 0; i < maxLen; i++) {
       const values: Record<string, number> = {};
       for (let si = 0; si < seriesList.length; si++) {
         const vals = seriesList[si].values;
         if (Array.isArray(vals) && i < vals.length) values[defs[si].key] = Number(vals[i]);
+        else values[defs[si].key] = Number.NaN;
       }
       data.push({
         label: i < labels.length && labels[i] !== "" ? labels[i] : String(i + 1),
-        value: null,
+        value: Number.NaN,
         values,
       });
     }
     return { data, series: defs, legacy: true };
   }
   const rawData = readReactive(props.data, [] as UIArcBarDatum[]);
-  const data: NormalizedDatum[] = [];
+  const data: BarDatumNorm[] = [];
   if (Array.isArray(rawData)) {
     for (let i = 0; i < rawData.length; i++) {
       const d = rawData[i];
       if (!d || typeof d !== "object") continue;
-      let value: number | null = null;
+      let value = 0;
       if (d.value !== undefined && d.value !== null) {
         const n = Number(d.value);
-        value = Number.isFinite(n) ? n : null;
+        value = Number.isFinite(n) ? n : Number.NaN;
       }
       const values =
         d.values && typeof d.values === "object" ? (d.values as Record<string, number>) : null;
@@ -160,68 +161,103 @@ function normalizeBarData(props: UIArcBarChartProps, fallbackLabel: string): {
       });
     }
   }
-  return { data, series: normalizeSeries(seriesList, fallbackLabel), legacy: false };
+  return { data, series: normalizeBarSeries(seriesList, fallbackLabel), legacy: false };
 }
 
-function valueAt(datum: NormalizedDatum, key: string): number | null {
+function barValueAt(datum: BarDatumNorm, key: string): number {
   if (datum.values) {
     const raw = datum.values[key];
-    if (raw === undefined || raw === null) return null;
+    if (raw === undefined || raw === null) return 0;
     const n = Number(raw);
-    return Number.isFinite(n) ? n : null;
+    return Number.isFinite(n) ? n : Number.NaN;
   }
-  return datum.value;
+  const n = Number(datum.value);
+  return Number.isFinite(n) ? n : Number.NaN;
+}
+
+function finiteOr(v: number, fallback: number): number {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function bandMetrics(n: number): { step: number; start: number; width: number } {
+  const count = Math.max(1, n);
+  const step = 1 / Math.max(1, count - BAND_INNER + 2 * BAND_OUTER);
+  const start = (1 - step * (count - BAND_INNER)) * 0.5;
+  const width = step * (1 - BAND_INNER);
+  return { step, start, width };
+}
+
+function stackStandard(rows: number[][]): Array<Array<{ lo: number; hi: number }>> {
+  let n = 0;
+  for (const row of rows) n = Math.max(n, row.length);
+  const out = rows.map(() => new Array<{ lo: number; hi: number }>(n));
+  const valueAt = (s: number, i: number): number => {
+    if (i >= rows[s].length) return 0;
+    const v = rows[s][i];
+    return Number.isNaN(v) ? 0 : v;
+  };
+  for (let i = 0; i < n; i++) {
+    let up = 0;
+    let down = 0;
+    for (let s = 0; s < rows.length; s++) {
+      const v = valueAt(s, i);
+      if (v < 0) {
+        out[s][i] = { lo: down + v, hi: down };
+        down += v;
+      } else {
+        out[s][i] = { lo: up, hi: up + v };
+        up += v;
+      }
+    }
+  }
+  return out;
 }
 
 /** Grouped or stacked bar chart with interactive legend and average rule. */
 export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
   const { t } = uiarcTheme();
-  const viewport = windowSize();
   const hoverIdx = signal(-1);
-  const hoverX = signal(0);
-  const hoverY = signal(0);
-  const hovering = signal(false);
+  const keysMoved = signal(false);
   const hiddenKeys = signal<string[]>([]);
+  const tipState = createChartHoverTipState();
+  const areaRef = createRef<NodeHandle>();
+  const areaRect = signal<ChartRect | null>(null);
+  const tipPointer = signal<{ x: number; y: number } | null>(null);
+  let cancelBounds: (() => void) | null = null;
 
-  // The reference plot fills its card content width. Measure the wrapper box
-  // after layout (same two-pass pattern as other bounds-driven UIArc parts)
-  // and use the responsive estimate only until the first bounds frame.
-  const plotRef = createRef<NodeHandle>();
-  const measuredWidth = signal(0);
-  let measureTimer: TimerHandle = null;
-  const measurePlot = () => {
+  const captureArea = (): boolean => {
     try {
-      const b = plotRef.current?.bounds();
-      if (b && b.width > 0) measuredWidth.set(Math.round(b.width));
+      const b = areaRef.current?.bounds();
+      if (b && b.width > 0 && b.height > 0) {
+        areaRect.set({ x: b.x, y: b.y, width: b.width, height: b.height });
+        return true;
+      }
     } catch (_) {
-      // Bounds are unavailable in headless unit tests; keep the fallback width.
+      // native bounds are unavailable in headless unit tests
     }
-  };
-  const scheduleMeasure = () => {
-    measurePlot();
-    if (measureTimer === null) {
-      measureTimer = scheduleTimer(() => {
-        measureTimer = null;
-        measurePlot();
-      }, 32);
+    if (!cancelBounds) {
+      cancelBounds = afterNextFrame(() => {
+        cancelBounds = null;
+        if (areaRef.current) captureArea();
+      });
     }
+    return false;
   };
   onCleanup(() => {
-    cancelTimer(measureTimer);
-    measureTimer = null;
+    if (cancelBounds) {
+      cancelBounds();
+      cancelBounds = null;
+    }
   });
 
-  const responsiveWidth = () => responsiveChartWidth(viewport, props.width, 520, 240, 560);
-  const width = () => {
-    if (props.width !== undefined) return responsiveWidth();
-    const measured = measuredWidth.get();
-    return measured > 0 ? measured : responsiveWidth();
+  const height = () => {
+    const h = chartNumber(props.height, 200);
+    return h > 0 ? h : 200;
   };
-  const height = () => Math.max(140, Math.round(chartNumber(props.height, 200)));
   const unit = () => (props.unit === undefined ? "" : String(props.unit));
   const formatValue = (value: number) =>
     props.formatValue ? props.formatValue(value) : formatChartNumber(value, unit());
-  const formatDatum = (v: number | null) => (v === null ? "—" : formatValue(v));
+  const formatBarVal = (v: number) => (Number.isFinite(v) ? formatValue(v) : "—");
   const chartLabel = () => {
     const explicit = strOf(props.label);
     if (explicit !== "") return explicit;
@@ -232,20 +268,17 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
     const raw = readReactive(props.colors, [] as string[]);
     return Array.isArray(raw) ? raw.map((v) => String(v)) : [];
   };
-  const seriesColor = (tk: ReturnType<typeof t>, s: NormalizedSeries): string =>
+  const seriesColor = (tk: ReturnType<typeof t>, s: BarSeriesNorm): string =>
     s.color ? resolveChartColor(tk, s.color) : chartColorAt(tk, colorList(), s.index);
 
-  const normalized = () => normalizeBarData(props, chartLabel());
   const visibleSeries = () => {
-    const { series } = normalized();
     const hidden = hiddenKeys.get();
-    return series.filter((s) => !hidden.includes(s.key));
+    return normalizeBarData(props, chartLabel()).series.filter((s) => !hidden.includes(s.key));
   };
 
   const legendPills = (): ChartLegendPill[] => {
     const tk = t();
-    const { series } = normalized();
-    return series.map((s) => ({
+    return normalizeBarData(props, chartLabel()).series.map((s) => ({
       key: s.key,
       label: s.label,
       color: seriesColor(tk, s),
@@ -253,345 +286,394 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
   };
 
   const toggleHidden = (key: string) => {
-    const { series } = normalized();
+    const total = normalizeBarData(props, chartLabel()).series.length;
     const cur = hiddenKeys.get();
     if (cur.includes(key)) {
       hiddenKeys.set(cur.filter((k) => k !== key));
       return;
     }
-    if (cur.length < series.length - 1) hiddenKeys.set([...cur, key]);
+    if (cur.length < total - 1) hiddenKeys.set([...cur, key]);
   };
 
-  // Match MyGo chart.Plot's axis gutters: widest left tick label + 8px gap,
-  // bottom label height + 8px gap, no outer top/right padding.
-  const tickFont = 11;
-  const labelWidthCache: Record<string, number> = {};
-  const tickTextWidth = (text: string): number => {
-    if (labelWidthCache[text] !== undefined) return labelWidthCache[text];
-    let result = 0;
-    try {
-      const m = measureText(text, { style: { fontSize: tickFont, fontFeatures: "tnum", noWrap: true } });
-      if (m && Number.isFinite(m.width) && m.width > 0) result = m.width;
-    } catch (_) {
-      result = 0;
-    }
-    if (result <= 0) result = text.length * tickFont * 0.55;
-    labelWidthCache[text] = result;
-    return result;
-  };
-  const tickTextHeight = (): number => {
-    try {
-      const m = measureText("0", { style: { fontSize: tickFont, fontFeatures: "tnum", noWrap: true } });
-      if (m && Number.isFinite(m.height) && m.height > 0) return m.height;
-    } catch (_) {
-      // fall back below
-    }
-    return tickFont * 1.33;
-  };
-  const pad = () => {
-    const ticks = model().dom.ticks;
-    let labelW = 0;
-    for (const tick of ticks) {
-      const w = tickTextWidth(formatCompactNumber(tick));
-      if (w > labelW) labelW = w;
-    }
-    const left = Math.max(12, labelW) + 8;
-    const right = 0;
-    const top = 0;
-    const bottom = tickTextHeight() + 8;
-    return {
-      left,
-      right,
-      top,
-      bottom,
-      plotW: Math.max(10, width() - left - right),
-      plotH: Math.max(10, height() - top - bottom),
-    };
-  };
-
-  // Reference chart.NewBand(labels...).Padding(0.32, 0.1): inner gap .32 of a
-  // step, outer room .1 of a step on each side, centered in the plot.
-  const BAND_INNER = 0.32;
-  const BAND_OUTER = 0.1;
-  const bandMetrics = (n: number) => {
-    const count = Math.max(1, n);
-    const step = 1 / Math.max(1e-6, count - BAND_INNER + 2 * BAND_OUTER);
-    const start = (1 - step * (count - BAND_INNER)) * 0.5;
-    const widthFrac = step * (1 - BAND_INNER);
-    return { step, start, widthFrac };
-  };
-  const bandAt = (n: number, i: number, m: ReturnType<typeof pad>) => {
-    const b = bandMetrics(n);
-    return {
-      lo: m.left + (b.start + b.step * i) * m.plotW,
-      width: Math.max(2, b.widthFrac * m.plotW),
-      center: m.left + (b.start + b.step * i + b.widthFrac * 0.5) * m.plotW,
-    };
-  };
-
-  interface BarModel {
-    vis: NormalizedSeries[];
-    stacked: boolean;
-    data: NormalizedDatum[];
-    dom: ReturnType<typeof axisScale>;
-    marks: BarMark[];
-    average: number | null;
-  }
-
-  const model = (): BarModel => {
-    const { data } = normalized();
+  const model = () => {
+    const { data, series } = normalizeBarData(props, chartLabel());
     const vis = visibleSeries();
-    const isStacked = Boolean(readReactive(props.stacked, false)) && vis.length > 1;
+    const rows: number[][] = [];
+    for (const s of vis) {
+      const row: number[] = [];
+      for (const d of data) row.push(finiteOr(barValueAt(d, s.key), Number.NaN));
+      rows.push(row);
+    }
+    const isStacked = Boolean(readReactive(props.stacked, false)) && rows.length > 1;
+    const stacked = isStacked ? stackStandard(rows) : null;
+    const segmentAt = (j: number, i: number): { lo: number; hi: number } => {
+      if (stacked) return stacked[j][i] || { lo: 0, hi: 0 };
+      return { lo: 0, hi: rows[j][i] };
+    };
     let lo = 0;
     let hi = 0;
     let sum = 0;
     let count = 0;
-    const segments: Record<string, Array<{ lo: number; hi: number } | null>> = {};
-    for (const s of vis) {
-      const row: Array<{ lo: number; hi: number } | null> = [];
-      let pos = 0;
-      let neg = 0;
+    for (let j = 0; j < rows.length; j++) {
       for (let i = 0; i < data.length; i++) {
-        const v = valueAt(data[i], s.key);
-        if (v === null) {
-          row.push(null);
-          continue;
-        }
-        let segLo: number;
-        let segHi: number;
-        if (isStacked) {
-          if (v >= 0) {
-            segLo = pos;
-            pos += v;
-            segHi = pos;
-          } else {
-            segLo = neg + v;
-            neg += v;
-            segHi = neg;
+        const seg = segmentAt(j, i);
+        if (Number.isFinite(seg.lo) && Number.isFinite(seg.hi)) {
+          lo = Math.min(lo, seg.lo, seg.hi);
+          hi = Math.max(hi, seg.lo, seg.hi);
+          if (props.showAverage && rows.length === 1) {
+            sum += seg.hi;
+            count++;
           }
-        } else {
-          segLo = 0;
-          segHi = v;
-        }
-        row.push({ lo: segLo, hi: segHi });
-        if (segLo < lo) lo = segLo;
-        if (segHi < lo) lo = segHi;
-        if (segLo > hi) hi = segLo;
-        if (segHi > hi) hi = segHi;
-        if (props.showAverage && vis.length === 1) {
-          sum += segHi;
-          count++;
         }
       }
-      segments[s.key] = row;
     }
-    const base = axisScale(lo, hi);
-    const explicitMin = props.min === undefined ? undefined : chartNumber(props.min, base.min);
-    const explicitMax = props.max === undefined ? undefined : chartNumber(props.max, base.max);
-    let dom = base;
-    if (explicitMin !== undefined || explicitMax !== undefined) {
-      const min = explicitMin === undefined ? base.min : explicitMin;
-      const max = explicitMax === undefined ? base.max : explicitMax;
-      dom = axisScale(min, max > min ? max : min + 1);
+    let dom = axisScale(lo, hi);
+    if (props.min !== undefined || props.max !== undefined) {
+      const min = props.min === undefined ? dom.min : chartNumber(props.min, dom.min);
+      const max0 = props.max === undefined ? dom.max : chartNumber(props.max, dom.max);
+      dom = axisScale(min, max0 > min ? max0 : min + 1);
+    }
+    const span = dom.max - dom.min;
+    const at = (v: number) => (span > 0 ? (v - dom.min) / span : 0.5);
+    const ticks =
+      props.min !== undefined || props.max !== undefined
+        ? dom.ticks.map((value) => ({ value, at: at(value), label: formatCompactNumber(value) }))
+        : chartAxisTicks(lo, hi).ticks;
+    let average = Number.NaN;
+    if (count > 0) {
+      let mean = sum / count;
+      if (!Number.isFinite(sum)) {
+        const magnitude = Math.max(-lo, hi);
+        mean = 0;
+        if (rows.length > 0) {
+          for (const v of rows[0]) {
+            if (Number.isFinite(v)) mean += v / magnitude;
+          }
+        }
+        mean = (mean / count) * magnitude;
+      }
+      average = at(mean);
     }
     const marks: BarMark[] = [];
     for (let i = 0; i < data.length; i++) {
-      let topMark = -1;
-      let bottomMark = -1;
-      for (let j = 0; j < vis.length; j++) {
-        const seg = segments[vis[j].key][i];
-        if (!seg || seg.lo === seg.hi) continue;
-        const v = valueAt(data[i], vis[j].key);
-        const end: "top" | "bottom" = v !== null && v < 0 ? "bottom" : "top";
-        const outer = end === "bottom" ? bottomMark : topMark;
+      let top = -1;
+      let bottom = -1;
+      for (let j = 0; j < rows.length; j++) {
+        const seg = segmentAt(j, i);
+        if (seg.lo === seg.hi || !Number.isFinite(seg.lo) || !Number.isFinite(seg.hi)) continue;
+        let end: "top" | "bottom" = "top";
+        let outer: -1 | number;
+        if (rows[j][i] < 0) {
+          end = "bottom";
+          outer = bottom;
+        } else {
+          outer = top;
+        }
         if (isStacked && outer >= 0) marks[outer].end = "square";
         const markIndex = marks.length;
-        marks.push({ category: i, series: j, lo: seg.lo, hi: seg.hi, end });
-        if (end === "bottom") bottomMark = markIndex;
-        else topMark = markIndex;
+        if (end === "bottom") bottom = markIndex;
+        else top = markIndex;
+        marks.push({
+          category: i,
+          series: j,
+          lo: at(seg.lo),
+          hi: at(seg.hi),
+          end,
+        });
       }
     }
-    let average: number | null = null;
-    if (props.showAverage && vis.length === 1 && count > 0) average = sum / count;
-    return { vis, stacked: isStacked, data, dom, marks, average };
+    const labels = data.map((d) => d.label);
+    const b = bandMetrics(data.length);
+    return {
+      data,
+      series,
+      vis,
+      stacked: isStacked,
+      dom,
+      at,
+      ticks,
+      average,
+      marks,
+      labels,
+      band: b,
+      xs: labels.map((_, i) => b.start + b.step * i + b.width * 0.5),
+    };
   };
 
-  // The top y-axis label is centered on the top grid line and spills above the
-  // plot box like the reference chart.Plot overflow; extend the SVG viewport
-  // upward so it is not clipped.
-  const TOP_OVERHANG = 8;
-  const svg = (): string => {
-    const tk = t();
-    const w = width();
-    const h = height();
+  const describeAt = (i: number): string => {
     const m = model();
-    if (m.data.length === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 ${-TOP_OVERHANG} ${w} ${h + TOP_OVERHANG}"></svg>`;
+    if (i < 0 || i >= m.data.length) return "";
+    const d = m.data[i];
+    if (m.vis.length === 1) {
+      return d.label + ": " + formatBarVal(barValueAt(d, m.vis[0].key));
     }
-    const padBox = pad();
-    const n = m.data.length;
-    const tickH = tickTextHeight();
-    const span = m.dom.max - m.dom.min;
-    const yPos = (v: number) =>
-      padBox.top + (1 - (span > 0 ? (v - m.dom.min) / span : 0)) * padBox.plotH;
-    const showGrid = props.showGrid !== false;
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h + TOP_OVERHANG}" viewBox="0 ${-TOP_OVERHANG} ${w} ${h + TOP_OVERHANG}">`;
-    if (showGrid) {
-      for (const tick of m.dom.ticks) {
-        const y = yPos(tick) + 0.5;
-        const color = Math.abs(tick) < 1e-9 ? resolveChartColor(tk, tk.border) : resolveChartColor(tk, tk.borderSubtle);
-        out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${color}" stroke-width="1"/>`;
-      }
+    const parts = m.vis.map((s) => s.label + " " + formatBarVal(barValueAt(d, s.key)));
+    return d.label + ": " + parts.join(" · ");
+  };
+  const hoverSummary = (): string => {
+    const m = model();
+    const i = hoverIdx.get();
+    if (i < 0 || i >= m.data.length) return "";
+    const d = m.data[i];
+    if (m.vis.length === 1) {
+      return d.label + " · " + formatBarVal(barValueAt(d, m.vis[0].key));
     }
-    const muted = resolveChartColor(tk, tk.textMuted);
-    for (const tick of m.dom.ticks) {
-      const y = yPos(tick);
-      out += `<text x="${svgNumber(padBox.left - 8)}" y="${svgNumber(y + tickH * 0.3)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="end">${escapeSvgText(formatCompactNumber(tick))}</text>`;
-    }
-    const ticks: IndexedTick[] = m.data.map((d, i) => ({ index: i, label: d.label }));
-    for (const tick of thinBottomTicks(ticks, 8)) {
-      const x = bandAt(n, tick.index, padBox).center;
-      out += `<text x="${svgNumber(x)}" y="${svgNumber(h - tickH * 0.2)}" fill="${muted}" font-size="11" font-family="${SVG_FONT_FAMILY}" text-anchor="middle">${escapeSvgText(tick.label)}</text>`;
-    }
-    const k = Math.max(1, m.vis.length);
-    const gap = 3;
-    const sampleBand = bandAt(n, 0, padBox);
-    const groupW = sampleBand.width;
-    const barW = m.stacked ? groupW : Math.max(2, (groupW - gap * Math.max(0, k - 1)) / k);
-    const hi = hoverIdx.get();
-    for (const mark of m.marks) {
-      const i = mark.category;
-      const band = bandAt(n, i, padBox);
-      const x = m.stacked ? band.lo : band.lo + mark.series * (barW + gap);
-      const color = seriesColor(tk, m.vis[mark.series]);
-      const y1 = yPos(mark.lo);
-      const y2 = yPos(mark.hi);
-      const yTop = Math.min(y1, y2);
-      const barH = Math.max(1, Math.abs(y2 - y1));
-      const rad = Math.min(4, barW / 2);
-      const path = roundedBarPath(x, yTop, barW, barH, rad, mark.end);
-      const opacity = hi >= 0 && hi !== i ? 0.45 : 1;
-      out += `<path d="${path}" fill="${color}" fill-opacity="${opacity}"/>`;
-    }
-    if (m.average !== null) {
-      const y = yPos(m.average) + 0.5;
-      out += `<line x1="${svgNumber(padBox.left)}" y1="${svgNumber(y)}" x2="${svgNumber(padBox.left + padBox.plotW)}" y2="${svgNumber(y)}" stroke="${muted}" stroke-width="1.2" stroke-dasharray="4 4"/>`;
-    }
-    out += "</svg>";
-    return out;
+    const parts = m.vis.map((s) => s.label + " " + formatBarVal(barValueAt(d, s.key)));
+    return d.label + " · " + parts.join(" · ");
   };
 
-  const dataCount = () => normalized().data.length;
-  const activeIndex = () => {
-    const n = dataCount();
-    const hi = hoverIdx.get();
-    if (hi < 0 || n <= 0) return -1;
-    return Math.min(hi, n - 1);
-  };
   const setHover = (next: number) => {
     if (next !== hoverIdx.get()) {
       hoverIdx.set(next);
       if (props.onHover) props.onHover(next);
     }
   };
+
   const selectAtX = (x: number) => {
-    const n = dataCount();
-    if (n <= 0) return;
-    const padBox = pad();
-    const b = bandMetrics(n);
-    const frac = padBox.plotW > 0 ? (x - padBox.left) / padBox.plotW : 0;
-    const idx = Math.max(0, Math.min(n - 1, Math.round((frac - b.start - b.widthFrac * 0.5) / b.step)));
-    setHover(idx);
+    const m = model();
+    if (m.data.length <= 0) return;
+    // Bounds are unavailable in headless unit tests; the fallback keeps
+    // pointer selection proportional until the first layout frame reports it.
+    const w = areaRect.get()?.width || Math.max(1, chartNumber(props.width, 300));
+    if (!(w > 0)) return;
+    setHover(nearestIndex(m.xs, x / w));
   };
+
   const onPointerMove = (event: EventPayload) => {
     const x = Number(event.x);
-    const y = Number(event.y);
-    if (Number.isFinite(x)) hoverX.set(x);
-    if (Number.isFinite(y)) hoverY.set(y);
-    hovering.set(true);
+    const wx = Number(event.windowX);
+    const wy = Number(event.windowY);
+    keysMoved.set(false);
+    tipState.onMove();
+    if (Number.isFinite(wx) && Number.isFinite(wy)) tipPointer.set({ x: wx, y: wy });
+    else tipPointer.set(null);
+    captureArea();
     if (Number.isFinite(x)) selectAtX(x);
   };
-  const onPointerEnter = () => hovering.set(true);
+  const onPointerEnter = () => {
+    tipState.onEnter();
+    captureArea();
+  };
   const onPointerLeave = () => {
-    hovering.set(false);
-    setHover(-1);
+    tipState.onLeave();
+    tipPointer.set(null);
+    if (!keysMoved.get()) setHover(-1);
+  };
+  const onPointer = (event: EventPayload) => {
+    tipState.onPointer(event);
+    captureArea();
+  };
+  const onFocusChange = (event: EventPayload) => {
+    tipState.onFocusChange(event);
+    if (Boolean(event.value)) captureArea();
   };
   const onKeyDown = (event: EventPayload): boolean | void => {
-    const key = String(event.key || "");
-    const n = dataCount();
+    const mods = Array.isArray(event.mods) ? (event.mods as unknown[]) : [];
+    if (mods.length > 0) return false;
+    const n = model().data.length;
     if (n <= 0) return false;
+    const key = String(event.key || "");
     const cur = hoverIdx.get();
+    const move = (idx: number) => setHover(Math.max(0, Math.min(n - 1, idx)));
     switch (key) {
-      case "left":
-        setHover(cur < 0 ? n - 1 : Math.max(0, cur - 1));
-        return true;
       case "right":
-        setHover(cur < 0 ? 0 : Math.min(n - 1, cur + 1));
-        return true;
+        move(cur < 0 ? 0 : cur + 1);
+        break;
+      case "left":
+        move(cur < 0 ? n - 1 : cur - 1);
+        break;
       case "home":
-        setHover(0);
-        return true;
+        move(0);
+        break;
       case "end":
-        setHover(n - 1);
-        return true;
+        move(n - 1);
+        break;
       case "escape":
+        if (cur < 0) return false;
+        keysMoved.set(true);
         setHover(-1);
         return true;
       default:
         return false;
     }
+    keysMoved.set(true);
+    return true;
   };
 
-  const tooltipVisible = () => hovering.get() || hoverIdx.get() >= 0;
-  const tooltipX = () => {
-    const w = width();
-    const padBox = pad();
-    const n = Math.max(1, dataCount());
-    const hi = activeIndex();
-    const slot = padBox.plotW / n;
-    const baseX = hovering.get()
-      ? hoverX.get()
-      : padBox.left + (hi + 0.5) * slot;
-    return Math.max(0, Math.min(Math.max(0, w - 290), baseX + 14));
+  const layers = (): DrawLayer[] => {
+    const tk = t();
+    const m = model();
+    const out: DrawLayer[] = [];
+    if (m.data.length <= 0) return out;
+    const rect = areaRect.get();
+    const w = rect ? rect.width : 300;
+    const h = rect ? rect.height : 170;
+    const gridOn = props.showGrid !== false;
+    if (gridOn) {
+      for (const tick of m.ticks) {
+        const y = 1 - tick.at;
+        const col = tick.value === 0 ? resolveChartColor(tk, tk.border) : resolveChartColor(tk, tk.borderSubtle);
+        out.push({ shape: "line", x1: 0, y1: y, x2: 1, y2: y, stroke: col, strokeWidth: 1 });
+      }
+    }
+    const hi = hoverIdx.get();
+    // Reference uses len(model.series), which contains only visible series.
+    const k = Math.max(1, m.vis.length);
+    const gap = 3;
+    for (const mark of m.marks) {
+      const i = mark.category;
+      const j = mark.series;
+      if (j < 0 || j >= m.vis.length) continue;
+      const loFrac = m.band.start + m.band.step * i;
+      const widthFrac = m.band.width;
+      let x = loFrac * w;
+      let bw = Math.max(2, widthFrac * w);
+      if (!m.stacked) {
+        bw = Math.max(2, (bw - gap * (k - 1)) / k);
+        x += j * (bw + gap);
+      }
+      const op = hi >= 0 && hi !== i ? 0.45 : 1;
+      const col = seriesColor(tk, m.vis[j]);
+      const topSp = Math.max(mark.lo, mark.hi);
+      const botSp = Math.min(mark.lo, mark.hi);
+      const yTop = (1 - topSp) * h;
+      const yBot = (1 - botSp) * h;
+      const barH = Math.max(1, yBot - yTop);
+      const rad = Math.min(4, bw / 2);
+      const layer: DrawLayer = {
+        shape: "rect",
+        x: x / w,
+        y: yTop / h,
+        w: bw / w,
+        h: barH / h,
+        fill: op === 1 ? col : alpha(col, op),
+      };
+      if (mark.end !== "square" && rad > 0) {
+        layer.radii =
+          mark.end === "bottom"
+            ? [0, 0, rad, rad]
+            : [rad, rad, 0, 0];
+      }
+      out.push(layer);
+    }
+    if (Number.isFinite(m.average)) {
+      const y = 1 - m.average;
+      out.push({
+        shape: "line",
+        x1: 0,
+        y1: y,
+        x2: 1,
+        y2: y,
+        stroke: resolveChartColor(tk, tk.textMuted),
+        strokeWidth: 1.2,
+        dash: [4, 4],
+        dashOffset: 0,
+      });
+    }
+    return out;
   };
-  const tooltipY = () => {
-    const h = height();
-    if (hovering.get()) return Math.max(0, Math.min(Math.max(0, h - 90), hoverY.get() - 12));
-    return 12;
+
+  const plotLabel = () => {
+    const i = hoverIdx.get();
+    if (i >= 0) {
+      const d = describeAt(i);
+      if (d !== "") return d;
+    }
+    return chartLabel();
+  };
+  const plotDescription = () => {
+    const s = hoverSummary();
+    return s !== "" ? s : chartLabel();
+  };
+
+  const activeIndex = () => {
+    const n = model().data.length;
+    const hi = hoverIdx.get();
+    if (hi < 0 || n <= 0) return -1;
+    return hi < n ? hi : -1;
+  };
+  const tooltipVisible = () => {
+    if (tipState.tipDismissed.get()) return false;
+    return tipState.hovering.get() || tipState.focusVisible.get();
   };
   const tooltipTitle = () => {
-    const { data } = normalized();
+    const m = model();
     const i = activeIndex();
-    if (i < 0 || i >= data.length) return "";
-    return data[i].label;
+    return i >= 0 && i < m.data.length ? m.data[i].label : "";
   };
-  const tooltipRows = () => {
+  const tooltipRows = (): ChartSeriesTooltipRow[] => {
     const tk = t();
-    const { data } = normalized();
+    const m = model();
     const i = activeIndex();
-    if (i < 0 || i >= data.length) return [];
-    return visibleSeries().map((s) => ({
+    if (i < 0 || i >= m.data.length) return [];
+    return m.vis.map((s) => ({
       key: s.key,
       label: s.label,
       color: seriesColor(tk, s),
-      value: formatDatum(valueAt(data[i], s.key)),
+      value: formatBarVal(barValueAt(m.data[i], s.key)),
     }));
   };
 
   const style = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 14,
-      align: "start",
-      animate: { colors: true },
-    }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 14, align: "start" }),
     props.style
   );
   const emptyText = () => strOf(props.emptyText) || "No bar data";
+  const rawSeriesCount = () => normalizeBarData(props, chartLabel()).series.length;
+  const hasData = () => normalizeBarData(props, chartLabel()).data.length > 0;
   const showLegend = () =>
-    props.showLegend !== false && props.hideLegend !== true && normalized().series.length > 1;
-  const hasData = () => dataCount() > 0;
+    props.showLegend !== false && props.hideLegend !== true && rawSeriesCount() > 1;
+
+  const explicitWidth = () => {
+    if (props.width === undefined) return null;
+    const n = chartNumber(props.width, 0);
+    return n > 0 ? Math.round(n) : null;
+  };
+  const leftTicks = (): ChartPlotTick[] => model().ticks;
+  const bottomTicks = (): ChartPlotTick[] => {
+    const m = model();
+    const all = m.labels.map((label, index) => ({ index, label }));
+    return thinBottomTicks(all, 8).map((tk) => ({ at: m.xs[tk.index] ?? 0, label: tk.label }));
+  };
+
+  const area = (
+    <Box
+      style={(): StyleSpec => ({
+        position: "relative",
+        w: "fill",
+        minW: 0,
+        minH: 0,
+        grow: 1,
+      })}
+    >
+      <Draw
+        ref={(node: NodeHandle | null) => {
+          areaRef.current = node;
+          if (node) captureArea();
+        }}
+        role={undefined}
+        label={plotLabel}
+        description={plotDescription}
+        focusable
+        onPointerMove={onPointerMove}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        onPointer={onPointer}
+        onFocusChange={onFocusChange}
+        onKeyDown={onKeyDown}
+        style={(): StyleSpec => ({
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          minW: 0,
+          minH: 0,
+        })}
+        layers={layers}
+      />
+    </Box>
+  );
 
   return (
     <ChartShell
@@ -602,121 +684,37 @@ export function UIArcBarChart(props: UIArcBarChartProps = {}): unknown {
       hidden={props.hidden}
       key={props.key}
     >
-      <Show when={showLegend}>
-        <ChartLegendPills
-          items={legendPills}
-          isHidden={(key) => hiddenKeys.get().includes(key)}
-          onToggle={toggleHidden}
-        />
-      </Show>
       <Show when={hasData} fallback={<ChartEmptyFrame message={emptyText} height={height} />}>
+        <Show when={showLegend}>
+          <ChartLegendPills
+            items={legendPills}
+            isHidden={(key) => hiddenKeys.get().includes(key)}
+            onToggle={toggleHidden}
+          />
+        </Show>
         <Box
-          ref={(node: NodeHandle | null) => {
-            plotRef.current = node;
-            if (node) scheduleMeasure();
-          }}
           style={(): StyleSpec => {
-            const explicit = props.width !== undefined;
+            const ew = explicitWidth();
             return {
-              position: "relative",
-              w: explicit ? width() : "fill",
-              h: height(),
-              minW: explicit ? width() : 0,
-              minH: height(),
+              w: ew === null ? "fill" : ew,
+              minW: ew === null ? 0 : ew,
               shrink: 0,
             };
           }}
         >
-          <Svg
-            label="bar-chart-plot"
-            focusable
-            onPointerMove={onPointerMove}
-            onPointerEnter={onPointerEnter}
-            onPointerLeave={onPointerLeave}
-            onKeyDown={onKeyDown}
-            fit="fill"
-            svg={svg}
-            style={(): StyleSpec => ({
-              position: "absolute",
-              top: -TOP_OVERHANG,
-              left: 0,
-              w: width(),
-              h: height() + TOP_OVERHANG,
-            })}
-          />
-          <ChartTooltipBox visible={tooltipVisible} x={tooltipX} y={tooltipY}>
-            <ChartTooltipColumn>
-              <Show
-                when={() => activeIndex() >= 0}
-                fallback={
-                  <Text style={(): StyleSpec => ({ fontSize: 12, fg: t().textSecondary, noWrap: true })}>
-                    ← / → to inspect
-                  </Text>
-                }
-              >
-                <Text
-                  style={(): StyleSpec => ({
-                    fontSize: 12,
-                    fontWeight: 500,
-                    fg: t().foreground,
-                    noWrap: true,
-                  })}
-                >
-                  {() => tooltipTitle()}
-                </Text>
-                <For
-                  each={tooltipRows}
-                  key={(row: { key: string; label: string; color: string; value: string }) =>
-                    row.key + ":" + row.label + ":" + row.color + ":" + row.value
-                  }
-                >
-                  {(row: { key: string; label: string; color: string; value: string }) => (
-                    <Row
-                      style={{
-                        w: "fill",
-                        minW: 0,
-                        direction: "horizontal",
-                        align: "center",
-                        justify: "spaceBetween",
-                        gap: 10,
-                      }}
-                    >
-                      <Row style={{ direction: "horizontal", align: "center", gap: 6, minW: 0 }}>
-                        <Box
-                          style={(): StyleSpec => ({
-                            w: 7,
-                            h: 7,
-                            minW: 7,
-                            minH: 7,
-                            radius: 9999,
-                            bg: row.color,
-                            shrink: 0,
-                          })}
-                        />
-                        <Text style={(): StyleSpec => ({ fontSize: 12, fg: t().textSecondary, noWrap: true })}>
-                          {row.label}
-                        </Text>
-                      </Row>
-                      <Text
-                        style={(): StyleSpec => ({
-                          fontSize: 12,
-                          fontWeight: 500,
-                          fontFeatures: "tnum",
-                          fg: t().foreground,
-                          noWrap: true,
-                          shrink: 0,
-                        })}
-                      >
-                        {row.value}
-                      </Text>
-                    </Row>
-                  )}
-                </For>
-              </Show>
-            </ChartTooltipColumn>
-          </ChartTooltipBox>
+          <ChartPlotGrid height={height} leftTicks={leftTicks} bottomTicks={bottomTicks} area={area} />
         </Box>
       </Show>
+      <ChartSeriesTooltip
+        visible={tooltipVisible}
+        anchor={() => areaRect.get()}
+        pointer={() => (tipState.hovering.get() ? tipPointer.get() : null)}
+        followX
+        followY={false}
+        label={plotDescription}
+        title={tooltipTitle}
+        rows={tooltipRows}
+      />
     </ChartShell>
   );
 }
