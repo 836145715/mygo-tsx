@@ -1,4 +1,4 @@
-import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Show, Text, signal, windowSize } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessInspector,
@@ -6,7 +6,8 @@ import {
   type SidebarNavGroup,
 } from "../headless/workspace/index";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { MotionTokens, TypeScale } from "../theme";
+import { UIArcBadge } from "./badge";
 import { UIArcButton } from "./button";
 import { UIArcDocumentTabs } from "./document-tabs";
 import type { DocumentTab } from "../headless/workspace/index";
@@ -15,7 +16,7 @@ import { UIArcSidebar } from "./sidebar";
 import { UIArcStatusBar, UIArcToolbarBar, type StatusBarItem } from "./toolbar-status-bar";
 import { UIArcTitleBar } from "./title-bar";
 import { uiarcMotion, uiarcTheme } from "./styles";
-import { alpha, TypeScale as Scale } from "../theme";
+import { TypeScale as Scale } from "../theme";
 import { readReactive, strOf } from "../shared/reactive";
 
 export interface UIArcStatCardProps {
@@ -31,113 +32,110 @@ export interface UIArcStatCardProps {
   key?: string | number;
 }
 
-/** Reference StatCard: Card surface with 14px secondary title, trend pill, 22/500 tabular value and caption/footer. */
+/** Reference StatCard: Card surface with 14px secondary title, trend Badge pill,
+ * 28/500 tabular value and caption/footer; compact padding below 600 DIPs. */
 export function UIArcStatCard(props: UIArcStatCardProps = {}): unknown {
   const { t, reduce } = uiarcTheme();
+  const viewport = windowSize();
+  const title = () => strOf(props.title);
+  const value = () => String(readReactive(props.value, ""));
   const delta = () => (props.delta === undefined ? "" : String(props.delta));
-  const toneOf = (): "success" | "danger" | "neutral" => {
+  const compact = () => Number(viewport.get().width) < 600;
+  const tone = (): "neutral" | "success" | "danger" => {
     if (props.trend === "success" || props.trend === "danger") return props.trend;
     const trimmed = delta().trim();
     if (trimmed.startsWith("+")) return "success";
     if (trimmed.startsWith("-")) return "danger";
     return "neutral";
   };
-  const toneColor = () => {
-    const tk = t();
-    switch (toneOf()) {
-      case "success":
-        return tk.success;
-      case "danger":
-        return tk.danger;
-      default:
-        return tk.textSecondary;
-    }
-  };
+  const outerStyle = mergeStyle(
+    (): StyleSpec => {
+      const tk = t();
+      const comp = compact();
+      return {
+        p: comp ? 12 : 20,
+        gap: comp ? 10 : 16,
+        radius: 26,
+        borderWidth: 1,
+        borderColor: tk.border,
+        bg: tk.surface,
+        fg: tk.foreground,
+        shadow: tk.shadows.resting,
+        shrink: 0,
+        animate: reduce()
+          ? { duration: -1, colors: true, shadow: true }
+          : {
+              duration: MotionTokens.duration.fast,
+              easing: MotionTokens.ease.standard,
+              colors: true,
+              shadow: true,
+            },
+      };
+    },
+    props.style
+  );
   return (
-    <Column
-      style={mergeStyle(
-        (): StyleSpec => {
-          const tk = t();
-          return {
-            p: 20,
-            gap: 16,
-            radius: 26,
-            borderWidth: 1,
-            borderColor: tk.border,
-            bg: tk.surface,
-            fg: tk.foreground,
-            shadow: tk.shadows.resting,
-            shrink: 0,
-            animate: uiarcMotion(reduce()),
-          };
-        },
-        props.style
-      )}
-      hidden={props.hidden}
-      key={props.key}
-    >
+    <Column style={outerStyle} hidden={props.hidden} key={props.key}>
       <Column style={{ gap: 4, minW: 0 }}>
-        <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween", gap: 10, minW: 0 }}>
+        <Row
+          label={title}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            justify: "spaceBetween",
+            gap: 10,
+            fontSize: TypeScale.lg,
+            fontWeight: TypeScale.headingWeight,
+            noShrink: true,
+          })}
+        >
           <Text
             style={(): StyleSpec => ({
               fg: t().textSecondary,
-              fontSize: Scale.sm,
-              fontWeight: Scale.bodyWeight,
-              noWrap: true,
-              singleLine: true,
-              minW: 0,
-              grow: 1,
+              fontSize: TypeScale.sm,
+              fontWeight: TypeScale.bodyWeight,
             })}
           >
-            {() => strOf(props.title)}
+            {title}
           </Text>
           <Show when={() => delta() !== ""}>
-            <Row
-              style={(): StyleSpec => ({
-                direction: "horizontal",
-                align: "center",
-                px: 8,
-                py: 2,
-                radius: 9999,
-                bg: alpha(toneColor(), 0.16),
-                shrink: 0,
-              })}
-            >
-              <Text
-                style={(): StyleSpec => ({
-                  fg: toneColor(),
-                  fontSize: Scale.xs,
-                  fontWeight: Scale.labelWeight,
-                  noWrap: true,
-                  fontFeatures: "tnum",
-                })}
-              >
-                {delta}
-              </Text>
-            </Row>
+            <UIArcBadge text={delta} tone={tone()} pill />
           </Show>
         </Row>
       </Column>
       <Column style={{ gap: 6, minW: 0 }}>
-        <Row style={{ direction: "horizontal", align: "baseline", gap: 8, wrap: true }}>
+        <Row
+          label={value}
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            gap: 8,
+            fontSize: TypeScale.xl2,
+            fontWeight: TypeScale.headingWeight,
+            fontFeatures: "tnum",
+            letterSpacing: -0.5,
+            noShrink: true,
+          })}
+        >
           <Text
             style={(): StyleSpec => ({
               fg: t().foreground,
-              fontSize: Scale.xl,
-              fontWeight: Scale.headingWeight,
+              fontSize: TypeScale.xl2,
+              fontWeight: TypeScale.headingWeight,
               fontFeatures: "tnum",
               letterSpacing: -0.5,
               noWrap: true,
+              maxLines: 1,
             })}
           >
-            {() => String(readReactive(props.value, ""))}
+            {value}
           </Text>
         </Row>
         <Show when={() => props.caption !== undefined && props.caption !== ""}>
           <Text
             style={(): StyleSpec => ({
               fg: t().textMuted,
-              fontSize: Scale.xs,
+              fontSize: TypeScale.xs,
               noWrap: false,
             })}
           >
@@ -145,9 +143,7 @@ export function UIArcStatCard(props: UIArcStatCardProps = {}): unknown {
           </Text>
         </Show>
       </Column>
-      <Show when={() => props.footer !== undefined && props.footer !== null}>
-        <Column style={{ w: "fill", minW: 0 }}>{props.footer}</Column>
-      </Show>
+      {props.footer !== undefined && props.footer !== null ? props.footer : null}
     </Column>
   );
 }

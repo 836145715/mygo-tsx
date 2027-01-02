@@ -1,8 +1,9 @@
 // UIArc gauge: 270deg or 180deg semicircle arc with threshold coloring,
 // tabular-nums centered readout, status label and label/detail caption.
+// Mirrors uiarc.Gauge (Draw arc with spring sweep, RoleProgress + Range).
 
-import { Box, Column, Row, Show, Svg, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Column, Draw, Row, Show, Text, animatedNumber } from "@mygo-tsx/core";
+import type { DrawLayer, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale, mixOklab } from "../theme";
@@ -10,10 +11,7 @@ import {
   chartNumber,
   chartToneColor,
   formatGroupedFloat,
-  gaugeArcPath,
   noticeToneColor,
-  resolveChartColor,
-  svgNumber,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
 
@@ -114,26 +112,27 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
     const raw = chartNumber(props.value, min);
     const ratio = clampRatio((raw - min) / (max - min));
     const value = min + ratio * (max - min);
-    return { ratio, value, min, max };
+    return { ratio, value, raw, min, max };
+  };
+  // Reference Gauge sweeps a spring-animated fraction from the previous value
+  // to the new target (ui.AnimateTo over fracFor(read())). The native-clocked
+  // signal is updated frame-synchronously so the arc, readout, threshold tone,
+  // status text and ARIA name all read the same in-flight value each frame.
+  // Range.Now still reports the raw clamped target like the reference.
+  const sweep = animatedNumber(() => current().ratio);
+  const animated = () => {
+    const { min, max } = bounds();
+    const ratio = clampRatio(sweep.get());
+    return { ratio, value: min + ratio * (max - min), min, max };
   };
   const geometry = () => {
     const s = size();
+    const sw = stroke();
     const visH = props.semicircle ? s * 0.62 : s * 0.9;
     const centerTop = props.semicircle ? visH * 0.42 : s * 0.3;
-    return { s, visH, centerTop };
-  };
-
-  const ringSvg = (): string => {
-    const tk = t();
-    const { s, visH } = geometry();
-    const { ratio, value } = current();
-    const sw = stroke();
-    const th = thresholdFor(value);
-    const arcCol = resolveChartColor(tk, toneColorFor(tk, th.tone), tk.info);
-    const trackCol = mixOklab(tk.surface, arcCol, 0.14);
-    const cx = s / 2;
-    let cy = props.semicircle ? visH - sw / 2 - 4 : s / 2;
-    let arcR = Math.min(s, s) / 2 - sw / 2 - 4;
+    const cxDip = s / 2;
+    let cyDip = props.semicircle ? visH - sw / 2 - 4 : s / 2;
+    let arcR = s / 2 - sw / 2 - 4;
     let startDeg = -135;
     let spanDeg = 270;
     if (props.semicircle) {
@@ -141,26 +140,72 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
       startDeg = -90;
       spanDeg = 180;
     }
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${visH}" viewBox="0 0 ${s} ${visH}">`;
-    if (arcR <= 0) return out + "</svg>";
-    const trackPath = gaugeArcPath(cx, cy, arcR, startDeg, spanDeg);
-    out += `<path d="${trackPath}" fill="none" stroke="${trackCol}" stroke-width="${svgNumber(sw)}" stroke-linecap="round"/>`;
+    const minDim = Math.min(s, visH);
+    return {
+      s,
+      sw,
+      visH,
+      centerTop,
+      cx: s > 0 ? cxDip / s : 0.5,
+      cy: visH > 0 ? cyDip / visH : 0.5,
+      r: minDim > 0 ? arcR / minDim : 0,
+      startDeg,
+      spanDeg,
+      arcR,
+    };
+  };
+
+  const ringLayers = (): DrawLayer[] => {
+    const tk = t();
+    const g = geometry();
+    const { ratio, value } = animated();
+    if (g.arcR <= 0) return [];
+    const th = thresholdFor(value);
+    const arcCol = toneColorFor(tk, th.tone);
+    const trackCol = mixOklab(tk.surface, arcCol, 0.14);
+    const layers: DrawLayer[] = [
+      {
+        shape: "arc",
+        cx: g.cx,
+        cy: g.cy,
+        r: g.r,
+        startAngle: g.startDeg,
+        endAngle: g.startDeg + g.spanDeg,
+        fill: null,
+        stroke: trackCol,
+        strokeWidth: g.sw,
+        lineCap: "round",
+      },
+    ];
     if (ratio > 0.005) {
-      const fgPath = gaugeArcPath(cx, cy, arcR, startDeg, spanDeg * ratio);
-      out += `<path d="${fgPath}" fill="none" stroke="${arcCol}" stroke-width="${svgNumber(sw)}" stroke-linecap="round"/>`;
+      layers.push({
+        shape: "arc",
+        cx: g.cx,
+        cy: g.cy,
+        r: g.r,
+        startAngle: g.startDeg,
+        endAngle: g.startDeg + g.spanDeg * ratio,
+        fill: null,
+        stroke: arcCol,
+        strokeWidth: g.sw,
+        lineCap: "round",
+      });
     }
-    out += "</svg>";
-    return out;
+    return layers;
   };
 
   const valueText = () => {
-    const { value, ratio } = current();
+    const { value, ratio } = animated();
     if (props.format) return props.format(value, ratio);
     return formatGroupedFloat(value, 0, true);
   };
-  const statusText = () => thresholdFor(current().value).status;
-  const statusTone = () => toneColorFor(t(), thresholdFor(current().value).tone);
+  const statusText = () => thresholdFor(animated().value).status;
+  const statusTone = () => toneColorFor(t(), thresholdFor(animated().value).tone);
   const hasThresholds = () => thresholds().length > 0;
+  const range = () => {
+    const c = current();
+    return { min: c.min, max: c.max, now: c.value };
+  };
 
   const style = mergeStyle(
     (): StyleSpec => ({
@@ -168,24 +213,16 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
       minW: 0,
       gap: 8,
       align: "center",
-      alignSelf: "start",
-      shrink: 0,
-      animate: { colors: true },
+      noShrink: true,
     }),
     props.style
   );
 
   return (
-    <Column
-      role="group"
-      label={() => strOf(props.label) || "Gauge"}
-      style={style}
-      hidden={props.hidden}
-      key={props.key}
-    >
-      <Box
+    <Column style={style} hidden={props.hidden} key={props.key}>
+      <Draw
         role="progressbar"
-        label={() => strOf(props.label) || "Gauge"}
+        range={range}
         style={(): StyleSpec => ({
           position: "relative",
           w: size(),
@@ -194,25 +231,15 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
           minH: geometry().visH,
           shrink: 0,
         })}
+        layers={ringLayers}
       >
-        <Svg
-          label="gauge-plot"
-          fit="fill"
-          svg={ringSvg}
-          style={(): StyleSpec => ({
-            position: "absolute",
-            top: 0,
-            left: 0,
-            w: size(),
-            h: geometry().visH,
-          })}
-        />
         <Column
+          passThrough
           style={(): StyleSpec => ({
             position: "absolute",
             top: geometry().centerTop,
             left: 0,
-            w: size(),
+            right: 0,
             align: "center",
             gap: 3,
           })}
@@ -254,7 +281,7 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
             </Text>
           </Show>
         </Column>
-      </Box>
+      </Draw>
       <Show when={() => strOf(props.label) !== "" || strOf(props.detail) !== ""}>
         <Column style={{ align: "center", gap: 2 }}>
           <Show when={() => strOf(props.label) !== ""}>

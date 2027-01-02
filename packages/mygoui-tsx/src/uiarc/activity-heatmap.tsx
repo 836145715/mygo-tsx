@@ -1,18 +1,20 @@
 // UIArc activity heatmap: GitHub/Linear-style contribution calendar with
 // 5-tier Oklab scaling, month/weekday labels, hover/keyboard selection,
 // pointer-following tooltip and interactive Less-More intensity legend.
+// Mirrors uiarc.ActivityHeatmap painted through native Draw.
 
-import { Box, ButtonBase, Column, For, Row, ScrollView, Show, Svg, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Draw, For, Row, ScrollView, Show, Text, afterNextFrame, createRef, onCleanup, signal } from "@mygo-tsx/core";
+import type { DrawLayer, EventPayload, NodeHandle, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale, mixOklab } from "../theme";
-import { ChartEmptyFrame, ChartShell, ChartTooltipBox } from "./chart-parts";
+import { TypeScale, alpha, mixOklab } from "../theme";
+import { ChartEmptyFrame, ChartShell } from "./chart-parts";
+import { ChartSimpleTooltip, type ChartPointer, type ChartRect } from "./chart-tooltip";
+import { createChartHoverTipState } from "./chart-interaction";
 import {
   chartToneColor,
   formatGroupedFloat,
   resolveChartColor,
-  svgNumber,
   type ChartTone,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
@@ -236,11 +238,32 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
     }
   };
   const hoveredIdx = signal(-1);
-  const hoverX = signal(0);
-  const hoverY = signal(0);
-  const hovering = signal(false);
+  const hoveredWindow = signal<ChartPointer | null>(null);
   const previewLevel = signal(-1);
   const pinnedLevel = signal(-1);
+  const tipState = createChartHoverTipState();
+  const gridRef = createRef<NodeHandle>();
+  const gridAnchor = signal<ChartRect | null>(null);
+  let cancelGridAnchor: (() => void) | null = null;
+
+  const captureGridAnchor = () => {
+    try {
+      const b = gridRef.current?.bounds();
+      if (b && b.width > 0 && b.height > 0) {
+        gridAnchor.set({ x: b.x, y: b.y, width: b.width, height: b.height });
+        return true;
+      }
+    } catch (_) {
+      // bounds unavailable in headless unit tests
+    }
+    if (!cancelGridAnchor) {
+      cancelGridAnchor = afterNextFrame(() => {
+        cancelGridAnchor = null;
+        captureGridAnchor();
+      });
+    }
+    return false;
+  };
 
   const activeHighlight = () => {
     const p = previewLevel.get();
@@ -297,24 +320,98 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
     return idx;
   };
 
-  const onPointerMove = (event: EventPayload) => {
+  const gridWidth = () => {
+    const m = model();
+    if (m.weeks <= 0) return 0;
+    return m.weeks * step() - cellGap;
+  };
+  const gridHeight = () => 7 * step() - cellGap;
+
+  const gridLayers = (): DrawLayer[] => {
+    const m = model();
+    if (m.cells.length === 0) return [];
+    const gw = gridWidth();
+    const gh = gridHeight();
+    if (!(gw > 0) || !(gh > 0)) return [];
+    const st = step();
+    const cs = cellSize();
+    const rad = cellRad();
+    const hl = activeHighlight();
+    const hi = hoveredIdx.get();
+    const sel = readSelected();
+    const tk = t();
+    const colors: string[] = [];
+    for (let l = 0; l < 5; l++) colors.push(levelColor(l));
+    const layers: DrawLayer[] = [];
+    const rings: DrawLayer[] = [];
+    for (let idx = 0; idx < m.cells.length; idx++) {
+      const c = m.cells[idx];
+      const pos = m.lead + idx;
+      const col = Math.floor(pos / 7);
+      const row = pos % 7;
+      const x = col * st;
+      const y = row * st;
+      const fill = colors[c.level];
+      layers.push({
+        shape: "rect",
+        x: x / gw,
+        y: y / gh,
+        w: cs / gw,
+        h: cs / gh,
+        radius: rad,
+        fill: hl >= 0 && c.level !== hl ? alpha(fill, 0.22) : fill,
+      });
+      if (c.iso === sel || idx === hi) {
+        const ringCol = c.iso === sel ? tk.foreground : alpha(tk.foreground, 0.65);
+        rings.push({
+          shape: "rect",
+          x: (x - 1) / gw,
+          y: (y - 1) / gh,
+          w: (cs + 2) / gw,
+          h: (cs + 2) / gh,
+          radius: rad + 1,
+          fill: null,
+          stroke: ringCol,
+          strokeWidth: 1.5,
+        });
+      }
+    }
+    return layers.concat(rings);
+  };
+
+  const onGridPointerMove = (event: EventPayload) => {
     const x = Number(event.x);
     const y = Number(event.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    hoverX.set(x);
-    hoverY.set(y);
-    hovering.set(true);
+    const wx = Number(event.windowX);
+    const wy = Number(event.windowY);
+    tipState.onMove();
+    if (Number.isFinite(wx) && Number.isFinite(wy)) hoveredWindow.set({ x: wx, y: wy });
+    captureGridAnchor();
     const idx = cellAtPoint(x, y);
     if (idx !== hoveredIdx.get()) hoveredIdx.set(idx);
   };
-  const onPointerLeave = () => {
-    hovering.set(false);
+  const onGridPointerEnter = () => {
+    tipState.onEnter();
+    captureGridAnchor();
+  };
+  const onGridPointerLeave = () => {
+    tipState.onLeave();
+    hoveredWindow.set(null);
     if (hoveredIdx.get() !== -1) hoveredIdx.set(-1);
   };
-  const onClick = () => {
+  const onGridPointer = (event: EventPayload) => {
+    tipState.onPointer(event);
+    captureGridAnchor();
+  };
+  const onGridFocusChange = (event: EventPayload) => {
+    tipState.onFocusChange(event);
+    if (Boolean(event.value)) captureGridAnchor();
+  };
+  const onGridClick = () => {
     selectCell(hoveredIdx.get());
   };
-  const onKeyDown = (event: EventPayload): boolean | void => {
+  const onGridKeyDown = (event: EventPayload): boolean | void => {
     const mods = Array.isArray(event.mods) ? (event.mods as unknown[]) : [];
     if (mods.length > 0) return false;
     const m = model();
@@ -347,52 +444,35 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
     }
   };
 
-  const gridWidth = () => {
-    const m = model();
-    if (m.weeks <= 0) return 0;
-    return m.weeks * step() - cellGap;
-  };
-  const gridHeight = () => 7 * step() - cellGap;
-
-  const gridSvg = (): string => {
-    const m = model();
-    const gw = gridWidth();
-    const gh = gridHeight();
-    if (m.cells.length === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${gw}" height="${gh}" viewBox="0 0 ${gw} ${gh}"></svg>`;
-    }
-    const tk = t();
-    const st = step();
-    const cs = cellSize();
-    const rad = cellRad();
-    const hl = activeHighlight();
-    const hi = hoveredIdx.get();
-    const sel = readSelected();
-    const colors: string[] = [];
-    for (let l = 0; l < 5; l++) colors.push(levelColor(l));
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(1, gw)}" height="${gh}" viewBox="0 0 ${Math.max(1, gw)} ${gh}">`;
-    const rings: string[] = [];
-    for (let idx = 0; idx < m.cells.length; idx++) {
-      const c = m.cells[idx];
-      const pos = m.lead + idx;
-      const col = Math.floor(pos / 7);
-      const row = pos % 7;
-      const x = col * st;
-      const y = row * st;
-      const opacity = hl >= 0 && c.level !== hl ? ' fill-opacity="0.22"' : "";
-      out += `<rect x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(cs)}" height="${svgNumber(cs)}" rx="${svgNumber(rad)}" fill="${colors[c.level]}"${opacity}/>`;
-      if (c.iso === sel || idx === hi) {
-        const ringCol = c.iso === sel ? tk.foreground : tk.foreground;
-        const ringOpacity = c.iso === sel ? 1 : 0.65;
-        rings.push(
-          `<rect x="${svgNumber(x - 1)}" y="${svgNumber(y - 1)}" width="${svgNumber(cs + 2)}" height="${svgNumber(cs + 2)}" rx="${svgNumber(rad + 1)}" fill="none" stroke="${ringCol}" stroke-opacity="${ringOpacity}" stroke-width="1.5"/>`
-        );
+  // Intensity legend swatch tooltip (reference TooltipWith on each swatch:
+  // anchored to the swatch, dismissed by a press/click until leave/re-enter).
+  const swatchRefs: Record<number, NodeHandle | null> = {};
+  const swatchTipLevel = signal(-1);
+  const swatchTipDismissed = signal(false);
+  const swatchAnchor = signal<ChartRect | null>(null);
+  let cancelSwatchAnchor: (() => void) | null = null;
+  const captureSwatchAnchor = (level: number) => {
+    try {
+      const b = swatchRefs[level]?.bounds();
+      if (b && b.width > 0 && b.height > 0) {
+        swatchAnchor.set({ x: b.x, y: b.y, width: b.width, height: b.height });
+        return true;
       }
+    } catch (_) {
+      // bounds unavailable in headless unit tests
     }
-    out += rings.join("");
-    out += "</svg>";
-    return out;
+    if (!cancelSwatchAnchor) {
+      cancelSwatchAnchor = afterNextFrame(() => {
+        cancelSwatchAnchor = null;
+        if (swatchTipLevel.get() >= 0) captureSwatchAnchor(swatchTipLevel.get());
+      });
+    }
+    return false;
   };
+  onCleanup(() => {
+    if (cancelGridAnchor) cancelGridAnchor();
+    if (cancelSwatchAnchor) cancelSwatchAnchor();
+  });
 
   const levelRangeText = (lvl: number): string => {
     const m = model();
@@ -424,41 +504,17 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
     return daysN + " " + dayWord + " with " + desc;
   };
 
-  const tooltipVisible = () => {
-    const m = model();
-    return m.cells.length > 0 && (hovering.get() || hoveredIdx.get() >= 0);
-  };
   const tooltipText = () => {
     const s = hoverReadout();
     return s !== "" ? s : summaryText();
   };
-  const tooltipX = () => {
-    const gw = gridWidth();
+  const gridTooltipVisible = () => {
     const m = model();
-    const st = step();
-    const hi = hoveredIdx.get();
-    let px = hoverX.get();
-    let py = hoverY.get();
-    if (!hovering.get() && hi >= 0 && hi < m.cells.length) {
-      const pos = m.lead + hi;
-      px = Math.floor(pos / 7) * st + cellSize() / 2;
-      py = (pos % 7) * st + cellSize() / 2;
-    }
-    void py;
-    return Math.max(0, Math.min(Math.max(0, gw - 220), px + 14));
+    if (m.cells.length === 0) return false;
+    if (tipState.tipDismissed.get()) return false;
+    return (tipState.hovering.get() || tipState.focusVisible.get()) && tooltipText() !== "";
   };
-  const tooltipY = () => {
-    const gh = gridHeight();
-    const m = model();
-    const st = step();
-    const hi = hoveredIdx.get();
-    let py = hoverY.get();
-    if (!hovering.get() && hi >= 0 && hi < m.cells.length) {
-      const pos = m.lead + hi;
-      py = (pos % 7) * st + cellSize() / 2;
-    }
-    return Math.max(0, Math.min(Math.max(0, gh - 40), py - 12));
-  };
+  const swatchTooltipVisible = () => swatchTipLevel.get() >= 0 && !swatchTipDismissed.get();
 
   const style = mergeStyle(
     (): StyleSpec => ({
@@ -509,6 +565,20 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
         <ScrollView
           label={() => chartLabel() + " grid"}
           keepScrollbars={false}
+          scrollbar={() => ({
+            trackWidth: 11,
+            thumbWidth: 5,
+            radius: 999,
+            minLength: 28,
+            thumb: alpha(t().foreground, 0.28),
+            hover: alpha(t().foreground, 0.48),
+            active: alpha(t().foreground, 0.62),
+          })}
+          fadeEdges={(): any => ({
+            size: 28,
+            mode: "reachable",
+            edges: "horizontal",
+          })}
           style={(): StyleSpec => ({
             w: "fill",
             minW: 0,
@@ -587,47 +657,37 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
                       })
                   : null}
               </Box>
-              <Box
+              <Draw
+                ref={(node: NodeHandle | null) => {
+                  gridRef.current = node;
+                  if (node) {
+                    try {
+                      node.bounds();
+                    } catch (_) {
+                      // headless tests have no native bounds
+                    }
+                  }
+                }}
+                role="grid"
+                label={summaryText}
+                description={() => tooltipText()}
+                focusable
+                onPointerMove={onGridPointerMove}
+                onPointerEnter={onGridPointerEnter}
+                onPointerLeave={onGridPointerLeave}
+                onPointer={onGridPointer}
+                onFocusChange={onGridFocusChange}
+                onClick={onGridClick}
+                onKeyDown={onGridKeyDown}
                 style={(): StyleSpec => ({
-                  position: "relative",
                   w: gridWidth(),
                   minW: gridWidth(),
                   h: gridHeight(),
                   minH: gridHeight(),
                   shrink: 0,
                 })}
-              >
-                <Svg
-                  label={summaryText}
-                  role="grid"
-                  focusable
-                  onPointerMove={onPointerMove}
-                  onPointerEnter={() => hovering.set(true)}
-                  onPointerLeave={onPointerLeave}
-                  onClick={onClick}
-                  onKeyDown={onKeyDown}
-                  fit="fill"
-                  svg={gridSvg}
-                  style={(): StyleSpec => ({
-                    w: gridWidth(),
-                    h: gridHeight(),
-                  })}
-                />
-                <Show when={() => props.showTooltip !== false}>
-                  <ChartTooltipBox visible={tooltipVisible} x={tooltipX} y={tooltipY}>
-                    <Text
-                      style={(): StyleSpec => ({
-                        fontSize: TypeScale.xs,
-                        fontWeight: TypeScale.labelWeight,
-                        fg: t().foreground,
-                        noWrap: true,
-                      })}
-                    >
-                      {() => tooltipText()}
-                    </Text>
-                  </ChartTooltipBox>
-                </Show>
-              </Box>
+                layers={gridLayers}
+              />
             </Row>
           </Column>
         </ScrollView>
@@ -649,7 +709,7 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
                 fontFeatures: "tnum",
                 grow: 1,
                 minW: 0,
-                noWrap: true,
+                singleLine: true,
               })}
             >
               {() => (activeHighlight() >= 0 ? levelRangeText(activeHighlight()) : "Hover or click cells to inspect activity")}
@@ -663,12 +723,32 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
               <For each={() => levels} key={(lvl: number) => "lvl-" + lvl}>
                 {(lvl: number) => (
                   <ButtonBase
+                    ref={(node: NodeHandle | null) => {
+                      swatchRefs[lvl] = node;
+                      if (node) {
+                        try {
+                          node.bounds();
+                        } catch (_) {
+                          // headless tests have no native bounds
+                        }
+                      }
+                    }}
                     role="button"
                     label={"Activity level " + lvl}
+                    description={() => levelRangeText(lvl)}
                     checked={() => pinnedLevel.get() === lvl}
-                    onPointerEnter={() => previewLevel.set(lvl)}
+                    onPointerEnter={() => {
+                      previewLevel.set(lvl);
+                      swatchTipDismissed.set(false);
+                      swatchTipLevel.set(lvl);
+                      captureSwatchAnchor(lvl);
+                    }}
                     onPointerLeave={() => {
                       if (previewLevel.get() === lvl) previewLevel.set(-1);
+                      if (swatchTipLevel.get() === lvl) swatchTipLevel.set(-1);
+                    }}
+                    onPointer={() => {
+                      if (swatchTipLevel.get() === lvl) swatchTipDismissed.set(true);
                     }}
                     onClick={() => {
                       if (pinnedLevel.get() === lvl) pinnedLevel.set(-1);
@@ -697,6 +777,24 @@ export function UIArcActivityHeatmap(props: UIArcActivityHeatmapProps = {}): unk
             </Row>
           </Row>
         </Show>
+      </Show>
+      <Show when={() => props.showTooltip !== false}>
+        <ChartSimpleTooltip
+          visible={gridTooltipVisible}
+          anchor={() => gridAnchor.get()}
+          pointer={() => (tipState.hovering.get() ? hoveredWindow.get() : null)}
+          followX
+          followY
+          text={tooltipText}
+        />
+        <ChartSimpleTooltip
+          visible={swatchTooltipVisible}
+          anchor={() => swatchAnchor.get()}
+          pointer={() => null}
+          followX={false}
+          followY={false}
+          text={() => (swatchTipLevel.get() >= 0 ? levelRangeText(swatchTipLevel.get()) : "")}
+        />
       </Show>
     </ChartShell>
   );

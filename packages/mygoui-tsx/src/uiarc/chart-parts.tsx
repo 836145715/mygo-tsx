@@ -4,7 +4,7 @@
 
 import { Box, ButtonBase, Column, For, Row, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { alpha } from "../theme";
+import { alpha, MotionTokens } from "../theme";
 import { strOf } from "../shared/reactive";
 import { TypeScale } from "../theme";
 import { uiarcTheme } from "./styles";
@@ -49,7 +49,6 @@ export function ChartHeading(props: ChartHeadingProps): unknown {
             style={(): StyleSpec => ({
               fg: t().textSecondary,
               fontSize: TypeScale.xs,
-              lineHeight: 1.35,
               noWrap: false,
             })}
           >
@@ -94,6 +93,7 @@ export function ChartShell(props: {
           borderWidth: 1,
           borderColor: tk.border,
           bg: tk.surface,
+          shrink: 0,
           direction: "vertical",
           align: "start",
           ...extra,
@@ -111,6 +111,7 @@ export function ChartShell(props: {
           borderWidth: 1,
           borderColor: tk.border,
           bg: tk.surface,
+          shrink: 0,
           direction: "vertical",
           align: "start",
         };
@@ -154,7 +155,6 @@ export function ChartShell(props: {
                   style={(): StyleSpec => ({
                     fg: t().textSecondary,
                     fontSize: TypeScale.xs,
-                    lineHeight: 1.35,
                     noWrap: false,
                   })}
                 >
@@ -222,6 +222,11 @@ export function ChartLegendPills(props: {
                   cursor: "pointer",
                   opacity: 0.55,
                   shrink: 0,
+                  animate: {
+                    duration: MotionTokens.duration.fast,
+                    easing: MotionTokens.ease.standard,
+                    colors: true,
+                  },
                 };
               }
               return {
@@ -243,6 +248,11 @@ export function ChartLegendPills(props: {
                 cursor: "pointer",
                 shrink: 0,
                 hover: { borderColor: tk.borderStrong },
+                animate: {
+                  duration: MotionTokens.duration.fast,
+                  easing: MotionTokens.ease.standard,
+                  colors: true,
+                },
               };
             }}
             onClick={() => props.onToggle(item.key)}

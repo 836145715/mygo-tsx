@@ -1,18 +1,20 @@
 // UIArc donut chart: proportional ring with hover lift, click-to-pin selection,
 // interactive legend toggles, track ring and three-line center share readout.
+// Mirrors uiarc.DonutChart (chart.Pie/Sector/SliceAt) painted through Draw.
 
-import { Box, ButtonBase, Column, For, Row, Show, Svg, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, ButtonBase, Column, Draw, For, Row, Show, Text, signal } from "@mygo-tsx/core";
+import type { DrawLayer, EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { MotionTokens, TypeScale, alpha } from "../theme";
 import { ChartEmptyFrame, ChartShell } from "./chart-parts";
 import {
   chartColorAt,
   chartNumber,
-  donutSlicePath,
+  chartPie,
   formatChartNumber,
   resolveChartColor,
+  sectorCommands,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
 
@@ -80,12 +82,16 @@ function readDonutData(props: UIArcDonutChartProps): DonutSliceNorm[] {
   return out;
 }
 
-const PAD_RAD = 0.03;
-const PAD_DEG = (PAD_RAD * 180) / Math.PI;
+const PIE_PAD = 0.03;
+const INPUT_MOTION: StyleSpec["animate"] = {
+  duration: MotionTokens.duration.fast,
+  easing: MotionTokens.ease.standard,
+  colors: true,
+};
 
 /** Token-based interactive donut chart with hover lift and legend toggles. */
 export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
-  const { t } = uiarcTheme();
+  const { t, reduce } = uiarcTheme();
   const size = () => Math.max(96, Math.round(chartNumber(props.size, 196)));
   const thickness = () => Math.max(4, chartNumber(props.thickness, 24));
   const unit = () => (props.unit === undefined ? "" : String(props.unit));
@@ -148,6 +154,13 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
     return { outerR, innerR };
   };
 
+  const sectorsFor = () => {
+    const { vis, total } = visibleData();
+    const values = vis.map((s) => s.value);
+    const pad = vis.length <= 1 ? 0 : PIE_PAD;
+    return { vis, total, sectors: chartPie(values, pad) };
+  };
+
   const activeSlice = () => {
     const { vis, total } = visibleData();
     const hi = hoverIdx.get();
@@ -163,51 +176,47 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
     return { slice: null as DonutSliceNorm | null, share: 0 };
   };
 
-  const svg = (): string => {
+  const ringLayers = (): DrawLayer[] => {
     const tk = t();
     const s = size();
-    const { vis, total } = visibleData();
-    if (vis.length === 0 || !(total > 0)) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}"></svg>`;
-    }
+    const { vis, total, sectors } = sectorsFor();
+    if (vis.length === 0 || !(total > 0)) return [];
     const { outerR, innerR } = geometry();
-    const cx = s / 2;
-    const cy = s / 2;
-    const ringW = outerR - innerR;
+    const outerF = outerR / s;
+    const innerF = innerR / s;
     const hi = hoverIdx.get();
     const sel = selectedKey.get();
     let activeVisIdx = hi >= 0 && hi < vis.length ? hi : -1;
     if (activeVisIdx < 0 && sel !== "") {
       activeVisIdx = vis.findIndex((v) => v.key === sel);
     }
-    const multi = vis.length > 1;
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">`;
+    const layers: DrawLayer[] = [];
+    const ringW = outerR - innerR;
     if (ringW > 0) {
-      const trackR = (innerR + outerR) / 2;
-      out += `<circle cx="${cx}" cy="${cy}" r="${trackR}" fill="none" stroke="${resolveChartColor(tk, tk.surfaceMuted)}" stroke-width="${ringW}"/>`;
+      layers.push({
+        shape: "circle",
+        cx: 0.5,
+        cy: 0.5,
+        r: (innerF + outerF) / 2,
+        fill: null,
+        stroke: tk.surfaceMuted,
+        strokeWidth: ringW,
+      });
     }
-    let cursor = -90;
-    const padApply = multi && vis.length > 1 ? PAD_DEG : 0;
-    for (let i = 0; i < vis.length; i++) {
+    for (let i = 0; i < sectors.length; i++) {
       const sl = vis[i];
-      const sweep = (sl.value / total) * 360;
-      const start = cursor + padApply / 2;
-      const end = cursor + sweep - padApply / 2;
-      cursor += sweep;
-      if (!(end - start > 0.05)) continue;
-      const color = colorOf(tk, sl);
-      const isActive = activeVisIdx === i;
-      const oR = outerR + (isActive ? 3 : 0);
-      const opacity = activeVisIdx >= 0 && !isActive ? "0.45" : "1";
-      if (end - start >= 359.5) {
-        out += `<path d="${donutSlicePath(cx, cy, oR, innerR, start, start + 180)}" fill="${color}"/>`;
-        out += `<path d="${donutSlicePath(cx, cy, oR, innerR, start + 180, start + 360)}" fill="${color}"/>`;
-      } else {
-        out += `<path d="${donutSlicePath(cx, cy, oR, innerR, start, end)}" fill="${color}" fill-opacity="${opacity}"/>`;
+      let color = colorOf(tk, sl);
+      let oR = outerR;
+      if (activeVisIdx === i) {
+        oR += 3;
+      } else if (activeVisIdx >= 0) {
+        color = alpha(color, 0.45);
       }
+      const commands = sectorCommands(0.5, 0.5, innerF, oR / s, sectors[i]);
+      if (commands.length === 0) continue;
+      layers.push({ shape: "path", commands, fill: color });
     }
-    out += "</svg>";
-    return out;
+    return layers;
   };
 
   const hitSlice = (x: number, y: number): number => {
@@ -217,17 +226,11 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
     const dy = y - s / 2;
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist < innerR - 4 || dist > outerR + 6) return -1;
-    const { vis, total } = visibleData();
-    if (vis.length === 0 || !(total > 0)) return -1;
-    const rel = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360;
-    const multi = vis.length > 1;
-    let cursor = 0;
-    for (let i = 0; i < vis.length; i++) {
-      const sweep = (vis[i].value / total) * 360;
-      const start = cursor + (multi ? PAD_DEG / 2 : 0);
-      const end = cursor + sweep - (multi ? PAD_DEG / 2 : 0);
-      if (rel >= start && rel < end) return i;
-      cursor += sweep;
+    const { sectors } = sectorsFor();
+    let a = Math.atan2(dx, -dy);
+    if (a < 0) a += 2 * Math.PI;
+    for (let i = 0; i < sectors.length; i++) {
+      if (a >= sectors[i].start && a < sectors[i].end) return i;
     }
     return -1;
   };
@@ -279,11 +282,18 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
     props.style
   );
   const emptyText = () => strOf(props.emptyText) || "No segments";
-  const hasData = () => {
-    const { vis, total } = visibleData();
-    return vis.length > 0 && total > 0;
-  };
+  const hasData = () => readDonutData(props).length > 0;
   const hideLegend = () => props.hideLegend === true || props.showLegend === false;
+  const ringStyle = (): StyleSpec => ({
+    position: "relative",
+    w: size(),
+    h: size(),
+    minW: size(),
+    minH: size(),
+    align: "center",
+    justify: "center",
+    shrink: 0,
+  });
 
   return (
     <ChartShell
@@ -306,38 +316,19 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
             gap: 24,
           }}
         >
-          <Box
+          <Draw
+            role="image"
             label={chartLabel}
-            style={(): StyleSpec => ({
-              position: "relative",
-              w: size(),
-              h: size(),
-              minW: size(),
-              minH: size(),
-              align: "center",
-              justify: "center",
-              shrink: 0,
-            })}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
+            onClick={onClick}
+            style={ringStyle}
+            layers={ringLayers}
           >
-            <Svg
-              label="donut-chart-plot"
-              onPointerMove={onPointerMove}
-              onPointerLeave={onPointerLeave}
-              onClick={onClick}
-              fit="fill"
-              svg={svg}
-              style={(): StyleSpec => ({
-                position: "absolute",
-                top: 0,
-                left: 0,
-                w: size(),
-                h: size(),
-              })}
-            />
             <Show when={() => props.showCenter !== false}>
               <Column
+                passThrough
                 style={(): StyleSpec => ({
-                  position: "relative",
                   gap: 2,
                   align: "center",
                   justify: "center",
@@ -391,12 +382,12 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                 </Text>
               </Column>
             </Show>
-          </Box>
+          </Draw>
           <Show when={() => !hideLegend()}>
             <Column
               role="group"
               label={() => chartLabel() + " legend"}
-              style={{ grow: 1, minW: 180, gap: 4 }}
+              style={{ grow: 1, basis: 200, minW: 180, gap: 4 }}
             >
               <For
                 each={legendRows}
@@ -432,6 +423,7 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                         radius: 10,
                         gap: 10,
                         cursor: "pointer",
+                        animate: reduce() ? undefined : INPUT_MOTION,
                       };
                       if (isHidden) {
                         return {
@@ -458,6 +450,7 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                   >
                     <Row style={{ direction: "horizontal", align: "center", gap: 8, grow: 1, minW: 0 }}>
                       <Box
+                        accessHidden
                         style={(): StyleSpec => ({
                           w: 9,
                           h: 9,
@@ -472,9 +465,8 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                         style={(): StyleSpec => ({
                           fontSize: TypeScale.xs,
                           fontWeight: TypeScale.labelWeight,
-                          noWrap: true,
+                          singleLine: true,
                           minW: 0,
-                          grow: 1,
                         })}
                       >
                         {row.label}
@@ -487,7 +479,6 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                             fg: t().textSecondary,
                             fontSize: TypeScale.xs,
                             fontFeatures: "tnum",
-                            noWrap: true,
                           })}
                         >
                           {row.valueText}
@@ -498,7 +489,6 @@ export function UIArcDonutChart(props: UIArcDonutChartProps = {}): unknown {
                           fg: t().textMuted,
                           fontSize: 11,
                           fontFeatures: "tnum",
-                          noWrap: true,
                         })}
                       >
                         {row.pctText}

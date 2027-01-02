@@ -1,22 +1,25 @@
 // UIArc sparkline: compact monotone trend curve with optional gradient area
 // fill, semantic tones, end ring dot and interactive pointer/keyboard scrub.
+// Mirrors uiarc.Sparkline (chart.Line/Area + chart.Select + TooltipWith) using
+// native Draw paint and a window-level tooltip layer.
 
-import { Box, Show, Svg, Text, signal } from "@mygo-tsx/core";
-import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Draw, Show, afterNextFrame, createRef, onCleanup, signal } from "@mygo-tsx/core";
+import type { DrawLayer, EventPayload, NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
-import { ChartTooltipBox } from "./chart-parts";
+import { alpha } from "../theme";
+import { ChartSimpleTooltip, type ChartPointer, type ChartRect } from "./chart-tooltip";
+import { createChartHoverTipState } from "./chart-interaction";
 import {
+  chartAreaCommands,
+  chartLineCommands,
   chartNumber,
   chartToneColor,
-  curveAreaPath,
-  curvePath,
   formatChartNumber,
+  nearestIndex,
   resolveChartColor,
   samplePositions,
-  svgNumber,
-  type ChartTone,
+  type ChartPoint,
 } from "./chart-utils";
 import { uiarcTheme } from "./styles";
 
@@ -24,7 +27,7 @@ export interface UIArcSparklineProps {
   values?: Reactive<number[]>;
   width?: Reactive<number>;
   height?: Reactive<number>;
-  tone?: ChartTone;
+  tone?: import("./chart-utils").ChartTone;
   color?: Reactive<string>;
   area?: Reactive<boolean>;
   interactive?: boolean;
@@ -39,8 +42,6 @@ export interface UIArcSparklineProps {
   key?: string | number;
 }
 
-let sparkId = 0;
-
 function readSparkValues(props: UIArcSparklineProps): number[] {
   const raw = readReactive(props.values, [] as number[]);
   if (!Array.isArray(raw)) return [];
@@ -52,22 +53,47 @@ function readSparkValues(props: UIArcSparklineProps): number[] {
   return out;
 }
 
-function finiteOrNull(v: number): number | null {
-  return Number.isFinite(v) ? v : null;
-}
-
 /** Mini trend sparkline with monotone curve, gradient area and optional scrub. */
 export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
   const { t } = uiarcTheme();
-  const uid = ++sparkId;
   const width = () => Math.max(16, Math.round(chartNumber(props.width, 150)));
   const height = () => Math.max(12, Math.round(chartNumber(props.height, 44)));
   const values = () => readSparkValues(props);
   const hoverIdx = signal(-1);
-  const hoverX = signal(0);
-  const hoverY = signal(0);
-  const hovering = signal(false);
+  const keysMoved = signal(false);
+  const tipState = createChartHoverTipState();
+  const areaRef = createRef<NodeHandle>();
+  const tipAnchor = signal<ChartRect | null>(null);
+  const tipPointer = signal<ChartPointer | null>(null);
+  let cancelAnchor: (() => void) | null = null;
+
   const interactive = () => props.interactive === true;
+  const selectActive = () => interactive() && values().length > 0;
+
+  const captureAnchor = () => {
+    try {
+      const b = areaRef.current?.bounds();
+      if (b && b.width > 0 && b.height > 0) {
+        tipAnchor.set({ x: b.x, y: b.y, width: b.width, height: b.height });
+        return true;
+      }
+    } catch (_) {
+      // bounds are unavailable in headless unit tests
+    }
+    if (!cancelAnchor) {
+      cancelAnchor = afterNextFrame(() => {
+        cancelAnchor = null;
+        captureAnchor();
+      });
+    }
+    return false;
+  };
+  onCleanup(() => {
+    if (cancelAnchor) {
+      cancelAnchor();
+      cancelAnchor = null;
+    }
+  });
 
   const strokeColor = () => {
     const tk = t();
@@ -80,7 +106,7 @@ export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
   const formatValue = (v: number) =>
     props.formatValue ? props.formatValue(v) : formatChartNumber(v, "");
 
-  const scaleBounds = () => {
+  const scale = () => {
     const list = values();
     let lo = Number.POSITIVE_INFINITY;
     let hi = Number.NEGATIVE_INFINITY;
@@ -90,122 +116,111 @@ export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
         if (v > hi) hi = v;
       }
     }
-    if (props.min !== undefined) lo = chartNumber(props.min, lo);
-    if (props.max !== undefined) hi = chartNumber(props.max, hi);
+    const explicitMin = props.min === undefined ? undefined : chartNumber(props.min, NaN);
+    const explicitMax = props.max === undefined ? undefined : chartNumber(props.max, NaN);
+    if (explicitMin !== undefined && Number.isFinite(explicitMin)) lo = explicitMin;
+    if (explicitMax !== undefined && Number.isFinite(explicitMax)) hi = explicitMax;
     if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi) return { lo: 0, hi: 1 };
-    if (hi === lo) return { lo: lo - 0.5, hi: hi + 0.5 };
+    if (lo === hi) return { lo, hi };
+    if (!Number.isFinite(hi - lo)) return { lo: 0, hi: 1 };
     return { lo, hi };
   };
-
-  const yAt = (v: number, h: number): number => {
-    const { lo, hi } = scaleBounds();
-    const frac = hi > lo ? (v - lo) / (hi - lo) : 0;
-    const inset = 0.12;
-    return h * (inset + (1 - frac) * (1 - 2 * inset));
+  const scaleAt = (v: number): number => {
+    const { lo, hi } = scale();
+    if (hi === lo) return 0.5;
+    return (v - lo) / (hi - lo);
   };
-  const xAt = (i: number, n: number, w: number) => {
-    const xs = samplePositions(n);
-    return (i >= 0 && i < n ? xs[i] : 0) * w;
-  };
+  const inset = 0.12;
+  const yScreen = (v: number): number => 1 - (inset + scaleAt(v) * (1 - 2 * inset));
 
-  const svg = (): string => {
+  const layers = (): DrawLayer[] => {
     const tk = t();
     const w = width();
     const h = height();
     const list = values();
     const n = list.length;
-    if (n === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"></svg>`;
-    }
+    if (n === 0) return [];
     const color = strokeColor();
-    const pts: Array<{ i: number; x: number; y: number }> = [];
+    const xs = samplePositions(n);
+    const points: ChartPoint[] = [];
     for (let i = 0; i < n; i++) {
-      const v = finiteOrNull(list[i]);
-      if (v === null) continue;
-      const y = yAt(v, h);
+      const v = list[i];
+      if (!Number.isFinite(v)) continue;
+      const y = yScreen(v);
       if (!Number.isFinite(y)) continue;
-      pts.push({ i, x: xAt(i, n, w), y });
+      points.push([xs[i], y]);
     }
-    if (pts.length === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"></svg>`;
-    }
-    const points: Array<[number, number]> = pts.map((p) => [p.x, p.y]);
+    if (points.length === 0) return [];
+    const out: DrawLayer[] = [];
     const areaOn = props.area === undefined ? false : Boolean(readReactive(props.area, false));
-    let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
     const showDot = props.showDot === undefined ? true : Boolean(readReactive(props.showDot, true));
-    let lastPoint = points[points.length - 1];
     if (points.length > 1) {
       if (areaOn) {
-        const gradId = `spark-grad-${uid}`;
-        const area = curveAreaPath(points, h, "monotone", true);
-        out += `<defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="0.20"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
-        out += `<path d="${area}" fill="url(#${gradId})" stroke="none"/>`;
+        out.push({
+          shape: "path",
+          commands: chartAreaCommands(points, "monotone"),
+          fill: {
+            type: "linear",
+            from: alpha(color, 0.2),
+            to: alpha(color, 0),
+            angle: 180,
+          },
+        });
       }
-      const line = curvePath(points, "monotone", true);
-      out += `<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      out.push({
+        shape: "path",
+        commands: chartLineCommands(points, "monotone"),
+        stroke: color,
+        strokeWidth: 2,
+        lineCap: "round",
+        lineJoin: "round",
+      });
     }
     const hi = hoverIdx.get();
+    let endX = points[points.length - 1][0];
+    let endY = points[points.length - 1][1];
     if (hi >= 0 && hi < n && Number.isFinite(list[hi])) {
-      const hx = xAt(hi, n, w);
-      const hy = yAt(list[hi], h);
-      out += `<line x1="${svgNumber(hx)}" y1="0" x2="${svgNumber(hx)}" y2="${svgNumber(h)}" stroke="${resolveChartColor(tk, tk.borderStrong)}" stroke-width="1"/>`;
-      lastPoint = [hx, hy];
+      endX = xs[hi];
+      endY = yScreen(list[hi]);
+      if (Number.isFinite(endX) && Number.isFinite(endY)) {
+        const wDip = w;
+        out.push({
+          shape: "rect",
+          x: endX - 0.5 / wDip,
+          y: 0,
+          w: 1 / wDip,
+          h: 1,
+          fill: tk.borderStrong,
+        });
+      }
     }
-    if (showDot && Number.isFinite(lastPoint[1])) {
-      out += `<circle cx="${svgNumber(lastPoint[0])}" cy="${svgNumber(lastPoint[1])}" r="4.5" fill="${resolveChartColor(tk, tk.surface)}"/>`;
-      out += `<circle cx="${svgNumber(lastPoint[0])}" cy="${svgNumber(lastPoint[1])}" r="2.8" fill="${color}"/>`;
+    if (showDot && Number.isFinite(endY)) {
+      const minDim = Math.min(w, h);
+      out.push({
+        shape: "circle",
+        cx: endX,
+        cy: endY,
+        r: 4.5 / minDim,
+        fill: tk.surface,
+      });
+      out.push({
+        shape: "circle",
+        cx: endX,
+        cy: endY,
+        r: 2.8 / minDim,
+        fill: color,
+      });
     }
-    out += "</svg>";
     return out;
   };
 
-  const setHover = (next: number) => {
-    if (next !== hoverIdx.get()) hoverIdx.set(next);
+  const labelText = () => strOf(props.label) || "Trend";
+  const describe = (i: number): string => {
+    const list = values();
+    if (i < 0 || i >= list.length) return "";
+    const v = list[i];
+    return Number.isFinite(v) ? formatValue(v) : "—";
   };
-  const onPointerMove = (event: EventPayload) => {
-    if (!interactive()) return;
-    const x = Number(event.x);
-    const y = Number(event.y);
-    if (Number.isFinite(x)) hoverX.set(x);
-    if (Number.isFinite(y)) hoverY.set(y);
-    hovering.set(true);
-    const n = values().length;
-    if (n <= 0 || !Number.isFinite(x)) return;
-    const ratio = Math.max(0, Math.min(1, x / width()));
-    const idx = n <= 1 ? 0 : Math.round(ratio * (n - 1));
-    setHover(idx);
-  };
-  const onPointerLeave = () => {
-    hovering.set(false);
-    setHover(-1);
-  };
-  const onKeyDown = (event: EventPayload): boolean | void => {
-    if (!interactive()) return false;
-    const key = String(event.key || "");
-    const n = values().length;
-    if (n <= 0) return false;
-    const cur = hoverIdx.get();
-    switch (key) {
-      case "left":
-        setHover(cur < 0 ? n - 1 : Math.max(0, cur - 1));
-        return true;
-      case "right":
-        setHover(cur < 0 ? 0 : Math.min(n - 1, cur + 1));
-        return true;
-      case "home":
-        setHover(0);
-        return true;
-      case "end":
-        setHover(n - 1);
-        return true;
-      case "escape":
-        setHover(-1);
-        return true;
-      default:
-        return false;
-    }
-  };
-
   const hoverText = () => {
     const i = hoverIdx.get();
     const list = values();
@@ -216,88 +231,159 @@ export function UIArcSparkline(props: UIArcSparklineProps = {}): unknown {
     if (i < labels.length && labels[i] !== "") return labels[i] + ": " + val;
     return val;
   };
-  const tooltipX = () => {
-    const w = width();
-    const hi = hoverIdx.get();
-    const base = hovering.get() ? hoverX.get() : xAt(hi, values().length, w);
-    return Math.max(0, Math.min(Math.max(0, w - 220), base + 10));
+  const setHover = (next: number) => {
+    if (next !== hoverIdx.get()) hoverIdx.set(next);
   };
-  const tooltipY = () => {
-    const h = height();
-    if (hovering.get()) return Math.max(0, Math.min(h, hoverY.get() - 36));
-    return 0;
+  const handlePointerMove = (event: EventPayload) => {
+    if (!selectActive()) return;
+    const x = Number(event.x);
+    const wx = Number(event.windowX);
+    const wy = Number(event.windowY);
+    tipState.onMove();
+    if (Number.isFinite(wx) && Number.isFinite(wy)) {
+      tipPointer.set({ x: wx, y: wy });
+    } else {
+      tipPointer.set(null);
+    }
+    captureAnchor();
+    if (!Number.isFinite(x)) return;
+    const n = values().length;
+    if (n <= 0) return;
+    keysMoved.set(false);
+    setHover(nearestIndex(samplePositions(n), x / Math.max(1, width())));
+  };
+  const handlePointerEnter = () => {
+    if (!selectActive()) return;
+    tipState.onEnter();
+    captureAnchor();
+  };
+  const handlePointerLeave = () => {
+    if (!selectActive()) return;
+    tipState.onLeave();
+    tipPointer.set(null);
+    if (!keysMoved.get()) setHover(-1);
+  };
+  const handlePointer = (event: EventPayload) => {
+    if (!selectActive()) return;
+    tipState.onPointer(event);
+    captureAnchor();
+  };
+  const handleFocusChange = (event: EventPayload) => {
+    if (!selectActive()) return;
+    tipState.onFocusChange(event);
+    if (Boolean(event.value)) captureAnchor();
+  };
+  const onKeyDown = (event: EventPayload): boolean | void => {
+    if (!selectActive()) return false;
+    const mods = Array.isArray(event.mods) ? (event.mods as unknown[]) : [];
+    if (mods.length > 0) return false;
+    const key = String(event.key || "");
+    const n = values().length;
+    if (n <= 0) return false;
+    const cur = hoverIdx.get();
+    const move = (idx: number) => {
+      setHover(idx);
+    };
+    switch (key) {
+      case "right":
+        move(cur < 0 ? 0 : Math.min(n - 1, cur + 1));
+        break;
+      case "left":
+        move(cur < 0 ? n - 1 : Math.max(0, cur - 1));
+        break;
+      case "home":
+        move(0);
+        break;
+      case "end":
+        move(n - 1);
+        break;
+      case "escape":
+        if (cur < 0) return false;
+        keysMoved.set(true);
+        captureAnchor();
+        setHover(-1);
+        return true;
+      default:
+        return false;
+    }
+    keysMoved.set(true);
+    captureAnchor();
+    return true;
+  };
+
+  const tooltipVisible = () => {
+    if (!selectActive()) return false;
+    if (tipState.tipDismissed.get()) return false;
+    // Native TooltipBase reads the anchor description (hoverText) when pointer
+    // hover begins; the sparkline starts with an empty description, so plain
+    // pointer hover does not open the tip. Clicking focuses the plot and the
+    // following tips update opens it; keyboard focus-visible opens it directly.
+    return tipState.focusVisible.get() || (tipState.focused.get() && tipState.hovering.get());
   };
 
   const style = mergeStyle(
     (): StyleSpec => ({
-      position: "relative",
       w: width(),
       h: height(),
       minW: width(),
       minH: height(),
-      shrink: 0,
-      alignSelf: "start",
+      noShrink: true,
       animate: { colors: true },
     }),
     props.style
   );
+
+  const label = () => {
+    const i = hoverIdx.get();
+    if (i >= 0 && selectActive()) {
+      const d = describe(i);
+      if (d !== "") return d;
+    }
+    return labelText();
+  };
+  const description = () => {
+    if (!selectActive()) return "";
+    return hoverText();
+  };
+
   return (
-    <Box
-      role="group"
-      label={() => strOf(props.label) || "Trend"}
-      style={style}
-      hidden={props.hidden}
-      key={props.key}
-    >
-      <Show
-        when={interactive}
-        fallback={
-          <Svg
-            label={() => (strOf(props.label) || "Trend") + " plot"}
-            fit="fill"
-            svg={svg}
-            style={(): StyleSpec => ({
-              w: width(),
-              h: height(),
-            })}
-          />
-        }
-      >
-        <Svg
-          label={() => (strOf(props.label) || "Trend") + " plot"}
-          focusable
-          onPointerMove={onPointerMove}
-          onPointerEnter={() => hovering.set(true)}
-          onPointerLeave={onPointerLeave}
-          onKeyDown={onKeyDown}
-          fit="fill"
-          svg={svg}
-          style={(): StyleSpec => ({
-            w: width(),
-            h: height(),
-          })}
+    <>
+      <Draw
+        ref={(node: NodeHandle | null) => {
+          areaRef.current = node;
+          if (node) {
+            try {
+              node.bounds();
+            } catch (_) {
+              // headless tests have no native bounds
+            }
+          }
+        }}
+        role={selectActive() ? undefined : "image"}
+        label={label}
+        description={description}
+        focusable={selectActive()}
+        onPointerMove={selectActive() ? handlePointerMove : undefined}
+        onPointerEnter={selectActive() ? handlePointerEnter : undefined}
+        onPointerLeave={selectActive() ? handlePointerLeave : undefined}
+        onPointer={selectActive() ? handlePointer : undefined}
+        onFocusChange={selectActive() ? handleFocusChange : undefined}
+        onKeyDown={selectActive() ? onKeyDown : undefined}
+        style={style}
+        layers={layers}
+        hidden={props.hidden}
+        key={props.key}
+      />
+      <Show when={selectActive}>
+        <ChartSimpleTooltip
+          visible={tooltipVisible}
+          anchor={() => tipAnchor.get()}
+          pointer={() => (tipState.hovering.get() ? tipPointer.get() : null)}
+          followX
+          followY={false}
+          text={hoverText}
         />
       </Show>
-      <Show when={() => interactive() && hoverText() !== ""}>
-        <ChartTooltipBox
-          visible={() => interactive() && hoverText() !== ""}
-          x={tooltipX}
-          y={tooltipY}
-          maxWidth={220}
-        >
-          <Text
-            style={(): StyleSpec => ({
-              fontSize: TypeScale.xs,
-              fontWeight: TypeScale.labelWeight,
-              fontFeatures: "tnum",
-              fg: t().foreground,
-              noWrap: true,
-            })}
-          >
-            {() => hoverText()}
-          </Text>
-        </ChartTooltipBox>
-      </Show>
-    </Box>
+    </>
   );
 }

@@ -980,8 +980,10 @@ func (h *acceptHarness) deepSlotText(theme string, dark bool) []deepCapture {
 
 func (h *acceptHarness) deepLineChart(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "line-chart")
+	// Reference harness targets the chart's labelled group ("Gateway Throughput")
+	// for plot hover/click interactions (the plot has no legacy Svg label).
 	focusPlot := func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "line-chart-plot")
+		rect := w12FindRect(h.t, tt, "Gateway Throughput")
 		if rect.W > 0 {
 			tt.MoveTo(rect.Center())
 			tt.Frame()
@@ -1011,33 +1013,40 @@ func (h *acceptHarness) deepLineChart(theme string, dark bool) []deepCapture {
 		}, "line-chart cache series hidden")
 	})
 	w.run("", "hover-point", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "line-chart-plot")
-		if rect.W > 0 {
-			tt.MoveTo(ui.Point{X: rect.X + rect.W*0.5, Y: rect.Center().Y})
-			tt.Frame()
-			deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Thu, May 8") }, "line-chart hover tooltip Thu")
-		}
+		w12HoverName(h.t, tt, "Gateway Throughput")
+		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Thu, May 8") }, "line-chart hover tooltip Thu")
 	})
+	// Reference keyboard selection after a pointer press updates the plot's
+	// accessible name/description (TooltipWith stays dismissed until leave/re-enter),
+	// so these states assert the dynamic plot label rather than a floating tooltip.
 	w.run("", "keyboard-home", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		focusPlot(ins, tt)
 		tt.Key(0, ui.KeyHome)
 		tt.Frame()
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Mon, May 5") }, "line-chart keyboard Home tooltip")
+		deepWait(h.t, tt, ins, func() bool {
+			return tt.HasExactText("Mon, May 5: Total traffic 1,420 req/s · Cache hits 980 req/s")
+		}, "line-chart keyboard Home plot label")
 	})
 	w.run("", "keyboard-right", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		focusPlot(ins, tt)
 		tt.Key(0, ui.KeyHome)
 		tt.Frame()
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Mon, May 5") }, "line-chart Home before Right")
+		deepWait(h.t, tt, ins, func() bool {
+			return tt.HasExactText("Mon, May 5: Total traffic 1,420 req/s · Cache hits 980 req/s")
+		}, "line-chart Home before Right")
 		tt.Key(0, ui.KeyRight)
 		tt.Frame()
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Tue, May 6") }, "line-chart keyboard Right tooltip")
+		deepWait(h.t, tt, ins, func() bool {
+			return tt.HasExactText("Tue, May 6: Total traffic 1,860 req/s · Cache hits 1,240 req/s")
+		}, "line-chart keyboard Right plot label")
 	})
 	w.run("", "keyboard-end", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		focusPlot(ins, tt)
 		tt.Key(0, ui.KeyEnd)
 		tt.Frame()
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Sun, May 11") }, "line-chart keyboard End tooltip")
+		deepWait(h.t, tt, ins, func() bool {
+			return tt.HasExactText("Sun, May 11: Total traffic 2,950 req/s · Cache hits 2,290 req/s")
+		}, "line-chart keyboard End plot label")
 	})
 	w.run("empty", "empty", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		if !deepHasText(tt, "No series data") {
@@ -1074,18 +1083,18 @@ func (h *acceptHarness) deepBarChart(theme string, dark bool) []deepCapture {
 		}
 	})
 	w.run("", "hover-point", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "bar-chart-plot")
-		if rect.W > 0 {
-			tt.MoveTo(ui.Point{X: rect.X + rect.W*0.5, Y: rect.Center().Y})
-			tt.Frame()
-			deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Thu") && deepHasText(tt, "86 min") }, "bar-chart hover tooltip Thu")
-		}
+		w12HoverName(h.t, tt, "Focus Minutes")
+		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Thu") && deepHasText(tt, "86 min") }, "bar-chart hover tooltip Thu")
 	})
 	w.run("", "keyboard-nav", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		focusPlot(ins, tt, "bar-chart-plot")
+		// Reference harness clicks the labelled card group ("Focus Minutes").
+		focusPlot(ins, tt, "Focus Minutes")
 		tt.Key(0, ui.KeyHome)
 		tt.Frame()
-		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Mon") && deepHasText(tt, "42 min") }, "bar-chart keyboard Home tooltip")
+		// Reference keyboard selection after a press updates the plot's dynamic
+		// accessible label (single-series format "Mon: 42 min") rather than opening
+		// the dismissed floating tooltip.
+		deepWait(h.t, tt, ins, func() bool { return tt.HasExactText("Mon: 42 min") }, "bar-chart keyboard Home plot label")
 	})
 	w.run("", "stacked", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		stacked(ins, tt)
@@ -1111,12 +1120,12 @@ func (h *acceptHarness) deepBarChart(theme string, dark bool) []deepCapture {
 	})
 	w.run("", "stacked-keyboard-home", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		stacked(ins, tt)
-		focusPlot(ins, tt, "bar-chart-plot")
+		focusPlot(ins, tt, "Cluster Spend")
 		tt.Key(0, ui.KeyHome)
 		tt.Frame()
 		deepWait(h.t, tt, ins, func() bool {
-			return deepHasText(tt, "Q1") && deepHasText(tt, "420 USD") && deepHasText(tt, "180 USD")
-		}, "bar-chart stacked keyboard Home tooltip")
+			return tt.HasExactText("Q1: Compute 420 USD · Storage 180 USD")
+		}, "bar-chart stacked keyboard Home plot label")
 	})
 	w.run("empty", "empty", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		if !deepHasText(tt, "No bar data") {
@@ -1131,10 +1140,12 @@ func (h *acceptHarness) deepBarChart(theme string, dark bool) []deepCapture {
 
 func (h *acceptHarness) deepDonutChart(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "donut-chart")
+	// Reference harness locates the ring by RoleImage ("Acquisition Channels"),
+	// not the legacy Svg label.
 	hoverSlice := func(_ *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "donut-chart-plot")
-		if rect.W > 0 {
-			tt.MoveTo(ui.Point{X: rect.X + rect.W*0.9, Y: rect.Center().Y})
+		ring := w12RoleNameInfo(h.t, tt, ui.RoleImage, "Acquisition Channels")
+		if ring.Bounds.W > 0 {
+			tt.MoveTo(ui.Point{X: ring.Bounds.X + ring.Bounds.W*0.9, Y: ring.Bounds.Center().Y})
 			tt.Frame()
 		}
 	}
@@ -1155,9 +1166,9 @@ func (h *acceptHarness) deepDonutChart(theme string, dark bool) []deepCapture {
 	w.run("", "selected-slice", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		hoverSlice(ins, tt)
 		deepWait(h.t, tt, ins, func() bool { return !deepHasText(tt, "Sessions") && deepHasText(tt, "Direct") }, "donut hover Direct for pin")
-		rect := w12FindRect(h.t, tt, "donut-chart-plot")
-		if rect.W > 0 {
-			tt.ClickAt(ui.Point{X: rect.X + rect.W*0.9, Y: rect.Center().Y})
+		ring := w12RoleNameInfo(h.t, tt, ui.RoleImage, "Acquisition Channels")
+		if ring.Bounds.W > 0 {
+			tt.ClickAt(ui.Point{X: ring.Bounds.X + ring.Bounds.W*0.9, Y: ring.Bounds.Center().Y})
 			tt.Frame()
 		}
 		tt.MoveTo(ui.Point{X: 2, Y: 2})
@@ -1198,9 +1209,11 @@ func (h *acceptHarness) deepDonutChart(theme string, dark bool) []deepCapture {
 
 func (h *acceptHarness) deepSparkline(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "sparkline")
+	// Reference harness focuses the sparkline by clicking its labelled plot
+	// ("Requests trend"), which drives native TooltipBase's click-open path.
 	focusRequest := func(tt *ui.Tester) {
-		if err := tt.Focus("Requests trend plot"); err != nil {
-			h.t.Errorf("sparkline focus Requests trend plot: %v", err)
+		if err := tt.Click("Requests trend"); err != nil {
+			h.t.Errorf("sparkline click Requests trend: %v", err)
 		}
 		tt.Frame()
 	}
@@ -1215,7 +1228,7 @@ func (h *acceptHarness) deepSparkline(theme string, dark bool) []deepCapture {
 		}
 	})
 	w.run("", "hover-requests", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "Requests trend plot")
+		rect := w12FindRect(h.t, tt, "Requests trend")
 		if rect.W > 0 {
 			tt.MoveTo(ui.Point{X: rect.X + rect.W - 1, Y: rect.Center().Y})
 			tt.Frame()
@@ -1223,7 +1236,7 @@ func (h *acceptHarness) deepSparkline(theme string, dark bool) []deepCapture {
 		}
 	})
 	w.run("", "hover-error", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "Error rate trend plot")
+		rect := w12FindRect(h.t, tt, "Error rate trend")
 		if rect.W > 0 {
 			tt.MoveTo(ui.Point{X: rect.X + rect.W - 1, Y: rect.Center().Y})
 			tt.Frame()
@@ -1274,7 +1287,7 @@ func (h *acceptHarness) deepSparkline(theme string, dark bool) []deepCapture {
 		deepWait(h.t, tt, ins, func() bool { return !deepHasText(tt, "52") }, "sparkline Escape clears scrub")
 	})
 	w.motion("", "scrub", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		rect := w12FindRect(h.t, tt, "Requests trend plot")
+		rect := w12FindRect(h.t, tt, "Requests trend")
 		if rect.W > 0 {
 			tt.MoveTo(ui.Point{X: rect.X + rect.W - 1, Y: rect.Center().Y})
 			tt.Frame()
@@ -1291,8 +1304,10 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 				h.t.Errorf("gauge default missing %q; texts=%q", want, tt.Texts())
 			}
 		}
-		if _, ok := tt.AccessByRole(ui.RoleProgress, "Cluster Load"); !ok {
-			h.t.Errorf("gauge progressbar Cluster Load missing; all=%+v", tt.AccessAll())
+		// Reference gauge progressbar has no explicit label and is named from its
+		// centered text children ("64 % Healthy").
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "64 % Healthy"); !ok {
+			h.t.Errorf("gauge progressbar 64 %% Healthy missing; all=%+v", tt.AccessAll())
 		}
 	})
 	w.run("", "hover-38", func(_ *mygotsx.Instance, tt *ui.Tester) {
@@ -1311,22 +1326,25 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 	w.run("", "value-38", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "38%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "38") && deepHasText(tt, "Healthy")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy")
+			return ok
 		}, "gauge value 38")
-		if info, ok := tt.AccessByRole(ui.RoleProgress, "Cluster Load"); !ok || info.Now < 30 || info.Now > 46 {
+		if info, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy"); !ok || info.Now < 30 || info.Now > 46 {
 			h.t.Errorf("gauge value 38 progressbar ARIA = ok=%v %+v", ok, info)
 		}
 	})
 	w.run("", "value-76", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "76%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "76") && deepHasText(tt, "Elevated")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "76 % Elevated")
+			return ok
 		}, "gauge value 76 Elevated")
 	})
 	w.run("", "value-94", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "94%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "94") && deepHasText(tt, "Critical")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "94 % Critical")
+			return ok
 		}, "gauge value 94 Critical")
 	})
 	w.run("", "keyboard-select", func(ins *mygotsx.Instance, tt *ui.Tester) {
@@ -1335,9 +1353,10 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "38") && deepHasText(tt, "Healthy")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy")
+			return ok
 		}, "gauge keyboard select 38")
-		if info, ok := tt.AccessByRole(ui.RoleProgress, "Cluster Load"); !ok || info.Now < 30 || info.Now > 46 {
+		if info, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy"); !ok || info.Now < 30 || info.Now > 46 {
 			h.t.Errorf("gauge keyboard progressbar ARIA = ok=%v %+v", ok, info)
 		}
 	})

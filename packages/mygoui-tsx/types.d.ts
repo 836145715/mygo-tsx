@@ -389,6 +389,8 @@ export interface HeadlessSwitchProps {
   value?: Reactive<boolean>;
   defaultChecked?: boolean;
   onChange?: (checked: boolean) => void;
+  /** Mirror controlled state on the native click's frame-synchronous event. */
+  syncOnClick?: boolean;
   children?: unknown;
 }
 

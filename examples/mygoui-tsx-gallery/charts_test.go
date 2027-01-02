@@ -13,6 +13,20 @@ func assertChartDrawn(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("chart %q not found; texts=%q", label, tt.Texts())
 	}
+	assertChartRectDrawn(t, tt, label, rect)
+}
+
+func assertChartAccessDrawn(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) {
+	t.Helper()
+	info, ok := tt.AccessByRole(role, name)
+	if !ok {
+		t.Fatalf("chart role=%v name=%q not found; access=%v", role, name, tt.AccessAll())
+	}
+	assertChartRectDrawn(t, tt, name, info.Bounds)
+}
+
+func assertChartRectDrawn(t *testing.T, tt *ui.Tester, label string, rect ui.Rect) {
+	t.Helper()
 	if rect.W < 20 || rect.H < 20 {
 		t.Fatalf("chart %q bounds too small: %+v", label, rect)
 	}
@@ -111,17 +125,17 @@ func TestGalleryChartPages(t *testing.T) {
 			tt.HasExactText("Toggle Total traffic") &&
 			tt.HasExactText("Toggle Cache hits")
 	}, "UIArc line chart page")
-	assertChartDrawn(t, tt, "line-chart-plot")
+	assertChartDrawn(t, tt, "Gateway Throughput")
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Gateway Throughput"); !ok {
 		t.Fatalf("line chart role=group label missing; access=%v", tt.AccessAll())
 	}
-	if err := tt.Focus("line-chart-plot"); err != nil {
-		t.Fatalf("focus line chart plot: %v", err)
+	if err := tt.Click("Gateway Throughput"); err != nil {
+		t.Fatalf("click line chart plot: %v", err)
 	}
-	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyHome)
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Mon, May 5") && tt.HasExactText("1,420 req/s") && tt.HasExactText("980 req/s")
-	}, "line chart keyboard scrub tooltip")
+		return hasAnyTextContaining(tt, "Mon, May 5: Total traffic 1,420 req/s · Cache hits 980 req/s")
+	}, "line chart keyboard scrub plot label")
 	if err := tt.Click("Toggle Cache hits"); err != nil {
 		t.Fatalf("toggle cache hits: %v", err)
 	}
@@ -129,13 +143,13 @@ func TestGalleryChartPages(t *testing.T) {
 		info, ok := tt.AccessByRole(ui.RoleButton, "Toggle Cache hits")
 		return ok && !info.Checked
 	}, "line legend toggle hides series")
-	if plot, ok := tt.Find("line-chart-plot"); ok {
+	if plot, ok := tt.Find("Gateway Throughput"); ok {
 		tt.MoveTo(ui.Point{X: plot.X + plot.W*0.6, Y: plot.Center().Y})
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Fri, May 9") && tt.HasExactText("2,780 req/s") && !tt.HasExactText("2,050 req/s")
 		}, "line chart pointer tooltip excludes hidden series")
 	} else {
-		t.Fatalf("line-chart-plot missing for pointer selection")
+		t.Fatalf("Gateway Throughput plot missing for pointer selection")
 	}
 	if err := tt.Click("Toggle Cache hits"); err != nil {
 		t.Fatalf("restore cache hits: %v", err)
@@ -144,17 +158,17 @@ func TestGalleryChartPages(t *testing.T) {
 		info, ok := tt.AccessByRole(ui.RoleButton, "Toggle Cache hits")
 		return ok && info.Checked
 	}, "line legend toggle restores series")
-	if plot, ok := tt.Find("line-chart-plot"); ok {
+	if plot, ok := tt.Find("Gateway Throughput"); ok {
 		tt.MoveTo(ui.Point{X: plot.X + plot.W*0.6, Y: plot.Center().Y})
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("2,050 req/s")
 		}, "line chart pointer tooltip includes restored series")
 	}
-	if err := tt.Focus("line-chart-plot"); err != nil {
+	if err := tt.Click("Gateway Throughput"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
-	waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("Fri, May 9") }, "line Escape clears scrub")
+	waitGallery(t, tt, ins, func() bool { return !hasAnyTextContaining(tt, ": Total traffic") }, "line Escape clears scrub")
 
 	// Bar chart page: Focus Minutes with average rule, switch to stacked Cluster
 	// Spend legend, keyboard scrub and last-series protection.
@@ -165,7 +179,7 @@ func TestGalleryChartPages(t *testing.T) {
 		return tt.HasExactText("Grouped and stacked bar chart powered by ui/chart Band, Linear, Stack, and top-rounded Painter.FillRadii bars with average line and hover readout.") &&
 			tt.HasExactText("Focus Minutes") && tt.HasExactText("Weekly distribution with mean reference line")
 	}, "UIArc bar chart page")
-	assertChartDrawn(t, tt, "bar-chart-plot")
+	assertChartDrawn(t, tt, "Focus Minutes")
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Focus Minutes"); !ok {
 		t.Fatalf("bar chart role=group label missing; access=%v", tt.AccessAll())
 	}
@@ -177,13 +191,13 @@ func TestGalleryChartPages(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Cluster Spend"); !ok {
 		t.Fatalf("stacked bar group role missing; access=%v", tt.AccessAll())
 	}
-	if err := tt.Focus("bar-chart-plot"); err != nil {
-		t.Fatalf("focus bar chart plot: %v", err)
+	if err := tt.Click("Cluster Spend"); err != nil {
+		t.Fatalf("click bar chart plot: %v", err)
 	}
-	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyHome)
 	waitGallery(t, tt, ins, func() bool {
-		return tt.HasExactText("Q1") && tt.HasExactText("420 USD") && tt.HasExactText("180 USD")
-	}, "bar chart keyboard scrub tooltip")
+		return tt.HasExactText("Q1: Compute 420 USD · Storage 180 USD")
+	}, "bar chart keyboard scrub plot label")
 	if err := tt.Click("Toggle Storage"); err != nil {
 		t.Fatalf("toggle storage: %v", err)
 	}
@@ -210,17 +224,17 @@ func TestGalleryChartPages(t *testing.T) {
 			tt.HasExactText("Direct") && tt.HasExactText("Organic search") &&
 			tt.HasExactText("10,600") && tt.HasExactText("4,820") && tt.HasExactText("45%")
 	}, "UIArc donut chart page")
-	assertChartDrawn(t, tt, "donut-chart-plot")
+	assertChartAccessDrawn(t, tt, ui.RoleImage, "Acquisition Channels")
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Acquisition Channels"); !ok {
 		t.Fatalf("donut chart role=group label missing; access=%v", tt.AccessAll())
 	}
-	if plot, ok := tt.Find("donut-chart-plot"); ok {
-		tt.MoveTo(ui.Point{X: plot.X + plot.W*0.9, Y: plot.Center().Y})
+	if ring, ok := tt.AccessByRole(ui.RoleImage, "Acquisition Channels"); ok {
+		tt.MoveTo(ui.Point{X: ring.Bounds.X + ring.Bounds.W*0.9, Y: ring.Bounds.Center().Y})
 		waitGallery(t, tt, ins, func() bool {
 			return !tt.HasExactText("Sessions") && tt.HasExactText("Direct")
 		}, "donut hover center readout shows active slice")
 	} else {
-		t.Fatalf("donut-chart-plot missing")
+		t.Fatalf("donut ring role=image missing")
 	}
 	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("Sessions") }, "donut hover leave restores total label")
@@ -240,11 +254,11 @@ func TestGalleryChartPages(t *testing.T) {
 			tt.HasExactText("Requests / min") && tt.HasExactText("12,480") && tt.HasExactText("+14.2%") &&
 			tt.HasExactText("Error rate") && tt.HasExactText("0.14%") && tt.HasExactText("-0.08%")
 	}, "UIArc sparkline page")
-	assertChartDrawn(t, tt, "Requests trend plot")
+	assertChartDrawn(t, tt, "Requests trend")
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Requests trend"); !ok {
-		t.Fatalf("sparkline group role missing; access=%v", tt.AccessAll())
+		t.Fatalf("sparkline plot role missing; access=%v", tt.AccessAll())
 	}
-	if err := tt.Focus("Requests trend plot"); err != nil {
+	if err := tt.Focus("Requests trend"); err != nil {
 		t.Fatalf("focus requests sparkline: %v", err)
 	}
 	tt.Key(0, ui.KeyRight)
@@ -253,7 +267,7 @@ func TestGalleryChartPages(t *testing.T) {
 	waitGallery(t, tt, ins, func() bool { return tt.HasExactText("24") }, "sparkline keyboard scrub next point")
 	tt.Key(0, ui.KeyEscape)
 	waitGallery(t, tt, ins, func() bool { return !tt.HasExactText("24") }, "sparkline Escape clears scrub")
-	if plot, ok := tt.Find("Requests trend plot"); ok {
+	if plot, ok := tt.Find("Requests trend"); ok {
 		tt.MoveTo(ui.Point{X: plot.X + plot.W - 1, Y: plot.Center().Y})
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("52") }, "sparkline pointer scrub end point")
 	} else {
@@ -271,8 +285,8 @@ func TestGalleryChartPages(t *testing.T) {
 			tt.HasExactText("Memory Quota") && tt.HasExactText("Semicircle mode") &&
 			tt.HasExactText("Healthy") && tt.HasExactText("64") && tt.HasExactText("84")
 	}, "UIArc gauge page")
-	assertChartDrawn(t, tt, "gauge-plot")
-	if _, ok := tt.AccessByRole(ui.RoleProgress, "Cluster Load"); !ok {
+	assertChartAccessDrawn(t, tt, ui.RoleProgress, "64 % Healthy")
+	if _, ok := tt.AccessByRole(ui.RoleProgress, "64 % Healthy"); !ok {
 		t.Fatalf("gauge progressbar role missing; access=%v", tt.AccessAll())
 	}
 	clickAccess(t, tt, ins, ui.RoleButton, "76%")
@@ -342,13 +356,14 @@ func TestComponentLabChartPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Gateway Throughput"); !ok {
 			t.Fatalf("line chart group role missing; access=%v", tt.AccessAll())
 		}
-		assertChartDrawn(t, tt, "line-chart-plot")
-		if err := tt.Focus("line-chart-plot"); err != nil {
+		assertChartDrawn(t, tt, "Gateway Throughput")
+		if err := tt.Click("Gateway Throughput"); err != nil {
 			t.Fatal(err)
 		}
+		tt.Key(0, ui.KeyHome)
 		tt.Key(0, ui.KeyEnd)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Sun, May 11") && tt.HasExactText("2,950 req/s")
+			return hasAnyTextContaining(tt, "Sun, May 11: Total traffic 2,950 req/s · Cache hits 2,290 req/s")
 		}, "line chart lab end scrub")
 		closeLabPage(t, ins, tt)
 	})
@@ -361,17 +376,17 @@ func TestComponentLabChartPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Focus Minutes"); !ok {
 			t.Fatalf("bar chart group role missing; access=%v", tt.AccessAll())
 		}
-		assertChartDrawn(t, tt, "bar-chart-plot")
+		assertChartDrawn(t, tt, "Focus Minutes")
 		clickAccess(t, tt, ins, ui.RoleSwitch, "Stacked multi-series mode")
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Cluster Spend") && tt.HasExactText("Toggle Compute")
 		}, "bar chart lab stacked")
-		if err := tt.Focus("bar-chart-plot"); err != nil {
+		if err := tt.Click("Cluster Spend"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyRight)
+		tt.Key(0, ui.KeyHome)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("420 USD") && tt.HasExactText("180 USD")
+			return tt.HasExactText("Q1: Compute 420 USD · Storage 180 USD")
 		}, "bar chart lab scrub")
 		closeLabPage(t, ins, tt)
 	})
@@ -384,7 +399,7 @@ func TestComponentLabChartPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Acquisition Channels"); !ok {
 			t.Fatalf("donut chart group role missing; access=%v", tt.AccessAll())
 		}
-		assertChartDrawn(t, tt, "donut-chart-plot")
+		assertChartAccessDrawn(t, tt, ui.RoleImage, "Acquisition Channels")
 		clickAccess(t, tt, ins, ui.RoleButton, "Social")
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("9,650")
@@ -400,8 +415,8 @@ func TestComponentLabChartPages(t *testing.T) {
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Requests trend"); !ok {
 			t.Fatalf("sparkline group role missing; access=%v", tt.AccessAll())
 		}
-		assertChartDrawn(t, tt, "Requests trend plot")
-		if err := tt.Focus("Requests trend plot"); err != nil {
+		assertChartDrawn(t, tt, "Requests trend")
+		if err := tt.Focus("Requests trend"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyEnd)
@@ -414,10 +429,10 @@ func TestComponentLabChartPages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Cluster Load") && tt.HasExactText("64") && tt.HasExactText("Healthy")
 		}, "gauge lab mount")
-		if _, ok := tt.AccessByRole(ui.RoleProgress, "Cluster Load"); !ok {
+		if _, ok := tt.AccessByRole(ui.RoleProgress, "64 % Healthy"); !ok {
 			t.Fatalf("gauge progressbar role missing; access=%v", tt.AccessAll())
 		}
-		assertChartDrawn(t, tt, "gauge-plot")
+		assertChartAccessDrawn(t, tt, ui.RoleProgress, "64 % Healthy")
 		clickAccess(t, tt, ins, ui.RoleButton, "76%")
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("76") && !tt.HasExactText("Healthy")
