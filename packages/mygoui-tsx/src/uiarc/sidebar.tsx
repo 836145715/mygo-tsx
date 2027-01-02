@@ -7,8 +7,9 @@ import {
 import { readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
+import { uiarcControlMotion, uiarcInputMotion } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcTheme } from "./styles";
 
 export interface UIArcSidebarProps extends HeadlessSidebarProps {
   /** Default sidebar width in DIPs (reference 224). */
@@ -39,19 +40,31 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       return {
         w: targetWidth,
         minW: 0,
-        gap: 2,
+        shrink: 0,
+        gap: 0,
         p: 0,
-        pt: 10,
-        pb: 10,
         radius: 0,
         bg: tk.background,
+        fg: tk.foreground,
         borderWidth: 0,
         borderRightWidth: props.borderless ? 0 : 1,
         borderColor: tk.border,
-        animate: uiarcMotion(reduce()),
       };
     },
     props.style
+  );
+  const bodyStyle = mergeStyle(
+    (): StyleSpec => ({
+      direction: "vertical",
+      w: "fill",
+      minW: 0,
+      grow: 1,
+      minH: 0,
+      p: 10,
+      gap: 2,
+      align: "stretch",
+    }),
+    props.bodyStyle
   );
   const headerStyle = mergeStyle(
     (): StyleSpec => ({
@@ -103,7 +116,14 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.collapseButtonStyle
   );
   const groupStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start", pt: 4 }),
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      gap: 2,
+      align: "stretch",
+      pt: 8,
+      shrink: 0,
+    }),
     props.groupStyle
   );
   const groupHeaderStyle = mergeStyle(
@@ -118,12 +138,13 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         px: 8,
         py: 5,
         radius: 8,
+        shrink: 0,
         borderWidth: 0,
         bg: "#00000000",
         cursor: "pointer",
         hover: { bg: tk.surfaceMuted },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcMotion(reduce()),
+        animate: uiarcInputMotion(reduce()),
       };
     },
     props.groupHeaderStyle
@@ -152,7 +173,14 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.groupCountStyle
   );
   const itemsStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      gap: 2,
+      align: "stretch",
+      pl: 17,
+      shrink: 0,
+    }),
     props.itemsStyle
   );
   const itemStyle = mergeStyle(
@@ -166,19 +194,20 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         minW: 0,
         px: 10,
         py: 7,
-        minH: 34,
         radius: 8,
         borderWidth: 0,
+        shrink: 0,
         bg: "#00000000",
         fg: tk.textSecondary,
         fontSize: TypeScale.sm,
         fontWeight: TypeScale.bodyWeight,
+        noWrap: true,
         cursor: "pointer",
         hover: { bg: tk.surfaceHover, fg: tk.foreground },
-        pressed: { bg: tk.surfacePressed },
-        checked: { bg: tk.surfaceMuted, fg: tk.foreground, fontWeight: TypeScale.labelWeight },
         disabled: { opacity: 0.45, cursor: "default" },
-        animate: uiarcMotion(reduce()),
+        // Selected row color/pose transition uses the shared Snappy spring so
+        // the 50/100/200ms acceptance frames carry the reference color change.
+        animate: uiarcControlMotion(reduce()),
       };
     },
     props.itemStyle
@@ -190,7 +219,6 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         bg: tk.surfaceMuted,
         fg: tk.foreground,
         fontWeight: TypeScale.labelWeight,
-        hover: { bg: tk.surfaceMuted, fg: tk.foreground },
       };
     },
     props.activeItemStyle
@@ -256,6 +284,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         if (props.onCollapsedChange) props.onCollapsedChange(next);
       }}
       style={style}
+      bodyStyle={bodyStyle}
       headerStyle={headerStyle}
       titleStyle={titleStyle}
       collapseButtonStyle={collapseButtonStyle}
@@ -280,6 +309,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
             shrink: 0,
             rotate: open ? 90 : 0,
           })}
+          contentTransition={{ animation: { spring: { duration: 260, bounce: 0 } } }}
         />
       )}
       renderCollapseIcon={(isCollapsed: boolean) => (

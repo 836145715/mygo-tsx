@@ -1,8 +1,18 @@
-import { ButtonBase, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
-import type { Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, strOf } from "../../shared/reactive";
+import {
+  ButtonBase,
+  Column,
+  For,
+  Row,
+  ScrollView,
+  Show,
+  Text,
+  createRef,
+  signal,
+} from "@mygo-tsx/core";
+import type { EventPayload, NodeHandle, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import { consumeKey } from "../commands/keyboard";
+import { isSignalLike, readReactive, strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
-import { isSignalLike } from "../../shared/reactive";
 
 export interface SidebarNavItem {
   id: string;
@@ -47,6 +57,7 @@ export interface HeadlessSidebarProps {
   renderCollapseIcon?: (collapsed: boolean) => unknown;
   borderless?: boolean;
   style?: StyleSpec | (() => StyleSpec);
+  bodyStyle?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
   collapseButtonStyle?: StyleSpec | (() => StyleSpec);
@@ -75,17 +86,28 @@ function asItems(items: unknown): SidebarNavItem[] {
   return Array.isArray(items) ? (items as SidebarNavItem[]) : [];
 }
 
+function hasBlockingMods(mods: unknown): boolean {
+  if (!mods) return false;
+  if (Array.isArray(mods)) {
+    return mods.some((m) => String(m).toLowerCase() !== "shift");
+  }
+  if (typeof mods === "string") {
+    return mods.split(/[+,]/).some((m) => m.trim() !== "" && m.trim().toLowerCase() !== "shift");
+  }
+  return false;
+}
+
 /**
- * Sidebar navigation: grouped items with collapsible group headers, single
- * selection, optional rail collapse mode and accessible navigation roles.
- * Selection and collapse can be controlled via Signals/getters or left
- * uncontrolled with defaults and change callbacks.
+ * Sidebar navigation tree: a single focusable RoleTree root, RoleTreeItem rows
+ * with selection, optional collapsible groups, and a native scroll viewport
+ * (reference headless Sidebar / SidebarSection semantics).
  */
 export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
   const internalSelected = signal(props.defaultSelected ?? "");
   const internalCollapsed = signal(Boolean(props.defaultCollapsed));
   const groupOpenMap = new Map<string, Signal<boolean>>();
-  const flatOpen = signal(true);
+  const rootRef = createRef<NodeHandle>();
+  const itemRefs = new Map<string, NodeHandle | null>();
 
   const groups = (): SidebarNavGroup[] => {
     const explicit = asGroups(readReactive(props.groups, []));
@@ -94,6 +116,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     if (flat.length === 0) return [];
     return [{ id: "__flat__", label: "", items: flat }];
   };
+
   const selected = (): string => {
     if (props.selected !== undefined) return strOf(props.selected);
     return internalSelected.get();
@@ -102,6 +125,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     if (props.collapsed !== undefined) return Boolean(readReactive(props.collapsed, false));
     return internalCollapsed.get();
   };
+  const rootDisabled = (): boolean => Boolean(readReactive(props.disabled, false));
   const label = () => (props.label !== undefined ? strOf(props.label) : "Sidebar");
   const title = () => (props.title !== undefined ? strOf(props.title) : "");
   const collapseLabel = () =>
@@ -121,7 +145,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     return sig.get();
   };
   const toggleGroup = (group: SidebarNavGroup) => {
-    if (group.disabled) return;
+    if (group.disabled || rootDisabled()) return;
     let sig = groupOpenMap.get(group.id);
     if (!sig) {
       sig = signal(group.open === undefined ? true : group.open);
@@ -129,19 +153,76 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     }
     sig.set(!sig.get());
   };
-  const flatGroupOpen = (): boolean => flatOpen.get();
 
-  const selectItem = (item: SidebarNavItem) => {
-    if (item.disabled || Boolean(readReactive(props.disabled, false))) return;
+  const writeSelected = (id: string, item: SidebarNavItem | null) => {
     if (props.selected === undefined) {
-      internalSelected.set(item.id);
+      internalSelected.set(id);
     } else if (isSignalLike<string>(props.selected)) {
-      props.selected.set(item.id);
+      props.selected.set(id);
     }
-    if (props.onSelect) props.onSelect(item.id, item);
+    if (item && props.onSelect) props.onSelect(id, item);
   };
+  const selectItem = (item: SidebarNavItem) => {
+    if (item.disabled || rootDisabled()) return;
+    writeSelected(item.id, item);
+    rootRef.current?.focus();
+  };
+  const visibleItems = (): SidebarNavItem[] => {
+    const out: SidebarNavItem[] = [];
+    for (const group of groups()) {
+      const isFlat = group.id === "__flat__";
+      const open = isFlat ? true : groupOpen(group);
+      if (!isFlat && (collapsed() || !open)) continue;
+      for (const item of group.items || []) {
+        if (!item.disabled) out.push(item);
+      }
+    }
+    return out;
+  };
+
+  const onRootKeyDown = (event: EventPayload): boolean | void => {
+    if (rootDisabled() || hasBlockingMods(event.mods)) return false;
+    const key = String(event.key || "").toLowerCase();
+    const items = visibleItems();
+    if (items.length === 0) return false;
+    const cur = selected();
+    let at = -1;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].id === cur) {
+        at = i;
+        break;
+      }
+    }
+    let to = -1;
+    switch (key) {
+      case "arrowdown":
+      case "down":
+        to = Math.min(at + 1, items.length - 1);
+        break;
+      case "arrowup":
+      case "up":
+        to = Math.max(at - 1, 0);
+        break;
+      case "home":
+        to = 0;
+        break;
+      case "end":
+        to = items.length - 1;
+        break;
+      default:
+        return false;
+    }
+    if (to >= 0 && to < items.length) {
+      consumeKey(event);
+      writeSelected(items[to].id, items[to]);
+      itemRefs.get(items[to].id)?.scrollIntoView({});
+      return true;
+    }
+    return false;
+  };
+
   const toggleCollapsed = () => {
-    if (Boolean(readReactive(props.disabled, false))) return;
+    if (rootDisabled()) return;
     const next = !collapsed();
     if (props.collapsed === undefined) {
       internalCollapsed.set(next);
@@ -155,10 +236,22 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
-      gap: 6,
-      align: "start",
+      gap: 0,
     }),
     props.style
+  );
+  const bodyStyle = mergeStyle(
+    (): StyleSpec => ({
+      direction: "vertical",
+      w: "fill",
+      minW: 0,
+      grow: 1,
+      minH: 0,
+      gap: 2,
+      p: 10,
+      align: "stretch",
+    }),
+    props.bodyStyle
   );
   const headerStyle = mergeStyle(
     (): StyleSpec => ({
@@ -171,7 +264,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     props.headerStyle
   );
   const groupStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "stretch", shrink: 0 }),
     props.groupStyle
   );
   const groupHeaderStyle = mergeStyle(
@@ -188,8 +281,16 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     }),
     props.groupHeaderStyle
   );
+  const groupLabelStyle = mergeStyle(
+    (): StyleSpec => ({ grow: 1, minW: 0, noWrap: true }),
+    props.groupLabelStyle
+  );
+  const groupCountStyle = mergeStyle(
+    (): StyleSpec => ({ shrink: 0, noWrap: true }),
+    props.groupCountStyle
+  );
   const itemsStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start" }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "stretch", shrink: 0 }),
     props.itemsStyle
   );
   const itemStyle = mergeStyle(
@@ -202,6 +303,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
       px: 8,
       py: 6,
       radius: 8,
+      shrink: 0,
       cursor: "pointer",
     }),
     props.itemStyle
@@ -210,47 +312,75 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     (): StyleSpec => ({}),
     props.activeItemStyle
   );
+  const itemLabelStyle = mergeStyle(
+    (): StyleSpec => ({ grow: 1, minW: 0, noWrap: true }),
+    props.itemLabelStyle
+  );
+  const iconStyle = mergeStyle(
+    (): StyleSpec => ({ shrink: 0 }),
+    props.iconStyle
+  );
+  const badgeStyle = mergeStyle(
+    (): StyleSpec => ({ shrink: 0, noWrap: true }),
+    props.badgeStyle
+  );
+  const footerStyle = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      gap: 6,
+      shrink: 0,
+    }),
+    props.footerStyle
+  );
+  const emptyStyle = mergeStyle(
+    (): StyleSpec => ({ px: 10, py: 6, noWrap: true }),
+    props.emptyStyle
+  );
+
+  const renderIcon = (item: SidebarNavItem) => {
+    if (props.renderIcon) return props.renderIcon(item);
+    if (item.icon) {
+      return <Text style={iconStyle}>{item.icon}</Text>;
+    }
+    return null;
+  };
 
   const renderItemCell = (item: SidebarNavItem) => {
     const isActive = () => selected() === item.id;
-    const glyph = () => (item.icon ? item.icon : item.label.slice(0, 1).toUpperCase());
+    const isDisabled = () => Boolean(item.disabled) || rootDisabled();
     return (
-      <ButtonBase
-        label={item.label}
-        role="button"
+      <Row
+        ref={(node: NodeHandle | null) => {
+          if (node) itemRefs.set(item.id, node);
+          else itemRefs.delete(item.id);
+        }}
+        role="treeitem"
         checked={isActive}
-        accessSelected={isActive}
-        disabled={() => Boolean(item.disabled) || Boolean(readReactive(props.disabled, false))}
-        style={() => {
+        disabled={isDisabled}
+        style={(): StyleSpec => {
           const base = itemStyle() as StyleSpec;
-          if (!isActive()) return base;
-          return { ...base, ...(activeItemStyle() as StyleSpec) };
+          const active = activeItemStyle() as StyleSpec;
+          return {
+            ...base,
+            checked: {
+              ...(((base.checked as any) || {}) as any),
+              ...(active as any),
+            } as any,
+          };
         }}
         onClick={() => selectItem(item)}
       >
-        <Row style={{ direction: "horizontal", align: "center", gap: 8, w: "fill", minW: 0 }}>
-          <Show when={() => !collapsed()}>
-            {props.renderIcon ? (
-              props.renderIcon(item)
-            ) : item.icon ? (
-              <Text style={props.iconStyle}>{glyph}</Text>
-            ) : null}
-          </Show>
-          <Show when={() => collapsed()}>
-            {props.renderIcon ? (
-              props.renderIcon(item)
-            ) : (
-              <Text style={props.iconStyle}>{glyph()}</Text>
-            )}
-          </Show>
-          <Show when={() => !collapsed()}>
-            <Text style={props.itemLabelStyle}>{item.label}</Text>
-          </Show>
-          <Show when={() => !collapsed() && !!item.badge}>
-            <Text style={props.badgeStyle}>{item.badge || ""}</Text>
-          </Show>
-        </Row>
-      </ButtonBase>
+        <Show when={() => !collapsed() || !!item.icon || props.renderIcon !== undefined}>
+          {renderIcon(item)}
+        </Show>
+        <Show when={() => !collapsed()}>
+          <Text style={itemLabelStyle}>{item.label}</Text>
+        </Show>
+        <Show when={() => !collapsed() && !!item.badge}>
+          <Text style={badgeStyle}>{item.badge || ""}</Text>
+        </Show>
+      </Row>
     );
   };
 
@@ -280,81 +410,103 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
   );
 
   const hasCustomHeader = props.header !== undefined && props.header !== null;
+  const hasGroups = () => {
+    const gs = groups();
+    return gs.length > 0 && !(gs.length === 1 && gs[0].id === "__flat__");
+  };
+  const flatItems = () => {
+    const gs = groups();
+    if (gs.length === 1 && gs[0].id === "__flat__") return gs[0].items || [];
+    return [];
+  };
+
+  const renderGroup = (group: SidebarNavGroup) => {
+    const isOpen = () => groupOpen(group);
+    return (
+      <Column style={groupStyle}>
+        <Row
+          role="treeitem"
+          label={group.label}
+          accessExpanded={isOpen}
+          focusable
+          disabled={() => Boolean(group.disabled) || rootDisabled()}
+          style={groupHeaderStyle}
+          onClick={() => toggleGroup(group)}
+          onKeyDown={(event: EventPayload): boolean | void => {
+            if (hasBlockingMods(event.mods)) return false;
+            const key = String(event.key || "").toLowerCase();
+            if (key === "enter" || key === " " || key === "space") {
+              consumeKey(event);
+              toggleGroup(group);
+              return true;
+            }
+            return false;
+          }}
+        >
+          <Show
+            when={isOpen}
+            fallback={
+              props.renderGroupChevron ? (
+                props.renderGroupChevron(false)
+              ) : (
+                <Text style={groupLabelStyle}>{"▸"}</Text>
+              )
+            }
+          >
+            {props.renderGroupChevron ? (
+              props.renderGroupChevron(true)
+            ) : (
+              <Text style={groupLabelStyle}>{"▾"}</Text>
+            )}
+          </Show>
+          <Text style={groupLabelStyle}>{group.label}</Text>
+          <Show when={() => group.count !== undefined && group.count !== ""}>
+            <Text style={groupCountStyle}>{group.count || ""}</Text>
+          </Show>
+        </Row>
+        <Show when={() => collapsed() || isOpen()}>
+          <Column style={itemsStyle}>
+            <For each={() => group.items || []} key={(item: SidebarNavItem) => item.id}>
+              {(item: SidebarNavItem) => renderItemCell(item)}
+            </For>
+          </Column>
+        </Show>
+      </Column>
+    );
+  };
+
   return (
     <Column
-      role="navigation"
+      ref={rootRef}
+      role="tree"
       label={label}
+      focusable
       style={rootStyle}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}
+      onKeyDown={onRootKeyDown}
     >
       {hasCustomHeader ? (
         props.header
       ) : props.collapsible || title() !== "" ? (
         renderHeader()
       ) : null}
-      <Show when={() => groups().length === 0}>
-        <Text style={props.emptyStyle}>No navigation items</Text>
-      </Show>
-      <For each={() => groups()} key={(group: SidebarNavGroup) => group.id}>
-        {(group: SidebarNavGroup) => {
-          const isFlat = group.id === "__flat__";
-          const isOpen = () => (isFlat ? flatGroupOpen() : groupOpen(group));
-          return (
-            <Column style={groupStyle}>
-              <Show when={() => !isFlat && !collapsed()}>
-                <ButtonBase
-                  label={group.label}
-                  role="button"
-                  accessExpanded={isOpen}
-                  disabled={() => Boolean(group.disabled) || Boolean(readReactive(props.disabled, false))}
-                  style={groupHeaderStyle}
-                  onClick={() => toggleGroup(group)}
-                >
-                  <Row style={{ direction: "horizontal", align: "center", gap: 6, w: "fill", minW: 0 }}>
-                    {props.renderGroupChevron ? (
-                      <Show when={isOpen} fallback={props.renderGroupChevron(false)}>
-                        {props.renderGroupChevron(true)}
-                      </Show>
-                    ) : (
-                      <Text style={props.groupLabelStyle}>{() => (isOpen() ? "▾" : "▸")}</Text>
-                    )}
-                    <Text style={props.groupLabelStyle}>{group.label}</Text>
-                    <Show when={() => group.count !== undefined && group.count !== ""}>
-                      <Text
-                        style={mergeStyle(
-                          () => ({
-                            fontSize: 12,
-                            fontWeight: 400,
-                            fontFeatures: "tnum",
-                            noWrap: true,
-                            shrink: 0,
-                          }),
-                          props.groupCountStyle
-                        )}
-                      >
-                        {group.count || ""}
-                      </Text>
-                    </Show>
-                  </Row>
-                </ButtonBase>
-              </Show>
-              <Show when={() => isFlat || collapsed() || isOpen()}>
-                <Column style={itemsStyle}>
-                  <For each={() => group.items || []} key={(item: SidebarNavItem) => item.id}>
-                    {(item: SidebarNavItem) => renderItemCell(item)}
-                  </For>
-                </Column>
-              </Show>
-            </Column>
-          );
-        }}
-      </For>
+      <ScrollView style={bodyStyle}>
+        <Show when={() => groups().length === 0}>
+          <Text style={emptyStyle}>No navigation items</Text>
+        </Show>
+        <Show when={() => hasGroups()}>
+          <For each={() => groups()} key={(group: SidebarNavGroup) => group.id}>
+            {(group: SidebarNavGroup) => renderGroup(group)}
+          </For>
+        </Show>
+        <For each={flatItems} key={(item: SidebarNavItem) => item.id}>
+          {(item: SidebarNavItem) => renderItemCell(item)}
+        </For>
+      </ScrollView>
       <Show when={() => props.footer !== undefined && props.footer !== null}>
-        <Column style={mergeStyle(() => ({ w: "fill", minW: 0, gap: 6 }), props.footerStyle)}>
-          {props.footer}
-        </Column>
+        <Column style={footerStyle}>{props.footer}</Column>
       </Show>
     </Column>
   );

@@ -20,6 +20,7 @@ import {
   UIArcSteps,
   UIArcDocumentTabs,
   UIArcTitleBar,
+  UIArcSidebarToggle,
   UIArcScaffold,
   UIArcSidebar,
   UIArcSplitPane,
@@ -64,6 +65,15 @@ function latestProp(node, key) {
   return node.props[key];
 }
 
+function styleOfNode(node) {
+  const id = Number(resolved(latestProp(node, "style")));
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const o = ops[i];
+    if (o.op === "registerStyles" && o.styles && o.styles[id]) return o.styles[id];
+  }
+  return {};
+}
+
 function clickNode(node) {
   const ev = eventFor(node, "click");
   assert.ok(ev, "missing click listener on " + node.type);
@@ -85,13 +95,15 @@ function firePointer(node, payload) {
   __flushForTests();
 }
 
-// HeadlessSidebar: group collapse, selection and collapsed rail toggle.
+// HeadlessSidebar: reference tree semantics (RoleTree root, RoleTreeItem
+// rows/groups, native scroll viewport), group collapse, selection and rail toggle.
 {
   reset();
   const selected = signal("inbox");
   const changes = [];
   __mountComponent(() =>
     HeadlessSidebar({
+      label: "Mail",
       title: "Mail",
       selected,
       collapsible: true,
@@ -108,24 +120,82 @@ function firePointer(node, payload) {
       ],
     })
   );
-  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Inbox"));
-  const groupHeader = created("ButtonBase", (o) => resolved(o.props.label) === "Mail");
+  const tree = created(
+    "Column",
+    (o) => o.props.role === "tree" && resolved(o.props.label) === "Mail"
+  );
+  assert.ok(tree, "sidebar root is a labelled role=tree column");
+  assert.equal(resolved(tree.props.focusable), true);
+  assert.ok(created("ScrollView"), "sidebar body uses the native scroll viewport");
+  const groupHeader = created(
+    "Row",
+    (o) => o.props.role === "treeitem" && resolved(o.props.label) === "Mail"
+  );
   assert.ok(groupHeader);
-  assert.equal(latestProp(groupHeader, "accessExpanded"), true);
+  assert.equal(resolved(latestProp(groupHeader, "accessExpanded")), true);
   clickNode(groupHeader);
-  assert.equal(latestProp(groupHeader, "accessExpanded"), false);
+  assert.equal(resolved(latestProp(groupHeader, "accessExpanded")), false);
   assert.ok(ops.some((o) => o.op === "removeChild"), "collapsing a group unmounts its items");
   clickNode(groupHeader);
-  assert.equal(latestProp(groupHeader, "accessExpanded"), true);
-  const drafts = latest("ButtonBase", (o) => resolved(o.props.label) === "Drafts");
-  assert.ok(drafts);
+  assert.equal(resolved(latestProp(groupHeader, "accessExpanded")), true);
+  const itemRows = ops
+    .filter(
+      (o) =>
+        o.op === "createNode" &&
+        o.type === "Row" &&
+        o.props.role === "treeitem" &&
+        o.props.label === undefined
+    )
+    .slice(-2);
+  assert.equal(itemRows.length, 2, "group items are unlabelled role=treeitem rows");
+  const drafts = itemRows[1];
+  assert.equal(resolved(latestProp(drafts, "checked")), false);
   clickNode(drafts);
   assert.equal(selected.get(), "drafts");
   assert.deepEqual(changes, ["drafts"]);
+  assert.equal(resolved(latestProp(drafts, "checked")), true);
   const collapseButton = created("ButtonBase", (o) => resolved(o.props.label) === "Collapse sidebar");
   assert.ok(collapseButton);
   clickNode(collapseButton);
   assert.equal(latestProp(collapseButton, "label"), "Expand sidebar");
+  assert.equal(errors.length, 0);
+}
+
+// HeadlessSidebar flat items + keyboard Down/Up: reference tree selection and
+// checked state without per-item tab stops.
+{
+  reset();
+  const selected = signal("a");
+  const changes = [];
+  __mountComponent(() =>
+    HeadlessSidebar({
+      label: "Flat nav",
+      selected,
+      onSelect: (id) => changes.push(id),
+      items: [
+        { id: "a", label: "Alpha" },
+        { id: "b", label: "Beta" },
+      ],
+    })
+  );
+  const tree = created(
+    "Column",
+    (o) => o.props.role === "tree" && resolved(o.props.label) === "Flat nav"
+  );
+  assert.ok(tree);
+  const rows = ops.filter(
+    (o) => o.op === "createNode" && o.type === "Row" && o.props.role === "treeitem"
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(resolved(latestProp(rows[0], "checked")), true);
+  assert.equal(resolved(latestProp(rows[1], "checked")), false);
+  fireKey(tree, "down");
+  assert.equal(selected.get(), "b");
+  assert.equal(resolved(latestProp(rows[0], "checked")), false);
+  assert.equal(resolved(latestProp(rows[1], "checked")), true);
+  fireKey(tree, "up");
+  assert.equal(selected.get(), "a");
+  assert.deepEqual(changes, ["b", "a"]);
   assert.equal(errors.length, 0);
 }
 
@@ -349,6 +419,72 @@ function firePointer(node, payload) {
     clickNode(button);
     assert.equal(calls[calls.length - 1], result);
   }
+  assert.equal(errors.length, 0);
+}
+
+// UIArcTitleBar: reference 16px horizontal inset, min-height only, single-line
+// title child, 32px controls with .94 pressed scale.
+{
+  reset();
+  __mountComponent(() =>
+    UIArcTitleBar({
+      title: "Workspace · Preview",
+      minHeight: 48,
+      embedded: true,
+      showWindowControls: true,
+      leading: "L",
+      trailing: "T",
+    })
+  );
+  const banner = created(
+    "Row",
+    (o) => o.props.role === "banner" && resolved(o.props.label) === "Workspace · Preview"
+  );
+  assert.ok(banner);
+  const face = styleOfNode(banner);
+  assert.equal(face.px, 16, "TitleBar horizontal padding is 16 DIPs");
+  assert.equal(face.minH, 48);
+  assert.equal(face.h, undefined, "TitleBar uses minHeight rather than fixed height");
+  assert.equal(face.borderBottomWidth, 1);
+  const title = created("Text", (o) => resolved(o.props.text) === "Workspace · Preview");
+  assert.ok(title);
+  const titleFace = styleOfNode(title);
+  assert.equal(titleFace.fontSize, 14);
+  assert.equal(titleFace.singleLine, true);
+  assert.equal(titleFace.noWrap, undefined);
+  for (const label of ["Minimize window", "Maximize window", "Close window"]) {
+    const btn = created("ButtonBase", (o) => resolved(o.props.label) === label);
+    assert.ok(btn, "missing title bar control " + label);
+    const controlFace = styleOfNode(btn);
+    assert.equal(controlFace.w, 32);
+    assert.equal(controlFace.h, 32);
+    assert.equal(controlFace.radius, 8);
+    assert.equal(controlFace.pressed.scale, 0.94);
+  }
+  const closeBtn = created("ButtonBase", (o) => resolved(o.props.label) === "Close window");
+  assert.equal(styleOfNode(closeBtn).pressed.bg !== undefined, true);
+  assert.equal(errors.length, 0);
+}
+
+// UIArcSidebarToggle: reference 36px ghost icon button with .95 press scale.
+{
+  reset();
+  const collapsed = signal(false);
+  __mountComponent(() =>
+    UIArcSidebarToggle({ collapsed, label: "Toggle embedded sidebar" })
+  );
+  const button = created(
+    "ButtonBase",
+    (o) => resolved(o.props.label) === "Toggle embedded sidebar"
+  );
+  assert.ok(button);
+  const face = styleOfNode(button);
+  assert.equal(face.w, 36);
+  assert.equal(face.h, 36);
+  assert.equal(face.radius, 10);
+  assert.equal(face.pressed.scale, 0.95);
+  clickNode(button);
+  assert.equal(collapsed.get(), true);
   assert.equal(errors.length, 0);
 }
 
@@ -670,15 +806,41 @@ function firePointer(node, payload) {
       statusBar: UIArcStatusBar({ items: [{ id: "s", label: "Ready" }] }),
       sidebar: UIArcSidebar({
         title: "Nav",
+        label: "Nav tree",
         items: [{ id: "a", label: "Alpha" }],
       }),
       inspector: "Inspector body",
+      sidebarOpen: open,
       children: "Main body",
     })
   );
   assert.ok(created("Text", (o) => o.props.text === "Scaffold"), "scaffold title");
   assert.ok(created("Text", (o) => o.props.text === "Ready"), "scaffold status");
   assert.ok(ops.some((o) => o.op === "createText" && o.text === "Main body"), "scaffold main");
+  assert.ok(
+    created("Column", (o) => o.props.role === "tree" && resolved(o.props.label) === "Nav tree"),
+    "scaffold sidebar keeps the RoleTree root"
+  );
+  const divider = created(
+    "Box",
+    (o) => o.props.role === "splitter" && resolved(o.props.label) === "Navigation divider"
+  );
+  assert.ok(divider, "scaffold renders the retained navigation splitter");
+  assert.equal(resolved(divider.props.focusable), true);
+  assert.equal(resolved(divider.props.step), 10);
+  // Collapsing retains the sidebar node for the native clip animation while
+  // hiding it from input and assistive technology.
+  ops.length = 0;
+  open.set(false);
+  __flushForTests();
+  const hiddenNodes = ops.filter(
+    (o) => o.op === "setProp" && o.key === "accessHidden" && o.value === true
+  );
+  assert.ok(hiddenNodes.length >= 2, "collapsed scaffold hides sidebar and splitter from ARIA");
+  assert.ok(
+    !ops.some((o) => o.op === "removeChild"),
+    "collapsed scaffold retains sidebar and splitter nodes instead of unmounting them"
+  );
   assert.equal(errors.length, 0);
 
   reset();

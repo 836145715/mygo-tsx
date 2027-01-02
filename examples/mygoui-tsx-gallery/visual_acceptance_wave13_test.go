@@ -661,11 +661,14 @@ func (h *acceptHarness) deepToolbarStatusBar(theme string, dark bool) []deepCapt
 	})
 	w.run("", "clicked-new", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w13Click(h.t, tt, w13Access(h.t, tt, "New file"))
-		w13Readout(h.t, tt, "toolbar: Created / 1 saves")
+		// Reference fixture reads status.Peek()/saves.Peek() so the readout
+		// stays at its initial values while the click still updates buttons.
+		w13Readout(h.t, tt, "toolbar: Ready / 0 saves")
 	})
 	w.run("", "clicked-format", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w13Click(h.t, tt, w13Access(h.t, tt, "Format"))
-		w13Readout(h.t, tt, "toolbar: Formatted / 0 saves")
+		// Same reference Peek() readout semantics as clicked-new.
+		w13Readout(h.t, tt, "toolbar: Ready / 0 saves")
 	})
 	w.run("disabled", "disabled", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		if info := w13Access(h.t, tt, "New file"); !info.Disabled {
