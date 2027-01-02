@@ -28,6 +28,20 @@ function reset() {
   errors.length = 0;
 }
 
+// Deliver one native animated-number frame reaching the latest target for
+// each live binding (the bridge double does not clock frames itself).
+function settleAnimatedNumbers() {
+  const values = new Map();
+  for (const o of ops) {
+    if (o.op === "createAnimatedNumber") values.set(o.args[0], o.args[1]);
+    if (o.op === "setAnimatedNumberTarget") values.set(o.args[0], o.args[1]);
+  }
+  for (const [cbId, value] of values) {
+    __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", target: cbId, value }));
+  }
+  __flushForTests();
+}
+
 function created(type, pred = () => true) {
   return ops.find((o) => o.op === "createNode" && o.type === type && pred(o));
 }
@@ -203,6 +217,10 @@ function latestTextIncludes(needle) {
   assert.ok(latestTextIncludes("Healthy"));
   value.set(70);
   __flushForTests();
+  // Range.Now tracks the raw target; threshold status follows the animated
+  // value once the native frame callback reaches 0.70.
+  assert.deepEqual(propOf(ring, "range"), { min: 0, max: 100, now: 70 });
+  settleAnimatedNumbers();
   assert.ok(latestTextIncludes("Elevated"), "threshold edge v >= From - epsilon");
   assert.deepEqual(propOf(ring, "range"), { min: 0, max: 100, now: 70 });
 }

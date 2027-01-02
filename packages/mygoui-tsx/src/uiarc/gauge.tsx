@@ -2,7 +2,7 @@
 // tabular-nums centered readout, status label and label/detail caption.
 // Mirrors uiarc.Gauge (Draw arc with spring sweep, RoleProgress + Range).
 
-import { Column, Draw, Row, Show, Text } from "@mygo-tsx/core";
+import { Column, Draw, Row, Show, Text, animatedNumber } from "@mygo-tsx/core";
 import type { DrawLayer, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
@@ -114,6 +114,17 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
     const value = min + ratio * (max - min);
     return { ratio, value, raw, min, max };
   };
+  // Reference Gauge sweeps a spring-animated fraction from the previous value
+  // to the new target (ui.AnimateTo over fracFor(read())). The native-clocked
+  // signal is updated frame-synchronously so the arc, readout, threshold tone,
+  // status text and ARIA name all read the same in-flight value each frame.
+  // Range.Now still reports the raw clamped target like the reference.
+  const sweep = animatedNumber(() => current().ratio);
+  const animated = () => {
+    const { min, max } = bounds();
+    const ratio = clampRatio(sweep.get());
+    return { ratio, value: min + ratio * (max - min), min, max };
+  };
   const geometry = () => {
     const s = size();
     const sw = stroke();
@@ -147,7 +158,7 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
   const ringLayers = (): DrawLayer[] => {
     const tk = t();
     const g = geometry();
-    const { ratio, value } = current();
+    const { ratio, value } = animated();
     if (g.arcR <= 0) return [];
     const th = thresholdFor(value);
     const arcCol = toneColorFor(tk, th.tone);
@@ -184,12 +195,12 @@ export function UIArcGauge(props: UIArcGaugeProps): unknown {
   };
 
   const valueText = () => {
-    const { value, ratio } = current();
+    const { value, ratio } = animated();
     if (props.format) return props.format(value, ratio);
     return formatGroupedFloat(value, 0, true);
   };
-  const statusText = () => thresholdFor(current().value).status;
-  const statusTone = () => toneColorFor(t(), thresholdFor(current().value).tone);
+  const statusText = () => thresholdFor(animated().value).status;
+  const statusTone = () => toneColorFor(t(), thresholdFor(animated().value).tone);
   const hasThresholds = () => thresholds().length > 0;
   const range = () => {
     const c = current();

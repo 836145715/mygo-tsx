@@ -1326,7 +1326,8 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 	w.run("", "value-38", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "38%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "38") && deepHasText(tt, "Healthy")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy")
+			return ok
 		}, "gauge value 38")
 		if info, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy"); !ok || info.Now < 30 || info.Now > 46 {
 			h.t.Errorf("gauge value 38 progressbar ARIA = ok=%v %+v", ok, info)
@@ -1335,13 +1336,15 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 	w.run("", "value-76", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "76%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "76") && deepHasText(tt, "Elevated")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "76 % Elevated")
+			return ok
 		}, "gauge value 76 Elevated")
 	})
 	w.run("", "value-94", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "94%")
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "94") && deepHasText(tt, "Critical")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "94 % Critical")
+			return ok
 		}, "gauge value 94 Critical")
 	})
 	w.run("", "keyboard-select", func(ins *mygotsx.Instance, tt *ui.Tester) {
@@ -1350,7 +1353,8 @@ func (h *acceptHarness) deepGauge(theme string, dark bool) []deepCapture {
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
 		deepWait(h.t, tt, ins, func() bool {
-			return strings.Contains(strings.Join(tt.Texts(), "|"), "38") && deepHasText(tt, "Healthy")
+			_, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy")
+			return ok
 		}, "gauge keyboard select 38")
 		if info, ok := tt.AccessByRole(ui.RoleProgress, "38 % Healthy"); !ok || info.Now < 30 || info.Now > 46 {
 			h.t.Errorf("gauge keyboard progressbar ARIA = ok=%v %+v", ok, info)

@@ -136,6 +136,20 @@ function latestTextIncludes(needle) {
   return false;
 }
 
+// Deliver one native animated-number frame reaching the latest target for
+// each live binding (the bridge double does not clock frames itself).
+function settleAnimatedNumbers() {
+  const values = new Map();
+  for (const o of ops) {
+    if (o.op === "createAnimatedNumber") values.set(o.args[0], o.args[1]);
+    if (o.op === "setAnimatedNumberTarget") values.set(o.args[0], o.args[1]);
+  }
+  for (const [cbId, value] of values) {
+    __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", target: cbId, value }));
+  }
+  __flushForTests();
+}
+
 function textNodesWith(txt) {
   return allCreated("Text", (o) => resolved(o.props.text) === txt);
 }
@@ -411,6 +425,10 @@ function shapesHas(layers, pred) {
   assert.ok(textNodesWith("Healthy").length >= 1, "healthy status");
   value.set(94);
   __flushForTests();
+  // Gauge animates on the native clock: Range.Now reports the raw target
+  // immediately while the readout/status/arc follow animated frame callbacks.
+  assert.deepEqual(propOf(ring, "range"), { min: 0, max: 100, now: 94 });
+  settleAnimatedNumbers();
   assert.ok(latestTextIncludes("94"), "updated value 94");
   assert.ok(latestTextIncludes("Critical"), "critical status");
   assert.deepEqual(propOf(ring, "range"), { min: 0, max: 100, now: 94 });
