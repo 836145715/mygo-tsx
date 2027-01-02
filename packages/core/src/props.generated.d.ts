@@ -2,7 +2,7 @@
 // Base CommonProps fields; event/ARIA members come from NativeEventProps and
 // AriaProps. Component-specific prop interfaces stay hand-written in
 // packages/core/index.d.ts.
-import type { AnimationSpec, ColorEffectSpec, ConstantStyleSpec, ContentTransitionSpec, DraggableSpec, HighlightTextSpec, KeyframeSpec, Reactive, Ref, StyleSpec } from "../index";
+import type { AnimationSpec, ColorEffectSpec, ConstantStyleSpec, ContentTransitionSpec, DraggableSpec, HighlightTextSpec, KeyframeSpec, LiveOpacitySpec, LivePoseSpec, Reactive, Ref, StyleSpec } from "../index";
 import type { AriaProps } from "./aria.generated";
 import type { NativeEventProps } from "./events.generated";
 
@@ -42,6 +42,10 @@ export interface CommonProps extends NativeEventProps, AriaProps {
   draggable?: boolean | DraggableSpec;
   dragOffset?: Reactive<{x: number; y: number}>;
   highlightText?: HighlightTextSpec | (() => HighlightTextSpec);
+  /** Declarative paint-time opacity (MyGo ui.NewAnimated + ui.LiveOpacity): starts at `from` (default 1) and animates to `to` on mount, animates to new targets on updates, and jumps back to `from` then replays when `restart` changes. Runs on the native frame clock, honors reduced motion, and needs no JS frame loop. */
+  liveOpacity?: LiveOpacitySpec | (() => LiveOpacitySpec);
+  /** Declarative paint-time pose (MyGo ui.NewAnimated + ui.LivePose(ui.AnimatedPose)): starts at `from` and animates to `to` on mount, animates to new targets on updates, and jumps back to `from` then replays when `restart` changes. Channels are x, y, scale and rotate; runs on the native frame clock, honors reduced motion, and keeps the posed (non-pinned grayscale AA) glyph paint path while moving. */
+  livePose?: LivePoseSpec | (() => LivePoseSpec);
   /** Native hover/focus tooltip text (MyGo Element.Tooltip); also describes the element to assistive technology when no Description is set. */
   tooltip?: Reactive<string>;
 }
