@@ -7,7 +7,9 @@ import {
   Shortcut,
   Show,
   Text,
+  afterNextFrame,
   createRef,
+  effect,
   onCleanup,
   signal,
 } from "@mygo-tsx/core";
@@ -348,6 +350,39 @@ export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
   const focusId = signal("");
   const focusKeys = new Set<string>();
   const controlRefs = new Map<string, { action: NodeHandle | null; close: NodeHandle | null }>();
+  // Reference ToastDeck keeps a per-row depth signal and reindexes it in
+  // AfterFrame(syncRows): a new row is built with depth 0 while existing rows
+  // keep their previous depth until the frame after addition. Mirror that
+  // staged depth map so existing rows first lay out at old depths, then
+  // retarget their native position tracks when the reindex commits.
+  const stagedDepths = signal<Record<string, number>>({});
+  let stagedRowIds: string[] = [];
+  let pendingReindex: (() => void) | null = null;
+  const cancelPendingReindex = () => {
+    if (!pendingReindex) return;
+    const cancel = pendingReindex;
+    pendingReindex = null;
+    cancel();
+  };
+  const visibleIds = (list: UIArcToastItem[]): string[] => {
+    const vc = visibleCount();
+    return list.slice(Math.max(0, list.length - vc)).map((item) => item.id);
+  };
+  const finalDepths = (ids: string[]): Record<string, number> => {
+    const next: Record<string, number> = {};
+    for (let i = 0; i < ids.length; i++) next[ids[i]] = ids.length - 1 - i;
+    return next;
+  };
+  const scheduleDepthReindex = () => {
+    cancelPendingReindex();
+    const cancel = afterNextFrame(() => {
+      if (pendingReindex === cancel) pendingReindex = null;
+      const ids = visibleIds(items());
+      stagedRowIds = ids;
+      stagedDepths.set(finalDepths(ids));
+    });
+    pendingReindex = cancel;
+  };
   let graceTimer: TimerHandle = null;
   const clearGrace = () => {
     cancelTimer(graceTimer);
@@ -385,10 +420,35 @@ export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
     const shown = list.slice(Math.max(0, list.length - vc));
     return topPlacement() ? shown.slice().reverse() : shown;
   };
-  const depthOf = (id: string) => {
+  effect(() => {
     const list = items();
-    const idx = list.findIndex((it) => it.id === id);
-    return idx < 0 ? 0 : list.length - 1 - idx;
+    const ids = visibleIds(list);
+    const previous = new Set(stagedRowIds);
+    const added = ids.filter((id) => !previous.has(id));
+    const retained = ids.filter((id) => previous.has(id));
+    if (added.length > 0 && retained.length > 0) {
+      // Incremental row arrival: existing rows keep the depth they last
+      // showed while new rows start at depth 0 until the after-frame reindex.
+      const old = stagedDepths.peek();
+      const next: Record<string, number> = {};
+      for (const id of ids) {
+        next[id] = previous.has(id) && id in old ? old[id] : 0;
+      }
+      stagedRowIds = ids;
+      stagedDepths.set(next);
+      scheduleDepthReindex();
+      return;
+    }
+    cancelPendingReindex();
+    stagedRowIds = ids;
+    stagedDepths.set(finalDepths(ids));
+  });
+  const depthOf = (id: string) => {
+    const staged = stagedDepths.get();
+    if (id in staged) return staged[id];
+    const ids = visibleIds(items());
+    const idx = ids.indexOf(id);
+    return idx < 0 ? 0 : ids.length - 1 - idx;
   };
   const label = () => strOf(props.label);
   const actionLabel = () => (props.actionLabel !== undefined ? strOf(props.actionLabel) : "");
@@ -478,6 +538,7 @@ export function UIArcToastStack(props: UIArcToastStackProps = {}): unknown {
   };
   onCleanup(() => {
     clearGrace();
+    cancelPendingReindex();
   });
 
   const style = mergeStyle(

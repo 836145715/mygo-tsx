@@ -5,7 +5,7 @@ import {
   __dispatchEvent,
   __flushForTests,
 } from "@mygo-tsx/core";
-import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
+import { ops, errors, __resetBridge, afterFrameSubscriptions } from "../../core/test/bridge-stub.mjs";
 import {
   UIArcAlert,
   UIArcAnimatedCounter,
@@ -101,6 +101,25 @@ function clickButton(label) {
   clickButton("Undo");
   assert.equal(acted, 1);
   assert.equal(actionItems.get().length, 0);
+
+  // Incremental arrival stages depths for one after-frame reindex, one-shot.
+  reset();
+  const deck = signal([
+    { id: "a", title: "Alpha" },
+    { id: "b", title: "Beta" },
+    { id: "c", title: "Gamma" },
+  ]);
+  __mountComponent(() => UIArcToastStack({ items: deck }));
+  assert.equal(afterFrameSubscriptions.length, 0, "initial mount reindexes immediately");
+  deck.set(deck.get().concat([{ id: "d", title: "Delta" }]));
+  __flushForTests();
+  assert.equal(afterFrameSubscriptions.length, 1, "incremental toast arrival schedules one after-frame reindex");
+  const reindexCb = afterFrameSubscriptions[0];
+  ops.length = 0;
+  __dispatchEvent(reindexCb, "{}");
+  __flushForTests();
+  assert.ok(ops.length > 0, "after-frame callback commits staged depth styles");
+  assert.equal(afterFrameSubscriptions.length, 1, "after-frame reindex is one-shot");
 
   reset();
   let dismissed = "";
