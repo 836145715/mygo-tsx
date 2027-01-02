@@ -42,69 +42,13 @@ function asMessages(raw: unknown): ChatMessage[] {
   return Array.isArray(raw) ? (raw as ChatMessage[]) : [];
 }
 
-/** Reference avatar initials: first letter of the first and last words. */
-function chatInitials(name: string): string {
-  let first = "";
-  let last = "";
-  let inWord = false;
-  for (const raw of name) {
-    const letter = /[\p{L}\p{N}]/u.test(raw);
-    if (letter && !inWord) {
-      const ch = raw.toUpperCase();
-      if (first === "") first = ch;
-      else last = ch;
-    }
-    inWord = letter;
-  }
-  return first + last;
-}
-
 function ChatAvatar(props: { name: string; src?: string }): unknown {
-  const { t } = uiarcTheme();
-  const src = props.src || "";
-  if (src !== "") {
-    return <UIArcAvatar name={props.name} src={src} size="small" />;
-  }
   return (
-    <Box
-      role="group"
-      label={props.name}
-      style={(): StyleSpec => ({
-        w: 28,
-        h: 28,
-        minW: 28,
-        minH: 28,
-        radius: 9999,
-        shrink: 0,
-      })}
-    >
-      <Box
-        style={(): StyleSpec => ({
-          w: "fill",
-          h: "fill",
-          radius: 9999,
-          borderWidth: 1,
-          borderColor: t().border,
-          bg: t().surfaceMuted,
-          fg: t().foreground,
-          overflow: "clip",
-          align: "center",
-          justify: "center",
-        })}
-      >
-        <Text
-          accessHidden
-          style={(): StyleSpec => ({
-            fg: t().foreground,
-            fontSize: 10,
-            fontWeight: 500,
-            noWrap: true,
-          })}
-        >
-          {chatInitials(props.name)}
-        </Text>
-      </Box>
-    </Box>
+    <UIArcAvatar
+      name={props.name}
+      src={props.src && props.src !== "" ? props.src : undefined}
+      size="sm"
+    />
   );
 }
 
@@ -181,7 +125,6 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
     >
       <ScrollView
         label={() => label() + " messages"}
-        keepScrollbars
         followEnd
         fadeEdges={{ edges: "vertical", size: 28 }}
         scrollbar={() => ({
@@ -200,19 +143,22 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
           minH: 0,
         })}
       >
-        <Column role="log" label="Chat messages" style={{ w: "fill", minW: 0, gap: 14, p: 16 }}>
+        <Column role="log" style={{ w: "fill", minW: 0, gap: 14, p: 16 }}>
           <For each={messages} key={(msg: ChatMessage) => msg.id || msg.author + ":" + msg.text}>
             {(msg: ChatMessage) => (
               <>
                 <Show when={() => Boolean(msg.day)}>
                   <Row
                     style={(): StyleSpec => ({
-                      direction: "horizontal",
+                      // Reference BaseStyle on Row replaces the Row base
+                      // (direction/align), so the day row is a full-width
+                      // stretched column with centered vertical content.
+                      direction: "vertical",
+                      align: "stretch",
                       justify: "center",
                       w: "fill",
                       py: 2,
                       px: 0,
-                      shrink: 0,
                     })}
                   >
                     <Box
@@ -230,7 +176,6 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
                           fg: t().textMuted,
                           fontSize: 11,
                           fontWeight: TypeScale.labelWeight,
-                          noWrap: true,
                         })}
                       >
                         {msg.day || ""}
@@ -242,10 +187,9 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
                   <Row
                     style={{
                       w: "fill",
-                      minW: 0,
-                      direction: "horizontal",
+                      direction: "vertical",
+                      align: "stretch",
                       justify: "center",
-                      shrink: 0,
                     }}
                   >
                     <Box
@@ -257,7 +201,6 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
                         borderColor: t().borderSubtle,
                         bg: t().surfaceMuted,
                         maxW: 520,
-                        minW: 0,
                       })}
                     >
                       <Text
@@ -265,8 +208,6 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
                           fg: t().textSecondary,
                           fontSize: TypeScale.xs,
                           textAlign: "center",
-                          noWrap: false,
-                          minW: 0,
                         })}
                       >
                         {msg.text}
@@ -398,26 +339,34 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
         </Column>
       </ScrollView>
       <Show when={() => !hideComposer()}>
-        <Column style={{ w: "fill", minW: 0, gap: 0, shrink: 0 }}>
-          <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
-          <Row
-            style={(): StyleSpec => ({
-              w: "fill",
-              minW: 0,
-              direction: "horizontal",
-              align: "center",
-              gap: 8,
-              py: 10,
-              px: 12,
-              shrink: 0,
-              bg: t().surface,
-            })}
-          >
+        <Row
+          style={(): StyleSpec => ({
+            w: "fill",
+            minW: 0,
+            direction: "horizontal",
+            align: "center",
+            gap: 8,
+            py: 10,
+            px: 12,
+            borderTopWidth: 1,
+            borderColor: t().borderSubtle,
+            shrink: 0,
+            bg: t().surface,
+          })}
+        >
             <Input
               label="Chat message"
               placeholder={placeholder}
               value={draft}
-              onSubmit={() => send()}
+              onKeyDown={(e: EventPayload): boolean | void => {
+                const mods = e.mods;
+                if (mods && ((Array.isArray(mods) && mods.length > 0) || (typeof mods === "string" && mods !== ""))) {
+                  return false;
+                }
+                if (String(e.key || "").toLowerCase() !== "enter") return false;
+                send();
+                return true;
+              }}
               onChange={(e: EventPayload) => draft.set(e.value === undefined ? "" : String(e.value))}
               style={(): StyleSpec => ({
                 ...uiarcInputFaceLocal(t(), reduce(), false),
@@ -446,8 +395,7 @@ export function UIArcChatThread(props: UIArcChatThreadProps): unknown {
             >
               <UIArcIcon name="ArrowUp" size={15} tone="inherit" accessHidden />
             </UIArcButton>
-          </Row>
-        </Column>
+        </Row>
       </Show>
     </Column>
   );

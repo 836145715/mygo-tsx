@@ -1460,6 +1460,17 @@
       "validation": "highlightTextSpec",
       "valid": {"terms": ["needle"], "current": 0},
       "invalid": {"terms": "needle"}
+    },
+    {
+      "name": "colorEffect",
+      "ts": "ColorEffectSpec | (() => ColorEffectSpec)",
+      "kind": "customHandler",
+      "handler": "applyCommonCapabilityProp / parseColorEffect",
+      "binding": "applyCommon -> Element.Effect(ui.ShaderEffect) with native loop for Text shimmer sweep",
+      "mygoAPI": "Element.Effect(shader.Effect)",
+      "validation": "colorEffectSpec",
+      "valid": {"kind": "shimmer", "active": true, "duration": 1800, "baseColor": "#777777", "highlightColor": "#111111"},
+      "invalid": {"kind": "bogus"}
     }
   ],
   "components": [
@@ -1511,7 +1522,8 @@
     {
       "name": "Text",
       "extra": [
-        "text"
+        "text",
+        "colorEffect"
       ]
     },
     {

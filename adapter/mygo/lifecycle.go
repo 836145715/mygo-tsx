@@ -217,6 +217,7 @@ func (a *Adapter) disposeRecord(rec *NodeRecord) {
 		safeCall(rec.disposers[i])
 	}
 	rec.disposers = nil
+	rec.colorEffectStop = nil
 	rec.events = nil
 	rec.eventCleanups = nil
 	rec.propWatchers = nil

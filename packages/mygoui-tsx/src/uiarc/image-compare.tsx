@@ -63,7 +63,10 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
       bounds = null;
     }
     if (!bounds || bounds.width <= 0) return;
-    ctrl.sync(clampPercent(((wx - bounds.x) / bounds.width) * 100));
+    // Match the reference MyGo float32 bounds/pointer arithmetic before
+    // widening to float64, so the exposed slider value matches exactly.
+    const rel = Math.fround(Math.fround(wx - bounds.x) / bounds.width);
+    ctrl.sync(clampPercent(rel * 100));
   };
   const onDragPointer = (event: EventPayload) => {
     const kind = String(event.kind || "");
@@ -203,6 +206,9 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
     <Box
       ref={(node: NodeHandle | null) => {
         frameRef.current = node;
+        // Prime NodeHandle.bounds() so the cached last-frame frame rect is
+        // ready before the first pointer press/move queries it.
+        if (node && typeof node.bounds === "function") node.bounds();
       }}
       onPointer={onDragPointer}
       style={frameStyle}
@@ -251,14 +257,13 @@ export function UIArcImageCompare(props: UIArcImageCompareProps): unknown {
       <ButtonBase
         role="slider"
         label={handleLabel}
-        range={() => ({ min: 0, max: 100, now: Math.round(position()) })}
-        step={1}
+        range={() => ({ min: 0, max: 100, now: position() })}
         focusable
         onPointer={onDragPointer}
         onKeyDown={onHandleKeyDown}
         style={handleStyle}
       >
-        <UIArcIcon name="ChevronsLeftRight" size={16} />
+        <UIArcIcon name="ChevronsLeftRight" size={16} accessHidden />
       </ButtonBase>
     </Box>
   );

@@ -988,8 +988,14 @@ func TestBlocksPolishResiduals(t *testing.T) {
 		t.Fatalf("open activity inbox: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleDialog, "Activity inbox")
-		return ok && tt.HasExactText("Notifications") == false && tt.HasExactText("Activity inbox") && tt.HasText("2 unread")
+		open := false
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RolePopup && a.Bounds.W > 0 && a.Bounds.H > 0 {
+				open = true
+				break
+			}
+		}
+		return open && tt.HasExactText("Notifications") == false && tt.HasExactText("Activity inbox") && tt.HasText("2 unread")
 	}, "activity inbox popover")
 	saveGalleryPng(t, tt, "block-command-notifications-inbox.png")
 	saveGalleryPng(t, tt, "block-command-notifications-inbox.png")
@@ -997,8 +1003,12 @@ func TestBlocksPolishResiduals(t *testing.T) {
 		t.Fatalf("close activity inbox: %v", err)
 	}
 	waitGallery(t, tt, ins, func() bool {
-		_, ok := tt.AccessByRole(ui.RoleDialog, "Activity inbox")
-		return !ok
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RolePopup && a.Bounds.W > 0 && a.Bounds.H > 0 {
+				return false
+			}
+		}
+		return true
 	}, "activity inbox closed")
 
 	// Auth onboarding: grouped 6-digit OTP with dash separator between [3,3].

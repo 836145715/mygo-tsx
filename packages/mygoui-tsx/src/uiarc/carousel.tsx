@@ -1,12 +1,14 @@
-import { Box, ButtonBase, Column, For, Row, Text } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
-import { HeadlessCarousel } from "../headless/display/index";
+import { Box, ButtonBase, For, Row, ScrollView, Show, Text } from "@mygo-tsx/core";
+import type { NodeHandle, Reactive, StyleSpec } from "@mygo-tsx/core";
+import { HeadlessCarousel, type HeadlessCarouselState } from "../headless/display/index";
 import { readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale, type BadgeTone } from "../theme";
+import { Radii, TypeScale, type BadgeTone } from "../theme";
 import { UIArcBadge } from "./badge";
+import { UIArcButton } from "./button";
+import { UIArcCard } from "./card";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 interface CarouselSlide {
   id?: string;
@@ -24,6 +26,7 @@ export interface UIArcCarouselProps {
   defaultIndex?: number;
   loop?: boolean;
   showDots?: boolean;
+  showArrows?: boolean;
   label?: Reactive<string>;
   height?: number;
   slideWidth?: number;
@@ -39,67 +42,84 @@ function asSlides(raw: unknown): CarouselSlide[] {
   return Array.isArray(raw) ? (raw as CarouselSlide[]) : [];
 }
 
-/** Paged card carousel with circular prev/next buttons, capsule dots and keyboard navigation. */
+/** Paged card carousel with horizontal snap scroll, capsules dots and keyboard navigation. */
 export function UIArcCarousel(props: UIArcCarouselProps): unknown {
   const { t, reduce } = uiarcTheme();
   const slides = () => asSlides(readReactive<CarouselSlide[]>(props.slides, []));
-  const slideWidth = props.slideWidth === undefined ? 260 : props.slideWidth;
-  const gap = props.gap === undefined ? 14 : props.gap;
+  const slideWidth = props.slideWidth === undefined || props.slideWidth <= 0 ? 300 : props.slideWidth;
+  const gap = props.gap === undefined || props.gap <= 0 ? 14 : props.gap;
+  const label = () => {
+    const raw = strOf(props.label);
+    return raw === "" ? "Carousel" : raw;
+  };
+  const slideRefs: { current: NodeHandle | null }[] = [];
+  const refFor = (index: number): ((node: NodeHandle | null) => void) => {
+    return (node: NodeHandle | null) => {
+      slideRefs[index] = { current: node };
+    };
+  };
   const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 10 }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 12 }),
     props.style
   );
+  const scrollToSlide = (index: number) => {
+    const handle = slideRefs[index]?.current;
+    if (!handle) return;
+    const animation = reduce() ? undefined : { spring: uiarcSpring("smooth") };
+    handle.scrollIntoView({ align: "start", nearestContainer: true, animation });
+  };
+  const goTo = (state: HeadlessCarouselState, raw: number) => {
+    const n = state.count();
+    if (n <= 0) return;
+    let idx = Math.round(raw);
+    if (props.loop) {
+      idx = ((idx % n) + n) % n;
+    } else {
+      idx = Math.max(0, Math.min(n - 1, idx));
+    }
+    if (idx === state.index()) return;
+    state.goTo(idx);
+  };
   return (
     <HeadlessCarousel
       count={() => slides().length}
       index={props.index}
       defaultIndex={props.defaultIndex}
       loop={props.loop}
-      label={props.label || (() => "Carousel")}
+      label={label}
+      focusable
+      keyboard
       onIndexChange={props.onIndexChange}
+      onNavigate={scrollToSlide}
       style={style}
       hidden={props.hidden}
       key={props.key}
       render={(state) => {
-        const labelAt = (index: number, count: number) => {
-          const base = strOf(props.label);
-          const suffix = count > 0 ? " " + (index + 1) + " of " + count : "";
-          return base ? base + suffix : "Slide" + suffix;
-        };
         const total = () => state.count();
         const canPrev = () => Boolean(props.loop) || !state.atStart();
         const canNext = () => Boolean(props.loop) || !state.atEnd();
-        const trackStyle = (): StyleSpec => ({
-          direction: "horizontal",
-          align: "stretch",
-          gap,
-          w: "fit",
-          x: -state.index() * (slideWidth + gap),
-          animate: uiarcMotion(reduce()),
-        });
+        const dotMotion = (): StyleSpec["animate"] =>
+          reduce()
+            ? { duration: -1, width: true, colors: true }
+            : { spring: uiarcSpring("snappy"), width: true, colors: true };
         return (
-          <Column
-            role="group"
-            label={() => labelAt(state.index(), total())}
-            style={{ w: "fill", minW: 0, gap: 10 }}
-          >
-            <Box style={{ w: "fill", minW: 0, overflow: "clip" }}>
-              <Row style={trackStyle}>
-                <For each={slides} key={(slide: CarouselSlide) => slide.id || slide.title || "slide"}>
-                  {(slide: CarouselSlide) => (
+          <>
+            <ScrollView
+              scrollSnap="paged"
+              scrollbars={false}
+              fadeEdges={{ edges: "horizontal", size: 36 }}
+              style={{ w: "fill", minW: 0, overflow: "scrollX" }}
+            >
+              <Row style={{ direction: "horizontal", align: "stretch", gap, pt: 4, pb: 4, pl: 2, pr: 2 }}>
+                <For each={slides} key={(slide: CarouselSlide, i: number) => slide.id || slide.title || String(i)}>
+                  {(slide: CarouselSlide, i: number) => (
                     <Box
+                      ref={refFor(i)}
                       style={mergeStyle(
                         (): StyleSpec => ({
                           w: slideWidth,
-                          minW: slideWidth,
-                          h: props.height || 156,
-                          p: 16,
-                          radius: 16,
-                          borderWidth: 1,
-                          borderColor: t().border,
-                          bg: t().surface,
-                          overflow: "clip",
                           shrink: 0,
+                          snapAlign: "start",
                         }),
                         props.slideStyle
                       )}
@@ -107,119 +127,117 @@ export function UIArcCarousel(props: UIArcCarouselProps): unknown {
                       {slide.content !== undefined ? (
                         slide.content
                       ) : (
-                        <Column style={{ w: "fill", minW: 0, gap: 8 }}>
-                          <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>
-                            <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.base, fontWeight: 600, noWrap: true })}>
-                              {slide.title || "Slide"}
+                        <UIArcCard
+                          title={slide.title || ""}
+                          description={slide.description || ""}
+                          header={
+                            slide.tag ? (
+                              <UIArcBadge text={slide.tag} tone={slide.tone || "neutral"} pill />
+                            ) : undefined
+                          }
+                          style={{ w: "fill", p: 16 }}
+                        >
+                          <Show when={() => Boolean(slide.note)}>
+                            <Text
+                              style={(): StyleSpec => ({
+                                fg: t().textMuted,
+                                fontSize: TypeScale.xs,
+                                lineHeight: 1.4,
+                                noWrap: false,
+                              })}
+                            >
+                              {slide.note || ""}
                             </Text>
-                            {slide.tag ? (
-                              <UIArcBadge text={slide.tag} tone={slide.tone || "neutral"} pill size="small" />
-                            ) : null}
-                          </Row>
-                          <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: TypeScale.sm, lineHeight: 1.45, noWrap: false })}>
-                            {slide.description || ""}
-                          </Text>
-                          {slide.note ? (
-                            <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, lineHeight: 1.4, noWrap: false })}>
-                              {slide.note}
-                            </Text>
-                          ) : null}
-                        </Column>
+                          </Show>
+                        </UIArcCard>
                       )}
                     </Box>
                   )}
                 </For>
               </Row>
-            </Box>
-            <Row
-              style={(): StyleSpec => ({
-                w: "fill",
-                minW: 0,
-                direction: "horizontal",
-                align: "center",
-                justify: "end",
-                gap: 8,
-              })}
-            >
-              <Row style={{ direction: "horizontal", align: "center", gap: 6, grow: 1, minW: 0, justify: "start" }}>
-                {props.showDots === false ? null : (
-                  <For each={slides} key={(slide: CarouselSlide) => slide.id || slide.title || "slide"}>
-                    {(slide: CarouselSlide) => {
-                      const i = slides().indexOf(slide);
-                      return (
+            </ScrollView>
+            <Show when={() => total() > 1}>
+              <Row
+                style={{
+                  direction: "horizontal",
+                  align: "center",
+                  justify: "spaceBetween",
+                  w: "fill",
+                  minW: 0,
+                  gap: 12,
+                }}
+              >
+                <Show when={() => props.showDots !== false} fallback={<Box style={{ grow: 1 }} />}>
+                  <Row role="tablist" label={() => label() + " slides"} style={{ direction: "horizontal", align: "center", gap: 6 }}>
+                    <For each={slides} key={(_slide: CarouselSlide, i: number) => (_slide.id || _slide.title || String(i))}>
+                      {(_slide: CarouselSlide, i: number) => (
                         <ButtonBase
-                          label={"Go to slide " + (i + 1)}
+                          label={"Slide " + (i + 1) + " of " + total()}
+                          role="tab"
                           accessSelected={() => state.index() === i}
-                          style={(): StyleSpec => ({
-                            w: state.index() === i ? 18 : 8,
-                            h: 8,
-                            minW: state.index() === i ? 18 : 8,
-                            minH: 8,
-                            px: 0,
-                            py: 0,
-                            radius: 9999,
-                            borderWidth: 0,
-                            bg: state.index() === i ? t().accent : t().borderStrong,
-                            cursor: "pointer",
-                            animate: { duration: reduce() ? -1 : 180, easing: "easeOut", pose: true, colors: true },
-                          })}
-                          onClick={() => state.goTo(i)}
+                          style={(): StyleSpec => {
+                            const current = state.index() === i;
+                            return {
+                              h: 6,
+                              minH: 6,
+                              px: 0,
+                              py: 0,
+                              radius: Radii.pill,
+                              borderWidth: 0,
+                              w: current ? 22 : 6,
+                              bg: current ? t().foreground : t().borderStrong,
+                              hover: current ? undefined : { bg: t().textMuted },
+                              cursor: "pointer",
+                              animate: dotMotion(),
+                            };
+                          }}
+                          onClick={() => goTo(state, i)}
                         />
-                      );
-                    }}
-                  </For>
-                )}
+                      )}
+                    </For>
+                  </Row>
+                </Show>
+                <Show when={() => props.showArrows !== false}>
+                  <Row style={{ direction: "horizontal", align: "center", gap: 6 }}>
+                    <UIArcButton
+                      label="Previous slide"
+                      variant="secondary"
+                      size="small"
+                      disabled={() => !canPrev()}
+                      style={() => ({
+                        w: 32,
+                        h: 32,
+                        minW: 32,
+                        minH: 32,
+                        p: 0,
+                        radius: Radii.pill,
+                      })}
+                      onClick={() => goTo(state, state.index() - 1)}
+                    >
+                      <UIArcIcon name="ChevronLeft" size={16} accessHidden />
+                    </UIArcButton>
+                    <UIArcButton
+                      label="Next slide"
+                      variant="secondary"
+                      size="small"
+                      disabled={() => !canNext()}
+                      style={() => ({
+                        w: 32,
+                        h: 32,
+                        minW: 32,
+                        minH: 32,
+                        p: 0,
+                        radius: Radii.pill,
+                      })}
+                      onClick={() => goTo(state, state.index() + 1)}
+                    >
+                      <UIArcIcon name="ChevronRight" size={16} accessHidden />
+                    </UIArcButton>
+                  </Row>
+                </Show>
               </Row>
-              <ButtonBase
-                label="Previous slide"
-                disabled={() => !canPrev()}
-                style={(): StyleSpec => ({
-                  w: 30,
-                  h: 30,
-                  minW: 30,
-                  minH: 30,
-                  px: 0,
-                  py: 0,
-                  radius: 9999,
-                  borderWidth: 1,
-                  borderColor: t().border,
-                  bg: t().surface,
-                  fg: t().foreground,
-                  cursor: canPrev() ? "pointer" : "default",
-                  opacity: canPrev() ? 1 : 0.45,
-                  hover: canPrev() ? { bg: t().surfaceMuted } : undefined,
-                  animate: uiarcMotion(reduce()),
-                })}
-                onClick={state.prev}
-              >
-                <UIArcIcon name="ChevronLeft" size={15} tone="inherit" />
-              </ButtonBase>
-              <ButtonBase
-                label="Next slide"
-                disabled={() => !canNext()}
-                style={(): StyleSpec => ({
-                  w: 30,
-                  h: 30,
-                  minW: 30,
-                  minH: 30,
-                  px: 0,
-                  py: 0,
-                  radius: 9999,
-                  borderWidth: 1,
-                  borderColor: t().border,
-                  bg: t().surface,
-                  fg: t().foreground,
-                  cursor: canNext() ? "pointer" : "default",
-                  opacity: canNext() ? 1 : 0.45,
-                  hover: canNext() ? { bg: t().surfaceMuted } : undefined,
-                  animate: uiarcMotion(reduce()),
-                })}
-                onClick={state.next}
-              >
-                <UIArcIcon name="ChevronRight" size={15} tone="inherit" />
-              </ButtonBase>
-            </Row>
-          </Column>
+            </Show>
+          </>
         );
       }}
     />

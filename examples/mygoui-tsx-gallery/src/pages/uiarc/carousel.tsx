@@ -58,7 +58,7 @@ export default defineControlPage({
     { keys: "Left / Right", description: "Step to the previous or next slide." },
     { keys: "Home / End", description: "Jump to the first or last slide." },
   ],
-  accessibility: "The carousel group is labelled Slide N of M; dots expose selected state and the prev/next controls are circular native buttons.",
+  accessibility: "The focusable carousel region is labelled, dots are a tablist with Slide N of M tabs exposing selected state, and the prev/next controls are circular native buttons.",
   related: ["Image compare", "Tabs", "Card & Surface"],
 }, (_props: ControlPreviewProps): unknown => {
   const index = signal(0);
