@@ -12578,11 +12578,24 @@ func (h *acceptHarness) deepDocumentTabs(theme string, dark bool) []deepCapture 
 		if !deepHasText(tt, "Active document: actions.go") {
 			t.Errorf("document-tabs default readout = %q", tt.Texts())
 		}
-		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Close tab README.md"); ok {
-			t.Errorf("document-tabs pinned README.md should not expose a close button")
+		// Reference document tabs hide per-tab close controls from assistive
+		// technology (MyGo TabsParts.CloseButton is AccessHidden(true); Delete
+		// on the tab closes it). Assert the reference descriptions and that the
+		// close control still exists visually without becoming an ARIA button.
+		for want, desc := range map[string]string{"README.md": "Pinned", "actions.go": "Unsaved changes"} {
+			info, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTab}, want)
+			if !ok || info.Description != desc {
+				t.Errorf("document-tabs tab %q description = %q, want %q", want, info.Description, desc)
+			}
 		}
-		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Close tab actions.go"); !ok {
-			t.Errorf("document-tabs missing Close tab actions.go; all=%+v", tt.AccessAll())
+		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleButton}, "Close tab actions.go"); ok {
+			t.Errorf("document-tabs close controls should be hidden from accessibility like the reference")
+		}
+		if _, ok := tt.Find("Close tab README.md"); ok {
+			t.Errorf("document-tabs pinned README.md should not expose a close control")
+		}
+		if _, ok := tt.Find("Close tab actions.go"); !ok {
+			t.Errorf("document-tabs missing visual close control for actions.go; texts=%q", tt.Texts())
 		}
 		add(tt, "default")
 		h.close(ins, tt)
@@ -12613,14 +12626,16 @@ func (h *acceptHarness) deepDocumentTabs(theme string, dark bool) []deepCapture 
 		}
 	})
 	run("", "closed-tokens", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		deepOvrClickName(t, tt, "Close tab tokens.go")
+		// Reference close controls are visual-only (AccessHidden), so click by
+		// their label instead of via the accessibility tree.
+		deepClickLabel(t, tt, "Close tab tokens.go")
 		deepWait(t, tt, ins, func() bool { return !deepOvrHasName(tt, "tokens.go") }, "document-tabs close tokens")
 		if !deepHasText(tt, "Active document: actions.go") {
 			t.Errorf("document-tabs after close readout = %q", tt.Texts())
 		}
 	})
 	run("", "closed-dirty", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		deepOvrClickName(t, tt, "Close tab actions.go")
+		deepClickLabel(t, tt, "Close tab actions.go")
 		settleAccept(tt)
 		if !deepOvrHasName(tt, "Close without saving?") {
 			t.Errorf("document-tabs dirty close did not prompt confirmation; all=%+v", tt.AccessAll())
@@ -12637,12 +12652,10 @@ func (h *acceptHarness) deepDocumentTabs(theme string, dark bool) []deepCapture 
 		}
 	})
 	run("", "added", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		if err := tt.Focus("New tab"); err != nil {
-			t.Errorf("document-tabs focus New tab: %v", err)
-		}
-		tt.Frame()
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
+		// Reference harness clicks New tab (pointer rests on the add control,
+		// so its hover state is part of the reference frame); align the
+		// fixture interaction with that trigger.
+		deepClickLabel(t, tt, "New tab")
 		deepWait(t, tt, ins, func() bool { return deepHasText(tt, "Active document: untitled-4.go") }, "document-tabs add tab")
 		if _, ok := deepTryA11y(tt, []ui.AccessRole{ui.RoleTab}, "untitled-4.go"); !ok {
 			t.Errorf("document-tabs missing added tab; all=%+v", tt.AccessAll())
@@ -12652,9 +12665,11 @@ func (h *acceptHarness) deepDocumentTabs(theme string, dark bool) []deepCapture 
 		ins, tt := h.mount(deepPickProps(comp, dark, ""))
 		settleAccept(tt)
 		info := deepNavDevAccess(t, tt, "tokens.go")
+		// Reference captureMotion triggers the click and lets the following
+		// Frame apply it; avoid an extra pre-capture frame that would advance
+		// the animation clock ahead of the reference 0ms sample.
 		runAcceptMotion(tt, "select", func() {
 			tt.ClickAt(info.Bounds.Center())
-			tt.Frame()
 		}, func(state string) { add(tt, state) })
 		h.close(ins, tt)
 	}

@@ -621,10 +621,10 @@ function firePointer(node, payload) {
   assert.deepEqual(changes, [0]);
   const review = created("ButtonBase", (o) => resolved(o.props.label) === "Review");
   assert.ok(review);
-  assert.equal(resolved(review.props.disabled), true, "current/upcoming steps are not clickable");
+  assert.equal(resolved(review.props.disabled), false, "current step stays enabled/focusable");
   const publish = created("ButtonBase", (o) => resolved(o.props.label) === "Publish");
   assert.ok(publish);
-  assert.equal(resolved(publish.props.disabled), true);
+  assert.equal(resolved(publish.props.disabled), true, "upcoming step is disabled");
 
   reset();
   const visited = [];
@@ -700,6 +700,9 @@ function firePointer(node, payload) {
   reset();
   const docTabs = signal([{ id: "x", title: "X.tsx" }, { id: "y", title: "Y.tsx" }]);
   __mountComponent(() => UIArcDocumentTabs({ tabs: docTabs }));
-  assert.ok(created("ButtonBase", (o) => resolved(o.props.label) === "Y.tsx"));
+  assert.ok(
+    created("Box", (o) => resolved(o.props.label) === "Y.tsx" && o.props.role === "tab"),
+    "reference document tab is a focusable tab-role box"
+  );
   assert.equal(errors.length, 0);
 }

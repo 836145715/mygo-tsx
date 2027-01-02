@@ -53,6 +53,9 @@ func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Eleme
 	if propBoolAny(rec.props["keepScrollbars"]) {
 		el = el.KeepScrollbars(true)
 	}
+	if raw, ok := rec.props["scrollbars"]; ok {
+		el = el.Scrollbars(propBoolAny(raw))
+	}
 	if raw, ok := rec.props["scrollbar"]; ok {
 		if style, ok := parseScrollbarStyle(raw); ok {
 			el = el.ScrollbarStyle(style)

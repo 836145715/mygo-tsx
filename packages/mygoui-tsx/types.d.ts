@@ -4753,6 +4753,9 @@ export interface UIArcDialogProps extends HeadlessDialogProps {
 export interface UIArcAlertDialogProps extends HeadlessAlertDialogProps {
   triggerLabel?: Reactive<string>;
   triggerStyle?: StyleSpec | (() => StyleSpec);
+  backdropStyle?: StyleSpec | (() => StyleSpec);
+  /** Visual/accessibility order of action buttons; default keeps Cancel left of Confirm. */
+  buttonOrder?: "cancel-confirm" | "confirm-cancel";
 }
 export interface UIArcDrawerProps extends HeadlessDrawerProps {
   triggerLabel?: Reactive<string>;
@@ -7475,6 +7478,16 @@ export interface DocumentTab {
   closable?: boolean;
   icon?: string;
   pinned?: boolean;
+  disabled?: boolean;
+}
+
+export interface DocumentTabsPromptState {
+  open: () => boolean;
+  setOpen: (open: boolean) => void;
+  title: () => string;
+  message: () => string;
+  confirm: () => void;
+  cancel: () => void;
 }
 
 export interface HeadlessDocumentTabsProps {
@@ -7493,6 +7506,14 @@ export interface HeadlessDocumentTabsProps {
   closeLabel?: Reactive<string>;
   overflowLabel?: Reactive<string>;
   maxVisible?: number;
+  layout?: "column" | "bar";
+  hideScrollbars?: boolean;
+  fadeEdges?: Reactive<ScrollFadeSpec>;
+  scrollStyle?: StyleSpec | (() => StyleSpec);
+  reopenLabel?: Reactive<string>;
+  reopenStyle?: StyleSpec | (() => StyleSpec);
+  renderReopenIcon?: () => unknown;
+  renderPrompt?: (state: DocumentTabsPromptState) => unknown;
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
   cellStyle?: StyleSpec | (() => StyleSpec);
