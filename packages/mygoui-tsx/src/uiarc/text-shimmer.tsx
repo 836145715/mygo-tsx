@@ -55,8 +55,8 @@ export function UIArcTextShimmer(props: UIArcTextShimmerProps = {}): unknown {
               kind: "shimmer" as const,
               active: true,
               duration,
-              baseColor: t().textMuted,
-              highlightColor: t().foreground,
+              base: t().textMuted,
+              highlight: t().foreground,
             }
           : { kind: "shimmer" as const, active: false }
       }

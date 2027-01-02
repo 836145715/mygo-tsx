@@ -122,11 +122,6 @@ type NodeRecord struct {
 	highlightCurrent      *ui.Signal[int]
 	highlightColor        s.Color
 	highlightCurrentColor s.Color
-	// colorEffectStop stops the active Text ColorEffect animation loop. The
-	// disposer is registered once per record and reads this field so rebuilds
-	// can replace the loop without growing the disposer list.
-	colorEffectStop     func()
-	colorEffectDisposer bool
 	// propSignals lazily backs WidgetContext.PropSignal for custom widgets.
 	propSignals        map[string]*ui.Signal[any]
 	propWatchers       map[string][]func(any)

@@ -309,7 +309,6 @@ var allowedProps = map[string]map[string]bool{
 		"activeDescendant":  true,
 		"busy":              true,
 		"checked":           true,
-		"colorEffect":       true,
 		"contentTransition": true,
 		"describedBy":       true,
 		"description":       true,

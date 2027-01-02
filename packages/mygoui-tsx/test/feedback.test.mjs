@@ -665,8 +665,8 @@ function clickButton(label) {
   assert.equal(effect.kind, "shimmer");
   assert.equal(effect.active, true);
   assert.equal(effect.duration, 1800);
-  assert.equal(typeof effect.baseColor, "string");
-  assert.equal(typeof effect.highlightColor, "string");
+  assert.equal(typeof effect.base, "string");
+  assert.equal(typeof effect.highlight, "string");
   const style = styleMap().get(Number(resolved(text.props.style))) || {};
   assert.equal(style.fontSize, 14, "default size is TypeScale.sm");
   assert.equal(style.fontWeight, 500, "default weight is labelWeight");
