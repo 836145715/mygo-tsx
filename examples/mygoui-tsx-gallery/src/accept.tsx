@@ -1,5 +1,6 @@
 import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
+import { SocialChartsAccept } from "./accept-social-charts";
 import {
   ThemeScope,
   UIArcAccordion,
@@ -195,6 +196,23 @@ const HEIGHTS: Record<string, number> = {
   "markdown-view": 560,
   "diff-viewer": 420,
   "log-viewer": 420,
+  "chat-thread": 460,
+  "comment-thread": 480,
+  "notification-center": 560,
+  carousel: 320,
+  "image-compare": 300,
+  "expandable-card": 320,
+  "animated-counter": 340,
+  "text-shimmer": 260,
+  "text-reveal": 320,
+  "text-morph": 300,
+  "slot-text": 220,
+  "line-chart": 420,
+  "bar-chart": 480,
+  "donut-chart": 560,
+  sparkline: 420,
+  gauge: 340,
+  "activity-heatmap": 380,
 };
 
 const FORMAT_ORDER = ["Bold", "Italic", "Underline", "Code"];
@@ -3405,6 +3423,26 @@ export default function AcceptStage(props: any = {}) {
             />
             <Text>{() => "amount: " + text.get()}</Text>
           </>
+        ) : [
+            "chat-thread",
+            "comment-thread",
+            "notification-center",
+            "carousel",
+            "image-compare",
+            "expandable-card",
+            "animated-counter",
+            "text-shimmer",
+            "text-reveal",
+            "text-morph",
+            "slot-text",
+            "line-chart",
+            "bar-chart",
+            "donut-chart",
+            "sparkline",
+            "gauge",
+            "activity-heatmap",
+          ].includes(component) ? (
+          <SocialChartsAccept component={component} dark={dark} pick={pick} />
         ) : null}
       </Column>
     </ThemeScope>
