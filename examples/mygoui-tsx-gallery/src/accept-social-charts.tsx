@@ -299,8 +299,17 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
 
   const heatSelected = signal(pick === "selected-cell" ? "2025-06-14" : "2025-04-16");
 
+  // Reference chart fixtures use stage gap 14 for line/donut/sparkline/gauge/heatmap
+  // and gap 12 for bar-chart (chart + switch row); preserve the social fixtures' 12.
+  const chartStageGap =
+    component === "line-chart" ||
+    component === "donut-chart" ||
+    component === "sparkline" ||
+    component === "gauge" ||
+    component === "activity-heatmap";
+
   return (
-    <Column style={{ w: "fill", minW: 0, gap: 12, align: "start" }}>
+    <Column style={{ w: "fill", minW: 0, gap: chartStageGap ? 14 : 12, align: "start" }}>
       {component === "chat-thread" ? (
         <>
           <UIArcChatThread
@@ -644,6 +653,9 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
             <UIArcSwitch
               label="Stacked multi-series mode"
               checked={barStacked}
+              // Frame-sync the controlled barStacked signal so the chart swap
+              // matches the reference fixture at stacked-0ms (change stays async).
+              syncOnClick
               onChange={(next: boolean) => barStacked.set(Boolean(next))}
             />
           </Row>

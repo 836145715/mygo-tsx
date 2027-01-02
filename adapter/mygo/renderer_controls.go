@@ -231,6 +231,10 @@ func (a *Adapter) buildToggleBaseNode(rec *NodeRecord, children func()) ui.Eleme
 	}
 	a.watchBoolChange(rec)
 	el = a.common(rec, el.Group())
+	// Bind the existing frame-synchronous click channel when a control has an
+	// onClick listener (HeadlessSwitch uses it to keep controlled JS state in
+	// step with the native toggle before the next frame; change stays async).
+	el = a.click(rec, el)
 	el.Children(children)
 	return el
 }

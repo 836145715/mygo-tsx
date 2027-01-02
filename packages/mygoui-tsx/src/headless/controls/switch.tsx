@@ -15,6 +15,8 @@ export interface HeadlessSwitchProps {
   value?: Reactive<boolean>;
   defaultChecked?: boolean;
   onChange?: (checked: boolean) => void;
+  /** Mirror controlled state on the native click's frame-synchronous event. */
+  syncOnClick?: boolean;
   children?: unknown;
 }
 
@@ -31,6 +33,25 @@ export function HeadlessSwitch(props: HeadlessSwitchProps = {}): unknown {
     mixed: () => false,
     disabled: () => isDisabled(props),
   };
+  // Opt-in: native clicks are delivered frame-synchronously, so mirror the
+  // toggle into controlled JS state before the native async "change" arrives.
+  // The queued expected value keeps the async change from firing onChange twice.
+  // Default off preserves the existing async change timing for other fixtures.
+  const pendingNativeChanges: boolean[] = [];
+  const handleClick = () => {
+    const next = !read();
+    pendingNativeChanges.push(next);
+    sync(next);
+  };
+  const handleNativeChange = (e: EventPayload<boolean>) => {
+    const next = Boolean(e.value);
+    if (props.syncOnClick === true && pendingNativeChanges.length > 0 && pendingNativeChanges[0] === next) {
+      pendingNativeChanges.shift();
+      return;
+    }
+    pendingNativeChanges.length = 0;
+    sync(next);
+  };
   return (
     <SwitchBase
       style={props.style}
@@ -39,7 +60,8 @@ export function HeadlessSwitch(props: HeadlessSwitchProps = {}): unknown {
       hidden={props.hidden}
       group
       checked={read}
-      onChange={(e: EventPayload<boolean>) => sync(Boolean(e.value))}
+      onClick={props.syncOnClick === true ? handleClick : undefined}
+      onChange={handleNativeChange}
       key={props.key}
     >
       {renderChildren(props.children, state)}
