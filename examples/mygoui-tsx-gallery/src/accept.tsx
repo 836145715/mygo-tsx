@@ -3177,7 +3177,6 @@ export default function AcceptStage(props: any = {}) {
               <UIArcPagination label="Pagination" totalPages={12} page={page} />
               <Text
                 style={(): any => ({
-                  fg: t().textSecondary,
                   fontSize: 12,
                   fontFeatures: "tnum",
                   noWrap: true,
@@ -3210,7 +3209,6 @@ export default function AcceptStage(props: any = {}) {
               onChange={(value: string) => {
                 if (value && value !== "Mail") navPage.set(value);
               }}
-              style={{ w: "fill" }}
             />
             <Text
               role="status"
@@ -3231,7 +3229,6 @@ export default function AcceptStage(props: any = {}) {
             multiple
             disabled={pick === "disabled"}
             onChange={(next: string[]) => accordionOpen.set(next)}
-            style={{ w: "fill" }}
           />
         ) : component === "collapsible" ? (
           <UIArcCollapsible
@@ -3239,16 +3236,14 @@ export default function AcceptStage(props: any = {}) {
             open={collapsibleOpen}
             disabled={pick === "disabled"}
             onOpenChange={(next: boolean) => collapsibleOpen.set(next)}
-            style={{ w: "fill" }}
           >
-            <UIArcSurface padding={16} style={{ w: "fill", gap: 12 }}>
+            <UIArcSurface padding={16} style={{ gap: 12 }}>
               <Row
                 style={{
                   direction: "horizontal",
                   align: "center",
                   justify: "spaceBetween",
                   gap: 12,
-                  w: "fill",
                 }}
               >
                 <Text style={() => ({ fg: t().textMuted, fontSize: 14 })}>Runtime</Text>
@@ -3271,7 +3266,6 @@ export default function AcceptStage(props: any = {}) {
                   align: "center",
                   justify: "spaceBetween",
                   gap: 12,
-                  w: "fill",
                 }}
               >
                 <Text style={() => ({ fg: t().textMuted, fontSize: 14 })}>UI kit</Text>

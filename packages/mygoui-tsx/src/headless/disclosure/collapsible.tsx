@@ -1,4 +1,4 @@
-import { ButtonBase, Column, Row, Show, Text } from "@mygo-tsx/core";
+import { ButtonBase, Column, Show, Text } from "@mygo-tsx/core";
 import type { Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useOpenControl } from "../hooks";
 import { strOf } from "../../shared/reactive";
@@ -31,21 +31,21 @@ export function HeadlessCollapsible(props: HeadlessCollapsibleProps): unknown {
     <Column style={props.style} hidden={props.hidden} key={props.key}>
       <ButtonBase
         label={() => strOf(props.label)}
-        role="button"
+        role="disclosure"
         accessExpanded={openCtrl.read}
         disabled={props.disabled}
         style={props.triggerStyle}
         onClick={() => openCtrl.sync(!openCtrl.read())}
       >
-        <Row style={{ w: "fill", direction: "horizontal", align: "center", gap: 8 }}>
-          <Text style={props.titleStyle}>{() => strOf(props.label)}</Text>
-          {props.renderIndicator ? props.renderIndicator(openCtrl.read) : <Text style={props.indicatorStyle}>{() => (openCtrl.read() ? "-" : "+")}</Text>}
-        </Row>
+        <Text style={props.titleStyle}>{() => strOf(props.label)}</Text>
+        {props.renderIndicator ? (
+          props.renderIndicator(openCtrl.read)
+        ) : (
+          <Text style={props.indicatorStyle}>{() => (openCtrl.read() ? "-" : "+")}</Text>
+        )}
       </ButtonBase>
       <Show when={openCtrl.read}>
-        <Column role="region" label={props.label} style={props.panelStyle}>
-          {props.children}
-        </Column>
+        <Column style={props.panelStyle}>{props.children}</Column>
       </Show>
     </Column>
   );

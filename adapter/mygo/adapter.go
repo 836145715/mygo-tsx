@@ -72,14 +72,16 @@ type Adapter struct {
 	sessionToken any
 
 	// UI-thread state.
-	nodes           map[uint32]*NodeRecord
-	rawStyles       map[uint32]map[string]any
-	styles          map[uint32]s.Attr
-	styleCache      map[string]s.Attr
-	styleFlags      map[uint32]styleFlags
-	styleCacheFlag  map[string]styleFlags
-	styleLoops      map[uint32]*keyframeSpec
-	styleCacheLoops map[string]*keyframeSpec
+	nodes            map[uint32]*NodeRecord
+	rawStyles        map[uint32]map[string]any
+	styles           map[uint32]s.Attr
+	stylePresets     map[uint32]s.Attr
+	styleCache       map[string]s.Attr
+	styleCachePreset map[string]s.Attr
+	styleFlags       map[uint32]styleFlags
+	styleCacheFlag   map[string]styleFlags
+	styleLoops       map[uint32]*keyframeSpec
+	styleCacheLoops  map[string]*keyframeSpec
 	// pendingRelations defers LabelledBy/DescribedBy/ActiveDescendant
 	// associations whose target node has not been built yet; keyed by target
 	// node ID.
@@ -179,7 +181,9 @@ func NewAdapter(opts Options) *Adapter {
 		nodes:            make(map[uint32]*NodeRecord),
 		rawStyles:        make(map[uint32]map[string]any),
 		styles:           make(map[uint32]s.Attr),
+		stylePresets:     make(map[uint32]s.Attr),
 		styleCache:       make(map[string]s.Attr),
+		styleCachePreset: make(map[string]s.Attr),
 		styleFlags:       make(map[uint32]styleFlags),
 		styleCacheFlag:   make(map[string]styleFlags),
 		styleLoops:       make(map[uint32]*keyframeSpec),
@@ -323,6 +327,11 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 		a.styles[id] = attr
 		a.styleFlags[id] = a.styleCacheFlag[key]
 		a.styleLoops[id] = a.styleCacheLoops[key]
+		if preset, ok := a.styleCachePreset[key]; ok {
+			a.stylePresets[id] = preset
+		} else {
+			delete(a.stylePresets, id)
+		}
 		return attr, nil
 	}
 	attr, info, err := compileStyleSpecInfo(raw)
@@ -335,6 +344,13 @@ func (a *Adapter) compileStyleID(id uint32) (s.Attr, error) {
 	a.styles[id] = attr
 	a.styleFlags[id] = info.flags
 	a.styleLoops[id] = info.keyframes
+	if info.hasPreset {
+		a.styleCachePreset[key] = info.preset
+		a.stylePresets[id] = info.preset
+	} else {
+		delete(a.styleCachePreset, key)
+		delete(a.stylePresets, id)
+	}
 	return attr, nil
 }
 

@@ -821,6 +821,13 @@
       "validation": "non-empty string or number; top-level only", "mode": "motion", "adapterEncoder": "compileTransition",
       "description": "Shared-element identity (mapped to ui.Transition.Match); equal matchId values across branches animate as one element.",
       "tests": {"valid": [{"value": "card"}], "invalid": [{"value": "", "errorContains": "matchId must not be empty"}, {"value": true, "errorContains": "matchId expects a string or number"}]}
+    },
+    {
+      "key": "preset", "category": "motion", "scopes": ["style"],
+      "valueKind": "styleSpec", "tsType": "StyleSpec",
+      "validation": "nested StyleSpec object; top-level only, compiled as the first style layer", "mode": "prepass", "adapterEncoder": "compileStylePresetValue",
+      "description": "Preset style layer applied before the main style, so motion started by the preset drives Enter while the main face governs Exit (layered MyGo style composition).",
+      "tests": {"valid": [{"value": {"animate": {"duration": 200, "easing": "easeOut"}, "enter": {"opacity": 0}}}], "invalid": [{"value": "yes", "errorContains": "preset expects an object"}]}
     }
   ],
   "states": [

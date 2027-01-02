@@ -3940,6 +3940,7 @@ export interface HeadlessAccordionProps {
   label?: Reactive<string>;
   multiple?: boolean;
   style?: StyleSpec | (() => StyleSpec);
+  itemStyle?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
   titleStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);
@@ -4018,9 +4019,11 @@ export interface HeadlessNavigationMenuProps {
   style?: StyleSpec | (() => StyleSpec);
   listStyle?: StyleSpec | (() => StyleSpec);
   triggerStyle?: StyleSpec | (() => StyleSpec);
+  triggerOpenStyle?: StyleSpec | (() => StyleSpec);
   labelStyle?: StyleSpec | (() => StyleSpec);
   indicatorStyle?: StyleSpec | (() => StyleSpec);
   panelStyle?: StyleSpec | (() => StyleSpec);
+  panelMotion?: OverlayMotionSpec;
   panelTitleStyle?: StyleSpec | (() => StyleSpec);
   linkStyle?: StyleSpec | (() => StyleSpec);
   linkLabelStyle?: StyleSpec | (() => StyleSpec);
@@ -4028,6 +4031,9 @@ export interface HeadlessNavigationMenuProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  hoverDelay?: number;
+  closeDelay?: number;
+  renderIndicator?: (open: () => boolean) => unknown;
   onChange?: (value: string) => void;
   onOpenChange?: (value: string) => void;
 }

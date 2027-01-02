@@ -6,7 +6,7 @@ import {
 import { mergeStyle } from "../shared/style";
 import { TypeScale } from "../theme";
 import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { uiarcInputMotion, uiarcTheme } from "./styles";
 
 export interface UIArcBreadcrumbProps extends HeadlessBreadcrumbProps {}
 
@@ -21,10 +21,8 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
       direction: "horizontal",
       align: "center",
       gap: 6,
-      w: "fill",
-      minW: 0,
       wrap: true,
-      animate: uiarcMotion(reduce()),
+      shrink: 0,
     }),
     props.style
   );
@@ -46,7 +44,7 @@ export function UIArcBreadcrumb(props: UIArcBreadcrumbProps): unknown {
       hover: { fg: t().foreground, underline: true },
       pressed: { fg: t().foreground },
       disabled: { opacity: 0.45, cursor: "default" },
-      animate: uiarcMotion(reduce()),
+      animate: uiarcInputMotion(reduce()),
     }),
     props.itemStyle
   );

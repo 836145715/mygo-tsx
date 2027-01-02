@@ -508,7 +508,23 @@ func (a *Adapter) buildOverlayLayer(rec *NodeRecord, anchor ui.Element) {
 	}
 	panelFn := func(panel ui.Element) {
 		panel = a.overlayPanel(rec, panel, anchor, false)
-		a.buildOverlayPanelChildren(rec)
+		// Panel content hides at once when the layer closes, leaving only the
+		// panel shell to run its Exit motion (reference MyGo layers retire
+		// direct children before the shell fades out).
+		content := ui.Column().Style(s.Of(
+			s.Width(s.Fill), s.Align(s.Stretch), s.Gap(0),
+			// Content retires at once on close (1ms opacity exit, gone by the
+			// first frame) while the panel shell runs its Exit motion, matching
+			// reference layers that drop direct children before fading the shell.
+			ui.Animate(&ui.Transition{
+				Animation:    ui.Animation{Duration: time.Millisecond, Ease: ui.Linear},
+				ExitDuration: time.Millisecond, ExitEase: ui.Linear, Opacity: true,
+			}),
+			s.Exit(s.Opacity(0)),
+		))
+		content.Children(func() {
+			a.buildOverlayPanelChildren(rec)
+		})
 	}
 	placements := overlayPlacements(rec)
 	if rec.Type == "Popover" {
@@ -521,8 +537,21 @@ func (a *Adapter) buildOverlayLayer(rec *NodeRecord, anchor ui.Element) {
 func (a *Adapter) buildOverlayTriggerNode(rec *NodeRecord, children func()) ui.Element {
 	// The trigger slot wrapper must hug its content so the native layer
 	// anchors to the trigger element's own bounds instead of stretching.
-	el := ui.Box().Style(s.Of(s.Width(s.Fit), s.Height(s.Fit)))
-	el = a.click(rec, a.common(rec, el))
+	// The wrapper is presentational: the trigger slot's own control carries
+	// the role/name/expanded state, so hide the wrapper from accessibility.
+	el := ui.Box().Style(s.Of(s.Width(s.Fit), s.Height(s.Fit))).Role(ui.RoleNone)
+	// For hover/manual overlays the wrapper only exists to anchor the panel;
+	// attaching a clickable wrapper would absorb a cold click aimed at the
+	// trigger control (which owns its own handler).
+	toggleID := a.overlayToggleFor(rec)
+	if _, hasClick := rec.events[nativeEventClick]; hasClick {
+		el = a.click(rec, el)
+	} else if toggleID != 0 {
+		if host := a.nodes[toggleID]; host != nil && overlayTriggerMode(host) == "click" {
+			el = a.click(rec, el)
+		}
+	}
+	el = a.common(rec, el)
 	el.Children(children)
 	return el
 }
@@ -533,7 +562,7 @@ func (a *Adapter) buildOverlayNode(rec *NodeRecord) ui.Element {
 		parent.overlayChildren = appendUniqueID(parent.overlayChildren, rec.ID)
 	}
 	a.setupOverlayWatchers(rec)
-	wrapper := ui.Box().
+	wrapper := ui.Box().Role(ui.RoleNone).
 		Disabled(func() bool { return rec.disabled().Get() }).
 		Hidden(func() bool { return rec.hidden().Get() })
 	wrapper.Children(func() {

@@ -99,6 +99,9 @@ func (a *Adapter) buildToastNode(rec *NodeRecord) ui.Element {
 }
 
 func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
+	if _, ok := a.stylePresets[rec.styleID().Peek()]; ok {
+		panel = panel.Style(a.presetStyleAttr(rec))
+	}
 	panel = panel.Style(a.styleAttr(rec))
 	if rec.dyn("label") {
 		panel = panel.Label(func() string { return rec.label().Get() })
@@ -114,7 +117,11 @@ func (a *Adapter) panelCommon(rec *NodeRecord, panel ui.Element) ui.Element {
 			panel = panel.Role(role)
 		}
 	}
-	if propBoolAny(rec.props["focusable"]) {
+	if raw, ok := rec.props["tabStop"]; ok {
+		// Reference popup panels use TabStop(false): focusable for assistive
+		// technology and programmatic focus, but skipped by Tab.
+		panel = panel.TabStop(propBoolAny(raw))
+	} else if propBoolAny(rec.props["focusable"]) {
 		panel = panel.Focusable()
 	}
 	if _, ok := rec.events[nativeEventKeydown]; ok {
