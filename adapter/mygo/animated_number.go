@@ -5,7 +5,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/i18n"
@@ -501,18 +500,13 @@ type numericTextState struct {
 	stopped bool
 }
 
-func isZeroAnimation(a ui.Animation) bool {
-	return a.Duration == 0 && a.Delay == 0 && a.Spring == (ui.SpringOptions{}) &&
-		a.Ease == nil && !a.NonMotion && !a.Oklab
-}
-
 // numericAnimation defaults contentTransition.numeric to mygoui's
 // Spring.Smooth (a 400 ms, bounce 0 spring), matching headless.AnimatedNumber.
 func numericAnimation(cfg *contentTransitionSpec) ui.Animation {
-	if cfg.HasAnimation && !isZeroAnimation(cfg.Animation) {
-		return cfg.Animation
+	if !cfg.HasAnimation {
+		return defaultAnimatedNumberAnimation()
 	}
-	return ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond}}
+	return normalizeAnimatedNumberAnimation(cfg.Animation)
 }
 
 func newNumericTextState(raw string, cfg *contentTransitionSpec) *numericTextState {

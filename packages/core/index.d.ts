@@ -75,6 +75,22 @@ export function windowSize(): Signal<WindowSize>;
  */
 export function afterNextFrame(fn: () => void): () => void;
 
+/** Options for native-clocked animated numeric values. */
+export interface AnimatedNumberOptions {
+  /** Animation spec; omitted uses MyGo's 400 ms smooth spring. */
+  animation?: AnimationSpec;
+  /** Starting value; omitted starts at the current target value. */
+  initial?: number;
+}
+
+/**
+ * Follow a reactive numeric target on the native frame clock and return a
+ * Signal holding its current value. Text/ARIA/Draw-threshold TSX consumers can
+ * read the signal synchronously each frame without JS rAF or timers; reduced
+ * motion snaps and owner disposal stops the native animation.
+ */
+export function animatedNumber(target: Reactive<number>, options?: AnimatedNumberOptions): Signal<number>;
+
 // ---------------------------------------------------------------------------
 // Generic host actions (clipboard, URL, file picker/drop, window state).
 // Capabilities are opt-in per host via EngineOptions.EnableHostActions; when

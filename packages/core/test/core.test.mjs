@@ -70,6 +70,7 @@ import {
   createRef,
   ref,
   measureText,
+  animatedNumber,
   buildVirtualOffsets,
   virtualRange,
   virtualGridRange,
@@ -2079,6 +2080,76 @@ function reset() {
     false,
     "native numeric interpolation must not require JS text updates"
   );
+}
+
+// animatedNumber(): native-clocked numeric values update a reactive Signal via
+// frame callbacks; target changes retarget through the bridge and owner
+// disposal destroys the binding. No JS timers/frame loops exist here.
+{
+  reset();
+  const target = signal(67);
+  const show = signal(true);
+  let sweep = null;
+  function Metric() {
+    sweep = animatedNumber(() => target.get());
+    return Text({ children: () => sweep.get().toFixed(1) });
+  }
+  function App() {
+    return Column({
+      children: [
+        Text({ children: () => "host:" + target.get() }),
+        Show({
+          when: () => show.get(),
+          children: { kind: "component", component: Metric, props: {} },
+        }),
+      ],
+    });
+  }
+  __mountComponent(App);
+  const create = ops.find((o) => o.op === "createAnimatedNumber");
+  assert.ok(create, "createAnimatedNumber bridge call missing");
+  assert.equal(create.args.length, 3);
+  const cbId = create.args[0];
+  assert.ok(cbId > 0);
+  assert.equal(create.args[1], 67);
+  assert.equal(create.args[2], null);
+  assert.ok(sweep && sweep.get() === 67);
+  assert.ok(ops.some((o) => o.op === "createNode" && o.props.text === "67.0"));
+
+  ops.length = 0;
+  target.set(76);
+  __flushForTests();
+  const retarget = ops.find((o) => o.op === "setAnimatedNumberTarget");
+  assert.ok(retarget, "target update did not call setAnimatedNumberTarget");
+  assert.deepEqual(retarget.args, [cbId, 76]);
+
+  ops.length = 0;
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", target: cbId, value: 73.5 }));
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "73.5"));
+  // Malformed or non-finite callback payloads do not change the signal.
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", value: "bad" }));
+  __dispatchEvent(cbId, "not json");
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+
+  ops.length = 0;
+  show.set(false);
+  __flushForTests();
+  const destroy = ops.find((o) => o.op === "destroyAnimatedNumber");
+  assert.ok(destroy, "owner cleanup did not call destroyAnimatedNumber");
+  assert.deepEqual(destroy.args, [cbId]);
+  __dispatchEvent(cbId, JSON.stringify({ type: "animatednumber", value: 12 }));
+  __flushForTests();
+  assert.equal(sweep.get(), 73.5);
+  assert.equal(errors.length, 0);
+
+  // Static targets return a constant signal without bridge traffic.
+  reset();
+  const constant = animatedNumber(42);
+  assert.equal(constant.get(), 42);
+  assert.equal(ops.length, 0);
 }
 
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so

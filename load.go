@@ -96,6 +96,12 @@ func (e *Engine) Load(ctx context.Context, src ModuleSource, opts MountOptions) 
 			cur.DispatchAfterFrame()
 		}
 	})
+	adapter.SetOnAnimatedNumberFrameSync(func(callbackID uint32, payload map[string]any) bool {
+		if cur := inst.active.Load(); cur != nil {
+			return cur.DispatchCallbackSync(callbackID, payload)
+		}
+		return false
+	})
 	adapter.SetOnReload(func() {
 		go func() {
 			src, ok := inst.lastSource()

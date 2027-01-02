@@ -144,6 +144,39 @@ func (s *Session) DispatchEventSync(nodeID uint32, event string, payload any) bo
 	return true
 }
 
+// DispatchCallbackSync delivers a callback id directly on the JS event loop,
+// draining its microtasks and ops before returning. It is used by native-driven
+// animated numeric values to update a reactive JS signal in-frame; UI ops still
+// arrive through Dispatcher.Post and are applied by the caller's frame pipeline.
+func (s *Session) DispatchCallbackSync(callbackID uint32, payload any) bool {
+	if s.closed.Load() || callbackID == 0 {
+		if s.closed.Load() {
+			s.dropped.Add(1)
+		}
+		return false
+	}
+	if payload == nil {
+		payload = map[string]any{"type": "animatednumber", "target": callbackID}
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		s.reportError(&protocol.BridgeError{Op: "dispatchCallback", Handle: callbackID, Reason: "cannot marshal payload", Err: err})
+		return false
+	}
+	script := s.script
+	if script == nil {
+		return false
+	}
+	if _, err := script.Call(context.Background(), "__mygo_dispatch", int64(callbackID), string(data)); err != nil {
+		s.reportError(err)
+		if errors.Is(err, protocol.ErrClosed) || s.closed.Load() {
+			s.dropped.Add(1)
+			return false
+		}
+	}
+	return true
+}
+
 // DispatchEventResult delivers an event synchronously and returns the JS
 // callback's result (for keydown consumption: true means the key was taken).
 // It is used only by native handlers that must decide immediately whether to

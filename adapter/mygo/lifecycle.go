@@ -14,6 +14,16 @@ func (a *Adapter) Post(fn func()) {
 	if fn == nil {
 		return
 	}
+	// Ops raised synchronously by a native animated-value callback are applied
+	// inside the current frame's batch before layout, instead of waiting for
+	// the next frame.
+	a.framePostMu.Lock()
+	if a.framePostInline {
+		a.framePostQueue = append(a.framePostQueue, fn)
+		a.framePostMu.Unlock()
+		return
+	}
+	a.framePostMu.Unlock()
 	a.dispMu.Lock()
 	defer a.dispMu.Unlock()
 	if a.ctx == nil {
@@ -259,6 +269,10 @@ func (a *Adapter) Cleanup() {
 	a.resetBounds()
 	a.resetScrollMetrics()
 	a.resetInputSelection()
+	if a.animatedValuesLoop != nil {
+		a.animatedValuesLoop.Stop()
+	}
+	a.animatedValues = make(map[uint32]*animatedNumberBinding)
 }
 
 func (a *Adapter) dispatchEvent(rec *NodeRecord, event string, payload map[string]any) {
