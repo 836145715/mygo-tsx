@@ -194,7 +194,7 @@ func (a *Adapter) applyCommon(rec *NodeRecord, el ui.Element, withLabel bool) ui
 			el = el.Role(role)
 		}
 	}
-	if raw, ok := rec.props["orientation"]; ok {
+	if raw, ok := rec.props["orientation"]; ok && rec.Type != "Split" {
 		if o, ok := parseOrientation(propStringAny(raw)); ok {
 			el = el.Orientation(o)
 		}

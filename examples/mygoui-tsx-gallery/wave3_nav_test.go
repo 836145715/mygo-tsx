@@ -196,8 +196,8 @@ func TestComponentLabWave3NavPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasExactText("split: 200px") }, "split shrink")
-		if _, ok := tt.AccessByRole(ui.RoleSeparator, "Resize panes"); !ok {
-			t.Fatalf("split separator role missing; access=%v", tt.AccessAll())
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, "Split preview"); !ok {
+			t.Fatalf("split splitter role missing; access=%v", tt.AccessAll())
 		}
 		closeLabPage(t, ins, tt)
 	})
@@ -557,20 +557,22 @@ func TestComponentLabWave3UIArcWorkspacePages(t *testing.T) {
 		waitGallery(t, tt, ins, func() bool {
 			return tt.HasExactText("Leading pane: 220px") && tt.HasExactText("Drag the centered divider grip")
 		}, "uiarc split mount")
-		if _, ok := tt.AccessByRole(ui.RoleSeparator, "Resize panes"); !ok {
-			t.Fatalf("split separator role missing; access=%v", tt.AccessAll())
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, "Split preview"); !ok {
+			t.Fatalf("split splitter role missing; access=%v", tt.AccessAll())
 		}
-		if err := tt.Focus("Resize panes"); err != nil {
+		if err := tt.Focus("Split preview"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeyRight)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Leading pane: 234px")
+			return tt.HasExactText("Leading pane: 230px")
 		}, "uiarc split keyboard resize")
+		// Native Split reference steps arrows by the fixed 10 DIPs and leaves
+		// Home untouched while the focused splitter is the visual delta.
 		tt.Key(0, ui.KeyHome)
 		waitGallery(t, tt, ins, func() bool {
-			return tt.HasExactText("Leading pane: 120px")
-		}, "uiarc split keyboard home")
+			return tt.HasExactText("Leading pane: 230px")
+		}, "uiarc split keyboard home is native no-op")
 		closeLabPage(t, ins, tt)
 	})
 

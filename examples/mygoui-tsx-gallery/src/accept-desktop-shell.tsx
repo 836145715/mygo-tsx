@@ -1,4 +1,4 @@
-import { Box, Column, Row, Show, Svg, Text, signal } from "@mygo-tsx/core";
+import { Box, Column, Draw, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { StyleSpec } from "@mygo-tsx/core";
 import {
   ThemeScope,
@@ -6,7 +6,7 @@ import {
   UIArcBadge,
   UIArcButton,
   UIArcCard,
-  UIArcFlyout,
+  UIArcFlyoutSurface,
   UIArcIcon,
   UIArcKeyValue,
   UIArcPropertyList,
@@ -50,23 +50,28 @@ const SCAFFOLD_ITEMS: SidebarNavItem[] = [
   { id: "Settings", label: "Settings", icon: "Settings" },
 ];
 
-function checkerGradientSvg(): string {
-  let checker = "";
-  for (let y = 0; y < 212; y += 16) {
-    for (let x = (Math.floor(y / 16) % 2) * 16; x < 320; x += 32) {
-      checker += `<rect x="${x}" y="${y}" width="16" height="16" fill="#ffffff" fill-opacity="0.22"/>`;
-    }
-  }
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="212" viewBox="0 0 320 212" preserveAspectRatio="none">` +
-    `<defs><linearGradient id="scroll-frame-gradient-w13" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="#44bcb2"/><stop offset="1" stop-color="#a08be9"/>` +
-    `</linearGradient></defs>` +
-    `<rect x="0" y="0" width="320" height="212" fill="url(#scroll-frame-gradient-w13)"/>` +
-    checker +
-    `</svg>`
-  );
-}
+// Reference backdrop is painted natively (angle 125 teal→violet gradient with
+// a 16px white .22 checker) and is decorative, so it carries no accessible name.
+const CHECKER_GRADIENT_LAYERS = [
+  {
+    shape: "rect",
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+    radius: 14,
+    fill: { type: "linear", from: "#44bcb2", to: "#a08be9", angle: 125 },
+  },
+  {
+    shape: "rect",
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+    radius: 14,
+    fill: { type: "checker", cell: 16, colorA: "#00000000", colorB: "#ffffff38" },
+  },
+] as const;
 
 function noteStyle(t: () => any): StyleSpec {
   return { fg: t().textMuted, fontSize: 12, lineHeight: 1.45, noWrap: false };
@@ -126,7 +131,10 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
   const scaffoldSelected = signal(pick === "selected-metrics" ? "Metrics" : "Overview");
 
   // --- sidebar ---
-  const sidebarSelected = signal(pick === "selected-sent" ? "sent" : "inbox");
+  // Reference fixtures always start from inbox and drive selection through
+  // interaction; the readout stays at its initial value like the reference
+  // Peek() construction.
+  const sidebarSelected = signal("inbox");
   const sidebarGroups: SidebarNavGroup[] = [
     {
       id: "mail",
@@ -145,7 +153,9 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
   );
 
   // --- split-pane ---
-  const splitSize = signal(pick === "dragged-right" ? 260 : pick === "dragged-left" ? 160 : pick === "clamped-min" ? 120 : 220);
+  // Always start at 220 and let the fixture drag/keyboard actions produce the
+  // reference states (limits clamp the shown pane to 209 first).
+  const splitSize = signal(220);
 
   // --- toolbar-and-status-bar ---
   const tbStatus = signal("Ready");
@@ -154,6 +164,8 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
 
   // --- flyout ---
   const flyoutOpen = signal(pick === "open");
+  // Reference readout is rendered from the initial Peek value and stays put.
+  const flyoutReadout = pick === "open" ? "flyout: open" : "flyout: closed";
 
   // --- theme-and-utilities ---
   const themeAccent = pick === "selected-blue" ? "Blue" : "Neutral";
@@ -170,7 +182,7 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
   const secondTrend = pick === "danger" ? "danger" : pick === "neutral" ? "neutral" : "success";
   const firstCaption = pick === "no-caption" ? "" : "Across 14 clusters";
 
-  const renderScrollColumn = (title: string, transparent: boolean, transparentSvg: string) => (
+  const renderScrollColumn = (title: string, transparent: boolean) => (
     <Column style={{ direction: "vertical", grow: 1, basis: 240, minW: 0, gap: 8 }}>
       <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 14, fontWeight: 500, noWrap: true })}>
         {title}
@@ -191,16 +203,15 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
         })}
       >
         {transparent ? (
-          <Svg
-            label="scroll-fade-backdrop"
-            fit="fill"
-            svg={transparentSvg}
+          <Draw
+            accessHidden
+            layers={CHECKER_GRADIENT_LAYERS as any}
             style={(): StyleSpec => ({
               position: "absolute",
-              top: 0,
-              left: 0,
-              w: "fill",
-              h: "fill",
+              top: -1,
+              left: -1,
+              right: -1,
+              bottom: -1,
             })}
           />
         ) : null}
@@ -375,6 +386,7 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             <UIArcSidebar
               label="Mail folders"
               borderless
+              fadeEdges
               selected={sidebarSelected}
               collapsible={false}
               groups={sidebarGroups}
@@ -383,7 +395,7 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             />
           </Box>
           <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-            {() => "Selected folder: " + sidebarSelected.get()}
+            Selected folder: inbox
           </Text>
         </Column>
       ) : component === "split-pane" ? (
@@ -403,10 +415,11 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             })}
           >
             <UIArcSplitPane
-              label="Split preview"
               size={splitSize}
               minSize={120}
+              secondMin={160}
               maxSize={420}
+              collapsed={pick === "collapsed"}
               step={10}
               gripAlways
               style={(): StyleSpec => ({ w: "fill", h: "fill", gap: 0 })}
@@ -427,13 +440,13 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
             />
           </Box>
           <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-            {() => "Leading pane: " + Math.round(splitSize.get()) + "px"}
+            Leading pane: 220px
           </Text>
         </Column>
       ) : component === "scroll-area" ? (
         <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 12, wrap: true }}>
-          {renderScrollColumn("Solid surface", false, checkerGradientSvg())}
-          {renderScrollColumn("Transparent", true, checkerGradientSvg())}
+          {renderScrollColumn("Solid surface", false)}
+          {renderScrollColumn("Transparent", true)}
         </Row>
       ) : component === "toolbar-and-status-bar" ? (
         <Column style={{ w: "fill", minW: 0, gap: 12, align: "start" }}>
@@ -505,27 +518,33 @@ export function DesktopShellAccept(props: DesktopShellAcceptProps): unknown {
         </Column>
       ) : component === "flyout" ? (
         <Column style={{ w: "fill", minW: 0, gap: 12, align: "start" }}>
-          <UIArcFlyout
-            triggerLabel="Open flyout"
-            title="Quick Inspector"
-            description="Panel details appear here."
-            placement="bottom"
-            align="start"
-            closeLabel="Close"
-            open={flyoutOpen}
-            onOpenChange={(next: boolean) => flyoutOpen.set(next)}
-            style={{ w: 280, minW: 280, maxW: 280, h: 180 }}
-          >
-            <Text style={(): StyleSpec => ({ fontSize: 14, noWrap: false })}>Layer: Hero banner</Text>
-            <Text style={(): StyleSpec => ({ fontSize: 14, noWrap: false })}>Opacity: 100%</Text>
-            <Row style={{ direction: "horizontal", align: "center", justify: "end", gap: 8, w: "fill", minW: 0 }}>
-              <Box style={{ grow: 1, minW: 0, h: 1 }} />
-              <UIArcBadge text="Desktop native" tone="sky" pill />
-            </Row>
-          </UIArcFlyout>
+          <UIArcButton
+            label="Open flyout"
+            text="Open flyout"
+            variant="secondary"
+            size="small"
+            onClick={() => flyoutOpen.set(!flyoutOpen.get())}
+          />
           <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 12, noWrap: true })}>
-            {() => "flyout: " + (flyoutOpen.get() ? "open" : "closed")}
+            {flyoutReadout}
           </Text>
+          <Show when={() => flyoutOpen.get()}>
+            <UIArcFlyoutSurface
+              title="Quick Inspector"
+              description="Panel details appear here."
+              showClose
+              closeLabel="Close"
+              onClose={() => flyoutOpen.set(false)}
+              style={{ w: 280, minW: 280, maxW: 280, h: 180 }}
+              footer={[
+                <Box style={{ grow: 1, minW: 0, h: 1 }} />,
+                <UIArcBadge text="Desktop native" tone="sky" pill />,
+              ]}
+            >
+              <Text style={(): StyleSpec => ({ fontSize: 14, noWrap: false })}>Layer: Hero banner</Text>
+              <Text style={(): StyleSpec => ({ fontSize: 14, noWrap: false })}>Opacity: 100%</Text>
+            </UIArcFlyoutSurface>
+          </Show>
         </Column>
       ) : component === "theme-and-utilities" ? (
         <Column style={{ w: "fill", minW: 0, gap: 12, align: "start" }}>

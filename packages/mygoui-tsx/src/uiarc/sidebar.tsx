@@ -1,12 +1,13 @@
 import { signal } from "@mygo-tsx/core";
-import type { StyleSpec } from "@mygo-tsx/core";
+import type { ScrollbarStyleSpec, StyleSpec } from "@mygo-tsx/core";
 import {
   HeadlessSidebar,
   type HeadlessSidebarProps,
 } from "../headless/workspace/index";
 import { readReactive } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { MotionTokens, TypeScale, alpha, mix } from "../theme";
+import { UIArcBadge } from "./badge";
 import { uiarcControlMotion, uiarcInputMotion } from "./controls-helpers";
 import { UIArcIcon } from "./icons";
 import { uiarcTheme } from "./styles";
@@ -40,6 +41,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       return {
         w: targetWidth,
         minW: 0,
+        minH: 0,
         shrink: 0,
         gap: 0,
         p: 0,
@@ -49,6 +51,9 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         borderWidth: 0,
         borderRightWidth: props.borderless ? 0 : 1,
         borderColor: tk.border,
+        // The fixture card clips the reference outer focus ring; keep a
+        // subtle inside ring so keyboard focus remains visible on the tree.
+        focusRing: { color: mix(tk.foreground, tk.background, 0.92), offset: -2 },
       };
     },
     props.style
@@ -66,6 +71,18 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     }),
     props.bodyStyle
   );
+  const scrollbar = (): ScrollbarStyleSpec => {
+    const tk = t();
+    return {
+      trackWidth: 11,
+      thumbWidth: 5,
+      radius: 999,
+      minLength: 28,
+      thumb: alpha(tk.foreground, 0.28),
+      hover: alpha(tk.foreground, 0.48),
+      active: alpha(tk.foreground, 0.62),
+    };
+  };
   const headerStyle = mergeStyle(
     (): StyleSpec => ({
       direction: "horizontal",
@@ -116,14 +133,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.collapseButtonStyle
   );
   const groupStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 2,
-      align: "stretch",
-      pt: 8,
-      shrink: 0,
-    }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start", pt: 8, shrink: 0 }),
     props.groupStyle
   );
   const groupHeaderStyle = mergeStyle(
@@ -149,6 +159,23 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     },
     props.groupHeaderStyle
   );
+  const panelStyle = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      gap: 2,
+      pt: 0,
+      pr: 0,
+      pb: 0,
+      pl: 17,
+      shrink: 0,
+      align: "start",
+      animate: { spring: { ...MotionTokens.spring.smooth } },
+      enter: { collapse: true },
+      exit: { collapse: true },
+    }),
+    props.panelStyle
+  );
   const groupLabelStyle = mergeStyle(
     (): StyleSpec => ({
       fg: t().textMuted,
@@ -173,14 +200,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.groupCountStyle
   );
   const itemsStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 2,
-      align: "stretch",
-      pl: 17,
-      shrink: 0,
-    }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start", shrink: 0 }),
     props.itemsStyle
   );
   const itemStyle = mergeStyle(
@@ -219,6 +239,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         bg: tk.surfaceMuted,
         fg: tk.foreground,
         fontWeight: TypeScale.labelWeight,
+        hover: { bg: tk.surfaceMuted, fg: tk.foreground },
       };
     },
     props.activeItemStyle
@@ -254,14 +275,20 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
     props.badgeStyle
   );
   const footerStyle = mergeStyle(
-    (): StyleSpec => ({
-      w: "fill",
-      minW: 0,
-      gap: 6,
-      pt: 6,
-      px: 10,
-      borderWidth: 0,
-    }),
+    (): StyleSpec => {
+      const tk = t();
+      return {
+        w: "fill",
+        minW: 0,
+        gap: 6,
+        pt: 6,
+        px: 10,
+        shrink: 0,
+        borderWidth: 0,
+        borderTopWidth: 1,
+        borderColor: tk.borderSubtle,
+      };
+    },
     props.footerStyle
   );
   const emptyStyle = mergeStyle(
@@ -283,6 +310,8 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
         localCollapsed.set(next);
         if (props.onCollapsedChange) props.onCollapsedChange(next);
       }}
+      fadeEdges={props.fadeEdges === true}
+      scrollbar={scrollbar}
       style={style}
       bodyStyle={bodyStyle}
       headerStyle={headerStyle}
@@ -290,6 +319,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       collapseButtonStyle={collapseButtonStyle}
       groupStyle={groupStyle}
       groupHeaderStyle={groupHeaderStyle}
+      panelStyle={panelStyle}
       groupLabelStyle={groupLabelStyle}
       groupCountStyle={groupCountStyle}
       itemsStyle={itemsStyle}
@@ -300,6 +330,7 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
       badgeStyle={badgeStyle}
       footerStyle={footerStyle}
       emptyStyle={emptyStyle}
+      renderBadge={(badge: string) => <UIArcBadge text={badge} />}
       renderGroupChevron={(open: boolean) => (
         <UIArcIcon
           name="ChevronRight"
@@ -308,6 +339,9 @@ export function UIArcSidebar(props: UIArcSidebarProps = {}): unknown {
             fg: t().textMuted,
             shrink: 0,
             rotate: open ? 90 : 0,
+            animate: reduce()
+              ? { duration: -1, pose: true, colors: true }
+              : { spring: { ...MotionTokens.spring.snappy }, pose: true, colors: true },
           })}
           contentTransition={{ animation: { spring: { duration: 260, bounce: 0 } } }}
         />

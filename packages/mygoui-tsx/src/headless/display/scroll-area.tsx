@@ -22,7 +22,7 @@ export interface HeadlessScrollAreaProps {
  */
 export function HeadlessScrollArea(props: HeadlessScrollAreaProps = {}): unknown {
   const orientation = props.orientation || "vertical";
-  const keep = props.keepScrollbars === undefined ? true : props.keepScrollbars;
+  const keep = props.keepScrollbars === undefined ? false : props.keepScrollbars;
   const baseStyle = (): StyleSpec => {
     const raw = typeof props.style === "function" ? props.style() : props.style || {};
     const base: StyleSpec = { ...raw };

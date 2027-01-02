@@ -51,6 +51,23 @@ export type {
   ScrollSize,
   ScrollToOptions,
 } from "./scroll";
+
+/** Limits forwarded to the native Split element. */
+export type SplitLimitsSpec = {
+  firstMin?: number;
+  firstMax?: number;
+  secondMin?: number;
+  secondMax?: number;
+};
+
+/** Optional painted divider grip overlay for the native Split element. */
+export type SplitGripSpec = {
+  always?: boolean;
+  dividerColor?: string;
+  dividerHoverColor?: string;
+  gripColor?: string;
+  gripActiveColor?: string;
+};
 export { host } from "./host";
 export type {
   HostAPI,

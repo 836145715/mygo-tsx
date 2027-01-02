@@ -9,7 +9,15 @@ import {
   createRef,
   signal,
 } from "@mygo-tsx/core";
-import type { EventPayload, NodeHandle, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
+import type {
+  EventPayload,
+  NodeHandle,
+  Reactive,
+  ScrollbarStyleSpec,
+  ScrollFadeSpec,
+  Signal,
+  StyleSpec,
+} from "@mygo-tsx/core";
 import { consumeKey } from "../commands/keyboard";
 import { isSignalLike, readReactive, strOf } from "../../shared/reactive";
 import { mergeStyle } from "../../shared/style";
@@ -53,9 +61,14 @@ export interface HeadlessSidebarProps {
   header?: unknown;
   footer?: unknown;
   renderIcon?: (item: SidebarNavItem) => unknown;
+  renderBadge?: (badge: string) => unknown;
   renderGroupChevron?: (open: boolean) => unknown;
   renderCollapseIcon?: (collapsed: boolean) => unknown;
   borderless?: boolean;
+  /** Fade the scrollable body edges (reference 28 DIP reachable fade). */
+  fadeEdges?: boolean;
+  /** Overlay scrollbar style (theme tokens supplied by the styled layer). */
+  scrollbar?: ScrollbarStyleSpec | (() => ScrollbarStyleSpec);
   style?: StyleSpec | (() => StyleSpec);
   bodyStyle?: StyleSpec | (() => StyleSpec);
   headerStyle?: StyleSpec | (() => StyleSpec);
@@ -63,6 +76,7 @@ export interface HeadlessSidebarProps {
   collapseButtonStyle?: StyleSpec | (() => StyleSpec);
   groupStyle?: StyleSpec | (() => StyleSpec);
   groupHeaderStyle?: StyleSpec | (() => StyleSpec);
+  panelStyle?: StyleSpec | (() => StyleSpec);
   groupLabelStyle?: StyleSpec | (() => StyleSpec);
   groupCountStyle?: StyleSpec | (() => StyleSpec);
   itemsStyle?: StyleSpec | (() => StyleSpec);
@@ -99,8 +113,8 @@ function hasBlockingMods(mods: unknown): boolean {
 
 /**
  * Sidebar navigation tree: a single focusable RoleTree root, RoleTreeItem rows
- * with selection, optional collapsible groups, and a native scroll viewport
- * (reference headless Sidebar / SidebarSection semantics).
+ * with selection, optional collapsible groups with native spring collapse, and
+ * a native scroll viewport (reference headless Sidebar / SidebarSection).
  */
 export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
   const internalSelected = signal(props.defaultSelected ?? "");
@@ -210,7 +224,18 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
         to = items.length - 1;
         break;
       default:
-        return false;
+        if (key.length === 1) {
+          // Reference type-ahead cycles matching item labels from the current row.
+          for (let d = 1; d <= items.length; d++) {
+            const idx = (((at < 0 ? 0 : at) + d) % items.length + items.length) % items.length;
+            if ((items[idx].label || "").toLowerCase().startsWith(key)) {
+              to = idx;
+              break;
+            }
+          }
+        }
+        if (to < 0) return false;
+        break;
     }
     if (to >= 0 && to < items.length) {
       consumeKey(event);
@@ -236,7 +261,10 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     (): StyleSpec => ({
       w: "fill",
       minW: 0,
+      minH: 0,
       gap: 0,
+      p: 0,
+      align: "stretch",
     }),
     props.style
   );
@@ -264,7 +292,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     props.headerStyle
   );
   const groupStyle = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "stretch", shrink: 0 }),
+    (): StyleSpec => ({ w: "fill", minW: 0, gap: 2, align: "start", shrink: 0, pt: 8 }),
     props.groupStyle
   );
   const groupHeaderStyle = mergeStyle(
@@ -277,9 +305,24 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
       px: 6,
       py: 4,
       radius: 6,
+      shrink: 0,
       cursor: "pointer",
     }),
     props.groupHeaderStyle
+  );
+  const panelStyle = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      gap: 2,
+      pt: 0,
+      pr: 0,
+      pb: 0,
+      pl: 17,
+      shrink: 0,
+      align: "start",
+    }),
+    props.panelStyle
   );
   const groupLabelStyle = mergeStyle(
     (): StyleSpec => ({ grow: 1, minW: 0, noWrap: true }),
@@ -360,14 +403,8 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
         disabled={isDisabled}
         style={(): StyleSpec => {
           const base = itemStyle() as StyleSpec;
-          const active = activeItemStyle() as StyleSpec;
-          return {
-            ...base,
-            checked: {
-              ...(((base.checked as any) || {}) as any),
-              ...(active as any),
-            } as any,
-          };
+          if (!isActive()) return base;
+          return { ...base, ...(activeItemStyle() as StyleSpec) };
         }}
         onClick={() => selectItem(item)}
       >
@@ -378,7 +415,11 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
           <Text style={itemLabelStyle}>{item.label}</Text>
         </Show>
         <Show when={() => !collapsed() && !!item.badge}>
-          <Text style={badgeStyle}>{item.badge || ""}</Text>
+          {props.renderBadge ? (
+            props.renderBadge(item.badge || "")
+          ) : (
+            <Text style={badgeStyle}>{item.badge || ""}</Text>
+          )}
         </Show>
       </Row>
     );
@@ -419,6 +460,10 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
     if (gs.length === 1 && gs[0].id === "__flat__") return gs[0].items || [];
     return [];
   };
+  const fadeSpec = (): ScrollFadeSpec =>
+    props.fadeEdges
+      ? { size: 28, mode: "reachable", edges: "vertical" }
+      : false;
 
   const renderGroup = (group: SidebarNavGroup) => {
     const isOpen = () => groupOpen(group);
@@ -434,6 +479,7 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
           onClick={() => toggleGroup(group)}
           onKeyDown={(event: EventPayload): boolean | void => {
             if (hasBlockingMods(event.mods)) return false;
+            if (Boolean(group.disabled) || rootDisabled()) return false;
             const key = String(event.key || "").toLowerCase();
             if (key === "enter" || key === " " || key === "space") {
               consumeKey(event);
@@ -465,10 +511,12 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
           </Show>
         </Row>
         <Show when={() => collapsed() || isOpen()}>
-          <Column style={itemsStyle}>
-            <For each={() => group.items || []} key={(item: SidebarNavItem) => item.id}>
-              {(item: SidebarNavItem) => renderItemCell(item)}
-            </For>
+          <Column style={panelStyle}>
+            <Column style={itemsStyle}>
+              <For each={() => group.items || []} key={(item: SidebarNavItem) => item.id}>
+                {(item: SidebarNavItem) => renderItemCell(item)}
+              </For>
+            </Column>
           </Column>
         </Show>
       </Column>
@@ -492,11 +540,17 @@ export function HeadlessSidebar(props: HeadlessSidebarProps = {}): unknown {
       ) : props.collapsible || title() !== "" ? (
         renderHeader()
       ) : null}
-      <ScrollView style={bodyStyle}>
+      <ScrollView
+        keepScrollbars={false}
+        scrollbar={props.scrollbar}
+        scrollbarInsets={props.fadeEdges ? { top: 10, bottom: 10 } : undefined}
+        fadeEdges={fadeSpec}
+        style={bodyStyle}
+      >
         <Show when={() => groups().length === 0}>
           <Text style={emptyStyle}>No navigation items</Text>
         </Show>
-        <Show when={() => hasGroups()}>
+        <Show when={hasGroups}>
           <For each={() => groups()} key={(group: SidebarNavGroup) => group.id}>
             {(group: SidebarNavGroup) => renderGroup(group)}
           </For>

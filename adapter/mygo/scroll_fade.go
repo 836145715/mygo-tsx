@@ -187,6 +187,18 @@ func parseScrollFadeEdges(raw any) (top, bottom, left, right bool, err error) {
 // record state (fadeEdges, followEnd). It returns handled=false for other keys.
 func (a *Adapter) applyScrollProp(rec *NodeRecord, key string, value any, fail func(string) error) (bool, error) {
 	switch key {
+	case "scrollbarInsets":
+		if rec.Type != "ScrollView" {
+			return true, fail("scrollbarInsets is only supported on ScrollView")
+		}
+		edges, err := parseScrollbarInsets(value)
+		if err != nil {
+			return true, fail(err.Error())
+		}
+		if rec.built && rec.element.Valid() {
+			rec.element = rec.element.ScrollbarInsets(edges)
+		}
+		return true, nil
 	case "scrollbars":
 		if rec.Type != "ScrollView" {
 			return true, fail("scrollbars is only supported on ScrollView")

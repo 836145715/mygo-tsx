@@ -111,6 +111,14 @@ type NodeRecord struct {
 	// dragOffset updates forward to it and native drags move the element.
 	dragSignal *ui.Signal[ui.Point]
 
+	// split backs the native Split node: limits, collapse and the optional
+	// painted divider grip overlay. UI-thread owned.
+	split               *ui.SplitElement
+	splitCollapsed      *ui.Signal[bool]
+	splitCollapsedBound bool
+	splitSecond         bool
+	splitGrip           splitGripConfig
+
 	// Paint-time live motion runtimes (liveOpacity / livePose). Owned by the
 	// node's view scope; reactive prop updates Replay/retarget in place.
 	liveOpacity *liveOpacityRuntime

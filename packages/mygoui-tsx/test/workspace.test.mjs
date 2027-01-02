@@ -24,6 +24,8 @@ import {
   UIArcScaffold,
   UIArcSidebar,
   UIArcSplitPane,
+  UIArcScrollArea,
+  UIArcFlyoutSurface,
   UIArcToolbarBar,
   UIArcStatusBar,
   UIArcThemeUtilities,
@@ -204,7 +206,7 @@ function firePointer(node, payload) {
   assert.equal(errors.length, 0);
 }
 
-// HeadlessSplitPane: pointer drag and keyboard resizing.
+// HeadlessSplitPane: delegates layout/limits/collapse to the native Split host.
 {
   reset();
   const size = signal(180);
@@ -214,29 +216,23 @@ function firePointer(node, payload) {
       size,
       minSize: 100,
       maxSize: 300,
+      secondMin: 120,
       step: 10,
       first: "First",
       second: "Second",
       onSizeChange: (n) => changes.push(n),
     })
   );
-  const handle = created("Box", (o) => o.props.role === "separator");
-  assert.ok(handle);
-  assert.equal(size.get(), 180);
-  firePointer(handle, { kind: "press", button: 0, windowX: 100, windowY: 10 });
-  firePointer(handle, { kind: "move", windowX: 140, windowY: 10 });
+  const split = created("Split");
+  assert.ok(split, "native Split host");
+  assert.equal(resolved(split.props.size), 180);
+  assert.equal(split.props.orientation, "horizontal");
+  assert.deepEqual(resolved(split.props.limits), { firstMin: 100, firstMax: 300, secondMin: 120 });
+  const ev = eventFor(split, "change");
+  assert.ok(ev, "split change listener");
+  __dispatchEvent(ev.cbId, JSON.stringify({ type: "change", target: split.id, value: 220 }));
+  __flushForTests();
   assert.equal(size.get(), 220);
-  firePointer(handle, { kind: "release", windowX: 140, windowY: 10 });
-  firePointer(handle, { kind: "move", windowX: 500, windowY: 10 });
-  assert.equal(size.get(), 220, "move after release must be ignored");
-  fireKey(handle, "right");
-  assert.equal(size.get(), 230);
-  fireKey(handle, "left");
-  assert.equal(size.get(), 220);
-  fireKey(handle, "end");
-  assert.equal(size.get(), 300);
-  fireKey(handle, "home");
-  assert.equal(size.get(), 100);
   assert.ok(changes.includes(220));
   assert.equal(errors.length, 0);
 }
@@ -923,9 +919,11 @@ function firePointer(node, payload) {
 
   reset();
   __mountComponent(() =>
-    UIArcSplitPane({ first: "Left", second: "Right", defaultSize: 140, minSize: 80 })
+    UIArcSplitPane({ first: "Left", second: "Right", defaultSize: 140, minSize: 80, gripAlways: true })
   );
-  assert.ok(created("Box", (o) => o.props.role === "separator"));
+  const split = created("Split");
+  assert.ok(split, "UIArcSplitPane delegates to native Split");
+  assert.equal(resolved(split.props.grip).always, true);
   assert.equal(errors.length, 0);
 
   reset();
@@ -935,5 +933,48 @@ function firePointer(node, payload) {
     created("Box", (o) => resolved(o.props.label) === "Y.tsx" && o.props.role === "tab"),
     "reference document tab is a focusable tab-role box"
   );
+  assert.equal(errors.length, 0);
+}
+
+// UIArcScrollArea: reference overlay scrollbars are hidden at rest and fade
+// edges inset the vertical scrollbar by half the 28 DIP fade depth.
+{
+  reset();
+  __mountComponent(() => UIArcScrollArea({ label: "Feed default", fadeEdges: true }));
+  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Feed default");
+  assert.ok(sv, "scroll view created");
+  assert.equal(resolved(sv.props.keepScrollbars), false);
+  assert.deepEqual(resolved(sv.props.scrollbarInsets), { top: 10, bottom: 10 });
+  assert.equal(resolved(sv.props.fadeEdges).edges, "vertical");
+  assert.equal(errors.length, 0);
+}
+
+// UIArcFlyoutSurface: reference surface group label/description, footer slot
+// and optional close button in the footer row.
+{
+  reset();
+  let closed = 0;
+  __mountComponent(() =>
+    UIArcFlyoutSurface({
+      title: "Quick Inspector",
+      description: "Panel details appear here.",
+      showClose: true,
+      closeLabel: "Close",
+      onClose: () => {
+        closed++;
+      },
+      footer: "Footer slot",
+      children: "Body copy",
+    })
+  );
+  const surface = created("Column", (o) => resolved(o.props.label) === "Quick Inspector");
+  assert.ok(surface, "surface group root");
+  assert.equal(resolved(surface.props.description), "Panel details appear here.");
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Body copy"), "surface body");
+  assert.ok(ops.some((o) => o.op === "createText" && o.text === "Footer slot"), "surface footer prop");
+  const close = created("ButtonBase", (o) => resolved(o.props.label) === "Close");
+  assert.ok(close, "surface close button");
+  clickNode(close);
+  assert.equal(closed, 1);
   assert.equal(errors.length, 0);
 }

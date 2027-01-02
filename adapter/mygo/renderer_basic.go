@@ -61,6 +61,11 @@ func (a *Adapter) buildScrollViewNode(rec *NodeRecord, children func()) ui.Eleme
 			el = el.ScrollbarStyle(style)
 		}
 	}
+	if raw, ok := rec.props["scrollbarInsets"]; ok {
+		if edges, err := parseScrollbarInsets(raw); err == nil {
+			el = el.ScrollbarInsets(edges)
+		}
+	}
 	if raw, ok := rec.props["scrollSnap"]; ok {
 		if mode, err := parseScrollSnap(raw); err == nil && mode != 0 {
 			el = el.ScrollSnap(mode)
@@ -206,8 +211,15 @@ func (a *Adapter) buildGridNode(rec *NodeRecord, children func()) ui.Element {
 }
 
 func (a *Adapter) buildSplitNode(rec *NodeRecord) ui.Element {
-	first := func() { a.buildPane(rec, 0) }
-	second := func() { a.buildPane(rec, 1) }
+	var firstProbe, secondProbe ui.Element
+	first := func() {
+		a.buildPane(rec, 0)
+		ui.Box().BaseStyle(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).AccessHidden(true).Ref(&firstProbe)
+	}
+	second := func() {
+		a.buildPane(rec, 1)
+		ui.Box().BaseStyle(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).AccessHidden(true).Ref(&secondProbe)
+	}
 	vertical := strings.EqualFold(propStringAny(rec.props["orientation"]), "vertical") || propBoolAny(rec.props["vertical"])
 	percent := propBoolAny(rec.props["percent"])
 	var split *ui.SplitElement
@@ -221,11 +233,49 @@ func (a *Adapter) buildSplitNode(rec *NodeRecord) ui.Element {
 	default:
 		split = ui.Split(rec.size(), first, second)
 	}
+	rec.split = split
+	if raw, ok := rec.props["limits"]; ok {
+		if lim, err := parseSplitLimits(raw); err == nil {
+			split.Limits(lim)
+		}
+	}
+	gapPositive := false
+	if f, ok := propFloatAny(rec.props["gap"]); ok && f > 0 {
+		split.Gap(float32(f))
+		gapPositive = true
+	}
+	if f, ok := propFloatAny(rec.props["reset"]); ok && f > 0 {
+		split.Reset(float32(f))
+	}
+	if propBoolAny(rec.props["second"]) {
+		split.Second()
+		rec.splitSecond = true
+	}
+	if b, ok := rec.props["collapsed"].(bool); ok {
+		if rec.splitCollapsed == nil {
+			rec.splitCollapsed = ui.NewSignal(b)
+		} else {
+			rec.splitCollapsed.Set(b)
+		}
+		split.Collapsed(rec.splitCollapsed.Get)
+		rec.splitCollapsedBound = true
+	}
+	if label := propStringAny(rec.props["dividerLabel"]); label != "" {
+		split.Label(label)
+	}
 	watchNative(rec, a.gen.Load, rec.size(), &rec.lastSize, func(v float32, seq uint64) {
 		a.dispatchEvent(rec, nativeEventChange, map[string]any{
 			"type": "change", "target": rec.ID, "value": float64(v), "nativeSeq": seq,
 		})
 	})
 	split.Element = a.common(rec, split.Element)
+	if raw, ok := rec.props["grip"]; ok {
+		if cfg, err := parseSplitGrip(raw); err == nil {
+			rec.splitGrip = cfg
+		}
+	}
+	if rec.splitGrip.enabled {
+		a.setupSplitGrip(rec, split, vertical, !gapPositive, &firstProbe, &secondProbe)
+	}
 	return split.Element
 }
