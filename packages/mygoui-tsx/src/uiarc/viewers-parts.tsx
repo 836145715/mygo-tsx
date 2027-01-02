@@ -1,7 +1,7 @@
 // Internal shared pieces for UIArc content viewers (CodeBlock, Snippet,
 // JSONViewer, MarkdownView, DiffViewer, LogViewer). Not re-exported.
 
-import { Box, ButtonBase, Input, Row, Show, Text, createRef, effect, host, onCleanup, signal } from "@mygo-tsx/core";
+import { Box, ButtonBase, Input, Row, Show, Text, createRef, effect, host, measureText, onCleanup, signal } from "@mygo-tsx/core";
 import type { EventPayload, NodeHandle, Reactive, Signal, StyleSpec } from "@mygo-tsx/core";
 import { HeadlessCopyButton, type HeadlessCopyButtonState } from "../headless/controls/index";
 import { HeadlessToast } from "../headless/overlays/index";
@@ -12,7 +12,8 @@ import { isSignalLike, readReactive } from "../shared/reactive";
 import { MotionTokens, Palette, TypeScale, alpha, type Tokens } from "../theme";
 import { UIArcIcon } from "./icons";
 import { uiarcTheme } from "./styles";
-import { UIArcSegmentedControl } from "./segmented-control";
+import { raisedTabStyle, trayStyle } from "./choices-helpers";
+import { createSlidingIndicator } from "./sliding-indicator";
 
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -612,9 +613,19 @@ export interface ViewerSegmentedProps {
   key?: string | number;
 }
 
-/** Reference compact SegmentedControl: measured sliding face over a p2/r10 tray. */
+function numberOr(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+/**
+ * Reference compact SegmentedControl: measured sliding face over a p2/r10 tray.
+ * Uses clickable role=radio buttons (not native RadioGroup change delivery) so
+ * the DiffViewer layout switch commits in the click frame, matching the
+ * reference segmented selection while keeping native RadioGroup behavior
+ * (radio-cards one-frame indicator lag) untouched elsewhere.
+ */
 export function ViewerSegmented(props: ViewerSegmentedProps): unknown {
-  const { t } = uiarcTheme();
+  const { t, reduce } = uiarcTheme();
   const rawItems = props.items || [];
   const items = rawItems.map((item) => ({ value: item.value, label: item.label }));
   const initial =
@@ -633,44 +644,137 @@ export function ViewerSegmented(props: ViewerSegmentedProps): unknown {
     }
     if (props.onChange) props.onChange(next);
   };
+  const activeIndex = (): number => {
+    if (items.length === 0) return -1;
+    const idx = items.findIndex((it) => it.value === read());
+    return idx >= 0 ? idx : 0;
+  };
+  const trayBase = (): StyleSpec =>
+    trayStyle(t(), reduce(), 3, 2, t().surfaceMuted, {
+      align: "center",
+      position: "relative",
+    });
+  const itemBase = (): StyleSpec =>
+    raisedTabStyle(t(), reduce(), t().foreground, 15, true);
+  const trayOverride = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    gap: 2,
+    p: 2,
+    h: 30,
+    minH: 30,
+    radius: 10,
+    borderWidth: 1,
+    borderColor: t().border,
+    bg: t().surfaceMuted,
+    w: "fit",
+    shrink: 0,
+  });
+  const itemOverride = (): StyleSpec => ({
+    h: 24,
+    minH: 24,
+    minW: 0,
+    px: 10,
+    py: 0,
+    gap: 0,
+    radius: 8,
+    borderWidth: 1,
+    fontSize: TypeScale.xs,
+    fontWeight: TypeScale.labelWeight,
+  });
+  const resolvedTray = (): StyleSpec => ({ ...trayBase(), ...trayOverride() });
+  const resolvedItem = (): StyleSpec => ({ ...itemBase(), ...itemOverride() });
+  const measureIndicator = () => {
+    const idx = activeIndex();
+    if (idx < 0 || idx >= items.length) return null;
+    const tray = resolvedTray();
+    const item = resolvedItem();
+    const trayPad = numberOr(tray.p, 0);
+    const padX = numberOr(tray.px, trayPad);
+    const padY = numberOr(tray.py, trayPad);
+    const gap = numberOr(tray.gap, 0);
+    const itemPad = numberOr(item.p, 0);
+    const itemPadX = numberOr(item.px, itemPad);
+    const itemBorder = numberOr(item.borderWidth, 0);
+    const itemHeight = numberOr(item.h, numberOr(item.minH, 36));
+    const fontSize = numberOr(item.fontSize, 14);
+    const fontWeight = numberOr(item.fontWeight, 500);
+    const widths = items.map((it) => {
+      const metrics = measureText(String(it.label ?? ""), {
+        style: { fontSize, fontWeight, noWrap: true },
+      });
+      return metrics.width + itemPadX * 2 + itemBorder * 2;
+    });
+    let left = padX;
+    for (let i = 0; i < idx; i++) left += widths[i] + gap;
+    return {
+      left,
+      top: padY,
+      width: widths[idx],
+      height: itemHeight,
+    };
+  };
+  const indicator = createSlidingIndicator({
+    kind: "raised",
+    activeIndex,
+    count: () => items.length,
+    radius: 15,
+    measure: measureIndicator,
+  });
+  const itemHandles: Array<NodeHandle | null> = [];
+  const focusItem = (idx: number): void => {
+    const handle = itemHandles[idx];
+    if (handle && typeof handle.focus === "function") {
+      handle.focus({ preventScroll: true });
+    }
+  };
+  const onItemKeyDown = (e: EventPayload, idx: number): boolean | void => {
+    const key = String(e.key || "");
+    const n = items.length;
+    let next = -1;
+    if (key === "ArrowRight" || key === "ArrowDown") next = (idx + 1) % n;
+    else if (key === "ArrowLeft" || key === "ArrowUp") next = (idx - 1 + n) % n;
+    else if (key === "Home") next = 0;
+    else if (key === "End") next = n - 1;
+    if (next < 0 || next >= n) return;
+    handleChange(items[next].value);
+    focusItem(next);
+    if (e.preventDefault) e.preventDefault();
+    return true;
+  };
+  const tray = (): StyleSpec => ({ ...trayBase(), ...trayOverride() });
+  const itemStyle = (): StyleSpec => ({ ...itemBase(), ...itemOverride() });
   return (
-    <UIArcSegmentedControl
+    <Box
+      role="radiogroup"
       label={props.label || "Options"}
-      items={items}
-      value={read}
-      onChange={handleChange}
+      ref={indicator.listRef}
+      style={tray}
       key={props.key}
-      style={(): StyleSpec => ({
-        direction: "horizontal",
-        align: "center",
-        gap: 2,
-        p: 2,
-        h: 30,
-        minH: 30,
-        radius: 10,
-        borderWidth: 1,
-        borderColor: t().border,
-        bg: t().surfaceMuted,
-        w: "fit",
-        shrink: 0,
-      })}
-      itemStyle={(): StyleSpec => ({
-        h: 24,
-        minH: 24,
-        minW: 0,
-        px: 10,
-        py: 0,
-        gap: 0,
-        radius: 8,
-        borderWidth: 1,
-        fontSize: TypeScale.xs,
-        fontWeight: TypeScale.labelWeight,
-      })}
-      renderItem={(item) => (
-        <Text style={{ fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true, zIndex: 1 }}>
-          {item.label}
-        </Text>
-      )}
-    />
+    >
+      {indicator.node}
+      {items.map((item, index) => (
+        <ButtonBase
+          key={item.value}
+          role="radio"
+          label={item.label}
+          checked={() => read() === item.value}
+          tabStop={() => read() === item.value}
+          ref={(node: any) => {
+            itemHandles[index] = node;
+            indicator.itemRef(index)(node);
+          }}
+          onClick={() => handleChange(item.value)}
+          onKeyDown={(e: EventPayload) => onItemKeyDown(e, index)}
+          style={itemStyle}
+        >
+          <Text
+            style={{ fontSize: TypeScale.xs, fontWeight: TypeScale.labelWeight, noWrap: true, zIndex: 1 }}
+          >
+            {item.label}
+          </Text>
+        </ButtonBase>
+      ))}
+    </Box>
   );
 }

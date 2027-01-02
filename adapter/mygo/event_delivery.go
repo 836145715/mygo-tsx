@@ -4,11 +4,11 @@ package mygo
 // frame-synchronous delivery hook. schema/native/events.json marks discrete
 // pointer/click events frameSync so pointer state updates commit in the same
 // frame. Native text-edit controls (Input/TextArea, OneTimeCodeInput,
-// ComboboxBase) and RadioGroup deliver "change" frame-synchronously so their
-// JS onChange/filter/selection state commits before the next frame like the
-// native controls do, while other control change events (Switch, Slider,
-// Select, Split, ...) stay async. Pointer moves, scroll and drag stay async so
-// high-frequency input does not block the UI thread waiting for JS.
+// ComboboxBase) deliver "change" frame-synchronously so their JS
+// onChange/filter state commits before the next frame, while other control
+// change events (Switch, Slider, Select, Split, RadioGroup, ...) stay async.
+// Pointer moves, scroll and drag stay async so high-frequency input does not
+// block the UI thread waiting for JS.
 func eventFrameSyncEligible(nodeType, event string, payload map[string]any) bool {
 	if event == nativeEventChange {
 		// Overlay-family open changes driven by native hover/focus timers must
@@ -17,7 +17,7 @@ func eventFrameSyncEligible(nodeType, event string, payload map[string]any) bool
 		if nodeType == "Overlay" || nodeType == "Popover" || nodeType == "PopoverBase" {
 			return true
 		}
-		return isTextEditNodeType(nodeType) || nodeType == "RadioGroup"
+		return isTextEditNodeType(nodeType)
 	}
 	if event == nativeEventPointer {
 		if kind, _ := payload["kind"].(string); kind == "move" {

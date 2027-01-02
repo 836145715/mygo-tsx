@@ -65,7 +65,7 @@ func TestNativeChangeFrameSyncPolicy(t *testing.T) {
 		{"Input", true},
 		{"OneTimeCodeInput", true},
 		{"ComboboxBase", true},
-		{"RadioGroup", true},
+		{"RadioGroup", false},
 		{"Box", false},
 		{"Switch", false},
 		{"Checkbox", false},
