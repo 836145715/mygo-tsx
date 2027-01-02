@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { signal, __mountComponent, __flushForTests } from "@mygo-tsx/core";
+import { signal, Column, __mountComponent, __flushForTests } from "@mygo-tsx/core";
 import { ops, errors, __resetBridge } from "../../core/test/bridge-stub.mjs";
 import {
   Palette,
@@ -7,6 +7,7 @@ import {
   UIArcTextMorph,
   UIArcSlotText,
   UIArcTextShimmer,
+  UIArcAnimatedCounter,
 } from "../src/index.ts";
 import { createAppearance, activateAppearance } from "../src/appearance.ts";
 
@@ -350,6 +351,80 @@ function assertOkReducedMorph(s) {
   assert.equal(reduced.colorEffect.active, true);
   assert.equal(reduced.colorEffect.duration, 1800);
   activateAppearance(createAppearance({}));
+}
+
+// AnimatedCounter: bare label/value column with native numeric text
+// interpolation and reference tabular-nums typography.
+{
+  reset();
+  const revenue = signal(48920);
+  const latency = signal(18.4);
+  __mountComponent(() =>
+    Column({
+      children: [
+        UIArcAnimatedCounter({ value: revenue, caption: "Monthly recurring", prefix: "$" }),
+        UIArcAnimatedCounter({ value: latency, caption: "Edge latency p50", suffix: " ms", decimals: 1 }),
+      ],
+    })
+  );
+  const label = created("Text", (o) => o.props.text === "Monthly recurring");
+  assert.ok(label, "counter label missing");
+  const ls = styleOf(label);
+  assert.equal(ls.fontSize, 12);
+  assert.equal(ls.fg, tk.textSecondary);
+
+  const money = created("Text", (o) => o.props.text === "$48,920");
+  assert.ok(money, "money value missing");
+  const ms = styleOf(money);
+  assert.equal(ms.fontSize, 28);
+  assert.equal(ms.fontWeight, 500);
+  assert.equal(ms.fg, tk.foreground);
+  assert.equal(ms.fontFeatures, "tnum");
+  assert.equal(ms.letterSpacing, -0.5);
+  assert.equal(ms.noWrap, true);
+  assert.deepEqual(resolved(money.props.contentTransition), {
+    numeric: true,
+    format: {
+      decimals: 0,
+      prefix: "$",
+      suffix: "",
+      grouping: true,
+      groupSeparator: ",",
+      decimalSeparator: ".",
+    },
+  });
+
+  const latencyText = created("Text", (o) => o.props.text === "18.4 ms");
+  assert.ok(latencyText, "latency value missing");
+  assert.deepEqual(resolved(latencyText.props.contentTransition), {
+    numeric: true,
+    format: {
+      decimals: 1,
+      prefix: "",
+      suffix: " ms",
+      grouping: true,
+      groupSeparator: ",",
+      decimalSeparator: ".",
+    },
+  });
+
+  ops.length = 0;
+  revenue.set(51420);
+  __flushForTests();
+  assert.ok(
+    ops.some((o) => o.op === "setProp" && o.id === money.id && o.key === "text" && o.value === "$51,420"),
+    "counter value text did not update"
+  );
+  assert.equal(created("Box"), undefined, "counter must be a bare label/value column without card/rail wrappers");
+
+  reset();
+  const value = signal(1280);
+  __mountComponent(() => UIArcAnimatedCounter({ value, min: 0, max: 2000, caption: "Users" }));
+  assert.ok(created("Text", (o) => o.props.text === "1,280"));
+  ops.length = 0;
+  value.set(2000);
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "2,000"));
 }
 
 assert.equal(errors.length, 0, "unexpected reportError calls: " + JSON.stringify(errors));

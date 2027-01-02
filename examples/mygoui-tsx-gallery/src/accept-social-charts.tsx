@@ -1,4 +1,4 @@
-import { Box, Column, Row, Show, Text, signal } from "@mygo-tsx/core";
+import { Column, Row, Show, Text, signal } from "@mygo-tsx/core";
 import {
   Palette,
   TypeScale,
@@ -422,25 +422,21 @@ export function SocialChartsAccept(props: SocialChartsAcceptProps): unknown {
       ) : component === "animated-counter" ? (
         <>
           <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "stretch", gap: 12, wrap: true }}>
-            <Box style={{ grow: 1, basis: 200, minW: 0 }}>
+            <UIArcSurface variant="surface" padding={18} style={{ grow: 1, basis: 200 }}>
               <UIArcAnimatedCounter
                 value={counterRevenue}
-                min={0}
-                max={100000}
                 caption="Monthly recurring"
                 prefix="$"
               />
-            </Box>
-            <Box style={{ grow: 1, basis: 200, minW: 0 }}>
+            </UIArcSurface>
+            <UIArcSurface variant="surface" padding={18} style={{ grow: 1, basis: 200 }}>
               <UIArcAnimatedCounter
                 value={counterLatency}
-                min={0}
-                max={30}
                 caption="Edge latency p50"
                 suffix=" ms"
                 decimals={1}
               />
-            </Box>
+            </UIArcSurface>
           </Row>
           <Row style={{ direction: "horizontal", gap: 8, align: "center", wrap: true }}>
             <UIArcButton

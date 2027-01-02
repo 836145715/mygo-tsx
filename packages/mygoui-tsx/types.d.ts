@@ -6118,12 +6118,14 @@ export interface UIArcAnimatedCounterProps {
   prefix?: string;
   suffix?: string;
   decimals?: number;
+  noComma?: boolean;
   label?: Reactive<string>;
   caption?: Reactive<string>;
   trend?: "up" | "down" | "flat";
   tone?: FeedbackTone;
   duration?: number;
   style?: StyleSpec | (() => StyleSpec);
+  textStyle?: StyleSpec | (() => StyleSpec);
   hidden?: Reactive<boolean>;
   key?: string | number;
 }

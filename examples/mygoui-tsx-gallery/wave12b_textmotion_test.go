@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,23 @@ func TestWave12BTextMotionRegression(t *testing.T) {
 		after := w12RoleNameInfo(t, tt, ui.RoleText, "Crafted")
 		if math.Abs(float64(after.Bounds.Y-before.Bounds.Y)) > 0.05 {
 			t.Fatalf("reduced-motion replay moved text: before y=%.3f after y=%.3f", before.Bounds.Y, after.Bounds.Y)
+		}
+		h.close(ins, tt)
+	})
+
+	t.Run("animated-counter reduced motion snaps to target", func(t *testing.T) {
+		h := newAcceptHarness(t)
+		ins, tt := h.mount(deepPickProps("animated-counter", false, ""))
+		settleAccept(tt)
+		tt.SetReduceMotion(true)
+		tt.Frame()
+		w12ClickName(t, tt, "+2,500")
+		waitGallery(t, tt, ins, func() bool {
+			joined := strings.Join(tt.Texts(), "|")
+			return strings.Contains(joined, "51,420") && strings.Contains(joined, "16.7 ms")
+		}, "animated-counter reduced motion target")
+		if tt.Animating() {
+			t.Fatal("reduced-motion animated-counter kept frames running")
 		}
 		h.close(ins, tt)
 	})
