@@ -54,60 +54,27 @@ export default defineControlPage({
     '  { id: "c1", author: "Olivia Chen", role: "Maintainer", text: "Aligned the surface tokens..." },',
     "]);",
     "",
-    '<UIArcCommentThread comments={comments} title="Component Review" onReply={(parentID, text) => comments.set(comments.get().concat({ id: "c2", author: "You", text }))} />',
+    '<UIArcCommentThread comments={comments} title="Component Review" />',
   ].join("\n"),
   api: [
-    { name: "comments", type: "Reactive<CommentItem[]>", defaultValue: "[]", description: "Root comments with author, role, reactions and nested replies." },
+    { name: "comments", type: "Reactive<CommentItem[]>", defaultValue: "[]", description: "Controlled comments with author, role, reactions and nested replies; reactions, replies and collapse state write back to the signal." },
     { name: "title", type: "Reactive<string>", defaultValue: "—", description: "Optional card heading with comment count pill." },
-    { name: "onReply / onReact", type: "callbacks", defaultValue: "—", description: "Hooks when the user submits a reply or toggles a reaction." },
+    { name: "onReply / onReact", type: "callbacks", defaultValue: "—", description: "Optional notification hooks after the component updates the comments signal." },
     { name: "hideComposer", type: "Reactive<boolean>", defaultValue: "false", description: "Hide the root comment composer at the bottom." },
   ],
   keyboard: [
-    { keys: "Tab, Enter, Space", description: "Reaction pills, reply toggles and the composer Reply button are native controls." },
+    { keys: "Tab, Enter, Space, Escape", description: "Reaction pills, reply toggles and the composer controls are native; Enter submits and Escape cancels inline replies." },
   ],
-  accessibility: "Top-level comments form a list; replies are nested with a 1px guide rail, roles and reactions are labelled buttons, and the composer input is labelled Add a comment.",
+  accessibility: "Top-level comments sit inside a Comment thread group; replies are nested with a 1px guide rail, reactions are labelled React buttons, and the composer input follows the Add a comment... placeholder.",
   related: ["Chat thread", "Avatar", "Card & Surface"],
 }, (_props: ControlPreviewProps): unknown => {
   const comments = signal<CommentItem[]>([...INITIAL]);
-  const toggleReaction = (commentID: string, emoji: string) => {
-    const toggle = (list?: CommentReaction[]): CommentReaction[] | undefined => {
-      if (!list) return list;
-      return list.map((reaction) => {
-        if (reaction.emoji !== emoji) return reaction;
-        const mine = !reaction.mine;
-        return { ...reaction, mine, count: Math.max(0, reaction.count + (mine ? 1 : -1)) };
-      });
-    };
-    comments.set(
-      comments.get().map((comment) => {
-        if (comment.id === commentID) return { ...comment, reactions: toggle(comment.reactions) };
-        if ((comment.replies || []).some((reply) => reply.id === commentID)) {
-          return {
-            ...comment,
-            replies: (comment.replies || []).map((reply) =>
-              reply.id === commentID ? { ...reply, reactions: toggle(reply.reactions) } : reply
-            ),
-          };
-        }
-        return comment;
-      })
-    );
-  };
   return (
     <Column style={{ w: "fill", gap: 10, align: "start" }}>
       <UIArcCommentThread
         comments={comments}
         title="Component Review"
         label="Component Review comments"
-        onReply={(_parentID: string, text: string) => {
-          const n = comments.get().length + 1;
-          comments.set(
-            comments.get().concat([
-              { id: "c" + n, author: "You", time: "now", text },
-            ])
-          );
-        }}
-        onReact={toggleReaction}
       />
     </Column>
   );

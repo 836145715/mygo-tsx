@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -256,8 +255,10 @@ func (h *acceptHarness) deepChatThread(theme string, dark bool) []deepCapture {
 
 func (h *acceptHarness) deepCommentThread(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "comment-thread")
-	reactName := "\U0001F44D 4"
-	reactToggledName := "\U0001F44D 3"
+	// Reference harness reaction/toggle labels: "React <emoji> <count>",
+	// "Show 1 reply" and the composer label "Add a comment...".
+	reactName := "React \U0001F44D 4"
+	reactToggledName := "React \U0001F44D 3"
 	w.run("", "default", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		if !deepHasText(tt, "Component Review") || !deepHasText(tt, "Maintainer") || !deepHasText(tt, "Nathan Brooks") {
 			h.t.Errorf("comment-thread default content missing; texts=%q", tt.Texts())
@@ -279,14 +280,14 @@ func (h *acceptHarness) deepCommentThread(theme string, dark bool) []deepCapture
 	w.run("", "replies-collapsed", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "Hide replies")
 		deepWait(h.t, tt, ins, func() bool { return !deepHasText(tt, "Nathan Brooks") }, "comment replies hidden")
-		if !deepHasText(tt, "Show replies") {
-			h.t.Errorf("comment-thread collapsed toggle missing Show replies text; texts=%q", tt.Texts())
+		if !deepHasText(tt, "Show 1 reply") {
+			h.t.Errorf("comment-thread collapsed toggle missing Show 1 reply text; texts=%q", tt.Texts())
 		}
 	})
 	w.run("", "replies-restored", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "Hide replies")
 		deepWait(h.t, tt, ins, func() bool { return !deepHasText(tt, "Nathan Brooks") }, "comment replies hidden for restore")
-		w12ClickName(h.t, tt, "Hide replies")
+		w12ClickName(h.t, tt, "Show 1 reply")
 		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Nathan Brooks") }, "comment replies restored")
 	})
 	w.run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
@@ -297,10 +298,10 @@ func (h *acceptHarness) deepCommentThread(theme string, dark bool) []deepCapture
 		}
 	})
 	w.run("", "typed-comment", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w12TypeInto(h.t, tt, "Add a comment", "Looks great")
+		w12TypeInto(h.t, tt, "Add a comment...", "Looks great")
 	})
 	w.run("", "added-comment", func(ins *mygotsx.Instance, tt *ui.Tester) {
-		w12TypeInto(h.t, tt, "Add a comment", "Looks great")
+		w12TypeInto(h.t, tt, "Add a comment...", "Looks great")
 		w12ClickName(h.t, tt, "Reply")
 		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Looks great") }, "comment reply added")
 	})
@@ -317,19 +318,25 @@ func (h *acceptHarness) deepCommentThread(theme string, dark bool) []deepCapture
 		w12ClickName(h.t, tt, "Hide replies")
 		deepWait(h.t, tt, ins, func() bool { return !deepHasText(tt, "Nathan Brooks") }, "comment replies hidden for expand motion")
 		settleAccept(tt)
-		w12ClickName(h.t, tt, "Hide replies")
+		w12ClickName(h.t, tt, "Show 1 reply")
 	})
 	return w.out
 }
 
 func (h *acceptHarness) deepNotificationCenter(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "notification-center")
+	// Reference Popover exposes an unnamed RolePopup panel (not a named dialog).
+	popupOpen := func(tt *ui.Tester) bool {
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RolePopup && a.Bounds.W > 0 && a.Bounds.H > 0 {
+				return true
+			}
+		}
+		return false
+	}
 	openPanel := func(ins *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "Notifications")
-		deepWait(h.t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
-			return ok
-		}, "notification panel open")
+		deepWait(h.t, tt, ins, func() bool { return popupOpen(tt) }, "notification panel open")
 	}
 	w.run("", "default", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		btn := w12RoleNameInfo(h.t, tt, ui.RoleButton, "Notifications")
@@ -418,17 +425,12 @@ func (h *acceptHarness) deepNotificationCenter(theme string, dark bool) []deepCa
 	w.run("", "closed-after-close", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		openPanel(ins, tt)
 		w12ClickName(h.t, tt, "Close notifications")
-		deepWait(h.t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
-			return !ok
-		}, "notification panel closed")
+		deepWait(h.t, tt, ins, func() bool { return !popupOpen(tt) }, "notification panel closed")
 	})
-	w.motion("", "open", func(ins *mygotsx.Instance, tt *ui.Tester) {
+	// Reference harness triggers the open motion with the click alone (no wait),
+	// so the 0ms motion frame samples the entry spring at the same tick.
+	w.motion("", "open", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w12ClickName(h.t, tt, "Notifications")
-		deepWait(h.t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
-			return ok
-		}, "notification open motion")
 	})
 	w.motion("", "close", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		openPanel(ins, tt)
@@ -440,7 +442,8 @@ func (h *acceptHarness) deepNotificationCenter(theme string, dark bool) []deepCa
 
 func (h *acceptHarness) deepCarousel(theme string, dark bool) []deepCapture {
 	w := newWave12Runner(h, theme, dark, "carousel")
-	dot := func(n int) string { return fmt.Sprintf("Go to slide %d", n) }
+	// Reference harness uses role=tab dots named "Slide N of 4".
+	dot := func(n int) string { return fmt.Sprintf("Slide %d of 4", n) }
 	activeDot := func(tt *ui.Tester, n int) bool {
 		for _, a := range tt.AccessAll() {
 			if a.Name == dot(n) && a.Bounds.W > 0 && a.Selected {
@@ -480,12 +483,12 @@ func (h *acceptHarness) deepCarousel(theme string, dark bool) []deepCapture {
 			h.t.Errorf("carousel Tab did not focus; all=%+v", tt.AccessAll())
 		}
 	})
-	w.runRaw("", "keyboard-right", func(ins *mygotsx.Instance, tt *ui.Tester) {
+	// Reference harness captures keyboard-right through its settled run helper;
+	// settle after the Right key so the smooth ScrollIntoView animation lands.
+	w.run("", "keyboard-right", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		tt.Key(0, ui.KeyRight)
-		tt.Frame()
-		time.Sleep(10 * time.Millisecond)
 		tt.Frame()
 	})
 	w.run("", "selected-slide2", func(ins *mygotsx.Instance, tt *ui.Tester) {
@@ -547,7 +550,7 @@ func (h *acceptHarness) deepImageCompare(theme string, dark bool) []deepCapture 
 		tt.Frame()
 		tt.Press(info.Bounds.Center(), 0)
 	})
-	w.run("", "dragging", func(_ *mygotsx.Instance, tt *ui.Tester) {
+	w.run("", "dragging", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		info := handle(h.t, tt)
 		center := info.Bounds.Center()
 		if center.X > 0 {
@@ -557,6 +560,10 @@ func (h *acceptHarness) deepImageCompare(theme string, dark bool) []deepCapture 
 			tt.Frame()
 			tt.MoveTo(ui.Point{X: center.X + 80, Y: center.Y})
 			tt.Frame()
+			// Reference drag runs inside the Go UI loop and updates the divider
+			// synchronously on the move; JS pointer-move delivery is async by
+			// design, so wait for the held-drag position to apply before capture.
+			waitReadout(ins, tt, "75%")
 		}
 	})
 	w.run("", "dragged", func(ins *mygotsx.Instance, tt *ui.Tester) {
@@ -691,7 +698,9 @@ func (h *acceptHarness) deepExpandableCard(theme string, dark bool) []deepCaptur
 		tt.Frame()
 		deepWait(h.t, tt, ins, func() bool { return deepHasText(tt, "Active replicas") }, "expandable-card keyboard space")
 	})
-	w.runRaw("", "escape-collapse", func(ins *mygotsx.Instance, tt *ui.Tester) {
+	// Reference harness captures escape-collapse through its settled run helper
+	// (keyboard Tab, Escape, then settle), so capture the collapsed end state.
+	w.run("", "escape-collapse", func(ins *mygotsx.Instance, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)
 		tt.Frame()
 		tt.Key(0, ui.KeyEscape)

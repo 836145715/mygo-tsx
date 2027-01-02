@@ -252,7 +252,14 @@ func TestOverlayParityEvidence(t *testing.T) {
 			return tt.HasExactText("Deploy finished") && tt.HasExactText("2 unread") && tt.HasExactText("1 read")
 		}, "notification open")
 		settle(tt)
-		panel, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
+		var panel ui.AccessInfo
+		ok := false
+		for _, a := range tt.AccessAll() {
+			if a.Role == ui.RolePopup && a.Bounds.W > 0 && a.Bounds.H > 0 {
+				panel, ok = a, true
+				break
+			}
+		}
 		if !ok || panel.Bounds.W < 379 || panel.Bounds.W > 381 {
 			t.Fatalf("notification panel=%+v ok=%v, want width 380", panel.Bounds, ok)
 		}

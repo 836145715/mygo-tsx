@@ -111,6 +111,11 @@ type NodeRecord struct {
 	// dragOffset updates forward to it and native drags move the element.
 	dragSignal *ui.Signal[ui.Point]
 
+	// Paint-time live motion runtimes (liveOpacity / livePose). Owned by the
+	// node's view scope; reactive prop updates Replay/retarget in place.
+	liveOpacity *liveOpacityRuntime
+	livePose    *livePoseRuntime
+
 	// Input selection closures for an Input/TextArea editor (UI thread only).
 	inputSel      func() (int, int)
 	inputSetSel   func(int, int)

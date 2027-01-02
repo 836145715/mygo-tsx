@@ -370,11 +370,11 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return !tt.HasText("Nathan Brooks") }, "comment replies hidden")
-		if err := tt.Click("Show replies"); err != nil {
+		if err := tt.Click("Show 1 reply"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool { return tt.HasText("Nathan Brooks") }, "comment replies shown")
-		if err := tt.Click("Add a comment"); err != nil {
+		if err := tt.Click("Add a comment..."); err != nil {
 			t.Fatal(err)
 		}
 		tt.Type("Looks ready to merge from my side.")
@@ -408,8 +408,12 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			_, ok := tt.AccessByRole(ui.RoleDialog, "Notifications")
-			return !ok
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RolePopup && a.Bounds.W > 0 && a.Bounds.H > 0 {
+					return false
+				}
+			}
+			return true
 		}, "notification-center close")
 		if err := tt.Click("Reset notifications"); err != nil {
 			t.Fatal(err)
@@ -434,21 +438,21 @@ func TestFeedbackDisplayLabPages(t *testing.T) {
 			return tt.HasExactText("Oklab Tokens") && tt.HasExactText("Native TitleBar") &&
 				tt.HasExactText("TreeTable & Grid") && tt.HasExactText("Charts & Motion")
 		}, "carousel mount")
-		if info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 1"); !ok || !info.Selected {
+		if info, ok := tt.AccessByRole(ui.RoleTab, "Slide 1 of 4"); !ok || !info.Selected {
 			t.Fatalf("carousel initial dot missing/selected: %+v ok=%v", info, ok)
 		}
 		if err := tt.Click("Next slide"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 2")
+			info, ok := tt.AccessByRole(ui.RoleTab, "Slide 2 of 4")
 			return ok && info.Selected
 		}, "carousel next")
 		if err := tt.Click("Previous slide"); err != nil {
 			t.Fatal(err)
 		}
 		waitGallery(t, tt, ins, func() bool {
-			info, ok := tt.AccessByRole(ui.RoleButton, "Go to slide 1")
+			info, ok := tt.AccessByRole(ui.RoleTab, "Slide 1 of 4")
 			return ok && info.Selected
 		}, "carousel previous")
 		closeLabPage(t, ins, tt)

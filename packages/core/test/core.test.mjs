@@ -2085,6 +2085,68 @@ function reset() {
   assert.equal(ops.some((o) => o.op === "addEvent" && o.event === "frame"), false);
 }
 
+// Declarative paint-time live motion props serialize as plain reactive host
+// props (no JS frame callbacks / rAF) and update their restart/retarget spec
+// when the getter's signals change.
+{
+  reset();
+  const replay = signal(0);
+  function App() {
+    return Text({
+      label: "live-motion-text",
+      text: "live",
+      liveOpacity: () => ({
+        from: 0,
+        to: 1,
+        duration: 240,
+        easing: [0.16, 1, 0.3, 1],
+        delay: 40,
+        restart: replay.get(),
+      }),
+      livePose: () => ({
+        from: { y: 8 },
+        to: { y: 0 },
+        spring: "smooth",
+        delay: 40,
+        restart: replay.get(),
+      }),
+      style: { fontSize: 18 },
+    });
+  }
+  __mountComponent(App);
+  assert.equal(errors.length, 0);
+  const node = ops.find((o) => o.op === "createNode" && o.props.label === "live-motion-text");
+  assert.ok(node, "live motion host node created");
+  assert.deepEqual(node.props.liveOpacity, {
+    from: 0,
+    to: 1,
+    duration: 240,
+    easing: [0.16, 1, 0.3, 1],
+    delay: 40,
+    restart: 0,
+  });
+  assert.deepEqual(node.props.livePose, {
+    from: { y: 8 },
+    to: { y: 0 },
+    spring: "smooth",
+    delay: 40,
+    restart: 0,
+  });
+  assert.ok(node.dynamic.includes("liveOpacity"));
+  assert.ok(node.dynamic.includes("livePose"));
+  ops.length = 0;
+  replay.set(1);
+  __flushForTests();
+  const updates = ops.filter((o) => o.op === "setProp" && o.id === node.id);
+  const opUpdate = updates.find((o) => o.key === "liveOpacity");
+  const poseUpdate = updates.find((o) => o.key === "livePose");
+  assert.ok(opUpdate && poseUpdate, "live motion getters emit setProp on restart signal");
+  assert.equal(opUpdate.value.restart, 1);
+  assert.equal(poseUpdate.value.restart, 1);
+  assert.equal(ops.some((o) => o.op === "registerStyles"), false);
+  assert.equal(errors.length, 0);
+}
+
 // HMR kernel unit tests live in hmr.test.mjs and run after the base tests so
 // their mounted tree cannot observe/interfere with base reactive assertions.
 runHmrTests();

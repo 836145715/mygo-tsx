@@ -1,12 +1,14 @@
 import { Box, ButtonBase, Column, For, Input, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
-import { readReactive, strOf } from "../shared/reactive";
+import { isSignalLike, readReactive, strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { MotionTokens, Radii, TypeScale, mixOklab } from "../theme";
 import { UIArcAvatar } from "./avatar";
+import { UIArcBadge } from "./badge";
 import { UIArcButton } from "./button";
-import { UIArcSurface } from "./surface";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { UIArcIcon } from "./icons";
+import { uiarcInputFaceLocal } from "./inputs-helpers";
+import { uiarcSpring, uiarcTheme } from "./styles";
 
 export interface CommentReaction {
   emoji: string;
@@ -22,6 +24,8 @@ export interface CommentReply {
   avatarSrc?: string;
   role?: string;
   reactions?: CommentReaction[];
+  collapsed?: boolean;
+  replies?: CommentReply[];
 }
 
 export interface CommentItem {
@@ -33,12 +37,14 @@ export interface CommentItem {
   role?: string;
   reactions?: CommentReaction[];
   replies?: CommentReply[];
+  collapsed?: boolean;
 }
 
 export interface UIArcCommentThreadProps {
   comments: Reactive<CommentItem[]>;
   label?: Reactive<string>;
   title?: Reactive<string>;
+  placeholder?: Reactive<string>;
   onReply?: (parentID: string, text: string) => void;
   onReact?: (commentID: string, emoji: string) => void;
   hideComposer?: Reactive<boolean>;
@@ -47,240 +53,540 @@ export interface UIArcCommentThreadProps {
   key?: string | number;
 }
 
-function asComments(raw: unknown): CommentItem[] {
-  return Array.isArray(raw) ? (raw as CommentItem[]) : [];
+interface CommentTreeItem extends CommentItem {
+  reactions?: CommentReaction[];
+  replies?: CommentTreeItem[];
 }
 
-/** Nested discussion thread with guide rails, role badges, reactions and reply composer. */
-export function UIArcCommentThread(props: UIArcCommentThreadProps): unknown {
+function asComments(raw: unknown): CommentTreeItem[] {
+  return Array.isArray(raw) ? (raw as CommentTreeItem[]) : [];
+}
+
+function cloneComments(list: CommentTreeItem[]): CommentTreeItem[] {
+  return list.map((item) => ({
+    ...item,
+    reactions: item.reactions ? item.reactions.map((r) => ({ ...r })) : undefined,
+    replies: item.replies ? cloneComments(item.replies as CommentTreeItem[]) : undefined,
+  }));
+}
+
+function countCommentsTree(list: CommentTreeItem[]): number {
+  let total = 0;
+  for (const item of list) {
+    total += 1 + countCommentsTree((item.replies || []) as CommentTreeItem[]);
+  }
+  return total;
+}
+
+function findCommentInTree(list: CommentTreeItem[], id: string): CommentTreeItem | null {
+  for (const item of list) {
+    if ((item.id || "") === id) return item;
+    const found = findCommentInTree((item.replies || []) as CommentTreeItem[], id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function toggleCommentReaction(
+  list: CommentTreeItem[],
+  id: string,
+  emoji: string
+): CommentTreeItem[] {
+  return list.map((item) => {
+    if ((item.id || "") === id) {
+      let found = false;
+      const reactions = (item.reactions || []).map((reaction) => {
+        if (reaction.emoji !== emoji || found) return { ...reaction };
+        found = true;
+        const mine = !reaction.mine;
+        return {
+          ...reaction,
+          mine,
+          count: Math.max(0, reaction.count + (mine ? 1 : -1)),
+        };
+      });
+      if (!found) reactions.push({ emoji, count: 1, mine: true });
+      return { ...item, reactions };
+    }
+    if ((item.replies || []).length > 0) {
+      return {
+        ...item,
+        replies: toggleCommentReaction((item.replies || []) as CommentTreeItem[], id, emoji),
+      };
+    }
+    return { ...item };
+  });
+}
+
+function appendCommentReply(
+  list: CommentTreeItem[],
+  parentID: string,
+  reply: CommentTreeItem
+): CommentTreeItem[] {
+  if (parentID === "") return list.concat([reply]);
+  return list.map((item) => {
+    if ((item.id || "") === parentID) {
+      return {
+        ...item,
+        collapsed: false,
+        replies: ((item.replies || []) as CommentTreeItem[]).concat([reply]),
+      };
+    }
+    if ((item.replies || []).length > 0) {
+      return {
+        ...item,
+        replies: appendCommentReply((item.replies || []) as CommentTreeItem[], parentID, reply),
+      };
+    }
+    return { ...item };
+  });
+}
+
+function setCommentCollapsed(
+  list: CommentTreeItem[],
+  id: string,
+  collapsed: boolean
+): CommentTreeItem[] {
+  return list.map((item) => {
+    if ((item.id || "") === id) return { ...item, collapsed };
+    if ((item.replies || []).length > 0) {
+      return {
+        ...item,
+        replies: setCommentCollapsed((item.replies || []) as CommentTreeItem[], id, collapsed),
+      };
+    }
+    return { ...item };
+  });
+}
+
+interface ReplyBoxProps {
+  placeholder: string;
+  onSubmit: (text: string) => void;
+  onCancel?: () => void;
+  style?: StyleSpec | (() => StyleSpec);
+}
+
+/** Reference renderInlineReplyBox: input (Enter/Escape) + Reply Primary Small (+ Cancel Ghost). */
+function CommentReplyBox(props: ReplyBoxProps): unknown {
   const { t, reduce } = uiarcTheme();
-  const comments = () => asComments(readReactive<CommentItem[]>(props.comments, []));
   const draft = signal("");
-  const hideComposer = () => Boolean(readReactive(props.hideComposer, false));
-  const title = () => (props.title !== undefined ? strOf(props.title) : "");
-  const style = mergeStyle(
-    (): StyleSpec => ({ w: "fill", minW: 0, gap: 12 }),
-    props.style
-  );
-  const reactionPill = (reaction: CommentReaction, commentID?: string) => (
-    <ButtonBase
-      label={reaction.emoji + " " + reaction.count}
-      accessSelected={() => Boolean(reaction.mine)}
-      style={(): StyleSpec => ({
+  const submit = () => {
+    const body = String(draft.get()).trim();
+    if (!body) return;
+    draft.set("");
+    props.onSubmit(body);
+  };
+  const onKeyDown = (event: EventPayload): boolean | void => {
+    const mods = event.mods;
+    if (mods && ((Array.isArray(mods) && mods.length > 0) || (typeof mods === "string" && mods !== ""))) {
+      return false;
+    }
+    const key = String(event.key || "").toLowerCase();
+    if (key === "enter") {
+      submit();
+      return true;
+    }
+    if (key === "escape" && props.onCancel) {
+      props.onCancel();
+      return true;
+    }
+    return false;
+  };
+  return (
+    <Row
+      style={{
         direction: "horizontal",
         align: "center",
-        gap: 5,
-        w: "fit",
-        h: 26,
-        minH: 26,
-        px: 9,
-        py: 0,
-        radius: 9999,
-        borderWidth: 1,
-        borderColor: reaction.mine ? t().accentBorder : t().border,
-        bg: reaction.mine ? t().accentSubtle : t().surfaceMuted,
-        fg: reaction.mine ? t().accent : t().textSecondary,
-        fontSize: 12,
-        fontFeatures: "tnum",
-        cursor: "pointer",
-        hover: { borderColor: t().borderStrong },
-        animate: uiarcMotion(reduce()),
-      })}
-      onClick={() => {
-        if (commentID && props.onReact) props.onReact(commentID, reaction.emoji);
+        gap: 8,
+        w: "fill",
+        minW: 0,
+        pt: 6,
+        pb: 2,
+        pl: 0,
+        pr: 0,
       }}
     >
-      <Text style={{ noWrap: true }}>{reaction.emoji + " " + reaction.count}</Text>
-    </ButtonBase>
-  );
-  const roleBadge = (role?: string) => (
-    <Show when={() => Boolean(role)}>
-      <Box
+      <Input
+        label={props.placeholder}
+        placeholder={props.placeholder}
+        value={draft}
+        onKeyDown={onKeyDown}
+        onChange={(e: EventPayload) => draft.set(e.value === undefined ? "" : String(e.value))}
         style={(): StyleSpec => ({
-          px: 6,
-          py: 2,
-          radius: 9999,
-          bg: t().surfaceMuted,
-          borderWidth: 1,
-          borderColor: t().borderSubtle,
+          ...uiarcInputFaceLocal(t(), reduce(), false),
+          grow: 1,
+          minW: 0,
+          w: "auto",
+          h: 36,
+          minH: 36,
         })}
-      >
-        <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: 10.5, fontWeight: 600, noWrap: true })}>
-          {role || ""}
-        </Text>
-      </Box>
-    </Show>
-  );
-  const replyRow = (reply: CommentReply, idx: number) => (
-    <Row
-      key={reply.id || idx + ":" + reply.author + ":" + reply.text}
-      style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 8 }}
-    >
-      <UIArcAvatar name={reply.author} src={reply.avatarSrc} size="small" />
-      <Column style={{ w: "fill", minW: 0, gap: 4 }}>
-        <Row style={{ direction: "horizontal", align: "center", gap: 6, wrap: true }}>
-          <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 12.5, fontWeight: 600, noWrap: true })}>
-            {reply.author}
-          </Text>
-          {roleBadge(reply.role)}
-          <Show when={() => Boolean(reply.time)}>
-            <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11, noWrap: true })}>
-              {reply.time || ""}
-            </Text>
-          </Show>
-        </Row>
-        <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: 13, lineHeight: 1.45, noWrap: false })}>
-          {reply.text}
-        </Text>
-        <Show when={() => Array.isArray(reply.reactions) && (reply.reactions || []).length > 0}>
-          <Row style={{ direction: "horizontal", gap: 6, wrap: true }}>
-            {(reply.reactions || []).map((reaction) => reactionPill(reaction))}
-          </Row>
-        </Show>
-      </Column>
+      />
+      <UIArcButton
+        label="Reply"
+        text="Reply"
+        variant="primary"
+        size="small"
+        disabled={() => draft.get().trim() === ""}
+        style={() => ({ minH: 36, h: 36 })}
+        onClick={submit}
+      />
+      {props.onCancel ? (
+        <UIArcButton
+          label="Cancel"
+          text="Cancel"
+          variant="ghost"
+          size="small"
+          style={() => ({ minH: 36, h: 36 })}
+          onClick={props.onCancel}
+        />
+      ) : null}
     </Row>
   );
-  const commentBlock = (comment: CommentItem) => {
-    const expanded = signal(true);
-    const id = comment.id || "";
-    const replies = comment.replies || [];
+}
+
+/** Nested discussion thread with guide rails, role badges, reactions, collapsible replies and inline composers. */
+export function UIArcCommentThread(props: UIArcCommentThreadProps): unknown {
+  const { t, reduce } = uiarcTheme();
+  const externalSignal = isSignalLike<CommentItem[]>(props.comments) ? props.comments : null;
+  const local = signal<CommentTreeItem[]>(
+    cloneComments(asComments(readReactive<CommentItem[]>(props.comments, [])))
+  );
+  const comments = (): CommentTreeItem[] =>
+    externalSignal ? cloneComments(asComments(externalSignal.get())) : local.get();
+  const writeComments = (next: CommentTreeItem[]) => {
+    local.set(next);
+    if (externalSignal) externalSignal.set(next as unknown as CommentItem[]);
+  };
+  const replyTarget = signal("");
+  let nextSeq = 0;
+  const hideComposer = () => Boolean(readReactive(props.hideComposer, false));
+  const title = () => strOf(props.title);
+  const placeholder = () => strOf(props.placeholder) || "Add a comment...";
+  const label = () => strOf(props.label) || "Comment thread";
+  const inputMotion = (): StyleSpec["animate"] =>
+    reduce()
+      ? { duration: -1, colors: true }
+      : { duration: MotionTokens.duration.fast, easing: MotionTokens.ease.standard, colors: true };
+
+  const handleReact = (id: string, emoji: string) => {
+    writeComments(toggleCommentReaction(comments(), id, emoji));
+    if (props.onReact) props.onReact(id, emoji);
+  };
+  const handleReply = (parentID: string, text: string) => {
+    let replyID = "";
+    do {
+      nextSeq += 1;
+      replyID = "reply-" + String(nextSeq);
+    } while (findCommentInTree(comments(), replyID));
+    const reply: CommentTreeItem = {
+      id: replyID,
+      author: "You",
+      time: "Just now",
+      text,
+    };
+    writeComments(appendCommentReply(comments(), parentID, reply));
+    if (props.onReply) props.onReply(parentID, text);
+  };
+  const handleToggleCollapse = (id: string, collapsed: boolean) => {
+    writeComments(setCommentCollapsed(comments(), id, collapsed));
+  };
+
+  const style = mergeStyle(
+    (): StyleSpec => ({
+      w: "fill",
+      minW: 0,
+      p: 18,
+      gap: 8,
+      radius: Radii.panel,
+      borderWidth: 1,
+      borderColor: t().border,
+      bg: t().surface,
+      fg: t().foreground,
+      shrink: 0,
+    }),
+    props.style
+  );
+
+  const actionButtonStyle = (): StyleSpec => ({
+    direction: "horizontal",
+    align: "center",
+    gap: 4,
+    h: 24,
+    minH: 24,
+    px: 8,
+    py: 0,
+    radius: Radii.pill,
+    borderWidth: 0,
+    bg: "#00000000",
+    fg: t().textMuted,
+    cursor: "pointer",
+    hover: { bg: t().surfaceMuted, fg: t().foreground },
+    pressed: { bg: t().surfaceMuted, fg: t().foreground },
+    animate: reduce()
+      ? { duration: -1, colors: true }
+      : { duration: MotionTokens.duration.standard, easing: MotionTokens.ease.standard, colors: true },
+  });
+
+  const replyBox = (
+    boxPlaceholder: string,
+    onSubmit: (text: string) => void,
+    onCancel?: () => void
+  ) => (
+    <CommentReplyBox placeholder={boxPlaceholder} onSubmit={onSubmit} onCancel={onCancel} />
+  );
+
+  const renderReaction = (id: string, reaction: CommentReaction) => {
+    const emoji = reaction.emoji;
+    const mine = Boolean(reaction.mine);
     return (
-      <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-        <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "start", gap: 10 }}>
-          <UIArcAvatar name={comment.author} src={comment.avatarSrc} size="medium" />
-          <Column style={{ w: "fill", minW: 0, gap: 4 }}>
-            <Row style={{ direction: "horizontal", align: "center", gap: 6, wrap: true }}>
-              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: 600, noWrap: true })}>
-                {comment.author}
-              </Text>
-              {roleBadge(comment.role)}
-              <Show when={() => Boolean(comment.time)}>
-                <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11.5, noWrap: true })}>
-                  {comment.time || ""}
-                </Text>
-              </Show>
-            </Row>
-            <Text style={(): StyleSpec => ({ fg: t().textSecondary, fontSize: TypeScale.sm, lineHeight: 1.5, noWrap: false })}>
-              {comment.text}
-            </Text>
-            <Show when={() => Array.isArray(comment.reactions) && (comment.reactions || []).length > 0}>
-              <Row style={{ direction: "horizontal", gap: 6, wrap: true, pt: 2 }}>
-                {(comment.reactions || []).map((reaction) => reactionPill(reaction, id))}
-              </Row>
-            </Show>
-          </Column>
-        </Row>
-        <Show when={() => replies.length > 0}>
-          <Row style={{ w: "fill", minW: 0, direction: "horizontal", align: "stretch", gap: 10 }}>
-            <Box style={(): StyleSpec => ({ w: 1, minW: 1, bg: t().borderSubtle, shrink: 0 })} />
-            <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-              <Row style={{ direction: "horizontal", gap: 10, align: "center" }}>
-                <ButtonBase
-                  label={expanded.get() ? "Hide replies" : "Show replies"}
-                  style={(): StyleSpec => ({
-                    direction: "horizontal",
-                    align: "center",
-                    gap: 2,
-                    w: "fit",
-                    h: 24,
-                    minH: 24,
-                    px: 4,
-                    py: 0,
-                    radius: 6,
-                    borderWidth: 0,
-                    bg: "#00000000",
-                    fg: t().textMuted,
-                    fontSize: 12,
-                    fontWeight: 500,
-                    cursor: "pointer",
-                    hover: { fg: t().foreground },
-                  })}
-                  onClick={() => expanded.set(!expanded.get())}
-                >
-                  <Text style={{ noWrap: true }}>{() => (expanded.get() ? "Hide replies" : "Show replies")}</Text>
-                </ButtonBase>
-              </Row>
-              <Show when={() => expanded.get()}>
-                <Column style={{ w: "fill", minW: 0, gap: 10 }}>
-                  {replies.map((reply, idx) => replyRow(reply, idx))}
-                </Column>
-              </Show>
-            </Column>
-          </Row>
-        </Show>
-      </Column>
+      <ButtonBase
+        label={"React " + emoji + " " + String(reaction.count)}
+        role="button"
+        checked={() => Boolean(reaction.mine)}
+        style={(): StyleSpec => ({
+          direction: "horizontal",
+          align: "center",
+          gap: 4,
+          h: 24,
+          minH: 24,
+          px: 8,
+          py: 0,
+          radius: Radii.pill,
+          borderWidth: 1,
+          borderColor: mine ? t().accentBorder : t().borderSubtle,
+          bg: mine ? t().accentSubtle : t().surfaceMuted,
+          fg: mine ? t().foreground : t().textSecondary,
+          hover: mine
+            ? { bg: mixOklab(t().accentSubtle, t().foreground, 0.04) }
+            : { borderColor: t().borderStrong, fg: t().foreground },
+          pressed: mine
+            ? { bg: mixOklab(t().accentSubtle, t().foreground, 0.07) }
+            : { borderColor: t().borderStrong, fg: t().foreground },
+          cursor: "pointer",
+          animate: inputMotion(),
+        })}
+        onClick={() => handleReact(id, emoji)}
+      >
+        <Text style={{ fontSize: 12, noWrap: true }}>{emoji}</Text>
+        <Text style={(): StyleSpec => ({ fontSize: 11, fontWeight: TypeScale.labelWeight, fontFeatures: "tnum", noWrap: true })}>
+          {String(reaction.count)}
+        </Text>
+      </ButtonBase>
     );
   };
-  const content = (
-    <Column style={{ w: "fill", minW: 0, gap: 14 }}>
-      <For each={comments} key={(c: CommentItem) => c.id || c.author + ":" + c.text}>
-        {(comment: CommentItem) => commentBlock(comment)}
-      </For>
-      <Show when={() => !hideComposer()}>
-        <Row style={{ direction: "horizontal", gap: 8, align: "center" }}>
-          <Box style={{ grow: 1, minW: 0 }}>
-            <Input
-              label="Add a comment"
-              placeholder="Add a comment..."
-              value={draft}
-              onChange={(e: EventPayload) => draft.set(e.value === undefined ? "" : String(e.value))}
+
+  const renderItem = (itemInit: CommentTreeItem, depth: number): unknown => {
+    const id = itemInit.id || "";
+    const replies = (itemInit.replies || []) as CommentTreeItem[];
+    const hasReplies = replies.length > 0;
+    const expanded = () => !Boolean(itemInit.collapsed);
+    const replyOpen = () => replyTarget.get() === id;
+    const toggleText = () => {
+      if (expanded()) return "Hide replies";
+      const n = replies.length;
+      return n === 1 ? "Show 1 reply" : "Show " + String(n) + " replies";
+    };
+    const panelStyle = (): StyleSpec =>
+      reduce()
+        ? {
+            w: "fill",
+            minW: 0,
+            pt: 6,
+            pb: 0,
+            pl: 0,
+            pr: 0,
+            gap: 4,
+            animate: { duration: -1, opacity: true, height: true },
+            enter: { collapse: true, opacity: 0 },
+            exit: { collapse: true, opacity: 0 },
+          }
+        : {
+            w: "fill",
+            minW: 0,
+            pt: 6,
+            pb: 0,
+            pl: 0,
+            pr: 0,
+            gap: 4,
+            animate: { spring: uiarcSpring("smooth"), opacity: true, height: true },
+            enter: { collapse: true, opacity: 0 },
+            exit: { collapse: true, opacity: 0 },
+          };
+    return (
+      <Row
+        style={{
+          direction: "horizontal",
+          align: "stretch",
+          gap: 10,
+          w: "fill",
+          minW: 0,
+        }}
+      >
+        <Column style={{ w: 28, minW: 28, align: "center", shrink: 0 }}>
+          <UIArcAvatar name={itemInit.author} src={itemInit.avatarSrc} size="sm" />
+          <Show when={() => hasReplies && expanded()}>
+            <Box
+              accessHidden
               style={(): StyleSpec => ({
-                w: "fill",
-                minW: 0,
-                h: 34,
-                minH: 34,
-                px: 10,
-                radius: 10,
-                borderWidth: 1,
-                borderColor: t().border,
-                bg: t().surface,
-                fg: t().foreground,
-                placeholderColor: t().textMuted,
-                fontSize: TypeScale.sm,
+                w: 1,
+                minW: 1,
+                grow: 1,
+                minH: 12,
+                mt: 6,
+                mb: 2,
+                bg: t().border,
+                shrink: 0,
               })}
             />
-          </Box>
-          <UIArcButton
-            label="Reply"
-            text="Reply"
-            variant="secondary"
-            size="small"
-            onClick={() => {
-              const text = String(draft.get()).trim();
-              if (!text) return;
-              draft.set("");
-              if (props.onReply) props.onReply("", text);
-            }}
-          />
-        </Row>
-      </Show>
+          </Show>
+        </Column>
+        <Column style={{ grow: 1, minW: 0, gap: 6, pt: 2, pb: 8, pl: 0, pr: 0 }}>
+          <Row style={{ direction: "horizontal", align: "center", gap: 8, wrap: true }}>
+            <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.sm, fontWeight: TypeScale.labelWeight, noWrap: true })}>
+              {itemInit.author}
+            </Text>
+            <Show when={() => Boolean(itemInit.role)}>
+              <UIArcBadge text={itemInit.role || ""} size="small" pill />
+            </Show>
+            <Show when={() => Boolean(itemInit.time)}>
+              <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: TypeScale.xs, fontFeatures: "tnum", noWrap: true })}>
+                {itemInit.time || ""}
+              </Text>
+            </Show>
+          </Row>
+          <Text
+            style={(): StyleSpec => ({
+              fg: t().foreground,
+              fontSize: TypeScale.sm,
+              lineHeight: 1.5,
+              noWrap: false,
+              selectable: true,
+            })}
+          >
+            {itemInit.text}
+          </Text>
+          <Row style={{ direction: "horizontal", align: "center", gap: 6, wrap: true }}>
+            {(itemInit.reactions || []).map((reaction) => renderReaction(id, reaction))}
+            <Show when={() => depth < 3}>
+              <ButtonBase
+                label={"Reply to " + itemInit.author}
+                role="button"
+                style={actionButtonStyle}
+                onClick={() => replyTarget.set(replyOpen() ? "" : id)}
+              >
+                <UIArcIcon name="CornerDownRight" size={12} tone="muted" accessHidden />
+                <Text style={{ fontSize: 11, fontWeight: TypeScale.labelWeight, noWrap: true }}>Reply</Text>
+              </ButtonBase>
+              <Show when={() => hasReplies}>
+                <ButtonBase
+                  label={toggleText}
+                  role="button"
+                  accessExpanded={expanded}
+                  style={actionButtonStyle}
+                  onClick={() => handleToggleCollapse(id, expanded())}
+                >
+                  <UIArcIcon
+                    name="ChevronDown"
+                    size={12}
+                    tone="muted"
+                    accessHidden
+                    style={(): StyleSpec => ({
+                      shrink: 0,
+                      rotate: expanded() ? 180 : 0,
+                      animate: reduce()
+                        ? { duration: -1, pose: true, colors: true }
+                        : { spring: uiarcSpring("snappy"), pose: true, colors: true },
+                    })}
+                  />
+                  <Text style={{ fontSize: 11, fontWeight: TypeScale.labelWeight, noWrap: true }}>{toggleText()}</Text>
+                </ButtonBase>
+              </Show>
+            </Show>
+          </Row>
+          <Show when={() => depth < 3}>
+            <Show when={replyOpen}>
+              {replyBox(
+                "Reply to " + itemInit.author + "...",
+                (text: string) => {
+                  replyTarget.set("");
+                  handleReply(id, text);
+                },
+                () => replyTarget.set("")
+              )}
+            </Show>
+            <Show when={() => hasReplies && expanded()}>
+              <Column style={panelStyle}>
+                <For each={() => replies} key={(child: CommentTreeItem) => child.id || child.author + ":" + child.text}>
+                  {(child: CommentTreeItem) => renderItem(child, depth + 1)}
+                </For>
+              </Column>
+            </Show>
+          </Show>
+        </Column>
+      </Row>
+    );
+  };
+
+  const content = (
+    <Column style={{ w: "fill", minW: 0, gap: 6, pt: 8, pb: 0, pl: 0, pr: 0 }}>
+      <For each={comments} key={(item: CommentTreeItem) => item.id || item.author + ":" + item.text}>
+        {(item: CommentTreeItem) => renderItem(item, 0)}
+      </For>
     </Column>
   );
+
   return (
     <Column
-      role="list"
-      label={props.label || (() => "Comments")}
+      role="group"
+      label={label}
       style={style}
       hidden={props.hidden}
       key={props.key}
     >
-      <Show
-        when={() => title() !== ""}
-        fallback={content}
-      >
-        <UIArcSurface variant="surface" padding={14} style={{ w: "fill", gap: 12 }}>
-          <Row style={{ direction: "horizontal", align: "center", justify: "spaceBetween", gap: 8 }}>
-            <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 14, fontWeight: 600, noWrap: true })}>
-              {title()}
-            </Text>
-            <Box style={(): StyleSpec => ({ px: 8, py: 2, radius: 9999, bg: t().surfaceMuted, borderWidth: 1, borderColor: t().borderSubtle })}>
-              <Text style={(): StyleSpec => ({ fg: t().textMuted, fontSize: 11.5, fontWeight: 500, fontFeatures: "tnum", noWrap: true })}>
-                {() => String(comments().length)}
-              </Text>
-            </Box>
-          </Row>
-          {content}
-        </UIArcSurface>
+      <Show when={() => title() !== ""}>
+        <Row
+          style={(): StyleSpec => ({
+            direction: "horizontal",
+            align: "center",
+            justify: "spaceBetween",
+            w: "fill",
+            pt: 0,
+            pb: 10,
+            pl: 0,
+            pr: 0,
+            borderBottomWidth: 1,
+            borderColor: t().borderSubtle,
+          })}
+        >
+          <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: TypeScale.base, fontWeight: TypeScale.headingWeight, noWrap: true })}>
+            {title()}
+          </Text>
+          <UIArcBadge
+            text={() => {
+              const n = countCommentsTree(comments());
+              return n === 1 ? "1 comment" : String(n) + " comments";
+            }}
+            size="small"
+            pill
+          />
+        </Row>
+      </Show>
+      {content}
+      <Show when={() => !hideComposer()}>
+        <Box
+          style={(): StyleSpec => ({
+            w: "fill",
+            minW: 0,
+            pt: 8,
+            pb: 0,
+            pl: 0,
+            pr: 0,
+            borderTopWidth: 1,
+            borderColor: t().borderSubtle,
+          })}
+        >
+          {replyBox(placeholder(), (text: string) => handleReply("", text))}
+        </Box>
       </Show>
     </Column>
   );

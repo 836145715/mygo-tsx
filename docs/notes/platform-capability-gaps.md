@@ -85,6 +85,7 @@
 | 节点布局测量 | ✅ | `NodeHandle.bounds()`（上一帧窗口 DIP）；AfterFrame 缓存 | — |
 | 独立文本测量 API | ✅ 第二批 | `measureText(text, {style?, maxWidth?})` 同步原生 `ui.ShapeText`：返回 `{width,height,lineCount,truncated,lines:[{x,y,width,height,baseline,ascent,descent,start,end}]}`；JS 侧 256 条 LRU 缓存 + 深拷贝防污染；style 可传普通对象/getter/Signal；bridge `measureText` 新增；`TestMeasureTextAPI`、core.test.mjs | 支持换行/截断/字体/行盒；不依赖显示器 |
 | 文本匹配高亮 | ✅ 第二批 | `highlightText` prop；`TestHighlightTextProp` | — |
+| 文本着色效果 `colorEffect` | ✅ Wave 12A | Text common prop `{ kind?: "shimmer", active?, duration?, baseColor?, highlightColor? }`：`adapter/mygo/color_effect.go` 编译 ColorEffect Kage shader，经 `Element.Effect(ui.ShaderEffect)` + 原生 `ui.NewAnimated` 循环驱动 Phase；重建/停用停旧循环、卸载清理；`active:false` 可省略颜色以移除效果；`TestParseColorEffectValidation`、`TestColorEffectLifecycle`、`feedback.test.mjs` | 当前仅 `kind:"shimmer"`；`UIArcTextShimmer` 已迁移至此（reduce→静态 TextSecondary） |
 
 ### 1.6 输入选字/光标/编辑
 
@@ -323,7 +324,7 @@ const target = virtualScrollToIndex(i, { count, viewport: vh.get(), itemSize: 32
 | 富文本/自绘编辑器 `TextInputClient` | 未暴露 `Element.TextClient/TextInputClient` 供自绘编辑器接 IME | 组件线需要代码/富文本编辑器时补桥接 |
 | `highlightText.Count` reader / `InView` / `Truncated` | 只读状态 reader 未封装 | 按 FindBar/虚拟列表需要再补信号读取 |
 | Draggable `Shown` 逐帧反馈 | 逐帧回调到 JS 违反高频桥接红线 | 用原生移动 + `onDragEnd/onSettle`；需要 Shown 视觉效果时用原生 Draw/motion |
-| 组件通用层迁移 | 本批只改 core/schema/adapter；`UIArcSkeleton`/`UIArcStatusDot`/`UIArcTextShimmer` 仍走 JS 定时器或 ShaderBox，抽屉/Toast 尚未接 Draggable，自定义浮层未迁 Portal | 后续组件线任务按新 API 迁移（不改页面示例，只改组件通用层） |
+| 组件通用层迁移 | 本批只改 core/schema/adapter；`UIArcSkeleton`/`UIArcStatusDot` 仍走 JS 定时器；`UIArcTextShimmer` 已在 Wave 12A 迁至原生 `colorEffect`；抽屉/Toast 尚未接 Draggable，自定义浮层未迁 Portal | 后续组件线任务按新 API 迁移（不改页面示例，只改组件通用层） |
 
 ## 6. 维护约定
 

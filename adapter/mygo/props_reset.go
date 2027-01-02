@@ -109,6 +109,16 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.dragSignal != nil {
 			rec.dragSignal.Set(ui.Point{})
 		}
+	case "liveOpacity":
+		rec.liveOpacity = nil
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
+	case "livePose":
+		rec.livePose = nil
+		if rec.built {
+			a.epoch.Set(a.epoch.Peek() + 1)
+		}
 	case "fadeEdges":
 		rec.scrollFade().Set(scrollFadeConfig{})
 	case "maxLength", "min", "max":

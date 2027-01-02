@@ -1,7 +1,17 @@
-import { Box } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Column } from "@mygo-tsx/core";
+import type { EventPayload, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { useValueControl } from "../hooks";
 import { readReactive } from "../../shared/reactive";
+
+export interface HeadlessCarouselState {
+  index: () => number;
+  count: () => number;
+  next: () => void;
+  prev: () => void;
+  goTo: (index: number) => void;
+  atStart: () => boolean;
+  atEnd: () => boolean;
+}
 
 export interface HeadlessCarouselProps {
   count: Reactive<number>;
@@ -13,16 +23,14 @@ export interface HeadlessCarouselProps {
   disabled?: Reactive<boolean>;
   hidden?: Reactive<boolean>;
   key?: string | number;
+  /** Make the carousel region focusable for arrow/Home/End navigation. */
+  focusable?: boolean;
+  /** Handle Left/Right/Home/End keys on the focused region. */
+  keyboard?: boolean;
   onIndexChange?: (index: number) => void;
-  render?: (state: {
-    index: () => number;
-    count: () => number;
-    next: () => void;
-    prev: () => void;
-    goTo: (index: number) => void;
-    atStart: () => boolean;
-    atEnd: () => boolean;
-  }) => unknown;
+  /** Called after the active index changes via navigation (scrollIntoView hook). */
+  onNavigate?: (index: number) => void;
+  render?: (state: HeadlessCarouselState) => unknown;
 }
 
 function normalizeIndex(raw: unknown, count: number): number {
@@ -57,21 +65,58 @@ export function HeadlessCarousel(props: HeadlessCarouselProps): unknown {
     } else {
       target = Math.max(0, Math.min(n - 1, target));
     }
-    if (target !== index()) ctrl.sync(target);
+    if (target !== index()) {
+      ctrl.sync(target);
+      if (props.onNavigate) props.onNavigate(target);
+    }
   };
   const next = () => goTo(index() + 1);
   const prev = () => goTo(index() - 1);
-  const state = { index, count, next, prev, goTo, atStart, atEnd };
+  const state: HeadlessCarouselState = { index, count, next, prev, goTo, atStart, atEnd };
+  const onKeyDown = (event: EventPayload): boolean | void => {
+    if (!props.keyboard) return false;
+    const mods = event.mods;
+    if (mods && ((Array.isArray(mods) && mods.length > 0) || (typeof mods === "string" && mods !== ""))) {
+      return false;
+    }
+    const n = state.count();
+    if (n < 2) return false;
+    const cur = state.index();
+    switch (String(event.key || "").toLowerCase()) {
+      case "left":
+        if (props.loop || cur > 0) {
+          state.goTo(cur - 1);
+          return true;
+        }
+        return false;
+      case "right":
+        if (props.loop || cur < n - 1) {
+          state.goTo(cur + 1);
+          return true;
+        }
+        return false;
+      case "home":
+        state.goTo(0);
+        return true;
+      case "end":
+        state.goTo(n - 1);
+        return true;
+      default:
+        return false;
+    }
+  };
   return (
-    <Box
+    <Column
       role="region"
       label={props.label}
+      focusable={props.focusable ? true : undefined}
       style={props.style}
       disabled={props.disabled}
       hidden={props.hidden}
       key={props.key}
+      onKeyDown={props.keyboard ? onKeyDown : undefined}
     >
       {props.render ? props.render(state) : null}
-    </Box>
+    </Column>
   );
 }
