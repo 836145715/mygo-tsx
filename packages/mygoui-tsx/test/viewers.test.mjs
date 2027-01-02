@@ -600,25 +600,25 @@ function clickNodeLabel(node, label) {
 {
   reset();
   __mountComponent(() => UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts" }));
-  const sv = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  const sv = created("ScrollView");
   assert.ok(sv, "code scroll view");
   const fadeH = resolved(sv.props.fadeEdges);
   assert.equal(fadeH.mode, "reachable");
   assert.equal(fadeH.edges, "horizontal");
-  assert.equal(fadeH.size, 20);
+  assert.equal(fadeH.size, 28);
 
   reset();
   __mountComponent(() =>
     UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", maxHeight: 80 })
   );
-  const svBoth = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  const svBoth = created("ScrollView");
   assert.equal(resolved(svBoth.props.fadeEdges).edges, "all");
 
   reset();
   __mountComponent(() =>
     UIArcCodeBlock({ code: "const a = 1;\nconst b = 2;", language: "ts", wrap: true, maxHeight: 80 })
   );
-  const svWrap = created("ScrollView", (o) => resolved(o.props.label) === "Code");
+  const svWrap = created("ScrollView");
   assert.equal(resolved(svWrap.props.fadeEdges).edges, "vertical");
 }
 

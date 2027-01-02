@@ -1,7 +1,6 @@
-import { Box, Column, effect, onCleanup, signal } from "@mygo-tsx/core";
-import type { Reactive, StyleSpec } from "@mygo-tsx/core";
+import { Box, Column } from "@mygo-tsx/core";
+import type { KeyframeSpec, Reactive, StyleSpec } from "@mygo-tsx/core";
 import { mergeStyle } from "../shared/style";
-import { cancelTimer, scheduleTimer, type TimerHandle } from "../shared/timers";
 import { mixOklab } from "../theme";
 import { uiarcTheme } from "./styles";
 
@@ -17,42 +16,24 @@ export interface UIArcSkeletonProps {
   key?: string | number;
 }
 
-const BREATH_MS = 900;
+// Reference breathing pulse: 1800ms opacity keyframes 1 -> .52 (900ms) -> 1
+// with easeInOut, repeated 10 times natively (no JS timers).
+const SKELETON_PULSE: KeyframeSpec = {
+  duration: 1800,
+  repeat: 10,
+  opacity: [
+    { at: 0, value: 1 },
+    { at: 0.5, value: 0.52, easing: "easeInOut" },
+    { at: 1, value: 1, easing: "easeInOut" },
+  ],
+};
 
-/** Breathing placeholder block: 14px r6 Surface/BorderStrong mix, 900ms easeInOut pulse, static under ReduceMotion. */
+/** Breathing placeholder block: 14px r6 Surface/BorderStrong mix, native keyframe pulse. */
 export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
-  const { t, reduce } = uiarcTheme();
+  const { t } = uiarcTheme();
   const lines = props.lines === undefined ? 1 : Math.max(1, Math.round(Number(props.lines)));
   const height = props.height === undefined ? 14 : props.height;
   const radius = props.radius === undefined ? (props.circle ? 9999 : 6) : props.radius;
-  const low = signal(false);
-  let timer: TimerHandle = null;
-  const tick = () => {
-    if (reduce()) {
-      low.set(false);
-      timer = null;
-      return;
-    }
-    low.set(!low.get());
-    timer = scheduleTimer(tick, BREATH_MS);
-  };
-  effect(() => {
-    if (reduce()) {
-      if (timer !== null) {
-        cancelTimer(timer);
-        timer = null;
-      }
-      low.set(false);
-      return;
-    }
-    if (timer === null) {
-      timer = scheduleTimer(tick, BREATH_MS);
-    }
-  });
-  onCleanup(() => {
-    cancelTimer(timer);
-    timer = null;
-  });
 
   const blockStyle = (idx: number): StyleSpec => {
     const w = props.width !== undefined && idx === 0 ? props.width : "fill";
@@ -63,11 +44,8 @@ export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
       minH: height,
       radius,
       bg: mixOklab(tk.surface, tk.borderStrong, 0.38),
-      opacity: reduce() ? 1 : low.get() ? 0.52 : 1,
       shrink: 0,
-      animate: reduce()
-        ? { duration: -1, opacity: true }
-        : { duration: BREATH_MS, easing: "easeInOut", opacity: true },
+      keyframes: SKELETON_PULSE,
     };
   };
   if (lines === 1) {
@@ -76,6 +54,7 @@ export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
         accessHidden={props.label === undefined ? true : undefined}
         role={props.label !== undefined ? "status" : undefined}
         label={props.label}
+        passThrough
         style={mergeStyle(() => blockStyle(0), props.style)}
         hidden={props.hidden}
         key={props.key}
@@ -94,7 +73,7 @@ export function UIArcSkeleton(props: UIArcSkeletonProps = {}): unknown {
       key={props.key}
     >
       {Array.from({ length: lines }, (_, i) => (
-        <Box key={i} style={() => blockStyle(i)} accessHidden />
+        <Box key={i} style={() => blockStyle(i)} accessHidden passThrough />
       ))}
     </Column>
   );

@@ -16,7 +16,11 @@ function decimals(n: number): number {
 }
 
 function snapTo(n: number, min: number, max: number, step: number): number {
-  const clamped = Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : min;
+  if (!Number.isFinite(n)) return min;
+  // Preserve externally supplied out-of-range values (reference slider exposes
+  // the controlled reading as-is, e.g. indeterminate progress -1).
+  if (n < min || n > max) return n;
+  const clamped = n;
   if (!(step > 0)) return clamped;
   const index = (clamped - min) / step;
   if (!Number.isFinite(index)) return clamped;

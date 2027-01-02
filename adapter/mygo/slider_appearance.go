@@ -279,10 +279,11 @@ func paintSliderTrack(p *ui.Painter, r ui.Rect, v sliderAppearance, lo, hi, step
 		p.Fill(bar(min(pos(fill[0]), pos(fill[1])), length*(fill[1]-fill[0])), v.fillColor, trackHalf)
 	}
 	if v.tickColor.IsSet() && hi > lo && step > 0 {
-		count := math.Floor((hi-lo)/step+1e-9) + 1
+		lo32, hi32, step32 := float32(lo), float32(hi), float32(step)
+		count := int(math.Floor(float64(hi32-lo32)/float64(step32)+1e-9)) + 1
 		if count >= 2 && count <= 21 && length >= float32(count)*10 {
-			for i := 1; i < int(count)-1; i++ {
-				frac := float32(float64(i) * step / (hi - lo))
+			for i := 1; i < count-1; i++ {
+				frac := float32(i) / float32(count-1)
 				ink := v.tickColor
 				if frac >= fill[0] && frac <= fill[1] && v.activeTickColor.IsSet() {
 					ink = v.activeTickColor

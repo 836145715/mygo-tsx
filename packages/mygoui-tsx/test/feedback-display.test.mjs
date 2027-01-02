@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   signal,
   Box,
+  Text,
   __mountComponent,
   __dispatchEvent,
   __flushForTests,
@@ -21,6 +22,8 @@ import {
   UIArcProgress,
   UIArcProgressWith,
   UIArcProgressCircle,
+  UIArcMeter,
+  UIArcTimeline,
   UIArcSpinner,
   UIArcSkeleton,
   UIArcLoadingOverlay,
@@ -301,9 +304,14 @@ function clickNode(node) {
   ops.length = 0;
   value.set(-1);
   __flushForTests();
-  const sweepDraw = created("Draw");
-  assert.ok(sweepDraw, "indeterminate redraws via Draw");
-  assert.ok(ops.some((o) => o.op === "createNode" && o.type === "Draw"), "cycle remounts Draw for sweep");
+  const sweep = created("Progress", (o) => o.props.value === -1);
+  assert.ok(sweep, "indeterminate delegates sweep to native Progress");
+  assert.equal(sweep.props.accessHidden, true);
+  const rangeUpdate = ops
+    .filter((o) => o.op === "setProp" && o.id === bar.id && o.key === "range")
+    .pop();
+  assert.ok(rangeUpdate, "indeterminate progress range updates");
+  assert.deepEqual(rangeUpdate.value, { min: 0, max: 1, now: -Number.MIN_VALUE });
 }
 
 // ProgressWith: optional header label/value with tabular nums and Success at 100%.
@@ -383,7 +391,7 @@ function clickNode(node) {
   assert.equal(styleOf(spinner).fg, tk.textMuted);
 }
 
-// Skeleton: 14px r6 Surface/BorderStrong mix, 900ms easeInOut breathing opacity, hidden from AT.
+// Skeleton: 14px r6 Surface/BorderStrong mix, 1800ms easeInOut pulse keyframes repeat 10, hidden from AT.
 {
   reset();
   __mountComponent(() => UIArcSkeleton({ width: 120 }));
@@ -393,11 +401,17 @@ function clickNode(node) {
   assert.equal(s.h, 14);
   assert.equal(s.radius, 6);
   assert.equal(s.bg, mixOklab(tk.surface, tk.borderStrong, 0.38));
-  assert.equal(s.opacity, 1);
-  assert.equal(s.animate.duration, 900);
-  assert.equal(s.animate.easing, "easeInOut");
-  assert.equal(s.animate.opacity, true);
+  const kf = s.keyframes;
+  assert.equal(kf.duration, 1800);
+  assert.equal(kf.repeat, 10);
+  assert.equal(kf.opacity.length, 3);
+  assert.equal(kf.opacity[0].value, 1);
+  assert.equal(kf.opacity[1].at, 0.5);
+  assert.equal(kf.opacity[1].value, 0.52);
+  assert.equal(kf.opacity[1].easing, "easeInOut");
+  assert.equal(kf.opacity[2].value, 1);
   assert.equal(block.props.accessHidden, true);
+  assert.equal(block.props.passThrough, true);
 }
 
 // LoadingOverlay: Surface.Alpha(.72) scrim, Large spinner, optional raised label card.
@@ -411,6 +425,16 @@ function clickNode(node) {
       children: null,
     })
   );
+  const presence = created("Presence");
+  assert.ok(presence, "overlay fade uses generic Presence host");
+  const ps = styleOf(presence);
+  assert.equal(ps.position, "absolute");
+  assert.equal(ps.top, 0);
+  assert.deepEqual(presence.props.motion, {
+    duration: 160,
+    easing: [0.22, 1, 0.36, 1],
+    nonMotion: true,
+  });
   const cover = created("Box", (o) => o.props.role === "status");
   assert.ok(cover);
   assert.equal(cover.props.label, "Syncing");
@@ -418,6 +442,10 @@ function clickNode(node) {
   assert.equal(cs.position, "absolute");
   assert.equal(cs.top, 0);
   assert.equal(cs.bg, alpha(tk.surface, 0.72));
+  assert.equal(cs.enter, undefined);
+  assert.equal(cs.exit, undefined);
+  assert.equal(cover.props.passThrough, false);
+  assert.ok(allCreated("Column").some((c) => c.props.ignoreInput === true));
   const card = allCreated("Column").find((c) => styleOf(c).radius === 18);
   assert.ok(card);
   const cds = styleOf(card);
@@ -446,6 +474,61 @@ function clickNode(node) {
   );
   assert.equal(created("Text", (o) => o.props.text === "Loading"), undefined);
   assert.ok(created("Spinner"));
+}
+
+// Meter: role meter range/unit readout, threshold dot/readout tone, Draw bar and hover tooltip.
+{
+  reset();
+  const value = signal(55);
+  __mountComponent(() =>
+    UIArcMeter({
+      value,
+      label: "Disk quota",
+      min: 0,
+      max: 100,
+      unit: "GB",
+      warnAt: 0.5,
+      dangerAt: 0.9,
+    })
+  );
+  const meter = created("Draw", (o) => o.props.role === "meter");
+  assert.ok(meter);
+  assert.equal(meter.props.label, "Disk quota");
+  assert.ok(created("Text", (o) => o.props.text === "Disk quota"));
+  assert.ok(created("Text", (o) => o.props.text === "55 / 100 GB"));
+  const dot = allCreated("Box").find(
+    (b) => styleOf(b).w === 6 && styleOf(b).radius === 9999
+  );
+  assert.ok(dot);
+  assert.equal(styleOf(dot).bg, tk.warning);
+  value.set(95);
+  __flushForTests();
+  assert.ok(ops.some((o) => o.op === "setProp" && o.key === "text" && o.value === "95 / 100 GB"));
+}
+
+// Timeline: list ARIA, pending last-marker spinner, expandable button toggles content.
+{
+  reset();
+  const items = signal([
+    { id: "deploy", title: "Deploy", time: "10:00", expandable: true, content: Text({ text: "Release notes" }) },
+  ]);
+  __mountComponent(() => UIArcTimeline({ items, pending: signal(true), label: "Activity" }));
+  assert.ok(created("Column", (o) => o.props.role === "list" && o.props.label === "Activity"));
+  assert.ok(created("Spinner"), "pending marker renders spinner");
+  const trigger = created("ButtonBase", (o) => o.props.label === "Deploy");
+  assert.ok(trigger);
+  assert.ok(trigger.props.accessExpanded !== undefined, "expandable trigger exposes expanded");
+  assert.equal(created("Text", (o) => o.props.text === "Release notes"), undefined);
+  clickNode(trigger);
+  assert.ok(created("Text", (o) => o.props.text === "Release notes"));
+  const beforeCollapse = ops.length;
+  clickNode(trigger);
+  assert.ok(
+    ops.slice(beforeCollapse).some(
+      (o) => o.op === "setProp" && o.key === "accessExpanded" && o.value === false
+    ),
+    "second click collapses the expandable entry"
+  );
 }
 
 // Avatar: neutral SurfaceMuted/Border/Foreground presets 36/28/48/88 and presence dot.
@@ -795,7 +878,7 @@ function clickNode(node) {
   __mountComponent(() =>
     UIArcCard({ title: "Project", description: "Core settings" })
   );
-  const card = created("Column", (o) => o.props.role === "group");
+  const card = created("Column", (o) => styleOf(o).radius === 26);
   assert.ok(card);
   assert.equal(card.props.label, undefined, "card root is unnamed like reference");
   const heading = created("Row", (o) => o.props.label === "Project");

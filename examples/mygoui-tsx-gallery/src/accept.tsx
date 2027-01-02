@@ -1,7 +1,7 @@
 import { Box, Column, For, Row, Show, Text, signal } from "@mygo-tsx/core";
 import type { ActionPhase } from "mygoui-tsx";
 import {
-  ThemeProvider,
+  ThemeScope,
   UIArcActionButton,
   UIArcAlert,
   UIArcAlertDialog,
@@ -839,7 +839,7 @@ export default function AcceptStage(props: any = {}) {
     order.filter((v) => list.includes(v)).join(",");
 
   return (
-    <ThemeProvider appearance={app}>
+    <ThemeScope dark={dark} accent="Neutral">
       <Column
         label="accept-root"
         style={() => ({
@@ -2631,7 +2631,9 @@ export default function AcceptStage(props: any = {}) {
               value={meterValue}
               min={0}
               max={100}
-              format={(v: number) => Math.round(v) + " / 100 GB"}
+              unit="GB"
+              warnAt={75}
+              dangerAt={90}
               style={{ w: 280 }}
             />
             <Show when={pick === "meter-motion"}>
@@ -2788,7 +2790,15 @@ export default function AcceptStage(props: any = {}) {
                 ? [ACCEPT_TIMELINE_ITEMS[0]]
                 : pick === "tone-danger"
                 ? [{ id: "d", actor: "Security scan", title: "blocked unsigned release", time: "13:52", tone: "danger" }]
-                : ACCEPT_EXPANDABLE_ITEM
+                : [
+                    // Reference harness starts the expandable sample expanded only
+                    // for expandable-expanded (the click then collapses it);
+                    // keyboard-enter starts collapsed so Enter expands it.
+                    {
+                      ...ACCEPT_EXPANDABLE_ITEM[0],
+                      defaultExpanded: pick === "expandable-expanded",
+                    },
+                  ]
             }
             {...({
               pending:
@@ -2812,6 +2822,6 @@ export default function AcceptStage(props: any = {}) {
           </>
         ) : null}
       </Column>
-    </ThemeProvider>
+    </ThemeScope>
   );
 }

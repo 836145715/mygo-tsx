@@ -2,7 +2,7 @@ import { Box, ButtonBase, Column, For, RichText, Row, ScrollView, Show, Text, me
 import type { Reactive, RichTextRun, ScrollEdges, StyleSpec } from "@mygo-tsx/core";
 import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
-import { TypeScale } from "../theme";
+import { TypeScale, alpha } from "../theme";
 import {
   resolveCodeLanguage,
   syntaxTokenColor,
@@ -108,12 +108,11 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
   const fadeEdges = (): any => {
     if (wrap && !hasMaxHeight()) return false;
     return {
-      size: 20,
+      size: 28,
       mode: "reachable",
       edges: wrap ? "vertical" : hasMaxHeight() ? "all" : "horizontal",
     };
   };
-
   const displayLang = () => resolved().display;
   const showHeader = () =>
     !hideHeader && (filename() !== "" || displayLang() !== "" || lineNumbersToggle || !noCopy);
@@ -170,12 +169,14 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
       w: "fill",
       minW: 0,
       minH: 46,
-      px: 10,
-      py: 6,
+      pr: 10,
       pl: 16,
+      py: 6,
       gap: 10,
       shrink: 0,
       bg: tk.surfaceRaised,
+      borderBottomWidth: 1,
+      borderColor: tk.borderSubtle,
     };
   };
 
@@ -189,33 +190,25 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
         w: "fill",
         minW: 0,
         minH: CODE_ROW_HEIGHT,
-        pl: highlighted ? 0 : 16,
+        pl: highlighted ? 14 : 16,
         pr: 16,
         py: 0,
-        gap: 0,
+        gap: 12,
         shrink: 0,
         bg: highlighted ? tk.accentSubtle : "#00000000",
+        borderLeftWidth: highlighted ? 2 : 0,
+        borderColor: highlighted ? tk.accent : undefined,
         fontFamily: "monospace",
         fontSize: CODE_FONT_SIZE,
-        lineHeight: CODE_ROW_HEIGHT / CODE_FONT_SIZE,
+        fixedLineHeight: CODE_ROW_HEIGHT,
       };
     };
-    const innerStyle = (): StyleSpec => ({
-      direction: "horizontal",
-      align: "start",
-      gap: 12,
-      grow: 1,
-      minW: 0,
-      pl: highlighted ? 14 : 0,
-      py: 0,
-      pr: 0,
-    });
     const lineRuns = (): RichTextRun[] => {
       const tk = t();
       const query = matchQuery();
       const runs: RichTextRun[] = [];
       if (line.tokens.length === 0) {
-        runs.push(tokenRun(tk, " ", { text: " ", kind: "plain" }, "empty"));
+        runs.push(tokenRun(tk, "", { text: "", kind: "plain" }, "empty"));
         return runs;
       }
       for (let idx = 0; idx < line.tokens.length; idx++) {
@@ -242,50 +235,39 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
     };
     return (
       <Row key={line.number} style={rowStyle}>
-        <Show when={() => highlighted}>
-          <Box style={(): StyleSpec => ({ w: 2, minW: 2, h: CODE_ROW_HEIGHT, bg: t().accent, shrink: 0 })} />
-        </Show>
-        <Row style={innerStyle}>
-          <Show when={showLineNums}>
-            <Row
-              style={(): StyleSpec => ({
-                w: gutterWidth(),
-                minW: gutterWidth(),
-                shrink: 0,
-                direction: "horizontal",
-                justify: "end",
-              })}
-            >
-              <Text
-                style={(): StyleSpec => ({
-                  fg: t().textMuted,
-                  fontFamily: "monospace",
-                  fontSize: CODE_FONT_SIZE,
-                  lineHeight: CODE_ROW_HEIGHT / CODE_FONT_SIZE,
-                  fontFeatures: "tnum",
-                  noWrap: true,
-                })}
-              >
-                {String(line.number)}
-              </Text>
-            </Row>
-          </Show>
-          <RichText
-            runs={lineRuns}
+        <Show when={showLineNums}>
+          <Text
             style={(): StyleSpec => ({
-              w: wrap ? "fill" : "fit",
-              minW: wrap ? 0 : "fill",
-              grow: wrap ? 1 : 0,
+              w: gutterWidth(),
               shrink: 0,
-              fg: t().foreground,
+              textAlign: "end",
+              fg: t().textMuted,
               fontFamily: "monospace",
               fontSize: CODE_FONT_SIZE,
-              lineHeight: CODE_ROW_HEIGHT / CODE_FONT_SIZE,
-              noWrap: !wrap,
-              wrap,
+              fixedLineHeight: CODE_ROW_HEIGHT,
+              fontFeatures: "tnum",
+              noWrap: true,
+              unselectable: true,
             })}
-          />
-        </Row>
+          >
+            {String(line.number)}
+          </Text>
+        </Show>
+        <RichText
+          runs={lineRuns}
+          style={(): StyleSpec => ({
+            grow: 1,
+            minW: 0,
+            shrink: 0,
+            fg: t().foreground,
+            fontFamily: "monospace",
+            fontSize: CODE_FONT_SIZE,
+            fixedLineHeight: CODE_ROW_HEIGHT,
+            tabSize: 4,
+            noWrap: !wrap,
+            wrap,
+          })}
+        />
       </Row>
     );
   };
@@ -295,10 +277,10 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
       style={(): StyleSpec => ({
         py: 14,
         px: 0,
-        w: wrap ? "fill" : "fit",
-        minW: wrap ? 0 : "fill",
+        minW: "fill",
         shrink: 0,
         gap: 0,
+        selectable: true,
       })}
     >
       <For each={visibleLines} key={(line: CodeLine) => line.number}>
@@ -436,17 +418,23 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
           </Row>
         </Row>
       </Show>
-      <Show when={showHeader}>
-        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
-      </Show>
       <Box style={bodyStyle}>
         {wrap && !hasMaxHeight() ? (
           renderLines()
         ) : (
           <ScrollView
-            label="Code"
-            keepScrollbars
-            scrollbar={() => ({ thumbWidth: 5, trackWidth: 9, minLength: 24 })}
+            scrollbar={() => {
+              const tk = t();
+              return {
+                thumbWidth: 5,
+                trackWidth: 11,
+                radius: 999,
+                minLength: 28,
+                thumb: alpha(tk.foreground, 0.28),
+                hover: alpha(tk.foreground, 0.48),
+                active: alpha(tk.foreground, 0.62),
+              };
+            }}
             fadeEdges={fadeEdges}
             scrollOffset={scrollOffset}
             viewportSize={viewportSize}
@@ -465,7 +453,6 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
         )}
       </Box>
       <Show when={() => collapsible()}>
-        <Box style={(): StyleSpec => ({ w: "fill", h: 1, minH: 1, bg: t().borderSubtle, shrink: 0 })} />
         <ButtonBase
           label={expandLabel}
           accessExpanded={expanded}
@@ -481,7 +468,8 @@ export function UIArcCodeBlock(props: UIArcCodeBlockProps = {}): unknown {
               px: 14,
               py: 0,
               gap: 8,
-              borderWidth: 0,
+              borderTopWidth: 1,
+              borderColor: tk.borderSubtle,
               bg: tk.surfaceRaised,
               fg: tk.textSecondary,
               fontSize: TypeScale.sm,

@@ -46,13 +46,13 @@ export function UIArcResult(props: UIArcResultProps = {}): unknown {
   const description = () => strOf(props.description);
   const style = mergeStyle(
     (): StyleSpec => ({
-      w: "fill",
       minW: 0,
       align: "center",
       justify: "center",
       px: 24,
       py: 32,
       gap: 16,
+      textAlign: "center",
     }),
     props.style
   );
@@ -111,7 +111,6 @@ export function UIArcResult(props: UIArcResultProps = {}): unknown {
               style={(): StyleSpec => ({
                 fg: t().textSecondary,
                 fontSize: TypeScale.sm,
-                lineHeight: 1.4,
                 noWrap: false,
               })}
             >

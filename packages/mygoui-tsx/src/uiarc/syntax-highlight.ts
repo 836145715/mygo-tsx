@@ -390,20 +390,6 @@ interface LexState {
 
 const FRESH_STATE: LexState = { mode: "none", end: "", kind: "plain" };
 
-function expandTabs(line: string, tabSize = 4): string {
-  if (!line.includes("\t")) return line;
-  let out = "";
-  for (const ch of line) {
-    if (ch === "\t") {
-      const spaces = tabSize - (out.length % tabSize);
-      out += " ".repeat(spaces);
-    } else {
-      out += ch;
-    }
-  }
-  return out;
-}
-
 function isIdentStart(ch: string): boolean {
   if (!ch) return false;
   const c = ch.charCodeAt(0);
@@ -1364,7 +1350,8 @@ export function tokenizeCodeLines(
   const lines: CodeLine[] = [];
   const state: LexState = { ...FRESH_STATE };
   for (let i = 0; i < rawLines.length; i++) {
-    const text = expandTabs(rawLines[i], 4);
+    // Keep tabs verbatim (mygoui codeBlock relies on MyGo TabSize(4) spans).
+    const text = rawLines[i];
     lines.push({
       number: i + 1,
       text,

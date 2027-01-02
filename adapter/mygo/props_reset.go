@@ -198,7 +198,7 @@ func (a *Adapter) resetProp(rec *NodeRecord, key string) error {
 		if rec.Type == "Draw" {
 			a.resetDrawMotion(rec)
 		}
-		if rec.built && isOverlayOrDialogType(rec.Type) {
+		if rec.built && (isOverlayOrDialogType(rec.Type) || rec.Type == "Presence") {
 			a.epoch.Set(a.epoch.Peek() + 1)
 		}
 	}

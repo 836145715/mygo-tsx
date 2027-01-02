@@ -36,7 +36,7 @@ export function HeadlessToast(props: HeadlessToastProps = {}): unknown {
       <Toast
         title={props.title === undefined ? "" : strOf(props.title)}
         description={props.description === undefined ? "" : strOf(props.description)}
-        type={props.type || "info"}
+        type={props.type === undefined ? "info" : props.type}
         timeout={props.timeout}
         id={props.id}
         onClose={() => ctrl.sync(false)}
