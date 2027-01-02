@@ -5,8 +5,9 @@ import { strOf } from "../shared/reactive";
 import { mergeStyle } from "../shared/style";
 import { Accents, Palette, TypeScale, type AccentName } from "../theme";
 import { UIArcButton } from "./button";
-import { UIArcIcon } from "./icons";
-import { uiarcMotion, uiarcTheme } from "./styles";
+import { UIArcIcon, UIARC_ICONS } from "./icons";
+import { uiarcControlMotion, uiarcReduce } from "./controls-helpers";
+import { uiarcMotion, uiarcSpring, uiarcTheme } from "./styles";
 
 export interface UIArcThemeSwitchProps {
   appearance?: Appearance;
@@ -15,18 +16,22 @@ export interface UIArcThemeSwitchProps {
   key?: string | number;
 }
 
-/** Reference ThemeSwitch: 38px secondary icon button toggling dark mode with Moon/Sun icon. */
+/**
+ * Reference ThemeSwitch: 38px secondary icon toggle with Moon (dark) / Sun
+ * (light) glyph, togglebutton role and checked state bound to appearance.dark.
+ */
 export function UIArcThemeSwitch(props: UIArcThemeSwitchProps = {}): unknown {
   const { app, t, reduce } = uiarcTheme();
   const appearance = props.appearance || app;
   return (
     <ButtonBase
       label={props.label !== undefined ? props.label : "Dark mode"}
-      role="button"
+      role="togglebutton"
       checked={() => appearance.dark.get()}
       style={mergeStyle(
         (): StyleSpec => {
           const tk = t();
+          const red = uiarcReduce(reduce);
           return {
             direction: "horizontal",
             align: "center",
@@ -43,9 +48,19 @@ export function UIArcThemeSwitch(props: UIArcThemeSwitchProps = {}): unknown {
             bg: tk.surface,
             fg: tk.foreground,
             cursor: "pointer",
-            hover: { borderColor: tk.borderStrong, bg: tk.surfaceMuted },
-            pressed: { bg: tk.surfacePressed },
-            animate: uiarcMotion(reduce()),
+            shrink: 0,
+            alignSelf: "center",
+            hover: {
+              bg: tk.surfaceMuted,
+              borderColor: tk.borderStrong,
+              shadow: tk.shadows.resting,
+            },
+            pressed: {
+              bg: tk.surfaceMuted,
+              borderColor: tk.borderStrong,
+              scale: red ? 1 : 0.95,
+            },
+            animate: uiarcControlMotion(red),
           };
         },
         props.style
@@ -53,12 +68,11 @@ export function UIArcThemeSwitch(props: UIArcThemeSwitchProps = {}): unknown {
       onClick={() => appearance.dark.set(!appearance.dark.get())}
       key={props.key}
     >
-      <Show
-        when={() => appearance.dark.get()}
-        fallback={<UIArcIcon name="Moon" size={16} />}
-      >
-        <UIArcIcon name="Sun" size={16} />
-      </Show>
+      <UIArcIcon
+        size={16}
+        svg={() => (appearance.dark.get() ? UIARC_ICONS.Moon : UIARC_ICONS.Sun)}
+        contentTransition={{ animation: { spring: uiarcSpring("snappy") } }}
+      />
     </ButtonBase>
   );
 }
@@ -66,6 +80,12 @@ export function UIArcThemeSwitch(props: UIArcThemeSwitchProps = {}): unknown {
 export interface UIArcAccentSwatchesProps {
   appearance?: Appearance;
   label?: Reactive<string>;
+  /**
+   * Optional interactive variant (named group of selectable accent buttons).
+   * Default matches the reference Theme & Utilities page: a static wrap row of
+   * accent pills with 12px Control.On dots and 12px labels.
+   */
+  interactive?: boolean;
   style?: StyleSpec | (() => StyleSpec);
   key?: string | number;
 }
@@ -74,11 +94,18 @@ export interface UIArcAccentSwatchesProps {
 export function UIArcAccentSwatches(props: UIArcAccentSwatchesProps = {}): unknown {
   const { app, t, reduce } = uiarcTheme();
   const appearance = props.appearance || app;
+  const interactive = () => props.interactive === true;
   const accentList: AccentName[] = Accents.slice();
   return (
     <Row
-      role="group"
-      label={props.label !== undefined ? props.label : "Accent palettes"}
+      role={interactive() || props.label !== undefined ? "group" : undefined}
+      label={
+        props.label !== undefined
+          ? props.label
+          : interactive()
+            ? "Accent palettes"
+            : undefined
+      }
       style={mergeStyle(
         (): StyleSpec => ({
           direction: "horizontal",
@@ -87,23 +114,63 @@ export function UIArcAccentSwatches(props: UIArcAccentSwatchesProps = {}): unkno
           wrap: true,
           w: "fill",
           minW: 0,
-          animate: uiarcMotion(reduce()),
+          ...(interactive() ? { animate: uiarcMotion(reduce()) } : {}),
         }),
         props.style
       )}
       key={props.key}
     >
       <For each={() => accentList} key={(accent: AccentName) => accent}>
-        {(accent: AccentName) => (
-          <ButtonBase
-            label={() => "Accent " + accent}
-            role="button"
-            checked={() => appearance.accent.get() === accent}
-            accessSelected={() => appearance.accent.get() === accent}
-            style={mergeStyle(
-              (): StyleSpec => {
+        {(accent: AccentName) =>
+          interactive() ? (
+            <ButtonBase
+              label={() => "Accent " + accent}
+              role="button"
+              checked={() => appearance.accent.get() === accent}
+              accessSelected={() => appearance.accent.get() === accent}
+              style={mergeStyle(
+                (): StyleSpec => {
+                  const tk = t();
+                  const selected = appearance.accent.get() === accent;
+                  return {
+                    direction: "horizontal",
+                    align: "center",
+                    gap: 6,
+                    w: "fit",
+                    px: 10,
+                    py: 4,
+                    radius: 9999,
+                    borderWidth: 1,
+                    borderColor: selected ? tk.borderStrong : tk.border,
+                    bg: selected ? tk.surfaceMuted : tk.surface,
+                    cursor: "pointer",
+                    hover: { borderColor: tk.borderStrong, bg: tk.surfaceMuted },
+                    animate: uiarcMotion(reduce()),
+                  };
+                },
+                undefined
+              )}
+              onClick={() => appearance.accent.set(accent)}
+            >
+              <Box
+                style={(): StyleSpec => ({
+                  w: 12,
+                  h: 12,
+                  minW: 12,
+                  minH: 12,
+                  radius: 9999,
+                  bg: Palette(t().dark, accent).control.on,
+                  shrink: 0,
+                })}
+              />
+              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 12, noWrap: true })}>
+                {accent}
+              </Text>
+            </ButtonBase>
+          ) : (
+            <Row
+              style={(): StyleSpec => {
                 const tk = t();
-                const selected = appearance.accent.get() === accent;
                 return {
                   direction: "horizontal",
                   align: "center",
@@ -113,33 +180,29 @@ export function UIArcAccentSwatches(props: UIArcAccentSwatchesProps = {}): unkno
                   py: 4,
                   radius: 9999,
                   borderWidth: 1,
-                  borderColor: selected ? tk.borderStrong : tk.border,
-                  bg: selected ? tk.surfaceMuted : tk.surface,
-                  cursor: "pointer",
-                  hover: { borderColor: tk.borderStrong, bg: tk.surfaceMuted },
-                  animate: uiarcMotion(reduce()),
+                  borderColor: tk.border,
+                  bg: tk.surface,
+                  shrink: 0,
                 };
-              },
-              undefined
-            )}
-            onClick={() => appearance.accent.set(accent)}
-          >
-            <Box
-              style={(): StyleSpec => ({
-                w: 12,
-                h: 12,
-                minW: 12,
-                minH: 12,
-                radius: 9999,
-                bg: Palette(t().dark, accent).control.on,
-                shrink: 0,
-              })}
-            />
-            <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 12, noWrap: true })}>
-              {accent}
-            </Text>
-          </ButtonBase>
-        )}
+              }}
+            >
+              <Box
+                style={(): StyleSpec => ({
+                  w: 12,
+                  h: 12,
+                  minW: 12,
+                  minH: 12,
+                  radius: 9999,
+                  bg: Palette(t().dark, accent).control.on,
+                  shrink: 0,
+                })}
+              />
+              <Text style={(): StyleSpec => ({ fg: t().foreground, fontSize: 12, noWrap: true })}>
+                {accent}
+              </Text>
+            </Row>
+          )
+        }
       </For>
     </Row>
   );
@@ -162,7 +225,7 @@ export interface UIArcThemeUtilitiesProps {
  * supplied) Appearance.
  */
 export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unknown {
-  const { app, t, reduce } = uiarcTheme();
+  const { app, t } = uiarcTheme();
   const appearance = props.appearance || app;
   const label = () => (props.label !== undefined ? strOf(props.label) : "Theme utilities");
   const style = mergeStyle(
@@ -173,7 +236,6 @@ export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unkno
       w: "fit",
       minW: 0,
       wrap: true,
-      animate: uiarcMotion(reduce()),
     }),
     props.style
   );
@@ -183,6 +245,10 @@ export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unkno
     const next = Accents[(index + 1) % Accents.length];
     appearance.accent.set(next);
   };
+  const themeText = () => (appearance.dark.get() ? "Theme: dark" : "Theme: light");
+  const accentText = () => "Accent: " + appearance.accent.get();
+  const motionText = () =>
+    appearance.reduceMotion.get() ? "Motion: reduced" : "Motion: full";
   const statusStyle = mergeStyle(
     (): StyleSpec => ({
       fg: t().textMuted,
@@ -196,8 +262,8 @@ export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unkno
     <Row role="group" label={label} style={style} hidden={props.hidden} key={props.key}>
       <Show when={() => props.showTheme !== false}>
         <UIArcButton
-          label="Toggle theme"
-          text={() => (appearance.dark.get() ? "Theme: dark" : "Theme: light")}
+          label={themeText}
+          text={themeText}
           variant="secondary"
           size="small"
           onClick={() => appearance.dark.set(!appearance.dark.get())}
@@ -205,8 +271,8 @@ export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unkno
       </Show>
       <Show when={() => props.showAccent !== false}>
         <UIArcButton
-          label="Next accent"
-          text={() => "Accent: " + appearance.accent.get()}
+          label={accentText}
+          text={accentText}
           variant="secondary"
           size="small"
           onClick={cycleAccent}
@@ -214,8 +280,8 @@ export function UIArcThemeUtilities(props: UIArcThemeUtilitiesProps = {}): unkno
       </Show>
       <Show when={() => props.showMotion !== false}>
         <UIArcButton
-          label="Toggle motion"
-          text={() => (appearance.reduceMotion.get() ? "Motion: reduced" : "Motion: full")}
+          label={motionText}
+          text={motionText}
           variant="secondary"
           size="small"
           onClick={() => appearance.reduceMotion.set(!appearance.reduceMotion.get())}

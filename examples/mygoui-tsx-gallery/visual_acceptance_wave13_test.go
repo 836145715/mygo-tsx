@@ -772,12 +772,16 @@ func (h *acceptHarness) deepThemeUtilities(theme string, dark bool) []deepCaptur
 		if _, ok := tt.AccessByRole(ui.RoleGroup, "Theme utilities"); !ok {
 			h.t.Errorf("theme-and-utilities missing group Theme utilities; all=%+v", tt.AccessAll())
 		}
-		if _, ok := tt.AccessByRole(ui.RoleGroup, "Accent palettes"); !ok {
-			h.t.Errorf("theme-and-utilities missing group Accent palettes; all=%+v", tt.AccessAll())
-		}
-		for _, name := range []string{"Toggle theme", "Next accent", "Toggle motion", "Dark mode", "Accent Neutral"} {
+		// Reference Theme & Utilities renders accent swatches as static text
+		// pills (no named group / buttons); see refW13ThemeUtilities.
+		for _, name := range []string{"Theme: " + mode, "Accent: Neutral", "Motion: full", "Dark mode"} {
 			if info := w13Access(h.t, tt, name); info.Bounds.W <= 0 {
 				h.t.Errorf("theme-and-utilities missing control %q: %+v", name, info)
+			}
+		}
+		for _, accent := range []string{"Neutral", "Violet", "Blue", "Green", "Amber", "Orange", "Coral", "Rose"} {
+			if !w13HasText(tt, accent) {
+				h.t.Errorf("theme-and-utilities missing accent label %q; texts=%q", accent, tt.Texts())
 			}
 		}
 		for _, want := range []string{"Theme: " + mode, "Accent: Neutral", "Motion: full", mode + " / Neutral / motion on", "Scoped dark ThemeScope", "Subtree renders independently of the outer window theme.", "Resolved: mygoui"} {
@@ -786,11 +790,25 @@ func (h *acceptHarness) deepThemeUtilities(theme string, dark bool) []deepCaptur
 			}
 		}
 	})
+	// Reference accent pills are static (non-interactive) text rows; the
+	// reference harness hovers/presses the "Blue" label, producing no visual
+	// state change (hover/pressed baseline hashes equal default).
 	w.run("", "hover-accent-blue", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Hover(tt, w13Access(h.t, tt, "Accent Blue"))
+		p := w13Center(tt, "Blue")
+		if p.X > 0 || p.Y > 0 {
+			tt.MoveTo(p)
+			tt.Frame()
+		}
 	})
 	w.run("", "pressed-accent-blue", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Press(tt, w13Access(h.t, tt, "Accent Blue"))
+		p := w13Center(tt, "Blue")
+		if p.X > 0 || p.Y > 0 {
+			c := ui.Point{X: p.X, Y: p.Y}
+			tt.MoveTo(c)
+			tt.Frame()
+			tt.Press(c, 0)
+			tt.Frame()
+		}
 	})
 	w.run("", "focus-visible", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		tt.Key(0, ui.KeyTab)
@@ -800,8 +818,8 @@ func (h *acceptHarness) deepThemeUtilities(theme string, dark bool) []deepCaptur
 		}
 	})
 	w.run("selected-blue", "selected-blue", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		if info, ok := tt.AccessByRole(ui.RoleButton, "Accent Blue"); ok && !info.Checked && !info.Selected {
-			h.t.Errorf("theme-and-utilities Accent Blue not selected: %+v", info)
+		if info := w13Access(h.t, tt, "Accent: Blue"); info.Bounds.W <= 0 {
+			h.t.Errorf("theme-and-utilities Accent: Blue missing: %+v", info)
 		}
 		w13Readout(h.t, tt, mode+" / Blue / motion on")
 	})
@@ -811,16 +829,22 @@ func (h *acceptHarness) deepThemeUtilities(theme string, dark bool) []deepCaptur
 	w.run("", "pressed-theme-switch", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w13Press(tt, w13Access(h.t, tt, "Dark mode"))
 	})
+	// Reference harness reads extended appearance state with Peek(), so the
+	// displayed labels/readout stay on the mount snapshot while the shared
+	// appearance still drives ThemeSwitch checked/icon and button focus/hover.
 	w.run("", "theme-switch-on", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w13Click(h.t, tt, w13Access(h.t, tt, "Dark mode"))
-		if info, ok := tt.AccessByRole(ui.RoleButton, "Dark mode"); !ok || info.Checked != (other == "dark") {
+		if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Dark mode"); !ok || info.Checked != (other == "dark") {
 			h.t.Errorf("theme-and-utilities Dark mode checked after click: ok=%v %+v", ok, info)
 		}
-		w13Readout(h.t, tt, other+" / Neutral / motion on")
+		w13Readout(h.t, tt, mode+" / Neutral / motion on")
 	})
 	w.run("", "next-accent", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Click(h.t, tt, w13Access(h.t, tt, "Next accent"))
-		w13Readout(h.t, tt, mode+" / Violet / motion on")
+		w13Click(h.t, tt, w13AccessPrefixInfo(h.t, tt, "Accent: "))
+		if info := w13Access(h.t, tt, "Accent: Neutral"); !info.Focused {
+			h.t.Errorf("theme-and-utilities Accent button not focused after click: %+v", info)
+		}
+		w13Readout(h.t, tt, mode+" / Neutral / motion on")
 	})
 	w.run("", "keyboard-next-accent", func(_ *mygotsx.Instance, tt *ui.Tester) {
 		for i := 0; i < 2; i++ {
@@ -829,18 +853,30 @@ func (h *acceptHarness) deepThemeUtilities(theme string, dark bool) []deepCaptur
 		}
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		w13Readout(h.t, tt, mode+" / Violet / motion on")
+		if info := w13Access(h.t, tt, "Accent: Neutral"); !info.Focused {
+			h.t.Errorf("theme-and-utilities keyboard Accent button not focused: %+v", info)
+		}
+		w13Readout(h.t, tt, mode+" / Neutral / motion on")
 	})
 	w.run("", "toggled-theme", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Click(h.t, tt, w13Access(h.t, tt, "Toggle theme"))
-		w13Readout(h.t, tt, other+" / Neutral / motion on")
+		w13Click(h.t, tt, w13AccessPrefixInfo(h.t, tt, "Theme: "))
+		if info := w13Access(h.t, tt, "Theme: "+mode); !info.Focused {
+			h.t.Errorf("theme-and-utilities Theme button not focused after click: %+v", info)
+		}
+		if info, ok := tt.AccessByRole(ui.RoleToggleButton, "Dark mode"); !ok || info.Checked != (other == "dark") {
+			h.t.Errorf("theme-and-utilities Dark mode not synced after theme click: ok=%v %+v", ok, info)
+		}
+		w13Readout(h.t, tt, mode+" / Neutral / motion on")
 	})
 	w.run("", "toggled-motion", func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Click(h.t, tt, w13Access(h.t, tt, "Toggle motion"))
-		w13Readout(h.t, tt, mode+" / Neutral / motion off")
+		w13Click(h.t, tt, w13AccessPrefixInfo(h.t, tt, "Motion: "))
+		if info := w13Access(h.t, tt, "Motion: full"); !info.Focused {
+			h.t.Errorf("theme-and-utilities Motion button not focused after click: %+v", info)
+		}
+		w13Readout(h.t, tt, mode+" / Neutral / motion on")
 	})
 	w.motion("", "accent", nil, func(_ *mygotsx.Instance, tt *ui.Tester) {
-		w13Click(h.t, tt, w13Access(h.t, tt, "Next accent"))
+		w13Click(h.t, tt, w13AccessPrefixInfo(h.t, tt, "Accent: "))
 	})
 	w.motion("", "switch", nil, func(_ *mygotsx.Instance, tt *ui.Tester) {
 		w13Click(h.t, tt, w13Access(h.t, tt, "Dark mode"))
